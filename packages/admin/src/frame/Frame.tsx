@@ -26,7 +26,7 @@ import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
-import { useSiteAbilities } from "../records/queries";
+import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
@@ -78,6 +78,7 @@ export function Frame() {
     void queries.invalidateQueries({ queryKey: SITE_LOCKS_KEY });
   }, [queries, siteId]);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
+  const approval = useApprovalStep();
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -216,7 +217,11 @@ export function Frame() {
                 Shared with this site
               </NavLink>
             </li>
-            {abilities.data?.review === true ? (
+            {/* People who may publish; and, while changes of published records are
+                reviewed, people who catalog here: their own proposed changes wait
+                on that page, where they can withdraw one (S-098b). */}
+            {abilities.data?.review === true ||
+            (approval.data?.required === true && (abilities.data?.createKinds.length ?? 0) > 0) ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
                   Waiting for review

@@ -602,6 +602,89 @@ describe("the approval step (S-085b)", () => {
     expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
   });
 
+  it("offers to propose a save the approval step held, with a reason, and keeps the draft (S-098b)", async () => {
+    const held: Reply = [
+      409,
+      {
+        error: "review_required",
+        issues: [
+          {
+            path: ["recordId"],
+            code: "review_required",
+            message:
+              "This organization reviews changes that reach the public: propose this change for review instead.",
+          },
+        ],
+      },
+    ];
+    let tries = 0;
+    const sent = server([200, recordReply({ can: CATALOGER, state: "published" })], {
+      [STEP]: [200, ON],
+      [`PUT ${API}`]: held,
+      [`POST ${API}/proposals`]: () =>
+        tries++ === 0
+          ? [409, { error: "already_pending", issues: [] }]
+          : [201, { change: { id: "5f0c4c55-6a62-4b6f-9f5e-1d2a3b4c5d6e" } }],
+    });
+    const user = userEvent.setup();
+    renderAt(PATH);
+    await opened();
+    const title = screen.getByRole<HTMLInputElement>("textbox", { name: /^Title/ });
+    await user.clear(title);
+    await user.type(title, "A corrected invented title");
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    // Not saved: the offer, saying what happens, with nothing proposed yet.
+    const panel = await screen.findByRole("region", { name: "Propose this change for review?" });
+    expect(within(panel).getByText(/Your change was not saved\./)).toBeTruthy();
+    expect(sent.some((r) => r.path === `${API}/proposals`)).toBe(false);
+    await user.type(
+      within(panel).getByRole("textbox", { name: "Why this change is needed (optional)" }),
+      "The donor corrected the title.",
+    );
+    // Another change already waits: said in words, the offer and the reason kept.
+    await user.click(within(panel).getByRole("button", { name: "Propose this change" }));
+    expect(
+      await within(panel).findByText(/A change of this record is already waiting for review/),
+    ).toBeTruthy();
+    await user.click(within(panel).getByRole("button", { name: "Propose this change" }));
+    expect(
+      await screen.findByText(/Proposed for review\. The published record stays as it is/),
+    ).toBeTruthy();
+    const posts = sent.filter((r) => r.method === "POST" && r.path === `${API}/proposals`);
+    expect(posts).toHaveLength(2);
+    const body = posts[1]?.body as { record: { title: string }; reason: string };
+    expect(body.record.title).toBe("A corrected invented title");
+    expect(body.reason).toBe("The donor corrected the title.");
+    expect(posts[1]?.headers["if-match"]).toBe(
+      sent.find((r) => r.method === "PUT")?.headers["if-match"],
+    );
+    // The panel is gone, what was typed is still on screen, and it is no longer unsaved work.
+    expect(screen.queryByRole("region", { name: "Propose this change for review?" })).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Title/ }).value).toBe(
+      "A corrected invented title",
+    );
+    expect(screen.getByRole("button", { name: /^Save/ }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("closes the offer with nothing sent when the person says not now", async () => {
+    const sent = server([200, recordReply({ can: CATALOGER, state: "published" })], {
+      [STEP]: [200, ON],
+      [`PUT ${API}`]: [409, { error: "review_required", issues: [] }],
+    });
+    const user = userEvent.setup();
+    renderAt(PATH);
+    await opened();
+    const title = screen.getByRole<HTMLInputElement>("textbox", { name: /^Title/ });
+    await user.type(title, " changed");
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    const panel = await screen.findByRole("region", { name: "Propose this change for review?" });
+    await user.click(within(panel).getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("region", { name: "Propose this change for review?" })).toBeNull();
+    expect(sent.some((r) => r.path === `${API}/proposals`)).toBe(false);
+    // Still unsaved work.
+    expect(screen.getByRole("button", { name: /^Save/ }).hasAttribute("disabled")).toBe(false);
+  });
+
   it("shows the server's words and drops Publish when the step went on meanwhile", async () => {
     let on = false;
     server([200, recordReply({ can: ALL })], {

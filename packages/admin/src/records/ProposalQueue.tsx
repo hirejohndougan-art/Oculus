@@ -21,12 +21,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
+import { useMe } from "../frame/useMe";
 import { differenceLabel, draftDifferences, recordPath, valueText, whenText } from "./model";
 import {
   decideProposal,
   proposalsKey,
   useProposalComparison,
   useProposals,
+  withdrawProposal,
   useSiteAbilities,
   useTemplates,
   type Proposal,
@@ -184,11 +186,26 @@ function ProposalChanges(props: {
   );
 }
 
+/** Why a withdrawal was refused, in words. */
+function withdrawProblem(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = typeof error.body.error === "string" ? error.body.error : "";
+    if (code === "not_permitted") return "Only the person who proposed a change can withdraw it.";
+    if (code === "not_pending") return "This change has already been decided or withdrawn.";
+    if (code === "not_found") {
+      return "This change is no longer here: it was decided, or its record was moved or deleted.";
+    }
+  }
+  return problemText(error);
+}
+
 function ProposalRow(props: {
   readonly siteId: string;
   readonly change: Proposal;
   /** Whether the person may publish here: only then are the decisions offered. */
   readonly mayDecide: boolean;
+  /** Whether the signed-in person proposed it: then they may withdraw it (S-098b). */
+  readonly mine: boolean;
   readonly onDeciding: () => void;
   readonly onDecided: (message: string) => void;
 }) {
@@ -216,6 +233,22 @@ function ProposalRow(props: {
     } catch (error) {
       setProblem(decisionProblem(error));
       // It may have been decided or changed meanwhile: read the list again.
+      void queries.invalidateQueries({ queryKey: proposalsKey });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const withdraw = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    props.onDeciding();
+    try {
+      await withdrawProposal(props.siteId, change.id);
+      props.onDecided(`Withdrawn: your change of ${title}. The record stays as it was.`);
+      await queries.invalidateQueries({ queryKey: proposalsKey });
+    } catch (error) {
+      setProblem(withdrawProblem(error));
       void queries.invalidateQueries({ queryKey: proposalsKey });
     } finally {
       setBusy(false);
@@ -269,6 +302,20 @@ function ProposalRow(props: {
       ) : (
         <p className={styles.lead}>Someone who may publish on this site approves or rejects it.</p>
       )}
+      {props.mine ? (
+        <div className={styles.actions} role="group" aria-label={`Your change of ${title}`}>
+          <p className={styles.lead}>You proposed this change.</p>
+          <Button
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => {
+              void withdraw();
+            }}
+          >
+            Withdraw my change
+          </Button>
+        </div>
+      ) : null}
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}
@@ -281,6 +328,8 @@ function ProposalRow(props: {
 export function ProposalQueue(props: { readonly siteId: string }) {
   const proposals = useProposals(props.siteId);
   const abilities = useSiteAbilities(props.siteId);
+  const me = useMe();
+  const [moreProblem, setMoreProblem] = useState<string | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const deciding = () => {
@@ -296,9 +345,30 @@ export function ProposalQueue(props: { readonly siteId: string }) {
   }
   // This site's records, and records that belong to no site (they would
   // otherwise wait on no site's list).
-  const here = (proposals.data?.changes ?? []).filter(
-    (c) => c.siteId === props.siteId || c.siteId === null,
-  );
+  const here = (proposals.data?.pages ?? [])
+    .flatMap((page) => page.changes)
+    .filter((c) => c.siteId === props.siteId || c.siteId === null);
+  // The list comes a page at a time (S-086): more wait than are shown here.
+  const more = proposals.hasNextPage;
+  const showMore = async () => {
+    setMoreProblem(undefined);
+    setNotice(undefined);
+    const before = here.length;
+    const result = await proposals.fetchNextPage();
+    if (result.isError) {
+      setMoreProblem(`The next changes couldn't be loaded. ${problemText(result.error)}`);
+      return;
+    }
+    const now = (result.data?.pages ?? [])
+      .flatMap((page) => page.changes)
+      .filter((c) => c.siteId === props.siteId || c.siteId === null).length;
+    const added = now - before;
+    setNotice(
+      added === 0
+        ? "None of the next changes are of this site's records."
+        : `${String(added)} more ${added === 1 ? "change" : "changes"} shown.`,
+    );
+  };
   return (
     <section aria-labelledby="proposals-heading" aria-busy={proposals.isFetching}>
       <h2 id="proposals-heading" className={styles.sectionTitle} tabIndex={-1} ref={heading}>
@@ -327,7 +397,11 @@ export function ProposalQueue(props: { readonly siteId: string }) {
         </div>
       ) : here.length === 0 ? (
         <div className={styles.empty}>
-          <p>No changes are waiting for approval.</p>
+          <p>
+            {more
+              ? "None of the changes read so far are of this site's records."
+              : "No changes are waiting for approval."}
+          </p>
         </div>
       ) : (
         <ul className={styles.proposals}>
@@ -337,11 +411,35 @@ export function ProposalQueue(props: { readonly siteId: string }) {
               siteId={props.siteId}
               change={change}
               mayDecide={abilities.data?.review === true}
+              mine={
+                me.data?.userId !== undefined &&
+                change.proposedBy !== undefined &&
+                change.proposedBy === me.data.userId
+              }
               onDeciding={deciding}
               onDecided={decided}
             />
           ))}
         </ul>
+      )}
+      {more && !proposals.isPending && !proposals.isError ? (
+        <div className={styles.actions}>
+          <p className={styles.lead}>More changes are waiting than are shown here.</p>
+          <Button
+            variant="secondary"
+            isDisabled={proposals.isFetchingNextPage}
+            onPress={() => {
+              void showMore();
+            }}
+          >
+            Show more changes
+          </Button>
+        </div>
+      ) : null}
+      {moreProblem === undefined ? null : (
+        <Note tone="amber" alert>
+          {moreProblem}
+        </Note>
       )}
     </section>
   );

@@ -243,6 +243,142 @@ describe("Changes waiting for approval (T-049)", () => {
     );
   });
 
+  it("lets the person who proposed a change withdraw it, and nobody else's (S-098b)", async () => {
+    const MINE = { ...CHANGE, proposedBy: "00000000-0000-4000-8000-0000000000ff" };
+    const THEIRS = {
+      ...CHANGE,
+      id: "7f0c4c55-6a62-4b6f-9f5e-1d2a3b4c5d6e",
+      recordTitle: "Someone else's invented change",
+      proposedBy: "00000000-0000-4000-8000-0000000000aa",
+    };
+    let withdrawn = false;
+    const sent = server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": () => [200, { changes: withdrawn ? [THEIRS] : [MINE, THEIRS] }],
+        [`POST /api/proposals/${MINE.id}/withdraw`]: () => {
+          withdrawn = true;
+          return [200, { change: { ...MINE, state: "withdrawn" } }];
+        },
+      },
+      // Someone who may not publish: no Approve or Reject, but their own to withdraw.
+      false,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    const own = await within(section).findByRole("group", {
+      name: `Your change of ${MINE.recordTitle}`,
+    });
+    expect(within(own).getByText("You proposed this change.")).toBeTruthy();
+    expect(within(section).getAllByRole("button", { name: "Withdraw my change" })).toHaveLength(1);
+    expect(within(section).queryByRole("button", { name: "Approve" })).toBeNull();
+    const user = userEvent.setup();
+    await user.click(within(own).getByRole("button", { name: "Withdraw my change" }));
+    await waitFor(() => {
+      expect(within(section).getAllByRole("listitem")).toHaveLength(1);
+    });
+    const post = sent.find((r) => r.path === `/api/proposals/${MINE.id}/withdraw`);
+    expect(post?.method).toBe("POST");
+    expect(post?.body).toBeUndefined();
+    expect(within(section).getByRole("status").textContent).toContain(
+      "Withdrawn: your change of An invented lantern",
+    );
+    expect(within(section).queryByRole("button", { name: "Withdraw my change" })).toBeNull();
+    expect(document.activeElement).toBe(
+      within(section).getByRole("heading", { name: "Changes waiting for approval" }),
+    );
+  });
+
+  it("links the page for someone who catalogs but can't publish only while changes are reviewed (S-098b)", async () => {
+    const STEP = "GET /api/organization/approval-step";
+    server({ ...EMPTY_QUEUE, [STEP]: [200, { required: true }] }, false);
+    const first = renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("link", { name: ROW.title });
+    const nav = screen.getByRole("navigation", { name: "Oculus" });
+    const link = await within(nav).findByRole("link", { name: "Waiting for review" });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/review`);
+    first.unmount();
+    cleanup();
+    // The step off: as before, no link for them.
+    server({ ...EMPTY_QUEUE, [STEP]: [200, { required: false }] }, false);
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("link", { name: ROW.title });
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole("navigation", { name: "Oculus" })).queryByRole("link", {
+          name: "Waiting for review",
+        }),
+      ).toBeNull();
+    });
+    // Someone who can't catalog here either gets none, step on or not.
+    cleanup();
+    server(
+      {
+        ...EMPTY_QUEUE,
+        [STEP]: [200, { required: true }],
+        "GET /api/working-site": [200, { createKinds: [], review: false }],
+      },
+      false,
+    );
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("link", { name: ROW.title });
+    expect(
+      within(screen.getByRole("navigation", { name: "Oculus" })).queryByRole("link", {
+        name: "Waiting for review",
+      }),
+    ).toBeNull();
+  });
+
+  it("says why a withdrawal wasn't taken", async () => {
+    const MINE = { ...CHANGE, proposedBy: "00000000-0000-4000-8000-0000000000ff" };
+    server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": [200, { changes: [MINE] }],
+        [`POST /api/proposals/${MINE.id}/withdraw`]: [409, { error: "not_pending" }],
+      },
+      false,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    await userEvent.click(
+      await within(section).findByRole("button", { name: "Withdraw my change" }),
+    );
+    expect(
+      await within(section).findByText("This change has already been decided or withdrawn."),
+    ).toBeTruthy();
+  });
+
+  it("says when more changes wait than are shown, and shows the next ones when asked (S-098b)", async () => {
+    const LATER = {
+      ...CHANGE,
+      id: "8f0c4c55-6a62-4b6f-9f5e-1d2a3b4c5d6e",
+      recordTitle: "A later invented change",
+    };
+    const sent = server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": [200, { changes: [CHANGE], next: "cursor one" }],
+        "GET /api/proposals?after=cursor%20one": [200, { changes: [LATER], next: null }],
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    expect(
+      await within(section).findByText("More changes are waiting than are shown here."),
+    ).toBeTruthy();
+    expect(within(section).getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.click(within(section).getByRole("button", { name: "Show more changes" }));
+    expect(await within(section).findByRole("link", { name: LATER.recordTitle })).toBeTruthy();
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(section).getByRole("status").textContent).toContain("1 more change shown.");
+    // Nothing follows: the word and the button go.
+    expect(within(section).queryByText("More changes are waiting than are shown here.")).toBeNull();
+    expect(within(section).queryByRole("button", { name: "Show more changes" })).toBeNull();
+    expect(sent.some((r) => r.path === "/api/proposals?after=cursor%20one")).toBe(true);
+  });
+
   it("lists a change of a record that belongs to no site, and names whose change each button decides", async () => {
     server(
       {

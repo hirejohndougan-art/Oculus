@@ -15,6 +15,10 @@
  * - The workflow moves (D-075) and Delete show only where the server says
  *   the person may (`can`), and the server decides again on every request.
  *   The history panel shows only for people who may read history.
+ *   A save the approval step holds (`409 review_required`) is offered as a
+ *   proposal instead: "Propose this change", with an optional reason
+ *   (S-098b; `POST /api/records/:id/proposals`). The proposed draft stays on
+ *   screen and no longer counts as unsaved work.
  *   While the organization's approval step is on (read from
  *   `/api/organization/approval-step`, S-085b), Publish is offered only for
  *   a record that is ready for review, and a line says why it is missing.
@@ -59,6 +63,8 @@ import {
 import {
   approvalStepKey,
   mappingFits,
+  proposalsKey,
+  proposeChange,
   recordKey,
   useApprovalStep,
   useDublinCoreMapping,
@@ -306,6 +312,11 @@ function Editor(props: EditorProps) {
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
+  // A save the approval step held (S-098b): the offer to propose it instead,
+  // with the reason typed so far and why the last try wasn't taken.
+  const [propose, setPropose] = useState<{ reason: string; problem?: string }>();
+  // The draft as it was proposed: on screen still, but no longer unsaved work.
+  const [proposedAs, setProposedAs] = useState<Draft>();
   const lastChecked = useRef("");
   const leaving = useRef(false);
 
@@ -318,7 +329,9 @@ function Editor(props: EditorProps) {
     mappingReply.data !== undefined &&
     template !== undefined &&
     !mappingFits(mappingReply.data, template);
-  const dirty = !sameDraft(draft, start, template);
+  const dirty =
+    !sameDraft(draft, start, template) &&
+    !(proposedAs !== undefined && sameDraft(draft, proposedAs, template));
   const readOnly = !can.edit;
   const fieldKeys = useMemo(() => new Set((template?.fields ?? []).map((f) => f.key)), [template]);
   const byTarget = issuesByTarget(issues, fieldKeys);
@@ -448,6 +461,17 @@ function Editor(props: EditorProps) {
         setConflict({ changed });
         return;
       }
+      if (error instanceof ApiError && error.code === "review_required") {
+        // The approval step holds changes of this published record (D-140):
+        // nothing was saved; offer to propose the change for review instead.
+        setPropose({ reason: "" });
+        setStatus({
+          tone: "blue",
+          text: "Not saved: changes to this published record are reviewed before they are published.",
+        });
+        void queries.invalidateQueries({ queryKey: approvalStepKey });
+        return;
+      }
       const found = error instanceof ApiError ? issuesIn(error.body) : [];
       if (found.length > 0) {
         setIssues(found);
@@ -455,6 +479,44 @@ function Editor(props: EditorProps) {
       } else {
         setStatus({ tone: "amber", text: `Not saved. ${problemText(error)}` });
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Sends the held change for review as it stands on screen (S-098b). */
+  async function proposeNow() {
+    if (reply === undefined || propose === undefined || busy) return;
+    setBusy(true);
+    try {
+      await proposeChange(
+        siteId,
+        reply.record.id,
+        recordDraft(draft, template, reply.record),
+        reply.version,
+        propose.reason,
+      );
+      setProposedAs(draft);
+      setPropose(undefined);
+      setStatus({
+        tone: "green",
+        text: "Proposed for review. The published record stays as it is until someone who may publish approves your change. You can withdraw it on the Review page.",
+      });
+      await queries.invalidateQueries({ queryKey: proposalsKey });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 412) {
+        setPropose(undefined);
+        setConflict({ changed: [] });
+        return;
+      }
+      const found = error instanceof ApiError ? issuesIn(error.body) : [];
+      const problem =
+        error instanceof ApiError && error.code === "already_pending"
+          ? "A change of this record is already waiting for review. Withdraw it on the Review page, or wait until it is decided, then propose this one."
+          : found.length > 0
+            ? found.map((i) => i.message).join(" ")
+            : problemText(error);
+      setPropose({ reason: propose.reason, problem });
     } finally {
       setBusy(false);
     }
@@ -627,6 +689,41 @@ function Editor(props: EditorProps) {
         }}
       >
         <p>You have changes to this record that are not saved.</p>
+      </ConfirmPanel>
+      <ConfirmPanel
+        isOpen={propose !== undefined}
+        title="Propose this change for review?"
+        confirmLabel="Propose this change"
+        cancelLabel="Not now"
+        busy={busy}
+        onCancel={() => {
+          setPropose(undefined);
+        }}
+        onConfirm={() => {
+          void proposeNow();
+        }}
+      >
+        <p>
+          This record is published, and this organization reviews changes before they reach the
+          public site. Your change was not saved. Propose it, and someone who may publish here
+          approves or rejects it; until then the published record stays as it is and your changes
+          stay on this screen.
+        </p>
+        <TextInput
+          label="Why this change is needed (optional)"
+          value={propose?.reason ?? ""}
+          onChange={(reason) => {
+            setPropose({ reason });
+          }}
+          multiline
+          maxLength={2000}
+          help="The reviewer sees this with your change."
+        />
+        {propose?.problem === undefined ? null : (
+          <Note tone="amber" alert>
+            {propose.problem}
+          </Note>
+        )}
       </ConfirmPanel>
       {conflict === undefined ? null : (
         <div className={styles.panel} role="alert">
