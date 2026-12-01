@@ -277,6 +277,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
 | migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
 | migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090; 0202: S-067's 0150, which MT2's train had used). MT2's renumbering counts up from 0150 |
+| migrations 0203 to 0209 | MT1 (from its 0200 to 0229 block) | The deed template and deed form chains as MT1 carries them over: T-069c's 0084, T-069f's 0085, T-067b's 0089, T-067c2c1/c2c2's 0097, T-067d1/d2's 0099, in that order |
 | S-119 | W22 | U-012a: a command that reseals two-step secrets under a new secret key (filed) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
