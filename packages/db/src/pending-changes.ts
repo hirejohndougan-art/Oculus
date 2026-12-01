@@ -94,6 +94,35 @@ function checkOrganization(organizationId: unknown): void {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
 }
 
+/** The most a change's request may take as stored (0121's CHECK: its `jsonb` as text). */
+export const MAX_PENDING_REQUEST_BYTES = 4_194_304;
+
+function requestText(draft: unknown, options: Readonly<Record<string, unknown>>): string {
+  return JSON.stringify({ draft, options });
+}
+
+/**
+ * Whether the request would be over `limit` bytes as stored (S-086 item 6):
+ * measured by the database as 0121's CHECK measures it (`jsonb` prints
+ * differently from `JSON.stringify`), so a proposal over the cap is answered
+ * plainly before it is stored, not refused by the CHECK.
+ */
+export async function pendingRequestTooLarge(
+  db: Queryable,
+  draft: unknown,
+  options: Readonly<Record<string, unknown>>,
+  limit: number = MAX_PENDING_REQUEST_BYTES,
+): Promise<boolean> {
+  const text = requestText(draft, options);
+  // Over the limit already as compact JSON: `jsonb` prints the same text
+  // with spaces added (and numbers in full), never shorter.
+  if (Buffer.byteLength(text, "utf8") > limit) return true;
+  const rows = await db.rows<{ size: number }>(
+    sql`SELECT octet_length(${text}::jsonb::text)::integer AS size`,
+  );
+  return (rows[0]?.size ?? 0) > limit;
+}
+
 /**
  * Stores a proposed change, pending. `undefined` when another change of the
  * record is already waiting (0121's one-waiting index).
@@ -115,7 +144,7 @@ export async function insertPendingChange(
   if (!isRecordId(change.id) || !isRecordId(change.recordId) || !isUserId(change.proposedBy)) {
     throw new TypeError("Not an ID.");
   }
-  const request = JSON.stringify({ draft: change.draft, options: change.options });
+  const request = requestText(change.draft, change.options);
   const rows = await tx.rows<{ id: string }>(sql`
     INSERT INTO public.pending_record_changes AS p (organization_id, id, record_id, base_version,
       request, reason, proposed_by)
@@ -147,21 +176,43 @@ export async function readPendingChange(
 /** The most changes one list reads. */
 export const MAX_PENDING_LIST = 200;
 
-/** The organization's waiting changes, oldest first (or one record's, with `recordId`). */
+/**
+ * The organization's waiting changes, oldest first (or one record's, with
+ * `recordId`), a page at a time. A cursor that isn't one of the
+ * organization's changes gives none.
+ */
 export async function listPendingChanges(
   db: Queryable,
   organizationId: OrganizationId,
-  options: { readonly recordId?: string; readonly state?: PendingChangeState } = {},
+  options: {
+    readonly recordId?: string;
+    readonly state?: PendingChangeState;
+    /** Only the changes after this one (by when proposed, then ID): the next page. */
+    readonly after?: string;
+    /** At most this many (at most `MAX_PENDING_LIST`, which is the default). */
+    readonly limit?: number;
+  } = {},
 ): Promise<readonly PendingChange[]> {
   checkOrganization(organizationId);
   if (options.recordId !== undefined && !isRecordId(options.recordId)) return [];
+  if (options.after !== undefined && !isRecordId(options.after)) return [];
   const state = options.state ?? "pending";
+  const limit = Math.max(
+    1,
+    Math.min(MAX_PENDING_LIST, Math.trunc(options.limit ?? MAX_PENDING_LIST)),
+  );
+  const after = options.after ?? null;
+  // The cursor's change is read whatever its state now (changes are never
+  // deleted), so a page goes on after one decided meanwhile.
   const rows = await db.rows<Row>(sql`
     SELECT ${COLUMNS} FROM ${FROM}
     WHERE p.organization_id = ${organizationId}::uuid AND p.state = ${state}
       AND (${options.recordId ?? null}::uuid IS NULL OR p.record_id = ${options.recordId ?? null}::uuid)
+      AND (${after}::uuid IS NULL OR (p.proposed_at, p.id) > (
+        SELECT c.proposed_at, c.id FROM public.pending_record_changes c
+        WHERE c.organization_id = ${organizationId}::uuid AND c.id = ${after}::uuid))
     ORDER BY p.proposed_at, p.id
-    LIMIT ${MAX_PENDING_LIST}::integer`);
+    LIMIT ${limit}::integer`);
   return Object.freeze(rows.map(fromRow));
 }
 

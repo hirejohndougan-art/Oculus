@@ -889,6 +889,30 @@ export async function recordDependents(
 }
 
 /**
+ * Whether any record below `recordId` (as `recordDependents` walks them) is
+ * published (S-086 item 7): the walk is read only as far as the first one
+ * found (the recursive query is pulled a row at a time and `EXISTS` stops
+ * there), not the whole tree below an unpublished record.
+ */
+export async function hasPublishedDependent(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const rows = await db.rows<{ found: boolean }>(sql`
+    WITH RECURSIVE down(id, published) AS (
+      SELECT ${recordId}::uuid, false
+      UNION
+      SELECT r.id, r.workflow_state = 'published' FROM public.records r
+      JOIN down ON r.organization_id = ${organizationId}::uuid
+               AND (r.parent_id = down.id OR r.represents_id = down.id)
+    )
+    SELECT EXISTS (SELECT 1 FROM down WHERE published AND id <> ${recordId}::uuid) AS found`);
+  return rows[0]?.found === true;
+}
+
+/**
  * The IDs of `ids` and every record above them (parents, represented
  * records, their parents …), sorted; `undefined` past `MAX_CLOSURE_RECORDS`.
  * Read without locks, in the caller's transaction (S-020).

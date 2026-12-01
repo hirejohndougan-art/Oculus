@@ -23,13 +23,16 @@ import {
   type Validated,
 } from "@oculus/core";
 import {
+  MAX_PENDING_LIST,
   WRITER_PRIVILEGES,
   checkPublicReaderConnection,
   changeWorkflowState,
   checkWriterConnection,
   grantPublicReaderRole,
   grantWriterRole,
+  hasPublishedDependent,
   insertIdentifierType,
+  pendingRequestTooLarge,
   insertOrganization,
   insertTemplateVersion,
   migrate,
@@ -55,6 +58,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import {
+  PENDING_PAGE,
   createService,
   type PublicChangeRequest,
   type RecordService,
@@ -2763,7 +2767,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     });
     // Nothing public changed yet.
     expect((await publicText(org, record.id)).text).not.toContain("wire handle");
-    expect(ok(await service.listPendingChanges(ctx(org, BOB))).map((c) => c.id)).toEqual([
+    expect(ok(await service.listPendingChanges(ctx(org, BOB))).changes.map((c) => c.id)).toEqual([
       proposed.id,
     ]);
     // One change of a record waits at a time.
@@ -2818,7 +2822,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       decisionReason: "Not what the label says.",
     });
     expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
-    expect(ok(await service.listPendingChanges(ctx(org))).length).toBe(0);
+    expect(ok(await service.listPendingChanges(ctx(org))).changes.length).toBe(0);
     expect(
       await refusal(s.owner.execute(sql`DELETE FROM public.pending_record_changes`)),
     ).toMatchObject({ code: "23000" });
@@ -3113,7 +3117,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
         ),
       ),
     ).toEqual(["version_conflict"]);
-    expect(ok(await service.listPendingChanges(ctx(org))).length).toBe(0);
+    expect(ok(await service.listPendingChanges(ctx(org))).changes.length).toBe(0);
     // What she could save, she may propose; nothing was written by the try.
     const fine = ok(
       await service.proposeRecordChange(
@@ -3147,7 +3151,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     expect(codes(await service.readPendingChange(ctx(org, dana), proposed.id))).toEqual([
       "unknown_change",
     ]);
-    expect(ok(await service.listPendingChanges(ctx(org, dana)))).toEqual([]);
+    expect(ok(await service.listPendingChanges(ctx(org, dana))).changes).toEqual([]);
     // To her it is as unknown as a missing one, whatever she asks of it.
     for (const asked of [
       service.rejectRecordChange(ctx(org, dana), proposed.id),
@@ -3157,5 +3161,129 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       expect(codes(await asked)).toEqual(["unknown_change"]);
     }
     expect(ok(await service.readPendingChange(ctx(org, BOB), proposed.id)).state).toBe("pending");
+  });
+
+  it("pages the queue and finds the changes a person may see past many they may not (S-086 item 2)", async () => {
+    await ready();
+    const org = await organization();
+    if (folks === undefined) throw new Error("not ready");
+    const other = await makeSite(service, folks.root, org, "Invented other site");
+    const person = await folks.member(org, "Erin");
+    await grant(service, folks.root, org, { userId: person, role: "site_manager", siteId: other });
+    const erin = actorOf(person);
+    const made = async (siteId: SiteId, count: number) => {
+      const ids: RecordId[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const saved = ok(
+          await service.createRecord(
+            { organizationId: org, actor: rootActor(), siteId },
+            objectDraft(),
+          ),
+        );
+        ids.push(saved.record.id);
+      }
+      return ids;
+    };
+    // More of Alice's site's changes than one batch reads, all older than
+    // the other site's: before S-086 Erin saw none of hers.
+    const hidden = await made(siteFor(org), MAX_PENDING_LIST + 1);
+    const shown = await made(other, PENDING_PAGE + 1);
+    const waiting = async (ids: readonly RecordId[], from: number) => {
+      await s.owner.execute(sql`
+        INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+          request, proposed_by, proposed_at)
+        SELECT ${org}::uuid, gen_random_uuid(), r.id, 1, '{"draft": {}, "options": {}}'::jsonb,
+          ${folks?.root ?? ""}::uuid,
+          timestamptz '2026-01-01' + make_interval(secs => ${from}::integer + r.n::integer)
+        FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS r(id, n)`);
+    };
+    await waiting(hidden, 0);
+    await waiting(shown, 10_000);
+    const first = ok(await service.listPendingChanges(ctx(org, erin)));
+    expect(first.changes.map((c) => c.recordId)).toEqual(shown.slice(0, PENDING_PAGE));
+    expect(first.next).toBe(first.changes.at(-1)?.id);
+    const second = ok(
+      await service.listPendingChanges(ctx(org, erin), { after: String(first.next) }),
+    );
+    expect(second.changes.map((c) => c.recordId)).toEqual(shown.slice(PENDING_PAGE));
+    expect(second.next).toBeNull();
+    // Alice sees her site's, a page at a time, and none of the other site's.
+    const alices: string[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = ok(
+        await service.listPendingChanges(ctx(org), after === undefined ? {} : { after }),
+      );
+      alices.push(...page.changes.map((c) => c.recordId));
+      if (page.next === null) break;
+      after = page.next;
+    }
+    expect(alices).toEqual(hidden);
+    expect(codes(await service.listPendingChanges(ctx(org), { after: "not an id" }))).toEqual([
+      "invalid_after",
+    ]);
+    // A cursor from another organization gives nothing.
+    const elsewhere = await organization();
+    expect(
+      ok(await service.listPendingChanges(ctx(elsewhere), { after: String(first.next) })).changes,
+    ).toEqual([]);
+  }, 120_000);
+
+  it("answers a proposal over the stored cap plainly (S-086 item 6)", async () => {
+    const { org, record } = await publishedRecord();
+    // The cap lowered for the test: a real one needs a draft over 4 MiB.
+    const capped = createService(s.writer, { now: () => NOW, proposalByteLimit: 2_500 });
+    const sized = (text: string) => ({ ...record, fields: { ...record.fields, note: text } });
+    const asked = await capped.proposeRecordChange(ctx(org), record.id, sized("漢".repeat(1000)), {
+      expectedVersion: 2,
+    });
+    expect(codes(asked)).toEqual(["proposal_too_large"]);
+    expect(asked.ok ? "" : asked.issues[0]?.message).toContain("2500 bytes");
+    expect(ok(await service.listPendingChanges(ctx(org))).changes).toEqual([]);
+    // Under it, proposed as before.
+    ok(
+      await capped.proposeRecordChange(ctx(org), record.id, sized("x".repeat(1000)), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(() => createService(s.writer, { proposalByteLimit: 4_194_305 })).toThrow(RangeError);
+    // Measured as 0121's CHECK measures it: `jsonb` as text, with its spaces.
+    const draft = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${String(i)}`, i]));
+    const compact = Buffer.byteLength(JSON.stringify({ draft, options: {} }));
+    const stored = (
+      await s.owner.rows<{ size: number }>(
+        sql`SELECT octet_length(${JSON.stringify({ draft, options: {} })}::jsonb::text) AS size`,
+      )
+    )[0]?.size;
+    expect(stored).toBeGreaterThan(compact);
+    expect(await pendingRequestTooLarge(s.owner, draft, {}, compact)).toBe(true);
+    expect(await pendingRequestTooLarge(s.owner, draft, {}, stored ?? 0)).toBe(false);
+    expect(await pendingRequestTooLarge(s.owner, draft, {}, compact - 1)).toBe(true);
+  });
+
+  it("holds an unpublished record with a published record further below, and checks no further (S-086 item 7)", async () => {
+    await ready();
+    const org = await organization();
+    const fonds = await unitOf(org, "Invented Fonds", "fonds");
+    const series = await unitOf(org, "Invented series", "series", fonds.id);
+    const file = await unitOf(org, "Invented file", "file", series.id);
+    await unitOf(org, "Invented other series", "series", fonds.id);
+    expect(await s.owner.transaction((q) => hasPublishedDependent(q, org, fonds.id))).toBe(false);
+    ok(await service.publish(ctx(org), file.id, { expectedVersion: 1 }));
+    for (const id of [fonds.id, series.id]) {
+      expect(await s.owner.transaction((q) => hasPublishedDependent(q, org, id))).toBe(true);
+    }
+    expect(await s.owner.transaction((q) => hasPublishedDependent(q, org, file.id))).toBe(false);
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect(
+      codes(
+        await service.updateRecord(
+          ctx(org),
+          fonds.id,
+          { ...fonds, title: "Invented Fonds, renamed" },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["review_required"]);
   });
 });

@@ -176,6 +176,9 @@ import {
   decidePendingChange,
   insertPendingChange,
   listPendingChanges as listPendingChangesIn,
+  MAX_PENDING_LIST,
+  MAX_PENDING_REQUEST_BYTES,
+  pendingRequestTooLarge,
   readPendingChange as readPendingChangeIn,
   type PendingChange,
   checkWriterConnection,
@@ -211,6 +214,7 @@ import {
   lockRecordsShared,
   recordClosureIds,
   recordDependents,
+  hasPublishedDependent,
   searchRecords as searchStoredRecords,
   readOrganization,
   readRecordIdentifiers,
@@ -262,6 +266,18 @@ import {
  * Who is writing, and in which organization: built by the caller from the
  * signed-in session (D-019), never from a request.
  */
+/** One page of the review queue (`listPendingChanges`). */
+export interface PendingChangePage {
+  readonly changes: readonly PendingChange[];
+  /** The `after` for the page that follows; `null` when nothing follows. */
+  readonly next: string | null;
+}
+
+/** The most changes a page of the review queue shows. */
+export const PENDING_PAGE = 50;
+/** The most batches of the queue (`MAX_PENDING_LIST` each) one page reads. */
+const PENDING_BATCHES_READ = 5;
+
 export interface ServiceContext {
   /** The one organization the session works in. */
   readonly organizationId: OrganizationId;
@@ -420,6 +436,12 @@ export interface PublicChangeRequest {
 export interface ServiceOptions {
   /** The clock (for tests). Default: now. */
   readonly now?: () => Date;
+  /**
+   * The most a proposed change's request may take as stored (for tests):
+   * at most, and by default, the database's own cap (0121,
+   * `MAX_PENDING_REQUEST_BYTES`).
+   */
+  readonly proposalByteLimit?: number;
   /**
    * How many times an operation runs when it meets a deadlock or a
    * serialization failure (`retry`), counting the first. Default 3; 1 to 10.
@@ -689,8 +711,14 @@ export interface RecordService
     draft: unknown,
     options: UpdateOptions,
   ): Promise<ServiceResult<PendingChange>>;
-  /** The waiting changes of records the person may see (at most 200, oldest first). */
-  listPendingChanges(context: ServiceContext): Promise<ServiceResult<readonly PendingChange[]>>;
+  /**
+   * The waiting changes of records the person may see, oldest first, a page
+   * at a time (`options.after`: the `next` of the page before).
+   */
+  listPendingChanges(
+    context: ServiceContext,
+    options?: { readonly after?: string },
+  ): Promise<ServiceResult<PendingChangePage>>;
   /** One proposed change, for someone who may see its record (any state). */
   readPendingChange(
     context: ServiceContext,
@@ -1646,6 +1674,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > 10) {
     throw new RangeError("attempts is a whole number from 1 to 10.");
   }
+  const proposalByteLimit = options.proposalByteLimit ?? MAX_PENDING_REQUEST_BYTES;
+  if (
+    !Number.isInteger(proposalByteLimit) ||
+    proposalByteLimit < 1 ||
+    proposalByteLimit > MAX_PENDING_REQUEST_BYTES
+  ) {
+    throw new RangeError("proposalByteLimit is a whole number up to MAX_PENDING_REQUEST_BYTES.");
+  }
   const onError = options.onError;
   if (
     options.maxListedPublished !== undefined &&
@@ -2571,7 +2607,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (!(await approvalRequired(tx, org))) return false;
     const state = await readWorkflowState(tx, org, recordId);
     if (state?.state === "published") return true;
-    return (await recordDependents(tx, org, recordId)).some((d) => d.published);
+    return hasPublishedDependent(tx, org, recordId);
   }
 
   /**
@@ -2968,6 +3004,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           const draft = readDraft(draftInput, org, "update");
           if (!draft.ok) return draft;
+          const options: Record<string, unknown> = {};
+          for (const key of ["identifiers", "confirmDropped", "confirmTemplateMove"]) {
+            const value = own(opts.value, key);
+            if (value !== undefined) options[key] = value;
+          }
+          // S-086 item 6: the stored request's cap (0121), said plainly
+          // rather than met as the database's refusal.
+          if (await pendingRequestTooLarge(tx, draft.value, options, proposalByteLimit)) {
+            return refusal(
+              ["draft"],
+              "proposal_too_large",
+              `This change is too large to wait for review: a proposal may take at most ${proposalByteLimit % 1_048_576 === 0 ? `${String(proposalByteLimit / 1_048_576)} MiB` : `${String(proposalByteLimit)} bytes`} as stored.`,
+            );
+          }
           if (!(await approvalRequired(tx, org))) {
             return refusal(
               [],
@@ -3006,11 +3056,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           const user = actorUser(who.actor);
           if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
-          const options: Record<string, unknown> = {};
-          for (const key of ["identifiers", "confirmDropped", "confirmTemplateMove"]) {
-            const value = own(opts.value, key);
-            if (value !== undefined) options[key] = value;
-          }
           const saved = await insertPendingChange(tx, {
             organizationId: org,
             id: randomUUID(),
@@ -3033,26 +3078,53 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       );
     },
 
-    async listPendingChanges(context) {
+    async listPendingChanges(context, listOptions = {}) {
       return run("listPendingChanges", context, async (tx, who) => {
-        const access = await readAccess(tx, who.organizationId, who.actor);
-        if (!access.ok) return access;
-        const all = await listPendingChangesIn(tx, who.organizationId);
+        const after = (listOptions as { readonly after?: unknown } | null)?.after;
+        if (after !== undefined && (typeof after !== "string" || !isRecordId(after))) {
+          return refusal(
+            ["after"],
+            "invalid_after",
+            "`after` is a change ID from the page before.",
+          );
+        }
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        // S-086 item 2: read the queue a batch at a time after the cursor and
+        // keep the changes of records the person may edit or publish (a
+        // proposal is a whole draft of the record), each batch checked at
+        // once with no record locked, until a page is full or the reading
+        // stops; `next` goes on where it stopped. Opening a change checks
+        // again (`readPendingChange`).
         const shown: PendingChange[] = [];
-        for (const change of all) {
-          // Only for records the person may edit or publish: a proposal is
-          // a whole draft of the record (old versions need a permission too).
-          const seen = await mayChange(
-            tx,
-            who,
-            change.recordId as RecordId,
-            "share",
+        let cursor: string | undefined = after;
+        let next: string | null = null;
+        for (let batch = 0; batch < PENDING_BATCHES_READ; batch += 1) {
+          const read = await listPendingChangesIn(tx, who.organizationId, {
+            ...(cursor === undefined ? {} : { after: cursor }),
+          });
+          const visible = await allowed.value.allowedAmongUnlocked(
+            [...new Set(read.map((change) => change.recordId as RecordId))],
             [],
             proposalReaders,
           );
-          if (seen.ok) shown.push(change);
+          let full = false;
+          for (const change of read) {
+            cursor = change.id;
+            if (!visible.has(change.recordId as RecordId)) continue;
+            shown.push(change);
+            if (shown.length === PENDING_PAGE) {
+              full = true;
+              break;
+            }
+          }
+          // More may follow a full page, or a batch that wasn't the queue's last.
+          next = full || read.length === MAX_PENDING_LIST ? (cursor ?? null) : null;
+          if (full || read.length < MAX_PENDING_LIST) break;
         }
-        return { ok: true, value: Object.freeze(shown) };
+        // A full page whose last change was the queue's last says "more" once
+        // more and the page after is empty: cheaper than reading ahead.
+        return { ok: true, value: Object.freeze({ changes: Object.freeze(shown), next }) };
       });
     },
 

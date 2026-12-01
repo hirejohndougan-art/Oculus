@@ -152,6 +152,12 @@ describe("proposed changes over HTTP (T-035b2)", () => {
     expect(mine?.recordTitle).toBe(record.title);
     expect(mine?.siteId).toBe(record.siteId);
     expect(JSON.stringify(listed.json)).not.toContain("new wick");
+    // A page at a time (S-086 item 2): `next` is the `?after=` for the next.
+    expect(listed.json.next).toBeNull();
+    const after = await call("GET", `/api/proposals?after=${change.id}`, "manager");
+    expect([after.status, after.json]).toEqual([200, { next: null, changes: [] }]);
+    const badAfter = await call("GET", "/api/proposals?after=nope", "manager");
+    expect([badAfter.status, badAfter.json.error]).toEqual([422, "invalid"]);
     const one = await call("GET", `/api/proposals/${change.id}`, "manager");
     expect(JSON.stringify(one.json)).toContain("Tin and a new wick.");
     // One change of a record waits at a time.
