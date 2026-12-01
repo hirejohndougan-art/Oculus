@@ -1,4 +1,4 @@
--- A site's header and footer, live (T-084f1, D-161). Numbered 0160, reserved
+-- A site's header and footer, live (T-084f1, D-161). Numbered 0230, reserved
 -- in docs/SPRINT.md.
 --
 -- site_header_footers: one row per site whose header and footer were ever

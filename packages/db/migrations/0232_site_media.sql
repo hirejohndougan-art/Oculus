@@ -1,5 +1,5 @@
 -- A site's own media (T-088e1, D-171): images for its pages, such as
--- banners, kept apart from the catalog's files. Numbered 0162, reserved in
+-- banners, kept apart from the catalog's files. Numbered 0232, reserved in
 -- docs/SPRINT.md.
 --
 -- Like the logo (0081, D-138), each is the organization's content-addressed
@@ -79,13 +79,16 @@ ALTER TABLE public.site_media_events ENABLE ALWAYS TRIGGER site_media_events_app
 ALTER TABLE public.site_media_events ENABLE ALWAYS TRIGGER site_media_events_no_truncate;
 
 -- 3. The file jobs' views and checks, with the site's media beside the
---    other kinds of file (0049, 0133, 0137): every kind written out again,
---    as those files do. The branch built this as a function,
+--    other kinds of file (0049, 0133, 0137, 0201): every kind written out
+--    again, as those files do, EAD originals in the store included (0201,
+--    which landed while this was being merged: the file is numbered after
+--    it, or 0201 would have left the site's media out and the purge could
+--    have freed media still in use). The branch built this as a function,
 --    rebuild_stored_content_views(), that wrote the views and checks by
 --    EXECUTE from whichever kinds' tables exist; the merge train wrote them
 --    out instead (2026-11-30), because the setup check (S-055,
 --    first-setup.ts) holds every function in `public` against the text of
---    the migration that makes it and so refused the database after 0162
+--    the migration that makes it and so refused the database after 0232
 --    ("not made by Oculus's migrations: function stored_content_kept").
 --    A later migration that adds a kind of file writes all of them out
 --    again, this one's included (D-171's note).
@@ -95,6 +98,8 @@ CREATE OR REPLACE VIEW public.stored_contents AS
   SELECT organization_id, sha256, byte_size FROM public.accession_files
   UNION ALL
   SELECT organization_id, sha256, byte_size FROM public.site_logos
+  UNION ALL
+  SELECT organization_id, sha256, byte_size::bigint FROM public.ead_imports WHERE in_store
   UNION ALL
   SELECT organization_id, sha256, byte_size FROM public.site_media;
 
@@ -122,6 +127,8 @@ AS $$
                  WHERE a.organization_id = organization AND a.sha256 = content)
       OR EXISTS (SELECT 1 FROM public.site_logos l
                  WHERE l.organization_id = organization AND l.sha256 = content)
+      OR EXISTS (SELECT 1 FROM public.ead_imports e
+                 WHERE e.organization_id = $1 AND e.sha256 = $2 AND e.in_store)
       OR EXISTS (SELECT 1 FROM public.site_media m
                  WHERE m.organization_id = organization AND m.sha256 = content)
       OR EXISTS (SELECT 1 FROM public.file_scans s
@@ -144,6 +151,9 @@ AS $$
      AND NOT EXISTS (SELECT 1 FROM public.site_logos l
                      WHERE l.organization_id = organization AND l.sha256 = content
                        AND l.byte_size <> bytes)
+     AND NOT EXISTS (SELECT 1 FROM public.ead_imports e
+                     WHERE e.organization_id = $1 AND e.sha256 = $2 AND e.in_store
+                       AND e.byte_size <> $3)
      AND NOT EXISTS (SELECT 1 FROM public.site_media m
                      WHERE m.organization_id = organization AND m.sha256 = content
                        AND m.byte_size <> bytes)
