@@ -95,6 +95,14 @@ interface Rgba {
   readonly width: number;
   readonly height: number;
   readonly data: Uint8Array;
+  /**
+   * A JPEG decoded at a scale (T-074b3): the divisor of each side (8, 4 or
+   * 2) and the full image's size, whose coordinates a region job is in.
+   * Absent for a decode at full size.
+   */
+  readonly scale?: number;
+  readonly fullWidth?: number;
+  readonly fullHeight?: number;
 }
 
 // The codecs are CommonJS without bundled types (but jpeg-js's): loaded
@@ -2130,9 +2138,18 @@ export function precheckThumbnail(format: string, head: Uint8Array, limits: Imag
  * and returns what decoding it will cost; throws `ImageRefused` otherwise.
  * It reads the whole file (a VP8L stream's sub-images included), so it
  * runs in the decoder process only (review of T-072, B2): the server
- * checks just the header (`precheckThumbnail`).
+ * checks just the header (`precheckThumbnail`). `scales` (T-074b3) are the
+ * only scales a JPEG too large to decode whole may be decoded at, best
+ * first (a region's: `regionScales`), instead of the thumbnail's choice;
+ * `extraBytes` is what the caller needs beyond the decode.
  */
-export function planDecode(format: string, bytes: Uint8Array, limits: ImageLimits): DecodePlan {
+export function planDecode(
+  format: string,
+  bytes: Uint8Array,
+  limits: ImageLimits,
+  scales?: readonly number[],
+  extraBytes = 0,
+): DecodePlan {
   if (!THUMBNAIL_TYPES.has(format)) throw new ImageRefused("format");
   let width: number;
   let height: number;
@@ -2213,8 +2230,11 @@ export function planDecode(format: string, bytes: Uint8Array, limits: ImageLimit
     // DC terms at 1/8; T-074b1: a baseline file's lowest terms at 1/4 or
     // 1/2): the input, its rebuilt copy and the scaled decode.
     if (jpegLayout !== undefined && jpegLayout.components.length !== 2) {
-      for (const scale of jpegScalesFor(jpegLayout)) {
-        const scaled = Math.ceil((3 * bytes.length + jpegDcBytes(jpegLayout, scale)) * PLAN_MARGIN);
+      for (const scale of scales ?? jpegScalesFor(jpegLayout)) {
+        // A region's output and its encoding (`extraBytes`) come on top (T-074b3).
+        const scaled = Math.ceil(
+          (3 * bytes.length + jpegDcBytes(jpegLayout, scale) + extraBytes) * PLAN_MARGIN,
+        );
         if (scaled <= DECODE_BUDGET_BYTES) return { width, height, bytes: scaled, scale };
       }
     }
@@ -2482,9 +2502,12 @@ export async function decodeAny(
   bytes: Uint8Array,
   limits: ImageLimits,
   check: DecodeCheck = "planned",
-  scaled = true,
+  scales?: readonly number[],
+  extraBytes = 0,
 ): Promise<Rgba> {
-  if (format !== "image/webp") return decodeImage(format, bytes, limits, check, scaled);
+  if (format !== "image/webp") {
+    return decodeImage(format, bytes, limits, check, scales, extraBytes);
+  }
   const plan = check === "planned" ? planDecode(format, bytes, limits) : undefined;
   const body = check === "planned" ? walkWebp(bytes).body : bytes;
   let image: ReturnType<WebpDecode>;
@@ -2516,10 +2539,12 @@ export function decodeImage(
   bytes: Uint8Array,
   limits: ImageLimits,
   check: DecodeCheck = "planned",
-  scaled = true,
+  scales?: readonly number[],
+  extraBytes = 0,
 ): Rgba {
   if (format === "image/webp") throw new ImageRefused("format");
-  const size = check === "planned" ? planDecode(format, bytes, limits) : undefined;
+  const size =
+    check === "planned" ? planDecode(format, bytes, limits, scales, extraBytes) : undefined;
   const same = (width: number, height: number): boolean =>
     size === undefined || (width === size.width && height === size.height);
   try {
@@ -2528,8 +2553,6 @@ export function decodeImage(
       // the segments walked, each exactly as long as what it reads.
       const canonical = check === "planned" ? walkJpeg(bytes, true, true).canonical : undefined;
       if (check === "planned" && canonical === undefined) throw new ImageRefused("jpeg_marker");
-      // A region is in the full image's coordinates: no scaled decode for it.
-      if (size?.scale !== undefined && !scaled) throw new ImageRefused("too_large");
       if (size?.scale !== undefined && canonical !== undefined) {
         // Too large to decode whole: at 1/8 from its DC terms (T-074a), or
         // at 1/4 or 1/2 from its lowest terms (T-074b1).
@@ -2540,7 +2563,7 @@ export function decodeImage(
         ) {
           throw new ImageRefused("jpeg_header");
         }
-        return small;
+        return { ...small, scale: size.scale, fullWidth: size.width, fullHeight: size.height };
       }
       const input = canonical ?? bytes;
       const image = jpeg.decode(input, {
@@ -2761,6 +2784,74 @@ function reduceRegion(image: Rgba, job: RegionJob, kx: number, ky: number): Rgba
 }
 
 /**
+ * The scales a region of a JPEG too large to decode whole may be read at
+ * (T-074b3): those of `JPEG_SCALES` that leave at least the output's size
+ * on each side of the region (so the scaled decode is never upscaled, as
+ * the region never is), cheapest first. A region asked for at or above half
+ * its size has none: the full-size decode it needs doesn't fit, as before.
+ */
+export function regionScales(job: RegionJob): readonly number[] {
+  if (!wholeNumber(job.w, 1, THUMBNAIL_LIMITS.maxSide)) return [];
+  if (!wholeNumber(job.h, 1, THUMBNAIL_LIMITS.maxSide)) return [];
+  const ratio = Math.min(job.w / job.width, job.h / job.height);
+  return JPEG_SCALES.filter((scale) => scale <= ratio);
+}
+
+/** What a region's output and its encoding cost beyond the decode: 16 bytes a pixel, counted in the plan of a scaled decode. */
+const REGION_OUTPUT_BYTES_PER_PIXEL = 16;
+
+/**
+ * The box `x`, `y`, `w`, `h` (fractions of a pixel, in `image`'s own
+ * coordinates) averaged into `width` × `height` pixels, each the area-
+ * weighted mean of the pixels its share of the box covers, so a region cut
+ * from a scaled decode lands where it does in the full image (T-074b3: its
+ * edges fall between the scaled samples, not on them). The box is at least
+ * the output's size each way, and read only inside the image.
+ */
+function resampleBox(
+  image: Rgba,
+  box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  width: number,
+  height: number,
+): Rgba {
+  const out = new Uint8Array(width * height * 4);
+  const fw = box.w / width;
+  const fh = box.h / height;
+  const src = image.data;
+  const sums = new Float64Array(4);
+  for (let oy = 0; oy < height; oy++) {
+    const ya = box.y + oy * fh;
+    const yb = ya + fh;
+    const iy1 = Math.min(Math.ceil(yb), image.height);
+    for (let ox = 0; ox < width; ox++) {
+      const xa = box.x + ox * fw;
+      const xb = xa + fw;
+      const ix1 = Math.min(Math.ceil(xb), image.width);
+      sums.fill(0);
+      let weight = 0;
+      for (let y = Math.floor(ya); y < iy1; y++) {
+        const wy = Math.min(y + 1, yb) - Math.max(y, ya);
+        if (wy <= 0) continue;
+        for (let x = Math.floor(xa); x < ix1; x++) {
+          const wx = Math.min(x + 1, xb) - Math.max(x, xa);
+          if (wx <= 0) continue;
+          const w = wx * wy;
+          const i = (y * image.width + x) * 4;
+          sums[0] = (sums[0] ?? 0) + w * (src[i] ?? 0);
+          sums[1] = (sums[1] ?? 0) + w * (src[i + 1] ?? 0);
+          sums[2] = (sums[2] ?? 0) + w * (src[i + 2] ?? 0);
+          sums[3] = (sums[3] ?? 0) + w * (src[i + 3] ?? 0);
+          weight += w;
+        }
+      }
+      const o = (oy * width + ox) * 4;
+      for (let c = 0; c < 4; c++) out[o + c] = weight > 0 ? Math.round((sums[c] ?? 0) / weight) : 0;
+    }
+  }
+  return { width, height, data: out };
+}
+
+/**
  * A region of an image, scaled down (never up) to exactly the job's size,
  * as JPEG bytes (IIIF Image API, T-058c2, D-136). The job is checked
  * against the decoded image here, whatever the caller checked: whole
@@ -2768,6 +2859,12 @@ function reduceRegion(image: Rgba, job: RegionJob, kx: number, ky: number): Rgba
  * the region's and `REGION_OUTPUT_LIMITS`; anything else is
  * `ImageRefused("bad_region")`. Memory: the decode (planned, as a
  * thumbnail's), then at most twice the output size on each side.
+ *
+ * A JPEG too large to decode whole (T-074b3) is decoded at the coarsest
+ * scale that still leaves the output's size (`regionScales`: 1/2, 1/4 or
+ * 1/8), and the region, whose coordinates are the full image's, is cut from
+ * that decode through the scale factor (`resampleBox`): a region asked for
+ * at half its size or more still has no rendering (`too_large`).
  */
 export async function renderRegion(
   format: string,
@@ -2782,18 +2879,35 @@ export async function renderRegion(
   ) {
     throw new ImageRefused("bad_region");
   }
-  // Never the 1/8 decode of a large JPEG (T-074a): the job's coordinates
-  // are the full image's, so its region would be another part of it.
-  const image = flatten(await decodeAny(format, bytes, THUMBNAIL_LIMITS, check, false));
+  const image = flatten(
+    await decodeAny(
+      format,
+      bytes,
+      THUMBNAIL_LIMITS,
+      check,
+      regionScales(job),
+      REGION_OUTPUT_BYTES_PER_PIXEL * job.width * job.height,
+    ),
+  );
+  // The job is in the full image's coordinates, whatever the decode's scale.
+  const fullWidth = image.fullWidth ?? image.width;
+  const fullHeight = image.fullHeight ?? image.height;
   if (
-    !wholeNumber(job.x, 0, image.width - 1) ||
-    !wholeNumber(job.y, 0, image.height - 1) ||
-    !wholeNumber(job.w, 1, image.width - job.x) ||
-    !wholeNumber(job.h, 1, image.height - job.y) ||
+    !wholeNumber(job.x, 0, fullWidth - 1) ||
+    !wholeNumber(job.y, 0, fullHeight - 1) ||
+    !wholeNumber(job.w, 1, fullWidth - job.x) ||
+    !wholeNumber(job.h, 1, fullHeight - job.y) ||
     job.width > job.w ||
     job.height > job.h
   ) {
     throw new ImageRefused("bad_region");
+  }
+  const scale = image.scale ?? 1;
+  if (scale > 1) {
+    // `regionScales` kept the scaled region at least the output's size.
+    const box = { x: job.x / scale, y: job.y / scale, w: job.w / scale, h: job.h / scale };
+    if (box.w < job.width || box.h < job.height) throw new ImageRefused("too_large");
+    return jpeg.encode(resampleBox(image, box, job.width, job.height), QUALITY).data;
   }
   const { kx, ky } = regionBlocks(job);
   const reduced = reduceRegion(image, job, kx, ky);
