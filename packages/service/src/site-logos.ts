@@ -36,6 +36,7 @@ import {
   insertSiteLogoEvent,
   insertSystemEvent,
   isLogoDescription,
+  listSiteLogoDescriptions,
   lockOrganizationFiles,
   nextSiteLogoVersion,
   LOGO_MAX_BYTES,
@@ -50,6 +51,7 @@ import {
   updateSiteLogoDescription,
   type Queryable,
   type SiteLogo,
+  type SiteLogoDescription,
 } from "@oculus/db";
 import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
@@ -116,6 +118,14 @@ export interface SiteLogoOperations {
     siteId: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<{ readonly removed: true }>>;
+  /**
+   * The descriptions the site's logos have had, newest first (S-108): who
+   * set or changed the words and when, replaced and removed logos included.
+   */
+  siteLogoHistory(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<readonly SiteLogoDescription[]>>;
   /** The logo's bytes, to show it (a scan the server won't send is refused as files are). */
   siteLogoContent(context: unknown, siteId: unknown): Promise<ServiceResult<SiteLogoContent>>;
 }
@@ -141,6 +151,55 @@ const NOT_AN_IMAGE = (): ServiceRefusal =>
     "not_a_logo_image",
     "A logo is a PNG, JPEG or WebP image of at most 4,000 pixels a side whose size can be read from it.",
   );
+const ANIMATED = (): ServiceRefusal =>
+  refusal(
+    ["file"],
+    "animated_logo",
+    "A logo is a still image: this one is animated, or can't be checked for animation. Save it as a plain PNG, JPEG or WebP without animation (and without a large embedded colour profile).",
+  );
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/**
+ * Whether a logo's first bytes show a still image (S-108; WCAG 2.2 SC 2.2.2:
+ * moving content needs a way to pause it, and the public pages run no
+ * script). A JPEG is always still. A WebP says so in its header: animated
+ * only with a `VP8X` chunk whose animation flag is set (the WebP container
+ * specification), always within the first 30 bytes. A PNG is animated when
+ * an `acTL` chunk comes before its first `IDAT` (the APNG part of the PNG
+ * specification, third edition): `unknown` when the bytes read end before
+ * the first `IDAT`, so every animated PNG is refused whatever its size.
+ */
+export function logoMotion(mediaType: string, head: Uint8Array): "still" | "animated" | "unknown" {
+  const tag = (at: number): string => String.fromCharCode(...Array.from(head.subarray(at, at + 4)));
+  if (mediaType === "image/jpeg") return "still";
+  if (mediaType === "image/webp") {
+    if (head.length < 16) return "unknown";
+    if (tag(12) !== "VP8X") return "still";
+    if (head.length < 21) return "unknown";
+    return ((head[20] ?? 0) & 0x02) !== 0 ? "animated" : "still";
+  }
+  if (mediaType === "image/png") {
+    if (!PNG_SIGNATURE.every((byte, i) => head[i] === byte)) return "unknown";
+    let at = 8;
+    // Each chunk: a 4-byte length, a 4-byte type, the data, a 4-byte CRC.
+    while (at + 8 <= head.length) {
+      const length =
+        ((head[at] ?? 0) * 16_777_216 +
+          (head[at + 1] ?? 0) * 65_536 +
+          (head[at + 2] ?? 0) * 256 +
+          (head[at + 3] ?? 0)) >>>
+        0;
+      const type = tag(at + 4);
+      if (type === "acTL") return "animated";
+      if (type === "IDAT" || type === "IEND") return "still";
+      at += 12 + length;
+    }
+    return "unknown";
+  }
+  return "unknown";
+}
+
 const TOO_LARGE = (): ServiceRefusal =>
   refusal(["file"], "file_too_large", "A logo is at most 2 MB.");
 
@@ -246,6 +305,8 @@ export function siteLogoOperations(
         // By the bytes only (D-086), and its size from its header.
         const mediaType = sniffMediaType(received.head);
         if (!LOGO_TYPES.has(mediaType)) return NOT_AN_IMAGE();
+        // A still image only, told the same way whatever the file's size (S-108).
+        if (logoMotion(mediaType, received.head) !== "still") return ANIMATED();
         const size = viewDimensions(mediaType, received.head, received.size);
         if (
           size === undefined ||
@@ -437,6 +498,17 @@ export function siteLogoOperations(
           return { ok: true, value: Object.freeze({ removed: true as const }) };
         },
       );
+    },
+
+    siteLogoHistory(context, siteId) {
+      return run("siteLogoHistory", context, async (tx, who) => {
+        const site = await managedSite(tx, who, siteId);
+        if (!site.ok) return site;
+        return {
+          ok: true,
+          value: await listSiteLogoDescriptions(tx, who.organizationId, site.siteId),
+        };
+      });
     },
 
     async siteLogoContent(context, siteId) {

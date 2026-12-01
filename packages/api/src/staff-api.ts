@@ -1707,6 +1707,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The descriptions the site's logos have had, newest first (S-108).
+      method: "GET",
+      path: "/api/sites/:siteId/logo/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteLogoHistory(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => ({ descriptions: value }));
+      }),
+    },
+    {
       method: "PUT",
       path: "/api/sites/:siteId/logo/description",
       handler: signedIn("write", true, async (request, reply, { context }) => {

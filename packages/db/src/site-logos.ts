@@ -26,6 +26,8 @@ export const SITE_LOGO_TABLE_PRIVILEGES: Readonly<Record<string, readonly string
     site_logos: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // Every placing, setting and removal, append-only.
     site_logo_events: Object.freeze(["INSERT"]),
+    // Each description a logo has had (S-108, 0147): written by site_logos' trigger, append-only.
+    site_logo_descriptions: Object.freeze(["INSERT"]),
   });
 
 /** The logo's limits (0137's checks). */
@@ -246,4 +248,53 @@ export async function insertSiteLogoEvent(
     VALUES (${organizationId}::uuid, gen_random_uuid(), ${kind}, ${logo.id}::uuid,
       ${logo.siteId}::uuid, ${logo.sha256}, ${logo.size}::bigint, ${actor}, ${mtime}::bigint,
       ${touchFailed}::boolean, ${version}::integer)`);
+}
+
+/** One description a site's logo has had (S-108, 0147), newest first in `listSiteLogoDescriptions`. */
+export interface SiteLogoDescription {
+  readonly logoId: string;
+  readonly version: number;
+  readonly description: string;
+  readonly actor: string;
+  readonly at: string;
+}
+
+/** The most descriptions one read returns. */
+export const MAX_LOGO_DESCRIPTIONS = 200;
+
+/**
+ * The descriptions the site's logos have had, newest first (at most
+ * `MAX_LOGO_DESCRIPTIONS`): one for each logo set and each change of its
+ * words, replaced and removed logos included.
+ */
+export async function listSiteLogoDescriptions(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<readonly SiteLogoDescription[]> {
+  check(organizationId, siteId);
+  const rows = await db.rows<{
+    logo_id: string;
+    version: number;
+    description: string;
+    actor: string;
+    at: string;
+  }>(sql`
+    SELECT d.logo_id::text AS logo_id, d.version, d.description, d.actor,
+      to_char(d.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
+    FROM public.site_logo_descriptions d
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+    ORDER BY d.version DESC
+    LIMIT ${MAX_LOGO_DESCRIPTIONS}::integer`);
+  return Object.freeze(
+    rows.map((row) =>
+      Object.freeze({
+        logoId: row.logo_id,
+        version: row.version,
+        description: row.description,
+        actor: row.actor,
+        at: row.at,
+      }),
+    ),
+  );
 }
