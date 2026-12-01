@@ -51,7 +51,8 @@ The **sidebar** on the left has:
 - **Item records**: the site's catalog. This is where you will spend most of your time.
 - **Shared with this site**: records another site has offered to show on this one.
 - **Waiting for review**: records sent for review, if your role lets you publish.
-- **System settings**: for system managers only (sites, people and roles, templates, ID number types, sign-in rules, files and updates).
+- **People**, **Roles** and **Audit trail**: if your role includes managing people or reading the audit trail.
+- **System settings**: for system managers only (sites, templates, ID number types, sign-in rules, publishing, files and updates).
 
 You see only what your role allows. If a colleague has a link in their sidebar that you don't, their role is different; that is not a fault.
 
