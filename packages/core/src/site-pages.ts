@@ -27,6 +27,10 @@
  *   - `links` `{ items }`: 1 to 20 `{ label, link }`, links as the menus'
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
  *     http(s) address);
+ *   - `form` `{ kind, intro? }` (T-088h1, D-173): a contact form, research
+ *     request or donation offer with its fixed fields (site-forms.ts) and
+ *     an optional plain-text introduction of at most 1,000 characters; at
+ *     most one form on a page, and never in a header or footer;
  *   - the collection blocks (T-085), drawn on the server from public output
  *     only, a record's block showing nothing while the record isn't public
  *     on the site (D-080):
@@ -90,6 +94,7 @@
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { isRecordId } from "./record-id.js";
+import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
 import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
 
 export const MAX_PAGES = 50;
@@ -155,6 +160,7 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "image",
   "media",
   "links",
+  "form",
   "search",
   "facets",
   "items",
@@ -185,6 +191,7 @@ export type PageBlock =
       readonly caption?: string;
     }
   | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | { readonly type: "form"; readonly kind: FormKind; readonly intro?: string }
   | { readonly type: "search"; readonly label?: string }
   | { readonly type: "facets"; readonly heading?: string }
   | { readonly type: "items"; readonly recordId: string; readonly count: number }
@@ -654,12 +661,33 @@ export function checkBlock(
         ...(caption === undefined ? {} : { caption }),
       });
     }
+    case "form": {
+      onlyKeys(value, ["type", "kind", "intro"], path, issues);
+      const kind = value.kind;
+      if (!isFormKind(kind)) {
+        issues.push(
+          issue([...path, "kind"], "unknown_form", `A form is one of ${FORM_KINDS.join(", ")}.`),
+        );
+      }
+      const intro =
+        value.intro === undefined
+          ? undefined
+          : checkPlainText(
+              value.intro,
+              MAX_FORM_INTRO,
+              [...path, "intro"],
+              issues,
+              "An introduction",
+            );
+      if (!isFormKind(kind) || (value.intro !== undefined && intro === undefined)) return undefined;
+      return Object.freeze({ type: "form", kind, ...(intro === undefined ? {} : { intro }) });
+    }
     default:
       issues.push(
         issue(
           [...path, "type"],
           "unknown_block",
-          "A block is a heading, text, an image, a list of links, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard, a map).",
+          "A block is a heading, text, an image, a list of links, a form, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard, a map).",
         ),
       );
       return undefined;
@@ -797,6 +825,10 @@ function checkPage(
   });
   const popup =
     value.popup === undefined ? undefined : checkPopup(value.popup, [...path, "popup"], issues);
+  if (blocks.filter((b) => b.type === "form").length > 1) {
+    issues.push(issue([...path, "blocks"], "one_form", "A page holds at most one form."));
+    return undefined;
+  }
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
@@ -1077,6 +1109,14 @@ export function legalPageAt(address: string): LegalPage | undefined {
 export function legalPagesAmong(addresses: Iterable<string>): readonly LegalPage[] {
   const have = new Set(addresses);
   return LEGAL_PAGES.filter((l) => have.has(l.address));
+}
+
+/** The page's form block (at most one, T-088h1), if it has one. */
+export function pageForm(
+  page: SitePage,
+): Extract<PageBlock, { readonly type: "form" }> | undefined {
+  for (const block of page.blocks) if (block.type === "form") return block;
+  return undefined;
 }
 
 /** The page IDs the pages' and global blocks' links blocks link to (each must be one of the site's pages). */

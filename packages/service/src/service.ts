@@ -164,6 +164,7 @@ import {
   sitePublicAccessOperations,
   type SitePublicAccessOperations,
 } from "./site-public-access.js";
+import { submissionOperations, type SubmissionOperations } from "./site-submissions.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
@@ -586,6 +587,7 @@ export interface RecordService
     StorageOperations,
     ThemeOperations,
     SitePublicAccessOperations,
+    SubmissionOperations,
     SiteLogoOperations,
     SiteSearchOperations,
     SiteRedirectOperations,
@@ -3965,6 +3967,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...sitePublicAccessOperations(run),
     // A site's search and sharing settings (T-088c1, D-169).
     ...siteSearchOperations(run),
+    // What visitors send through a site's forms (T-088h1, D-173).
+    ...submissionOperations(run, clock),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),

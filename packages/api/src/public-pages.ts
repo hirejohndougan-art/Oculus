@@ -1122,6 +1122,9 @@ export function sitePage(
           ${unit.contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}
         </section>`;
       }
+      case "form":
+        // Drawn and taken on the public host by T-088h2; left out until then.
+        return "";
     }
   };
   const blocks = pageBlocksWithGlobals(page, found).map(draw);

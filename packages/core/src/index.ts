@@ -1009,6 +1009,7 @@ export {
   legalPageAt,
   legalPagesAmong,
   pageAt,
+  pageForm,
   pageLinkIds,
   pageMediaIds,
   pageRecordIds,
@@ -1036,6 +1037,16 @@ export {
   starterTheme,
   starterThemeFile,
 } from "./starter-themes.js";
+export {
+  FORM_FIELDS,
+  FORM_KINDS,
+  FORM_KIND_LABELS,
+  MAX_FORM_ANSWERS_CHARS,
+  MAX_FORM_INTRO,
+  isFormKind,
+  validateFormAnswers,
+} from "./site-forms.js";
+export type { FormAnswers, FormField, FormFieldType, FormKind } from "./site-forms.js";
 export {
   EMPTY_HEADER_FOOTER,
   HEADER_FOOTER_PARTS,

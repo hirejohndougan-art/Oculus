@@ -57,6 +57,7 @@ const ALL_TABLES = [
   "pending_record_changes",
   "people_events",
   "public_search_documents",
+  "public_submissions",
   "record_identifiers",
   "record_shares",
   "record_term_index",
