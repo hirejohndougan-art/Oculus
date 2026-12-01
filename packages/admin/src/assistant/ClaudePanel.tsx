@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
 import { Choice } from "../records/controls";
+import { useReauthenticated } from "../people/Reauth";
 import styles from "./ClaudePanel.module.css";
 
 type Block =
@@ -260,6 +261,16 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
     onError: failed,
   });
 
+  // A risky change asks for the password again first, as by hand (S-147).
+  const reauth = useReauthenticated("To confirm Claude's changes");
+  const confirmChanges = () => {
+    void reauth
+      .run(async () => {
+        await decide.mutateAsync("confirm");
+      })
+      .catch(() => undefined);
+  };
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     if (text.trim() === "" || send.isPending) return;
@@ -312,13 +323,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
               ))}
             </ul>
             <div className={styles.row}>
-              <Button
-                variant="primary"
-                isDisabled={decide.isPending}
-                onPress={() => {
-                  decide.mutate("confirm");
-                }}
-              >
+              <Button variant="primary" isDisabled={decide.isPending} onPress={confirmChanges}>
                 Confirm
               </Button>
               <Button
@@ -387,6 +392,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
           </Button>
         </div>
       </form>
+      {reauth.form}
     </aside>
   );
 }

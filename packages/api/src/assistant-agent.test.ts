@@ -19,7 +19,14 @@ import { ASSISTANT_TOOLS } from "./assistant-tools.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
-import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  ageSession,
+  fullSession,
+  makeWorld,
+  ok,
+  type World,
+} from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 const API_KEY = `sk-ant-api03-invented${"z".repeat(40)}LmNo`;
@@ -89,6 +96,9 @@ beforeAll(async () => {
   await make("root", w.root, w.a);
   await make("cataloger", w.cataloger, w.a);
   await make("manager", w.manager, w.a);
+  const stale = await fullSession(w.db, w.root, w.a);
+  await ageSession(w.db, stale.sessionId, 11 * 60);
+  tokens.staleRoot = stale.token;
 }, 120_000);
 
 afterAll(async () => {
@@ -453,6 +463,33 @@ describe("building the public sites (T-107e)", () => {
       proposal: (asked.json.pending as { id: string }).id,
       decision: "cancel",
     });
+  });
+});
+
+describe("a recent sign-in for risky changes (S-147)", () => {
+  it("won't confirm a risky change from a session without one, and runs nothing", async () => {
+    await settings(true, "every_change");
+    await level(w.root, { reach: "system" });
+    const id = await start("staleRoot");
+    script = [calls({ name: "create_site", input: { name: "Invented annex" } }), says("Made.")];
+    const asked = await call("POST", `/api/assistant/conversations/${id}/messages`, "staleRoot", {
+      text: "Make an annex site.",
+    });
+    const pending = asked.json.pending as { id: string };
+    const refused = await call("POST", `/api/assistant/conversations/${id}/decide`, "staleRoot", {
+      proposal: pending.id,
+      decision: "confirm",
+    });
+    expect([refused.status, refused.json.error]).toEqual([403, "reauthentication_required"]);
+    const sites = await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.sites WHERE name = 'Invented annex'`);
+    expect(sites[0]?.n).toBe(0);
+    // Cancelling needs none.
+    const cancelled = await call("POST", `/api/assistant/conversations/${id}/decide`, "staleRoot", {
+      proposal: pending.id,
+      decision: "cancel",
+    });
+    expect(cancelled.status).toBe(200);
   });
 });
 

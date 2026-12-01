@@ -40,7 +40,9 @@
  * - `POST /api/assistant/conversations/:id/decide` `{ proposal, decision:
  *   "confirm" | "cancel", uploads? }`: answers the waiting changes; the
  *   browser runs confirmed uploads first (marked `X-Oculus-Assistant: 1`)
- *   and reports `{ toolUseId, fileId | error }` for each.
+ *   and reports `{ toolUseId, fileId | error }` for each. Confirming a
+ *   risky change needs a recent sign-in, as making it by hand does (S-147:
+ *   `403 reauthentication_required`, nothing run).
  * Without an agent (no secret key on the server), the conversation routes
  * answer `503 assistant_unavailable`.
  *
@@ -193,11 +195,22 @@ export function assistantApiRoutes(options: AssistantApiOptions, shared: Shared)
     {
       method: "POST",
       path: "/api/assistant/conversations/:id/decide",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const id = conversationId(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["proposal", "decision", "uploads"], reply);
         if (extra) return extra;
+        // Confirming a risky change (publishing, deleting, sites, System
+        // settings…) needs the same recent sign-in as making it by hand
+        // (S-147): a session left open can't have Claude make it.
+        if (body.decision === "confirm") {
+          const read = await service.readConversation(context, id);
+          const pending = read.ok ? (read.value.pending as { calls?: unknown } | null) : null;
+          const calls = Array.isArray(pending?.calls)
+            ? (pending.calls as { kind?: unknown }[])
+            : [];
+          if (calls.some((c) => c.kind === "risky")) recentSignIn(session);
+        }
         return turnReply(
           await agent().decide(context, id, body.proposal, body.decision, body.uploads),
           reply,
