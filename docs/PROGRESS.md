@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 05:01 CT — MT1 — train-MT1-14: 3 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-106a, T-106b and T-106c (updates from GitHub, a notice for system managers and automatic updates; autopilot branches, in order). T-106b's migration renumbered 0253 to 0263: main had reached 0262 (T-107) before it merged. Catalog fingerprints regenerated.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-14 before the lock · tests_passing 7554 (floor 7440 → 7554) · npm audit clean
+- Next: the next batch
 ## 2026-12-01 04:24 CT — MT1 — train-MT1-13: 2 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: S-147 and S-146 (autopilot branches), follow-ups to the Claude assistant (T-107), merged cleanly; no migrations. One small fix at the gate: S-146's tool test now checks `typeof t.uploaded` (ESLint's unbound-method failed the gate); what it checks is unchanged.
