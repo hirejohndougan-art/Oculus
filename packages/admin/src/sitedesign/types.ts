@@ -256,6 +256,28 @@ export interface PagesDraftView {
   readonly changedAt: string;
 }
 
+/** A site's header and footer (T-084f, D-161): headings, text and links. */
+export interface SiteHeaderFooter {
+  readonly header: { readonly blocks: readonly PageBlock[] };
+  readonly footer: { readonly blocks: readonly PageBlock[] };
+}
+
+export const MAX_HEADER_FOOTER_BLOCKS = 10;
+
+/** The site's live header and footer (`GET /api/sites/:id/header-footer`). */
+export interface SiteHeaderFooterView {
+  readonly headerFooter: SiteHeaderFooter;
+  readonly version: number;
+}
+
+/** A draft of the site's header and footer (T-084f). */
+export interface HeaderFooterDraftView {
+  readonly headerFooter: SiteHeaderFooter;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
 /** The site's design drafts (T-084b): the parts with a draft. */
 export interface SiteDesignDraft {
   readonly theme: ThemeDraftView | null;
@@ -263,4 +285,6 @@ export interface SiteDesignDraft {
   readonly menus?: MenusDraftView | null;
   /** Absent from a server before T-084d. */
   readonly pages?: PagesDraftView | null;
+  /** Absent from a server before T-084f. */
+  readonly headerFooter?: HeaderFooterDraftView | null;
 }

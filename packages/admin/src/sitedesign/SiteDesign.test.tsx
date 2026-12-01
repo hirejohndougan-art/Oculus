@@ -104,8 +104,14 @@ describe("who sees Design", () => {
     expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
   });
 
-  it("has the six tabs, and says plainly which aren't built yet", async () => {
-    server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
+  it("has the six tabs", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
     const { router } = renderAt(DESIGN);
     const tabs = await screen.findByRole("navigation", { name: "Design" });
     expect(
@@ -124,7 +130,7 @@ describe("who sees Design", () => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
     });
     await userEvent.click(within(tabs).getByRole("link", { name: "Headers and Footers" }));
-    expect(await screen.findByText(/isn't built yet/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Headers and Footers" })).toBeTruthy();
   });
 });
 
@@ -822,5 +828,65 @@ describe("pages (T-084d2)", () => {
     await userEvent.click(await screen.findByRole("option", { name: "One of the site's pages" }));
     await userEvent.click(within(link).getByRole("button", { name: /The page/ }));
     expect(await screen.findByRole("option", { name: "About <i>us</i> (/about)" })).toBeTruthy();
+  });
+});
+
+describe("headers and footers (T-084f1)", () => {
+  it("edits the header and footer as blocks and saves them as a draft", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        {
+          headerFooter: {
+            header: { blocks: [{ type: "text", paragraphs: ["Since <1909>"] }] },
+            footer: { blocks: [] },
+          },
+          version: 2,
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: () => [
+        200,
+        { draft: { theme: null, headerFooter: draft } },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (put) => {
+        draft = {
+          headerFooter: put.body,
+          version: 1,
+          basedOn: 2,
+          changedAt: "2026-11-30T10:00:00.000Z",
+        };
+        return [200, { headerFooter: draft }];
+      },
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    const text = await screen.findByRole("group", { name: "Header block 1: Text" });
+    expect(within(text).getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ }).value).toBe(
+      "Since <1909>",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /A new footer block/ }));
+    // No images in a header or footer.
+    expect(screen.queryByRole("option", { name: "A record's image" })).toBeNull();
+    await userEvent.click(await screen.findByRole("option", { name: "Heading" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to the footer" }));
+    await userEvent.type(
+      within(screen.getByRole("group", { name: "Footer block 1: Heading" })).getByRole("textbox", {
+        name: /Heading/,
+      }),
+      "Visit us",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect(
+      await screen.findByText("Header and footer saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({
+      header: { blocks: [{ type: "text", paragraphs: ["Since <1909>"] }] },
+      footer: { blocks: [{ type: "heading", level: 2, text: "Visit us" }] },
+    });
+    expect(await screen.findByText(/Not published yet: the header and footer/)).toBeTruthy();
   });
 });

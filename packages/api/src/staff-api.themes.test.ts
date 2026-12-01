@@ -368,7 +368,7 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     const live = await call("GET", `/api/sites/${site}/theme`, { as: "manager" });
     const liveBefore = live.json;
     expect((await call("GET", `/api/sites/${site}/design`, { as: "manager" })).json).toEqual({
-      draft: { theme: null, menus: null, pages: null },
+      draft: { theme: null, menus: null, pages: null, headerFooter: null },
     });
     // A draft needs If-None-Match the first time.
     expect(
@@ -577,6 +577,50 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
           })
         ).status,
       ).toBe(404);
+    }
+  });
+});
+
+describe("a site's header and footer over HTTP (T-084f1)", () => {
+  it("saves them as a draft, publishes them live, and answers 404 out of reach", async () => {
+    const site = w.a1;
+    const before = await call("GET", `/api/sites/${site}/header-footer`, { as: "manager" });
+    expect([before.status, before.json]).toEqual([
+      200,
+      { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+    ]);
+    const document = {
+      header: { blocks: [{ type: "text", paragraphs: ["Since 1909"] }] },
+      footer: { blocks: [{ type: "heading", level: 3, text: "Visit us" }] },
+    };
+    const image = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { header: { blocks: [{ type: "image", recordId: site, description: "x" }] } },
+    });
+    expect([image.status, issueCodes(image)]).toEqual([422, ["not_here"]]);
+    const saved = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: document,
+    });
+    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
+    const published = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "manager",
+      body: {},
+    });
+    expect([published.status, published.json]).toEqual([200, { published: ["header_footer"] }]);
+    expect((await call("GET", `/api/sites/${site}/header-footer`, { as: "manager" })).json).toEqual(
+      { headerFooter: document, version: 1 },
+    );
+    for (const [who, other] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect((await call("GET", `/api/sites/${other}/header-footer`, { as: who })).status).toBe(
+        404,
+      );
     }
   });
 });

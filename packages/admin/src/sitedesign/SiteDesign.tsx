@@ -16,7 +16,8 @@
  * - **Pages** (T-084d2, D-161): the site's own pages, from blocks, saved as
  *   a draft (`PUT /api/sites/:id/design/pages`); PagesTab.tsx.
  * - **Page templates** (T-084e): each kind of page's layout.
- * - **Headers and Footers** come with T-084f; its tab says so.
+ * - **Headers and Footers** (T-084f1, D-161): the site's one header and
+ *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -40,6 +41,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
+import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -72,10 +74,6 @@ export const TABS = [
   { path: "headers-footers", label: "Headers and Footers" },
 ] as const;
 
-const LATER: Readonly<Record<string, string>> = {
-  "headers-footers": "The site's one header and one footer will be edited here.",
-};
-
 export function siteThemeKey(siteId: string) {
   return ["site", siteId, "theme"] as const;
 }
@@ -99,16 +97,20 @@ export function SiteDesign() {
   const site = me.sites.find((s) => s.siteId === siteId);
   const theme = useSiteTheme(siteId);
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
-  const livePages = useSitePages(siteId, theme.data !== undefined && tab === "menus");
+  const livePages = useSitePages(
+    siteId,
+    theme.data !== undefined && (tab === "menus" || tab === "headers-footers"),
+  );
+  const linkPages = (drafts.data?.draft.pages?.pages ?? livePages.data?.pages)?.pages ?? [];
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
   const known = TABS.find((t) => t.path === tab);
   const heading = (
     <div>
       <h1 className={records.pageTitle}>Design{site === undefined ? "" : `: ${site.siteName}`}</h1>
       <p className={records.lead}>
-        How this site&apos;s public pages look: its menus, own pages, theme, colours, fonts and
-        logo, and soon its header and footer. Your changes are kept as a draft: the public site
-        shows them once you publish them.
+        How this site&apos;s public pages look: its menus, own pages, header and footer, theme,
+        colours, fonts and logo. Your changes are kept as a draft: the public site shows them once
+        you publish them.
       </p>
     </div>
   );
@@ -164,11 +166,7 @@ export function SiteDesign() {
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : known.path === "menus" ? (
-        <MenusTab
-          siteId={siteId}
-          draft={drafts.data.draft.menus ?? null}
-          pages={(drafts.data.draft.pages?.pages ?? livePages.data?.pages)?.pages ?? []}
-        />
+        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (
@@ -178,13 +176,11 @@ export function SiteDesign() {
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : (
-        <section className={records.panel} aria-labelledby="later-title">
-          <h2 id="later-title" className={records.sectionTitle}>
-            {known.label}
-          </h2>
-          <p className={records.meta}>{LATER[known.path]}</p>
-          <p className={records.meta}>This part of Design isn&apos;t built yet.</p>
-        </section>
+        <HeadersFootersTab
+          siteId={siteId}
+          draft={drafts.data.draft.headerFooter ?? null}
+          pages={linkPages}
+        />
       )}
     </>
   );
@@ -232,6 +228,7 @@ const PART_NAMES: Readonly<Record<string, string>> = {
   theme: "the theme, colours and fonts",
   menus: "the menus",
   pages: "the pages",
+  header_footer: "the header and footer",
 };
 
 /** Says what is waiting to be published, and publishes or discards it. */
@@ -244,6 +241,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteMenusKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: sitePagesKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
   };
   const publish = useMutation({
     mutationFn: () =>
@@ -271,6 +269,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     ...(props.draft.theme === null ? [] : ["theme"]),
     ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
     ...((props.draft.pages ?? null) === null ? [] : ["pages"]),
+    ...((props.draft.headerFooter ?? null) === null ? [] : ["header_footer"]),
   ];
   return (
     <div aria-live="polite">
