@@ -3,7 +3,7 @@
 For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 
 1. **[Signing in, finding and cataloging records](signing-in-and-cataloging.md)**: your account and two-step sign-in, choosing a site, finding records, the record editor, ID numbers, and adding photos, scans and other files.
-2. **Publishing, review and history** (U-011b, not written yet).
+2. **[Publishing, review and history](publishing-review-and-history.md)**: the four statuses, what the publish check looks at, what becomes public and what never does, the review step, a record's history and restoring a version, the audit trail, and sharing an item with another site.
 3. **Accessions, donors and deeds; EAD; the public site's Design screen** (U-011c, not written yet).
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
