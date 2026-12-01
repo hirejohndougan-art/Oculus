@@ -16,6 +16,7 @@ import {
   openDatabase,
   sql,
   writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -733,5 +734,99 @@ describe("collection blocks on the public host (T-085a)", () => {
     expect(recent).toContain('<a href="/browse">Browse the whole collection</a>');
     // Not drawn before T-085b: nothing, not a broken block.
     expect(page.body).not.toContain("undefined");
+  });
+});
+
+describe("item grids, finding-aid trees and browse facets on the public host (T-085b)", () => {
+  it("draw a unit's public parts and the site's public facets, nothing unpublished", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-unit",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const unit = (title: string, level: string, parentId?: string) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "archival_unit",
+        level,
+        ...(parentId === undefined ? {} : { parentId }),
+        title,
+        templateKey: "t-unit",
+        fields: { rights: { uri: INC } },
+      });
+    const fonds = await unit("An invented <harbour> fonds", "fonds");
+    await publishAs(w, w.a, fonds);
+    const series = await unit("An invented series of letters", "series", fonds);
+    await publishAs(w, w.a, series);
+    const secret = await unit("An invented secret series", "series", fonds);
+    const file1 = await unit("An invented file of 1909", "file", series);
+    await publishAs(w, w.a, file1);
+    const file2 = await unit("An invented file of 1910", "file", series);
+    await publishAs(w, w.a, file2);
+    const file3 = await unit("An invented file of 1911", "file", series);
+    await publishAs(w, w.a, file3);
+    const hidden = await unit("An invented unpublished fonds", "fonds");
+    // The public search index, as the background pass writes it.
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [
+          file1,
+          { text: "letters", types: ["Text"], subjects: ["Harbours & <ships>"], decades: [1900] },
+        ],
+        [file2, { text: "letters", types: ["Text"], subjects: [], decades: [1910] }],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Finding aids",
+            address: "/finding-aids",
+            blocks: [
+              { type: "tree", recordId: fonds },
+              { type: "items", recordId: series, count: 2 },
+              { type: "facets", heading: "Browse by <kind>" },
+              { type: "items", recordId: hidden, count: 4 },
+              { type: "tree", recordId: hidden },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/finding-aids", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // The tree: the fonds' public parts under it, its title escaped.
+    const tree = body.slice(body.indexOf('<section class="page-tree">'));
+    expect(tree).toContain(`<a href="/records/${fonds}">An invented &lt;harbour&gt; fonds</a>`);
+    expect(tree).toContain(`href="/records/${series}"`);
+    expect(tree).toContain(`href="/records/${file1}"`);
+    // The grid: two of the series' parts, and a link to see the rest.
+    const grid = body.slice(body.indexOf('<section class="page-items">'));
+    expect(grid).toMatch(/<ul class="contents grid">/);
+    expect((grid.slice(0, grid.indexOf("</ul>")).match(/<li>/g) ?? []).length).toBe(2);
+    expect(grid).toContain(`<a href="/records/${series}">See everything in`);
+    // The facets: public values only, as links to searches.
+    expect(body).toContain('<nav aria-label="Browse by &lt;kind&gt;" class="facets page-facets">');
+    expect(body).toContain(
+      `<a href="/search?subject=${encodeURIComponent("Harbours & <ships>").replace(/&/g, "&amp;")}">`,
+    );
+    expect(body).toContain("Harbours &amp; &lt;ships&gt;");
+    expect(body).toContain('href="/search?decade=1910"');
+    // Nothing unpublished is named or drawn.
+    for (const id of [secret, hidden]) expect(body).not.toContain(id);
+    expect(body).not.toContain("secret series");
+    expect(body).not.toContain("unpublished fonds");
+    expect((body.match(/<section class="page-items">/g) ?? []).length).toBe(1);
+    expect((body.match(/<section class="page-tree">/g) ?? []).length).toBe(1);
   });
 });
