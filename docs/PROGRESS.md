@@ -2,6 +2,40 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 20:40 CT — W18 — T-084a2b2 Site Design: the Design link from the person's roles (partial; claim released)
+- Result: partial; claim released so another worker can take it
+- What changed: branch autopilot/T-084a2b2, last commit 79d8da25; base: main. The working site's abilities say whether the person may change its look, and the Design link is decided from that. Tests not updated; points 3 and 7 not started (see the task's line).
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run
+- Next: W18's run ended here (John closed the chat). Everything else W18 built is pushed and marked BUILT.
+
+## 2026-11-30 20:27 CT — W18 — S-118 A public ID number type more published records carry than can be listed
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-118, last commit 558b9b6d; base: autopilot/S-103c. Past the list's limit, saving a public ID number type (making it public, or renaming it) was refused outright; it is now confirmed by the exact count of published records, as a first Dublin Core mapping is (S-039). The admin's confirmation says the number.
+- Decisions: D-096's S-039 note extended. Correction: my 20:12 CT edit of S-118's line said S-103a had already fixed the rename; it hadn't (S-103a's own line says so). The line is right now.
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 20:01 CT — MT2 (merge train) — train-MT2-2: T-080f4, T-084a, T-084b, T-084e, T-084c, T-084d1, T-084d2, T-084d3, T-084d4, T-081a
+- Result: merged, not reviewed (Stage 2b): the locked-site setting in the admin and the Site Design chain up to pages and their images, with the five starter themes as data
+- What changed: merged from autopilot/T-080f4, integrate-T-084a, autopilot/T-084b, T-084e, T-084c, T-084d1, T-084d2, T-084d3, T-084d4 and T-081a. Migrations renumbered above main's highest: 0087 to 0156, 0098 to 0157, 0100 to 0158, 0101 to 0159.
+- Fixed by the train: 0159's new public_site_look keeps 0142's released mark (train-MT2-1's test covers it); the Design screen reloads the draft after a refused save, and T-084a's review test of that follows T-084b's draft route; T-080f4's audit lines fitted into main's paged audit query; main's deed uploads and the logo upload share one optional `site` and `ifMatch` in the admin's uploadFile.
+- Decisions: none new (D-149, D-159 and D-161 came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch with main merged in (train-MT2-1 and MT1's batches) · tests_passing 6,446 (floor was 6,254) · npm audit clean
+- Next: train-MT2-3 (headers and footers, starter themes on every install and their fonts, field toggles, the accessibility check at publish, the edit bar, the notice bar, legal pages, site media)
+
+## 2026-11-30 20:08 CT — W18 — T-077a Theme contrast pairs for where inputs, the accent and focus rings are drawn
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-077a, last commit d2dc5180; base: autopilot/S-113. Two contrast pairs added (an input's border on the page, a problem box's edge on its background); focus rings on the public pages are drawn in the text colour, so a brand's bright accent isn't refused.
+- Decisions: D-132 amended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: the design guide's input border #8b939c is too faint on the page grey (2.57:1); #767f88 passes. Say if the guide should change.
+- Next: the next not-started task
+
 ## 2026-11-30 19:58 CT — W18 — S-103c ID number and template screens: links to the records a change touches, and the cached list
 - Result: built, not reviewed (Stage 2b: the merge trains merge it); item 6's server part filed as S-118
 - What changed: branch autopilot/S-103c, last commit 141c55dd; base: autopilot/S-103b merged with main. The confirmations on the ID number and template screens list the records a change touches as links (read when asked for); an ID number type's form keeps what was typed when a newer version arrives from an old cached list, and says so.

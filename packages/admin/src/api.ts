@@ -254,7 +254,7 @@ export function waitText(seconds: number): string {
 export interface UploadOptions {
   /**
    * The record's version the upload starts from: `If-Match: "v<n>"`. Left
-   * out where the route takes none (an accession's deed files, T-066a).
+   * out where the route takes none (an accession's deed files, T-066a; a site's logo, T-079c).
    */
   readonly ifMatch?: number;
   /** The working site (`X-Oculus-Site`); left out for the organization's accessions. */

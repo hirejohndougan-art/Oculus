@@ -96,6 +96,13 @@ const SHARE_STEPS: Readonly<Record<string, string>> = {
   moved: "Ended the share (record moved) of",
 };
 
+/** A site's public access line (T-080f4). */
+const PUBLIC_ACCESS_EVENTS: Readonly<Record<string, string>> = {
+  open: "Opened to the public:",
+  password: "Asked visitors for the password on",
+  restricted: "Closed to the public:",
+};
+
 /** A site password line (T-019d3): what happened to which site's password. */
 const SITE_PASSWORD_EVENTS: Readonly<Record<string, string>> = {
   password_set: "Set the password of",
@@ -157,6 +164,10 @@ function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
 
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
+  if (entry.type === "site_public_access") {
+    const site = sites.get(entry.siteId) ?? "a site";
+    return `${PUBLIC_ACCESS_EVENTS[entry.access] ?? "Set the public access of"} ${site}`;
+  }
   if (entry.type === "site_password") {
     return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? "a site"}`;
   }

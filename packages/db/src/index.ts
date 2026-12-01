@@ -793,3 +793,22 @@ export {
   writePublicAccess,
 } from "./site-public-access.js";
 export type { PublicAccessState, VisitorUnlockResult } from "./site-public-access.js";
+export {
+  DESIGN_PARTS,
+  SITE_DESIGN_TABLE_PRIVILEGES,
+  deleteDesignDrafts,
+  insertDesignPublication,
+  readDesignDrafts,
+  writeDesignDraft,
+} from "./site-designs.js";
+export type { DesignPart, StoredDesignDraft } from "./site-designs.js";
+export {
+  SITE_MENU_TABLE_PRIVILEGES,
+  readSiteMenus,
+  recordsNotInOrganization,
+  writeSiteMenus,
+} from "./site-menus.js";
+export type { StoredSiteMenus } from "./site-menus.js";
+export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
+export type { StoredSitePages } from "./site-pages.js";
+export { readPublicSitePage, type PublicSitePage } from "./public-look.js";

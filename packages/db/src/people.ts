@@ -722,6 +722,20 @@ export type AuditEntry =
       readonly siteId: string;
       /** The site's password version it happened under. */
       readonly version: number;
+    }
+  | {
+      /**
+       * A site's public access set (T-080f4, D-152): open, password or
+       * restricted. For whole-organization viewers only.
+       */
+      readonly type: "site_public_access";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly access: "open" | "password" | "restricted";
+      readonly siteId: string;
+      readonly version: number;
     };
 
 /** The scan events the audit trail shows (S-072). */
@@ -813,7 +827,8 @@ interface AuditRow {
     | "accession"
     | "share"
     | "scan"
-    | "site_password";
+    | "site_password"
+    | "site_public_access";
   at: string;
   position: string;
   actor: string;
@@ -848,6 +863,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "site_public_access":
+      return Object.freeze({
+        type: "site_public_access" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        access: r.kind === "open" || r.kind === "password" ? r.kind : "restricted",
+        siteId: r.site_id ?? "",
+        version: r.version ?? 0,
+      });
     case "site_password":
       return Object.freeze({
         type: "site_password" as const,
@@ -1264,6 +1288,20 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR p.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR p.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR p.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A site's public access set (T-080f4, D-152), for whole-organization viewers.
+      SELECT 'site_public_access', g.occurred_at, 'g' || g.id::text, 'user:' || g.actor_id::text,
+             NULL, g.version, NULL, NULL, NULL, NULL, NULL, NULL,
+             g.id::text, g.access, NULL, NULL, g.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.site_public_access_events g
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND g.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR g.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR g.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR g.occurred_at < ${to}::timestamptz)
       `)}
     )
     SELECT x.type, to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,

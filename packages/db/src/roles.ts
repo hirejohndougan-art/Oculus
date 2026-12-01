@@ -24,6 +24,9 @@ import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
 import { EAD_IMPORT_TABLE_PRIVILEGES } from "./ead-imports.js";
 import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
 import { SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES } from "./site-public-access.js";
+import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
+import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
+import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -157,6 +160,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // and adjusted; never deleted by the writer.
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
+  // A site's design drafts (T-084b, D-149): saved and deleted; their log
+  // insert only.
+  ...SITE_DESIGN_TABLE_PRIVILEGES,
+  // A site's live menus (T-084c, D-159): made and changed, never deleted.
+  ...SITE_MENU_TABLE_PRIVILEGES,
+  ...SITE_PAGE_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,
 });
@@ -683,6 +692,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_files(uuid, uuid, uuid)",
   // T-080a (D-147): a site's name, theme and logo for its public pages.
   "public.public_site_look(uuid, uuid)",
+  // T-084d3 (D-161): one of a site's own pages, at its address.
+  "public.public_site_page(uuid, uuid, text)",
 ]);
 
 /**

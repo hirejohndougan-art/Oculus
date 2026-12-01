@@ -242,6 +242,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation. Used: on main as `0119_loans.sql`. Branches built on autopilot/T-018b (T-066a and what follows it) still name `0070_loans.sql`: merging main renames it |
 | S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
 | S-089 | W19 | T-058c3's review: the IIIF routes' follow-ups (cancelling decodes, remembering failures, tiles' own rate bucket and caching) |
+| Q-19, S-120 | W19 | Q-19: who sees a site's theme-settings lines in the audit trail (S-073's review); S-120: the lost-key reset checks that Oculus isn't running (S-034g's review) |
 | migration 0128 (was 0083) | W19 | S-073's review: main has passed 0083, so its migration moves above main's highest and every reservation |
 | S-090 | W16 | T-069g's review: the paper deed form's follow-ups (the organization's signature on paper, a tagged PDF, fonts for other scripts) |
 | S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
@@ -276,6 +277,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
 | migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
 | migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090). MT2's renumbering counts up from 0150 |
+| S-119 | W22 | U-012a: a command that reseals two-step secrets under a new secret key (filed) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
@@ -313,6 +315,7 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0112, D-176, T-088j1 to T-088j4 | W8 | T-088j (0112 and D-176 used, on autopilot/T-088j1) |
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
 | migration 0195 (0151 released, unused: MT2 counts up from 0150) | W18 | S-071b: an organization's EAD settings and their change log (used, on autopilot/S-071b) |
-| migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
-| S-118 | W18 | S-103c's follow-up: renaming a public ID number type more published records carry than the limit |
+| migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
+| S-118 | W18 | S-103c's follow-up: a public ID number type more published records carry than can be listed, confirmed by count (used, on autopilot/S-118) |
 | S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` |
+| S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |

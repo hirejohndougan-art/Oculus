@@ -527,16 +527,23 @@ export const WARN_TEXT_CONTRAST = 5;
 /** An input-border pair under this contrast passes but warns. */
 export const WARN_UI_CONTRAST = 3.3;
 
-/** A site's own colours and fonts over its theme: only the ones it changed. */
+/**
+ * A site's own colours, fonts and page layouts over its theme: only the
+ * ones it changed. A layout is one of its page template's choices
+ * (`PAGE_TEMPLATE_LAYOUTS`, T-084e).
+ */
 export interface ThemeAdjustments {
   readonly colors?: Readonly<Partial<Record<ThemeColorRole, string>>>;
   readonly fonts?: Readonly<Partial<Theme["fonts"]>>;
+  readonly layouts?: Readonly<Partial<Record<PageTemplate, string>>>;
 }
 
 /** What a theme with a site's adjustments draws with. */
 export interface EffectiveTheme {
   readonly colors: Readonly<Record<ThemeColorRole, string>>;
   readonly fonts: Theme["fonts"];
+  /** Each page template's layout: the site's choice, or the theme's (T-084e). */
+  readonly layouts: Readonly<Record<PageTemplate, string>>;
 }
 
 /** A colour pair's contrast, found too low (`problem`) or close to the line (`warning`). */
@@ -569,9 +576,13 @@ export function validateThemeAdjustments(input: unknown): Validated<ThemeAdjustm
     const data = readPlainData(input, [], ADJUSTMENT_LIMITS, issues);
     if (data === undefined) return { ok: false, issues: issues.items };
     if (!isPlainObject(data)) {
-      return refused([], "not_an_object", "A site's theme adjustments are { colors?, fonts? }.");
+      return refused(
+        [],
+        "not_an_object",
+        "A site's theme adjustments are { colors?, fonts?, layouts? }.",
+      );
     }
-    unknownKeys(data, ["colors", "fonts"], [], issues);
+    unknownKeys(data, ["colors", "fonts", "layouts"], [], issues);
     if (data.colors !== undefined) {
       if (!isPlainObject(data.colors)) {
         issues.add(["colors"], "not_an_object", '"colors" names colours by their role.');
@@ -600,6 +611,17 @@ export function validateThemeAdjustments(input: unknown): Validated<ThemeAdjustm
         }
       }
     }
+    if (data.layouts !== undefined) {
+      if (!isPlainObject(data.layouts)) {
+        issues.add(["layouts"], "not_an_object", '"layouts" names layouts by page template.');
+      } else {
+        unknownKeys(data.layouts, PAGE_TEMPLATES, ["layouts"], issues);
+        for (const [page, value] of Object.entries(data.layouts)) {
+          if (!(PAGE_TEMPLATES as readonly string[]).includes(page)) continue;
+          oneOf(value, PAGE_TEMPLATE_LAYOUTS[page as PageTemplate], ["layouts", page], issues);
+        }
+      }
+    }
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: data };
   } catch {
@@ -612,6 +634,7 @@ export function effectiveTheme(theme: Theme, adjustments: ThemeAdjustments): Eff
   return Object.freeze({
     colors: Object.freeze({ ...theme.colors, ...adjustments.colors }),
     fonts: Object.freeze({ ...theme.fonts, ...adjustments.fonts }),
+    layouts: Object.freeze({ ...theme.layouts, ...adjustments.layouts }),
   });
 }
 

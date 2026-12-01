@@ -1,0 +1,266 @@
+/**
+ * What the Design screen reads and sends (T-084a): the server's shapes for
+ * themes (D-132), a site's theme settings (D-135) and its logo (D-138), and
+ * the theme's closed lists with their names for people. The server checks
+ * everything again; these lists only build the form.
+ */
+
+/** A theme's named colours (core's THEME_COLOR_ROLES), in its order. */
+export const COLOR_ROLES = [
+  "page",
+  "surface",
+  "text",
+  "heading",
+  "muted",
+  "accent",
+  "onAccent",
+  "highlight",
+  "link",
+  "border",
+  "inputBorder",
+  "inputBackground",
+  "headerBackground",
+  "headerText",
+  "headerTitle",
+  "footerBackground",
+  "footerText",
+  "placeholderBackground",
+  "placeholderText",
+] as const;
+export type ColorRole = (typeof COLOR_ROLES)[number];
+
+export const COLOR_LABELS: Readonly<Record<ColorRole, string>> = {
+  page: "Page background",
+  surface: "Card and panel background",
+  text: "Body text",
+  heading: "Headings",
+  muted: "Quiet text (captions, dates)",
+  accent: "Accent (buttons, current page)",
+  onAccent: "Text on the accent",
+  highlight: "Highlight",
+  link: "Links",
+  border: "Borders",
+  inputBorder: "Search box and field borders",
+  inputBackground: "Search box and field background",
+  headerBackground: "Header background",
+  headerText: "Header text and menu",
+  headerTitle: "Site name in the header",
+  footerBackground: "Footer background",
+  footerText: "Footer text",
+  placeholderBackground: "Image placeholder background",
+  placeholderText: "Image placeholder text",
+};
+
+/** The fonts a theme may name (core's THEME_FONTS), with names for people. */
+export const FONTS: Readonly<Record<string, string>> = {
+  roboto: "Roboto",
+  "open-sans": "Open Sans",
+  "system-sans": "The reader's own plain font",
+  "system-serif": "The reader's own serif font",
+  "system-mono": "The reader's own fixed-width font",
+};
+
+export const FONT_USES = ["heading", "body", "mono"] as const;
+export type FontUse = (typeof FONT_USES)[number];
+
+export const FONT_LABELS: Readonly<Record<FontUse, string>> = {
+  heading: "Headings font",
+  body: "Body text font",
+  mono: "Fixed-width font (identifiers, codes)",
+};
+
+/** A theme colour as D-132 allows it: `#` and six lower- or upper-case hex digits. */
+export function isColor(value: unknown): value is string {
+  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
+}
+
+/** The public page templates (core's PAGE_TEMPLATES) and their layout choices (D-132). */
+export const PAGE_TEMPLATE_KEYS = [
+  "item",
+  "collection",
+  "findingAid",
+  "search",
+  "entity",
+  "notFound",
+  "restricted",
+  "password",
+] as const;
+export type PageTemplateKey = (typeof PAGE_TEMPLATE_KEYS)[number];
+
+export const PAGE_TEMPLATE_CHOICES: Readonly<Record<PageTemplateKey, readonly string[]>> = {
+  item: ["side", "stack"],
+  collection: ["list", "grid"],
+  findingAid: ["tree", "outline"],
+  search: ["list", "grid"],
+  entity: ["side", "stack"],
+  notFound: ["standard"],
+  restricted: ["standard"],
+  password: ["standard"],
+};
+
+export const PAGE_TEMPLATE_LABELS: Readonly<Record<PageTemplateKey, string>> = {
+  item: "An item's page",
+  collection: "A collection's page",
+  findingAid: "A finding aid",
+  search: "Search and browse results",
+  entity: "A person's, group's or place's page",
+  notFound: "Page not found",
+  restricted: "Restricted site",
+  password: "Site password",
+};
+
+export const LAYOUT_LABELS: Readonly<Record<string, string>> = {
+  side: "Pictures beside the details",
+  stack: "Pictures above the details",
+  list: "A list",
+  grid: "A grid of pictures",
+  tree: "A tree you can open and close",
+  outline: "A plain outline",
+  standard: "Standard",
+};
+
+export interface ThemeAdjustments {
+  readonly colors?: Readonly<Partial<Record<ColorRole, string>>>;
+  readonly fonts?: Readonly<Partial<Record<FontUse, string>>>;
+  readonly layouts?: Readonly<Partial<Record<PageTemplateKey, string>>>;
+}
+
+export interface Theme {
+  readonly key: string;
+  readonly name: string;
+  readonly version: string;
+  readonly description?: string;
+  readonly colors: Readonly<Record<ColorRole, string>>;
+  readonly fonts: Readonly<Record<FontUse, string>>;
+}
+
+export interface InstalledTheme {
+  readonly theme: Theme;
+  readonly revision: number;
+  readonly installedAt: string;
+}
+
+export interface ContrastFinding {
+  readonly foreground: string;
+  readonly background: string;
+  readonly ratio: number;
+  readonly minimum: number;
+}
+
+export interface SiteThemeView {
+  readonly themeKey: string;
+  readonly adjustments: ThemeAdjustments;
+  readonly version: number;
+  readonly effective: {
+    readonly colors: Readonly<Record<ColorRole, string>>;
+    readonly fonts: Readonly<Record<FontUse, string>>;
+    /** Missing from a server that predates T-084e. */
+    readonly layouts?: Readonly<Partial<Record<PageTemplateKey, string>>>;
+  };
+  readonly warnings: readonly ContrastFinding[];
+  /** The stored colours and fonts can't be read by this version: shown as none, replaced by the next save. */
+  readonly unreadableAdjustments?: boolean;
+}
+
+export interface SiteLogo {
+  readonly id: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly description: string;
+  readonly version: number;
+  readonly setAt: string;
+  readonly scan: string;
+}
+
+/** A draft of the site's theme settings (T-084b). */
+export interface ThemeDraftView {
+  readonly settings: SiteThemeView;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** A link in one of the site's menus (T-084c, D-159; core's site-menus.ts). */
+export type MenuLink =
+  | { readonly type: "home" }
+  | { readonly type: "record"; readonly recordId: string }
+  | { readonly type: "search"; readonly query: string }
+  | { readonly type: "page"; readonly pageId: string }
+  | { readonly type: "url"; readonly url: string };
+
+export interface MenuItem {
+  readonly label: string;
+  readonly link: MenuLink;
+}
+
+export const MENU_NAMES = ["main", "footer"] as const;
+export type MenuName = (typeof MENU_NAMES)[number];
+export type SiteMenus = Readonly<Record<MenuName, readonly MenuItem[]>>;
+export const MAX_MENU_ITEMS = 30;
+export const MAX_MENU_LABEL = 60;
+
+/** The site's live menus (`GET /api/sites/:id/menus`). */
+export interface SiteMenusView {
+  readonly menus: SiteMenus;
+  readonly version: number;
+}
+
+/** A draft of the site's menus (T-084c). */
+export interface MenusDraftView {
+  readonly menus: SiteMenus;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** A block of a site's page (T-084d, D-161; core's site-pages.ts). */
+export type PageBlock =
+  | { readonly type: "heading"; readonly level: 2 | 3; readonly text: string }
+  | { readonly type: "text"; readonly paragraphs: readonly string[] }
+  | {
+      readonly type: "image";
+      readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+
+export interface SitePage {
+  readonly id: string;
+  readonly title: string;
+  readonly address: string;
+  readonly blocks: readonly PageBlock[];
+}
+
+export interface SitePages {
+  readonly pages: readonly SitePage[];
+}
+
+export const MAX_PAGES = 50;
+export const MAX_PAGE_BLOCKS = 50;
+export const MAX_PAGE_TITLE = 120;
+export const MAX_PAGE_ADDRESS = 100;
+
+/** The site's live pages (`GET /api/sites/:id/pages`). */
+export interface SitePagesView {
+  readonly pages: SitePages;
+  readonly version: number;
+}
+
+/** A draft of the site's pages (T-084d). */
+export interface PagesDraftView {
+  readonly pages: SitePages;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** The site's design drafts (T-084b): the parts with a draft. */
+export interface SiteDesignDraft {
+  readonly theme: ThemeDraftView | null;
+  /** Absent from a server before T-084c. */
+  readonly menus?: MenusDraftView | null;
+  /** Absent from a server before T-084d. */
+  readonly pages?: PagesDraftView | null;
+}
