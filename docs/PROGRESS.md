@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:47 CT — MT1 — train-MT1-2: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-104 and S-105 (integrate-S-104, one branch for both), S-094a and S-086a (integrate-S-094a, both), S-082 (integrate-S-082), S-083 and S-094b (integrate-P2b, both), S-109 and S-092 (autopilot branches), S-079a (integrate-S-079a). Built on train-MT1-1. Conflicts: `isDatabaseTimeout` (db client.ts) keeps S-063's 55P03 and S-104's IdleLimitError; staff-api.ts keeps S-086a's, T-073a's and S-082's entries; DECISIONS.md and PROGRESS.md keep both sides; ROADMAP.md and SPRINT.md keep main's lines. S-092's migration 0141 lands below main's highest (out of number order, as others this sprint: for the end-of-sprint sweep).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-2 before the lock · tests_passing 6254 (floor 6186 → 6254) · npm audit clean
+- Next: the next batch
 ## 2026-11-30 17:25 CT — F2 — S-094a Restore: no window with the backup's sign-ins; S-086a the proposer's rights at approval
 - Result: built and reviewed, not merged (Stage 2b: handed to the merge trains on integrate-S-094a, which holds both)
 - What changed: **S-094a:** a restore killed between pg_restore's commit and its sign-out used to leave a complete database in which the backup's sessions and reset links worked. `restore` now marks the empty target first (an empty schema, `oculus_restore_unfinished`, `packages/db/src/restore-mark.ts`) and drops the mark in the transaction that ends the sign-ins; the server, the desktop launcher, `migrate`, `db:backup`, `db:restore`, `files:adopt`, `files:purge`, `desktop:password` and `desktop:two-step-reset` refuse a marked database. **S-086a:** `approveRecordChange` refuses (`proposer_not_permitted`, 409) a change whose proposer may no longer edit the record, at the place it leaves and the place it goes; the proposer's standing rights are read (site passwords not applied: the session is the approver's). S-094 and S-086 split (S-094b, S-086b hold the rest).
