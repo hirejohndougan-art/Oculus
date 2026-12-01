@@ -74,6 +74,9 @@ const VIEW = {
 };
 const DESIGN = `/sites/${SITE_1}/design`;
 
+/** A block as the Pages tab sends it (only what these tests read). */
+type PageBlockSent = Record<string, unknown>;
+
 function server(routes: Record<string, Reply | ((s: Sent) => Reply)>) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
@@ -2630,6 +2633,125 @@ describe("legal pages in the Pages tab (T-088d)", () => {
         },
       ],
     });
+  });
+});
+
+describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
+  const VISIT = {
+    id: "2e5a7c9b-1d3f-4b6a-8c0e-4f6a8b0c2d4e",
+    title: "Visit",
+    address: "/visit",
+    blocks: [{ type: "map", places: [{ recordId: "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e" }] }],
+  };
+  const NEW_ID = "9d5e7f4a-6e8a-4ba2-9dce-3f4a5b6c7d8e";
+
+  function legalServer(access: "open" | "password") {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [VISIT] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/public-access`]: [
+        200,
+        { access, version: 1, passwordSet: access === "password", effective: access },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            pages: { pages: sent.body, version: 1, basedOn: 1, changedAt: "2026-12-01T10:00:00Z" },
+          },
+        ];
+      },
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => NEW_ID });
+    return () => put;
+  }
+
+  it("starts a privacy notice from the wording, with only the features the site uses", async () => {
+    const sent = legalServer("password");
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    expect(
+      within(legal).getByText(/have your organization's own attorney check each page/),
+    ).toBeTruthy();
+    const uses = within(legal).getByRole("group", { name: /This site uses/ });
+    // Ticked from the site's settings (Password) and pages (the map); the rest not.
+    await waitFor(() => {
+      expect(
+        within(uses).getByRole<HTMLInputElement>("checkbox", { name: /visitor password/ }).checked,
+      ).toBe(true);
+    });
+    expect(within(uses).getByRole<HTMLInputElement>("checkbox", { name: "Maps" }).checked).toBe(
+      true,
+    );
+    expect(
+      within(uses).getByRole<HTMLInputElement>("checkbox", { name: "Popups that visitors close" })
+        .checked,
+    ).toBe(false);
+    expect(
+      within(uses).getByRole<HTMLInputElement>("checkbox", { name: /online deed of gift/ }).checked,
+    ).toBe(false);
+    expect(
+      within(uses).getByText(/Ticked from the site's settings and pages: A visitor password/),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(legal).getByRole("button", {
+        name: "Add the privacy notice from the starter wording",
+      }),
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe(
+      "/privacy",
+    );
+    // The brackets still to fill in are listed above the fields.
+    expect(screen.getByText(/Still in square brackets on this page/)).toBeTruthy();
+    expect(screen.getAllByText("[organization name]").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const body = sent()?.body as { pages: { address: string; blocks: PageBlockSent[] }[] };
+    const privacy = body.pages.find((p) => p.address === "/privacy");
+    expect(privacy).toBeDefined();
+    const words = JSON.stringify(privacy?.blocks);
+    expect(words).toContain("protected by a password and you enter it");
+    expect(words).toContain("The map's picture tiles are loaded by your browser");
+    expect(words).not.toContain("If you close an announcement box");
+    expect(words).not.toContain("When you send us a form");
+    expect(words).not.toContain("fill in our deed of gift form");
+    expect(words).not.toContain("Include only if");
+    expect(words).not.toContain("**");
+  });
+
+  it("follows the editor's ticks, and adds an empty page as before", async () => {
+    const sent = legalServer("open");
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    const uses = within(legal).getByRole("group", { name: /This site uses/ });
+    await userEvent.click(within(uses).getByRole("checkbox", { name: "Maps" }));
+    await userEvent.click(within(uses).getByRole("checkbox", { name: /online deed of gift/ }));
+    await userEvent.click(
+      within(legal).getByRole("button", {
+        name: "Add the privacy notice from the starter wording",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const words = JSON.stringify(sent()?.body);
+    expect(words).not.toContain("The map's picture tiles");
+    expect(words).not.toContain("protected by a password");
+    expect(words).toContain("fill in our deed of gift form");
+  });
+
+  it("shows no bracket list for an ordinary page", async () => {
+    legalServer("open");
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    await userEvent.click(within(legal).getByRole("button", { name: "Add the terms of use" }));
+    expect(screen.queryByText(/Still in square brackets/)).toBeNull();
+    const [editVisit] = screen.getAllByRole("button", { name: "Edit" });
+    if (editVisit === undefined) throw new Error("no Edit button");
+    await userEvent.click(editVisit);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe("/visit");
+    expect(screen.queryByText(/Still in square brackets/)).toBeNull();
   });
 });
 

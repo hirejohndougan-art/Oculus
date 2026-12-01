@@ -15,6 +15,10 @@
  *   heading with nothing to read, a caption that repeats the description,
  *   long text in capitals, two pages with the same title.
  *
+ * Not about accessibility but checked at the same moment (T-102, D-213): a
+ * legal page (D-170) that still holds the approved starter wording's
+ * `[placeholders]` is serious; other bracketed text on one is a warning.
+ *
  * What the stored parts' own checks already guarantee is not repeated
  * here: colour contrast (checked whenever a theme or a site's colours are
  * saved or published, D-135), a description on every image and the logo
@@ -25,6 +29,7 @@
  */
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, MenuLink, SiteMenus } from "./site-menus.js";
+import { legalPlaceholdersLeft } from "./legal-starters.js";
 import type { SitePageBlock, SitePages } from "./site-pages.js";
 
 export type AccessibilitySeverity = "serious" | "minor";
@@ -358,6 +363,49 @@ function checkBlocks(
 }
 
 /**
+ * A legal page's words still in `[square brackets]` (T-102, D-213): the
+ * approved starter wording's own placeholders are serious (LEGAL_PAGES.md:
+ * the page must not be publishable while any remain); any other bracketed
+ * text there is a warning, since it may be one edited only in part.
+ */
+function checkLegalPlaceholders(
+  out: Findings,
+  page: SitePages["pages"][number],
+  i: number,
+  where: string,
+): void {
+  const left = legalPlaceholdersLeft(page);
+  const places = [...new Set(left.map((p) => p.block))];
+  for (const place of places) {
+    const here = left.filter((p) => p.block === place);
+    const path = place === "title" ? ["pages", i, "title"] : ["pages", i, "blocks", place];
+    const key =
+      place === "title" ? `pages/${page.id}/title` : `pages/${page.id}/blocks/${String(place)}`;
+    const what = place === "title" ? "its title" : `block ${String(place + 1)}`;
+    const starter = here.filter((p) => p.starter).map((p) => p.text);
+    const other = here.filter((p) => !p.starter).map((p) => p.text);
+    if (starter.length > 0) {
+      out.add(
+        "serious",
+        "legal_placeholder_left",
+        path,
+        key,
+        `${where} (${page.address}), ${what}: the starter wording's ${starter.join(", ")} ${starter.length === 1 ? "is" : "are"} still there. Fill in or remove every word in square brackets before publishing.`,
+      );
+    }
+    if (other.length > 0) {
+      out.add(
+        "minor",
+        "legal_brackets_left",
+        path,
+        key,
+        `${where} (${page.address}), ${what}: ${other.join(", ")} ${other.length === 1 ? "is" : "are"} in square brackets. Check ${other.length === 1 ? "it isn't" : "they aren't"} wording from the starter still to fill in.`,
+      );
+    }
+  }
+}
+
+/**
  * Checks the design as it will be live. Serious findings come first, in
  * the order of the design; both kinds are frozen.
  */
@@ -397,6 +445,7 @@ export function checkDesignAccessibility(
       );
     }
     checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
+    checkLegalPlaceholders(out, page, i, where);
   });
   // The global blocks (T-088f1, D-172): shown on every page that places
   // them, or as a page's popup (T-088g), so checked like a page's blocks
