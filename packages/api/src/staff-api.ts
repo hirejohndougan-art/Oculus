@@ -219,6 +219,8 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
+import { submissionsApiRoutes } from "./submissions-api.js";
+import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -694,10 +696,17 @@ export function refused(
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
+        // Another site's submission and a missing one alike (T-088h3a).
+        (i.code === "unknown_submission" && onPath(i, "submissionId")) ||
         // A site with no logo (T-079c): as any missing thing.
         (i.code === "no_logo" && onPath(i, "siteId")) ||
         // Another site's image and a missing one alike (T-088e1).
         (i.code === "unknown_media" && onPath(i, "mediaId")) ||
+        // A site with no redirect from that old link (T-088a).
+        (i.code === "unknown_redirect" && onPath(i, "from")) ||
+        // Another site's news post or event and a missing one alike (T-088j1).
+        (i.code === "unknown_post" && onPath(i, "postId")) ||
+        (i.code === "unknown_event" && onPath(i, "eventId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
@@ -2437,6 +2446,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...loanApiRoutes({ service, log, signedIn }),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
+    // A site's Public submissions (T-088h3a, D-173): staff-only.
+    ...submissionsApiRoutes({ service, log, signedIn }),
+    ...newsApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",

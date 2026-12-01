@@ -75,6 +75,7 @@ import {
   type Validated,
   type WorkflowAction,
   type WorkflowState,
+  withoutHiddenFields,
 } from "@oculus/core";
 import {
   inSavepoint,
@@ -1005,6 +1006,13 @@ export interface PublicRecordOptions {
   readonly budgetCut?: boolean;
   /** @internal The clock the gaps between statements are measured on (tests); `Date.now`. */
   readonly clock?: () => number;
+  /**
+   * Whether the site's field toggles apply (T-082b, D-164, D-026): the
+   * fields the site hides for the record's template are left out of every
+   * form of the output. Default true; only a feed for the whole
+   * organization (OAI-PMH) passes false, as D-026 says.
+   */
+  readonly siteFieldToggles?: boolean;
 }
 
 /** The largest whole-read time `readPublicRecord` takes (S-043b). */
@@ -1268,6 +1276,7 @@ export async function readPublicRecord(
   const baseUrl = ownValue(options, "baseUrl");
   const mappings = ownValue(options, "mappings");
   const givenLimit = ownValue(options, "timeLimitMs");
+  const toggles = ownValue(options, "siteFieldToggles");
   const timeLimitMs = givenLimit === undefined ? PUBLIC_READ_TIME_LIMIT_MS : givenLimit;
   const clock = clockOf(options);
   const budgetMs = budgetOf(options);
@@ -1286,8 +1295,16 @@ export async function readPublicRecord(
       `idleLimitMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_TIME_LIMIT_MS)}.`,
     );
   }
-  if (typeof baseUrl !== "string" || (mappings !== undefined && !Array.isArray(mappings))) {
-    return refused([], "invalid_options", "Give { baseUrl, mappings?, timeLimitMs? }.");
+  if (
+    typeof baseUrl !== "string" ||
+    (mappings !== undefined && !Array.isArray(mappings)) ||
+    (toggles !== undefined && typeof toggles !== "boolean")
+  ) {
+    return refused(
+      [],
+      "invalid_options",
+      "Give { baseUrl, mappings?, timeLimitMs?, siteFieldToggles? }.",
+    );
   }
   if (
     typeof timeLimitMs !== "number" ||
@@ -1325,6 +1342,7 @@ export async function readPublicRecord(
       recordId,
       baseUrl,
       mappings as readonly unknown[] | undefined,
+      { siteFieldToggles: toggles !== false },
     );
     // The output's JS work came after the last statement: bounded before the COMMIT.
     timed.check();
@@ -1497,6 +1515,7 @@ export async function publicRecordIn(
   recordId: RecordId,
   baseUrl: string,
   mappings: readonly unknown[] | undefined,
+  options: { readonly siteFieldToggles?: boolean } = {},
 ): Promise<Validated<PublicRecordRead>> {
   const [found] = await tx.rows<{ snapshot: PublicSnapshotRow | null }>(sql`
     SELECT public.public_record_snapshot(${organizationId}::uuid, ${siteId}::uuid,
@@ -1544,6 +1563,17 @@ export async function publicRecordIn(
       "no_mapping",
       "No Dublin Core mapping is given for this record's template.",
     );
+  }
+  if (options.siteFieldToggles !== false) {
+    // T-082b (D-164, D-026): the fields this site hides for the template are
+    // never read, so they are in no form of the output. Same snapshot.
+    const [toggled] = await tx.rows<{ hidden: unknown }>(sql`
+      SELECT public.public_site_hidden_fields(${organizationId}::uuid, ${siteId}::uuid,
+                                              ${record.templateKey}) AS hidden`);
+    const hidden = Array.isArray(toggled?.hidden)
+      ? (toggled.hidden as unknown[]).filter((k): k is string => typeof k === "string")
+      : [];
+    mapping = withoutHiddenFields(mapping, hidden);
   }
   const output = publicOutput(view, mapping, {
     baseUrl,

@@ -54,8 +54,11 @@ const PART_HELP: Readonly<Record<Part, string>> = {
   footer: "Shown at the foot of every public page, with the footer menu.",
 };
 
-/** Headers and footers hold no images: the logo is the header's picture. */
-const CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "image");
+/** Headers and footers hold no images (a record's or the site's): the logo is the header's picture. */
+/** No forms either: a form belongs on a page of its own (T-088h1). */
+const CHOICES = BLOCK_CHOICES.filter(
+  (c) => c.id !== "image" && c.id !== "media" && c.id !== "form",
+);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

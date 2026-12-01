@@ -677,6 +677,187 @@ describe("a site's dated notice over HTTP (T-088b, D-168)", () => {
   });
 });
 
+describe("a site's field toggles over HTTP (T-082c)", () => {
+  it("lists each template's public fields, saves hidden ones as a draft and publishes them", async () => {
+    const site = w.a1;
+    const before = await call("GET", `/api/sites/${site}/field-display`, { as: "manager" });
+    expect(before.status).toBe(200);
+    expect(before.json.display).toEqual({ hidden: {} });
+    expect(before.json.version).toBe(0);
+    const object = (before.json.templates as { key: string; fields: unknown[] }[]).find(
+      (t) => t.key === "t-object",
+    );
+    // Public fields only: the staff field is never listed; rights can't be hidden.
+    expect(object?.fields).toEqual([
+      { key: "rights", label: "rights", hideable: false },
+      { key: "note", label: "note", hideable: true },
+    ]);
+    expect(JSON.stringify(before.json)).not.toContain("secret");
+
+    for (const [hidden, code] of [
+      [{ "t-object": ["secret"] }, "staff_field"],
+      [{ "t-object": ["rights"] }, "rights_always_shown"],
+      [{ "t-object": ["nothing"] }, "unknown_field"],
+      [{ "t-nothing": ["note"] }, "unknown_template"],
+    ] as const) {
+      const r = await call("PUT", `/api/sites/${site}/design/field-display`, {
+        as: "manager",
+        headers: { "if-none-match": "*" },
+        body: { hidden },
+      });
+      expect([r.status, issueCodes(r)]).toEqual([422, [code]]);
+    }
+    const extra = await call("PUT", `/api/sites/${site}/design/field-display`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { hidden: {}, shown: { "t-object": ["secret"] } },
+    });
+    expect(extra.status).toBe(422);
+
+    const saved = await call("PUT", `/api/sites/${site}/design/field-display`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { hidden: { "t-object": ["note"] } },
+    });
+    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
+    expect((saved.json.fieldDisplay as { display: unknown }).display).toEqual({
+      hidden: { "t-object": ["note"] },
+    });
+    // A stale draft version is refused; the draft is listed with the design's.
+    const stale = await call("PUT", `/api/sites/${site}/design/field-display`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { hidden: {} },
+    });
+    expect(stale.status).toBeGreaterThanOrEqual(400);
+    const draft = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
+    expect((draft.json.draft as { fieldDisplay: { version: number } }).fieldDisplay.version).toBe(
+      1,
+    );
+    // Live only once published.
+    expect(
+      (await call("GET", `/api/sites/${site}/field-display`, { as: "manager" })).json.display,
+    ).toEqual({ hidden: {} });
+    const published = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "manager",
+      body: {},
+    });
+    expect([published.status, published.json]).toEqual([200, { published: ["page_templates"] }]);
+    const after = await call("GET", `/api/sites/${site}/field-display`, { as: "manager" });
+    expect([after.json.display, after.json.version]).toEqual([
+      { hidden: { "t-object": ["note"] } },
+      1,
+    ]);
+  });
+
+  it("answers 404 out of reach, and needs a session and CSRF", async () => {
+    for (const [who, other] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect((await call("GET", `/api/sites/${other}/field-display`, { as: who })).status).toBe(
+        404,
+      );
+      expect(
+        (
+          await call("PUT", `/api/sites/${other}/design/field-display`, {
+            as: who,
+            headers: { "if-none-match": "*" },
+            body: { hidden: {} },
+          })
+        ).status,
+      ).toBe(404);
+    }
+    expect((await call("GET", `/api/sites/${w.a1}/field-display`)).status).toBe(401);
+    const noCsrf = await call("PUT", `/api/sites/${w.a1}/design/field-display`, {
+      as: "manager",
+      csrf: false,
+      headers: { "if-none-match": "*" },
+      body: { hidden: {} },
+    });
+    expect(noCsrf.status).toBe(403);
+  });
+});
+
+describe("a site's search and sharing settings over HTTP (T-088c1)", () => {
+  it("reads the defaults, saves with If-None-Match then If-Match, and refuses what core refuses", async () => {
+    const site = w.a1;
+    const before = await call("GET", `/api/sites/${site}/search`, { as: "manager" });
+    expect([before.status, before.json, before.res.headers.etag]).toEqual([
+      200,
+      { settings: { indexing: "allow", description: "" }, version: 0 },
+      '"v0"',
+    ]);
+    const settings = { indexing: "ask_not", description: "An invented <harbour> archive." };
+    const bad = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { ...settings, description: "One\nTwo" },
+    });
+    expect([bad.status, issueCodes(bad)]).toEqual([422, ["not_one_line"]]);
+    const extra = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { ...settings, image: "x" },
+    });
+    expect(extra.status).toBe(422);
+    const saved = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: settings,
+    });
+    expect([saved.status, saved.res.headers.etag, saved.json]).toEqual([
+      200,
+      '"v1"',
+      { settings, version: 1 },
+    ]);
+    const again = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: settings,
+    });
+    expect(again.status).toBeGreaterThanOrEqual(400);
+    const next = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-match": '"v1"' },
+      body: { indexing: "allow", description: "" },
+    });
+    expect([next.status, next.json.version]).toEqual([200, 2]);
+    expect((await call("GET", `/api/sites/${site}/search`, { as: "manager" })).json).toEqual({
+      settings: { indexing: "allow", description: "" },
+      version: 2,
+    });
+  });
+
+  it("answers 404 out of reach, and needs a session and CSRF", async () => {
+    for (const [who, other] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect((await call("GET", `/api/sites/${other}/search`, { as: who })).status).toBe(404);
+      expect(
+        (
+          await call("PUT", `/api/sites/${other}/search`, {
+            as: who,
+            headers: { "if-none-match": "*" },
+            body: { indexing: "allow", description: "" },
+          })
+        ).status,
+      ).toBe(404);
+    }
+    expect((await call("GET", `/api/sites/${w.a1}/search`)).status).toBe(401);
+    const noCsrf = await call("PUT", `/api/sites/${w.a1}/search`, {
+      as: "manager",
+      csrf: false,
+      headers: { "if-none-match": "*" },
+      body: { indexing: "allow", description: "" },
+    });
+    expect(noCsrf.status).toBe(403);
+  });
+});
+
 describe("the starter themes over HTTP (T-081c)", () => {
   it("lists the ones not installed, and installs one for a system manager only", async () => {
     const listed = await call("GET", "/api/themes/starters", { as: "manager" });

@@ -257,7 +257,7 @@ describe("the edit bar on the public host", () => {
     expect(about.statusCode).toBe(200);
     expect(about.headers["cache-control"]).toBe("no-store");
     expect(about.body).toContain('class="editor-bar"');
-    expect(about.body).toContain(`href="${ADMIN}/sites/${w.a1}/design/pages?page=${ABOUT}"`);
+    expect(about.body).toContain(`href="${ADMIN}/sites/${w.a1}/design/pages/${ABOUT}"`);
     expect(about.body).toContain(`href="${ADMIN}/sites/${w.a1}/design"`);
     expect(about.body).not.toContain(EDITOR_BAR_MARKER);
     // The bar comes after the skip link and before the banner.

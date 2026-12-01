@@ -334,6 +334,8 @@ export interface AdminServerOptions {
   readonly desktopOpensPublicSites?: boolean;
   /** Passed on to the sign-in routes (tests). */
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
+  /** The public forms' clock in milliseconds, for their seal and counts (T-088h2; tests). */
+  readonly formClock?: () => number;
   /**
    * Software updates (T-060, D-092). Default: built from `OCULUS_UPDATE_DIR`
    * and the other `OCULUS_UPDATE_*` variables (none set: the screen says how
@@ -590,6 +592,16 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
           },
           ...(editorPasses === undefined ? {} : { editor: editorPasses }),
+          // The sitemap's records (T-088c4a): the background count's, under its freshness rules.
+          ...(publicSubjects === undefined
+            ? {}
+            : { shownRecords: (origin: string) => publicSubjects.shownFor(origin) }),
+          // Forms on the sites' pages (T-088h2, D-173), taken through the service.
+          forms: {
+            submit: (context, siteId, pageId, answers) =>
+              service.receivePublicSubmission(context, siteId, pageId, answers),
+            ...(options.formClock === undefined ? {} : { clock: options.formClock }),
+          },
         });
   const routes = [
     ...staffApiRoutes({

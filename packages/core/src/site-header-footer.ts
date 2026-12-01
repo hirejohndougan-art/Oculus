@@ -23,14 +23,17 @@
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
-import { checkBlock, type PageBlock } from "./site-pages.js";
+import { checkBlock, PAGE_BLOCK_TYPES, type PageBlock } from "./site-pages.js";
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
 export const HEADER_FOOTER_PARTS = Object.freeze(["header", "footer"] as const);
 export type HeaderFooterPart = (typeof HEADER_FOOTER_PARTS)[number];
 
+/** The kinds a header or footer holds (T-085a: never the collection blocks). */
+export const HEADER_FOOTER_BLOCK_TYPES: ReadonlySet<string> = new Set(["heading", "text", "links"]);
+
 /** The blocks a header or footer may hold. */
-export type HeaderFooterBlock = Exclude<PageBlock, { readonly type: "image" }>;
+export type HeaderFooterBlock = Extract<PageBlock, { readonly type: "heading" | "text" | "links" }>;
 
 /** The longest a notice's text may be. */
 export const MAX_NOTICE_TEXT = 300;
@@ -182,18 +185,30 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
       }
       list.forEach((b: unknown, i) => {
         const path = [part, "blocks", i];
-        if (isPlainObject(b) && b.type === "image") {
+        if (
+          isPlainObject(b) &&
+          typeof b.type === "string" &&
+          (PAGE_BLOCK_TYPES as readonly string[]).includes(b.type) &&
+          !HEADER_FOOTER_BLOCK_TYPES.has(b.type)
+        ) {
           issues.push(
             issue(
               [...path, "type"],
               "not_here",
-              "A header or footer holds headings, text and links; the logo is its picture.",
+              b.type === "form"
+                ? "A header or footer holds headings, text and links; a form goes on a page."
+                : "A header or footer holds headings, text and links; the logo is its picture, and collection blocks go on pages.",
             ),
           );
           return;
         }
         const block = checkBlock(b, path, issues);
-        if (block !== undefined && block.type !== "image") out[part].push(block);
+        if (
+          block !== undefined &&
+          (block.type === "heading" || block.type === "text" || block.type === "links")
+        ) {
+          out[part].push(block);
+        }
       });
     }
     if (issues.length > 0) return { ok: false, issues };

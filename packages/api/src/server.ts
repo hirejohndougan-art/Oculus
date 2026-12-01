@@ -142,9 +142,8 @@ import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "
 import {
   isPageReply,
   isScriptAsset,
-  PAGE_SCRIPT_SECURITY_HEADERS,
-  PAGE_SECURITY_HEADERS,
   pageBodyWith,
+  pageSecurityHeaders,
   SCRIPT_SECURITY_HEADERS,
   type PageReply,
   type ScriptAsset,
@@ -429,10 +428,8 @@ const fileReplies = new WeakSet<FastifyRequest>();
 const iiifReplies = new WeakSet<FastifyRequest>();
 
 /** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
-const pageReplies = new WeakSet<FastifyRequest>();
-/** Pages that load this server's own script (T-067c2a): `PAGE_SCRIPT_SECURITY_HEADERS`. */
-const scriptPages = new WeakSet<FastifyRequest>();
-/** Requests answered with a script of Oculus's own: `SCRIPT_SECURITY_HEADERS`. */
+const pageReplies = new WeakMap<FastifyRequest, PageReply>();
+/** Requests answered with a script of Oculus's own (T-067c2a): `SCRIPT_SECURITY_HEADERS`. */
 const scriptReplies = new WeakSet<FastifyRequest>();
 
 /**
@@ -639,8 +636,8 @@ function addRoute(
       if (page !== undefined) {
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
-        pageReplies.add(request);
-        if (page.script) scriptPages.add(request);
+        pageReplies.set(request, page);
+        if (page.location !== undefined) void reply.header("location", page.location);
         return reply.code(page.status).send(pageBody(request, page));
       }
       if (script !== undefined) {
@@ -953,7 +950,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         if (!isPageReply(answer.page)) {
           return reply.code(503).send({ error: "unavailable" });
         }
-        pageReplies.add(request);
+        pageReplies.set(request, answer.page);
         return reply.code(answer.page.status).send(answer.page.body);
       }
       return reply.code(answer.status).send({ error: answer.json.error });
@@ -1012,13 +1009,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           ? IIIF_SECURITY_HEADERS
           : fileReplies.has(request)
             ? FILE_SECURITY_HEADERS
-            : scriptPages.has(request)
-              ? PAGE_SCRIPT_SECURITY_HEADERS
-              : pageReplies.has(request)
-                ? PAGE_SECURITY_HEADERS
-                : scriptReplies.has(request)
-                  ? SCRIPT_SECURITY_HEADERS
-                  : SECURITY_HEADERS;
+            : pageReplies.has(request)
+              ? pageSecurityHeaders(pageReplies.get(request))
+              : scriptReplies.has(request)
+                ? SCRIPT_SECURITY_HEADERS
+                : SECURITY_HEADERS;
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
     // Image API's own header set (T-058c3) and a marked route's success.
@@ -1076,7 +1071,6 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       fileReplies.delete(request);
       homeReplies.delete(request);
       pageReplies.delete(request);
-      scriptPages.delete(request);
       scriptReplies.delete(request);
       iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
@@ -1138,7 +1132,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           if (page === undefined || !isPageReply(page)) {
             return reply.code(404).send({ error: "not_found" });
           }
-          pageReplies.add(request);
+          pageReplies.set(request, page);
+          // A site's redirect from an old link (T-088a, D-167): its target
+          // was checked again when the reply was made (`redirectReply`).
+          if (page.location !== undefined) void reply.header("location", page.location);
           return reply.code(page.status).send(pageBody(request, page));
         },
         () => reply.code(404).send({ error: "not_found" }),

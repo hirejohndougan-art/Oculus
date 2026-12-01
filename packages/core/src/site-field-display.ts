@@ -230,3 +230,32 @@ export function applicableFieldDisplay(
 export function hiddenFieldsFor(display: SiteFieldDisplay, templateKey: string): readonly string[] {
   return Object.hasOwn(display.hidden, templateKey) ? (display.hidden[templateKey] ?? []) : [];
 }
+
+/**
+ * A Dublin Core mapping with the entries for `hidden` fields taken out
+ * (T-082b, D-026: hidden means not sent), so `publicOutput` never reads
+ * them. Only narrows: entries are removed, never added or changed, and an
+ * entry for `rights` always stays (it can't be hidden, D-164). The mapping
+ * is untrusted (`publicOutput` checks it whole afterwards): anything that
+ * isn't a plain object with an `entries` list is returned as it is, for
+ * that check to refuse; with nothing hidden it is returned as it is.
+ */
+export function withoutHiddenFields(mapping: unknown, hidden: readonly string[]): unknown {
+  if (hidden.length === 0 || !isPlainObject(mapping)) return mapping;
+  if (!Object.hasOwn(mapping, "entries")) return mapping;
+  const entries: unknown = mapping.entries;
+  if (!Array.isArray(entries)) return mapping;
+  const leave = new Set(hidden.filter((key) => key !== RIGHTS_FIELD_KEY));
+  return {
+    ...mapping,
+    entries: entries.filter(
+      (entry: unknown) =>
+        !(
+          isPlainObject(entry) &&
+          Object.hasOwn(entry, "field") &&
+          typeof entry.field === "string" &&
+          leave.has(entry.field)
+        ),
+    ),
+  };
+}

@@ -47,7 +47,9 @@ import { DonorScreen, Donors } from "./accessions/Donors";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
+import { PageEditor } from "./sitedesign/PageEditor";
 import { SiteDesign } from "./sitedesign/SiteDesign";
+import { SiteSubmissions } from "./submissions/Submissions";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -55,6 +57,7 @@ import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Code } from "./screens/Code";
+import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
@@ -174,6 +177,9 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
+          // Edit mode for one page, from the public site's edit bar (T-087b).
+          { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
+          { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },
@@ -220,6 +226,7 @@ export const ROUTES: RouteObject[] = [
               { path: "publishing", element: <PublishingSettings /> },
               // The organization's EAD settings (S-071c).
               { path: "finding-aids", element: <EadSettings /> },
+              { path: "maps", element: <MapSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).

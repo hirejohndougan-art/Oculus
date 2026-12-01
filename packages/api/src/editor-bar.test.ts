@@ -185,7 +185,7 @@ describe("the bar's markup", () => {
       pageId: PAGE,
     }).toString();
     expect(withPage).toContain(
-      `href="https://admin.example.org/sites/${SITE}/design/pages?page=${PAGE}"`,
+      `href="https://admin.example.org/sites/${SITE}/design/pages/${PAGE}"`,
     );
     expect(withPage).toContain(`href="https://admin.example.org/sites/${SITE}/design"`);
     expect(withPage).toContain('action="/site/editor/leave"');
