@@ -157,8 +157,12 @@ export {
 } from "./access-holds.js";
 export type { AccessHoldsOptions, AccessHoldsReport } from "./access-holds.js";
 export type {
+  FieldDisplayDraftView,
+  FieldDisplayField,
+  FieldDisplayTemplate,
   InstalledTheme,
   SiteDesignDraft,
+  SiteFieldDisplayView,
   SiteThemeView,
   ThemeDraftView,
   ThemeOperations,

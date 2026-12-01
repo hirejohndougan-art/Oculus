@@ -368,7 +368,7 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     const live = await call("GET", `/api/sites/${site}/theme`, { as: "manager" });
     const liveBefore = live.json;
     expect((await call("GET", `/api/sites/${site}/design`, { as: "manager" })).json).toEqual({
-      draft: { theme: null, menus: null, pages: null, headerFooter: null },
+      draft: { theme: null, menus: null, pages: null, headerFooter: null, fieldDisplay: null },
     });
     // A draft needs If-None-Match the first time.
     expect(

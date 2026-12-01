@@ -81,6 +81,7 @@ const ALL_TABLES = [
   "sign_in_throttles",
   "site_design_drafts",
   "site_design_publications",
+  "site_field_displays",
   "site_header_footers",
   "site_logo_events",
   "site_logos",

@@ -27,10 +27,13 @@
  */
 import {
   contrastReport,
+  applicableFieldDisplay,
   effectiveTheme,
+  EMPTY_FIELD_DISPLAY,
   EMPTY_MENUS,
   EMPTY_HEADER_FOOTER,
   EMPTY_PAGES,
+  fieldDisplayIssues,
   headerFooterLinks,
   isSiteId,
   issue,
@@ -38,6 +41,8 @@ import {
   menuRecordIds,
   pageRecordIds,
   permits,
+  RIGHTS_FIELD_KEY,
+  validateSiteFieldDisplay,
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePages,
@@ -50,6 +55,7 @@ import {
   type Issue,
   type OrganizationId,
   type RolePermission,
+  type SiteFieldDisplay,
   type SiteId,
   type SiteHeaderFooter,
   type SiteMenus,
@@ -61,7 +67,9 @@ import {
 import {
   deleteDesignDrafts,
   insertDesignPublication,
+  listTemplates,
   listThemes,
+  readSiteFieldDisplay as readStoredFieldDisplay,
   readDesignDrafts,
   readSiteMenus as readStoredMenus,
   readSitePages as readStoredPages,
@@ -71,6 +79,7 @@ import {
   writeSiteMenus,
   writeSitePages,
   writeSiteHeaderFooter,
+  writeSiteFieldDisplay,
   writeDesignDraft,
   readTheme,
   siteOfOrganization,
@@ -219,6 +228,29 @@ export interface ThemeOperations {
     document: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<HeaderFooterDraftView>>;
+  /**
+   * The fields the site's public pages leave out (T-082a, D-164, D-026),
+   * live: the document (nothing hidden and version 0 before any was
+   * published), and the organization's templates with their public fields,
+   * each saying whether it may be hidden (every public field but `rights`).
+   * Staff fields are never listed. For the site's managers.
+   */
+  readSiteFieldDisplay(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<SiteFieldDisplayView>>;
+  /**
+   * Saves the fields the site hides as a draft (the `page_templates` part,
+   * D-149), checked whole by core: only public fields of the
+   * organization's own templates, never `rights`. Published with the rest
+   * of the design. `expectedVersion` is the draft's own (0 for a new one).
+   */
+  saveSiteFieldDisplayDraft(
+    context: unknown,
+    siteId: unknown,
+    document: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<FieldDisplayDraftView>>;
   /** Throws the site's design drafts away (logged); `discarded` lists the parts, maybe none. */
   discardSiteDesignDraft(
     context: unknown,
@@ -284,12 +316,48 @@ export interface HeaderFooterDraftView {
   readonly changedAt: string;
 }
 
+/** A public field of a template, as the field toggles list it (T-082a). */
+export interface FieldDisplayField {
+  readonly key: string;
+  readonly label: string;
+  /** False for `rights`, which always shows. */
+  readonly hideable: boolean;
+}
+
+/** One of the organization's templates, with its public fields only (T-082a). */
+export interface FieldDisplayTemplate {
+  readonly key: string;
+  readonly label: string;
+  readonly fields: readonly FieldDisplayField[];
+}
+
+/** The fields a site hides, their version, and what may be hidden (T-082a). */
+export interface SiteFieldDisplayView {
+  readonly display: SiteFieldDisplay;
+  /** The live version (0: none yet). */
+  readonly version: number;
+  /** The organization's templates, by key, with their public fields in template order. */
+  readonly templates: readonly FieldDisplayTemplate[];
+}
+
+/** A draft of the fields a site hides (T-082a; the `page_templates` part). */
+export interface FieldDisplayDraftView {
+  readonly display: SiteFieldDisplay;
+  /** Pass it as `expectedVersion` when saving the draft again. */
+  readonly version: number;
+  /** The live version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
 /** The site's design drafts (T-084b): the parts with a draft. */
 export interface SiteDesignDraft {
   readonly theme: ThemeDraftView | null;
   readonly menus: MenusDraftView | null;
   readonly pages: PagesDraftView | null;
   readonly headerFooter: HeaderFooterDraftView | null;
+  /** The field toggles (T-082a): the `page_templates` part. */
+  readonly fieldDisplay: FieldDisplayDraftView | null;
 }
 
 type Refusal = ServiceRefusal;
@@ -326,6 +394,12 @@ const UNREADABLE_HEADER_FOOTER = (): Refusal =>
     ["headerFooter"],
     "unreadable_header_footer",
     "The site's stored header and footer can't be read now. Save them again.",
+  );
+const UNREADABLE_FIELD_DISPLAY = (): Refusal =>
+  refusal(
+    ["display"],
+    "unreadable_field_display",
+    "The fields this site hides can't be read now. Save them again.",
   );
 const BAD_NUMBER = (name: string): Refusal =>
   refusal(
@@ -888,9 +962,28 @@ export function themeOperations(run: Runner): ThemeOperations {
               changedAt: storedHf.changedAt,
             });
           }
+          const storedFields = drafts.find((d) => d.part === "page_templates");
+          let fieldDisplay: FieldDisplayDraftView | null = null;
+          if (storedFields !== undefined) {
+            // Read back as core checks it; the templates are checked again at publish.
+            const checkedFields = validateSiteFieldDisplay(storedFields.document);
+            if (!checkedFields.ok) return UNREADABLE_FIELD_DISPLAY();
+            fieldDisplay = Object.freeze({
+              display: checkedFields.value,
+              version: storedFields.version,
+              basedOn: storedFields.basedOn,
+              changedAt: storedFields.changedAt,
+            });
+          }
           const stored = drafts.find((d) => d.part === "theme");
           if (stored === undefined) {
-            const none: SiteDesignDraft = { theme: null, menus, pages, headerFooter };
+            const none: SiteDesignDraft = {
+              theme: null,
+              menus,
+              pages,
+              headerFooter,
+              fieldDisplay,
+            };
             return { ok: true, value: Object.freeze(none) };
           }
           const checkedDraft = await checkSettings(tx, stored.document, false);
@@ -913,6 +1006,7 @@ export function themeOperations(run: Runner): ThemeOperations {
               menus,
               pages,
               headerFooter,
+              fieldDisplay,
             }),
           };
         },
@@ -1061,13 +1155,39 @@ export function themeOperations(run: Runner): ThemeOperations {
             }
             continue;
           }
-          if (draft.part !== "theme") {
-            return refusal(
-              ["part"],
-              "unknown_part",
-              `This version of Oculus can't publish the ${draft.part} draft yet.`,
+          if (draft.part === "page_templates") {
+            const checkedFields = validateSiteFieldDisplay(draft.document);
+            if (!checkedFields.ok) return UNREADABLE_FIELD_DISPLAY();
+            // The templates as they are now: names that no longer apply are dropped, never kept.
+            const templates = (await listTemplates(tx, who.organizationId)).map((t) => t.template);
+            const display = applicableFieldDisplay(checkedFields.value, templates);
+            const live = await readStoredFieldDisplay(tx, who.organizationId, site.siteId, {
+              lock: true,
+            });
+            if (live.version !== draft.basedOn) {
+              return refusal(
+                ["display"],
+                "published_changed",
+                "The fields this site hides were changed since this draft was started. Discard the draft and start again from what is live.",
+              );
+            }
+            const written = await writeSiteFieldDisplay(
+              tx,
+              who.organizationId,
+              site.siteId,
+              display,
+              live.version,
+              may.userId,
             );
+            if (!written.ok) {
+              return {
+                ok: false,
+                issues: written.issues.map((i) => issue(["display", ...i.path], i.code, i.message)),
+              };
+            }
+            continue;
           }
+          // Every other part is handled above; what is left is the theme (D-149's parts).
           // The theme row's shared lock first, as every site save takes it (D-135).
           const result = await checkSettings(tx, draft.document, true);
           if (!result.ok) return result.refusal;
@@ -1311,6 +1431,103 @@ export function themeOperations(run: Runner): ThemeOperations {
           ok: true,
           value: Object.freeze({
             headerFooter: result.headerFooter,
+            version: written.value.version,
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    readSiteFieldDisplay(context, siteId) {
+      return run(
+        "readSiteFieldDisplay",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteFieldDisplayView>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readStoredFieldDisplay(tx, who.organizationId, site.siteId);
+          let display = EMPTY_FIELD_DISPLAY;
+          if (stored.version > 0) {
+            const checked = validateSiteFieldDisplay(stored.document);
+            if (!checked.ok) return UNREADABLE_FIELD_DISPLAY();
+            display = checked.value;
+          }
+          const summaries = await listTemplates(tx, who.organizationId);
+          const templates = summaries.map((t) =>
+            Object.freeze({
+              key: t.template.key,
+              label: t.template.label,
+              fields: Object.freeze(
+                t.template.fields
+                  .filter((f) => f.visibility === "public")
+                  .map((f) =>
+                    Object.freeze({
+                      key: f.key,
+                      label: f.label,
+                      hideable: f.key !== RIGHTS_FIELD_KEY,
+                    }),
+                  ),
+              ),
+            }),
+          );
+          return {
+            ok: true,
+            value: Object.freeze({
+              display,
+              version: stored.version,
+              templates: Object.freeze(templates),
+            }),
+          };
+        },
+      );
+    },
+
+    saveSiteFieldDisplayDraft(context, siteId, document, options) {
+      return run("saveSiteFieldDisplayDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const checked = validateSiteFieldDisplay(document);
+        if (!checked.ok) {
+          return {
+            ok: false,
+            issues: checked.issues.map((i) => issue(["display", ...i.path], i.code, i.message)),
+          };
+        }
+        const templates = (await listTemplates(tx, who.organizationId)).map((t) => t.template);
+        const problems = fieldDisplayIssues(checked.value, templates);
+        if (problems.length > 0) {
+          return {
+            ok: false,
+            issues: problems.map((i) => issue(["display", ...i.path], i.code, i.message)),
+          };
+        }
+        const live = await readStoredFieldDisplay(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "page_templates",
+          { document: checked.value, basedOn: live.version },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            display: checked.value,
             version: written.value.version,
             basedOn: written.value.basedOn,
             changedAt: new Date().toISOString(),

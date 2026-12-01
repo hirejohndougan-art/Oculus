@@ -757,3 +757,9 @@ export {
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
 export { readPublicSitePage, type PublicSitePage } from "./public-look.js";
+export {
+  SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
+  readSiteFieldDisplay,
+  writeSiteFieldDisplay,
+} from "./site-field-displays.js";
+export type { StoredSiteFieldDisplay } from "./site-field-displays.js";
