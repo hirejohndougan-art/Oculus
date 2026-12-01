@@ -33,6 +33,9 @@
  *   drafted; SearchTab.tsx.
  * - **Media** (T-088e3, D-171): the site's own images, added, described and
  *   removed at once (files, like the logo, aren't drafted); MediaTab.tsx.
+ * - **News** and **Events** (T-088j4, D-176): posts and events, each saved
+ *   on its own as a draft or published, and other sites' events imported
+ *   (D-028); NewsEventsTabs.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -65,6 +68,7 @@ import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
 import { RedirectsTab } from "./RedirectsTab";
 import { SearchTab } from "./SearchTab";
 import { MediaTab } from "./MediaTab";
+import { EventsTab, NewsTab } from "./NewsEventsTabs";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -99,6 +103,8 @@ export const TABS = [
   { path: "redirects", label: "Redirects" },
   { path: "search", label: "Search and sharing" },
   { path: "media", label: "Media" },
+  { path: "news", label: "News" },
+  { path: "events", label: "Events" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -215,6 +221,10 @@ export function SiteDesign() {
         <RedirectsTab siteId={siteId} />
       ) : known.path === "media" ? (
         <MediaTab siteId={siteId} />
+      ) : known.path === "news" ? (
+        <NewsTab siteId={siteId} />
+      ) : known.path === "events" ? (
+        <EventsTab siteId={siteId} />
       ) : (
         <HeadersFootersTab
           siteId={siteId}
