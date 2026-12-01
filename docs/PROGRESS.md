@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:04 CT — W18 — S-086b2b Pending changes: restores of held records, and proposals that close themselves
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-086b2b. Migration 0148: a `closed` state for proposed changes and a trigger on `records` that closes a waiting change when its record gets another version or is deleted; an approval names the change it is applying so its own write leaves it. The service closes a waiting change whose proposer may no longer edit the record when someone next proposes. `proposeRecordRestore` and `POST /api/records/:id/versions/:version/restore-proposals`: a restore of a held record proposed, and run as a restore when approved (`restoreVersionIn`).
+- Decisions: D-140 amended
+- Review: none (Stage 2b); notes for the later review and for the trains are on the roadmap line
+- Gate: not run (Stage 2b); all of packages/service and packages/db and the api proposals, staff-api and record tests passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: the next not-started task, most serious first
+
 ## 2026-11-30 17:56 CT — W8 (Stage 2b) — S-097a EAD import: what a unit costs, and a higher cap.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-097a, last commit 50252838; base: main; docs only (D-142 amended), no code change. Measured: about 11 to 12.5 ms a unit, flat from 1,000 to 5,000 units, spread over about 30 statements a unit that are createRecord's own checks and writes; no single step to cut. The cap stays at 5,000 (the arrangement lock's time); lifting it is S-097b's, whose decision must choose one long transaction or batches with a partial state.

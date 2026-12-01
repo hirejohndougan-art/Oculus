@@ -271,7 +271,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0145 | W14b | S-084 (`file_scans_stamp` clears the released mark on INSERT) |
 | migration 0149 | W8 | S-097c: an EAD import's original removed by a system manager (the row stays) |
 | D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
-| migration 0148 | W18 | S-086b2b: a closed state for proposals, and the trigger that closes one when its record changes |
+| migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
