@@ -168,6 +168,8 @@ describe("POST /api/invitation/accept", () => {
       // T-104b: how the code comes and the methods set-up may offer.
       "method",
       "methods",
+      // T-104d: whether one last emailed code leads to an authenticator's set-up.
+      "moveToAuthenticator",
       "next",
       "sentTo",
       "setUpLinkRequired",

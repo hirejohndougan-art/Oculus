@@ -197,6 +197,8 @@ describe("POST /api/sign-in", () => {
       "expiresAt",
       "method",
       "methods",
+      // T-104d: whether one last emailed code leads to an authenticator's set-up.
+      "moveToAuthenticator",
       "next",
       "sentTo",
       "setUpLinkRequired",

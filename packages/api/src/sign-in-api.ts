@@ -26,6 +26,13 @@
  *    `no-store` JSON replies (the sign-in reply, `GET /api/sign-in/pending`,
  *    `GET /api/me`), never in a cookie.
  *
+ * A signed-in person's own two-step sign-in (T-104d, D-220): `GET
+ * /api/two-step` (how it works, recovery codes left, whether the rule offers
+ * or requires moving from emailed codes to an authenticator app), and the
+ * move itself, `POST /api/two-step/move` (a recent password and code; the
+ * new secret, once) and `POST /api/two-step/move/confirm` (a code from the
+ * app; new recovery codes, once). `GET /api/me` says `twoStepMove` too.
+ *
  * Site passwords (T-019d2, D-052, D-128) are here too, with the same
  * steps: `POST /api/sites/:id/unlock` (a credentials post: the site's
  * password; a new token in the cookie and its CSRF token in the reply, as
@@ -63,10 +70,12 @@ import {
 import {
   acceptInvitation,
   acceptInvitationForUser,
+  authenticatorMoveFor,
   beginSession,
   completeDesktopSignIn,
   completePasswordReset,
   completeSecondStep,
+  confirmAuthenticatorMove,
   confirmEnrolment,
   endOtherSessions,
   endSession,
@@ -81,8 +90,10 @@ import {
   removeSitePassword,
   requestPasswordReset,
   resolveSession,
+  secondFactorStatus,
   sendSecondStepCode,
   setSitePassword,
+  startAuthenticatorMove,
   startEmailEnrolment,
   startEnrolment,
   switchOrganization,
@@ -279,6 +290,8 @@ const SECOND_STEP_ANSWERS: Readonly<Record<string, readonly [number, string]>> =
   // T-105b (D-216): a code is needed (not a desktop install, or a set-up in use).
   code_required: [409, "code_required"],
   delivery_failed: [503, "mail_failed"],
+  // T-104d (D-220): no move to an authenticator started in this session.
+  move_not_started: [409, "move_not_started"],
   retry: [503, "retry"],
   timeout: [503, "timeout"],
   database_unavailable: [503, "unavailable"],
@@ -551,13 +564,19 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     readonly rule: "authenticator" | "email" | "either";
     readonly desktop: boolean;
   }) {
+    const methods = allowedSecondStepMethods(state.rule, mailAvailable);
     return {
       // T-105b (D-216): the desktop launcher signs in without a code someone
       // with no set-up, on a database with the owner's mark.
       next: options.desktop === true && state.desktop ? ("desktop" as const) : state.next,
       method: state.method,
       sentTo: state.sentTo,
-      methods: allowedSecondStepMethods(state.rule, mailAvailable),
+      methods,
+      // T-104d (D-220): signing in by one last emailed code (or a recovery
+      // code), then setting up an authenticator, as the rule no longer
+      // allows emailed codes.
+      moveToAuthenticator:
+        state.next === "code" && state.method === "email" && !methods.includes("email"),
     };
   }
 
@@ -780,6 +799,73 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       },
     },
     {
+      // T-104d (D-220): the signed-in person's own two-step sign-in: how it
+      // works, recovery codes left, and whether the rule offers or requires
+      // moving from emailed codes to an authenticator app.
+      method: "GET",
+      path: "/api/two-step",
+      handler: async (request) => {
+        const { token, session } = await fullSessionOf(request, false);
+        const status = await secondFactorStatus(db, token, {
+          onError: onError("secondFactorStatus"),
+        });
+        if (!status.ok) throw fixedAnswer(status.code);
+        const move = await redacted("authenticatorMoveFor", () =>
+          authenticatorMoveFor(db, session.userId, mailAvailable),
+        );
+        return {
+          method: status.method,
+          enrolledAt: status.enrolledAt,
+          recoveryCodesLeft: status.recoveryCodesLeft,
+          move,
+        };
+      },
+    },
+    {
+      // T-104d (D-220): starts moving from emailed codes to an authenticator
+      // app: a new secret, shown once, beside the emailed codes, which keep
+      // working until it is confirmed. Needs the password and a code entered
+      // in the last 10 minutes (`403 reauthentication_required` otherwise).
+      method: "POST",
+      path: "/api/two-step/move",
+      credentials: true,
+      handler: async (request, reply) => {
+        const { token } = await fullSessionOf(request, true);
+        textBody(request, []);
+        const started = await startAuthenticatorMove(db, keys, token, {
+          onError: onError("startAuthenticatorMove"),
+          mailAvailable,
+          ...(options.issuer === undefined ? {} : { issuer: options.issuer }),
+        });
+        if (!started.ok) return secondStepRefusal(reply, token, started);
+        // Shown once, to the person in their own session, never stored or logged.
+        return { secret: started.secret, otpauthUri: started.otpauthUri };
+      },
+    },
+    {
+      // T-104d (D-220): a code from the new app finishes the move in one
+      // transaction: the app in use, emailed codes stopped, new recovery
+      // codes (shown once, here), every other session of the person ended.
+      method: "POST",
+      path: "/api/two-step/move/confirm",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const { token } = await fullSessionOf(request, true);
+        const body = textBody(request, ["code"]);
+        if (body.code === undefined) throw new Refusal(400, "bad_body");
+        const done = await confirmAuthenticatorMove(
+          db,
+          keys,
+          token,
+          { code: body.code, source },
+          { onError: onError("confirmAuthenticatorMove") },
+        );
+        if (!done.ok) return secondStepRefusal(reply, token, done);
+        return { recoveryCodes: done.recoveryCodes, ended: done.ended };
+      },
+    },
+    {
       method: "POST",
       path: "/api/sign-out",
       handler: async (request, reply) => {
@@ -986,6 +1072,11 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const named = sites.value.find((s) => s.organizationId === session.organizationId);
         const organization =
           named === undefined ? await readOrganization(db, session.organizationId) : undefined;
+        // T-104d (D-220): the admin takes someone who must move from emailed
+        // codes to an authenticator to that set-up before anything else.
+        const twoStepMove = await redacted("authenticatorMoveFor", () =>
+          authenticatorMoveFor(db, session.userId, mailAvailable),
+        );
         return {
           ...sessionView(session, token),
           displayName: person.displayName,
@@ -998,6 +1089,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           },
           organizationName:
             named?.organizationName ?? (organization?.ok === true ? organization.value.name : ""),
+          twoStepMove,
           // The desktop launcher opens public sites itself (T-071, D-109).
           ...(options.desktopOpensPublicSites === true
             ? { opensPublicSites: "desktop" as const }
