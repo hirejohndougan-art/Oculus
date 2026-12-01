@@ -2,6 +2,20 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 01:48 CT — MT1 — train-MT1-9: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: The rest of the deed chains: T-067d1, T-067d2, T-067e, T-067f1 (autopilot/T-067f), T-067f2, T-067f3, T-067f4a, T-067f4b and T-058d, and S-097c, carried over by a helper session as their own changes (branch port-deeds-2, built on train-MT1-10 with main merged). T-067d2's and T-067f3's screens on the old intake pages were rebuilt under admin/src/accessions/ (Donor links at /donor-links, Signed forms at /signed-forms; DonorNav links; DonorForms.module.css; a shared Refused.tsx); nothing of intake/ came in. Migrations: 0099 to 0207, 0149 to 0208. S-097c met S-074 and S-075 (EAD originals kept in the files store): removing an original now also takes it out of the store's views (in_store false), logs a `removed` event in a new append-only `ead_import_events` table so the purge can free the copy, and the quota counts only originals kept in their row alone. **0232 (MT2's site media) was edited again** to name ead_import_events in the file views, as for 0206. Incoming tests adapted, none weakened: T-067f1's (one bound files folder), T-067f2's (an accession connected to the donor's site, D-148), T-058d's (`script ?? false`), and the 0200/0201 upgrade test (0208's new columns). T-058d adds jsdom 31.0.1 to packages/api's development dependencies (already in the lockfile). Under the lock, main had gained S-076 (S4, D-198), which had already moved Donor links and Signed forms onto the accessions screens; main's versions were kept and the port's own copies of those two screens, their styles and a refusal helper dropped, so T-067d2's and T-067f3's screens on main are S-076's, served by the routes this batch brings.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-9 before the lock · tests_passing 7286 (floor 7286 → 7286) · npm audit clean · gated together with train-MT1-10 (see that entry)
+- Next: the next batch
+## 2026-12-01 01:48 CT — MT1 — train-MT1-10: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-074b2, T-074b3, S-069b2, S-088b, T-076b1, T-076b2, S-119, U-011c, U-012b1 and U-012b2 (autopilot branches), built on train-MT1-8. Conflicts kept both sides (App.tsx imports; package.json's db:fingerprints and reseal-secrets scripts); staff-api.ts already held T-076b1's loan routes. No migrations.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-10 before the lock · tests_passing 7286 (floor 7188 → 7286) · npm audit clean · train-MT1-10 and train-MT1-9 gated together (train-MT1-9 is built on train-MT1-10)
+- Next: the next batch
 ## 2026-12-01 01:12 CT — MT2 (merge train) — stopped: nothing left that MT2 can merge
 - Result: MT2 merged 76 branches in nine batches (train-MT2-1 to train-MT2-9), all of Phase 4's built branches and the others whose bases were on main; none held back.
 - Left: S-097b (base S-069b2, in MT1's open train-MT1-10) and T-089 (base the T-067d chain, MT1's) wait for MT1, which is still running; U-004 (Argon2id) is marked needs John and stays unmerged. No `Building` claim is live, so the switch to Stage 3 falls to MT1 once its batches land.
