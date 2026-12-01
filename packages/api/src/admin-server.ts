@@ -97,6 +97,7 @@ import {
 } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
+import { EditorPasses } from "./editor-bar.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { scannerFromEnv } from "./file-scanning.js";
@@ -443,6 +444,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const publicDb = options.publicDb;
   const publicSites =
     publicDb === undefined ? [] : await checkPublicSites(options.db, publicDb, publicHosts);
+  // The edit bar (T-087a, D-166): this process's passes, only with public sites.
+  const editorPasses =
+    publicSites.length > 0 && adminOrigin !== undefined && adminOrigin !== ""
+      ? { passes: new EditorPasses(), adminOrigin: new URL(adminOrigin).origin }
+      : undefined;
   // One count of the public pool's connections for every public route (D-100, D-105).
   const publicSlots = new ReadSlots(PUBLIC_POOL_SIZE);
   // One per-client limit for the public record routes and the public pages
@@ -581,6 +587,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
           },
+          ...(editorPasses === undefined ? {} : { editor: editorPasses }),
         });
   const routes = [
     ...staffApiRoutes({
@@ -597,6 +604,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       },
       ...(updates === null ? {} : { updates: { manager: updates } }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
+      ...(editorPasses === undefined
+        ? {}
+        : { editor: { passes: editorPasses.passes, sites: publicSites } }),
     }),
     ...signInRoutes({
       db: options.db,
@@ -742,7 +752,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         origin: site.origin,
         siteName: site.siteName ?? "",
       })),
-      ...(pages === undefined ? {} : { notFoundPage: pages.notFoundPage }),
+      ...(pages === undefined
+        ? {}
+        : { notFoundPage: pages.notFoundPage, pageBody: pages.pageBody }),
       ...(pages?.gate === undefined ? {} : { publicGate: pages.gate }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).

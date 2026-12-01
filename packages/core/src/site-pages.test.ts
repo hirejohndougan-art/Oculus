@@ -4,8 +4,12 @@ import { describe, expect, it } from "vitest";
 import { newRecordId } from "./record-id.js";
 import {
   EMPTY_PAGES,
+  LEGAL_PAGES,
   MAX_PAGES,
+  RESERVED_PAGE_SEGMENTS,
   isPageAddress,
+  legalPageAt,
+  legalPagesAmong,
   pageAt,
   pageRecordIds,
   validateSitePages,
@@ -205,5 +209,41 @@ describe("one stored page on its own (T-084d3)", () => {
     expect(validateSitePage({ ...one, address: "/records" }).ok).toBe(false);
     expect(validateSitePage({ ...one, blocks: [{ type: "html" }] }).ok).toBe(false);
     expect(validateSitePage("no").ok).toBe(false);
+  });
+});
+
+describe("legal pages' fixed places (T-088d, D-170)", () => {
+  it("are page addresses the public pages don't use, each its own", () => {
+    expect(LEGAL_PAGES.map((l) => l.kind)).toEqual(["privacy", "terms", "accessibility"]);
+    for (const legal of LEGAL_PAGES) {
+      expect(isPageAddress(legal.address)).toBe(true);
+      expect(RESERVED_PAGE_SEGMENTS.has(legal.address.slice(1))).toBe(false);
+      expect(legalPageAt(legal.address)).toBe(legal);
+    }
+    expect(new Set(LEGAL_PAGES.map((l) => l.address)).size).toBe(3);
+    expect(Object.isFrozen(LEGAL_PAGES)).toBe(true);
+  });
+
+  it("are found among a site's addresses, in their own order, others ignored", () => {
+    expect(legalPagesAmong(["/about", "/accessibility", "/privacy", "/privacy"])).toEqual([
+      LEGAL_PAGES[0],
+      LEGAL_PAGES[2],
+    ]);
+    expect(legalPagesAmong([])).toEqual([]);
+    // Only the exact stored address counts.
+    expect(legalPagesAmong(["/Privacy", "/privacy/", "/terms", "/privacy-notice"])).toEqual([]);
+    expect(legalPageAt("/about")).toBeUndefined();
+  });
+
+  it("are ordinary pages to the pages' check", () => {
+    const pages = {
+      pages: LEGAL_PAGES.map((l) => ({
+        id: newRecordId(),
+        title: l.label,
+        address: l.address,
+        blocks: [{ type: "text", paragraphs: ["Invented wording."] }],
+      })),
+    };
+    expect(validateSitePages(pages).ok).toBe(true);
   });
 });

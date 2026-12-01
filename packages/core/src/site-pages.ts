@@ -25,6 +25,13 @@
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
  *     http(s) address).
  *
+ * **Legal pages** (T-088d, D-170): the privacy notice, the terms of use and
+ * the accessibility statement have fixed places, `LEGAL_PAGES`
+ * (`/privacy`, `/terms-of-use`, `/accessibility`). A page at one of those
+ * addresses is that legal page: nothing else marks it, so there is nothing
+ * more to store or check, and the public footer links to each one that is
+ * live. Oculus supplies no wording for them (T-088d2, needs John).
+ *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
  * accepted: unknown keys and block types are refused.
@@ -160,7 +167,8 @@ function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]
   return undefined;
 }
 
-function checkBlock(
+/** One block, checked (site-header-footer.ts uses it too). */
+export function checkBlock(
   value: unknown,
   path: (string | number)[],
   issues: Issue[],
@@ -437,6 +445,30 @@ export function pageAt(pages: SitePages, address: string): SitePage | undefined 
     address.length > 1 && address.endsWith("/") ? address.slice(0, -1) : address
   ).toLowerCase();
   return pages.pages.find((p) => p.address === wanted);
+}
+
+/** The legal pages' fixed places (T-088d, D-170), in the order the footer lists them. */
+export const LEGAL_PAGES = Object.freeze([
+  Object.freeze({ kind: "privacy", address: "/privacy", label: "Privacy" }),
+  Object.freeze({ kind: "terms", address: "/terms-of-use", label: "Terms of use" }),
+  Object.freeze({ kind: "accessibility", address: "/accessibility", label: "Accessibility" }),
+] as const);
+
+export type LegalPage = (typeof LEGAL_PAGES)[number];
+export type LegalPageKind = LegalPage["kind"];
+
+/** The legal page whose fixed place `address` is (as stored: lower case, no trailing slash). */
+export function legalPageAt(address: string): LegalPage | undefined {
+  return LEGAL_PAGES.find((l) => l.address === address);
+}
+
+/**
+ * The legal pages among `addresses` (the site's page addresses), in
+ * `LEGAL_PAGES` order: the footer's links to them.
+ */
+export function legalPagesAmong(addresses: Iterable<string>): readonly LegalPage[] {
+  const have = new Set(addresses);
+  return LEGAL_PAGES.filter((l) => have.has(l.address));
 }
 
 /** The page IDs the pages' links blocks link to (each must be one of the site's pages). */

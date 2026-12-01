@@ -147,6 +147,14 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
   },
   // An EAD import whose original was also placed in the files store (S-075).
   ead_imports: (body) => eadImport(body, true),
+  // An image in a site's media library (0232).
+  site_media: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.site_media
+      (organization_id, site_id, id, sha256, byte_size, media_type, width, height, description,
+       set_by)
+      VALUES (${w.a}::uuid, ${w.a1}::uuid, gen_random_uuid(), ${sha(body)}, ${body.length},
+              'image/png', 10, 10, 'An invented image', ${actorOf(w.root)})`);
+  },
 };
 
 /**
@@ -179,6 +187,12 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
   site_logo_events: async (body) => {
     await w.db.execute(sql`INSERT INTO public.site_logo_events
       (organization_id, id, kind, logo_id, site_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${w.a1}::uuid,
+              ${sha(body)}, ${body.length}, 'system:test')`);
+  },
+  site_media_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.site_media_events
+      (organization_id, id, kind, media_id, site_id, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${w.a1}::uuid,
               ${sha(body)}, ${body.length}, 'system:test')`);
   },

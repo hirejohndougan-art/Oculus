@@ -55,6 +55,13 @@ export const COLOR_LABELS: Readonly<Record<ColorRole, string>> = {
 export const FONTS: Readonly<Record<string, string>> = {
   roboto: "Roboto",
   "open-sans": "Open Sans",
+  "atkinson-hyperlegible": "Atkinson Hyperlegible",
+  lora: "Lora",
+  "nunito-sans": "Nunito Sans",
+  "ibm-plex-sans": "IBM Plex Sans",
+  "ibm-plex-mono": "IBM Plex Mono",
+  "cormorant-garamond": "Cormorant Garamond",
+  inter: "Inter",
   "system-sans": "The reader's own plain font",
   "system-serif": "The reader's own serif font",
   "system-mono": "The reader's own fixed-width font",
@@ -238,6 +245,22 @@ export interface SitePages {
 }
 
 export const MAX_PAGES = 50;
+
+/**
+ * The legal pages' fixed places (T-088d, D-170; core's `LEGAL_PAGES`): a
+ * page at one of these addresses is that legal page, linked from the
+ * footer of every public page while it is published.
+ */
+export const LEGAL_PAGES = [
+  { kind: "privacy", address: "/privacy", label: "Privacy", title: "Privacy notice" },
+  { kind: "terms", address: "/terms-of-use", label: "Terms of use", title: "Terms of use" },
+  {
+    kind: "accessibility",
+    address: "/accessibility",
+    label: "Accessibility",
+    title: "Accessibility statement",
+  },
+] as const;
 export const MAX_PAGE_BLOCKS = 50;
 export const MAX_PAGE_TITLE = 120;
 export const MAX_PAGE_ADDRESS = 100;
@@ -256,6 +279,40 @@ export interface PagesDraftView {
   readonly changedAt: string;
 }
 
+/** A dated notice above the header (T-088b, D-168): times are UTC instants. */
+export interface SiteNotice {
+  readonly text: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+}
+
+/** The longest a notice's text may be (core's `MAX_NOTICE_TEXT`). */
+export const MAX_NOTICE_TEXT = 300;
+
+/** A site's header and footer (T-084f, D-161): headings, text and links, and the notice. */
+export interface SiteHeaderFooter {
+  readonly header: { readonly blocks: readonly PageBlock[] };
+  readonly footer: { readonly blocks: readonly PageBlock[] };
+  /** Absent: no notice (and from a server before T-088b). */
+  readonly notice?: SiteNotice | null;
+}
+
+export const MAX_HEADER_FOOTER_BLOCKS = 10;
+
+/** The site's live header and footer (`GET /api/sites/:id/header-footer`). */
+export interface SiteHeaderFooterView {
+  readonly headerFooter: SiteHeaderFooter;
+  readonly version: number;
+}
+
+/** A draft of the site's header and footer (T-084f). */
+export interface HeaderFooterDraftView {
+  readonly headerFooter: SiteHeaderFooter;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
 /** The site's design drafts (T-084b): the parts with a draft. */
 export interface SiteDesignDraft {
   readonly theme: ThemeDraftView | null;
@@ -263,4 +320,6 @@ export interface SiteDesignDraft {
   readonly menus?: MenusDraftView | null;
   /** Absent from a server before T-084d. */
   readonly pages?: PagesDraftView | null;
+  /** Absent from a server before T-084f. */
+  readonly headerFooter?: HeaderFooterDraftView | null;
 }

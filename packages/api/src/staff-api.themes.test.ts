@@ -368,7 +368,7 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     const live = await call("GET", `/api/sites/${site}/theme`, { as: "manager" });
     const liveBefore = live.json;
     expect((await call("GET", `/api/sites/${site}/design`, { as: "manager" })).json).toEqual({
-      draft: { theme: null, menus: null, pages: null },
+      draft: { theme: null, menus: null, pages: null, headerFooter: null, fieldDisplay: null },
     });
     // A draft needs If-None-Match the first time.
     expect(
@@ -457,7 +457,9 @@ describe("a site's menus over HTTP (T-084c)", () => {
     ]);
     const menus = {
       main: [{ label: "Home", link: { type: "home" } }],
-      footer: [{ label: "Visit", link: { type: "url", url: "https://example.org/visit" } }],
+      footer: [
+        { label: "Visit", link: { type: "url", url: "https://museum.invented-county.org/visit" } },
+      ],
     };
     expect(
       (await call("PUT", `/api/sites/${site}/design/menus`, { as: "manager", body: menus })).status,
@@ -578,5 +580,179 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
         ).status,
       ).toBe(404);
     }
+  });
+});
+
+describe("the editor pass without public sites (T-087a)", () => {
+  it("answers 409 no_public_host to the site's manager, 404 to anyone else", async () => {
+    const mine = await call("POST", `/api/sites/${w.a1}/editor-pass`, { as: "manager", body: {} });
+    expect(mine.status).toBe(409);
+    expect(mine.json).toEqual({ error: "no_public_host" });
+    for (const [who, site] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect(
+        (await call("POST", `/api/sites/${site}/editor-pass`, { as: who, body: {} })).status,
+      ).toBe(404);
+    }
+    expect((await call("POST", `/api/sites/${w.a1}/editor-pass`, { body: {} })).status).toBe(401);
+  });
+});
+
+describe("a site's header and footer over HTTP (T-084f1)", () => {
+  it("saves them as a draft, publishes them live, and answers 404 out of reach", async () => {
+    const site = w.a1;
+    const before = await call("GET", `/api/sites/${site}/header-footer`, { as: "manager" });
+    expect([before.status, before.json]).toEqual([
+      200,
+      { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+    ]);
+    const document = {
+      header: { blocks: [{ type: "text", paragraphs: ["Since 1909"] }] },
+      footer: { blocks: [{ type: "heading", level: 3, text: "Visit us" }] },
+    };
+    const image = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { header: { blocks: [{ type: "image", recordId: site, description: "x" }] } },
+    });
+    expect([image.status, issueCodes(image)]).toEqual([422, ["not_here"]]);
+    const saved = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: document,
+    });
+    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
+    const published = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "manager",
+      body: {},
+    });
+    expect([published.status, published.json]).toEqual([200, { published: ["header_footer"] }]);
+    expect((await call("GET", `/api/sites/${site}/header-footer`, { as: "manager" })).json).toEqual(
+      { headerFooter: document, version: 1 },
+    );
+    for (const [who, other] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect((await call("GET", `/api/sites/${other}/header-footer`, { as: who })).status).toBe(
+        404,
+      );
+    }
+  });
+});
+
+describe("a site's dated notice over HTTP (T-088b, D-168)", () => {
+  it("is saved with the header and footer, checked by core, and read back as stored", async () => {
+    const site = w.a2;
+    const badTime = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: {
+        notice: { text: "Closed", startsAt: "24 December", endsAt: "2026-12-25T00:00Z" },
+      },
+    });
+    expect([badTime.status, issueCodes(badTime)]).toEqual([422, ["invalid_notice_time"]]);
+    const notice = {
+      text: "Closed on 24 December",
+      startsAt: "2026-12-24T06:00:00.000Z",
+      endsAt: "2026-12-25T06:00:00.000Z",
+    };
+    const saved = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: { header: { blocks: [] }, footer: { blocks: [] }, notice },
+    });
+    expect(saved.status).toBe(200);
+    const published = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "root",
+      body: {},
+    });
+    expect(published.status).toBe(200);
+    const read = await call("GET", `/api/sites/${site}/header-footer`, { as: "root" });
+    expect(read.json).toMatchObject({ headerFooter: { notice } });
+  });
+});
+
+describe("the starter themes over HTTP (T-081c)", () => {
+  it("lists the ones not installed, and installs one for a system manager only", async () => {
+    const listed = await call("GET", "/api/themes/starters", { as: "manager" });
+    expect(listed.status).toBe(200);
+    const keys = (listed.json.starters as { key: string }[]).map((t) => t.key);
+    expect(keys).toContain("reading-room");
+    expect(keys).toContain("plain-access");
+    const byManager = await call("POST", "/api/themes/starters/plain-access", {
+      as: "manager",
+      body: {},
+    });
+    expect(byManager.status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await call("POST", "/api/themes/starters/no-such-theme", { as: "root", body: {} })).status,
+    ).toBe(404);
+    const installed = await call("POST", "/api/themes/starters/plain-access", {
+      as: "root",
+      body: {},
+    });
+    expect([installed.status, (installed.json.theme as { key: string }).key]).toEqual([
+      201,
+      "plain-access",
+    ]);
+    const after = await call("GET", "/api/themes/starters", { as: "manager" });
+    expect((after.json.starters as { key: string }[]).map((t) => t.key)).not.toContain(
+      "plain-access",
+    );
+    // Installing it again is a conflict, not a second copy.
+    const again = await call("POST", "/api/themes/starters/plain-access", { as: "root", body: {} });
+    expect(again.status).toBeGreaterThanOrEqual(400);
+    expect((await call("GET", "/api/themes/starters", { as: "cataloger" })).status).toBe(403);
+  });
+});
+
+describe("the accessibility check at publish over HTTP (T-083, D-162)", () => {
+  const draftMenus = (main: unknown[]) =>
+    call("PUT", `/api/sites/${w.a1}/design/menus`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { main, footer: [] },
+    });
+  const publish = (body: unknown) =>
+    call("POST", `/api/sites/${w.a1}/design/publish`, { as: "manager", body });
+
+  it("answers 422 for a serious finding, and confirming doesn't get past it", async () => {
+    expect((await draftMenus([{ label: "»", link: { type: "home" } }])).status).toBe(200);
+    const refused = await publish({});
+    expect([refused.status, issueCodes(refused)]).toEqual([422, ["link_no_name"]]);
+    const confirm = [{ code: "link_no_name", key: "menus/main/0" }];
+    expect((await publish({ confirm })).status).toBe(422);
+    expect(
+      (await call("DELETE", `/api/sites/${w.a1}/design/draft`, { as: "manager" })).status,
+    ).toBe(200);
+  });
+
+  it("answers 409 with the warnings, then publishes when exactly those are confirmed", async () => {
+    expect((await draftMenus([{ label: "Click here", link: { type: "home" } }])).status).toBe(200);
+    const held = await publish({});
+    expect(held.status).toBe(409);
+    const body = held.json as {
+      error: string;
+      issues: { code: string; path: [string, string, string] }[];
+    };
+    expect(body.error).toBe("confirmation_required");
+    expect(body.issues).toContainEqual(
+      expect.objectContaining({
+        code: "needs_confirmation",
+        path: ["confirm", "link_text_vague", "menus/main/0"],
+      }),
+    );
+    const confirm = body.issues.map((i) => ({ code: i.path[1], key: i.path[2] }));
+    // Leaving the vague link's warning out: still held.
+    expect((await publish({ confirm: confirm.slice(1) })).status).toBe(409);
+    expect((await publish({ confirm: "all" })).status).toBe(422);
+    expect((await publish({ confirm, other: 1 })).status).toBeGreaterThanOrEqual(400);
+    const published = await publish({ confirm });
+    expect([published.status, published.json]).toEqual([200, { published: ["menus"] }]);
   });
 });

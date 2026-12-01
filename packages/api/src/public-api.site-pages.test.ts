@@ -179,7 +179,10 @@ describe("a site's own pages and menus on its public host", () => {
           { label: "Secret", link: { type: "record", recordId: hidden } },
         ],
         footer: [
-          { label: "Donate", link: { type: "url", url: "https://example.org/give?a=1&b=2" } },
+          {
+            label: "Donate",
+            link: { type: "url", url: "https://museum.invented-county.org/give?a=1&b=2" },
+          },
         ],
       },
     );
@@ -204,7 +207,7 @@ describe("a site's own pages and menus on its public host", () => {
     expect(body).toContain('href="/about"');
     expect(body).toContain('href="/search?q=lantern%20%26%20lamp"');
     expect(body).toContain('<nav class="site-nav" aria-label="Footer">');
-    expect(body).toContain('href="https://example.org/give?a=1&amp;b=2"');
+    expect(body).toContain('href="https://museum.invented-county.org/give?a=1&amp;b=2"');
     // Case and a trailing slash don't matter; a query is ignored.
     for (const path of ["/About/", "/ABOUT?x=1", "/visit/hours/"]) {
       expect([path, (await get(path, BROWSER)).statusCode]).toEqual([path, 200]);
@@ -266,6 +269,72 @@ describe("a site's own pages and menus on its public host", () => {
     const mine = await reader.rows<{ page: { publicRecords: unknown } | null }>(sql`
       SELECT public.public_site_page(${w.a}::uuid, ${w.a1}::uuid, '/about') AS page`);
     expect(mine[0]?.page?.publicRecords).toEqual([]);
+  });
+});
+
+describe("legal pages on the public host (T-088d, D-170)", () => {
+  const PRIVACY = "7b3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c";
+  const ACCESS = "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d";
+
+  it("links every page's footer to each live legal page, in fixed order, and no other", async () => {
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: ACCESS,
+            title: "Our <accessibility> statement",
+            address: "/accessibility",
+            blocks: [{ type: "text", paragraphs: ["Invented wording."] }],
+          },
+          { id: PRIVACY, title: "Privacy notice", address: "/privacy", blocks: [] },
+        ],
+      },
+      { main: [], footer: [] },
+    );
+    const legalNav =
+      '<nav class="site-nav" aria-label="Legal">\n    <ul>\n      <li><a href="/privacy">Privacy</a></li><li><a href="/accessibility">Accessibility</a></li>\n    </ul>\n  </nav>';
+    for (const path of ["/about", "/privacy", "/accessibility", "/no-such-page"]) {
+      const page = await get(path, BROWSER);
+      expect([path, page.body.includes(legalNav)]).toEqual([path, true]);
+      expect(page.body).not.toContain("/terms-of-use");
+    }
+    const statement = await get("/accessibility", BROWSER);
+    expect(statement.statusCode).toBe(200);
+    expect(statement.body).toContain("<h1>Our &lt;accessibility&gt; statement</h1>");
+  });
+
+  it("never links a legal page that is only in the draft", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a1,
+        {
+          pages: [
+            { id: ABOUT, title: "About", address: "/about", blocks: [] },
+            {
+              id: "9d5e7f4a-6e8a-4ba2-9dce-3f4a5b6c7d8e",
+              title: "Terms",
+              address: "/terms-of-use",
+              blocks: [],
+            },
+          ],
+        },
+        { expectedVersion: draft.pages?.version ?? 0 },
+      ),
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.body).not.toContain("/terms-of-use");
+    expect(page.body).toContain('href="/privacy"');
+    ok(await w.service.discardSiteDesignDraft(as, w.a1));
+    // Taken off: no Legal links at all.
+    await publishDesign(
+      { pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }] },
+      undefined,
+    );
+    expect((await get("/about", BROWSER)).body).not.toContain('aria-label="Legal"');
   });
 });
 
@@ -358,5 +427,126 @@ describe("image blocks on the public host (T-084d4)", () => {
     expect((await get(`/site/images/${photo}/${png}`, undefined, "localhost")).statusCode).not.toBe(
       200,
     );
+  });
+});
+
+describe("the header and footer on the public host (T-084f2)", () => {
+  it("draws them on every page, as text, with only the links that may be shown", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as,
+        w.a1,
+        {
+          header: { blocks: [{ type: "text", paragraphs: ["Since <1909> & before"] }] },
+          footer: {
+            blocks: [
+              { type: "heading", level: 3, text: "Visit us" },
+              {
+                type: "links",
+                items: [
+                  { label: "Our lantern", link: { type: "record", recordId: shown } },
+                  { label: "A secret lantern", link: { type: "record", recordId: hidden } },
+                  { label: "About", link: { type: "page", pageId: ABOUT } },
+                ],
+              },
+            ],
+          },
+        },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    // A draft isn't shown.
+    expect((await get("/about", BROWSER)).body).not.toContain("Since");
+    ok(await w.service.publishSiteDesign(as, w.a1));
+    for (const [path, status] of [
+      ["/about", 200],
+      ["/no-such-page", 404],
+    ] as const) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, status]);
+      expect(r.body).toContain('<div class="site-blocks"><p>Since &lt;1909&gt; &amp; before</p>');
+      expect(r.body).toContain("<h3>Visit us</h3>");
+      expect(r.body).toContain(`href="/records/${shown}"`);
+      expect(r.body).not.toContain(hidden);
+      expect(r.body).not.toContain("secret lantern");
+      // The header's blocks are in the banner, the footer's in the footer.
+      const footer = r.body.slice(r.body.indexOf("<footer"));
+      expect(footer).toContain("Visit us");
+      expect(footer).not.toContain("Since");
+    }
+    const css = (await get("/site.css")).body;
+    expect(css).toContain(".site-header .site-blocks h2");
+  });
+});
+
+describe("the dated notice on the public host (T-088b, D-168)", () => {
+  const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+  async function publishNotice(notice: unknown): Promise<void> {
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        { header: { blocks: [] }, footer: { blocks: [] }, notice },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as(), w.a1));
+  }
+  const hour = 3_600_000;
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+  it("shows a running notice above the header on every page, as text, and only while it runs", async () => {
+    await publishNotice({
+      text: "Closed <early> & on 24 December",
+      startsAt: at(-hour),
+      endsAt: at(hour),
+    });
+    for (const [path, status] of [
+      ["/about", 200],
+      ["/no-such-page", 404],
+    ] as const) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, status]);
+      expect(r.body).toContain('<aside class="site-notice" aria-label="Notice">');
+      expect(r.body).toContain("<p>Closed &lt;early&gt; &amp; on 24 December</p>");
+      expect(r.body).not.toContain("<early>");
+      // Above the banner, after the skip link.
+      expect(r.body.indexOf("site-notice")).toBeLessThan(r.body.indexOf('role="banner"'));
+      expect(r.body.indexOf('class="skip"')).toBeLessThan(r.body.indexOf("site-notice"));
+    }
+    // The page-not-found page is still the same bytes for every path.
+    expect((await get("/no-such-page", BROWSER)).body).toBe(
+      (await get("/another-missing-page", BROWSER)).body,
+    );
+    expect((await get("/site.css")).body).toContain(".site-notice{");
+    // Not yet started, or ended: not shown.
+    for (const window of [
+      { startsAt: at(hour), endsAt: at(2 * hour) },
+      { startsAt: at(-2 * hour), endsAt: at(-hour) },
+    ]) {
+      await publishNotice({ text: "A notice out of its time", ...window });
+      expect((await get("/about", BROWSER)).body).not.toContain("site-notice");
+    }
+    // Taken off.
+    await publishNotice(null);
+    expect((await get("/about", BROWSER)).body).not.toContain("site-notice");
+  });
+
+  it("isn't shown while only a draft", async () => {
+    await publishNotice(null);
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        { notice: { text: "A drafted notice", startsAt: at(-hour), endsAt: at(hour) } },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    expect((await get("/about", BROWSER)).body).not.toContain("A drafted notice");
+    ok(await w.service.discardSiteDesignDraft(as(), w.a1));
   });
 });

@@ -97,6 +97,25 @@ describe("the starter themes", () => {
     expect(starterTheme("museum-label")?.text.navigationCase).toBe("uppercase");
   });
 
+  it("name the design notes' fonts, all bundled since T-081b", () => {
+    const fonts = Object.fromEntries(STARTER_THEMES.map((t) => [t.key, t.fonts]));
+    expect(fonts).toEqual({
+      "reading-room": { heading: "roboto", body: "open-sans", mono: "system-mono" },
+      "library-stacks": { heading: "lora", body: "nunito-sans", mono: "system-mono" },
+      "plain-access": {
+        heading: "atkinson-hyperlegible",
+        body: "atkinson-hyperlegible",
+        mono: "system-mono",
+      },
+      "finding-aid-first": {
+        heading: "ibm-plex-sans",
+        body: "ibm-plex-sans",
+        mono: "ibm-plex-mono",
+      },
+      "museum-label": { heading: "cormorant-garamond", body: "inter", mono: "system-mono" },
+    });
+  });
+
   it("are exported from core", () => {
     expect(core.STARTER_THEMES).toBe(STARTER_THEMES);
     expect(core.starterTheme).toBe(starterTheme);
