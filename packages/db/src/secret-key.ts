@@ -24,9 +24,10 @@
  *   the factor's ID and its user's ID as additional data, so a sealed
  *   secret copied to another row or another person doesn't open.
  * - **Rotation:** set the new key in `OCULUS_SECRET_KEY` and the old one(s)
- *   in `OCULUS_SECRET_KEY_PREVIOUS` (comma-separated), run
- *   `resealSecondFactorSecrets` (second-factor.ts) until it reports nothing
- *   left under an old key, then drop the old key. Secrets sealed under a
+ *   in `OCULUS_SECRET_KEY_PREVIOUS` (comma-separated), restart the
+ *   servers, run `npm run reseal-secrets` (reseal-secrets-cli.ts; on the
+ *   desktop `npm run desktop:reseal-secrets`) until it says the old key may
+ *   be removed, then drop the old key. Secrets sealed under a
  *   key that is no longer given can't be opened: those people use a
  *   recovery code, or a system admin resets their second step.
  * - **The key bytes never leave this module:** the keyring object holds
