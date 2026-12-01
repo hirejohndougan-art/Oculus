@@ -339,7 +339,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0253, D-207 to D-209, T-106a to T-106c, S-143, Q-26 | O6 | T-106: updates from GitHub (D-207 the source, check and notice; D-208 automatic updates and 0253 their change-log kinds; D-209 the admin and desktop, released if unused; S-143 T-106's follow-ups; Q-26 a question for John about update keys) |
 | migrations 0260 to 0262, D-210 to D-212, T-107a to T-107f, S-142, S-145 to S-147 | CL1 | T-107: the Claude connection (0260 levels and settings, 0261 conversations, 0262 problems; S-142 reseal the Claude key, S-145 job failures as problems, S-146 more site tools) |
 | migration 0263 | MT1 | T-106b's 0253 as merged: main had reached 0262 (T-107) before it, so it moves above (step 2's rule) |
-| D-213, S-151 | O5 | T-102: offering the approved legal-page wording (D-213 updates D-170; S-151 only if a question for John comes up, released if unused) |
+| D-213 (S-151 released, unused) | O5 | T-102: offering the approved legal-page wording (D-213 updates D-170, used) |
 | D-214, S-152, S-153 | O4 | T-073c3b (D-214: Generate deed and Mark as signed from an accession, the staff blank-PDF route; all used: S-152 S-090's paper heading from T-089's list, from S-128; S-153 the paper form's failed download, from S-123's read) |
 | migrations 0264 and 0265, D-215, D-216, S-154 to S-156, T-104a to T-104d | O3 | T-104 (0264 and D-215: emailed codes and the methods setting; T-104a to T-104d its parts) and T-105 (0265 and D-216: the desktop mark); S-154 to S-156 follow-ups or questions for John (released if unused) |
 | migration 0266, D-217, T-110a to T-110c, S-157, S-158 | O8 | T-110: all twenty designed themes (D-217 and 0266 used, merged; S-157 and S-158 released, unused) |
