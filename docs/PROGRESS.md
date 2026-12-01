@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 21:23 CT — MT2 (merge train) — train-MT2-3: T-084f1, T-084f2, T-081c, T-081b, T-082a, T-083, T-087a, T-088b, T-088d, T-088e1
+- Result: merged, not reviewed (Stage 2b): ten more Phase 4 branches
+- What changed: merged from autopilot/T-084f1, T-084f2, T-081c, T-081b, T-082, T-083, T-087a, T-088b, T-088d and T-088e1: headers and footers, the starter themes offered on every install with their bundled fonts, field toggles (core, storage, service), the accessibility check at publish, the edit bar on the public site, the dated notice bar, legal pages, and site media's storage and upload. Migrations renumbered: 0102 to 0230, 0103 to 0231, 0107 to 0232 (above MT1's 0200 and 0201, which landed meanwhile).
+- Fixed by the train: 0230's public_site_look keeps 0142's released mark; the reviewed guard on font names kept over T-081b's stacks; one host lookup for the gate and the edit bar, with the review's rule; `pageBody` in the server's options; T-083's test logo given its version; the edit bar's test asks for its own message (main's sidebar link now says the same first words); 0232 writes the file jobs' views and checks out instead of building them by EXECUTE, which main's setup check refused, and runs after S-075's 0201 with EAD originals in its lists (0201 rewrites the same views without site media, so the other order would have let the purge free media in use; D-171 has a note); the catalog fingerprints (S-080) written again; T-080f1's stylesheet test now allows url() only for the bundled fonts' own addresses.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch (6,581 tests) before the lock; under the lock main (MT1's batches, code) was merged in, the three migrations renumbered and 0232 rewritten as above, and the type check, Prettier and the tests of what changed (setup, desktop database, migrations, fingerprints, site media, public pages) passed · floor stays main's 6,589 · npm audit clean
+- Next: train-MT2-4 (field toggles on the public side and in the admin, edit mode, redirects, search and sharing settings, the sitemap, site media on the public host and in the admin)
+
 ## 2026-11-30 21:02 CT — build run — S-119 re-seal two-step secrets under a new key (built, not reviewed)
 - Result: built, not reviewed
 - What changed: branch autopilot/S-119 (last commit e77d57ed; base autopilot/U-012a). `npm run reseal-secrets` and `npm run desktop:reseal-secrets` seal every live two-step secret again under the current key and say when the old key may be dropped; the admin guide and DESKTOP.md say how to change the key. 10 new tests.
