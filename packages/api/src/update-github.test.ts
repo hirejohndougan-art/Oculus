@@ -618,9 +618,13 @@ describe("the download", () => {
 
   it("an unsigned package under a signed manifest is refused", async () => {
     const r = signedRelease(key, "1.1.0");
-    const c = await available(r);
     const other = signedRelease(testKey(), "1.1.0");
     (r.assets[0] as { data: Buffer }).data = other.zip;
+    // The size GitHub lists matches the swapped package (S-143: another key's
+    // package can compress a few bytes differently, and then the download
+    // stopped at `wrong_size` before the signature was ever checked).
+    (r.assets[0] as { size?: number }).size = other.zip.length;
+    const c = await available(r);
     const m = manager();
     await c.startDownload(m, "1.1.0");
     await m.idle();
