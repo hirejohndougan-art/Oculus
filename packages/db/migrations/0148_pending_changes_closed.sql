@@ -77,5 +77,6 @@ CREATE TRIGGER records_close_stale_changes_on_delete
   FOR EACH ROW EXECUTE FUNCTION public.records_close_stale_changes();
 ALTER TABLE public.records ENABLE ALWAYS TRIGGER records_close_stale_changes_on_version;
 ALTER TABLE public.records ENABLE ALWAYS TRIGGER records_close_stale_changes_on_delete;
--- Called only as a trigger; nobody runs it by hand.
-REVOKE ALL ON FUNCTION public.records_close_stale_changes() FROM PUBLIC;
+-- No REVOKE from PUBLIC, as for the other trigger functions: PostgreSQL
+-- refuses a trigger function called outside a trigger, and a backup made
+-- with a revocation can't be restored with --no-privileges (T-052).
