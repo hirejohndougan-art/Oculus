@@ -160,9 +160,16 @@ describe("POST /api/invitation/accept", () => {
     expect(response.statusCode).toBe(201);
     expect(response.headers["cache-control"]).toBe("no-store");
     const body = response.json<Record<string, unknown>>();
-    expect(body).toMatchObject({ joined: true, signedIn: true, next: "set_up" });
+    expect(body).toMatchObject({
+      joined: true,
+      signedIn: true,
+      next: "set_up",
+      emailWarning: false,
+    });
     expect(Object.keys(body).sort()).toEqual([
       "csrfToken",
+      // S-163: the set-up warning for system managers (false here).
+      "emailWarning",
       "expiresAt",
       "joined",
       // T-104b: how the code comes and the methods set-up may offer.
