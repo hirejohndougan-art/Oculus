@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:58 CT — W18 — S-103c ID number and template screens: links to the records a change touches, and the cached list
+- Result: built, not reviewed (Stage 2b: the merge trains merge it); item 6's server part filed as S-118
+- What changed: branch autopilot/S-103c, last commit 141c55dd; base: autopilot/S-103b merged with main. The confirmations on the ID number and template screens list the records a change touches as links (read when asked for); an ID number type's form keeps what was typed when a newer version arrives from an old cached list, and says so.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 19:46 CT — W18 — S-113 Public pages: what a page costs, and the focus ring on the header
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-113, last commit ef6110a1; base: main. A site's look is kept for two seconds, so a page with its stylesheet and logo is one database read where it was three (forty requests: forty reads before, one after); the header's and footer's focus rings are drawn in a colour checked on that ground; the theme's shadow is drawn. The header styles plain and sidebar are filed as S-117.
