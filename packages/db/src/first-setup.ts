@@ -22,6 +22,7 @@
  * leaves nothing behind.
  */
 import {
+  DEFAULT_STARTER_THEME_KEY,
   PasswordWorkBusyError,
   checkNewPassword,
   hashPassword,
@@ -29,6 +30,7 @@ import {
   newOrganizationId,
   newSiteId,
   newUserId,
+  starterTheme,
   normalizeEmail,
   validateDisplayName,
   validateOrganization,
@@ -96,6 +98,27 @@ export interface FirstInstallResult {
   readonly organizationId: OrganizationId;
   readonly siteId: SiteId;
   readonly templateKey: string;
+}
+
+/**
+ * Installs the default theme (Reading Room, core's starter) as Oculus's own
+ * install (`installed_by` NULL, the change log's actor `system:oculus`),
+ * unless a theme with its key is already installed (T-110b, D-217). Only on
+ * a schema at 0266 or later, where `installed_by` may be NULL.
+ */
+export async function installDefaultTheme(tx: Queryable): Promise<void> {
+  const [column] = await tx.rows<{ nullable: boolean }>(sql`
+    SELECT NOT a.attnotnull AS nullable FROM pg_catalog.pg_attribute a
+    WHERE a.attrelid = pg_catalog.to_regclass('public.themes')
+      AND a.attname = 'installed_by' AND NOT a.attisdropped`);
+  if (column?.nullable !== true) return;
+  const theme = starterTheme(DEFAULT_STARTER_THEME_KEY);
+  if (theme === undefined) throw new Error("No default starter theme in core.");
+  await tx.rows(sql`SELECT pg_catalog.set_config('oculus.actor', 'system:oculus', true)`);
+  await tx.execute(sql`
+    INSERT INTO public.themes (key, revision, theme, installed_by)
+    VALUES (${theme.key}, 1, ${JSON.stringify(theme)}::jsonb, NULL)
+    ON CONFLICT (key) DO NOTHING`);
 }
 
 /** The starter template's key. */
@@ -768,6 +791,12 @@ export async function setUpFirstInstall(
       const [table] = await tx.rows<{ present: boolean }>(sql`
         SELECT to_regclass('public.dublin_core_mappings') IS NOT NULL AS present`);
       if (table?.present === true) must(await writeDublinCoreMapping(tx, mapping, 0, userId));
+      // Reading Room, the default theme, always installed (T-110b, D-217):
+      // by Oculus itself, as migration 0266 installs it on an existing
+      // install. Last, as it sets the change log's actor for the rest of
+      // this transaction. A schema from before 0266 (installed_by still
+      // required) gets none, as the setup of that time installed none.
+      await installDefaultTheme(tx);
     });
   } catch (error) {
     if (error instanceof AlreadySetUp || sqlState(error) === "23505") {

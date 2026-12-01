@@ -1,0 +1,13 @@
+# Oculus: the publisher's public update keys (S-150, D-209).
+#
+# Servers and desktop copies trust releases signed with a key listed here
+# when OCULUS_UPDATE_KEYS isn't set. The variable always wins, and
+# OCULUS_UPDATE_KEYS=none trusts nothing. A fork replaces these lines with
+# its own publisher's keys.
+#
+# One key per line, exactly as `npm run release -- keygen` prints it after
+# "Public key": ed25519: followed by 43 letters. Add the main key and the
+# backup key. Public keys only: never the .pem file or anything from it.
+# Lines starting with # and blank lines are ignored.
+#
+# No keys yet: with none listed, nothing is trusted (docs/RELEASING.md).

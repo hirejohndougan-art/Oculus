@@ -1,6 +1,6 @@
 # Accessions, donors and deeds of gift
 
-<!-- Written 2026-12-01 (U-011c) from main and the built branches. On main: accessions, donors, the deeds list, deed scans and a deed's history. NOT on main when this was written, so described only as "coming": the online deed form and its signature, deed templates and the builder, the signed PDF and the donor's emailed copy (T-067b to T-067f4b, T-069c to T-069f, T-089), "Generate deed" and "Mark as signed" (T-073c3b), the thank-you letter and printed register (T-073c3a), the scan audit trail (S-095b) and the merge of the two sets of accession screens (S-076). Loans (T-076a, T-076b1, T-076b2) are on branches only. Update those sections when they merge. -->
+<!-- Written 2026-12-01 (U-011c) from main and the built branches. On main: accessions, donors, the deeds list, deed scans and a deed's history. NOT on main when this was written, so described only as "coming": the online deed form and its signature, deed templates and the builder, the signed PDF and the donor's emailed copy (T-067b to T-067f4b, T-069c to T-069f, T-089), the thank-you letter and printed register (T-073c3a), the scan audit trail (S-095b) and the merge of the two sets of accession screens (S-076). Loans (T-076a, T-076b1, T-076b2) are on branches only. Update those sections when they merge. "Generate a deed" and "Mark the deed" (T-073c3b) added 2026-12-01 by O4 from its branch. -->
 
 This part is for staff who work in **Donor relations**: logging what arrives, keeping the donor's details, and keeping the legal record that the material was given. Read [part 1](signing-in-and-cataloging.md) and [part 2](publishing-review-and-history.md) first.
 
@@ -83,12 +83,21 @@ Under "Signed deed and other papers" you keep the scanned deed, extra pages and 
 - **Remove** asks "Remove <name>?". The file is taken off the accession; its copy on the server is deleted later, once nothing uses it. **A manager of either site an accession belongs to may remove its scans**, and each addition and removal is logged.
 - Refusals read like "Not added: <file>: It is larger than this server takes." Others: the file is empty, your organization has used all its space, the accession already has the most files it can keep (200), or your role doesn't include adding files.
 
+### Starting the deed from the accession
+
+On an accession's deed page (**Deeds of gift**, then the accession's number), while the deed is still **Deed missing** or **Sent for signature**:
+
+- **Generate a deed.** Choose one of your organization's **approved** deed templates (drafts aren't offered). Then either:
+  - **Download the paper form (PDF)** to print or hand over. The donor's name, the day the materials arrived and what arrived are filled in from the accession; the donor's email, phone and address never are, and nothing staff-only is printed. Other blanks are left to write on, including the date.
+  - **Make a donor link**: choose the site the form opens on and how many days it stays open, and optionally the donor's email to send it to. The link's note for staff is the accession's number. Its address is shown **once**: copy it, or use **Open on this tablet** for a donor who is with you.
+- **Mark the deed.** **Mark as sent** once the donor has the form. **Mark as signed** records the day the donor signed (today unless you change it; leave it empty if you don't know; it can't be after today). Marking it signed lets the accession's records go public again; if a mark holds published records back, Oculus offers to withdraw them. Every mark is kept in the deed's history.
+
 ## Coming, not in Oculus yet
 
 These are built or being built, and described in your install's notes, but **not available yet**. Don't promise them to donors.
 
 - **An online deed form** that a donor fills in on a tablet or from a one-time link, signing with a finger, a stylus or a typed name. Oculus keeps the answers, the signature, the time and a fixed PDF, and files the PDF on the accession. Deed wording comes from approved **templates**, and nothing a donor sees goes live until the Society approves the wording (and its attorney has reviewed it). A Spanish version is a draft.
-- **Generate deed** and **Mark as signed** buttons on the accession, a **thank-you letter** and a **printed accession register**.
+- A **thank-you letter** and a **printed accession register**.
 - A fuller **audit trail** of deed scans.
 - The two sets of accession screens (Accessions, and "Intake" with Donor links and Signed forms) will be joined.
 

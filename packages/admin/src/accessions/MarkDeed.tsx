@@ -35,12 +35,23 @@ export function markProblem(error: unknown): string {
   return `Not saved. ${problemText(error)}`;
 }
 
-/** The deed's status to save: the accession again with only the status changed. */
+/**
+ * The deed's status to save: the accession again with only the status
+ * changed. `signedOn` (`YYYY-MM-DD`, or empty for "not known") replaces
+ * the signing day of a deed marked signed (T-073c3b's deed screen); left
+ * out, the day already stored is kept.
+ */
 export function markedInput(
   view: AccessionView,
   status: "sent" | "signed",
+  signedOn?: string,
 ): Record<string, unknown> {
-  const input = accessionInput({ ...draftOf(view.accession), deedStatus: status });
+  const draft = draftOf(view.accession);
+  const input = accessionInput({
+    ...draft,
+    deedStatus: status,
+    deedSignedOn: status === "signed" && signedOn !== undefined ? signedOn : draft.deedSignedOn,
+  });
   if (status !== "signed") delete input.deedSignedOn;
   return input;
 }
