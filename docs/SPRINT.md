@@ -41,6 +41,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 - **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 to 0262. John's exception to D-004, recorded in D-210.
 
+## John's answers (2026-12-01 14:15 CT)
+
+- **S-154: A, as built.** System managers aren't required to use an authenticator app; one on emailed codes still can't reset someone else's authenticator. New S-163: warn them at set-up (and when the role is granted) that emailed codes are less secure. Reserved: S-163.
+
 ## John's answers (2026-12-01 11:01 CT)
 
 - **All twenty designed themes go into Oculus (T-110):** Reading Room is always installed and the default; the other nineteen (the four other starters and the fifteen from design/public-site-themes) are offered in the Themes tab, one by one or all at once. This overturns the design notes' "five starters". Built by O8 (Opus).
