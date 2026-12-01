@@ -658,6 +658,42 @@ describe("the audit trail", () => {
               bytes: 20480,
             },
             {
+              type: "deed",
+              at: "2026-11-25T05:28:00.000Z",
+              ...by,
+              eventId: id(21),
+              accessionId: id(5),
+              version: 3,
+              number: "2026.014",
+              from: "sent",
+              to: "signed",
+              signedOn: "2026-11-20",
+            },
+            {
+              type: "deed",
+              at: "2026-11-25T05:26:00.000Z",
+              ...by,
+              eventId: id(22),
+              accessionId: id(5),
+              version: 4,
+              number: "2026.014",
+              from: "signed",
+              to: "signed",
+              signedOn: "2026-11-21",
+            },
+            {
+              type: "deed",
+              at: "2026-11-25T05:24:00.000Z",
+              ...by,
+              eventId: id(23),
+              accessionId: id(5),
+              version: 1,
+              number: null,
+              from: null,
+              to: "not_needed",
+              signedOn: null,
+            },
+            {
               type: "deed_scan",
               at: "2026-11-25T05:20:00.000Z",
               ...by,
@@ -763,6 +799,17 @@ describe("the audit trail", () => {
     expect(screen.getByText("Saved accession 2026.014 (version 2)")).toBeTruthy();
     expect(screen.getByText("Removed a deed scan from accession 2026.014 (20 KB)")).toBeTruthy();
     expect(screen.getByText("Attached a deed scan to an accession (1 KB)")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Marked the deed of gift for accession 2026.014 signed (signed on 2026-11-20; it was sent to the donor)",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Changed the signing day of the deed of gift for accession 2026.014 (signed on 2026-11-21)",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Marked the deed of gift for an accession not needed")).toBeTruthy();
     expect(screen.getByText("Ended the share (record deleted) of a deleted record")).toBeTruthy();
     expect(screen.getByText("Installed the theme “Invented Reading Room”")).toBeTruthy();
     expect(

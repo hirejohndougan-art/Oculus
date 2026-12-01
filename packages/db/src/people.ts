@@ -10,6 +10,7 @@
  * organization, stage, times and label only (as `listSessions`, D-069).
  */
 import {
+  DEED_STATUSES,
   isBuiltInRole,
   isCustomRoleKey,
   isOrganizationId,
@@ -17,6 +18,7 @@ import {
   isSiteId,
   isUserId,
   issue,
+  type DeedStatus,
   type OrganizationId,
   type SiteId,
   type UserId,
@@ -671,6 +673,29 @@ export type AuditEntry =
     }
   | {
       /**
+       * A deed of gift's status or signing day changed (T-066c's log,
+       * S-095b2); like accession saves, only with `donors.view` on every
+       * site (scope.accessions), and by the accession's number only. A new
+       * accession whose deed is simply missing is no line: its save is one.
+       */
+      readonly type: "deed";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly accessionId: string;
+      /** The accession's version this change was saved as. */
+      readonly version: number;
+      /** The accession's number now. */
+      readonly number: string | null;
+      /** The status before; null on the accession's first save. */
+      readonly from: DeedStatus | null;
+      readonly to: DeedStatus;
+      /** The signing day the accession gave then (`YYYY-MM-DD`), if any. */
+      readonly signedOn: string | null;
+    }
+  | {
+      /**
        * A step in a share's life (T-041c): offered, accepted or declined,
        * then withdrawn or removed (by a person) or ended because the
        * record was deleted or moved (`automatic`). In the home
@@ -835,11 +860,16 @@ export interface AuditPage {
 }
 
 /**
- * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k><key>`, as `next` gives it (`c`: a deed
- * scan, S-095b1; `k`: a custom role's change, T-041g2).
+ * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g><key>`, as `next` gives it (`c`: a deed
+ * scan, S-095b1; `k`: a custom role's change, T-041g2; `g`: a deed change, S-095b2, and a site's
+ * public access, T-080f4).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpck][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+
+function deedStatus(value: unknown): DeedStatus | null {
+  return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
+}
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -870,6 +900,7 @@ interface AuditRow {
     | "move"
     | "accession"
     | "deed_scan"
+    | "deed"
     | "share"
     | "scan"
     | "site_password"
@@ -995,6 +1026,18 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         number: text(detail.number),
         fileId: text(detail.fileId) ?? "",
         bytes: r.byte_count ?? 0,
+      });
+    case "deed":
+      return Object.freeze({
+        type: "deed" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        accessionId: text(detail.accessionId) ?? "",
+        version: r.version ?? 0,
+        number: text(detail.number),
+        from: deedStatus(detail.from),
+        to: deedStatus(r.kind) ?? ("missing" as const),
+        signedOn: text(detail.signedOn),
       });
     case "share":
       return Object.freeze({
@@ -1253,6 +1296,30 @@ export async function readAuditTrail(
         AND (${actor}::text IS NULL OR c.actor = 'user:' || ${actor}::text)
         AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Deed status and signing-day changes (T-066c's log; S-095b2): the same
+      -- rule as accession saves (scope.accessions), so on a two-site
+      -- accession only someone with donors.view on every site sees who
+      -- recorded it. Only the accession's number, never the donor. A new
+      -- accession with no deed yet is no line (its save already is one).
+      SELECT 'deed', g.recorded_at, 'g' || g.id::text, 'user:' || g.recorded_by::text,
+             NULL, g.accession_version, NULL, NULL, NULL, NULL, NULL, NULL,
+             g.id::text, g.to_status, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('accessionId', g.accession_id,
+                                'number', acc.definition #>> '{number,value}',
+                                'from', g.from_status,
+                                'signedOn', to_char(g.signed_on, 'YYYY-MM-DD'))
+      FROM public.accession_deed_events g
+      LEFT JOIN public.accessions acc
+        ON acc.organization_id = g.organization_id AND acc.id = g.accession_id
+      WHERE ${scope.accessions === true && filter.recordId === undefined}::boolean
+        AND g.organization_id = ${organizationId}::uuid
+        AND NOT (g.from_status IS NULL AND g.to_status = 'missing')
+        AND (${actor}::uuid IS NULL OR g.recorded_by = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR g.recorded_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR g.recorded_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

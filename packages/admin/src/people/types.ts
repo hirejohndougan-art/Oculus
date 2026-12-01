@@ -171,6 +171,20 @@ export type AuditEntry =
       readonly bytes: number;
     }
   | {
+      /** A deed of gift's status or signing day changed (S-095b2). */
+      readonly type: "deed";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly accessionId: string;
+      readonly version: number;
+      readonly number: string | null;
+      readonly from: string | null;
+      readonly to: string;
+      readonly signedOn: string | null;
+    }
+  | {
       readonly type: "share";
       readonly at: string;
       /** `user:<id>`, `automatic` when the record's deletion or move ended it, `other_organization`, or `other_site`. */
