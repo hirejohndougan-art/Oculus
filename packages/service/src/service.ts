@@ -145,6 +145,7 @@ import {
 } from "./access.js";
 import { adminOperations, type AdminOperations } from "./admin.js";
 import { assistantOperations, type AssistantOperations } from "./assistant.js";
+import { problemOperations, type ProblemOperations } from "./problems.js";
 import { definitionOperations, type DefinitionOperations } from "./definitions.js";
 import type { FileStore, PlaceCheck, ReceivedFile } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
@@ -705,7 +706,8 @@ export interface RecordService
     CustomRoleOperations,
     DeedTemplateOperations,
     DeedSubmissionOperations,
-    AssistantOperations {
+    AssistantOperations,
+    ProblemOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -4773,6 +4775,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
 
     ...adminOperations(run),
     ...assistantOperations(run),
+    ...problemOperations(run),
     ...definitionOperations(run, { maxListedPublished: options.maxListedPublished }),
     ...peopleOperations(db, run, onError, searchTimeoutMs),
     ...files,

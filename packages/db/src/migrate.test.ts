@@ -131,6 +131,7 @@ const ALL_TABLES = [
   "stored_file_holds",
   "stored_files",
   "system_events",
+  "system_problems",
   "system_settings",
   "template_versions",
   "templates",

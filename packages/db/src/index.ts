@@ -1022,3 +1022,22 @@ export type {
   StoredConversation,
   StoredAssistantSettings,
 } from "./assistant.js";
+export {
+  changeProblem,
+  cleanProblem,
+  listProblems,
+  MAX_PROBLEMS,
+  PROBLEM_SOURCES,
+  PROBLEM_STATES,
+  PROBLEM_TABLE_PRIVILEGES,
+  problemFingerprint,
+  readProblem,
+  recordProblem,
+} from "./problems.js";
+export type {
+  CleanProblem,
+  Problem,
+  ProblemReport,
+  ProblemSource,
+  ProblemState,
+} from "./problems.js";

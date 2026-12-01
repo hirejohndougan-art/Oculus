@@ -72,6 +72,7 @@
  * `NODE_ENV` gets the strict checks.
  */
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
+import { createProblemRecorder, errorFacts, framesOf } from "./problems.js";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
@@ -359,6 +360,8 @@ export interface AdminServerOptions {
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
   /** The public forms' clock in milliseconds, for their seal and counts (T-088h2; tests). */
   readonly formClock?: () => number;
+  /** The running Oculus version, stamped on recorded problems (T-107d). */
+  readonly version?: string;
   /** How the Claude agent reaches Anthropic (tests pass a fake); default: HTTPS to Anthropic's API (D-211). */
   readonly assistantTransport?: ClaudeTransport;
   /**
@@ -581,8 +584,22 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Its own decoder process and queue (8 waiting): a viewer asks for many
   // tiles at once, and visitors must never hold up staff thumbnails.
   const iiifRenderer = thumbnailsOn ? createThumbnailRenderer({ maxQueued: 8 }) : undefined;
+  // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
+  // private data, written in batches; stopped with the server.
+  const problems = createProblemRecorder({
+    db: options.db,
+    ...(options.version === undefined ? {} : { version: options.version }),
+  });
+  const logServiceError = serviceErrorLogger(log);
   const service = createService(options.db, {
-    onError: serviceErrorLogger(log),
+    onError: (error, operation) => {
+      logServiceError(error, operation);
+      problems.report({
+        source: "server",
+        place: /^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(operation) ? operation : "unknown",
+        ...errorFacts(error, redactedError),
+      });
+    },
     files,
     thumbnailsEnabled: thumbnailsOn,
     ...(thumbnails === undefined ? {} : { thumbnails }),
@@ -632,6 +649,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
         });
+  // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
+  const agent = createAgent({
+    db: options.db,
+    service,
+    keyring: keys,
+    ...(options.assistantTransport === undefined ? {} : { transport: options.assistantTransport }),
+  });
   const routes = [
     ...staffApiRoutes({
       db: options.db,
@@ -648,16 +672,40 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(updates === null ? {} : { updates: { manager: updates } }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
       // The Claude connection (T-107a, D-210): its API key is sealed with the same keyring.
-      assistant: {
-        keyring: keys,
-        agent: createAgent({
-          db: options.db,
-          service,
-          keyring: keys,
-          ...(options.assistantTransport === undefined
-            ? {}
-            : { transport: options.assistantTransport }),
-        }),
+      assistant: { keyring: keys, agent },
+      problems: {
+        recorder: problems,
+        agent,
+        // Oculus's checks on itself (T-107d, D-212), in plain words.
+        checks: async () => {
+          const role = await service.checkConnection();
+          return [
+            {
+              check: "database role",
+              ok: role.length === 0,
+              detail:
+                role.length === 0
+                  ? "The server connects to the database with the writer role, as it should."
+                  : `The database role is wrong for writing: ${role.map((p) => p.code).join(", ")}. See the admin guide's settings page.`,
+            },
+            {
+              check: "virus scanning",
+              ok: scanning !== undefined,
+              detail:
+                scanning === undefined
+                  ? "No virus scanner is set up, so uploads aren't scanned. Oculus keeps running (John's decision); set up ClamAV when you can."
+                  : "Uploads are scanned.",
+            },
+            {
+              check: "old secret key",
+              ok: (env.OCULUS_SECRET_KEY_PREVIOUS ?? "") === "",
+              detail:
+                (env.OCULUS_SECRET_KEY_PREVIOUS ?? "") === ""
+                  ? "No old secret key is still set."
+                  : "An old secret key is still set (OCULUS_SECRET_KEY_PREVIOUS). Run npm run reseal-secrets, then remove it.",
+            },
+          ];
+        },
       },
       ...(editorPasses === undefined
         ? {}
@@ -824,7 +872,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(pages?.gate === undefined ? {} : { publicGate: pages.gate }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).
+      // A request that failed with a 5xx (T-107d): its route's pattern and the error's facts.
+      onFailure: (failure) => {
+        problems.report({
+          source: "request",
+          place: failure.route,
+          ...(failure.name === undefined ? {} : { errorName: failure.name }),
+          errorCode: failure.code,
+          frames: framesOf(failure.stack),
+        });
+      },
       onClose: async () => {
+        await problems.stop();
         await publicSubjects?.stop();
         await service.stopFileScans();
         await Promise.allSettled([cleanup?.stop(), notices?.stop()]);

@@ -53,6 +53,7 @@ import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { ASSISTANT_TABLE_PRIVILEGES } from "./assistant.js";
+import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
@@ -133,6 +134,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // The Claude connection (T-107a, D-210): settings saved and changed,
   // levels set and removed; the change log and the action log only grow.
   ...ASSISTANT_TABLE_PRIVILEGES,
+  // Problems Oculus finds in itself (T-107d, D-212): recorded and counted,
+  // their state and note changed; never deleted.
+  ...PROBLEM_TABLE_PRIVILEGES,
   // Loans and condition checks (T-018b, D-118): loans made and changed,
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.

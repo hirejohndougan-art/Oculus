@@ -224,6 +224,7 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
+import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
 import type { DeedFormLinkMailInput } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -313,6 +314,8 @@ export interface StaffApiOptions {
   readonly editor?: EditorPassOptions;
   /** The Claude connection (T-107a, D-210): the keyring that seals its key. */
   readonly assistant?: AssistantApiOptions;
+  /** Problems Oculus finds in itself (T-107d, D-212). */
+  readonly problems?: ProblemsApiOptions;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -2528,6 +2531,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...loanApiRoutes({ service, log, signedIn }),
     // The Claude connection's settings, levels and action log (T-107a, D-210).
     ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),
+    // Problems Oculus finds in itself, and the admin's own error reports (T-107d, D-212).
+    ...problemsApiRoutes(options.problems ?? {}, { service, log, signedIn }),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
     // Signed deed forms for staff (T-067f2, D-157).
