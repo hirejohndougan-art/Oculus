@@ -1154,7 +1154,7 @@ describe("the edit bar (T-087a)", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "View the site with the edit bar" }),
     );
-    expect(await screen.findByText(/has no public address yet/)).toBeTruthy();
+    expect(await screen.findByText(/has no public address yet, so it can't be opened/)).toBeTruthy();
     expect(tab.close).toHaveBeenCalled();
     expect(tab.location.href).toBe("");
   });
