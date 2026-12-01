@@ -41,6 +41,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: PASS on the batch branch with main merged in · tests_passing 6,933 (floor was 6,920); under the lock main (MT1's EAD work, migrations 0195 and 0202) was merged in and the type check, Prettier, the fingerprints and the migration and setup tests passed · npm audit clean
 - Next: no Phase 4 branch is left built; MT2 waits for new ones as Stage 2b says
 
+## 2026-12-01 00:35 CT — S2 — T-088g2 Popups: shown once per visitor
+- Result: built, not reviewed (risky: a new cookie on the public sites; John approved it, with a notice)
+- What changed: autopilot/T-088g2 (4aa55bc2), on main. A popup's Close is a plain form post to `/site/popup/close` that sets the host-only cookie `__Host-oculus_popups` (the popups' record IDs, a year); the page leaves a closed popup out; the box says it will save one small cookie. No script, no migration.
+- Decisions: D-203 (D-177 notes it)
+- Review: n/a (Stage 2b)
+- Gate: PASS · full gate on the branch with main merged in, 6923 tests
+- Next: T-088c4b when T-058d is on main. For John: the starter privacy wording (T-088d2) must carry D-203's sentence about this cookie.
+
 ## 2026-12-01 00:05 CT — S2 — S-117 Public pages: the header styles plain and sidebar
 - Result: built, not reviewed
 - What changed: autopilot/S-117 (48cd3153), on autopilot/T-077a (which holds S-113) with main merged in. `plain` draws the header on the page's colour; `sidebar` puts it in a column beside the content from 48rem up (same order, a bar below). `THEME_CONTRAST_PAIRS` pairs may name `headerStyles`: `headerText` and `headerTitle` are checked on `page` for `plain`, and on `headerBackground` for the other styles; a stored `plain` theme that fails is drawn as the default look.
