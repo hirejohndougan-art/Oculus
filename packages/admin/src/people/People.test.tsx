@@ -559,6 +559,37 @@ describe("the audit trail", () => {
               bytes: null,
               factors: 1,
             },
+            // Automatic updates (T-106b, D-208).
+            {
+              type: "system",
+              at: "2026-11-23T08:00:00.000Z",
+              actor: "automatic",
+              actorName: null,
+              eventId: "00000000-0000-4000-8000-0000000000f3",
+              kind: "update_downloaded",
+              version: "1.4.0",
+              fromVersion: "1.3.0",
+            },
+            {
+              type: "system",
+              at: "2026-11-23T07:00:00.000Z",
+              actor: "automatic",
+              actorName: null,
+              eventId: "00000000-0000-4000-8000-0000000000f4",
+              kind: "update_failed",
+              version: "1.3.1",
+              fromVersion: "1.3.0",
+            },
+            {
+              type: "system",
+              at: "2026-11-23T06:00:00.000Z",
+              actor: "user:x",
+              actorName: "Another Invented Manager",
+              eventId: "00000000-0000-4000-8000-0000000000f5",
+              kind: "automatic_updates_on",
+              version: "",
+              fromVersion: null,
+            },
           ],
           next: null,
         },
@@ -571,6 +602,14 @@ describe("the audit trail", () => {
     // The install and the lost-key reset below.
     expect(screen.getAllByText("The server's command line")).toHaveLength(2);
     expect(screen.getByText("Went back to Oculus 1.1.0 (from 1.2.0)")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Downloaded and checked Oculus 1.4.0, which changes the database: it waits for the command on the server",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("An automatic update to Oculus 1.3.1 failed")).toBeTruthy();
+    expect(screen.getByText("Turned automatic updates on")).toBeTruthy();
+    expect(screen.getAllByText("Oculus (automatically)")).toHaveLength(2);
     // A purge step (S-052).
     expect(screen.getByText("Moved removed files to the trash: 3 files (3.0 MB)")).toBeTruthy();
     // A lost-key reset (S-034g).

@@ -134,7 +134,8 @@ import {
   staffApiRoutes,
   type ApiLogRecord,
 } from "./staff-api.js";
-import { updateChangeLog } from "./update-change-log.js";
+import { automaticChangeLog, updateChangeLog } from "./update-change-log.js";
+import { AutomaticUpdates } from "./update-automatic.js";
 import { updateManagerFromEnv, updateKeysFromEnv, type UpdateManager } from "./update-manager.js";
 import { updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
@@ -572,6 +573,29 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           },
         }));
 
+  // Automatic updates (T-106b, D-208): only with both the updates folder
+  // and the check; off until a system manager turns them on.
+  const automaticUpdates =
+    updates === null || updates === undefined || updateChecker === undefined
+      ? undefined
+      : new AutomaticUpdates({
+          manager: updates,
+          checker: updateChecker,
+          changeLog: automaticChangeLog(options.db),
+          log: (event, fields) => {
+            log({
+              event: "update_event",
+              operation: event,
+              ...(fields.version === undefined ? {} : { code: fields.version }),
+              ...(fields.code === undefined
+                ? {}
+                : fields.version === undefined
+                  ? { code: fields.code }
+                  : { name: fields.code }),
+            });
+          },
+        });
+
   // Public Subjects counts (S-038, D-106): counted in the background on their
   // own pool, served from memory, stopped when the server closes.
   const publicSubjects =
@@ -712,6 +736,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             updates: {
               manager: updates,
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
+              ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
             },
           }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
@@ -932,6 +957,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       onClose: async () => {
         await problems.stop();
         await publicSubjects?.stop();
+        await automaticUpdates?.stop();
         await updateChecker?.stop();
         await service.stopFileScans();
         await Promise.allSettled([cleanup?.stop(), notices?.stop()]);
@@ -946,6 +972,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   publicSubjects?.start();
   // A few minutes after the start, never delaying it (T-106).
   updateChecker?.start();
+  automaticUpdates?.start();
   const timer = setInterval(() => void sweep(), FILE_SWEEP_EVERY_MS);
   timer.unref();
   const lease = setInterval(() => void renew(), FILE_LEASE_EVERY_MS);

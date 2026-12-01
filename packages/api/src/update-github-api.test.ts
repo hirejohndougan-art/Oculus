@@ -25,6 +25,7 @@ import {
 } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 import { GitHubReleases, UpdateChecker } from "./update-github.js";
+import { AutomaticUpdates } from "./update-automatic.js";
 import { FakeGitHub, OWNER, REPO, signedRelease } from "./update-github.fixtures.js";
 import { UpdateManager, type RunScript } from "./update-manager.js";
 import { tempDir, testKey, testPackage, writeTemp, type TestKey } from "./update.fixtures.js";
@@ -83,7 +84,8 @@ beforeAll(async () => {
   });
   const routes = (updates: NonNullable<Parameters<typeof staffApiRoutes>[0]["updates"]>) =>
     staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r), updates });
-  app = await buildServer({ env: TEST_ENV, routes: routes({ manager, checker }) });
+  const automatic = new AutomaticUpdates({ manager, checker, clock: () => now, hourOf: () => 12 });
+  app = await buildServer({ env: TEST_ENV, routes: routes({ manager, checker, automatic }) });
   off = await buildServer({ env: TEST_ENV, routes: routes({ manager }) });
   const make = async (name: string, user: (typeof w)["root"]) => {
     tokens[name] = (await fullSession(w.db, user, w.a)).token;
@@ -182,6 +184,7 @@ describe("updates from GitHub over HTTP", () => {
         notes: HOSTILE_NOTES,
         changesDatabase: false,
         downloaded: false,
+        automatic: null,
       },
     });
     // JSON only: the notes are data for the screen to show as text.
@@ -231,6 +234,36 @@ describe("updates from GitHub over HTTP", () => {
     const status = await call("GET", "/api/system/update", { as: "root" });
     expect(status.json.job).toMatchObject({ kind: "download", state: "done" });
     expect(status.json.pending).toMatchObject({ version: "0.2.0", notes: HOSTILE_NOTES });
+  });
+
+  it("automatic updates are turned on only by a system manager with a fresh code", async () => {
+    const body = { enabled: true, windowStart: 1, windowEnd: 4 };
+    for (const as of ["manager", "cataloger"]) {
+      expect((await call("PUT", "/api/system/update/automatic", { as, body })).status).toBe(403);
+    }
+    const stale = await call("PUT", "/api/system/update/automatic", { as: "stale", body });
+    expect(stale.status).toBe(403);
+    expect(stale.json.error).toBe("reauthentication_required");
+    expect((await call("GET", "/api/system/update", { as: "root" })).json.automatic).toMatchObject({
+      enabled: false,
+    });
+    const extra = await call("PUT", "/api/system/update/automatic", {
+      as: "root",
+      body: { ...body, now: true },
+    });
+    expect(extra.status).toBe(422);
+    const bad = await call("PUT", "/api/system/update/automatic", {
+      as: "root",
+      body: { ...body, windowEnd: 1 },
+    });
+    expect(bad.status).toBe(422);
+    expect(bad.json.error).toBe("invalid_window");
+    const done = await call("PUT", "/api/system/update/automatic", { as: "root", body });
+    expect(done.status).toBe(200);
+    expect(done.json.automatic).toMatchObject({ enabled: true, windowStart: 1, windowEnd: 4 });
+    expect(
+      (await call("PUT", "/api/system/update/automatic", { as: "root", body, server: off })).status,
+    ).toBe(503);
   });
 
   it("with no checker the notice is empty and the changes answer 503", async () => {
