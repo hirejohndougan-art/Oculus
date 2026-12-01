@@ -2,6 +2,39 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 00:12 CT — S1 — S-120 the lost-key reset checks that Oculus isn't running (built, not reviewed)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-120 (670e0ba9; base main): `npm run desktop:two-step-reset` asks the launcher's lock (`probeLock`) first and refuses, changing nothing, while Oculus is running, starting or busy on this computer; a stale lock goes on. Two tests (starting; running, answering at its address) fail without the change; a third checks the stale lock. DESKTOP.md and D-129 say so.
+- Decisions: D-129 amended
+- Review: none (Stage 2b)
+- Gate: FAIL only in stored-content-kinds.test.ts (3 tests, S-077 and site media's tables, which main fails too: the trains' item) · tests 6724 passed · everything before and after the tests step not reached
+- Next: the trains merge it
+
+## 2026-11-30 23:09 CT — MT2 (merge train) — train-MT2-6: T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3, T-088j4
+- Result: merged, not reviewed (Stage 2b): forms and Public submissions, exhibits, news and events: the last of Phase 4's built branches
+- What changed: merged from autopilot/T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3 and T-088j4. Migrations renumbered: 0109 to 0239, 0111 to 0240, 0112 to 0241, 0114 to 0242; 0240's public_site_page keeps the global blocks and the popup beside the exhibit, as T-088i1's own note asked.
+- Fixed by the train: the form block in core's block list beside the collection and theme blocks; a refused form's page redrawn with all its blocks; the form statuses (422, 429) allowed at run time; fields and setup misplaced by merges put back (the exhibits list, the forms option); a test that the locked-site gate covers every public route built beside it (T-084d3's and T-084d4's notes); catalog fingerprints written again.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: the full gate on the batch branch passed every step but the audit: a critical advisory for cross-spawn (GHSA-ghv9-86vm-4v8m, a dependency of ESLint) was published while it ran. `npm audit fix` moved cross-spawn 7.0.6 to 7.1.2 (the lock file only); then npm ci, lint, the audit (clean), the licence check and the baseline passed · tests_passing 6,920 (floor was 6,852)
+- Next: train-MT2-7 (Phase 4's follow-ups: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2)
+
+## 2026-11-30 23:25 CT — O2 — S-112 Held file changes: what S-082 left
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
+- What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
+- Decisions: D-200 (D-181 points to it). Item 7 is Q-20 (John).
+- Review: n/a (Stage 2b); own security check of the diff: scope of the new trail lines, the trigger, the unlocked list, attack tests included.
+- Gate: PASS on the branch (6813 tests, floor 6800) after one fix: npm audit failed on main's cross-spawn 7.0.6 (critical, GHSA-ghv9-86vm-4v8m, eslint's, dev only); the branch carries the bump to 7.1.2, which main needs too (the trains: whichever branch merges first brings it).
+- Next: S-088b (O2).
+
+## 2026-12-01 ~00:40 CT — S5 — S-090, T-076b1, T-076b2
+- Result: built, not reviewed (all three RISKY: review first). S-090: branch autopilot/S-090 (e6b798b6, main merged in). T-076b1: autopilot/T-076b1 (dc1bfc34). T-076b2: autopilot/T-076b2 (9584ecea, includes T-076b1; both wait for T-076a, which is in train-MT1-6/7). T-076b split into b1 to b5; b2b and S-129 left `[ ]`; b5 closed (nothing to build after John's S-125 A).
+- What changed: S-090: the paper deed form prints a fixed "Accepted for the organization" block when the organization's signature sits in a staff-only section (nothing else of that section); the PDF is tagged (structure tree, artifacts, `/Lang`, title shown); Noto Sans (OFL) is bundled for Greek, Cyrillic, Vietnamese and Latin Extended, chosen only when the form needs it; `blankDeedPdf` now also returns `unprintable` and `font` (S-123 files the route's warning). T-076b1: loans are read whole only by people who may edit every record they name, others get them restricted (no lender or borrower, valuation, insurance, terms, note, authoriser), a check's loan and a fit warning's check never name a loan the reader can't see (the test found `fitToday.check` leaking it), ISO 4217 currencies, `kept` and `renewed` phases. T-076b2: the loan book, a loan, overdue, unexplained moves and the "never sent/received" mark.
+- Decisions: D-143 amended (S-090), D-196 (T-076b1). John's questions (S-124 to S-126) were answered 22:50 CT as built.
+- Review: n/a (Stage 2b: the later review takes these first). Subagent reviews were not run (unattended; the gate's tests include new ones for each point).
+- Gate: S-090: the full run failed only in stored-content-kinds.test.ts (main's S-077 test, fixed on main by 6b9fdab6 after my base); with main merged in that test, deed-pdf's 40, typecheck, Prettier, licenses and build pass. `npm audit` now fails on main too: cross-spawn 7.x (critical, GHSA-ghv9-86vm-4v8m), unrelated to these branches. T-076b2's full gate was started again after merging main; result is in its claim line if it finished. The Alfa end-to-end pass over the loan screens is S-129.
+- Next: the trains merge S-090 now; T-076b1 and b2 after T-076a; then T-076b2b, S-123 (after T-069d), S-129.
+
 ## 2026-11-30 22:43 CT — MT2 (merge train) — train-MT2-5: T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f1, T-088f2, T-088g
 - Result: merged, not reviewed (Stage 2b): collection blocks, theme blocks and the map, global blocks and popups
 - What changed: merged from autopilot/T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f, T-088f2 and T-088g. Migrations renumbered: 0108 to 0236, 0115 to 0237, 0116 to 0238.

@@ -31,6 +31,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
+## John's answers (2026-11-30 22:50 CT)
+
+All recommended answers: **Q-15** keep logging every unlock; **Q-16** B, restricted, as narrowed by **S-124** A: only people who may edit every record a loan names read its valuation, insurance, lender or borrower and terms (Donor relations doesn't); **S-125** A, a closed loan follows its record's site; **S-126** A, "kept", "renewed", "returned"; **Q-17** A, only records and their files wait for approval; **Q-18** A, as built; **Q-19** as built; **Q-20** A, every file removal waits. All marked `[x]` in ROADMAP.md; nothing to rebuild.
+
 ## John's answers (2026-11-30 22:15 CT)
 
 - **The attorney approved, as written:** the nine starter deed templates including S-087's seven points (S-087 marked `[x]`), the legal pages draft (docs/LEGAL_PAGES.md, T-088d2), and the online deed form's e-signature wording (T-067). No wording changes. Starters still ship as draft for other organizations; the Society approves its own copies in its install. New task T-102: offer the approved legal-page wording in the Pages tab. Reserved: T-102.
@@ -290,6 +294,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-198, D-199, S-131 to S-136, T-103, Q-24 | S4 | S-076 (D-198: which accession screens are kept) and T-073c3b (D-199); S-131 to S-136 follow-ups, T-103 and Q-24 only if a question for John comes up (released if unused) |
 | migration 0251, D-200, D-201, S-137, S-138, Q-25 | O2 | S-112 (0251 and D-200: held file changes in the audit trail, holds closed with their record; S-137 a follow-up if one is needed) and S-088b (D-201 or an amendment of D-126; S-138 and Q-25: the settings check's group and file-system question for John) |
 | migration 0252, D-202, S-139, S-140 | O1 | U-004 (0252: the CHECKs on `users` and `site_passwords` widened for Argon2id; D-202 the Argon2id decision; S-139 and S-140 follow-ups or a (needs John) question, released if unused) |
+| D-205, S-141, S-142 | O1 | S-102 (D-205: setup's checks of named roles' grants, in one locked transaction; S-141 and S-142 follow-ups or a (needs John) question, released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
@@ -328,7 +333,7 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
 | migration 0195 (0151 released, unused: MT2 counts up from 0150) | W18 | S-071b: an organization's EAD settings and their change log (used, on autopilot/S-071b) |
 | migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; from train-MT2-3 on MT2 counts up from 0230, see the next row; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
-| migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5). 0160 to 0189 are released, unused. |
+| migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5; 0239 to 0242 by train-MT2-6). 0160 to 0189 are released, unused. |
 | S-118 | W18 | S-103c's follow-up: a public ID number type more published records carry than can be listed, confirmed by count (used, on autopilot/S-118) |
 | S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` (S2 builds it, no number needed) |
 | S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |

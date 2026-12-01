@@ -19,6 +19,11 @@
  * pages, edited once here and placed on any page as a "Global block"; one
  * still placed can't be removed (the pages that place it are named).
  *
+ * A form block (T-088h3b, D-173) puts one of the three forms on a page (a
+ * contact form, a research request or a donation offer, each with its
+ * fixed fields), with an optional introduction; a page holds at most one.
+ * What visitors send arrives in Public submissions.
+ *
  * The server checks the pages whole (core's `validateSitePages`): addresses
  * the public site already uses are refused, and so is any markup; its
  * reasons are shown by the page and block they are about. Every value is
@@ -42,6 +47,8 @@ import {
   MAX_MAP_PLACES,
   MAX_GRID_ITEMS,
   MAX_POSTCARD_MESSAGE,
+  FORM_KINDS,
+  MAX_FORM_INTRO,
   MAX_MENU_LABEL,
   MAX_RECENT_ITEMS,
   MAX_SEARCH_LABEL,
@@ -54,6 +61,7 @@ import {
   MAX_GLOBAL_BLOCK_NAME,
   MAX_GLOBAL_BLOCKS,
   type GlobalBlock,
+  type FormKind,
   type PageBlock,
   type PagesDraftView,
   type SiteDesignDraft,
@@ -82,6 +90,8 @@ export interface BlockRow {
   readonly frames: readonly string[];
   /** A placed global block's ID (T-088f1), kept as it is. */
   readonly globalId: string;
+  /** A form block's kind (T-088h3b). */
+  readonly kind: FormKind;
 }
 
 interface PageRow {
@@ -100,6 +110,7 @@ export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "image", label: "A record's image" },
   { id: "media", label: "An image from the site's media" },
   { id: "links", label: "List of links" },
+  { id: "form", label: "A form" },
 ];
 
 /** The collection blocks (T-085): pages only, never headers and footers. */
@@ -123,6 +134,21 @@ export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
 
 const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES, ...THEME_CHOICES];
 
+/** The forms, as the Pages tab names them. */
+export const FORM_NAMES: Readonly<Record<FormKind, string>> = {
+  contact: "Contact form",
+  research_request: "Research request",
+  donation_offer: "Donation offer",
+};
+
+const FORM_HELP: Readonly<Record<FormKind, string>> = {
+  contact: "Asks for a name, an email address, an optional phone number and a message.",
+  research_request:
+    "Asks for a name, an email address, what they are researching, what they would like to see, and records they already know of.",
+  donation_offer:
+    "Asks for a name, an email address, what they would like to offer, and how they came to have it.",
+};
+
 export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
   text: "Text",
@@ -141,6 +167,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   postcard: "Postcard",
   map: "Map",
   global: "Global block",
+  form: "Form",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -173,6 +200,7 @@ export function emptyBlock(type: BlockType): BlockRow {
     count: type === "items" ? "12" : type === "recent" || type === "departures" ? "6" : "",
     frames: type === "filmstrip" || type === "map" ? [""] : [],
     globalId: "",
+    kind: "contact",
   };
 }
 
@@ -243,6 +271,8 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       };
     case "global":
       return { ...row, globalId: block.globalId };
+    case "form":
+      return { ...row, kind: block.kind, text: block.intro ?? "" };
   }
 }
 
@@ -325,6 +355,12 @@ export function blockOf(row: BlockRow): PageBlock {
       };
     case "global":
       throw new TypeError("A global block placed is sent by pageBlockOf.");
+    case "form":
+      return {
+        type: "form",
+        kind: row.kind,
+        ...(row.text.trim() === "" ? {} : { intro: row.text }),
+      };
   }
 }
 
@@ -379,11 +415,11 @@ const PAGE_AND_GLOBAL_CHOICES: readonly { id: BlockType; label: string }[] = [
 ];
 
 /**
- * What a global block may hold: the plain blocks. Not the site's media, nor
- * the collection and theme blocks, which the public host reads for a page's
+ * What a global block may hold: the plain blocks. Not the site's media, a
+ * form (one a page, T-088h1), nor the collection and theme blocks, which the public host reads for a page's
  * own blocks only (merge train, 2026-11-30; see REVIEW-LATER.md).
  */
-const GLOBAL_CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "media");
+const GLOBAL_CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "media" && c.id !== "form");
 
 /**
  * A list of blocks being edited (a page's or a global block's): each with
@@ -470,7 +506,11 @@ function BlockList(props: {
         />
         <Button
           variant="secondary"
-          isDisabled={blocks.length >= props.max}
+          isDisabled={
+            blocks.length >= props.max ||
+            // One form a page (T-088h3b).
+            (adding === "form" && blocks.some((b) => b.type === "form"))
+          }
           onPress={() => {
             const block = emptyBlock(adding);
             onChange([
@@ -563,10 +603,13 @@ function PagesForm(props: {
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
+    // The exhibits go back as they were read (T-088i1): this tab doesn't edit them.
+    const exhibits = props.start.exhibits;
     save.mutate(
       {
         pages: pages.map(pageOf),
         ...(globals.length === 0 ? {} : { globals: globals.map(globalOf) }),
+        ...(exhibits === undefined ? {} : { exhibits }),
       },
       {
         onSuccess: () => {
@@ -1103,6 +1146,33 @@ export function BlockFields(props: {
             maxLength={500}
             onChange={(caption) => {
               onChange({ ...block, caption });
+            }}
+          />
+        </>
+      );
+    case "form":
+      return (
+        <>
+          <Choice
+            label="Which form"
+            value={block.kind}
+            options={FORM_KINDS.map((id) => ({ id, label: FORM_NAMES[id] }))}
+            onChange={(value) => {
+              const kind = FORM_KINDS.find((k) => k === value) ?? "contact";
+              onChange({ ...block, kind });
+            }}
+          />
+          <p className={records.meta}>
+            {FORM_HELP[block.kind]} What visitors send arrives in Public submissions.
+          </p>
+          <TextInput
+            label="Introduction (optional)"
+            help="Plain text shown above the form."
+            multiline
+            value={block.text}
+            maxLength={MAX_FORM_INTRO}
+            onChange={(text) => {
+              onChange({ ...block, text });
             }}
           />
         </>
