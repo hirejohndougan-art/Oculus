@@ -197,13 +197,16 @@ async function world(): Promise<World> {
     }),
   );
   const agent = ok(
-    await service.createRecord({ organizationId: org, actor: actorOf(root), siteId: site }, {
-      kind: "agent",
-      agentType: "person",
-      title: "Invented Ada Example",
-      templateKey: "t-agent",
-      fields: {},
-    }),
+    await service.createRecord(
+      { organizationId: org, actor: actorOf(root), siteId: site },
+      {
+        kind: "agent",
+        agentType: "person",
+        title: "Invented Ada Example",
+        templateKey: "t-agent",
+        fields: {},
+      },
+    ),
   ).record;
   return { org, site, otherSite, root, donors, cataloger, templateId: made.id, agentId: agent.id };
 }
