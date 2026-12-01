@@ -1,4 +1,4 @@
--- A site's search and sharing settings (T-088c1, D-169). Numbered 0106,
+-- A site's search and sharing settings (T-088c1, D-169). Numbered 0164,
 -- reserved in docs/SPRINT.md.
 --
 -- site_search_settings: one row per site that ever saved them:

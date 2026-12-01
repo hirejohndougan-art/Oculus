@@ -1,4 +1,4 @@
--- A site's redirects from old links (T-088a, D-167). Numbered 0104,
+-- A site's redirects from old links (T-088a, D-167). Numbered 0163,
 -- reserved in docs/SPRINT.md.
 --
 -- site_redirects: one row per old path of a site's public host, sent on to
@@ -13,7 +13,7 @@
 --
 -- public_site_redirect(org, site, path) is the target for one old path, or
 -- NULL: SECURITY DEFINER, owned by the migrating owner, search_path pinned,
--- every name qualified, EXECUTE left to PUBLIC (D-064, like 0101's);
+-- every name qualified, EXECUTE left to PUBLIC (D-064, like 0159's);
 -- PUBLIC_READER_FUNCTIONS in roles.ts lists it. It returns the target only,
 -- never who made the redirect or when.
 

@@ -2,7 +2,7 @@
  * A site's search and sharing settings (T-088c1, D-169): whether search
  * engines are asked not to index the site, and the description its pages
  * give when they are shared or listed by a search engine. Pure: the service
- * stores it (migration 0106) and the public host reads it (T-088c2:
+ * stores it (migration 0164) and the public host reads it (T-088c2:
  * `robots.txt`, the robots and description tags, Open Graph).
  *
  * The document is `{ indexing: "allow" | "ask_not", description }`.

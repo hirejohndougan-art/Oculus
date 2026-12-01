@@ -43,7 +43,7 @@ export interface PublicSiteLook {
   readonly pageAddresses?: Readonly<Record<string, string>>;
   /** Which records the menus link to are public on the site. */
   readonly publicRecords?: readonly string[];
-  /** The site's search and sharing settings as stored, unchecked (T-088c2, 0106); `null` before any. */
+  /** The site's search and sharing settings as stored, unchecked (T-088c2, 0164); `null` before any. */
   readonly search?: unknown;
 }
 
@@ -199,7 +199,7 @@ export async function readPublicSitePage(
   });
 }
 
-/** One image of a site's own media, as its public host sends and draws it (T-088e2, 0110). */
+/** One image of a site's own media, as its public host sends and draws it (T-088e2, 0165). */
 export type PublicSiteMedia = NonNullable<PublicSiteLook["logo"]>;
 
 /**

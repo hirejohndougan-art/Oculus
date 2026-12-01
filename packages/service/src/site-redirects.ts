@@ -1,6 +1,6 @@
 /**
  * A site's redirects from old links through the service (T-088a, D-167;
- * core: site-redirects.ts; storage: migration 0104).
+ * core: site-redirects.ts; storage: migration 0163).
  *
  * **Who.** Listing, adding, changing and removing a site's redirects take
  * `site.settings` on that site, like its design (T-084, D-149): another

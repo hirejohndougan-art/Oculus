@@ -1,5 +1,5 @@
 /**
- * A site's redirects from old links (T-088a, D-167; migration 0104). The
+ * A site's redirects from old links (T-088a, D-167; migration 0163). The
  * service checks every path with core (`validateSiteRedirect`) before
  * writing; reads return what is stored. `readPublicSiteRedirect` is the
  * public reader's (D-080): the target for one old path, nothing else.
@@ -18,7 +18,7 @@ import type { Database, Queryable } from "./client.js";
 import { sql } from "./sql.js";
 import { MAX_PUBLIC_READ_TIME_LIMIT_MS, PUBLIC_READ_TIME_LIMIT_MS } from "./workflow.js";
 
-/** The writer's grants on 0104's table (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0163's table (D-067 allow-list, roles.ts). */
 export const SITE_REDIRECT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     site_redirects: Object.freeze(["INSERT", "UPDATE", "DELETE"]),

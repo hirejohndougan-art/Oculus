@@ -1,12 +1,12 @@
--- A site's own media on its public host (T-088e2, D-171). Numbered 0110,
+-- A site's own media on its public host (T-088e2, D-171). Numbered 0165,
 -- reserved in docs/SPRINT.md.
 --
--- The public reader can read no table (D-080), so, like 0086's
+-- The public reader can read no table (D-080), so, like 0150's
 -- public_site_look for the logo, a SECURITY DEFINER function owned by the
 -- migrating owner, search_path pinned, every name qualified, EXECUTE left to
 -- PUBLIC (D-064), listed in roles.ts's PUBLIC_READER_FUNCTIONS.
 --
--- public_site_media(org, site, id): one image of the site's media (0107), as
+-- public_site_media(org, site, id): one image of the site's media (0162), as
 -- the public pages need it to send it and draw it: its content, size, type,
 -- sides, description and version, and its content's scan result (the
 -- caller applies the logo's scan rules, D-113); NULL when the site has no

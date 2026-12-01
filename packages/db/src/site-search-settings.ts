@@ -1,5 +1,5 @@
 /**
- * A site's search and sharing settings (T-088c1, D-169; migration 0106).
+ * A site's search and sharing settings (T-088c1, D-169; migration 0164).
  * Reads return the stored JSON as it is; the service checks it with core
  * (`validateSiteSearchSettings`) before writing and again when reading.
  * The public host reads them through `public_site_search` (T-088c2,
@@ -18,7 +18,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0106's table (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0164's table (D-067 allow-list, roles.ts). */
 export const SITE_SEARCH_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made at the first save, then changed; never deleted.
