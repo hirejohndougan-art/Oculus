@@ -1,0 +1,310 @@
+// An approved deed of gift template as a paper form over the staff API
+// (T-073c3b, D-214): `GET /api/deed-templates/:id/pdf`, filled from an
+// accession the person may see. Only the approved version prints; the
+// donor's name, gift day and materials go in, never the donor's contact
+// details or the staff-only accession number; an accession out of the
+// person's sites (S-059a), another organization's or a missing one answer
+// 404 alike; people without donor access are refused. Every person, record
+// and accession here is invented.
+import { inflateSync } from "node:zlib";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, type OrganizationId } from "@oculus/core";
+import { insertIdentifierType, insertTemplateVersion, type Database } from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { grant } from "../../service/src/people.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
+import {
+  actorOf,
+  field,
+  fullSession,
+  makeAs,
+  makeWorld,
+  ok,
+  type World,
+} from "./staff-api.fixtures.js";
+
+const ORIGIN = "http://localhost";
+const EMAIL = "quarrington.invented@example.org";
+const NUMBER = "2026.417";
+
+let w: World;
+let app: FastifyInstance;
+const tokens: Record<string, string> = {};
+const ids: Record<string, string> = {};
+
+/** The text drawn on the pages: every content stream inflated, its hex strings decoded. */
+function textOf(pdf: Buffer): string {
+  const raw = pdf.toString("latin1");
+  const out: string[] = [];
+  for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    const body = Buffer.from(m[1] ?? "", "latin1");
+    let text: string;
+    try {
+      text = inflateSync(body).toString("latin1");
+    } catch {
+      text = body.toString("latin1");
+    }
+    for (const h of text.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+      out.push(new TextDecoder("windows-1252").decode(Buffer.from(h[1] ?? "", "hex")));
+    }
+  }
+  return out.join("\n");
+}
+
+async function donorCatalog(db: Database, org: OrganizationId): Promise<void> {
+  ok(
+    await insertTemplateVersion(db, {
+      key: "t-agent",
+      organizationId: org,
+      label: "Agent",
+      appliesTo: ["agent"],
+      fields: [field("rights", "rights")],
+    }),
+  );
+  ok(
+    await db.transaction((q) =>
+      insertIdentifierType(q, {
+        organizationId: org,
+        key: "accession_number",
+        label: "Accession number",
+        uniqueness: "all_time",
+        public: false,
+      }),
+    ),
+  );
+}
+
+async function get(path: string, as?: string) {
+  const token = as === undefined ? undefined : tokens[as];
+  const headers: Record<string, string> = { origin: ORIGIN, host: "localhost" };
+  if (token !== undefined) {
+    headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
+    headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
+  }
+  const r = await app.inject({ method: "GET", url: path, headers });
+  let json: Record<string, unknown> = {};
+  try {
+    json = r.json<Record<string, unknown>>();
+  } catch {
+    // A file, not JSON.
+  }
+  return { status: r.statusCode, headers: r.headers, body: r.rawPayload, json };
+}
+
+const pdfPath = (templateId: string, accessionId?: string) =>
+  `/api/deed-templates/${templateId}/pdf${accessionId === undefined ? "" : `?accessionId=${accessionId}`}`;
+
+beforeAll(async () => {
+  w = await makeWorld();
+  await donorCatalog(w.db, w.a);
+  await donorCatalog(w.db, w.b);
+  app = await buildServer({
+    env: { OCULUS_ORIGINS: ORIGIN },
+    logger: false,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: () => undefined,
+      rateLimits: { write: 10_000, read: 10_000 },
+    }),
+  });
+  // Donor relations on the second site only: the first site's accessions are out of sight.
+  const elsewhere = await w.member(w.a, "Elsewhere");
+  await grant(w.service, w.root, w.a, { userId: elsewhere, role: "donor_relations", siteId: w.a2 });
+  for (const [name, user, org] of [
+    ["donor", w.donor, w.a],
+    ["cataloger", w.cataloger, w.a],
+    ["elsewhere", elsewhere, w.a],
+    ["bRoot", w.root, w.b],
+  ] as const) {
+    tokens[name] = (await fullSession(w.db, user, org)).token;
+  }
+  const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+  const agent = await makeAs(w, w.a, w.a1, {
+    kind: "agent",
+    agentType: "family",
+    title: "The invented Quarrington family",
+    templateKey: "t-agent",
+    fields: {},
+  });
+  ok(await w.service.saveDonorContact(donors, agent, { email: EMAIL }, { expectedVersion: 0 }));
+  const made = ok(
+    await w.service.createAccession(donors, {
+      number: { type: "accession_number", value: NUMBER },
+      sourceAgent: { recordId: agent, label: "The invented Quarrington family" },
+      receivedOn: "2026-03-14",
+      method: "gift",
+      materials: "Invented letters and a quilt, one box.",
+      note: "Invented staff note: call before visiting.",
+      deedStatus: "missing",
+      records: [],
+    }),
+  );
+  ids.accession = made.accession.id;
+
+  // An approved template, then a later draft of it that isn't approved.
+  const approved = ok(
+    await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+  );
+  // The starters name no gift fields: a line that does, in the first section the donor sees.
+  const sections = approved.template.sections.map((section, i) =>
+    i === approved.template.sections.findIndex((x) => x.staffOnly !== true)
+      ? {
+          ...section,
+          blocks: [
+            {
+              id: "gift-line",
+              type: "text" as const,
+              text: "Received on {{gift.date}}: {{gift.description}}",
+            },
+            ...section.blocks,
+          ],
+        }
+      : section,
+  );
+  const withGift = ok(
+    await w.service.saveDeedTemplate(
+      donors,
+      approved.id,
+      { ...approved.template, sections },
+      { expectedVersion: 1 },
+    ),
+  );
+  ok(
+    await w.service.approveDeedTemplate(donors, approved.id, {
+      expectedVersion: 2,
+      recentlySignedIn: true,
+    }),
+  );
+  ok(
+    await w.service.saveDeedTemplate(
+      donors,
+      approved.id,
+      { ...withGift.template, title: "An invented later draft title" },
+      { expectedVersion: 2 },
+    ),
+  );
+  ids.approved = approved.id;
+  ids.approvedTitle = approved.template.title;
+  const draft = ok(
+    await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+  );
+  ids.draft = draft.id;
+
+  // B's own template and accession.
+  const bDonors = { organizationId: w.b, actor: actorOf(w.root) };
+  const bTemplate = ok(
+    await w.service.createDeedTemplate(bDonors, { copyOf: { starter: "standard-deed" } }),
+  );
+  ok(
+    await w.service.approveDeedTemplate(bDonors, bTemplate.id, {
+      expectedVersion: 1,
+      recentlySignedIn: true,
+    }),
+  );
+  ids.bTemplate = bTemplate.id;
+  const bAgent = await makeAs(w, w.b, w.b1, {
+    kind: "agent",
+    agentType: "person",
+    title: "An invented library donor",
+    templateKey: "t-agent",
+    fields: {},
+  });
+  ids.bAccession = ok(
+    await w.service.createAccession(bDonors, {
+      number: { type: "accession_number", value: "2026.900" },
+      sourceAgent: { recordId: bAgent, label: "An invented library donor" },
+      receivedOn: "2026-02-01",
+      materials: "Invented papers.",
+      method: "gift",
+      deedStatus: "missing",
+      records: [],
+    }),
+  ).accession.id;
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+describe("a paper deed form from an accession (T-073c3b)", () => {
+  it("is the approved version, filled with the donor's name, the gift's day and materials, as a download", async () => {
+    const r = await get(pdfPath(ids.approved ?? "", ids.accession), "donor");
+    expect(r.status, r.body.toString("utf8").slice(0, 300)).toBe(200);
+    expect(r.headers["content-type"]).toBe("application/octet-stream");
+    expect(r.headers["content-disposition"]).toContain("attachment");
+    expect(r.headers["content-disposition"]).toContain(`deed-of-gift-${NUMBER}.pdf`);
+    expect(r.headers["cache-control"]).toBe("private, no-store");
+    expect(r.body.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const text = textOf(r.body);
+    expect(text).toContain(ids.approvedTitle);
+    expect(text).not.toContain("An invented later draft title");
+    expect(text).toContain("Invented Archive");
+    expect(text).toContain("The invented Quarrington family");
+    expect(text).toContain("Received on 2026-03-14: Invented letters and a quilt, one box.");
+  });
+
+  it("never carries the donor's contact details, the staff note or the staff-only accession number", async () => {
+    const r = await get(pdfPath(ids.approved ?? "", ids.accession), "donor");
+    expect(r.status).toBe(200);
+    const text = textOf(r.body);
+    const raw = r.body.toString("latin1");
+    for (const secret of [EMAIL, "call before visiting", NUMBER]) {
+      expect(text).not.toContain(secret);
+    }
+    // Nor anywhere else in the file (its title, metadata).
+    expect(raw).not.toContain(EMAIL);
+  });
+
+  it("without an accession is the blank form, merge fields left to write on", async () => {
+    const r = await get(pdfPath(ids.approved ?? ""), "donor");
+    expect(r.status).toBe(200);
+    expect(r.headers["content-disposition"]).toContain("deed-of-gift.pdf");
+    const text = textOf(r.body);
+    expect(text).toContain("Invented Archive");
+    expect(text).not.toContain("Quarrington");
+    expect(text).toContain("Received on __________");
+  });
+
+  it("is refused for a template that isn't approved", async () => {
+    const r = await get(pdfPath(ids.draft ?? "", ids.accession), "donor");
+    expect([r.status, r.json.error]).toEqual([409, "not_approved"]);
+  });
+
+  it("answers 404 alike for a missing template, another organization's, and an accession out of sight", async () => {
+    const missing = await get(pdfPath("00000000-0000-4000-8000-000000000000"), "donor");
+    const otherOrg = await get(pdfPath(ids.bTemplate ?? ""), "donor");
+    const otherAccession = await get(pdfPath(ids.approved ?? "", ids.bAccession), "donor");
+    const notAnId = await get(pdfPath(ids.approved ?? "", "not-an-id"), "donor");
+    // Donor relations on the other site only: the template prints, the accession is out of sight.
+    const outOfSight = await get(pdfPath(ids.approved ?? "", ids.accession), "elsewhere");
+    const blankThere = await get(pdfPath(ids.approved ?? ""), "elsewhere");
+    for (const r of [missing, otherOrg, otherAccession, notAnId, outOfSight]) {
+      expect([r.status, r.json]).toEqual([404, { error: "not_found" }]);
+    }
+    expect(blankThere.status).toBe(200);
+    expect(textOf(blankThere.body)).not.toContain("Quarrington");
+  });
+
+  it("is refused to people without donor access and to nobody signed in", async () => {
+    const cataloger = await get(pdfPath(ids.approved ?? "", ids.accession), "cataloger");
+    expect(cataloger.status).toBe(403);
+    const nobody = await get(pdfPath(ids.approved ?? "", ids.accession));
+    expect(nobody.status).toBe(401);
+    // B's system manager can't reach A's template either.
+    const b = await get(pdfPath(ids.approved ?? ""), "bRoot");
+    expect([b.status, b.json]).toEqual([404, { error: "not_found" }]);
+  });
+
+  it("refuses a repeated accessionId", async () => {
+    const r = await get(
+      `/api/deed-templates/${ids.approved ?? ""}/pdf?accessionId=${ids.accession ?? ""}&accessionId=${ids.accession ?? ""}`,
+      "donor",
+    );
+    expect([r.status, r.json.error]).toEqual([400, "bad_query"]);
+  });
+});

@@ -2,6 +2,45 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 12:22 CT — O4 — T-073c3b merged, not reviewed (Stage 2b, own merge)
+- Result: merged, not reviewed (risky)
+- What changed: autopilot/T-073c3b fast-forwarded into main under the merge lock. Main had gained code since the branch's gate (T-110's themes and fonts, other workers' merges): `npm run typecheck` and `format:check` passed on the merged branch, as Stage 2b's step 4 allows; DECISIONS.md's conflict kept both entries (D-217 and D-214).
+- Decisions: D-214 (on the branch)
+- Review: none (Stage 2b); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/T-073c3b before main's latest code · tests_passing 7571 then; floor kept at main's 7608 (not lowered)
+- Next: S-123
+## 2026-12-01 12:16 CT — O4 — T-073c3b Accessions and donors: Generate deed and Mark as signed
+- Result: built, not reviewed (risky)
+- What changed: autopilot/T-073c3b: the staff paper-form route `GET /api/deed-templates/:id/pdf?accessionId=` (service paper-deed.ts) and, on the accession's deed screen, Generate a deed (approved templates only; the paper PDF; a donor link noted with the accession's number) and Mark the deed (sent, or signed on a day); staff guide section.
+- Decisions: D-214
+- Review: none (Stage 2b)
+- Gate: PASS on autopilot/T-073c3b with main merged in · tests_passing 7571 (floor 7555) · npm audit clean
+- Next: O4 merges it, then S-123.
+## 2026-12-01 12:15 CT — O3 — T-104a, T-104b, T-105a, T-105b built, not reviewed (risky)
+- Result: built, not reviewed (merging next, as one stack, Stage 2b's train steps)
+- What changed: emailed two-step codes and the organization's methods rule (T-104a: migration 0264, db and core; T-104b: routes and the mail message); the desktop version without a required second step (T-105a: migration 0265, the owner-only mark; T-105b: launcher, `desktop:database`, `/api/sign-in/desktop`, `npm run db:require-two-step`, docs). T-104c (screens and docs) and T-104d (moving from email to an authenticator) are still `[ ]`.
+- Decisions: D-215 (amends D-052, D-077), D-216 (amends D-052, D-077, D-088)
+- Review: own security check of the diff, and one independent subagent review: high finding fixed (an email-using system manager's reset could be passed by the writer role to take over an authenticator user), lock-order and minor findings fixed; filed S-154 (needs John).
+- Gate: run on the stack before merging (next entry)
+- **For John:** S-154; and emailed codes are weaker than an authenticator (the admin guide's "Two-step methods" says why).
+- Next: O3 merges the stack.
+
+## 2026-12-01 11:58 CT — O7 — S-150 merged, not reviewed (risky; Stage 2b's steps, own merge)
+- Result: merged, not reviewed
+- What changed: the publisher's public update keys ship in `packages/api/update-keys.txt` (no keys yet: John pastes his main and backup public keys there, docs/RELEASING.md "Once"), read when `OCULUS_UPDATE_KEYS` is unset; the variable wins and `none` trusts nothing; private-key shapes and malformed lines refused; `pack` refuses a release whose shipped file doesn't list its signing key (or is empty, unless `--shipped-keys none`). autopilot/S-150 fast-forwarded into main under the lock; main had gained code (T-110a, S-128) since the branch's gate, so typecheck and Prettier ran on the merge (step 4).
+- Decisions: D-209 amended
+- Review: one independent security review (subagent): safe; fixes on the branch. Listed in [REVIEW-LATER.md](REVIEW-LATER.md) as risky.
+- Gate: PASS on autopilot/S-150 before the lock · tests_passing 7568 (floor then 7554; main's floor is now 7608, unchanged) · npm audit clean
+- **For John:** paste your two public keys (`npm run release -- keygen` prints them) into `packages/api/update-keys.txt`, one per line, and push. Until then nothing is trusted by default, as before.
+- Next: O7 builds and merges S-143, T-108, T-109.
+## 2026-12-01 12:25 CT — O5 — T-102 Legal pages: the approved starter wording in the Pages tab
+- Result: built, not reviewed
+- What changed: autopilot/T-102 (d56a731d): the attorney-approved wording of docs/LEGAL_PAGES.md offered when adding a legal page, its "include only if" paragraphs by ticked features, brackets listed, and a legal page with a starter placeholder refused at publish.
+- Decisions: D-213 (updates D-170)
+- Review: n/a (Stage 2b: merge now, review later)
+- Gate: PASS · tests_passing 7570 (floor 7554) · npm audit clean
+- Next: O5 merges it (Stage 3), then T-088c4b and S-141.
+
 ## 2026-12-01 11:52 CT — O4 — S-128 merged, not reviewed (Stage 2b, own merge)
 - Result: merged, not reviewed
 - What changed: autopilot/S-128 fast-forwarded into main under the merge lock (Stage 3: no merge train has pushed in the last 90 minutes). Main gained only docs since the branch's gate; Prettier checked.

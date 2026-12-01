@@ -15,7 +15,7 @@ import { useMe } from "../frame/useMe";
 import { Loading, Refused } from "./Refusal";
 import styles from "./Links.module.css";
 
-interface DeedFormLink {
+export interface DeedFormLink {
   readonly id: string;
   readonly siteId: string;
   readonly templateId: string;
@@ -26,14 +26,14 @@ interface DeedFormLink {
   readonly revokedAt: string | null;
 }
 
-interface TemplateSummary {
+export interface TemplateSummary {
   readonly id: string;
   readonly title: string;
   readonly language: string;
   readonly status: string;
 }
 
-interface Made {
+export interface Made {
   readonly link: DeedFormLink;
   readonly path: string;
   readonly url?: string;
@@ -41,7 +41,7 @@ interface Made {
 }
 
 export const LINKS_KEY = ["deed-form-links"] as const;
-const TEMPLATES_KEY = ["deed-templates", "approved"] as const;
+export const TEMPLATES_KEY = ["deed-templates", "approved"] as const;
 
 /** Where a link stands. */
 export function linkState(
@@ -66,7 +66,7 @@ function day(iso: string): string {
 }
 
 /** Plain words for what the server refused. */
-function linkProblem(error: unknown): string {
+export function linkProblem(error: unknown): string {
   if (!(error instanceof ApiError)) return problemText(error);
   switch (error.code) {
     case "mail_not_set_up":
