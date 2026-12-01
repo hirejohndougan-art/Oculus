@@ -791,6 +791,27 @@ function isAvailable(v: unknown): v is AvailableRelease {
   );
 }
 
+/**
+ * The running version for the check: the release file a package carries
+ * (D-092), or, for a copy run from the repository (the desktop version,
+ * D-209), the root `package.json`'s version when it has been set to a real
+ * one (`0.0.0` means a development build). Only the check uses the second:
+ * installing still needs a release from the updates folder.
+ */
+export async function runningVersionOf(root: string): Promise<string | null> {
+  const released = await releaseVersion(root);
+  if (released !== null) return released;
+  try {
+    const parsed: unknown = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+    if (plainObject(parsed) && parsed.name === "oculus" && isVersion(parsed.version)) {
+      return parsed.version === "0.0.0" ? null : parsed.version;
+    }
+  } catch {
+    // No package.json: a development build.
+  }
+  return null;
+}
+
 export class UpdateChecker {
   readonly releases: GitHubReleases;
   private readonly keys: readonly TrustedKey[];
@@ -840,7 +861,7 @@ export class UpdateChecker {
   /** Reads the last result and the dismissals kept in the updates folder (once). */
   load(): Promise<void> {
     this.loaded ??= (async () => {
-      this.runningVersion = await releaseVersion(this.runningRoot);
+      this.runningVersion = await runningVersionOf(this.runningRoot);
       const checkFile = this.file("github-check.json");
       if (checkFile !== undefined) {
         try {
@@ -982,7 +1003,7 @@ export class UpdateChecker {
     timer.unref();
     const at = new Date(this.clock()).toISOString();
     try {
-      this.runningVersion = await releaseVersion(this.runningRoot);
+      this.runningVersion = await runningVersionOf(this.runningRoot);
       const running = this.runningVersion;
       if (running === null) {
         // A development build has no version to compare with.

@@ -171,6 +171,10 @@ describe("the commands", () => {
     ).toBe(0);
     await stat(join(work, "oculus-1.0.1.update.json"));
     await stat(join(work, "oculus-1.0.1.update.sig"));
+    // Notes servers would refuse are refused here.
+    expect(
+      await run(["pack", "--key", "main.pem", "--version", "1.0.2", "--notes", "x".repeat(4001)]),
+    ).toBe(2);
     // A leftover control file stops it before anything is written.
     expect(
       await run(["pack", "--key", "main.pem", "--version", "1.0.1", "--out", "again.zip"]),

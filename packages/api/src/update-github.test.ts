@@ -264,6 +264,37 @@ describe("the check", () => {
     expect(await dev.state()).toMatchObject({ available: null, lastError: "development_build" });
   });
 
+  it("a copy run from the repository uses package.json's version, unless it is 0.0.0 (D-209)", async () => {
+    github.releases = [signedRelease(key, "1.1.0")];
+    const repo = await tempDir("update-github-repo");
+    try {
+      await writeFile(
+        join(repo, "package.json"),
+        JSON.stringify({ name: "oculus", version: "0.0.0" }),
+      );
+      const dev = checker({ runningRoot: repo, home: null });
+      await dev.check();
+      expect((await dev.state()).lastError).toBe("development_build");
+      await writeFile(
+        join(repo, "package.json"),
+        JSON.stringify({ name: "oculus", version: "1.0.0" }),
+      );
+      const desktop = checker({ runningRoot: repo, home: null });
+      await desktop.check();
+      expect((await desktop.state()).available?.version).toBe("1.1.0");
+      // Another project's package.json doesn't count.
+      await writeFile(
+        join(repo, "package.json"),
+        JSON.stringify({ name: "other", version: "1.0.0" }),
+      );
+      const other = checker({ runningRoot: repo, home: null });
+      await other.check();
+      expect((await other.state()).lastError).toBe("development_build");
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
+
   it("refuses a release with no signature published beside it", async () => {
     const r = signedRelease(key, "1.1.0");
     github.releases = [{ ...r, assets: r.assets.filter((a) => !a.name.endsWith(".sig")) }];
