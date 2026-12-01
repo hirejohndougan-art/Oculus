@@ -1,5 +1,5 @@
--- Automatic updates in the change log (T-106b, D-208; O6). Numbered 0253
--- above main's 0251 and every reservation (SPRINT.md: up to 0252).
+-- Automatic updates in the change log (T-106b, D-208; O6). Built as 0253;
+-- numbered 0263 at the merge (MT1), above main's 0262 (T-107).
 --
 -- system_events (0030, 0049, 0117) gets four kinds:
 -- - update_downloaded: a release from GitHub downloaded and checked by

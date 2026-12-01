@@ -1,4 +1,4 @@
-// Automatic updates in the change log (T-106b, D-208, migration 0253),
+// Automatic updates in the change log (T-106b, D-208, migration 0263),
 // against a fresh migrated database: an automatic install, a release
 // downloaded that waits for the command, a failed step, and a system
 // manager turning automatic updates on and off are written with the right

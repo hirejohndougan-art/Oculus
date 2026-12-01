@@ -26,7 +26,7 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "files_restored",
   // S-034g (D-129): written only by revokeLostKeySecondFactors, as the owner.
   "second_factors_key_lost",
-  // T-106b (D-208): automatic updates (migration 0253).
+  // T-106b (D-208): automatic updates (migration 0263, built as 0253).
   "update_downloaded",
   "update_failed",
   "automatic_updates_on",
