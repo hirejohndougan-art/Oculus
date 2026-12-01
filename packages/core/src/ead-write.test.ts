@@ -47,7 +47,9 @@ const SHAPE: Record<EadVersion, Record<string, readonly string[]>> = {
   ead2002: {
     ...COMMON,
     ead: ["eadheader", "archdesc"],
-    eadheader: ["eadid", "filedesc"],
+    eadheader: ["eadid", "filedesc", "profiledesc"],
+    profiledesc: ["creation", "langusage"],
+    langusage: ["language"],
     notestmt: ["note"],
     note: ["p"],
     did: [
@@ -73,13 +75,15 @@ const SHAPE: Record<EadVersion, Record<string, readonly string[]>> = {
       "filedesc",
       "maintenancestatus",
       "maintenanceagency",
+      "languagedeclaration",
       "maintenancehistory",
     ],
+    languagedeclaration: ["language", "script"],
     notestmt: ["controlnote"],
     controlnote: ["p"],
     maintenanceagency: ["agencycode", "agencyname"],
     maintenancehistory: ["maintenanceevent"],
-    maintenanceevent: ["eventtype", "eventdatetime", "agenttype", "agent"],
+    maintenanceevent: ["eventtype", "eventdatetime", "agenttype", "agent", "eventdescription"],
     did: [
       "unitid",
       "unittitle",
@@ -111,7 +115,11 @@ const REQUIRED: Record<EadVersion, Record<string, readonly string[]>> = {
 };
 // Required order where the schema has a sequence.
 const ORDER: Record<EadVersion, Record<string, readonly string[]>> = {
-  ead2002: { ead: ["eadheader", "archdesc"], eadheader: ["eadid", "filedesc"] },
+  ead2002: {
+    ead: ["eadheader", "archdesc"],
+    eadheader: ["eadid", "filedesc", "profiledesc"],
+    profiledesc: ["creation", "langusage"],
+  },
   ead3: {
     ead: ["control", "archdesc"],
     control: [
@@ -119,10 +127,12 @@ const ORDER: Record<EadVersion, Record<string, readonly string[]>> = {
       "filedesc",
       "maintenancestatus",
       "maintenanceagency",
+      "languagedeclaration",
       "maintenancehistory",
     ],
     maintenanceagency: ["agencycode", "agencyname"],
-    maintenanceevent: ["eventtype", "eventdatetime", "agenttype", "agent"],
+    languagedeclaration: ["language", "script"],
+    maintenanceevent: ["eventtype", "eventdatetime", "agenttype", "agent", "eventdescription"],
     physdescstructured: ["quantity", "unittype"],
   },
 };

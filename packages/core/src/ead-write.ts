@@ -54,6 +54,8 @@ const COUNTRY = /^[A-Z]{2}$/;
 const AGENCY = /^(?:[A-Z]{2}|[a-zA-Z]|[a-zA-Z]{3,4})-[a-zA-Z0-9:/-]{1,11}$/;
 /** ISO 639-2b: three lowercase letters. */
 const LANGUAGE = /^[a-z]{3}$/;
+/** ISO 15924, as the EAD 2002 schema's script codes: `Latn`. */
+const SCRIPT = /^[A-Z][a-z]{3}$/;
 const NMTOKEN = /^[\p{L}\p{N}._:-]+$/u;
 const DID_PARTS = [
   "identifiers",
@@ -242,12 +244,36 @@ class Writer {
       x.close("notestmt");
     }
     x.close("filedesc");
+    const lang = h.descriptionLanguage;
+    if (!this.v3 && (h.creation !== undefined || lang !== undefined)) {
+      x.open("profiledesc");
+      if (h.creation !== undefined) x.leaf("creation", h.creation);
+      if (lang !== undefined) {
+        const at = ["header", "descriptionLanguage"];
+        x.open("langusage");
+        x.leaf("language", lang.label, [
+          ["langcode", this.code2002(lang.code, LANGUAGE, [...at, "code"])],
+          ["scriptcode", this.code2002(lang.scriptCode, SCRIPT, [...at, "scriptCode"])],
+        ]);
+        x.close("langusage");
+      }
+      x.close("profiledesc");
+    }
     if (this.v3) {
       x.empty("maintenancestatus", [["value", "new"]]);
       x.open("maintenanceagency", [["countrycode", h.countryCode]]);
       if (h.agencyCode !== undefined) x.leaf("agencycode", h.agencyCode);
       x.leaf("agencyname", h.publisher ?? h.agencyCode ?? "Unknown");
       x.close("maintenanceagency");
+      if (lang !== undefined) {
+        // EAD3 wants a script beside the language: its code names it, and
+        // an empty one (which reads back as none) stands in when none is known.
+        x.open("languagedeclaration");
+        x.leaf("language", lang.label, [["langcode", lang.code]]);
+        if (lang.scriptCode === undefined) x.empty("script");
+        else x.leaf("script", lang.scriptCode, [["scriptcode", lang.scriptCode]]);
+        x.close("languagedeclaration");
+      }
       x.open("maintenancehistory");
       x.open("maintenanceevent");
       x.empty("eventtype", [["value", "created"]]);
@@ -256,6 +282,7 @@ class Writer {
       ]);
       x.empty("agenttype", [["value", "machine"]]);
       x.leaf("agent", this.options.agent ?? "Oculus");
+      if (h.creation !== undefined) x.leaf("eventdescription", h.creation);
       x.close("maintenanceevent");
       x.close("maintenancehistory");
     }
