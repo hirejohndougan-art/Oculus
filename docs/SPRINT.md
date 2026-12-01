@@ -288,6 +288,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-196, S-123 to S-130, Q-21 to Q-23 | S5 | T-076b (D-196 the loans screens; S-123 to S-130 follow-ups and (needs John) questions filed from it; S-090 uses no new number: it amends D-143) |
 | migration 0250, D-196, D-197, S-121, S-122 | S7 | S-069b2 and S-097b (D-196: the EAD import job's all-or-nothing rule; 0250: its job table; D-197, S-121, S-122 spare, released if unused) |
 | D-198, D-199, S-131 to S-136, T-103, Q-24 | S4 | S-076 (D-198: which accession screens are kept) and T-073c3b (D-199); S-131 to S-136 follow-ups, T-103 and Q-24 only if a question for John comes up (released if unused) |
+| migration 0251, D-200, D-201, S-137, S-138, Q-25 | O2 | S-112 (0251 and D-200: held file changes in the audit trail, holds closed with their record; S-137 a follow-up if one is needed) and S-088b (D-201 or an amendment of D-126; S-138 and Q-25: the settings check's group and file-system question for John) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
