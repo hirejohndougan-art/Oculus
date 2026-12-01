@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 20:40 CT — W18 — T-084a2b2 Site Design: the Design link from the person's roles (partial; claim released)
+- Result: partial; claim released so another worker can take it
+- What changed: branch autopilot/T-084a2b2, last commit 79d8da25; base: main. The working site's abilities say whether the person may change its look, and the Design link is decided from that. Tests not updated; points 3 and 7 not started (see the task's line).
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run
+- Next: W18's run ended here (John closed the chat). Everything else W18 built is pushed and marked BUILT.
+
 ## 2026-11-30 20:27 CT — W18 — S-118 A public ID number type more published records carry than can be listed
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-118, last commit 558b9b6d; base: autopilot/S-103c. Past the list's limit, saving a public ID number type (making it public, or renaming it) was refused outright; it is now confirmed by the exact count of published records, as a first Dublin Core mapping is (S-039). The admin's confirmation says the number.
