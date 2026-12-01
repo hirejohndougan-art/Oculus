@@ -2,6 +2,20 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 00:25 CT — MT1 — train-MT1-8: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: The deed template and deed form chains' first ten: T-069c, T-069d, T-069e, T-069f, T-067b, T-067c1 (autopilot/T-067c), T-067c2a, T-067c2b, T-067c2c1 and T-067c2c2. They were built on a base holding the old, never-merged accession screens of autopilot/T-073 and old copies of T-066a/b/c, so a helper session carried each over as its own change only (branch port-deeds, one merge commit per branch); nothing of admin/src/intake/ or accessions-api.ts came in. Migrations renumbered: 0084 to 0203, 0085 to 0204 (in the upgrade test, with a new test), 0089 to 0205, 0097 to 0206. **0232 (MT2's site media, already on main) was edited:** it rewrites the file jobs' views and runs after 0206, so without the edit the purge could delete files donors send with a signed deed; its four lists now name deed_form_files and deed_form_file_events (noted in 0232 and D-158). Other fixes made in the port: `holdsSomewhere` counts custom roles' permissions (it read built-in roles by name); T-069e's diff would have undone T-069c's date-format fix, kept; `pageReply` allows 422 and 429; one incoming admin test's waits raised to 5 s (it timed out under load). At the merge with main the deed form's script headers moved into main's pageSecurityHeaders, and its counter and seal were renamed (DeedFormCounter, deedSeal) beside main's site forms'; the deed form's address (`/deed-of-gift/...`)  is not on main's list of reserved page addresses (for the review).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-8 before the lock · tests_passing 7108 (floor 7108 → 7108) · npm audit clean · gated together with train-MT1-7 (see that entry)
+- Next: the next batch
+## 2026-12-01 00:25 CT — MT1 — train-MT1-7: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-047b1, T-047b2, S-103b, S-103c, S-118, U-013a, U-013b, U-011a, U-011b and U-012a (autopilot branches). Conflicts kept both sides: the Custom roles and Record types settings tabs, routes and end-to-end steps (T-041g1 and T-047b2).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-7 before the lock · tests_passing 7108 (floor 6933 → 7108) · npm audit clean · train-MT1-7 and train-MT1-8 gated together, on main as of 23:50 CT (a helper session merged main into them: the deed form's routes beside MT2's public-site work)
+- Next: the next batch
 ## 2026-12-01 07:00 CT — S7 — S-097b EAD import as a background job with progress
 - Result: built, not reviewed (risky: review first)
 - What changed: autopilot/S-097b (3cc0373f), based on autopilot/S-069b2. The import runs as a job after the request (`POST /api/ead-imports/jobs`, poll `GET …/jobs/:jobId`, `POST …/cancel`), still all or nothing; progress and stage in memory; one job per organization; the job cap is 25,000 units (a request's is 5,000).
