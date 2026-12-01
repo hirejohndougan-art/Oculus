@@ -143,6 +143,7 @@ import { isPageReply, PAGE_SECURITY_HEADERS, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
+import { untilAborted } from "./abortable.js";
 import {
   checkRoute,
   oculusReply,
@@ -429,16 +430,13 @@ function uploadView(
   const declared = declaredLength(request.headers["content-length"]);
   const contentType = (request.headers["content-type"] ?? "").toLowerCase();
   const raw = request.raw;
-  const ended = new Promise<never>((_resolve, reject) => {
-    const fail = (): void => {
-      raw.destroy();
-      reject(new Error("the request has ended"));
-    };
-    if (signal.aborted) fail();
-    else signal.addEventListener("abort", fail, { once: true });
-  });
-  // Nobody may be waiting on it yet; its rejection is handled where raced.
-  ended.catch(() => undefined);
+  // The request has ended (the handler timeout, or the client has gone):
+  // nothing more is read from it.
+  const close = (): void => {
+    raw.destroy();
+  };
+  if (signal.aborted) close();
+  else signal.addEventListener("abort", close, { once: true });
   let taken = false;
   return Object.freeze({
     contentType,
@@ -446,15 +444,19 @@ function uploadView(
     chunks(): AsyncIterable<Uint8Array> {
       if (taken) throw new Error("an upload's bytes can be read once");
       taken = true;
-      const iterator = stream[Symbol.asyncIterator]();
+      // Each wait is its own (abortable.ts): one promise raced against every
+      // read would keep the whole file in memory until the upload ended.
+      const source = untilAborted(
+        stream as AsyncIterable<Uint8Array>,
+        signal,
+        "the request has ended",
+      );
       return (async function* bytes() {
         let total = 0;
-        for (;;) {
-          if (signal.aborted) throw new Error("the request has ended");
-          const next = await Promise.race([iterator.next(), ended]);
-          if (next.done === true) break;
-          const chunk: unknown = next.value;
-          if (!(chunk instanceof Uint8Array)) throw new Error("an upload chunk is bytes");
+        for await (const chunk of source) {
+          if (!((chunk as unknown) instanceof Uint8Array)) {
+            throw new Error("an upload chunk is bytes");
+          }
           total += chunk.byteLength;
           if (total > maxBytes) throw new Refusal(413, "payload_too_large");
           yield chunk;
@@ -531,7 +533,11 @@ function addRoute(
         file.ended?.();
         if (entry.sending !== undefined) downloads.delete(entry.sending);
         // A client going away is ordinary (seeking, leaving the page).
-        if (why !== "done" && why !== "client") {
+        if (why === "session") {
+          // Its session ended (signed out, ended, disabled): wanted, so
+          // its own event and no warning of a fault (S-094b).
+          request.log.info({ failure: { code: "file_stream_session" } }, "file reply stopped");
+        } else if (why !== "done" && why !== "client") {
           request.log.warn({ failure: { code: `file_stream_${why}` } }, "file reply cut off");
         }
       },

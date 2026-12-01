@@ -21,6 +21,7 @@ export {
   openDatabase,
   typeParsers,
   ConnectionLostError,
+  IdleLimitError,
   isDatabaseTimeout,
   TimeLimitError,
   createDatabase,
@@ -96,6 +97,7 @@ export {
   oaiStoredStamp,
   writeOaiStamps,
   MAX_OAI_CANDIDATES,
+  MAX_OAI_RESTAMPS,
   OAI_READ_TIME_LIMIT_MS,
 } from "./oai.js";
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
@@ -126,6 +128,7 @@ export {
   readPublicRecord,
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
+  POOL_WAIT_NOTICED_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
   MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
@@ -277,6 +280,7 @@ export {
   PERMISSION_TABLE_PRIVILEGES,
   loadAccess,
   lockPersonForRoleChange,
+  lockPeopleForRead,
   lockPeopleForRoleChange,
   unitsHolding,
   placesHolding,
@@ -511,6 +515,7 @@ export {
   isAuditCursor,
   changedProperties,
   DEFINITION_SUBJECTS,
+  SCAN_EVENT_KINDS,
   PEOPLE_EVENT_KINDS,
   PEOPLE_TABLE_PRIVILEGES,
   MAX_MEMBERS,
@@ -530,6 +535,7 @@ export type {
   AuditEntry,
   DefinitionSubject,
   ShareStep,
+  ScanEventKind,
   AuditPage,
 } from "./people.js";
 export {
@@ -568,6 +574,9 @@ export {
   accessionUses,
   accessionsProducing,
   deleteDonorContact,
+  listDonorContactAgents,
+  listDonorSources,
+  MAX_DONOR_SOURCES,
   insertAccession,
   listAccessions,
   lockAccessionHolds,
@@ -593,9 +602,15 @@ export {
   insertAccessionFile,
   insertAccessionFileEvent,
   listAccessionFiles,
+  readDeedEvents,
 } from "./accession-files.js";
-export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
-export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
+export type { AccessionFile, DeedEvent, NewAccessionFile } from "./accession-files.js";
+export type {
+  DonorSourceRow,
+  SaveOutcome,
+  StoredAccession,
+  StoredDonorContact,
+} from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
   storageNow,
@@ -607,6 +622,25 @@ export {
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
+export {
+  CUSTOM_ROLE_TABLE_PRIVILEGES,
+  countHoldings,
+  deleteCustomRole,
+  holdingsOfRole,
+  insertCustomRole,
+  listCustomRoleEvents,
+  listCustomRoles,
+  readCustomRole,
+  recordCustomRoleEvent,
+  shareCustomRole,
+  updateCustomRole,
+} from "./custom-roles.js";
+export type {
+  CustomRoleEvent,
+  RoleHolding,
+  StoredCustomRole,
+  StoredCustomRoleEvent,
+} from "./custom-roles.js";
 export {
   LOAN_TABLE_PRIVILEGES,
   insertConditionCheck,
@@ -629,6 +663,11 @@ export type { NewFilePurgeEvent, NewSystemEvent, SystemEventKind } from "./syste
 export { runSetupCli, terminalAsk } from "./setup-cli.js";
 export type { Ask } from "./setup-cli.js";
 export { backup, BackupError } from "./backup.js";
+export {
+  RESTORE_MARK_SCHEMA,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
+} from "./restore-mark.js";
 export type { BackupOptions, BackupResult } from "./backup.js";
 
 export {
@@ -640,6 +679,8 @@ export {
 export {
   MAX_HOLD_CANDIDATES,
   changedAboveSince,
+  hasPendingChange,
+  olderTransactionOpen,
   filesChangedSince,
   lockRecordState,
   organizationDay,
@@ -682,6 +723,17 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export {
+  FILE_HOLD_TABLE_PRIVILEGES,
+  MAX_FILE_HOLD_LIST,
+  decideFileHold,
+  insertFileRemovalHold,
+  listWaitingFileHolds,
+  readFileHold,
+  waitingFileHold,
+  waitingFileHoldsOf,
+} from "./file-holds.js";
+export type { FileHold, FileHoldChange, FileHoldState, WaitingFileHold } from "./file-holds.js";
 export {
   LOGO_DESCRIPTION_MAX,
   LOGO_MAX_BYTES,

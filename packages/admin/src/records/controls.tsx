@@ -148,7 +148,7 @@ export function StatePill(props: { readonly state: string }) {
  * A confirmation shown in the page, before something that can't be taken
  * back lightly. Focus moves to it when it opens (its heading is announced);
  * Tab reaches its buttons; Escape cancels. Not a modal: the rest of the page
- * stays as it is (a modal's overlay and focus trap hide the page's own
+ * stays as it is; while `busy` neither button nor Escape does anything (a modal's overlay and focus trap hide the page's own
  * landmarks and skip link).
  */
 export function ConfirmPanel(props: {
@@ -176,7 +176,9 @@ export function ConfirmPanel(props: {
       className={styles.confirm}
       aria-labelledby={id}
       onKeyDown={(event) => {
-        if (event.key === "Escape") props.onCancel();
+        // While the confirmed request is on its way there is nothing to cancel:
+        // it would only unlock the page under a save still being answered (S-103a).
+        if (event.key === "Escape" && props.busy !== true) props.onCancel();
       }}
     >
       <h2 id={id} className={styles.sectionTitle}>
@@ -191,7 +193,11 @@ export function ConfirmPanel(props: {
         >
           {props.confirmLabel}
         </AriaButton>
-        <AriaButton className={`${ui.button} ${ui.secondary}`} onPress={props.onCancel}>
+        <AriaButton
+          className={`${ui.button} ${ui.secondary}`}
+          isDisabled={props.busy ?? false}
+          onPress={props.onCancel}
+        >
           {props.cancelLabel ?? "Cancel"}
         </AriaButton>
       </div>

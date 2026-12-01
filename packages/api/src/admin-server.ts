@@ -42,6 +42,9 @@
  * - `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS` (D-182: files one client address
  *   may be downloading from the public sites at once, default 8) isn't a
  *   whole number from 1 to 256;
+ * - the database carries the mark of a restore that didn't finish
+ *   (S-094a, D-183; `restoreUnfinished`): sign-ins and reset links from the
+ *   backup may still work in it;
  * - the virus scanner's settings (`OCULUS_CLAMD_*`, file-scanning.ts,
  *   S-040, D-113) are malformed. None set is fine: files are then
  *   `not_scanned` and served as before; in production that is logged as a
@@ -49,6 +52,13 @@
  *   standard error (`SCANNING_OFF_WARNING`; John, 2026-11-30, S-040b: warn
  *   and keep running, never refuse to start), and a scanner set up but not
  *   answering as `clamd_unreachable` (it is tried again by the queue).
+ *
+ * Once built, it also runs the background jobs every install needs (S-063),
+ * stopped when the server closes: the cleanup of ended sessions, old
+ * counters and reset links (cleanup-runner.ts, hourly) and the two-step
+ * alert notices (alert-notices.ts, every minute, through the mailer; only
+ * when SMTP is set up, since the development sender tells no one). `housekeeping: false` turns both off (tests). The desktop
+ * launcher and `npm run admin` both start the server here, so both run them.
  *
  * It warns loudly (a `startup_warning` log record) when the database
  * server's `log_parameter_max_length_on_error` is above 0, since pg's
@@ -63,6 +73,8 @@ import { join } from "node:path";
 import {
   databaseIdentity,
   loadSecretKeyring,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
   sql,
   type Database,
   type EnrolmentDelivery,
@@ -82,10 +94,12 @@ import {
 } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
+import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
+import { startCleanup } from "./cleanup-runner.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { originsFromEnv } from "./origin.js";
 import { isProduction } from "./environment.js";
-import { mailerFromEnv, type Mailer } from "./mail.js";
+import { MAIL_ENV, mailerFromEnv, type Mailer } from "./mail.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
 import {
@@ -308,6 +322,11 @@ export interface AdminServerOptions {
   readonly thumbnails?: boolean;
   /** The public record routes' and public pages' shared per-client limits (tests). */
   readonly publicRateLimits?: Partial<Record<RateBucket, number>>;
+  /**
+   * The desktop launcher opens public sites itself (T-071, D-109), through
+   * its own `extraRoutes`; the admin is told so in `GET /api/me`.
+   */
+  readonly desktopOpensPublicSites?: boolean;
   /** Passed on to the sign-in routes (tests). */
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
   /**
@@ -318,6 +337,21 @@ export interface AdminServerOptions {
   readonly updates?: UpdateManager | null;
   /** Asked for after an install or rollback when `OCULUS_UPDATE_RESTART=exit` (admin-cli.ts). */
   readonly requestRestart?: () => void;
+  /**
+   * The background cleanup and two-step alert notices (S-063): on by
+   * default; `false` turns both off. Shorter timings are for tests.
+   */
+  readonly housekeeping?: boolean | HousekeepingTimes;
+}
+
+/** The background jobs' timings (S-063); each left out keeps its default. */
+export interface HousekeepingTimes {
+  /** Default `CLEANUP_FIRST_AFTER_MS` (cleanup-runner.ts). */
+  readonly cleanupFirstAfterMs?: number;
+  /** Default `CLEANUP_EVERY_MS`. */
+  readonly cleanupEveryMs?: number;
+  /** Default 60 s (alert-notices.ts). */
+  readonly noticesEveryMs?: number;
 }
 
 /** The default log: one JSON line on standard error. */
@@ -363,13 +397,25 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const addressProblem = clientAddressProblem(env);
   if (addressProblem !== undefined) throw new Error(addressProblem);
 
+  // S-094a, D-183: a restore that was killed before it signed everyone out
+  // left its mark; the backup's sign-ins may still work in this database.
+  if (await restoreUnfinished(options.db)) throw new Error(RESTORE_UNFINISHED_MESSAGE);
+
   // D-085: a real sender in production, the development one (which logs
   // the kind only) elsewhere. Made before anything else starts, so a
   // refusal leaves nothing running.
   let deliverReset = options.deliverReset;
   let mailer: Mailer | undefined;
+  // Made here, so closed by the server's close (S-063). A start refused
+  // after this leaves it idle: its outbox has nothing queued and no timer.
+  let ownMailer: Mailer | undefined;
   if (deliverReset === undefined) {
-    mailer = options.mailer ?? mailerFromEnv(env, { log });
+    if (options.mailer === undefined) {
+      ownMailer = mailerFromEnv(env, { log });
+      mailer = ownMailer;
+    } else {
+      mailer = options.mailer;
+    }
     deliverReset = mailer.deliverReset;
   }
   const deliverInvitation = options.deliverInvitation ?? mailer?.deliverInvitation;
@@ -465,6 +511,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // The public search page's index (T-080d2, D-153): sites are
           // public here, so their pages are served.
           searchIndex: true,
+          // Records the lists stepped past that read again get new datestamps (S-105).
+          recovered: slowReads,
         });
 
   // Public downloads at once per client address (D-182): refused here when malformed.
@@ -554,6 +602,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       warnSharedAddress: production,
       // The "View public site" button (T-070, D-109): checked origins only.
       publicOrigins: publicOriginsBySite(publicSites),
+      ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
       ...options.signIn,
     }),
     ...(publicDb === undefined || publicSites.length === 0
@@ -664,6 +713,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log({ event: "service_error", operation: "scanQueuedFiles", ...redactedError(error) });
     }
   };
+  // The background jobs (S-063), started once the server is built and
+  // stopped by its close, before the mailer they send through.
+  let cleanup: ReturnType<typeof startCleanup> | undefined;
+  let notices: AlertNoticeRunner | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -683,6 +736,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       onClose: async () => {
         await publicSubjects?.stop();
         await service.stopFileScans();
+        await Promise.allSettled([cleanup?.stop(), notices?.stop()]);
+        await ownMailer?.close();
       },
     });
   } catch (error) {
@@ -725,6 +780,33 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     void scan();
     scans = setInterval(() => void scan(), FILE_SCAN_EVERY_MS);
     scans.unref();
+  }
+  if (options.housekeeping !== false) {
+    const times: HousekeepingTimes =
+      typeof options.housekeeping === "object" ? options.housekeeping : {};
+    cleanup = startCleanup({
+      db: options.db,
+      log,
+      ...(times.cleanupFirstAfterMs === undefined
+        ? {}
+        : { firstAfterMs: times.cleanupFirstAfterMs }),
+      ...(times.cleanupEveryMs === undefined ? {} : { intervalMs: times.cleanupEveryMs }),
+    });
+    // "Someone is guessing your two-step codes" (D-077, D-085), every minute,
+    // through the mailer's notice lane. Only with a real sender (SMTP): the
+    // development sender tells no one, and a notice it "sent" would hold
+    // that person's next one back a day, so the alerts wait until email is
+    // set up (S-063 review). With no mailer (tests) there is none either.
+    if (mailer !== undefined && (env[MAIL_ENV.host]?.trim() ?? "") !== "") {
+      const outbox = mailer.outbox;
+      notices = startAlertNotices({
+        db: options.db,
+        deliver: mailer.deliverAlert,
+        log,
+        room: () => outbox.room("notice"),
+        ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
+      });
+    }
   }
   app.server.once("close", () => {
     clearInterval(timer);
