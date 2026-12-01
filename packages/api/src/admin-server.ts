@@ -72,7 +72,7 @@
  * `NODE_ENV` gets the strict checks.
  */
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
-import { createProblemRecorder, errorFacts, framesOf } from "./problems.js";
+import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
@@ -818,28 +818,31 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     // folder (or, when busy, the renewal tried again within a minute).
     log({ event: "startup_warning", code: bound.warning });
   }
+  // Background jobs' failures go to the Problems list too (S-145, D-212):
+  // the job's name and the error's class and code only, as logged.
+  const jobLog = jobProblemLogger(log, problems);
   const renew = async (): Promise<void> => {
     try {
       if (!(await service.renewFileLease())) {
         log({ event: "startup_warning", code: "files_shared_or_restored" });
       }
     } catch (error) {
-      log({ event: "service_error", operation: "renewFileLease", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "renewFileLease", ...redactedError(error) });
     }
   };
   const sweep = async (): Promise<void> => {
     try {
       const swept = await service.sweepFiles(INCOMING_MAX_AGE_MS);
       if (swept.failed > 0)
-        log({ event: "service_error", operation: "sweepFiles", code: "partial" });
+        jobLog({ event: "service_error", operation: "sweepFiles", code: "partial" });
     } catch (error) {
-      log({ event: "service_error", operation: "sweepFiles", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "sweepFiles", ...redactedError(error) });
     }
     // Files sent with deed forms that ran out unsent (T-067c2c2, D-158).
     try {
       await service.expireDeedFormFiles();
     } catch (error) {
-      log({ event: "service_error", operation: "expireDeedFormFiles", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "expireDeedFormFiles", ...redactedError(error) });
     }
   };
   await sweep();
@@ -847,7 +850,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     try {
       await service.scanQueuedFiles();
     } catch (error) {
-      log({ event: "service_error", operation: "scanQueuedFiles", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "scanQueuedFiles", ...redactedError(error) });
     }
   };
   // The background jobs (S-063), started once the server is built and
@@ -911,7 +914,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       const purged = await service.purgeFiles({ apply: true, via: "timer" });
       if (!purged.ok) log({ event: "startup_warning", code: `files_purge_${purged.problem}` });
     } catch (error) {
-      log({ event: "service_error", operation: "purgeFiles", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "purgeFiles", ...redactedError(error) });
     }
   };
   const purgeTimer = automaticPurge
@@ -936,7 +939,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       typeof options.housekeeping === "object" ? options.housekeeping : {};
     cleanup = startCleanup({
       db: options.db,
-      log,
+      log: jobLog,
       ...(times.cleanupFirstAfterMs === undefined
         ? {}
         : { firstAfterMs: times.cleanupFirstAfterMs }),
@@ -952,7 +955,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       notices = startAlertNotices({
         db: options.db,
         deliver: mailer.deliverAlert,
-        log,
+        log: jobLog,
         room: () => outbox.room("notice"),
         ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
       });
