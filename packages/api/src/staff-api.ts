@@ -233,6 +233,7 @@ import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
 import type { DeedFormLinkMailInput } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -320,6 +321,8 @@ export interface StaffApiOptions {
    * `409 no_public_host`.
    */
   readonly editor?: EditorPassOptions;
+  /** The Claude connection (T-107a, D-210): the keyring that seals its key. */
+  readonly assistant?: AssistantApiOptions;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -2570,6 +2573,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
+    // The Claude connection's settings, levels and action log (T-107a, D-210).
+    ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
     // Signed deed forms for staff (T-067f2, D-157).

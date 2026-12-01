@@ -144,6 +144,7 @@ import {
   type Refusal,
 } from "./access.js";
 import { adminOperations, type AdminOperations } from "./admin.js";
+import { assistantOperations, type AssistantOperations } from "./assistant.js";
 import { definitionOperations, type DefinitionOperations } from "./definitions.js";
 import type { FileStore, PlaceCheck, ReceivedFile } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
@@ -324,6 +325,15 @@ export interface ServiceContext {
    * and commands, which no site password limits.
    */
   readonly sessionId?: SessionId | null;
+  /**
+   * The request is Claude's, made for the signed-in person (T-107a, D-210):
+   * `true` only. The transaction runner then marks the transaction
+   * (`oculus.assistant`), and db `loadAccess` cuts the person's access down
+   * to their Claude level in every operation: nothing at all when the
+   * connection is off or they have no level. Only a `user:` actor can have
+   * it. Left out: a person's own request.
+   */
+  readonly assistant?: boolean;
 }
 
 /** The context as read: the organization, the actor, the working site and the session. */
@@ -332,6 +342,8 @@ interface Who {
   readonly actor: string;
   readonly siteId: SiteId | null;
   readonly sessionId: SessionId | null;
+  /** Claude's request for the actor (D-210); left out for one built here for someone else. */
+  readonly assistant?: boolean;
 }
 
 /** A refusal: what is wrong, and for an edit conflict what changed since (names only, T-031). */
@@ -697,7 +709,8 @@ export interface RecordService
     EadImportOperations,
     CustomRoleOperations,
     DeedTemplateOperations,
-    DeedSubmissionOperations {
+    DeedSubmissionOperations,
+    AssistantOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -1098,12 +1111,15 @@ const WRONG_ORGANIZATION = "This names another organization than the one you are
 
 /** The context, read safely: the organization, actor and working site, or a refusal. */
 function readContext(context: unknown): ServiceResult<Who> {
-  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId", "sessionId"]));
+  const extra = keyBeyond(
+    context,
+    new Set(["organizationId", "actor", "siteId", "sessionId", "assistant"]),
+  );
   if (extra !== undefined) {
     return refusal(
       ["context", extra],
       "unknown_property",
-      "The context is organizationId, actor, siteId and sessionId.",
+      "The context is organizationId, actor, siteId, sessionId and assistant.",
     );
   }
   const organizationId = ownValue(context, "organizationId");
@@ -1138,7 +1154,18 @@ function readContext(context: unknown): ServiceResult<Who> {
       "The session must be a lowercase version 4 UUID, or null.",
     );
   }
-  return { ok: true, value: { organizationId, actor, siteId, sessionId } };
+  const assistant = ownValue(context, "assistant");
+  if (assistant !== undefined && (assistant !== true || !actor.startsWith("user:"))) {
+    return refusal(
+      ["context", "assistant"],
+      "invalid_assistant",
+      "assistant is true, for a person's request only, or left out.",
+    );
+  }
+  return {
+    ok: true,
+    value: { organizationId, actor, siteId, sessionId, ...(assistant ? { assistant } : {}) },
+  };
 }
 
 /** Options read safely: only `allowed` keys, own data properties. */
@@ -2204,6 +2231,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // loadAccess, T-019d2); empty for a job, which nothing locks.
           await tx.rows(
             sql`SELECT pg_catalog.set_config('oculus.session', ${who.value.sessionId ?? ""}, true)`,
+          );
+          // Claude's request for the person (T-107a, D-210): db loadAccess
+          // cuts their access down to their level for the rest of the
+          // transaction. Always set, so nothing carries over on a reused
+          // connection (set_config's `true` is transaction-local anyway).
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.assistant', ${
+              who.value.assistant === true ? who.value.actor.slice("user:".length) : ""
+            }, true)`,
           );
           const result = await work(tx, who.value);
           if (!result.ok) throw new Refused(result);
@@ -4914,6 +4950,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     ...adminOperations(run),
+    ...assistantOperations(run),
     ...definitionOperations(run, { maxListedPublished: options.maxListedPublished }),
     ...peopleOperations(db, run, onError, searchTimeoutMs),
     ...files,

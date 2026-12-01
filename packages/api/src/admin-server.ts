@@ -646,6 +646,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       },
       ...(updates === null ? {} : { updates: { manager: updates } }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
+      // The Claude connection (T-107a, D-210): its API key is sealed with the same keyring.
+      assistant: { keyring: keys },
       ...(editorPasses === undefined
         ? {}
         : { editor: { passes: editorPasses.passes, sites: publicSites } }),
