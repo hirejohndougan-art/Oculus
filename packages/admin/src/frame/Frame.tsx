@@ -237,6 +237,14 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
+            {design.data !== undefined ? (
+              // Its managers read what visitors sent (T-088h3a), as they change its design.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
+                  Public submissions
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.review === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
