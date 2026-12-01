@@ -1983,7 +1983,7 @@ function sharedImageOf(
 ): SharedImage | undefined {
   const shown = shownPictures(view);
   const first = shown[0];
-  if (first === undefined || !first.image.service.startsWith("/")) return undefined;
+  if (!first?.image.service.startsWith("/")) return undefined;
   const size = pictureSize(first.image);
   return {
     url: `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
