@@ -330,5 +330,6 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; from train-MT2-3 on MT2 counts up from 0230, see the next row; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
 | migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5). 0160 to 0189 are released, unused. |
 | S-118 | W18 | S-103c's follow-up: a public ID number type more published records carry than can be listed, confirmed by count (used, on autopilot/S-118) |
-| S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` |
+| S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` (S2 builds it, no number needed) |
 | S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |
+| D-203 | S2 | T-088g2: the popup's cookie (used, on autopilot/T-088g2) |
