@@ -688,6 +688,61 @@ describe("a person's, group's or place's page", () => {
   });
 });
 
+describe("a site's search and sharing settings on its public host (T-088c2)", () => {
+  it("answers robots.txt and the page tags by the site's settings, live when saved", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const before = await get("/robots.txt");
+    expect([before.statusCode, before.headers["content-type"], before.body]).toEqual([
+      200,
+      "text/plain; charset=utf-8",
+      `User-agent: *\nAllow: /\n\nSitemap: ${PUBLIC}/sitemap.txt\n`,
+    ]);
+    // The sitemap: the home page (this server counts no records, so no records).
+    const sitemap = await get("/sitemap.txt");
+    expect([sitemap.statusCode, sitemap.headers["content-type"]]).toEqual([
+      200,
+      "text/plain; charset=utf-8",
+    ]);
+    expect(sitemap.body).toBe(`${PUBLIC}/\n`);
+    expect((await get("/sitemap.txt", undefined, "localhost")).statusCode).toBe(404);
+    expect((await get("/robots.txt", undefined, "localhost")).statusCode).toBe(404);
+    const page = await get("/no-such-page", BROWSER);
+    expect(page.body).not.toContain('name="robots"');
+    expect(page.body).toContain('<meta property="og:site_name"');
+    const current = await w.service.readSiteSearch(as, w.a1);
+    if (!current.ok) throw new Error("no settings");
+    ok(
+      await w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { indexing: "ask_not", description: "An invented <harbour> archive." },
+        { expectedVersion: current.value.version },
+      ),
+    );
+    const robots = await get("/robots.txt");
+    expect(robots.body).toContain("Disallow: /records/*/files/\n");
+    expect(robots.body).not.toContain("Sitemap:");
+    expect((await get("/sitemap.txt")).statusCode).toBe(404);
+    expect(robots.body).not.toMatch(/^Disallow: \/$/m);
+    const after = await get("/no-such-page", BROWSER);
+    expect(after.body).toContain('<meta name="robots" content="noindex" />');
+    expect(after.body).toContain(
+      '<meta name="description" content="An invented &lt;harbour&gt; archive." />',
+    );
+    // Back to the defaults for the other tests.
+    ok(
+      await w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { indexing: "allow", description: "" },
+        { expectedVersion: current.value.version + 1 },
+      ),
+    );
+    expect((await get("/robots.txt")).body).toContain("Sitemap:");
+    expect((await get("/sitemap.txt")).statusCode).toBe(200);
+  });
+});
+
 // Last: it replaces the server the tests above use.
 describe("the public pages' limit", () => {
   it("counts against the same per-client limit as record reads", async () => {

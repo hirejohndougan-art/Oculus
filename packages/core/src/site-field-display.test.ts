@@ -7,6 +7,7 @@ import {
   MAX_FIELD_DISPLAY_TEMPLATES,
   MAX_HIDDEN_FIELDS,
   validateSiteFieldDisplay,
+  withoutHiddenFields,
   type SiteFieldDisplay,
 } from "./site-field-display.js";
 import type { FieldDefinition, FieldTemplate } from "./templates.js";
@@ -162,5 +163,50 @@ describe("hiddenFieldsFor", () => {
     expect(hiddenFieldsFor(display, "photo")).toEqual([]);
     expect(hiddenFieldsFor(display, "constructor")).toEqual([]);
     expect(hiddenFieldsFor(display, "toString")).toEqual([]);
+  });
+});
+
+describe("withoutHiddenFields (T-082b)", () => {
+  const mapping = {
+    template: "item",
+    organizationId: ORG,
+    entries: [
+      { field: "rights", term: "rights" },
+      { field: "maker", term: "creator" },
+      { field: "description", term: "description" },
+      { field: "maker", term: "contributor" },
+    ],
+  };
+
+  it("takes out every entry of a hidden field and nothing else", () => {
+    expect(withoutHiddenFields(mapping, ["maker"])).toEqual({
+      ...mapping,
+      entries: [
+        { field: "rights", term: "rights" },
+        { field: "description", term: "description" },
+      ],
+    });
+    // The mapping given is not changed.
+    expect(mapping.entries).toHaveLength(4);
+  });
+
+  it("never takes out the rights entry", () => {
+    expect(withoutHiddenFields(mapping, ["rights", "description"])).toEqual({
+      ...mapping,
+      entries: [
+        { field: "rights", term: "rights" },
+        { field: "maker", term: "creator" },
+        { field: "maker", term: "contributor" },
+      ],
+    });
+  });
+
+  it("returns what it can't read as it is, for publicOutput's check to refuse", () => {
+    expect(withoutHiddenFields(mapping, [])).toBe(mapping);
+    for (const odd of [undefined, null, "x", [], { entries: "no" }, { template: "item" }]) {
+      expect(withoutHiddenFields(odd, ["maker"])).toBe(odd);
+    }
+    const strange = { entries: [null, "maker", { field: "maker", term: "creator" }] };
+    expect(withoutHiddenFields(strange, ["maker"])).toEqual({ entries: [null, "maker"] });
   });
 });

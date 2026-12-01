@@ -49,20 +49,46 @@
  *   that isn't the organization's is `unknown_record`, as a missing one.
  * - `GET /api/sites/:id/pages`: the site's live pages (T-084d2, D-161),
  *   `{ pages: { pages }, version }` (version 0 before any).
- * - `PUT /api/sites/:id/design/pages` `{ pages }` (with `If-None-Match: *`
- *   for a new draft, else `If-Match: "v<draft version>"`): saves all the
- *   site's pages as a draft, checked whole by core.
+ * - `PUT /api/sites/:id/design/pages` `{ pages, globals? }` (with
+ *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft
+ *   version>"`): saves all the site's pages, and its global blocks
+ *   (T-088f1, D-172), as a draft, checked whole by core.
  * - `GET /api/sites/:id/header-footer`: the site's live header and footer
  *   (T-084f1, D-161), `{ headerFooter: { header, footer }, version }`.
  * - `PUT /api/sites/:id/design/header-footer` `{ header, footer, notice? }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves them as a draft, checked whole by core.
+ * - `GET /api/sites/:id/field-display`: the fields the site's public pages
+ *   leave out (T-082c, D-164), live: `{ display: { hidden }, version,
+ *   templates }`, `templates` being the organization's templates with
+ *   their public fields only (`hideable` false for `rights`).
+ * - `PUT /api/sites/:id/design/field-display` `{ hidden }` (with
+ *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
+ *   saves them as a draft (the `page_templates` part), checked whole by
+ *   core against the organization's templates: a staff field
+ *   (`staff_field`), `rights` (`rights_always_shown`), and a template or
+ *   field it doesn't have (`unknown_template`, `unknown_field`) are `422`.
  *
  * - `POST /api/sites/:id/editor-pass` `{ path? }` (T-087a, D-166): for
  *   those who may change the site's design (as its drafts; anyone else
  *   gets `404`), a single-use link `{ url }` that opens the site's public
  *   host with the edit bar, at `path` (a plain path on the site, `/` when
  *   not given). `409 no_public_host` when no public host shows the site.
+ * - `GET /api/sites/:id/redirects` (`?after=<old path>`): the site's
+ *   redirects from old links (T-088a, D-167), 200 a page by old path,
+ *   `{ redirects: [{ from, to, changedBy, changedAt }], total, next }`.
+ * - `POST /api/sites/:id/redirects` `{ from, to }`: adds one (201);
+ *   `redirect_exists` when the old path already has one.
+ * - `PUT /api/sites/:id/redirects` `{ from, to }`: changes where the
+ *   redirect from `from` goes (404 when there is none).
+ * - `DELETE /api/sites/:id/redirects?from=<old path>`: removes it (404
+ *   when there is none). Redirects are live at once, not drafted.
+ * - `GET /api/sites/:id/search`: the site's search and sharing settings
+ *   (T-088c1, D-169), `{ settings: { indexing, description }, version }`
+ *   (the defaults and version 0 before any), with `ETag: "v<version>"`.
+ * - `PUT /api/sites/:id/search` `{ indexing, description }` (with
+ *   `If-None-Match: *` the first time, else `If-Match: "v<version>"`):
+ *   saves them, live at once (not part of the design draft).
  *
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
@@ -283,6 +309,63 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
     },
     {
       method: "GET",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = request.query.after;
+        if (after !== undefined && typeof after !== "string") {
+          throw new Refusal(400, "invalid_request");
+        }
+        const result = await service.listSiteRedirects(
+          context,
+          request.params.id ?? "",
+          after === undefined ? {} : { after },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["from", "to"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteRedirect(context, request.params.id ?? "", body, {
+          mode: "create",
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { redirect: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["from", "to"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteRedirect(context, request.params.id ?? "", body, {
+          mode: "replace",
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { redirect: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const from = request.query.from;
+        if (typeof from !== "string") throw new Refusal(400, "invalid_request");
+        const result = await service.removeSiteRedirect(context, request.params.id ?? "", from);
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
       path: "/api/sites/:id/menus",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.readSiteMenus(context, request.params.id ?? "");
@@ -321,7 +404,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["pages"], reply);
+        const extra = onlyKeys(body, ["pages", "globals"], reply);
         if (extra) return extra;
         const result = await service.saveSitePagesDraft(context, request.params.id ?? "", body, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
@@ -357,6 +440,62 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { headerFooter: result.value };
+      }),
+    },
+    // The show/hide toggles for each template's public fields (T-082c, D-164, D-026).
+    {
+      method: "GET",
+      path: "/api/sites/:id/field-display",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSiteFieldDisplay(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/design/field-display",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["hidden"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteFieldDisplayDraft(
+          context,
+          request.params.id ?? "",
+          body,
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return { fieldDisplay: result.value };
+      }),
+    },
+    // A site's search and sharing settings (T-088c1, D-169): live when saved.
+    {
+      method: "GET",
+      path: "/api/sites/:id/search",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSiteSearch(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/search",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["indexing", "description"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteSearch(context, request.params.id ?? "", body, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
       }),
     },
     {

@@ -48,6 +48,20 @@ describe("a site's header and footer", () => {
     expect(
       codes({ header: { blocks: [{ type: "image", recordId: RECORD, description: "x" }] } }),
     ).toEqual(["header.blocks.0.type:not_here"]);
+    // The collection blocks go on pages only (T-085a).
+    expect(
+      codes({
+        header: { blocks: [{ type: "search" }, { type: "recent", count: 3 }] },
+        footer: {
+          blocks: [{ type: "featured", recordId: RECORD, description: "x" }, { type: "decades" }],
+        },
+      }),
+    ).toEqual([
+      "header.blocks.0.type:not_here",
+      "header.blocks.1.type:not_here",
+      "footer.blocks.0.type:not_here",
+      "footer.blocks.1.type:not_here",
+    ]);
     expect(codes({ footer: { blocks: [{ type: "html", html: "<b>" }] } })).toEqual([
       "footer.blocks.0.type:unknown_block",
     ]);
@@ -159,5 +173,23 @@ describe("a site's dated notice (T-088b, D-168)", () => {
     expect(noticeRunning(r.value.notice, end - 1)).toBe(true);
     expect(noticeRunning(r.value.notice, end)).toBe(false);
     expect(noticeRunning(undefined, start)).toBe(false);
+  });
+});
+
+describe("site media in a header or footer (T-088e2)", () => {
+  it("is refused, as an image is", () => {
+    expect(
+      codes({
+        header: {
+          blocks: [
+            {
+              type: "media",
+              mediaId: "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
+              description: "A banner",
+            },
+          ],
+        },
+      }),
+    ).toEqual(["header.blocks.0.type:not_here"]);
   });
 });
