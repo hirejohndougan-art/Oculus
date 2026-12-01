@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:30 CT — W8 (Stage 2b) — T-041g3 Custom roles: a lock when making one, and batched deletes.
+- Result: built, not reviewed
+- What changed: branch autopilot/T-041g3, last commit 634830c5; base: main; no migration, D-121 amended. Tests run: api custom-roles (a lock test that fails without the fix; a batched move test with batch size 2), people-api, service permissions, db migrate, typecheck, lint, Prettier. For the reviewer: moveRoleAssignments in db permissions.ts moves a batch with data-modifying CTEs (delete, revoke events, insert ON CONFLICT DO NOTHING, grant events); the service refuses retry if fewer grants were removed than locked.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 18:22 CT — W18 — T-041g2 Custom role changes in the audit trail
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/T-041g2. `readAuditTrail` reads `custom_role_events` as a kind of its own, for system managers and the organization read, in the trail's paging and filters; the admin's Audit trail says each change in words with the permissions by name.
