@@ -1,0 +1,414 @@
+/**
+ * The Claude panel (T-107c; T-107b, D-211): beside every screen, for people
+ * whose organization has Claude on and who have a level. A conversation at
+ * a time; files added here stay in this browser until the person confirms
+ * an upload, which this page then sends itself, marked as Claude's
+ * (`X-Oculus-Assistant: 1`), so the server holds it to the person's level.
+ *
+ * Changes Claude proposes wait in a card with Confirm and Cancel; nothing
+ * Claude says can press either. What Claude did is in System settings ›
+ * Claude and in each record's history.
+ */
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api, problemText, uploadFile } from "../api";
+import { Button, Note } from "../components/ui";
+import { Choice } from "../records/controls";
+import styles from "./ClaudePanel.module.css";
+
+type Block =
+  | { readonly type: "text"; readonly text: string }
+  | {
+      readonly type: "tool_use";
+      readonly id: string;
+      readonly name: string;
+      readonly input: Record<string, unknown>;
+    }
+  | {
+      readonly type: "tool_result";
+      readonly tool_use_id: string;
+      readonly content: string;
+      readonly is_error?: boolean;
+    };
+interface Turn {
+  readonly role: "user" | "assistant";
+  readonly content: readonly Block[];
+}
+interface Call {
+  readonly toolUseId: string;
+  readonly tool: string;
+  readonly kind: string;
+  readonly input: Record<string, unknown>;
+}
+interface Pending {
+  readonly id: string;
+  readonly calls: readonly Call[];
+}
+interface Conversation {
+  readonly conversationId: string;
+  readonly version: number;
+  readonly messages: readonly Turn[];
+  readonly pending: Pending | null;
+  readonly stopped?: string;
+}
+interface MyClaude {
+  readonly enabled: boolean;
+  readonly level: { readonly reach: string };
+}
+
+export const CLAUDE_ME_KEY = ["claude-me"] as const;
+const OPEN_EVENT = "oculus:open-claude";
+
+/** Opens the panel, at a conversation when given (Problems › Ask Claude). */
+export function openClaude(conversationId?: string): void {
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: conversationId ?? null }));
+}
+
+/** What a proposed change says, in plain words. */
+export function describeCall(call: Call): string {
+  const verb = call.tool.replaceAll("_", " ");
+  const input = call.input;
+  const draft =
+    typeof input.draft === "object" && input.draft !== null
+      ? (input.draft as Record<string, unknown>)
+      : undefined;
+  const bits = [
+    typeof draft?.title === "string" ? `“${draft.title}”` : undefined,
+    typeof input.attachment === "string" ? `file ${input.attachment}` : undefined,
+    typeof input.recordId === "string" ? `record ${input.recordId.slice(0, 8)}…` : undefined,
+    typeof input.name === "string" ? `“${input.name}”` : undefined,
+    typeof input.state === "string" ? `as ${input.state}` : undefined,
+  ].filter((b): b is string => b !== undefined);
+  return `${verb[0]?.toUpperCase() ?? ""}${verb.slice(1)}${bits.length === 0 ? "" : `: ${bits.join(", ")}`}`;
+}
+
+const STOPPED: Readonly<Record<string, string>> = {
+  assistant_off:
+    "Claude is off for you right now. A system manager can turn it on in System settings › Claude.",
+  claude_unreachable: "Claude couldn't be reached. Check the internet connection and try again.",
+  claude_key_rejected:
+    "Anthropic refused the organization's API key. A system manager needs to replace it.",
+  claude_busy: "Claude is busy just now. Try again in a minute.",
+  claude_refused: "Claude declined to help with that.",
+  claude_error: "Something went wrong talking to Claude. Try again.",
+  max_steps: "Claude stopped after many steps. Say “go on” to let it continue.",
+};
+
+/** The launcher in the top bar and the panel it opens; nothing for people without Claude. */
+export function ClaudeLauncher() {
+  const mine = useQuery({
+    queryKey: CLAUDE_ME_KEY,
+    queryFn: () => api<MyClaude>("/api/assistant/me", { background: true }),
+    staleTime: 60_000,
+  });
+  const [open, setOpen] = useState(false);
+  const [start, setStart] = useState<string | null>(null);
+  useEffect(() => {
+    const listen = (event: Event) => {
+      setStart((event as CustomEvent<string | null>).detail);
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_EVENT, listen);
+    return () => {
+      window.removeEventListener(OPEN_EVENT, listen);
+    };
+  }, []);
+  if (mine.data === undefined || !mine.data.enabled || mine.data.level.reach === "none")
+    return null;
+  return (
+    <>
+      <span className={styles.launcher}>
+        <Button
+          variant="secondary"
+          expanded={open}
+          onPress={() => {
+            setOpen((o) => !o);
+          }}
+        >
+          Claude
+        </Button>
+      </span>
+      {open ? (
+        <ClaudePanel
+          key={start ?? "panel"}
+          start={start}
+          onClose={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ClaudePanel(props: { readonly start: string | null; readonly onClose: () => void }) {
+  const queries = useQueryClient();
+  const list = useQuery({
+    queryKey: ["claude-conversations"],
+    queryFn: () =>
+      api<{ conversations: readonly { id: string; title: string }[] }>(
+        "/api/assistant/conversations",
+      ),
+  });
+  const [current, setCurrent] = useState<string | null>(props.start);
+  // What the last turn answered; until then, the conversation as loaded.
+  const [answered, setView] = useState<Conversation | undefined>();
+  const [stopped, setStopped] = useState<string | undefined>();
+  const [text, setText] = useState("");
+  const files = useRef(new Map<string, File>());
+  const [added, setAdded] = useState<readonly { ref: string; file: File }[]>([]);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const load = useQuery({
+    queryKey: ["claude-conversation", current],
+    queryFn: () => api<Conversation>(`/api/assistant/conversations/${current ?? ""}`),
+    enabled: current !== null,
+  });
+  const view = answered ?? load.data;
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [view]);
+
+  /** A turn's reply, also when the server says it stopped early (409 / 502 with the turn). */
+  function took(reply: Conversation) {
+    setView(reply);
+    setStopped(reply.stopped);
+    void queries.invalidateQueries({ queryKey: ["claude-conversations"] });
+  }
+  function failed(error: unknown) {
+    if (error instanceof ApiError && Array.isArray(error.body.messages)) {
+      took(error.body as unknown as Conversation);
+      setStopped(typeof error.body.error === "string" ? error.body.error : undefined);
+    }
+  }
+
+  const send = useMutation({
+    mutationFn: async () => {
+      let id = current;
+      if (id === null) {
+        const made = await api<Conversation>("/api/assistant/conversations", {
+          method: "POST",
+          body: { title: text.trim().slice(0, 80) || "New conversation" },
+        });
+        id = made.conversationId;
+        setCurrent(id);
+      }
+      return api<Conversation>(`/api/assistant/conversations/${id}/messages`, {
+        method: "POST",
+        body: {
+          text: text.trim(),
+          ...(added.length === 0
+            ? {}
+            : {
+                attachments: added.map((a) => ({
+                  ref: a.ref,
+                  name: a.file.name,
+                  type: a.file.type,
+                  size: a.file.size,
+                })),
+              }),
+        },
+      });
+    },
+    onSuccess: (reply) => {
+      setText("");
+      setAdded([]);
+      took(reply);
+    },
+    onError: failed,
+  });
+
+  const decide = useMutation({
+    mutationFn: async (decision: "confirm" | "cancel") => {
+      const pending = view?.pending;
+      if (pending === null || pending === undefined || view === undefined)
+        throw new Error("nothing waits");
+      const uploads: { toolUseId: string; fileId?: string; error?: string }[] = [];
+      if (decision === "confirm") {
+        for (const call of pending.calls.filter((c) => c.kind === "upload")) {
+          const file = files.current.get(String(call.input.attachment));
+          const recordId = String(call.input.recordId);
+          if (file === undefined) {
+            uploads.push({ toolUseId: call.toolUseId, error: "attachment_missing" });
+            continue;
+          }
+          try {
+            const record = await api<{ version: number }>(`/api/records/${recordId}`);
+            const stored = await uploadFile<{ file: { id: string } }>(
+              `/api/records/${recordId}/files`,
+              file,
+              {
+                ifMatch: record.version,
+                assistant: true,
+              },
+            );
+            uploads.push({ toolUseId: call.toolUseId, fileId: stored.file.id });
+          } catch (error) {
+            uploads.push({
+              toolUseId: call.toolUseId,
+              error: error instanceof ApiError ? error.code : "upload_failed",
+            });
+          }
+        }
+      }
+      return api<Conversation>(`/api/assistant/conversations/${view.conversationId}/decide`, {
+        method: "POST",
+        body: { proposal: pending.id, decision, uploads },
+      });
+    },
+    onSuccess: took,
+    onError: failed,
+  });
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (text.trim() === "" || send.isPending) return;
+    send.mutate();
+  }
+
+  const conversations = list.data?.conversations ?? [];
+  const pending = view?.pending ?? null;
+  return (
+    <aside className={styles.panel} aria-label="Claude">
+      <div className={styles.head}>
+        <h2 className={styles.title}>Claude</h2>
+        <Choice
+          label="Conversation"
+          value={current ?? ""}
+          options={[
+            { id: "", label: "New conversation" },
+            ...conversations.map((c) => ({ id: c.id, label: c.title })),
+          ]}
+          onChange={(id) => {
+            setCurrent(id === "" ? null : id);
+            setView(undefined);
+            setStopped(undefined);
+          }}
+        />
+        <Button variant="link" onPress={props.onClose}>
+          Close
+        </Button>
+      </div>
+      <div className={styles.messages} aria-live="polite">
+        {view === undefined || view.messages.length === 0 ? (
+          <Note tone="blue">
+            Ask Claude to find, catalog or fix records, attach files, set up a site or build its
+            pages. It can only do what you may do, and changes wait for you to press Confirm.
+          </Note>
+        ) : (
+          view.messages.map((turn, index) => <TurnView key={index} turn={turn} />)
+        )}
+        {pending === null ? null : (
+          <div className={styles.proposal} role="group" aria-label="Changes waiting for you">
+            <strong>Claude wants to:</strong>
+            <ul>
+              {pending.calls.map((c) => (
+                <li key={c.toolUseId}>
+                  {describeCall(c)}
+                  {c.kind === "risky"
+                    ? " (changes what the public sees or can't easily be undone)"
+                    : ""}
+                </li>
+              ))}
+            </ul>
+            <div className={styles.row}>
+              <Button
+                variant="primary"
+                isDisabled={decide.isPending}
+                onPress={() => {
+                  decide.mutate("confirm");
+                }}
+              >
+                Confirm
+              </Button>
+              <Button
+                variant="secondary"
+                isDisabled={decide.isPending}
+                onPress={() => {
+                  decide.mutate("cancel");
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+        {stopped === undefined ? null : (
+          <Note tone="amber">{STOPPED[stopped] ?? problemText(send.error)}</Note>
+        )}
+        {send.error !== null &&
+        !(send.error instanceof ApiError && Array.isArray(send.error.body.messages)) ? (
+          <Note tone="amber" alert>
+            {send.error instanceof ApiError && send.error.code === "proposal_waiting"
+              ? "Confirm or cancel the waiting changes first."
+              : problemText(send.error)}
+          </Note>
+        ) : null}
+        {send.isPending || decide.isPending ? <p role="status">Claude is working…</p> : null}
+        <div ref={bottom} />
+      </div>
+      <form className={styles.compose} onSubmit={submit}>
+        <label htmlFor="claude-message">Message to Claude</label>
+        <textarea
+          id="claude-message"
+          className={styles.input}
+          value={text}
+          maxLength={20000}
+          onChange={(e) => {
+            setText(e.target.value);
+          }}
+        />
+        {added.length === 0 ? null : (
+          <p className={styles.used}>
+            Files: {added.map((a) => `${a.ref} ${a.file.name}`).join(", ")}
+          </p>
+        )}
+        <div className={styles.row}>
+          <label>
+            Add files{" "}
+            <input
+              type="file"
+              multiple
+              onChange={(e) => {
+                const chosen = Array.from(e.target.files ?? []);
+                const next = [...added];
+                for (const file of chosen.slice(0, 20 - next.length)) {
+                  const ref = `a${String(files.current.size + 1)}`;
+                  files.current.set(ref, file);
+                  next.push({ ref, file });
+                }
+                setAdded(next);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <Button type="submit" variant="primary" isDisabled={send.isPending || pending !== null}>
+            Send
+          </Button>
+        </div>
+      </form>
+    </aside>
+  );
+}
+
+function TurnView(props: { readonly turn: Turn }) {
+  const { turn } = props;
+  if (turn.role === "user") {
+    const words = turn.content.filter((b): b is Block & { type: "text" } => b.type === "text");
+    if (words.length === 0) return null;
+    return <p className={styles.person}>{words.map((w) => w.text).join("\n")}</p>;
+  }
+  return (
+    <div className={styles.claude}>
+      {turn.content.map((b, i) =>
+        b.type === "text" ? (
+          <p key={i}>{b.text}</p>
+        ) : b.type === "tool_use" ? (
+          <p key={i} className={styles.used}>
+            Used: {b.name.replaceAll("_", " ")}
+          </p>
+        ) : null,
+      )}
+    </div>
+  );
+}

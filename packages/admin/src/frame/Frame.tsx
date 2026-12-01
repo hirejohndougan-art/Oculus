@@ -26,6 +26,7 @@ import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
+import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/SiteSettings";
@@ -306,6 +307,8 @@ export function Frame() {
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>
+          {/* Claude, for people who have it (T-107c, D-210). */}
+          <ClaudeLauncher />
           <MenuTrigger>
             <AriaButton className={styles.account} aria-label={`Account: ${person.displayName}`}>
               <span className={styles.initials} aria-hidden="true">

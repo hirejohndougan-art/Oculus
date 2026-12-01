@@ -263,6 +263,11 @@ export interface UploadOptions {
   readonly onProgress?: (sent: number, total: number) => void;
   /** Aborting cancels the upload (`ApiError` with code `cancelled`). */
   readonly signal?: AbortSignal;
+  /**
+   * Claude's upload, which the person confirmed (T-107b, D-211): sent with
+   * `X-Oculus-Assistant: 1`, so the server holds it to the person's Claude level.
+   */
+  readonly assistant?: boolean;
 }
 
 const SIMPLE_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
@@ -287,6 +292,7 @@ export function uploadFile<T>(path: string, file: File, options: UploadOptions):
       xhr.setRequestHeader("if-match", `"v${String(options.ifMatch)}"`);
     }
     if (options.site !== undefined) xhr.setRequestHeader("x-oculus-site", options.site);
+    if (options.assistant === true) xhr.setRequestHeader("x-oculus-assistant", "1");
     xhr.setRequestHeader("x-oculus-file-name", encodeURIComponent(file.name));
     const type = file.type.toLowerCase();
     if (SIMPLE_TYPE.test(type)) xhr.setRequestHeader("x-oculus-file-type", type);
