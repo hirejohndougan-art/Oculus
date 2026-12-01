@@ -209,6 +209,7 @@ describe("a person's page", () => {
         sessions: [],
         secondStep: {
           inUse: true,
+          method: "email",
           enrolledAt: "2026-11-01T10:00:00.000Z",
           recentAlerts: 2,
           lastAlertAt: "2026-11-20T10:00:00.000Z",
@@ -222,6 +223,8 @@ describe("a person's page", () => {
     );
     renderAt(`/people/${PERSON}`);
     expect(await screen.findByText(/typed wrong codes for this account 2 times/)).toBeTruthy();
+    // T-104c: how the person's two-step sign-in works.
+    expect(screen.getByText(/with codes sent by email\./)).toBeTruthy();
     const listed = screen.getByRole("list", { name: "Recent wrong-code alerts" });
     expect(listed.textContent).toContain("15 wrong codes, covered by an earlier email");
     expect(listed.textContent).toContain("5 wrong codes, emailed to them and the system managers");

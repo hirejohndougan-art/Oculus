@@ -140,6 +140,65 @@ describe("the code screen", () => {
     expect(sent.some((s) => s.path === "/api/sign-in/code")).toBe(false);
   });
 
+  it("for someone on emailed codes, sends one when it opens, says where, and sends a new one when asked (T-104c)", async () => {
+    const sent = fakeServer({
+      "GET /api/sign-in/pending": [
+        200,
+        { ...PENDING, method: "email", sentTo: "a•••@example.org", methods: ["authenticator"] },
+      ],
+      "POST /api/sign-in/send-code": [
+        200,
+        { sentTo: "a•••@example.org", expiresAt: "2026-11-24T18:00:00.000Z" },
+      ],
+      "POST /api/sign-in/code": [
+        200,
+        { session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } },
+      ],
+      "GET /api/me": [200, ONE_SITE],
+    });
+    renderAt("/sign-in/code");
+    expect(await screen.findByText(/We sent a 6-digit code to a•••@example\.org/)).toBeTruthy();
+    expect(sent.filter((s) => s.path === "/api/sign-in/send-code")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path === "/api/sign-in/send-code")).toHaveLength(2);
+    });
+    await userEvent.type(screen.getByLabelText(/^6-digit code from the email/), "042917");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+    ).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/sign-in/code")?.body).toEqual({ code: "042917" });
+  });
+
+  it("offers both methods at set-up when allowed, and sets up by email (T-104c)", async () => {
+    const sent = fakeServer({
+      "GET /api/sign-in/pending": [
+        200,
+        { ...PENDING, next: "set_up", method: null, methods: ["authenticator", "email"] },
+      ],
+      "POST /api/sign-in/set-up": [
+        200,
+        { method: "email", sentTo: "a•••@example.org", expiresAt: "2026-11-24T18:00:00.000Z" },
+      ],
+      "POST /api/sign-in/set-up/confirm": [
+        200,
+        {
+          session: { organizationId: ORG_A, csrfToken: "n".repeat(43) },
+          recoveryCodes: ["AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"],
+        },
+      ],
+    });
+    renderAt("/sign-in/set-up");
+    expect(await screen.findByRole("button", { name: "Use an authenticator app" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Email me a code instead" }));
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/sign-in/set-up")?.body).toEqual({ method: "email" });
+    await userEvent.type(screen.getByLabelText(/^6-digit code from the email/), "042917");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByRole("heading", { name: "Save your recovery codes" })).toBeTruthy();
+  });
+
   it("says a wrong code is wrong, and offers a recovery code instead", async () => {
     const sent = fakeServer({
       "GET /api/sign-in/pending": [200, PENDING],

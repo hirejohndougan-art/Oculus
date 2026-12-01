@@ -237,7 +237,13 @@ export function Person() {
           </h2>
           <p>
             {secondStep.inUse
-              ? `Set up ${when(secondStep.enrolledAt)}.`
+              ? `Set up ${when(secondStep.enrolledAt)}${
+                  secondStep.method === "email"
+                    ? ", with codes sent by email"
+                    : secondStep.method === "authenticator"
+                      ? ", with an authenticator app"
+                      : ""
+                }.`
               : "Not in use: never set up, or reset and not set up again yet."}
           </p>
           {secondStep.recentAlerts > 0 ? (

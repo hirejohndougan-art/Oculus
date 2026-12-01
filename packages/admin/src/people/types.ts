@@ -47,6 +47,8 @@ export interface PersonDetail {
   readonly sessions?: readonly SessionRow[];
   readonly secondStep?: {
     readonly inUse: boolean;
+    /** T-104c: how; absent from older servers. */
+    readonly method?: "authenticator" | "email" | null;
     readonly enrolledAt: string | null;
     readonly recentAlerts: number;
     readonly lastAlertAt: string | null;

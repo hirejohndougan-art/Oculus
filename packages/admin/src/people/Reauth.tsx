@@ -7,6 +7,7 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { ApiError, api, problemText } from "../api";
+import { sendProblem } from "../screens/SetUp";
 import { Button, Field, Note } from "../components/ui";
 import styles from "./People.module.css";
 
@@ -20,6 +21,26 @@ export function Reauth(props: {
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [emailed, setEmailed] = useState<string>();
+
+  // T-104c (D-215): for people on emailed codes, a code for this re-entry.
+  async function emailCode() {
+    setProblem(undefined);
+    try {
+      const reply = await api<{ sentTo: string }>("/api/two-step/send-code", {
+        body: { purpose: "reauth" },
+      });
+      setEmailed(`We sent a code to ${reply.sentTo}. It works for 10 minutes.`);
+    } catch (error) {
+      setProblem(
+        error instanceof ApiError && error.code === "not_by_email"
+          ? "Your account uses an authenticator app: type the code it shows."
+          : error instanceof ApiError && error.code === "method_not_allowed"
+            ? "Oculus can't send email here: use your authenticator app or a recovery code."
+            : sendProblem(error),
+      );
+    }
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -80,6 +101,7 @@ export function Reauth(props: {
         value={code}
         onChange={setCode}
       />
+      {emailed === undefined ? null : <Note tone="blue">{emailed}</Note>}
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}
@@ -91,6 +113,9 @@ export function Reauth(props: {
         </Button>
         <Button variant="secondary" onPress={props.onCancel}>
           Cancel
+        </Button>
+        <Button variant="link" onPress={() => void emailCode()}>
+          Email me a code
         </Button>
       </div>
     </form>
