@@ -91,6 +91,7 @@ import {
   lockIdentifierType,
   publishedAmong,
   publishedHoldingType,
+  countPublishedHoldingType,
   publishedUsingTemplate,
   countPublishedUsingTemplate,
   readIdentifierTypes,
@@ -991,6 +992,7 @@ export function definitionOperations(
           "expectedTag",
           "confirm",
           "confirmPublished",
+          "confirmPublishedCount",
           "confirmDropped",
         ]);
         if (!opts.ok) return opts;
@@ -1007,6 +1009,58 @@ export function definitionOperations(
             "confirmDropped lists the IDs of the published records the change takes off public sites.",
           );
         }
+        const countConfirmed = opts.value.confirmPublishedCount;
+        if (
+          countConfirmed !== undefined &&
+          (typeof countConfirmed !== "number" ||
+            !Number.isInteger(countConfirmed) ||
+            countConfirmed < 0 ||
+            countConfirmed >= 2 ** 31 - 1)
+        ) {
+          return refusal(
+            ["options", "confirmPublishedCount"],
+            "invalid_option",
+            "confirmPublishedCount is the number of published records the change shows on.",
+          );
+        }
+        // The most published records listed for confirming (tests set fewer).
+        const listLimit =
+          settings.maxListedPublished === undefined ? {} : { limit: settings.maxListedPublished };
+        /**
+         * Too many published records to list (S-118, as S-039 for a first
+         * mapping): making a type public has no smaller steps, so it is
+         * confirmed by the exact count, read under the type's lock. A count
+         * out of date (records published or withdrawn since) asks again.
+         * Only a system manager, who may publish every record, may do it: a
+         * list can't be checked record by record here. `undefined` when the
+         * count was confirmed and the save may go on with nothing listed.
+         */
+        const countedGate = async (key: string): Promise<ServiceResult<never> | undefined> => {
+          if (!checker.access.systemManager) {
+            return refusal(
+              [],
+              "not_permitted",
+              "This change would show numbers at once on published records you may not publish.",
+            );
+          }
+          const counted = await countPublishedHoldingType(tx, org, key);
+          if (countConfirmed === counted) return undefined;
+          return {
+            ok: false,
+            issues: [
+              issue(
+                ["confirmPublishedCount"],
+                "publishes_records",
+                `This change shows numbers at once on ${String(counted)} published records, too many to list one by one. Check the type, then confirm that number (confirmPublishedCount).`,
+              ),
+              issue(
+                ["publishedRecordCount", counted],
+                "published_records_counted",
+                "The number of published records the change shows on.",
+              ),
+            ],
+          };
+        };
         const expectedTag = opts.value.expectedTag;
         if (expectedTag !== null && (typeof expectedTag !== "string" || !TAG.test(expectedTag))) {
           return refusal(
@@ -1048,10 +1102,18 @@ export function definitionOperations(
             : [];
           // A public new type adopts former numbers left under its key
           // (D-031): published records holding them would show them.
-          const affected =
+          let affected =
             type.public === true
-              ? await publishedHoldingType(tx, org, type.key, { lock: true })
+              ? await publishedHoldingType(tx, org, type.key, {
+                  lock: true,
+                  ...listLimit,
+                })
               : [];
+          if (affected === undefined) {
+            const refused = await countedGate(type.key);
+            if (refused) return refused;
+            affected = [];
+          }
           const gate = await publishedGate(tx, who, checker, affected, confirmPublished.value);
           if (gate) return gate;
           const notConfirmedNew = unconfirmed(neededNew, confirm.value);
@@ -1063,7 +1125,7 @@ export function definitionOperations(
             value: Object.freeze({
               type: saved.value,
               tag: identifierTypeTag(saved.value),
-              publishedRecords: Object.freeze([...(affected ?? [])]),
+              publishedRecords: Object.freeze([...affected]),
             }),
           };
         }
@@ -1143,8 +1205,6 @@ export function definitionOperations(
             key: c.type,
             message: c.code === "format_changed" ? `${c.message}${formatSuffix}` : c.message,
           }));
-        const madePublic = compared.value.changes.some((c) => c.code === "made_public");
-        const affected = madePublic ? await publishedHoldingType(tx, org, type.key) : [];
         // Listed with whichever confirmation is asked first, so the person
         // sees what the save takes off the public sites before any of it.
         const droppedIssues = dropped.map((id) =>
@@ -1154,6 +1214,19 @@ export function definitionOperations(
             "This published record's number doesn't fit the new format; public sites would show it as not available.",
           ),
         );
+        const madePublic = compared.value.changes.some((c) => c.code === "made_public");
+        let affected = madePublic ? await publishedHoldingType(tx, org, type.key, listLimit) : [];
+        // Too many to list: confirmed by their count instead (S-118).
+        if (affected === undefined) {
+          const refused = await countedGate(type.key);
+          if (refused) {
+            // With it, as with the list, what a new format takes off.
+            return refused.ok || !refused.issues.some((i) => i.code === "publishes_records")
+              ? refused
+              : { ok: false, issues: [...refused.issues, ...droppedIssues] };
+          }
+          affected = [];
+        }
         const gate = await publishedGate(tx, who, checker, affected, confirmPublished.value);
         if (gate) {
           return gate.ok || !gate.issues.some((i) => i.code === "publishes_records")
@@ -1191,7 +1264,7 @@ export function definitionOperations(
           value: Object.freeze({
             type: saved.value,
             tag: identifierTypeTag(saved.value),
-            publishedRecords: Object.freeze([...(affected ?? [])]),
+            publishedRecords: Object.freeze([...affected]),
             droppedFromPublic: Object.freeze([...dropped]),
           }),
         };

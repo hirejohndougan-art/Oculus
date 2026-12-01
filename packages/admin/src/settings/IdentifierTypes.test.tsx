@@ -431,6 +431,55 @@ describe("Settings › ID numbers", () => {
     expect(await screen.findByText(/Someone else changed this ID number type/)).toBeTruthy();
   });
 
+  it("confirms by the count when the server says there are too many records to list (S-118)", async () => {
+    let calls = 0;
+    const sent = server({
+      "PUT /api/identifier-types/accession_number": () => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            409,
+            {
+              error: "confirmation_required",
+              issues: [
+                { path: ["confirmPublishedCount"], code: "publishes_records", message: "x" },
+                {
+                  path: ["publishedRecordCount", 5200],
+                  code: "published_records_counted",
+                  message: "x",
+                },
+              ],
+            },
+          ];
+        }
+        return [200, { ...ACCESSION, tag: "f".repeat(32), publishedRecords: [] }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types/accession_number");
+    await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "s");
+    await user.click(screen.getByRole("button", { name: "Save ID number type" }));
+    expect(
+      await screen.findByText(
+        /This change shows at once on 5200 published records that carry numbers of this type\. That is too many to list one by one: saving confirms that number/,
+      ),
+    ).toBeTruthy();
+    // No list to show: nothing offers one, and nothing is read.
+    expect(screen.queryByRole("button", { name: "Show these records" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save with these changes" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT").length).toBe(2);
+    });
+    const puts = sent
+      .filter((s) => s.method === "PUT")
+      .map((s) => s.body as Record<string, unknown>);
+    expect(puts[0]?.confirmPublishedCount).toBeUndefined();
+    expect(puts[1]?.confirmPublishedCount).toBe(5200);
+    // The count is what is confirmed, not a plain yes.
+    expect(puts[1]?.confirmPublished).toBeUndefined();
+    expect(sent.some((s) => s.path.startsWith("/api/records/"))).toBe(false);
+  });
+
   it("lists the records a change touches as links, read only when asked for (S-103c)", async () => {
     const R1 = "11111111-1111-4111-8111-111111111111";
     const R2 = "22222222-2222-4222-8222-222222222222";

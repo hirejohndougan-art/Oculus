@@ -134,6 +134,11 @@ export interface TypeConfirmation {
   /** Those records' IDs, as the server lists them, for links (S-103c). */
   readonly publishedIds?: readonly string[];
   /**
+   * Too many to list (S-118): the server counted them, and the save is
+   * confirmed by sending that number back (`confirmPublishedCount`).
+   */
+  readonly counted?: boolean;
+  /**
    * Published records a new format takes off the public sites (S-033): the
    * server wants exactly these IDs back (`confirmDropped`).
    */
@@ -147,6 +152,7 @@ export function typeConfirmationOf(issues: readonly Issue[]): TypeConfirmation {
   const publishedIds: string[] = [];
   let published = 0;
   let publishes = false;
+  let counted: number | undefined;
   for (const i of issues) {
     if (i.code === "needs_confirmation" && i.path[0] === "confirm") {
       const [, code, key] = i.path;
@@ -160,10 +166,16 @@ export function typeConfirmationOf(issues: readonly Issue[]): TypeConfirmation {
       published += 1;
       const id = i.path[1];
       if (i.path[0] === "publishedRecords" && typeof id === "string") publishedIds.push(id);
+    } else if (i.code === "published_records_counted") {
+      const n = i.path[1];
+      if (typeof n === "number" && Number.isInteger(n) && n > 0) counted = n;
     } else if (i.code === "published_record_dropped" && i.path[0] === "droppedFromPublic") {
       const id = i.path[1];
       if (typeof id === "string" && !dropped.includes(id)) dropped.push(id);
     }
+  }
+  if (publishes && counted !== undefined) {
+    return { confirm, messages, publishedRecords: counted, counted: true, dropped };
   }
   return {
     confirm,
@@ -188,6 +200,9 @@ export function mergedConfirmation(
     confirm: next.confirm.length > 0 ? next.confirm : sent.confirm,
     messages: next.confirm.length > 0 ? next.messages : sent.messages,
     publishedRecords: next.publishedRecords > 0 ? next.publishedRecords : sent.publishedRecords,
+    ...((next.publishedRecords > 0 ? next.counted : sent.counted) === true
+      ? { counted: true }
+      : {}),
     ...((next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) === undefined
       ? {}
       : {
