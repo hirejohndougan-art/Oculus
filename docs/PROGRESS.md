@@ -11,6 +11,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - **For John:** S-154 (may an email-using system manager reset authenticators?); emailed codes are weaker than an authenticator (admin guide, "Two-step methods"); a desktop database moved or restored to a server needs `npm run db:require-two-step` as the owner.
 - Next: T-104d is free for a builder.
 
+## 2026-12-01 14:00 CT — O5 — T-088c4b Search and sharing: the shared picture
+- Result: built, not reviewed
+- What changed: autopilot/T-088c4b (647774b1): `og:image` with its size, type and alt text from an item page's first public picture; tests that a held or unpublished picture never appears.
+- Decisions: D-169 note
+- Review: n/a (Stage 2b)
+- Gate: PASS · tests_passing 7668 (floor 7625) · npm audit clean. The first run failed once in packages/api/src/update-github.test.ts ("an unsigned package under a signed manifest is refused": `wrong_size` where `unknown_key` was expected), which passes alone three times out of three; it looks flaky (the other release's zip can differ in size from the manifest's), for T-106's later review.
+- Next: O5 merges it when the lock is free, then S-141.
+
 ## 2026-12-01 13:55 CT — O8 — T-110a, T-110b, T-110c merged, not reviewed (own merges)
 - Result: all twenty designed themes are in Oculus. Reading Room installed on every install (migration 0266 for existing ones, setup for new ones) and can't be removed; the other nineteen offered on the Themes tab, one by one or "Install all".
 - Gate: PASS on each branch with main merged (T-110a 7608, T-110b 7614, T-110c 7650 tests); main's later changes merged under the lock with typecheck and format check (T-110c also its site design and theme tests).
