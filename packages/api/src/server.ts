@@ -233,6 +233,8 @@ export interface ServerOptions {
     readonly host: string;
     readonly accept: string | undefined;
     readonly ip: string;
+    /** The request's path and query (T-084d3: a site's own page may be there). */
+    readonly url?: string;
   }) => Promise<PageReply | undefined>;
   /**
    * A public host's gate (T-080f3, D-152): asked before every route and the
@@ -1084,6 +1086,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         host: request.host,
         accept: request.headers.accept,
         ip: request.ip,
+        url: request.url,
       }).then(
         (page) => {
           if (page === undefined || !isPageReply(page)) {

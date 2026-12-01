@@ -1,0 +1,223 @@
+/**
+ * A site's own settings (T-080f4, D-152), for its managers and system
+ * managers (the server decides: anyone else's `GET
+ * /api/sites/:id/public-access` is 404, and the page says so). Today one
+ * setting: who may see the site's public pages.
+ *
+ * - **Open:** anyone.
+ * - **Password:** visitors enter the site's password (the one staff use,
+ *   D-128, set by a system manager in System settings › Sites). With no
+ *   password set the site is closed to visitors, and the page says so.
+ * - **Restricted:** closed to the public: every page says the site is
+ *   restricted, never what is on it.
+ *
+ * A change needs the person's password entered in the last 10 minutes (the
+ * re-entry form appears in place) and starts from the version read; it is
+ * in the audit trail.
+ */
+import { useState, type SubmitEvent } from "react";
+import { useOutletContext, useParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api, problemText } from "../api";
+import { Button, Note } from "../components/ui";
+import type { FrameContext } from "../frame/Frame";
+import { useReauthenticated } from "../people/Reauth";
+import records from "../records/Records.module.css";
+import { Problems } from "../settings/Settings";
+import styles from "../settings/Settings.module.css";
+
+type Access = "open" | "password" | "restricted";
+
+interface PublicAccessState {
+  readonly access: Access;
+  readonly version: number;
+  readonly passwordSet: boolean;
+  readonly effective: Access;
+}
+
+const CHOICES: readonly { readonly id: Access; readonly label: string; readonly help: string }[] = [
+  { id: "open", label: "Open", help: "Anyone can see the site's public pages." },
+  {
+    id: "password",
+    label: "Password",
+    help: "Visitors enter the site's password first. Give it only to the people who should see the site.",
+  },
+  {
+    id: "restricted",
+    label: "Restricted",
+    help: "Closed to the public. Every page says the site is restricted and nothing else.",
+  },
+];
+
+export function publicAccessKey(siteId: string) {
+  return ["site", siteId, "public-access"] as const;
+}
+
+/** The site's public access, or 404 for someone who can't manage the site. */
+export function usePublicAccess(siteId: string | undefined) {
+  return useQuery({
+    queryKey: publicAccessKey(siteId ?? ""),
+    queryFn: () =>
+      api<PublicAccessState>(`/api/sites/${encodeURIComponent(siteId ?? "")}/public-access`),
+    enabled: siteId !== undefined,
+  });
+}
+
+/** Sites › Site settings. */
+export function SiteSettings() {
+  const { me } = useOutletContext<FrameContext>();
+  const { siteId = "" } = useParams();
+  const site = me.sites.find((s) => s.siteId === siteId);
+  const state = usePublicAccess(siteId);
+  const heading = (
+    <div>
+      <h1 className={records.pageTitle}>
+        Site settings{site === undefined ? "" : `: ${site.siteName}`}
+      </h1>
+      <p className={records.lead}>
+        Settings for this site alone. Changing them asks for your password again if you signed in a
+        while ago.
+      </p>
+    </div>
+  );
+  if (state.error instanceof ApiError && state.error.status === 404) {
+    return (
+      <>
+        {heading}
+        <Note tone="blue">
+          Only this site&apos;s managers and system managers can change its settings.
+        </Note>
+      </>
+    );
+  }
+  return (
+    <>
+      {heading}
+      {state.data === undefined ? (
+        state.error === null ? (
+          <p role="status">Loading…</p>
+        ) : (
+          <Note tone="amber" alert>
+            {problemText(state.error)}
+          </Note>
+        )
+      ) : (
+        <PublicAccessForm siteId={siteId} current={state.data} />
+      )}
+    </>
+  );
+}
+
+function PublicAccessForm(props: { readonly siteId: string; readonly current: PublicAccessState }) {
+  const { siteId, current } = props;
+  const queries = useQueryClient();
+  const [choice, setChoice] = useState<Access>(current.access);
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: (access: Access) =>
+      api<PublicAccessState>(`/api/sites/${encodeURIComponent(siteId)}/public-access`, {
+        method: "PUT",
+        body: { access },
+        ...(current.version === 0 ? { ifNoneMatch: true } : { ifMatch: current.version }),
+      }),
+    onSuccess: (reply) => {
+      setSaved(true);
+      queries.setQueryData(publicAccessKey(siteId), reply);
+    },
+  });
+  const reauth = useReauthenticated("For changes to who may see this site");
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    setSaved(false);
+    const access = choice;
+    void reauth
+      .run(async () => {
+        await save.mutateAsync(access);
+      })
+      .catch(() => undefined);
+  }
+
+  return (
+    <>
+      <PublicAccessFields
+        choice={choice}
+        current={current}
+        saved={saved}
+        error={save.error}
+        pending={save.isPending}
+        onChoose={(c) => {
+          setChoice(c);
+          setSaved(false);
+        }}
+        onSubmit={submit}
+      />
+      {/* Outside the form: the re-entry form is a form of its own. */}
+      {reauth.form}
+    </>
+  );
+}
+
+function PublicAccessFields(props: {
+  readonly choice: Access;
+  readonly current: PublicAccessState;
+  readonly saved: boolean;
+  readonly error: unknown;
+  readonly pending: boolean;
+  readonly onChoose: (choice: Access) => void;
+  readonly onSubmit: (event: SubmitEvent) => void;
+}) {
+  const { choice, current, saved } = props;
+  return (
+    <form className={records.panel} onSubmit={props.onSubmit} aria-labelledby="public-access-title">
+      <h2 id="public-access-title" className={records.sectionTitle}>
+        Who can see the public site
+      </h2>
+      <fieldset className={records.fieldset}>
+        <legend className={records.legend}>Public access</legend>
+        {CHOICES.map((c) => (
+          <label key={c.id} className={styles.check}>
+            <input
+              type="radio"
+              name="public-access"
+              value={c.id}
+              checked={choice === c.id}
+              aria-describedby={`public-access-${c.id}-help`}
+              onChange={() => {
+                props.onChoose(c.id);
+              }}
+            />
+            <span>
+              {c.label}
+              <span id={`public-access-${c.id}-help`} className={records.meta}>
+                {" "}
+                {c.help}
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {choice === "password" && !current.passwordSet ? (
+        <Note tone="amber">
+          This site has no password yet, so visitors will find it closed. A system manager sets the
+          password in System settings, Sites.
+        </Note>
+      ) : null}
+      <Problems error={props.error} />
+      {saved ? (
+        <div aria-live="polite">
+          <Note tone="green">Saved. Visitors see the change at once.</Note>
+        </div>
+      ) : null}
+      <div className={records.actions}>
+        <Button
+          type="submit"
+          variant="primary"
+          isDisabled={props.pending || choice === current.access}
+        >
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}

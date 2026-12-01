@@ -24,9 +24,11 @@ import { DonorNav } from "../accessions/DonorNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
+import { useSiteTheme } from "../sitedesign/SiteDesign";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
+import { usePublicAccess } from "../sitesettings/SiteSettings";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -99,6 +101,13 @@ export function Frame() {
   const [promptPlace, setPromptPlace] = useState<HTMLElement | null>(null);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
   const approval = useApprovalStep();
+  // The Site settings link for those who may change them (T-080f4): the
+  // server answers the site's public access only to them.
+  const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
+  // The Design link for those who may change the site's look (T-084a): the
+  // server answers its theme settings only to them. Not asked for a site
+  // waiting behind its password (T-019d3).
+  const design = useSiteTheme(locked === false ? here?.siteId : undefined);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -241,6 +250,20 @@ export function Frame() {
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
                   Import a finding aid
+                </NavLink>
+              </li>
+            ) : null}
+            {siteSettings.data !== undefined ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/settings`}>
+                  Site settings
+                </NavLink>
+              </li>
+            ) : null}
+            {design.data !== undefined ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
+                  Design
                 </NavLink>
               </li>
             ) : null}

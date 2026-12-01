@@ -44,6 +44,8 @@ import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
 import { DonorScreen, Donors } from "./accessions/Donors";
 import { Audit } from "./people/Audit";
+import { SiteSettings } from "./sitesettings/SiteSettings";
+import { SiteDesign } from "./sitedesign/SiteDesign";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -165,6 +167,9 @@ export const ROUTES: RouteObject[] = [
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
+          { path: "sites/:siteId/settings", element: <SiteSettings /> },
+          { path: "sites/:siteId/design", element: <SiteDesign /> },
+          { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },
