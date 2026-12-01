@@ -302,6 +302,36 @@ describe("sign-in rules", () => {
     expect(sent.filter((s) => s.method === "PUT")[1]?.headers["if-match"]).toBe('"v1"');
   });
 
+  it("sends the map provider back as it was read (T-086b1), never dropping it", async () => {
+    const mapTiles = {
+      template: "https://tiles.example.org/{z}/{x}/{y}.png",
+      attribution: "© Invented Maps",
+      maxZoom: 18,
+    };
+    const sent = server({
+      "GET /api/system-settings": [
+        200,
+        {
+          settings: { sessionIdleMinutes: 240, sessionAbsoluteMinutes: 720, mapTiles },
+          version: 3,
+        },
+      ],
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 4 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    await user.click(await screen.findByRole("button", { name: "Save sign-in rules" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
+      settings: { sessionIdleMinutes: 240, sessionAbsoluteMinutes: 720, mapTiles },
+    });
+  });
+
   it("an edit made on an old copy says so and offers the latest", async () => {
     server({ "PUT /api/system-settings": [412, { error: "version_conflict", issues: [] }] });
     const user = userEvent.setup();

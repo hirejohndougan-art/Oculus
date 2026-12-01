@@ -139,7 +139,7 @@ import {
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
-import { isPageReply, PAGE_SECURITY_HEADERS, pageBodyWith, type PageReply } from "./pages.js";
+import { isPageReply, pageBodyWith, pageSecurityHeaders, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -416,7 +416,7 @@ const fileReplies = new WeakSet<FastifyRequest>();
 const iiifReplies = new WeakSet<FastifyRequest>();
 
 /** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
-const pageReplies = new WeakSet<FastifyRequest>();
+const pageReplies = new WeakMap<FastifyRequest, PageReply>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -615,7 +615,7 @@ function addRoute(
       if (page !== undefined) {
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
-        pageReplies.add(request);
+        pageReplies.set(request, page);
         if (page.location !== undefined) void reply.header("location", page.location);
         return reply.code(page.status).send(pageBody(request, page));
       }
@@ -983,7 +983,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           : fileReplies.has(request)
             ? FILE_SECURITY_HEADERS
             : pageReplies.has(request)
-              ? PAGE_SECURITY_HEADERS
+              ? pageSecurityHeaders(pageReplies.get(request))
               : SECURITY_HEADERS;
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
@@ -1094,7 +1094,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           if (page === undefined || !isPageReply(page)) {
             return reply.code(404).send({ error: "not_found" });
           }
-          pageReplies.add(request);
+          pageReplies.set(request, page);
           // A site's redirect from an old link (T-088a, D-167): its target
           // was checked again when the reply was made (`redirectReply`).
           if (page.location !== undefined) void reply.header("location", page.location);

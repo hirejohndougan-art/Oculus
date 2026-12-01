@@ -13,6 +13,7 @@ import { csrfTokenFor, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
+  insertTemplateVersion,
   openDatabase,
   sql,
   writeOaiStamps,
@@ -31,6 +32,7 @@ import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
 import {
   INC,
   actorOf,
+  field,
   fullSession,
   makeAs,
   makeObject,
@@ -944,5 +946,114 @@ describe("theme blocks on the public host (T-086a)", () => {
       expect([text, body.includes(text)]).toEqual([text, false]);
     }
     expect((body.match(/<figure class="page-postcard">/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("map blocks on the public host (T-086b1)", () => {
+  it("draw public places as pins on the provider's tiles, open images to that host only, and list them", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-place",
+        organizationId: w.a,
+        label: "Place",
+        appliesTo: ["place"],
+        fields: [field("rights", "rights")],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-place",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const place = (title: string, coordinates?: { lat: number; lng: number }) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "place",
+        title,
+        templateKey: "t-place",
+        fields: { rights: { uri: INC } },
+        ...(coordinates === undefined ? {} : { coordinates }),
+      });
+    const depot = await place("The invented <depot>", { lat: 29.4606, lng: -95.0513 });
+    await publishAs(w, w.a, depot);
+    const bridge = await place("An invented bridge", { lat: 29.462, lng: -95.045 });
+    await publishAs(w, w.a, bridge);
+    const nowhere = await place("An invented place with no position");
+    await publishAs(w, w.a, nowhere);
+    const secret = await place("An invented secret burial ground", { lat: 29.47, lng: -95.06 });
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Where",
+            address: "/where",
+            blocks: [
+              {
+                type: "map",
+                heading: "Around <town>",
+                places: [
+                  { recordId: depot },
+                  { recordId: bridge },
+                  { recordId: nowhere },
+                  { recordId: secret },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/where", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // Tiles from the default provider, pins as links with the places' names.
+    expect(body).toMatch(
+      /<image\s+href="https:\/\/tile\.openstreetmap\.org\/1[0-6]\/\d+\/\d+\.png"/,
+    );
+    expect(body).toMatch(
+      new RegExp(`<a href="/records/${depot}"\\s*><title>The invented &lt;depot&gt;</title`),
+    );
+    expect((body.match(/<circle class="pin"/g) ?? []).length).toBe(2);
+    // The list holds every public place, with or without a position.
+    const list = body.slice(body.indexOf('<ul class="map-places">'));
+    expect(list).toContain(`href="/records/${nowhere}"`);
+    expect(body).toContain(
+      '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>',
+    );
+    // The unpublished place: never named, never pinned (its position never leaves).
+    expect(body).not.toContain(secret);
+    expect(body).not.toContain("burial ground");
+    expect(body).not.toContain("29.47");
+    // Images from that one host, an origin-only Referer, and nothing else loosened.
+    const csp = String(page.headers["content-security-policy"]);
+    expect(csp).toContain("img-src 'self' https://tile.openstreetmap.org;");
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toContain("script-src");
+    expect(page.headers["referrer-policy"]).toBe("strict-origin");
+    // A page without a map keeps the usual policy.
+    const about = await get("/about", BROWSER);
+    expect(String(about.headers["content-security-policy"])).toContain("img-src 'self';");
+    expect(about.headers["referrer-policy"]).toBe("no-referrer");
+
+    // Maps turned off in System settings: the list only, the usual policy.
+    const settings = ok(await w.service.readSystemSettings(as));
+    ok(
+      await w.service.changeSystemSettings(
+        as,
+        { ...settings.settings, mapTiles: null },
+        { expectedVersion: settings.version },
+      ),
+    );
+    const off = await get("/where", BROWSER);
+    expect(off.body).not.toContain("<svg");
+    expect(off.body).toContain(`href="/records/${depot}"`);
+    expect(String(off.headers["content-security-policy"])).toContain("img-src 'self';");
+    expect(off.headers["referrer-policy"]).toBe("no-referrer");
   });
 });

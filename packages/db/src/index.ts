@@ -759,6 +759,7 @@ export {
   writeSiteHeaderFooter,
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
+export { readPublicMapTiles, readPublicPlacePoints, type PublicPlacePoint } from "./public-look.js";
 export {
   readPublicSitePage,
   readPublicSiteMedia,

@@ -683,6 +683,19 @@ export function themeOperations(run: Runner): ThemeOperations {
               issue([...at, "recordId"], "unknown_record", "There is no such record here."),
             );
           }
+          if (block.type === "map") {
+            block.places.forEach((place, i) => {
+              if (missing.has(place.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "places", i, "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
+          }
           if (block.type === "filmstrip") {
             block.frames.forEach((frame, i) => {
               if (missing.has(frame.recordId)) {
