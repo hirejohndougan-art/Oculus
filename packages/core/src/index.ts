@@ -971,6 +971,7 @@ export {
 export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,
+  LEGAL_PAGES,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
@@ -978,13 +979,22 @@ export {
   PAGE_BLOCK_TYPES,
   RESERVED_PAGE_SEGMENTS,
   isPageAddress,
+  legalPageAt,
+  legalPagesAmong,
   pageAt,
   pageLinkIds,
   pageRecordIds,
   validateSitePage,
   validateSitePages,
 } from "./site-pages.js";
-export type { PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
+export type {
+  LegalPage,
+  LegalPageKind,
+  PageBlock,
+  PageBlockType,
+  SitePage,
+  SitePages,
+} from "./site-pages.js";
 export {
   STARTER_THEMES,
   DEFAULT_STARTER_THEME_KEY,

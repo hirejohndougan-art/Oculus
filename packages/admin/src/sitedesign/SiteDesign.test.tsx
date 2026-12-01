@@ -1197,3 +1197,57 @@ describe("the edit bar (T-087a)", () => {
     expect(screen.queryByRole("textbox", { name: /Title/ })).toBeNull();
   });
 });
+
+describe("legal pages in the Pages tab (T-088d)", () => {
+  const PRIVACY = {
+    id: "7b3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c",
+    title: "Our privacy notice",
+    address: "/privacy",
+    blocks: [],
+  };
+
+  it("shows the three fixed places and adds a missing one at its address", async () => {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PRIVACY] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            pages: { pages: sent.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00Z" },
+          },
+        ];
+      },
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d" });
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    expect(within(legal).getByText('The page "Our privacy notice"')).toBeTruthy();
+    expect(within(legal).queryByRole("button", { name: "Add the privacy notice" })).toBeNull();
+    expect(within(legal).getByRole("button", { name: "Add the terms of use" })).toBeTruthy();
+    await userEvent.click(
+      within(legal).getByRole("button", { name: "Add the accessibility statement" }),
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe(
+      "/accessibility",
+    );
+    expect(
+      within(legal).queryByRole("button", { name: "Add the accessibility statement" }),
+    ).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(put?.body).toEqual({
+      pages: [
+        PRIVACY,
+        {
+          id: "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d",
+          title: "Accessibility statement",
+          address: "/accessibility",
+          blocks: [],
+        },
+      ],
+    });
+  });
+});

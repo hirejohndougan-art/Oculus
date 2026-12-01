@@ -272,6 +272,72 @@ describe("a site's own pages and menus on its public host", () => {
   });
 });
 
+describe("legal pages on the public host (T-088d, D-170)", () => {
+  const PRIVACY = "7b3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c";
+  const ACCESS = "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d";
+
+  it("links every page's footer to each live legal page, in fixed order, and no other", async () => {
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: ACCESS,
+            title: "Our <accessibility> statement",
+            address: "/accessibility",
+            blocks: [{ type: "text", paragraphs: ["Invented wording."] }],
+          },
+          { id: PRIVACY, title: "Privacy notice", address: "/privacy", blocks: [] },
+        ],
+      },
+      { main: [], footer: [] },
+    );
+    const legalNav =
+      '<nav class="site-nav" aria-label="Legal">\n    <ul>\n      <li><a href="/privacy">Privacy</a></li><li><a href="/accessibility">Accessibility</a></li>\n    </ul>\n  </nav>';
+    for (const path of ["/about", "/privacy", "/accessibility", "/no-such-page"]) {
+      const page = await get(path, BROWSER);
+      expect([path, page.body.includes(legalNav)]).toEqual([path, true]);
+      expect(page.body).not.toContain("/terms-of-use");
+    }
+    const statement = await get("/accessibility", BROWSER);
+    expect(statement.statusCode).toBe(200);
+    expect(statement.body).toContain("<h1>Our &lt;accessibility&gt; statement</h1>");
+  });
+
+  it("never links a legal page that is only in the draft", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a1,
+        {
+          pages: [
+            { id: ABOUT, title: "About", address: "/about", blocks: [] },
+            {
+              id: "9d5e7f4a-6e8a-4ba2-9dce-3f4a5b6c7d8e",
+              title: "Terms",
+              address: "/terms-of-use",
+              blocks: [],
+            },
+          ],
+        },
+        { expectedVersion: draft.pages?.version ?? 0 },
+      ),
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.body).not.toContain("/terms-of-use");
+    expect(page.body).toContain('href="/privacy"');
+    ok(await w.service.discardSiteDesignDraft(as, w.a1));
+    // Taken off: no Legal links at all.
+    await publishDesign(
+      { pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }] },
+      undefined,
+    );
+    expect((await get("/about", BROWSER)).body).not.toContain('aria-label="Legal"');
+  });
+});
+
 describe("image blocks on the public host (T-084d4)", () => {
   it("draw a public asset's first image, with the block's description, and nothing else", async () => {
     const token = (await fullSession(w.db, w.root, w.a)).token;

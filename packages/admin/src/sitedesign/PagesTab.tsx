@@ -26,6 +26,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
+  LEGAL_PAGES,
   MAX_MENU_LABEL,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
@@ -323,6 +324,50 @@ function PagesForm(props: {
       >
         Add a page
       </Button>
+      <section className={styles.legal} aria-labelledby="legal-pages-title">
+        <h3 id="legal-pages-title" className={records.sectionTitle}>
+          Legal pages
+        </h3>
+        <p className={records.meta}>
+          The privacy notice, terms of use and accessibility statement each have a fixed address.
+          While one is published, every public page links to it from the footer. Write their wording
+          yourself: Oculus doesn&apos;t supply any.
+        </p>
+        <ul className={styles.menuList}>
+          {LEGAL_PAGES.map((legal) => {
+            const there = pages.find((p) => p.address.trim() === legal.address);
+            return (
+              <li key={legal.kind} className={styles.pageRow}>
+                <span>
+                  <strong>{legal.title}</strong>{" "}
+                  <span className={records.meta}>{legal.address}</span>
+                </span>
+                {there === undefined ? (
+                  <Button
+                    variant="secondary"
+                    isDisabled={pages.length >= MAX_PAGES}
+                    onPress={() => {
+                      const id = crypto.randomUUID();
+                      setSaved(false);
+                      setPages((old) => [
+                        ...old,
+                        { id, title: legal.title, address: legal.address, blocks: [] },
+                      ]);
+                      setEditing(id);
+                    }}
+                  >
+                    {`Add the ${legal.title.toLowerCase()}`}
+                  </Button>
+                ) : (
+                  <span className={records.meta}>
+                    {`The page "${there.title.trim() === "" ? "A new page" : there.title}"`}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       {page === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>

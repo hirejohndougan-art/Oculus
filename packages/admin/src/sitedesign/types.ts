@@ -245,6 +245,22 @@ export interface SitePages {
 }
 
 export const MAX_PAGES = 50;
+
+/**
+ * The legal pages' fixed places (T-088d, D-170; core's `LEGAL_PAGES`): a
+ * page at one of these addresses is that legal page, linked from the
+ * footer of every public page while it is published.
+ */
+export const LEGAL_PAGES = [
+  { kind: "privacy", address: "/privacy", label: "Privacy", title: "Privacy notice" },
+  { kind: "terms", address: "/terms-of-use", label: "Terms of use", title: "Terms of use" },
+  {
+    kind: "accessibility",
+    address: "/accessibility",
+    label: "Accessibility",
+    title: "Accessibility statement",
+  },
+] as const;
 export const MAX_PAGE_BLOCKS = 50;
 export const MAX_PAGE_TITLE = 120;
 export const MAX_PAGE_ADDRESS = 100;
