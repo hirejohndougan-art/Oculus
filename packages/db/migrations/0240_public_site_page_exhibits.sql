@@ -1,4 +1,4 @@
--- A page's exhibit on the public host (T-088i1, D-175). Numbered 0170,
+-- A page's exhibit on the public host (T-088i1, D-175). Numbered 0240,
 -- reserved in docs/SPRINT.md.
 --
 -- Exhibits live in the same pages document as the pages (0158's site_pages,
@@ -15,14 +15,14 @@
 -- Everything else is as 0159 returns it. The caller checks the exhibit with
 -- core again before drawing it.
 --
--- NOTE for Stage 2: 0166 (T-088f1, global blocks) redefines this function
+-- NOTE for Stage 2: 0236 (T-088f1, global blocks) redefines this function
 -- too, from 0159. Whichever of the two merges later must be renumbered above
 -- the other and keep both additions (`globals` and `exhibit`).
 
--- Numbered 0170 by the merge train (built as 0111, on a branch without the
--- global blocks and popups): public_site_page was also rewritten by 0166
--- (a page's global blocks) and 0167 (its popup), so this file's version
--- is 0167's with the exhibit added, not the one the branch wrote; without
+-- Numbered 0240 by the merge train (built as 0111, on a branch without the
+-- global blocks and popups): public_site_page was also rewritten by 0236
+-- (a page's global blocks) and 0237 (its popup), so this file's version
+-- is 0237's with the exhibit added, not the one the branch wrote; without
 -- that it would drop `globals` again.
 CREATE OR REPLACE FUNCTION public.public_site_page(p_org uuid, p_site uuid, p_address text)
 RETURNS jsonb

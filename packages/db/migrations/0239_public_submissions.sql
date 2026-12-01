@@ -1,5 +1,5 @@
 -- What visitors send through a site's forms: Public submissions (T-088h1,
--- D-173). Numbered 0169, reserved in docs/SPRINT.md.
+-- D-173). Numbered 0239, reserved in docs/SPRINT.md.
 --
 -- public_submissions: one row per form sent on a site's public host: the
 -- site and the page whose form it came through, the form's kind, the
