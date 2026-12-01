@@ -12,7 +12,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
-import { DONOR_ONLY } from "./AccessionList";
+import { Refused } from "./Refused";
 import styles from "./DonorForms.module.css";
 
 interface DeedFormLink {
@@ -87,20 +87,6 @@ function linkProblem(error: unknown): string {
     default:
       return problemText(error);
   }
-}
-
-/** The screen's title with why it can't be shown (as the other Donor relations screens say it). */
-function Refused(props: { readonly title: string; readonly error: unknown }) {
-  return (
-    <>
-      <h1 className={frame.pageTitle}>{props.title}</h1>
-      <Note tone="amber" alert>
-        {props.error instanceof ApiError && props.error.status === 403
-          ? DONOR_ONLY
-          : problemText(props.error)}
-      </Note>
-    </>
-  );
 }
 
 export function DonorLinks() {

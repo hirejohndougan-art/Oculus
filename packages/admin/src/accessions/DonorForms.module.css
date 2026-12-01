@@ -1,5 +1,6 @@
-/* Donor links (T-067d2): the panel, fields, table and state pills, as the
-   Intake screens had them (T-073), for the screens under accessions/. */
+/* Donor links (T-067d2) and signed forms (T-067f3): the panel, fields,
+   table, lists and state pills, as the Intake screens had them (T-073), for
+   the screens under accessions/. */
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -115,4 +116,31 @@
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+}
+.pillAmber {
+  background: var(--pill-amber-bg);
+  color: var(--pill-amber-text);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.listItem {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--fill-soft);
+}
+/* A signed form's answer (T-067f3): as typed, line breaks kept. */
+.answer {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

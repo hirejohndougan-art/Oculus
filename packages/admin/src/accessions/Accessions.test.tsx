@@ -150,7 +150,10 @@ describe("the Accessions list", () => {
       "/accessions",
     );
     expect(within(links).getByRole("link", { name: "Deeds" }).getAttribute("href")).toBe("/deeds");
-    // Donor links (T-067d2), beside Deeds.
+    // Signed forms (T-067f3) and Donor links (T-067d2), beside Deeds.
+    expect(within(links).getByRole("link", { name: "Signed forms" }).getAttribute("href")).toBe(
+      "/signed-forms",
+    );
     expect(within(links).getByRole("link", { name: "Donor links" }).getAttribute("href")).toBe(
       "/donor-links",
     );
