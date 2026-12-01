@@ -42,6 +42,7 @@ import {
   checkBeforeSetup,
   isDatabaseFailure,
   describeFound,
+  desktopInstall,
   grantWriterRole,
   identityGrantHint,
   migrate,
@@ -633,6 +634,19 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       out("Access restrictions couldn't be checked; they'll be checked at the next start.");
     }
 
+    // T-105b (D-216): whether two-step sign-in is optional here. Without the
+    // owner's mark (a database desktop:database didn't make, or one made
+    // before this release) it stays required, and the way to change that is said.
+    try {
+      if (!(await desktopInstall(db))) {
+        out(
+          "Two-step sign-in is required on this database. To make it optional on this computer, close Oculus and run `npm run desktop:database` once more (on Windows, `node packages\\api\\dist\\desktop-database-cli.js`).",
+        );
+      }
+    } catch {
+      // Said at the next start; signing in still works, with a code.
+    }
+
     const port = await choosePort(wantedPort);
     const origin = `http://127.0.0.1:${String(port)}`;
     // Uploaded files (M-002, D-086): OCULUS_FILES_DIR if set, else a folder
@@ -728,6 +742,9 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       return buildAdminServer({
         db: writer,
         env: serverEnv,
+        // T-105b (D-216): no code for someone without a set-up, on a
+        // database carrying the owner's desktop mark (checked again there).
+        desktop: true,
         extraRoutes: withPublic
           ? [
               instanceRoute,

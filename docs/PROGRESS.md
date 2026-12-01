@@ -2,6 +2,23 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 14:15 CT — O5 — T-088c4b merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/T-088c4b fast-forwarded into main: its full gate passed with main merged in at 485efdfe (7668 tests); main's later code (T-104, T-105) merged in, typecheck and format check pass; one line in REVIEW-LATER.md.
+- Decisions: D-169 note
+- Review: n/a (later review)
+- Gate: PASS · tests_passing 7668 · npm audit clean
+- Next: O5 builds S-141.
+
+## 2026-12-01 14:05 CT — O3 — T-104a, T-104b, T-104c, T-105a, T-105b merged, not reviewed (risky; own merge)
+- Result: merged, not reviewed
+- What changed: emailed two-step codes and the organization's methods rule (T-104a to T-104c: database, routes and mail, screens and guides); the desktop version without a required second step (T-105a, T-105b). Left: T-104d (moving from an emailed code to an authenticator) `[ ]`; S-154 (needs John).
+- Decisions: D-215, D-216 (amend D-052, D-077, D-088)
+- Review: own security check and one independent subagent review before the merge; findings fixed (see T-104a's line). Listed in REVIEW-LATER.md as risky.
+- Gate: PASS on autopilot/T-104c with main merged · tests_passing 7718 (was 7651) · npm audit clean
+- **For John:** S-154 (may an email-using system manager reset authenticators?); emailed codes are weaker than an authenticator (admin guide, "Two-step methods"); a desktop database moved or restored to a server needs `npm run db:require-two-step` as the owner.
+- Next: T-104d is free for a builder.
+
 ## 2026-12-01 14:00 CT — O5 — T-088c4b Search and sharing: the shared picture
 - Result: built, not reviewed
 - What changed: autopilot/T-088c4b (647774b1): `og:image` with its size, type and alt text from an item page's first public picture; tests that a held or unpublished picture never appears.

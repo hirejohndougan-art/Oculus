@@ -41,7 +41,7 @@ export async function secondFactorKeyUse(
     SELECT encode(substring(secret_box FROM 2 FOR 8), 'hex') AS id,
            count(*)::int AS factors, count(DISTINCT user_id)::int AS people
     FROM public.second_factors
-    WHERE state <> 'revoked'
+    WHERE state <> 'revoked' AND kind = 'totp'
     GROUP BY 1
     ORDER BY 1`);
   for (const r of rows) use.set(r.id, Object.freeze({ factors: r.factors, people: r.people }));
@@ -87,7 +87,7 @@ export async function revokeLostKeySecondFactors(
     const lost = await tx.rows<{ id: string; user_id: string }>(sql`
       SELECT id::text AS id, user_id::text AS user_id
       FROM public.second_factors
-      WHERE state <> 'revoked'
+      WHERE state <> 'revoked' AND kind = 'totp'
         AND encode(substring(secret_box FROM 2 FOR 8), 'hex') <> ALL (${kept}::text[])
       ORDER BY id
       FOR UPDATE`);

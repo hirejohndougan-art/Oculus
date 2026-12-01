@@ -506,6 +506,24 @@ describe("every role against every operation", () => {
         [NP, NP, NP, NP, NP, NP, "ok", NP],
       ],
       [
+        // T-104a: the two-step rule is a System setting, so only system
+        // managers change which methods people may use.
+        "change the two-step rule",
+        async (_, c) => {
+          const current = ok(await service.readSystemSettings(ctxOf(w.a, root)));
+          return service.changeSystemSettings(
+            c,
+            {
+              ...current.settings,
+              secondStepMethods:
+                current.settings.secondStepMethods === "email" ? "authenticator" : "email",
+            },
+            { expectedVersion: current.version },
+          );
+        },
+        [NP, NP, NP, NP, NP, NP, "ok", NP],
+      ],
+      [
         "list my sites",
         (_, c) => service.listMySites(c),
         ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],

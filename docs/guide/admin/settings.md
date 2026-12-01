@@ -171,7 +171,27 @@ An IPv6 address is counted by its /64, the block one connection usually has. Eve
 5. **The secret key** is random, kept outside the repository and the web folders, and saved somewhere the backups aren't.
 6. **Mail** uses `starttls` or `implicit`, and the password is in a file only the server's account can read.
 7. **`NODE_ENV` is unset or `production`.** `development` turns off the strict checks and must never be used on a server others can reach.
-8. **Two-step sign-in** is set up by each person at first sign-in; there is nothing to configure, and no setting turns it off.
+8. **Two-step sign-in** is set up by each person at first sign-in, and no setting turns it off on a server. A database that came from the desktop version carries its mark (two-step sign-in optional there, D-216): `npm run admin` says so at start; remove it with `npm run db:require-two-step` as the owner before staff use the server. Which methods people may use is yours to choose: see [two-step methods](#two-step-methods).
+
+## Two-step methods
+
+The System settings' **two-step rule** says how people may do their second step (D-215; John, 2026-12-01: the organization chooses, an emailed code is one of the choices, and nobody is forced to use an authenticator app):
+
+- **Authenticator app or emailed code** (the default): each person picks when they set up.
+- **Authenticator app only.**
+- **Emailed code only.** While Oculus can't send email, people setting up are offered an authenticator app instead, so the rule never leaves nobody a way in.
+
+Recovery codes are given at set-up whichever method is chosen, and keep working.
+
+**An emailed code is weaker than an authenticator app.** Choose it knowing what it costs:
+
+- **Anyone who can read the person's mailbox** (a shared mailbox, a forwarding rule, a stolen mail password) can pass their second step. With an authenticator, they would need the phone.
+- **The database can't hold the line the way it does for authenticators.** Oculus's server makes each emailed code and stores its fingerprint, so whoever has the database's writer password (the server's own connection) can pass the second step **for people on email**. For people with an authenticator they still can't: those codes need a secret sealed with the secret key, which the database never sees.
+- What Oculus does about it: a code is 6 random digits, lasts 10 minutes, works once, only in the sign-in (or the change) it was sent for, and is stored only as a salted fingerprint, compared in constant time. It goes only to the account's own address. Five wrong codes end that sign-in; wrong codes slow the person's next tries and are reported to them and to you, exactly as authenticator codes are. At most 5 codes are sent for one sign-in and 10 for one person in an hour, 30 seconds apart.
+- **A system manager's emailed code can't reset someone's authenticator.** To reset a person who uses an authenticator app, use your own authenticator app or one of your recovery codes, or ask a system manager who uses an authenticator. This is why system managers should use an authenticator.
+- **Someone who set up an authenticator is never sent or accepted an emailed code**, whatever the rule says, until a system manager resets their two-step sign-in. So choosing "either" can't be used to step around anyone's authenticator.
+
+When the rule narrows, nobody already set up is shut out: under "authenticator only", people already on email keep using it until a system manager resets their two-step sign-in (they then set up an authenticator at their next sign-in); under "emailed code only", authenticators keep working. Moving from email to an authenticator by oneself is planned (T-104d). For system managers and anyone with access to donor records, an authenticator app is the better choice.
 
 ## The desktop version
 

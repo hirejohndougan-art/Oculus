@@ -17,7 +17,7 @@ An *oculus* is the round opening at the top of a dome, like the Pantheon's: a wi
 - **Accessions, donors and deeds of gift:** a deed form builder with attorney-approved starter templates, online signing with a finger on a phone or tablet, the donor's emailed copy, and scanned paper deeds kept with the accession.
 - **Loans** in and out, item moves and condition checks.
 - **Files and images:** uploads checked by a virus scanner, thumbnails, deep zoom (IIIF), and preservation copies kept unchanged.
-- **Safeguards:** two-step sign-in, roles and custom roles per site, an optional approval step, full version history with restore, and a change log of who did what.
+- **Safeguards:** two-step sign-in (an authenticator app or an emailed code, as the organization chooses; optional on the desktop version), roles and custom roles per site, an optional approval step, full version history with restore, and a change log of who did what.
 - **Several sites in one install,** each with its own ID numbers, people and roles (for example a society's archive and the library it hosts).
 - **EAD** finding-aid import and export (EAD 2002 and EAD3), **OAI-PMH** for harvesters, Dublin Core mapping, updates by uploading a package, and a desktop mode for one computer.
 

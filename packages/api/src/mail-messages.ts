@@ -37,6 +37,7 @@ export type MailKind =
   | "password_reset"
   | "password_changed"
   | "two_step_setup"
+  | "two_step_code"
   | "two_step_alert"
   | "invitation"
   | "deed_form_link"
@@ -387,7 +388,7 @@ export function renderTwoStepSetup(input: TwoStepSetupMailInput, origin: string)
       },
       { text: token },
       {
-        text: `The code works once and stops working at ${expiryText(at)}. Then you set up your authenticator app again. Sign in here:`,
+        text: `The code works once and stops working at ${expiryText(at)}. Then you set up two-step sign-in again. Sign in here:`,
       },
       { link: `${origin}/sign-in` },
       {
@@ -395,6 +396,59 @@ export function renderTwoStepSetup(input: TwoStepSetupMailInput, origin: string)
       },
     ],
     [token],
+    at,
+  );
+}
+
+/** What `renderTwoStepCode` needs: `@oculus/db`'s `EmailCodeMessage` (T-104b, D-215). */
+export interface TwoStepCodeMailInput {
+  readonly email: string;
+  /** The 6 digits. Secret to the person: in this message only. */
+  readonly code: string;
+  readonly expiresAt: string;
+  readonly purpose: "sign_in" | "reauth" | "recovery_codes" | "admin_reset";
+}
+
+const EMAIL_CODE = /^[0-9]{6}$/;
+
+/** What each purpose's code is for, in the message. */
+const CODE_PURPOSES: Readonly<Record<TwoStepCodeMailInput["purpose"], string>> = {
+  sign_in: "to finish signing in to Oculus",
+  reauth: "to confirm it's you before a change in Oculus",
+  recovery_codes: "to make new recovery codes in Oculus",
+  admin_reset: "to reset someone's two-step sign-in in Oculus",
+};
+
+/**
+ * An emailed two-step code (T-104b, D-215): what it is, what it is for, how
+ * long it lasts, and that nobody from the organization will ask for it. The
+ * code is shown as text to type, never put in a link.
+ */
+export function renderTwoStepCode(input: TwoStepCodeMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  if (typeof input.code !== "string" || !EMAIL_CODE.test(input.code)) {
+    throw new MailContentError("bad_token");
+  }
+  const code = input.code;
+  const at = checkExpiry(input.expiresAt);
+  const purpose = CODE_PURPOSES[input.purpose] as string | undefined;
+  if (purpose === undefined) throw new MailContentError("bad_token");
+  return build(
+    "two_step_code",
+    to,
+    "Your Oculus code",
+    [
+      { text: `This is your two-step sign-in code ${purpose}:` },
+      { text: code },
+      {
+        text: `It works once, only on the screen that asked for it, and stops working at ${expiryText(at)} (10 minutes).`,
+      },
+      {
+        text: "Nobody from your organization or from Oculus will ever ask you for this code. If you didn't just sign in or ask for it, someone may know your password: change it, and tell your administrator.",
+      },
+      { link: `${origin}/sign-in` },
+    ],
+    [code],
     at,
   );
 }

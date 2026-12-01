@@ -313,7 +313,9 @@ describe("npm run desktop:database, then npm run desktop", () => {
       body: JSON.stringify({ email: "root@example.org", password: ACCOUNT_PASSWORD }),
     });
     expect(reply.status).toBe(200);
-    expect(((await reply.json()) as { next?: string }).next).toBe("set_up");
+    // T-105b (D-216): desktop:database marked the database, so the launcher
+    // signs someone with no set-up in without a code (it was "set_up").
+    expect(((await reply.json()) as { next?: string }).next).toBe("desktop");
     // The site's public side (T-071): its own port on 127.0.0.1, as localhost.
     const line = out.find((l) => l.startsWith('Public site "Invented Archive": ')) ?? "";
     const publicAddress = line.slice('Public site "Invented Archive": '.length);

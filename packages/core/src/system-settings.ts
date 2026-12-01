@@ -15,9 +15,11 @@
  * append-only change log (migration 0058, D-117). Secrets get a table of
  * their own.
  *
- * `mapTiles` (T-086b1, D-179) is the only optional key: the map tile
+ * `mapTiles` (T-086b1, D-179) is an optional key: the map tile
  * provider (map-tiles.ts). Left out, OpenStreetMap's own tiles
- * (`DEFAULT_MAP_TILES`); `null`, no maps.
+ * (`DEFAULT_MAP_TILES`); `null`, no maps. `secondStepMethods` (T-104a,
+ * D-215) is the other: which two-step methods people may set up, `either`
+ * when left out.
  */
 import { types } from "node:util";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
@@ -30,6 +32,45 @@ export interface SystemSettings {
   readonly sessionAbsoluteMinutes: number;
   /** The map tile provider (T-086b1); left out, the default; `null`, no maps. */
   readonly mapTiles?: MapTiles | null;
+  /**
+   * Which two-step methods people may set up (T-104a, D-215): an
+   * authenticator app, an emailed code, or either (each person picks).
+   * Left out, `either`. There is no "off" on a server install.
+   */
+  readonly secondStepMethods?: SecondStepMethods;
+}
+
+/** The two-step rule (T-104a, D-215). */
+export type SecondStepMethods = "authenticator" | "email" | "either";
+
+/** Every value `secondStepMethods` may take. */
+export const SECOND_STEP_METHODS: readonly SecondStepMethods[] = Object.freeze([
+  "authenticator",
+  "email",
+  "either",
+]);
+
+/** The two-step rule the settings choose: `either` when they don't say. */
+export function secondStepMethodsOf(settings: SystemSettings): SecondStepMethods {
+  return settings.secondStepMethods ?? "either";
+}
+
+/**
+ * The methods a person may set up now, from the rule and whether email can
+ * be sent (T-104a, D-215): emailed codes need working mail, and the rule can
+ * never leave no method, so while mail isn't set up an authenticator is
+ * allowed even under "email only". Never empty.
+ */
+export function allowedSecondStepMethods(
+  rule: SecondStepMethods,
+  mailAvailable: boolean,
+): readonly ("authenticator" | "email")[] {
+  const email = mailAvailable && rule !== "authenticator";
+  const authenticator = rule !== "email" || !email;
+  return Object.freeze([
+    ...(authenticator ? (["authenticator"] as const) : []),
+    ...(email ? (["email"] as const) : []),
+  ]);
 }
 
 /** The map tile provider the settings choose: the default when they don't say, `null` for none. */
@@ -78,7 +119,10 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
     return { ok: false, issues: [issue([], "unreadable", "The settings could not be read.")] };
   }
   for (const key of keys) {
-    if (typeof key !== "string" || (!(KEYS as string[]).includes(key) && key !== "mapTiles")) {
+    if (
+      typeof key !== "string" ||
+      (!(KEYS as string[]).includes(key) && key !== "mapTiles" && key !== "secondStepMethods")
+    ) {
       issues.push(issue([String(key)], "unknown_setting", "There is no such system setting."));
     }
   }
@@ -115,12 +159,30 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
     const value: unknown = "value" in mapSlot ? mapSlot.value : undefined;
     mapTiles = value === null ? null : checkMapTiles(value, ["mapTiles"], issues);
   }
+  // The two-step rule (T-104a): one of a closed list, never "off".
+  let secondStepMethods: SecondStepMethods | undefined;
+  const methodsSlot = Object.getOwnPropertyDescriptor(input, "secondStepMethods");
+  if (methodsSlot !== undefined) {
+    const value: unknown = "value" in methodsSlot ? methodsSlot.value : undefined;
+    if (typeof value === "string" && (SECOND_STEP_METHODS as readonly string[]).includes(value)) {
+      secondStepMethods = value as SecondStepMethods;
+    } else {
+      issues.push(
+        issue(
+          ["secondStepMethods"],
+          "invalid_setting",
+          'This is "authenticator", "email" or "either".',
+        ),
+      );
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
     value: Object.freeze({
       ...copy,
       ...(mapTiles === undefined ? {} : { mapTiles }),
+      ...(secondStepMethods === undefined ? {} : { secondStepMethods }),
     }) as unknown as SystemSettings,
   };
 }

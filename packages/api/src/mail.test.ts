@@ -29,6 +29,7 @@ import {
   renderPasswordReset,
   renderSecondStepAlert,
   renderTwoStepSetup,
+  renderTwoStepCode,
 } from "./mail-messages.js";
 import { classifyMailError, createOutbox, laneOf, MailRefusedError } from "./mail-outbox.js";
 import { parseMail, startFakeSmtp, type FakeSmtp } from "./smtp-server.fixtures.js";
@@ -125,6 +126,33 @@ describe("the messages", () => {
     expect(mail.text).toContain(`${ORIGIN}/sign-in`);
     for (const [, url] of mail.html.matchAll(/href="([^"]*)"/g)) {
       expect(url).not.toContain(TOKEN);
+    }
+  });
+
+  it("sends an emailed two-step code as text with what it is for, how long it lasts and who never asks (T-104b)", () => {
+    const mail = renderTwoStepCode(
+      { email: TO, code: "042917", expiresAt: LATER, purpose: "sign_in" },
+      ORIGIN,
+    );
+    expect(mail.kind).toBe("two_step_code");
+    expect(mail.subject).toBe("Your Oculus code");
+    expect(mail.text).toContain("\n\n042917\n\n");
+    expect(mail.text).toContain("to finish signing in");
+    expect(mail.text).toContain("10 minutes");
+    expect(mail.text).toContain("Nobody from your organization or from Oculus will ever ask you");
+    expect(mail.secrets).toEqual(["042917"]);
+    for (const [, url] of mail.html.matchAll(/href="([^"]*)"/g)) {
+      expect(url).not.toContain("042917");
+    }
+    expect(
+      renderTwoStepCode({ email: TO, code: "042917", expiresAt: LATER, purpose: "reauth" }, ORIGIN)
+        .text,
+    ).toContain("before a change");
+    expect(laneOf("two_step_code")).toBe("link");
+    for (const code of ["42917", "0429170", "04291a", ""]) {
+      expect(() =>
+        renderTwoStepCode({ email: TO, code, expiresAt: LATER, purpose: "sign_in" }, ORIGIN),
+      ).toThrow();
     }
   });
 
