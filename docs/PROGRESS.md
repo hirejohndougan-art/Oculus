@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 00:01 CT — MT2 (merge train) — train-MT2-7: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2
+- Result: merged, not reviewed (Stage 2b): Phase 4's follow-ups (the Site Design review's two fixes, the logo's description trail, the look's keeping and focus rings, the contrast pairs, the legal pages draft)
+- What changed: merged from autopilot/T-084a2a, T-084a2b1, S-108, S-113, T-077a and T-088d2. S-108's migration 0147 is now 0243.
+- Fixed by the train: the Design screen's reloads refetch the draft too (T-084b) and two review tests use the draft route; S-108's test takes the logo off with its version; S-113's measure separates the look's reads from the page and redirect lookups, and its palette names its own text on the accent; the site pages tests (T-084d3 and after) read the look fresh, as S-113's own tests do, since they publish and read at once.
+- Decisions: none new (D-132, D-138 and D-147 amended on the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088d2 is a draft held for John and his attorney, merged as a file only
+- Gate: PASS on the batch branch with main merged in · tests_passing 6,933 (floor was 6,920); under the lock main (MT1's EAD work, migrations 0195 and 0202) was merged in and the type check, Prettier, the fingerprints and the migration and setup tests passed · npm audit clean
+- Next: no Phase 4 branch is left built; MT2 waits for new ones as Stage 2b says
+
 ## 2026-12-01 00:05 CT — S2 — S-117 Public pages: the header styles plain and sidebar
 - Result: built, not reviewed
 - What changed: autopilot/S-117 (48cd3153), on autopilot/T-077a (which holds S-113) with main merged in. `plain` draws the header on the page's colour; `sidebar` puts it in a column beside the content from 48rem up (same order, a bar below). `THEME_CONTRAST_PAIRS` pairs may name `headerStyles`: `headerText` and `headerTitle` are checked on `page` for `plain`, and on `headerBackground` for the other styles; a stored `plain` theme that fails is drawn as the default look.
