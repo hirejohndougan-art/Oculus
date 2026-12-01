@@ -63,6 +63,7 @@ import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
 import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
+import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
 import { ResetRequest } from "./screens/ResetRequest";
@@ -207,6 +208,9 @@ export const ROUTES: RouteObject[] = [
               { path: "roles", element: <CustomRoleList /> },
               { path: "roles/:key", element: <CustomRoleScreen /> },
               { path: "new-role", element: <CustomRoleScreen isNew /> },
+              { path: "record-types", element: <RecordTypeList /> },
+              { path: "record-types/:key", element: <RecordTypeScreen /> },
+              { path: "new-record-type", element: <RecordTypeScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
