@@ -107,7 +107,9 @@
  * A save the step holds is `409 review_required`; a second waiting change
  * `409 already_pending`; a change already decided `409 not_pending`; an
  * approval of a change whose proposer may no longer edit the record
- * `409 proposer_not_permitted` (S-086a).
+ * `409 proposer_not_permitted` (S-086a); an approval of a change whose
+ * record changed since it was proposed `409 version_conflict` (it sends no
+ * `If-Match`, so not 412; S-086b1).
  * Files behind the step (S-082, D-181): a file attached to a published
  * asset while the step is on answers `"held": true` and isn't public until
  * approved; `DELETE` of a public file of such an asset answers `202` with
@@ -1991,6 +1993,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const options = reason === undefined ? {} : { reason: reason as string };
         if (move === "approve") {
           const result = await service.approveRecordChange(context, id, options);
+          // The record changed since the change was proposed: a conflict with
+          // the proposal's state, not a failed precondition of this request,
+          // which sends no `If-Match` (S-086b1; RFC 9110 15.5.10, 15.5.13).
+          if (!result.ok && result.issues.some((i) => i.code === "version_conflict")) {
+            reply.status(409);
+            return {
+              error: "version_conflict",
+              issues: result.issues,
+              ...(result.conflict === undefined ? {} : { conflict: result.conflict }),
+            };
+          }
           return answer(result, reply, (value) => {
             reply.header("etag", `"v${String(value.saved.version)}"`);
             return {

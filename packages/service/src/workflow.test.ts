@@ -2711,6 +2711,11 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       ),
     ).toEqual(["review_required"]);
     expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    // A save that changes nothing isn't held: it answers as with the step off (S-086b1).
+    const same = ok(
+      await service.updateRecord(ctx(org), record.id, record, { expectedVersion: 2 }),
+    );
+    expect([same.changed, same.version]).toEqual([false, 2]);
     // A restore of an older version, different from now: held too.
     const { record: other } = await create(org, objectDraft());
     ok(
