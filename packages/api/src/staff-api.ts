@@ -220,6 +220,7 @@ import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
 import type { DeedFormLinkMailInput } from "./mail-messages.js";
+import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { newsApiRoutes } from "./news-api.js";
@@ -612,7 +613,7 @@ function claimedType(request: OculusRequest, contentType: string): string | unde
 }
 
 /** The file codes of the service, as HTTP refusals; `undefined` for anything else. */
-function fileRefusal(result: ServiceRefusal): Refusal | undefined {
+export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   const codes = new Set(result.issues.map((i) => i.code));
   // A file the asset doesn't have: the same reply as a missing record.
   if (codes.has("unknown_file")) return new Refusal(404, "not_found");
@@ -2469,6 +2470,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...loanApiRoutes({ service, log, signedIn }),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
+    // Signed deed forms for staff (T-067f2, D-157).
+    ...deedSubmissionApiRoutes({ service, log, signedIn }),
     // Links that open the deed form for one donor (T-067d1, D-160).
     ...deedFormLinkApiRoutes({
       service,
