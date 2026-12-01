@@ -169,11 +169,11 @@ describe("the stylesheet", () => {
     });
     const bar = siteCss(withStyle("bar"));
     expect(bar).toContain(`.site-header{background:${base.colors.headerBackground};`);
-    expect(bar).not.toContain("grid-template-columns");
+    expect(bar).not.toContain("header-sidebar");
     // Plain: no bar colour, so the header sits on the page's own colour.
     const plain = siteCss(withStyle("plain"));
     expect(plain).toContain(".site-header{background:transparent;");
-    expect(plain).not.toContain("grid-template-columns");
+    expect(plain).not.toContain("header-sidebar");
     expect(siteCss(withStyle("centered"))).toContain("justify-content:center");
     // Sidebar: beside the content only from 48rem up; a bar below that.
     const side = siteCss(withStyle("sidebar"));
