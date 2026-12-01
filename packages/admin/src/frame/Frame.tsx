@@ -21,6 +21,7 @@ import { endSession, isSessionEnded } from "../session";
 import { Button, Note } from "../components/ui";
 import { AdminNav } from "../people/AdminNav";
 import { DonorNav } from "../accessions/DonorNav";
+import { LoanNav } from "../loans/LoanNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
@@ -289,6 +290,7 @@ export function Frame() {
           </ul>
         )}
         <DonorNav />
+        <LoanNav />
         <AdminNav />
         {person.systemAdmin ? (
           <div className={styles.navGroup}>
