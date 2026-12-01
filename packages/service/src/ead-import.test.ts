@@ -698,10 +698,10 @@ describe("EAD import: the Stage 2 review's fixes", () => {
       `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Invented open letters</unittitle></did></c></dsc>`,
     );
     ok(await service.importEad(at(w, w.cataloger), input({ content })));
-    type Marked = {
+    interface Marked {
       readonly title: string;
       readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
-    };
+    }
     const marksIn = (records: readonly Marked[]) =>
       Object.fromEntries(
         records

@@ -226,7 +226,6 @@ import {
   type RecordVersionSummary,
   type RecordVersion,
   type SearchHit,
-  type SearchResults,
   type VersionComparison,
   type VersionConflict,
   type WriterRoleProblem,

@@ -183,7 +183,7 @@ export async function staffOnlyMarks(
     ) m
     WHERE m.unit OR m.above`);
   for (const row of rows) {
-    marks.set(row.id, Object.freeze({ unit: row.unit === true, above: row.above === true }));
+    marks.set(row.id, Object.freeze({ unit: row.unit, above: row.above }));
   }
   return marks;
 }

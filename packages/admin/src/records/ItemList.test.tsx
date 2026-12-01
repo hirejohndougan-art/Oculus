@@ -63,6 +63,46 @@ describe("Item records", () => {
     expect(router.state.location.search).toBe("");
   });
 
+  it("marks imported staff-only units, and units under one, in words beside the status (S-096b2)", async () => {
+    const unit = {
+      ...ROW,
+      recordId: "6a1b8c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+      title: "Invented donor file",
+      state: "draft",
+      staffOnlyImport: { unit: true, above: false },
+    };
+    const under = {
+      ...ROW,
+      recordId: "7b2c9d3e-4f5a-4b6c-9d7e-8f9a0b1c2d3e",
+      title: "Invented appraisal",
+      state: "draft",
+      staffOnlyImport: { unit: true, above: true },
+    };
+    const child = {
+      ...ROW,
+      recordId: "8c3d0e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+      title: "Invented letter",
+      state: "draft",
+      staffOnlyImport: { unit: false, above: true },
+    };
+    server({
+      "GET /api/records?limit=25": [200, { records: [ROW, unit, under, child], next: null }],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    const rowOf = async (title: string) =>
+      (await screen.findByRole("link", { name: title })).closest("tr") as HTMLElement;
+    const marked = "Marked staff-only: read before publishing";
+    expect(within(await rowOf("Invented donor file")).getByText(marked)).toBeTruthy();
+    // A unit both marked and under a marked one is told about its own mark first.
+    expect(within(await rowOf("Invented appraisal")).getByText(marked)).toBeTruthy();
+    expect(
+      within(await rowOf("Invented letter")).getByText("Under a staff-only unit"),
+    ).toBeTruthy();
+    const plain = await rowOf(ROW.title);
+    expect(within(plain).queryByText(marked)).toBeNull();
+    expect(within(plain).queryByText("Under a staff-only unit")).toBeNull();
+  });
+
   it("says when the site has no records, and when nothing matches", async () => {
     server({ "GET /api/records?limit=25": [200, { records: [], next: null }] });
     renderAt(`/sites/${SITE_1}`);
