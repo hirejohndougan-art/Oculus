@@ -48,6 +48,13 @@ Oculus also shows each site's public side, the pages visitors will see, on this 
 
 **If you set up Oculus before the public sites came** (the black window says "The public sites aren't set up on this computer yet"): close Oculus, then in a Command Prompt in the Oculus folder run `node packages\api\dist\desktop-database-cli.js` (`npm run desktop:database` on a Mac or Linux). It asks for the `postgres` password once more and adds the read-only account. Then start Oculus as usual. If adding it fails, nothing else changes: Oculus still starts as before, without the public sites, and you can try again later.
 
+Things to know about the public side on this computer (S-116, D-206):
+
+- **The View public site button** opens your default browser. If this computer can't start one, the button shows the address in a new tab of the window you are in instead.
+- **Restrictions that begin while Oculus is open** (a donor's access restriction, T-034f) are applied when Oculus starts, not while it runs. A record whose restriction begins today may still show on the public side here until you close and start Oculus again.
+- **Other web pages in your browser can read what the public sites publish**, as on a server: published records and images are answered to any page (`Access-Control-Allow-Origin: *`). Nothing private is in them (D-206).
+- **Cookies are shared between the public sites here**, because browsers don't tell `localhost` ports apart. The public side sets no cookie today; when site passwords for visitors (T-080f) or "show a popup once" (T-088g2) set one, each cookie's name must carry its site's ID (D-206).
+
 ## Keep these safe
 
 - **Your database.** Oculus backs it up by itself before every update that changes it, into `%APPDATA%\Oculus\backups`. To make a backup any time, in a Command Prompt in the Oculus folder: `npm run db:backup -- C:\path\to\my.oculus-backup` with `set OCULUS_DATABASE_URL=postgresql://oculus_owner@localhost:5432/oculus` first. Copy backups somewhere safe (a USB drive or cloud folder) with a copy of the secret key below.
@@ -59,7 +66,7 @@ Oculus also shows each site's public side, the pages visitors will see, on this 
 
 Close Oculus first. Then, in the Oculus folder, `git pull` (or replace the folder's contents with a new download, keeping nothing of the old one), and double-click `start-oculus.cmd` as usual. It sees what changed by itself (it doesn't need git for that) and builds Oculus again; it needs the internet for a minute only when the update changed what Oculus needs, and says so. If you forget to close Oculus first, the double-click just opens another window on the running one; close it and start again to use the update. If the update changes the database, Oculus backs it up first and says where the backup is. If it can't make the backup, it changes nothing and says why. (It finds PostgreSQL's backup tools in `C:\Program Files\PostgreSQL`; if you installed PostgreSQL somewhere else, set `PG_BIN` to its `bin` folder.)
 
-To undo an update with one of those backups, ask for help: it means making a new, empty database in pgAdmin owned by `oculus_owner`, restoring into it with `npm run db:restore`, and pointing `desktop.json` at it. It rebuilds Oculus and updates the database by itself. After a restore everyone signs in again, and anything changed since that backup (a password, a two-step set-up, a role) is back as it was then.
+To undo an update with one of those backups, ask for help: it means making a new, empty database in pgAdmin owned by `oculus_owner`, restoring into it with `npm run db:restore`, and pointing `desktop.json` at it. It rebuilds Oculus and updates the database by itself. After a restore everyone signs in again, and anything changed since that backup (a password, a two-step set-up, a role) is back as it was then. If the update you are undoing was the one that added public sites on this computer (T-071), an older Oculus refuses `desktop.json`'s `publicDatabaseUrl` and `publicPorts`: remove those two lines from the file before starting the older one (S-116).
 
 ## If you forget your password
 

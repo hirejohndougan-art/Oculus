@@ -62,6 +62,7 @@ import {
   appWindowArgs,
   chooseDatabaseUrl,
   defaultOpenDefault,
+  tryOpenDefault,
   defaultOpenWindow,
   openOnRunning,
   type WindowProcess,
@@ -711,7 +712,11 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
                 db: writer,
                 ownHost,
                 origins: new Map(sites.map((s) => [s.siteId, s.origin])),
-                open: openDefault,
+                open: (address) => {
+                  if (options.openDefault === undefined) return tryOpenDefault(address);
+                  options.openDefault(address);
+                  return true;
+                },
                 log: (code) => {
                   err(`Opening a public site failed (${code}).`);
                 },

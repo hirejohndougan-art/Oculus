@@ -160,7 +160,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| D-195 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
+| D-206 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
 | Q-16 | W24 | Who reads a loan's valuation, insurance and lender (for John; used, on main) |
 | D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |

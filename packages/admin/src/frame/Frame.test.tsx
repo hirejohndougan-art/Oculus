@@ -99,6 +99,27 @@ describe("the frame", () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it("on the desktop, opens the link itself when the launcher could not start a browser (S-116)", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    fakeServer({
+      "GET /api/me": [
+        200,
+        {
+          ...me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1]),
+          opensPublicSites: "desktop",
+        },
+      ],
+      "POST /api/desktop/public-site": [200, { opened: false }],
+    });
+    renderAt("/");
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    await userEvent.click(await within(nav).findByRole("link", { name: /^View public site/ }));
+    await waitFor(() => {
+      expect(open).toHaveBeenCalledWith("http://localhost:4781/", "_blank", "noopener,noreferrer");
+    });
+  });
+
   it("shows the button disabled, with the reason, when the site has no public address", async () => {
     fakeServer({ "GET /api/me": [200, me([A1])] });
     renderAt("/");

@@ -2551,3 +2551,10 @@ Rechecked on 2026-12-01 against the npm registry. Nothing that D-006 turned down
 - **Vite 8:** 8.4.0 still depends on `lightningcss ^1.33.0`, whose license is MPL-2.0 (file-level copyleft, not allowed under D-002; the license check would fail).
 - **Move when** typescript-eslint's peer range includes TypeScript 7, or Vite drops `lightningcss` as a required dependency; each move gets its own decision entry and task. T-001b stays open for the next recheck (the upkeep run's `npm outdated` step).
 - **Rejected:** adding MPL-2.0 to the license allowlist, or running lint against a TypeScript version outside its declared range.
+
+## D-206 — Desktop public sites: loopback IIIF answers any page, restrictions apply at start, cookies need the site's ID in their name (2026-12-01, S-116, S3)
+From T-071's review (points 4 to 6 of S-116).
+- **Restrictions that begin while Oculus is open** (T-034f, D-123) are applied at start only. *Rejected:* a daily pass while open (a timer and a second writer on the records for a person who restarts most days; the server runs its own pass). The desktop guide says so.
+- **IIIF and published JSON on the loopback ports answer any web page** (`Access-Control-Allow-Origin: *`), as on a server. Only what the public may see is served there, no credential travels with it, and the viewers (Mirador and others) need it. *Rejected:* limiting the desktop to its own origins (a viewer on another site couldn't show the person's images, and the data is public anyway).
+- **Cookies are shared between ports** on `localhost`. The public side sets none now. Any task that makes it set one (T-080f, T-088g2) names the cookie with the site's ID (`oculus_<what>_<siteId>`) and sets no `Domain`, so one site's cookie can't be mistaken for another's. *Rejected:* distinct host names per site (`site1.localhost`): not every browser resolves them.
+- **The public reader's role** on an older database is made only when the admin address and `ownerDatabaseUrl` reach the same PostgreSQL server (`sameServer`, same port and start time), so the role and its grants are never split between servers.
