@@ -57,6 +57,16 @@
  * - `PUT /api/sites/:id/design/header-footer` `{ header, footer, notice? }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves them as a draft, checked whole by core.
+ * - `GET /api/sites/:id/field-display`: the fields the site's public pages
+ *   leave out (T-082c, D-164), live: `{ display: { hidden }, version,
+ *   templates }`, `templates` being the organization's templates with
+ *   their public fields only (`hideable` false for `rights`).
+ * - `PUT /api/sites/:id/design/field-display` `{ hidden }` (with
+ *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
+ *   saves them as a draft (the `page_templates` part), checked whole by
+ *   core against the organization's templates: a staff field
+ *   (`staff_field`), `rights` (`rights_always_shown`), and a template or
+ *   field it doesn't have (`unknown_template`, `unknown_field`) are `422`.
  *
  * - `POST /api/sites/:id/editor-pass` `{ path? }` (T-087a, D-166): for
  *   those who may change the site's design (as its drafts; anyone else
@@ -357,6 +367,35 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { headerFooter: result.value };
+      }),
+    },
+    // The show/hide toggles for each template's public fields (T-082c, D-164, D-026).
+    {
+      method: "GET",
+      path: "/api/sites/:id/field-display",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSiteFieldDisplay(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/design/field-display",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["hidden"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteFieldDisplayDraft(
+          context,
+          request.params.id ?? "",
+          body,
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return { fieldDisplay: result.value };
       }),
     },
     {

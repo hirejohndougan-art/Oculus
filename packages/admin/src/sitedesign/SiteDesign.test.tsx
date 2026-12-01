@@ -702,6 +702,114 @@ describe("page templates (T-084e)", () => {
   });
 });
 
+describe("fields shown (T-082c)", () => {
+  const LIVE = {
+    display: { hidden: { "t-object": ["maker"] } },
+    version: 3,
+    templates: [
+      {
+        key: "t-object",
+        label: "Object <form>",
+        fields: [
+          { key: "rights", label: "Rights", hideable: false },
+          { key: "maker", label: "Maker", hideable: true },
+          { key: "note", label: "Note", hideable: true },
+        ],
+      },
+      { key: "t-empty", label: "Nothing public", fields: [] },
+    ],
+  };
+
+  it("lists each template's public fields, rights always shown, and saves the hidden ones as a draft", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/field-display`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: () => [
+        200,
+        { draft: { theme: null, fieldDisplay: draft } },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/field-display`]: (put) => {
+        draft = {
+          display: put.body,
+          version: 1,
+          basedOn: 3,
+          changedAt: "2026-11-30T10:00:00.000Z",
+        };
+        return [200, { fieldDisplay: draft }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/page-templates`);
+    const group = await screen.findByRole("group", { name: "Object <form>" });
+    const rights = within(group).getByRole<HTMLInputElement>("checkbox", {
+      name: "Rights (always shown)",
+    });
+    expect([rights.checked, rights.disabled]).toEqual([true, true]);
+    const maker = within(group).getByRole<HTMLInputElement>("checkbox", { name: "Maker" });
+    const note = within(group).getByRole<HTMLInputElement>("checkbox", { name: "Note" });
+    expect([maker.checked, note.checked]).toEqual([false, true]);
+    // A template with no public field isn't listed.
+    expect(screen.queryByRole("group", { name: "Nothing public" })).toBeNull();
+    await user.click(note);
+    await user.click(maker);
+    await user.click(screen.getByRole("button", { name: "Save fields shown" }));
+    expect(
+      await screen.findByText("Fields saved in the draft. Publish to show the change."),
+    ).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({ hidden: { "t-object": ["note"] } });
+    expect(await screen.findByText(/Not published yet: the fields shown/)).toBeTruthy();
+  });
+
+  it("edits the draft with If-Match, and shows the server's refusal", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/field-display`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: [
+        200,
+        {
+          draft: {
+            theme: null,
+            fieldDisplay: {
+              display: { hidden: {} },
+              version: 4,
+              basedOn: 3,
+              changedAt: "2026-11-30T10:00:00.000Z",
+            },
+          },
+        },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/field-display`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["display", "hidden", "t-object", "0"],
+              code: "staff_field",
+              message: "This field is staff-only, so it never shows.",
+            },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/page-templates`);
+    const group = await screen.findByRole("group", { name: "Object <form>" });
+    // The draft, not the live toggles: nothing hidden.
+    const maker = within(group).getByRole<HTMLInputElement>("checkbox", { name: "Maker" });
+    expect(maker.checked).toBe(true);
+    await user.click(maker);
+    await user.click(screen.getByRole("button", { name: "Save fields shown" }));
+    expect(await screen.findByText(/This field is staff-only/)).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v4"');
+    expect(put?.body).toEqual({ hidden: { "t-object": ["maker"] } });
+  });
+});
+
 describe("menus (T-084c)", () => {
   const LIVE = {
     menus: {
