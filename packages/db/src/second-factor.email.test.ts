@@ -736,6 +736,91 @@ describe("attacks", () => {
     ).toEqual([{ method: "email" }]);
   });
 
+  it("never resets an authenticator with an emailed code, even as the writer posing as an email-using system manager (review)", async () => {
+    await ready();
+    const org = await organization();
+    const writer = await writerDatabase();
+    const target = await member(org);
+    await giveTestFactor(db, keys, target.userId, 3);
+    // The writer makes the bootstrap admin's full session by email, as D-215 allows.
+    const mail = mailbox();
+    const p = await pending(admin, org);
+    // (Through the real routes: the admin may already be on email from an earlier test.)
+    const adminFactor = await db.rows<{ id: string; kind: string }>(sql`
+      SELECT id::text AS id, kind FROM public.second_factors
+      WHERE user_id = ${admin}::uuid AND state = 'active'`);
+    let token: string;
+    if (adminFactor[0]?.kind === "email") {
+      ok2(await sendSecondStepCode(db, p.token, "sign_in", mail.deliver));
+      const done = await completeSecondStep(db, keys, p.token, {
+        source: source(),
+        code: mail.last(),
+      });
+      if (!done.ok) throw new Error(JSON.stringify(done));
+      token = done.token;
+    } else {
+      ok2(await startEmailEnrolment(db, p.token, mail.deliver));
+      const done = await confirmEnrolment(db, keys, p.token, {
+        code: mail.last(),
+        source: source(),
+      });
+      if (!done.ok) throw new Error(JSON.stringify(done));
+      token = done.token;
+    }
+    const [af] = await db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.second_factors
+      WHERE user_id = ${admin}::uuid AND state = 'active'`);
+    // The application refuses before any code is checked.
+    ok2(await sendSecondStepCode(db, token, "admin_reset", mail.deliver));
+    expect(
+      await resetSecondFactor(
+        db,
+        keys,
+        token,
+        target.userId,
+        { source: source(), code: mail.last() },
+        () => Promise.resolve(),
+      ),
+    ).toMatchObject({ ok: false, issues: [{ code: "not_permitted" }] });
+    // The database refuses the writer's own reset pass, with a code it chose.
+    const [session] = await db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.sessions WHERE user_id = ${admin}::uuid AND stage = 'full'
+      ORDER BY created_at DESC LIMIT 1`);
+    const salt = Buffer.alloc(16, 9);
+    // Past the 30 seconds since the application's own code, so only the guard can refuse.
+    await age(session?.id as SessionId, 31);
+    await expect(
+      writer.transaction(async (tx) => {
+        await tx.execute(sql`
+          INSERT INTO public.second_step_email_codes
+            (id, user_id, factor_id, session_id, purpose, salt, code_hash, created_at, expires_at)
+          VALUES (gen_random_uuid(), ${admin}::uuid, ${af?.id ?? ""}::uuid, ${session?.id ?? ""}::uuid,
+                  'admin_reset', ${salt}, sha256(${salt} || convert_to('111111', 'UTF8')),
+                  clock_timestamp(), clock_timestamp() + interval '10 minutes')`);
+        await tx.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, target_user_id, created_at,
+             created_xact, email_code)
+          VALUES (gen_random_uuid(), ${admin}::uuid, ${af?.id ?? ""}::uuid, ${session?.id ?? ""}::uuid,
+                  'admin_reset', 'email', ${target.userId}::uuid, clock_timestamp(),
+                  pg_current_xact_id(), '111111')`);
+      }),
+    ).rejects.toMatchObject({ constraint: "second_step_passes_target" });
+    expect(
+      await db.rows(sql`SELECT state FROM public.second_factors
+                        WHERE user_id = ${target.userId}::uuid`),
+    ).toEqual([{ state: "active" }]);
+  });
+
+  it("emails a reset's code only to a system manager", async () => {
+    await ready();
+    const org = await organization();
+    const person = await emailPerson(org);
+    expect(
+      await sendSecondStepCode(db, person.token, "admin_reset", person.mail.deliver),
+    ).toMatchObject({ code: "invalid_request" });
+  });
+
   it("limits sending: 30 seconds between two, 5 a session and 10 a person in an hour, whoever inserts", async () => {
     await ready();
     const org = await organization();
