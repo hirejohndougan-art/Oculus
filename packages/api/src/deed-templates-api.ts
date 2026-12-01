@@ -37,6 +37,7 @@
  */
 import type { RecordService, ServiceRefusal } from "@oculus/service";
 import { Refusal } from "./errors.js";
+import { deedFormWords } from "./deed-form-words.js";
 import { fileReply } from "./file-replies.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -61,6 +62,15 @@ interface Shared {
 }
 
 const MISSING = new Set(["unknown_deed_template", "unknown_version", "unknown_accession"]);
+
+/**
+ * The paper form's countersignature heading in the template's language
+ * (S-152, S-128): T-089's approved wording only, never a draft (a paper
+ * form goes to a real donor), so English until the language is approved.
+ */
+function paperHeading(language: string): string {
+  return deedFormWords(language).acceptedForOrganization;
+}
 
 export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
@@ -200,11 +210,10 @@ export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/deed-templates/:id/pdf",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const accessionId = queryText(request, "accessionId");
-        const result = await service.paperDeedForm(
-          context,
-          request.params.id ?? "",
-          accessionId === undefined ? {} : { accessionId },
-        );
+        const result = await service.paperDeedForm(context, request.params.id ?? "", {
+          ...(accessionId === undefined ? {} : { accessionId }),
+          acceptedForOrganization: paperHeading,
+        });
         if (!result.ok) return refusedHere(result, reply);
         return fileReply({
           body: result.value.pdf,
@@ -219,11 +228,10 @@ export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/deed-templates/:id/pdf/check",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const accessionId = queryText(request, "accessionId");
-        const result = await service.paperDeedForm(
-          context,
-          request.params.id ?? "",
-          accessionId === undefined ? {} : { accessionId },
-        );
+        const result = await service.paperDeedForm(context, request.params.id ?? "", {
+          ...(accessionId === undefined ? {} : { accessionId }),
+          acceptedForOrganization: paperHeading,
+        });
         if (!result.ok) return refusedHere(result, reply);
         const { pages, replaced, unprintable, font } = result.value;
         return { pages, replaced, unprintable, font };
