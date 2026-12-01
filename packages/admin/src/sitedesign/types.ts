@@ -351,6 +351,8 @@ export interface GlobalBlock {
   readonly id: string;
   readonly name: string;
   readonly blocks: readonly PageBlock[];
+  /** The site's exhibits (T-088i1, core's site-pages.ts): kept as read until the Exhibits tab edits them. */
+  readonly exhibits?: readonly unknown[];
 }
 
 export const MAX_GLOBAL_BLOCKS = 50;

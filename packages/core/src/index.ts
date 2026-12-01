@@ -1015,8 +1015,12 @@ export {
   pageRecordIds,
   placedGlobalIds,
   validateGlobalBlock,
+  validateExhibit,
   validateSitePage,
   validateSitePages,
+  MAX_EXHIBITS,
+  MAX_EXHIBIT_PAGES,
+  MAX_EXHIBIT_SUMMARY,
 } from "./site-pages.js";
 export type {
   LegalPage,
@@ -1029,6 +1033,7 @@ export type {
   GlobalBlock,
   GlobalBlockPlacement,
   SitePageBlock,
+  Exhibit,
 } from "./site-pages.js";
 export {
   STARTER_THEMES,
@@ -1045,8 +1050,11 @@ export {
   MAX_FORM_INTRO,
   isFormKind,
   validateFormAnswers,
+  type FormAnswers,
+  type FormField,
+  type FormFieldType,
+  type FormKind,
 } from "./site-forms.js";
-export type { FormAnswers, FormField, FormFieldType, FormKind } from "./site-forms.js";
 export {
   EMPTY_HEADER_FOOTER,
   HEADER_FOOTER_PARTS,

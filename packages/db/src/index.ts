@@ -771,12 +771,15 @@ export {
   writeSiteHeaderFooter,
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
-export { readPublicMapTiles, readPublicPlacePoints, type PublicPlacePoint } from "./public-look.js";
 export {
+  readPublicMapTiles,
+  readPublicPlacePoints,
   readPublicSitePage,
   readPublicSiteMedia,
+  type PublicPlacePoint,
   type PublicSitePage,
   type PublicSiteMedia,
+  type ExhibitPart,
 } from "./public-look.js";
 export {
   SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
@@ -799,8 +802,8 @@ export {
   mediaNotOnSite,
   readSiteMedia,
   updateSiteMediaDescription,
+  type SiteMedia,
 } from "./site-media.js";
-export type { SiteMedia } from "./site-media.js";
 export {
   MAX_REDIRECT_PAGE,
   SITE_REDIRECT_TABLE_PRIVILEGES,
@@ -810,12 +813,12 @@ export {
   readPublicSiteRedirect,
   readSiteRedirect,
   writeSiteRedirect,
+  type StoredSiteRedirect,
 } from "./site-redirects.js";
-export type { StoredSiteRedirect } from "./site-redirects.js";
 export {
   SITE_SEARCH_TABLE_PRIVILEGES,
   readPublicSiteSearch,
   readSiteSearch,
   writeSiteSearch,
+  type StoredSiteSearch,
 } from "./site-search-settings.js";
-export type { StoredSiteSearch } from "./site-search-settings.js";

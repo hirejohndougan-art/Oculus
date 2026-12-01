@@ -59,6 +59,39 @@ export interface PublicSitePage {
   readonly pageAddresses: Readonly<Record<string, string>>;
   /** Which records the page uses are public on the site. */
   readonly publicRecords: readonly string[];
+  /**
+   * The exhibit the page is the cover or one of the pages of (T-088i1,
+   * migration 0111): the stored exhibit, unchecked (the caller checks it
+   * with core), and its live pages in order, the cover first.
+   */
+  readonly exhibit?: { readonly exhibit: unknown; readonly parts: readonly ExhibitPart[] };
+}
+
+/** One page of an exhibit as the public pages need it: where it is and what it's called. */
+export interface ExhibitPart {
+  readonly id: string;
+  readonly title: string;
+  readonly address: string;
+}
+
+function exhibitEntry(value: unknown): Pick<PublicSitePage, "exhibit"> {
+  const exhibit = exhibitOf(value);
+  return exhibit === undefined ? {} : { exhibit };
+}
+
+function exhibitOf(value: unknown): PublicSitePage["exhibit"] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const found = value as { exhibit?: unknown; parts?: unknown };
+  if (found.exhibit === undefined || !Array.isArray(found.parts)) return undefined;
+  const parts: ExhibitPart[] = [];
+  for (const part of found.parts as unknown[]) {
+    if (typeof part !== "object" || part === null) continue;
+    const { id, title, address } = part as Record<string, unknown>;
+    if (typeof id === "string" && typeof title === "string" && typeof address === "string") {
+      parts.push(Object.freeze({ id, title, address }));
+    }
+  }
+  return Object.freeze({ exhibit: found.exhibit, parts: Object.freeze(parts) });
 }
 
 function addressesOf(value: unknown): Readonly<Record<string, string>> {
@@ -208,6 +241,7 @@ export async function readPublicSitePage(
       globals: Object.freeze(globals),
       pageAddresses: addressesOf(found.pageAddresses),
       publicRecords: idsOf(found.publicRecords),
+      ...exhibitEntry(found.exhibit),
     });
   });
 }
