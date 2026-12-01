@@ -15,6 +15,7 @@ const EMPTY: CleanupResult = Object.freeze({
   secondStepThrottles: 0,
   secondStepAlerts: 0,
   passwordResets: 0,
+  visitorUnlocks: 0,
 });
 
 afterEach(() => {

@@ -634,8 +634,18 @@ export {
   checkNewSitePassword,
   siteThrottleKey,
   siteThrottleUserKey,
+  PUBLIC_ACCESS,
+  SITE_PUBLIC_THROTTLE,
+  VISITOR_THROTTLE,
+  VISITOR_UNLOCK_SECONDS,
+  hashVisitorToken,
+  isPublicAccess,
+  isVisitorToken,
+  newVisitorToken,
+  siteThrottlePublicKey,
+  visitorThrottleKey,
 } from "./site-passwords.js";
-export type { SitePasswordContext } from "./site-passwords.js";
+export type { PublicAccess, SitePasswordContext } from "./site-passwords.js";
 export type {
   ThrottleRule,
   ThrottleState,

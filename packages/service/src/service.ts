@@ -168,6 +168,10 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import {
+  sitePublicAccessOperations,
+  type SitePublicAccessOperations,
+} from "./site-public-access.js";
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import {
@@ -614,6 +618,7 @@ export interface RecordService
     AccessionOperations,
     StorageOperations,
     ThemeOperations,
+    SitePublicAccessOperations,
     SiteLogoOperations,
     LoanOperations,
     EadImportOperations,
@@ -4281,6 +4286,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
     ...themeOperations(run),
+    ...sitePublicAccessOperations(run),
     ...loanOperations(run),
     ...customRoleOperations(run),
     submitForReview: workflowAction("submit_for_review"),

@@ -57,6 +57,7 @@ import {
 import type { Database, Queryable } from "./client.js";
 import { sql } from "./sql.js";
 import { publicRecordIn } from "./workflow.js";
+import { publicSearchDocument, type PublicSearchDocument } from "./public-search.js";
 
 /** At most this many records public on one site are counted (more refuses). */
 export const MAX_PUBLIC_COUNT_RECORDS = 10_000;
@@ -219,6 +220,12 @@ export interface PublicTermCountsForStaff {
    * oai_dc record, for the stored OAI-PMH datestamps. Never shown.
    */
   readonly fingerprints: ReadonlyMap<string, string>;
+  /**
+   * What each counted record puts in the public search index (T-080d2,
+   * D-153; facets T-080d3, D-155): from its public Dublin Core only (never a
+   * staff-only field), through `publicSearchDocument`.
+   */
+  readonly searchDocuments: ReadonlyMap<string, PublicSearchDocument>;
 }
 
 /** As `publicTermCounts`, with the staff-only count of records left out and why. */
@@ -292,6 +299,7 @@ async function countIn(
     let counted = 0;
     let leftOutRecords = 0;
     const fingerprints = new Map<string, string>();
+    const searchDocuments = new Map<string, PublicSearchDocument>();
     const leftOut = new Map<string, number>();
     for (const id of ids) {
       if (shouldStop?.() === true) return refused([], "stopped", "The count was stopped.");
@@ -308,6 +316,8 @@ async function countIn(
       counted += 1;
       const { view, template, mapping, output } = one.value;
       fingerprints.set(id, createHash("sha256").update(output.oaiDcXml, "utf8").digest("hex"));
+      // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
+      searchDocuments.set(id, publicSearchDocument(output.dublinCore));
       const mapped = validateDublinCoreMapping(mapping, template);
       if (!mapped.ok) continue;
       const shownFields = new Set(
@@ -353,6 +363,7 @@ async function countIn(
         leftOut: Object.freeze(Object.fromEntries([...leftOut].sort(([a], [b]) => compare(a, b)))),
         recordsLeftOut: leftOutRecords,
         fingerprints,
+        searchDocuments,
       }),
     };
   });

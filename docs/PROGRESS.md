@@ -2,6 +2,72 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:58 CT — W18 — S-103c ID number and template screens: links to the records a change touches, and the cached list
+- Result: built, not reviewed (Stage 2b: the merge trains merge it); item 6's server part filed as S-118
+- What changed: branch autopilot/S-103c, last commit 141c55dd; base: autopilot/S-103b merged with main. The confirmations on the ID number and template screens list the records a change touches as links (read when asked for); an ID number type's form keeps what was typed when a newer version arrives from an old cached list, and says so.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 19:46 CT — W18 — S-113 Public pages: what a page costs, and the focus ring on the header
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-113, last commit ef6110a1; base: main. A site's look is kept for two seconds, so a page with its stylesheet and logo is one database read where it was three (forty requests: forty reads before, one after); the header's and footer's focus rings are drawn in a colour checked on that ground; the theme's shadow is drawn. The header styles plain and sidebar are filed as S-117.
+- Decisions: D-147 amended (a change of look shows within two seconds)
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: nothing to do; say so if a change of theme or logo must show at once (the setting can be 0)
+- Next: the next not-started task
+
+## 2026-11-30 19:34 CT — W18 — S-098b Review queue: Propose in the editor, withdrawing one's own, and "more than these"
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-098b, last commit 3160a036; base: autopilot/S-085b merged with autopilot/S-086b2a and main. A save the approval step holds is offered as "Propose this change" with a reason; the review page lets the proposer withdraw their own change and shows further pages of waiting changes; catalogers get the page's link while the step is on.
+- Decisions: D-140 amended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 19:28 CT — MT2 (merge train) — train-MT2-1: T-080a, T-080b, T-080c, T-080d1, T-080d2, T-080d3, T-080e, T-080f1, T-080f2, T-080f3
+- Result: merged, not reviewed (Stage 2b): ten public-page branches, the bottom of the Phase 4 chain
+- What changed: merged from integrate-T-080a and autopilot/T-080b, T-080c, T-080d, T-080d2, T-080d3, T-080e, T-080f1, T-080f2 and T-080f3: server-built public pages (the page reply, the site's look, stylesheet and logo, the 404 page), the item page, collection and finding-aid pages, browse, search and its facets, person, group and place pages, and locked and restricted sites (the setting, visitor unlocks, the gate on every path). Each branch was merged against the commit its own work sits on, so older copies of already-reviewed work on a branch didn't override main's reviewed code. Migrations renumbered above main's highest: 0140 to 0150, 0091 to 0151, 0092 to 0152, 0093 to 0153, 0094 to 0154, 0096 to 0155.
+- Fixed by the train (each with a test): the site logo now follows 0142's released mark (a logo released from quarantine isn't shown or sent until a scan finds it clean); a visitor's unlock reads the clock once (its end was sometimes a microsecond past the table's seven days, so an unlock failed now and then); 0152 and 0155 are named in the upgrade test, with a test of 0155's new columns on stored rows. Also: the pages' limit test moved back to the end of its file, one lint finding, and DECISIONS.md merged entry by entry.
+- Decisions: none new (D-147, D-152, D-153 and D-155 came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch before the lock; under the lock main (MT1's batches) was merged in, four files took both sides, main's cleanup runner got the new visitor-unlock count, and the type check, Prettier and the touched tests passed · tests_passing 6,193 on the batch (main's floor of 6,254, raised by MT1 meanwhile, is kept) (floor was 6,039 when the batch was built) · npm audit clean. One of main's own tests (staff-api.file-scans.release.test.ts, the events after a release) failed once in an earlier run when the scan finished before the test read the events, and passed alone and in the next full run: a timing fault in the test, noted in REVIEW-LATER.md.
+- Next: train-MT2-2 (T-080f4 and the Site Design chain, T-084a to T-084d4, T-081a)
+## 2026-11-30 19:26 CT — W18 — S-071c Admin: the EAD settings screen
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-071c, last commit 5a7ea912; base: autopilot/S-071b. System settings › Finding aids: system managers enter the agency code, country code, the organization's name and the language of its descriptions, each rule said in words, the server's problems shown by box.
+- Decisions: a note under D-120
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 19:25 CT — build run — S-096b2 Imported staff-only units: the mark in lists (Stage 2b, build)
+- Result: built, not reviewed
+- What changed: on autopilot/S-096b2 (base autopilot/S-096b): `staffOnlyMarks` (db) finds a page's unconfirmed imported staff-only units and units under one in one query; the service's items list and staff search add `staffOnlyImport` to those rows only where the person may edit or publish the record; the admin's items list shows the mark in words beside the status.
+- Decisions: D-188 note (no confirming without publishing; no arrangement tree in the admin yet); no migration
+- Review: none (Stage 2b: the merge trains merge it; reviewed later)
+- Gate: not run (Stage 1 rules): packages/db, service, api and admin 2828 passed; type check, lint, Prettier clean
+- Next: the next not-started task, or Stage 3's review list once the trains finish
+
+## 2026-11-30 19:21 CT — W18 — S-071b The organization's EAD settings and their use in every export
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-071b, last commit 9b28afca; base: autopilot/S-071a. System managers set the organization's agency code, country code, name and description language (`/api/organization/ead-settings`, by version, logged); the staff and public EAD exports, both versions, write them into the header with "This finding aid was produced by Oculus on <time>". Migration 0195.
+- Decisions: D-120 amended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: S-071c (the settings screen) can now be built on this branch
+
+## 2026-11-30 18:49 CT — W18 — T-089 Online deed form: its own wording in the template's language
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-089, last commit 65e43f0a; base: autopilot/T-067d2. The form page's own wording (buttons, steps, hints, problems, thank-you pages, the script's words, file problems) comes from one table per language in the code; Spanish is written as a draft and English stays the fallback. docs/DEED_FORM_WORDING.md lists English beside Spanish for a fluent reader.
+- Decisions: D-147 extended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: approve the Spanish wording (after a fluent speaker reads docs/DEED_FORM_WORDING.md) before any public form uses it
+- Next: the next not-started task
+
 ## 2026-11-30 18:47 CT — MT1 — train-MT1-2: 10 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: S-104 and S-105 (integrate-S-104, one branch for both), S-094a and S-086a (integrate-S-094a, both), S-082 (integrate-S-082), S-083 and S-094b (integrate-P2b, both), S-109 and S-092 (autopilot branches), S-079a (integrate-S-079a). Built on train-MT1-1. Conflicts: `isDatabaseTimeout` (db client.ts) keeps S-063's 55P03 and S-104's IdleLimitError; staff-api.ts keeps S-086a's, T-073a's and S-082's entries; DECISIONS.md and PROGRESS.md keep both sides; ROADMAP.md and SPRINT.md keep main's lines. S-092's migration 0141 lands below main's highest (out of number order, as others this sprint: for the end-of-sprint sweep).

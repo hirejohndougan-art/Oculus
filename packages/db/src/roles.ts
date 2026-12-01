@@ -23,6 +23,7 @@ import { DEFINITION_EVENT_TABLE_PRIVILEGES } from "./definition-events.js";
 import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
 import { EAD_IMPORT_TABLE_PRIVILEGES } from "./ead-imports.js";
 import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
+import { SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES } from "./site-public-access.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -137,6 +138,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Site passwords (T-019d1, D-128): a row per site, changed in place
   // (never deleted); unlocks made and removed; their change log insert only.
   ...SITE_PASSWORD_TABLE_PRIVILEGES,
+  // A site's public access and visitors' unlocks (T-080f2, D-152): the
+  // setting made and changed, its log insert only, unlocks made and deleted.
+  ...SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
   // Definitions made or changed (S-064, D-117): append-only, written by
   // migration 0058's triggers.
   ...DEFINITION_EVENT_TABLE_PRIVILEGES,
@@ -145,6 +149,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   oai_datestamps: ["INSERT", "UPDATE"],
   // EAD imports (T-059c2, D-142): one row per confirmed import, only added.
   ...EAD_IMPORT_TABLE_PRIVILEGES,
+  // The public search index (T-080d2, D-153): each site's set replaced by
+  // the background pass; a record no longer shown loses its row.
+  public_search_documents: ["INSERT", "UPDATE", "DELETE"],
   // Themes and each site's theme settings (T-079a, D-135): installed and
   // installed again (UPDATE also for the lock a site's save takes), chosen
   // and adjusted; never deleted by the writer.
@@ -668,8 +675,14 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
   "public.shared_record_home(uuid, uuid, uuid)",
+  // T-080c (D-147): a published archival unit's public parts, by page.
+  "public.public_record_contents(uuid, uuid, uuid, integer, integer)",
+  // T-080e (D-147): the published records that name a person, group or place.
+  "public.public_records_naming(uuid, uuid, uuid, integer, integer)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
+  // T-080a (D-147): a site's name, theme and logo for its public pages.
+  "public.public_site_look(uuid, uuid)",
 ]);
 
 /**

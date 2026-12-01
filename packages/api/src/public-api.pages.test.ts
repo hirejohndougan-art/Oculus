@@ -1,0 +1,702 @@
+// The public sites' server-built pages (T-080a, D-147, migration 0150)
+// through the real admin server: on a public host, a request for a page at
+// any path nothing answers gets the site's page-not-found page, the same
+// bytes every time, with the page policy (no script); a request for data
+// gets the JSON 404 as before; the site's stylesheet is drawn from its
+// chosen theme and adjustments; its logo is shown with its description and
+// sent from its public host. Every name, record and file is invented.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, newSiteId } from "@oculus/core";
+import {
+  checkPublicReaderConnection,
+  grantPublicReaderRole,
+  insertTemplateVersion,
+  openDatabase,
+  queueScan,
+  recordScanResult,
+  releaseQuarantine,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { pngOf } from "../../service/src/images.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER } from "./staff-api.js";
+import {
+  INC,
+  actorOf,
+  fullSession,
+  makeAs,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
+import { DEFAULT_LOOK, publicPages } from "./public-pages.js";
+
+const ADMIN = "http://localhost";
+const PUBLIC = "http://127.0.0.1";
+const BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let app: FastifyInstance;
+let dir: string;
+let filesDir: string;
+let token = "";
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+const get = (url: string, accept?: string, host = "127.0.0.1") =>
+  app.inject({
+    method: "GET",
+    url,
+    headers: { host, ...(accept === undefined ? {} : { accept }) },
+  });
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t080a_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+  // The site's name, with characters that must be escaped.
+  await w.db.execute(sql`UPDATE public.sites SET name = 'Invented <Harbour> & Society'
+    WHERE id = ${w.a1}::uuid`);
+  dir = mkdtempSync(join(tmpdir(), "oculus-t080a-"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus admin</title>");
+  mkdirSync(join(dir, "assets"));
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-t080a-files-"));
+  app = await buildAdminServer({
+    db: w.db,
+    publicDb: reader,
+    env: {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+      OCULUS_ADMIN_ORIGIN: ADMIN,
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      OCULUS_FILES_DIR: filesDir,
+    },
+    adminFiles: loadAdminFiles(dir),
+    log: () => undefined,
+  });
+  token = (await fullSession(w.db, w.root, w.a)).token;
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(filesDir, { recursive: true, force: true });
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+  } finally {
+    await server.close();
+  }
+});
+
+describe("the page-not-found page on a public host", () => {
+  it("is the same page for every path nothing answers, with the page policy", async () => {
+    const first = await get("/no-such-page", BROWSER);
+    expect(first.statusCode).toBe(404);
+    expect(first.headers["content-type"]).toBe("text/html; charset=utf-8");
+    const csp = String(first.headers["content-security-policy"]);
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toMatch(/script-src|unsafe-inline/);
+    expect(first.headers["x-content-type-options"]).toBe("nosniff");
+    expect(first.headers["cache-control"]).toBe("no-store");
+    expect(first.headers.vary).toBe("Accept");
+    expect(first.body.startsWith("<!doctype html>")).toBe(true);
+    expect(first.body).toContain("Page not found");
+    expect(first.body).toContain("Invented &lt;Harbour&gt; &amp; Society");
+    expect(first.body).not.toContain("<Harbour>");
+    expect(first.body).not.toMatch(/<script/i);
+    for (const path of ["/items/1", "/a/b/c", "/records/x/y/z", "/site.css/extra"]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, first.body]);
+    }
+  });
+
+  it("leaves data requests, other hosts and other methods with the JSON replies", async () => {
+    for (const accept of [undefined, "application/json", "*/*"]) {
+      const r = await get("/no-such-page", accept);
+      expect([accept, r.statusCode, r.json()]).toEqual([accept, 404, { error: "not_found" }]);
+    }
+    const other = await get("/no-such-page", BROWSER, "unlisted.example.org");
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain("Invented");
+    const post = await app.inject({
+      method: "POST",
+      url: "/no-such-page",
+      headers: { host: "127.0.0.1", origin: PUBLIC, accept: BROWSER },
+    });
+    expect(post.body).not.toContain("<!doctype html>");
+  });
+
+  it("reads the Host as the routes do: one that carries a path or a name and password is no site's", async () => {
+    for (const host of ["127.0.0.1/x", "127.0.0.1/x/", "user:pw@127.0.0.1", "127.0.0.1:81"]) {
+      const r = await get("/no-such-page", BROWSER, host);
+      expect([host, r.statusCode]).toEqual([host, r.statusCode === 400 ? 400 : 404]);
+      expect([host, r.body.includes("<!doctype html>"), r.body.includes("Invented")]).toEqual([
+        host,
+        false,
+        false,
+      ]);
+    }
+  });
+});
+
+describe("the site's stylesheet and logo", () => {
+  it("draws the default look until a theme is chosen, then the theme with its adjustments", async () => {
+    const before = await get("/site.css");
+    expect(before.statusCode).toBe(200);
+    expect(before.headers["content-type"]).toBe("text/css; charset=utf-8");
+    expect(before.body).toContain(`background:${DEFAULT_LOOK.colors.page}`);
+    const theme = {
+      format: "oculus-theme",
+      formatVersion: 1,
+      key: "invented-harbour",
+      name: "Invented Harbour",
+      version: "1.0.0",
+      license: "MIT",
+      colors: { ...DEFAULT_LOOK.colors, page: "#fbfaf6", headerBackground: "#0b2a44" },
+      fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
+      text: { baseSize: 19, headingWeight: 700, headingCase: "none", navigationCase: "none" },
+      shape: { corner: 2, borderWidth: 1, shadow: "none", spacing: "compact" },
+      header: { style: "bar", rule: "none" },
+      footer: { rule: "thin" },
+      layouts: {
+        item: "side",
+        collection: "list",
+        findingAid: "tree",
+        search: "list",
+        entity: "side",
+        notFound: "standard",
+        restricted: "standard",
+        password: "standard",
+      },
+    };
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(await w.service.installTheme(as, theme, { expectedRevision: 0 }));
+    ok(
+      await w.service.saveSiteTheme(
+        as,
+        w.a1,
+        { themeKey: "invented-harbour", adjustments: { colors: { headerBackground: "#102030" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    const after = await get("/site.css");
+    expect(after.body).toContain("background:#fbfaf6");
+    expect(after.body).toContain("background:#102030");
+    expect(after.body).toContain("html{font-size:19px}");
+    // The admin's host has no stylesheet of a site.
+    expect((await get("/site.css", undefined, "localhost")).statusCode).not.toBe(200);
+  });
+
+  it("shows the logo with its description, and sends it from the public host", async () => {
+    expect((await get("/site/logo")).statusCode).toBe(404);
+    const png = pngOf(300, 100, new Uint8Array([0]));
+    const set = await app.inject({
+      method: "POST",
+      url: `/api/sites/${w.a1}/logo?description=${encodeURIComponent('The "Harbour" lighthouse')}`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/octet-stream",
+      },
+      payload: png,
+    });
+    expect(set.statusCode, set.body).toBe(201);
+    const page = await get("/no-such-page", BROWSER);
+    expect(page.body).toContain('src="/site/logo?v=1"');
+    expect(page.body).toContain('alt="The &quot;Harbour&quot; lighthouse"');
+    const logo = await get("/site/logo?v=1");
+    expect(logo.statusCode).toBe(200);
+    expect(logo.headers["content-type"]).toBe("image/png");
+    expect(logo.rawPayload.equals(png)).toBe(true);
+  });
+
+  it("neither shows nor sends a logo released from quarantine until a scan finds it clean", async () => {
+    // As the public file route (S-040a, 0142): with no scanner a logo is
+    // "not scanned" and shown; not one flagged, released and never found clean.
+    const [logo] = await w.db.rows<{ sha256: string }>(
+      sql`SELECT sha256 FROM public.site_logos WHERE site_id = ${w.a1}::uuid`,
+    );
+    const sha = logo?.sha256 ?? "";
+    await w.db.transaction(async (tx) => {
+      await queueScan(tx, w.a, sha);
+      await recordScanResult(
+        tx,
+        w.a,
+        sha,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+      expect(
+        await releaseQuarantine(
+          tx,
+          w.a,
+          sha,
+          "Oculus.Invented.Marker",
+          "user:0f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b90",
+          "Checked by hand.",
+        ),
+      ).toBe("released");
+    });
+    expect((await get("/site/logo?v=1")).statusCode).toBe(404);
+    expect((await get("/no-such-page", BROWSER)).body).not.toContain("/site/logo");
+    await w.db.transaction((tx) =>
+      recordScanResult(tx, w.a, sha, { state: "clean" }, "system:virus-scan", 1),
+    );
+    expect((await get("/site/logo?v=1")).statusCode).toBe(200);
+    expect((await get("/no-such-page", BROWSER)).body).toContain('src="/site/logo?v=1"');
+  });
+
+  it("caps the logo streams one client address may have open", async () => {
+    const routesWith = (perClient: number) =>
+      publicPages({
+        db: reader,
+        sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }] as never,
+        files: {
+          store: { openContent: () => Promise.resolve(undefined) } as never,
+          logoStreams: { perClient },
+        },
+      }).routes.find((route) => route.path === "/site/logo");
+    const ask = async (perClient: number) => {
+      try {
+        await routesWith(perClient)?.handler(
+          { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9" } as never,
+          {} as never,
+        );
+        return "sent";
+      } catch (error) {
+        return (error as { code?: string }).code;
+      }
+    };
+    // At the cap: refused before anything is read. Under it: on to the copy (missing here).
+    expect(await ask(0)).toBe("too_many_downloads");
+    expect(await ask(1)).toBe("unavailable");
+  });
+
+  it("is read through a public reader that still holds no table privilege", async () => {
+    expect(await checkPublicReaderConnection(reader)).toEqual([]);
+    await expect(reader.rows(sql`SELECT * FROM public.site_logos`)).rejects.toThrow(
+      /permission denied/,
+    );
+    // Another organization's site: nothing.
+    const rows = await reader.rows<{ look: unknown }>(sql`
+      SELECT public.public_site_look(${w.a}::uuid, ${w.b1}::uuid) AS look`);
+    expect(rows).toEqual([{ look: null }]);
+  });
+});
+
+// T-080b: a public record's page, for requests that ask for a page.
+describe("a public record's page", () => {
+  const ids: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    for (const key of ["t-object", "t-asset"]) {
+      ok(
+        await w.service.saveDublinCoreMapping(
+          as,
+          key,
+          {
+            entries: [
+              { field: "rights", term: "rights" },
+              ...(key === "t-object" ? [{ field: "note", term: "description" }] : []),
+            ],
+          },
+          { expectedVersion: 0 },
+        ),
+      );
+    }
+    ids.object = (await makeObject(w, w.a, w.a1, "An invented <lantern> & lamp")).id;
+    await publishAs(w, w.a, ids.object);
+    ids.draft = (await makeObject(w, w.a, w.a1, "An invented draft lantern")).id;
+    ids.asset = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title: "An invented harbour photograph",
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const png = pngOf(640, 480, new Uint8Array([0]));
+    const r = await app.inject({
+      method: "POST",
+      url: `/api/records/${ids.asset}/files`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/octet-stream",
+        "if-match": '"v1"',
+        "x-oculus-file-name": "Private%20donor%20name.png",
+      },
+      payload: png,
+    });
+    expect([200, 201], r.body).toContain(r.statusCode);
+    ids.file = r.json<{ file: { id: string } }>().file.id;
+    await publishAs(w, w.a, ids.asset);
+  });
+
+  it("shows its public values, escaped, and nothing staff-only", async () => {
+    const r = await get(`/records/${ids.object ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(String(r.headers["content-security-policy"])).not.toContain("script-src");
+    expect(r.body).toContain("<h1>An invented &lt;lantern&gt; &amp; lamp</h1>");
+    expect(r.body).toContain("<dt>Description</dt>");
+    expect(r.body).toContain("Tin.");
+    expect(r.body).toContain('<a href="http://rightsstatements.org/vocab/InC/1.0/">');
+    expect(r.body).not.toContain("Back room.");
+    expect(r.body).not.toContain("staffWarnings");
+    expect(r.body).not.toMatch(/<script/i);
+    // A data request still gets the JSON.
+    const data = await get(`/records/${ids.object ?? ""}`, "application/json");
+    expect(Object.keys(data.json<Record<string, unknown>>()).sort()).toEqual([
+      "dublinCore",
+      "id",
+      "jsonLd",
+    ]);
+  });
+
+  it("lists a digital asset's files by number and type, never by name, with its IIIF manifest", async () => {
+    const r = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain(
+      `href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download`,
+    );
+    expect(r.body).toContain("Download file 1");
+    expect(r.body).toContain("PNG image");
+    expect(r.body).not.toContain("Private");
+    expect(r.body).toContain(`href="/iiif/${ids.asset ?? ""}/manifest"`);
+  });
+
+  it("answers every 'not here' asked for as a page with the same page-not-found page", async () => {
+    const unknown = await get("/no-such-page", BROWSER);
+    for (const path of [
+      `/records/${ids.draft ?? ""}`,
+      "/records/00000000-0000-4000-8000-000000000999",
+      "/records/not-an-id",
+      `/records/${ids.object ?? ""}/files/00000000-0000-4000-8000-000000000999`,
+      `/records/${ids.draft ?? ""}/files/${ids.file ?? ""}`,
+      `/iiif/${ids.object ?? ""}/manifest`,
+    ]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, unknown.body]);
+    }
+    // As data, the JSON 404 as before.
+    const data = await get(`/records/${ids.draft ?? ""}`, "application/json");
+    expect([data.statusCode, data.json()]).toEqual([404, { error: "not_found" }]);
+  });
+});
+
+// T-080c: an archival unit's page lists its public parts: a page of them,
+// or a finding aid's tree; nothing unpublished named or counted.
+describe("an archival unit's contents", () => {
+  const ids: Record<string, string> = {};
+  const unit = async (title: string, level: string, parentId?: string) =>
+    makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level,
+      ...(parentId === undefined ? {} : { parentId }),
+      title,
+      templateKey: "t-unit",
+      fields: { rights: { uri: INC } },
+    });
+
+  beforeAll(async () => {
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-unit",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ids.series = await unit("Invented series of letters", "series");
+    await publishAs(w, w.a, ids.series);
+    for (let n = 1; n <= 27; n++) {
+      const id = await unit(`Invented file ${String(n).padStart(2, "0")}`, "file", ids.series);
+      if (n !== 5) await publishAs(w, w.a, id);
+      ids[`file${String(n)}`] = id;
+    }
+    // A published part whose output doesn't read (its template has no mapping): never shown.
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-unit-plain",
+        organizationId: w.a,
+        label: "Plain unit",
+        appliesTo: ["archival_unit"],
+        fields: [
+          {
+            key: "rights",
+            label: "rights",
+            kind: "rights",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    ids.unmapped = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level: "file",
+      parentId: ids.series,
+      title: "Invented unmapped file",
+      templateKey: "t-unit-plain",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, ids.unmapped);
+    // A fonds with a tree: series, then files, one series unpublished.
+    ids.fonds = await unit("Invented family fonds", "fonds");
+    await publishAs(w, w.a, ids.fonds);
+    ids.s1 = await unit("Invented series A", "series", ids.fonds);
+    await publishAs(w, w.a, ids.s1);
+    ids.s2 = await unit("Invented secret series", "series", ids.fonds);
+    ids.f1 = await unit("Invented file A1", "file", ids.s1);
+    await publishAs(w, w.a, ids.f1);
+    ids.f2 = await unit("Invented file under the secret series", "file", ids.s2);
+    await publishAs(w, w.a, ids.f2);
+  });
+
+  it("lists one page of the public parts, by title, with pages before and after", async () => {
+    const first = await get(`/records/${ids.series ?? ""}`, BROWSER);
+    expect(first.statusCode).toBe(200);
+    expect(first.body).toContain('<h2 id="item-contents">Contents</h2>');
+    expect(first.body).toContain("Invented file 01");
+    // The unpublished part is neither named nor counted.
+    expect(first.body).not.toContain("Invented file 05");
+    expect(first.body).toContain(`href="/records/${ids.series ?? ""}?page=2"`);
+    expect(first.body).not.toContain('rel="prev"');
+    expect((first.body.match(/Invented file \d\d/g) ?? []).length).toBe(25);
+    const second = await get(`/records/${ids.series ?? ""}?page=2`, BROWSER);
+    expect(second.body).toContain("Invented file 27");
+    expect(second.body).not.toContain("unmapped");
+    expect(second.body).toContain('rel="prev"');
+    expect(second.body).not.toContain('rel="next"');
+    // A page past the end, or a nonsense page, still answers.
+    expect((await get(`/records/${ids.series ?? ""}?page=99`, BROWSER)).body).toContain(
+      "No more parts.",
+    );
+    expect((await get(`/records/${ids.series ?? ""}?page=x`, BROWSER)).body).toContain(
+      "Invented file 01",
+    );
+  });
+
+  it("draws a fonds as a finding aid's tree, leaving out what isn't public and what's under it", async () => {
+    const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<h2 id="item-contents">Finding aid</h2>');
+    expect(r.body).toContain("Invented series A");
+    expect(r.body).toContain("Invented file A1");
+    expect(r.body).not.toContain("secret");
+    expect(r.body).not.toContain(ids.s2 ?? "none");
+    expect(r.body).not.toContain(ids.f2 ?? "none");
+    // A file has no contents section.
+    const file = await get(`/records/${ids.f1 ?? ""}`, BROWSER);
+    expect(file.body).not.toContain("item-contents");
+  });
+
+  it("answers nothing through the reader for a unit that isn't public here", async () => {
+    const rows = await reader.rows<{ c: unknown }>(sql`
+      SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.s2 ?? ""}::uuid,
+        0, 50) AS c`);
+    expect(rows).toEqual([{ c: null }]);
+    const page = await reader.rows<{ c: { children: { id: string }[]; more: boolean } }>(sql`
+      SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.fonds ?? ""}::uuid,
+        0, 50) AS c`);
+    expect(page[0]?.c.children.map((c) => c.id)).toEqual([ids.s1]);
+    expect(page[0]?.c.more).toBe(false);
+  });
+});
+
+// T-080e: a person's, group's or place's page lists the published records
+// whose public output names it; a link in a staff-only field never counts.
+describe("a person's, group's or place's page", () => {
+  const ids: Record<string, string> = {};
+  const f = (key: string, kind: string, extra: Record<string, unknown> = {}) => ({
+    key,
+    label: key,
+    kind,
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    ...extra,
+  });
+
+  beforeAll(async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    for (const [key, kind, fields] of [
+      ["t-agent", "agent", [f("rights", "rights")]],
+      [
+        "t-linked",
+        "object",
+        [
+          f("rights", "rights"),
+          f("creator", "record_link", { recordKinds: ["agent"] }),
+          f("hidden_maker", "record_link", { recordKinds: ["agent"], visibility: "staff" }),
+        ],
+      ],
+    ] as const) {
+      ok(
+        await insertTemplateVersion(w.db, {
+          key,
+          organizationId: w.a,
+          label: key,
+          appliesTo: [kind],
+          fields: fields as never,
+        }),
+      );
+    }
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-agent",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-linked",
+        {
+          entries: [
+            { field: "rights", term: "rights" },
+            { field: "creator", term: "creator" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ids.maker = await makeAs(w, w.a, w.a1, {
+      kind: "agent",
+      agentType: "person",
+      title: "Invented Maker",
+      templateKey: "t-agent",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, ids.maker);
+    const object = async (title: string, fields: Record<string, unknown>, publish = true) => {
+      const id = await makeAs(w, w.a, w.a1, {
+        kind: "object",
+        title,
+        templateKey: "t-linked",
+        fields: { rights: { uri: INC }, ...fields },
+      });
+      if (publish) await publishAs(w, w.a, id);
+      return id;
+    };
+    const link = { recordId: ids.maker, label: "Invented Maker" };
+    ids.chair = await object("An invented chair", { creator: link });
+    ids.table = await object("An invented table", { creator: link });
+    ids.secret = await object("An invented secretly made box", { hidden_maker: link });
+    ids.draft = await object("An invented draft stool", { creator: link }, false);
+  });
+
+  it("lists the published records whose public output names it", async () => {
+    const r = await get(`/records/${ids.maker ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<h2 id="item-naming">Records that name this person</h2>');
+    expect(r.body).toContain(`<a href="/records/${ids.chair ?? ""}">An invented chair</a>`);
+    expect(r.body).toContain("An invented table");
+    // A link in a staff-only field, and an unpublished record: never.
+    expect(r.body).not.toContain("secretly");
+    expect(r.body).not.toContain(ids.secret ?? "none");
+    expect(r.body).not.toContain("draft stool");
+  });
+
+  it("answers nothing through the reader for a record that isn't a published agent or place", async () => {
+    const rows = await reader.rows<{ n: unknown }>(sql`
+      SELECT public.public_records_naming(${w.a}::uuid, ${w.a1}::uuid, ${ids.chair ?? ""}::uuid,
+        0, 25) AS n`);
+    expect(rows).toEqual([{ n: null }]);
+    const naming = await reader.rows<{ n: { records: string[] } }>(sql`
+      SELECT public.public_records_naming(${w.a}::uuid, ${w.a1}::uuid, ${ids.maker ?? ""}::uuid,
+        0, 25) AS n`);
+    // The candidates hold the staff-linked one (filtered on the page), never the draft.
+    expect(naming[0]?.n.records).toContain(ids.secret);
+    expect(naming[0]?.n.records).not.toContain(ids.draft);
+  });
+});
+
+// Last: it replaces the server the tests above use.
+describe("the public pages' limit", () => {
+  it("counts against the same per-client limit as record reads", async () => {
+    // The files folder has one server at a time: this one takes the place of the first.
+    await app.close();
+    const limited = await buildAdminServer({
+      db: w.db,
+      publicDb: reader,
+      env: {
+        NODE_ENV: "development",
+        OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+        OCULUS_ADMIN_ORIGIN: ADMIN,
+        OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+        OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+        OCULUS_FILES_DIR: filesDir,
+      },
+      adminFiles: loadAdminFiles(dir),
+      log: () => undefined,
+      publicRateLimits: { public: 4 },
+    });
+    app = limited;
+    {
+      const ask = (url: string, accept?: string) =>
+        limited.inject({
+          method: "GET",
+          url,
+          headers: { host: "127.0.0.1", ...(accept === undefined ? {} : { accept }) },
+        });
+      const missing = "/records/00000000-0000-4000-8000-000000000001";
+      // Two record reads, a page and the stylesheet: four of the four.
+      expect((await ask(missing)).statusCode).toBe(404);
+      expect((await ask(missing)).statusCode).toBe(404);
+      const page = await ask("/no-such-page", BROWSER);
+      expect(page.body.startsWith("<!doctype html>")).toBe(true);
+      expect((await ask("/site.css")).statusCode).toBe(200);
+      // Past it: record reads and the stylesheet are braked, and the page is the plain 404.
+      expect((await ask(missing)).statusCode).toBe(429);
+      expect((await ask("/site.css")).statusCode).toBe(429);
+      const after = await ask("/no-such-page", BROWSER);
+      expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
+    }
+  });
+});
