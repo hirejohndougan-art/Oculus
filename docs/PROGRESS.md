@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:13 CT — W22 — U-012a Admin guide: the environment settings, rate limits and security settings
+- Result: built, not reviewed (Stage 2b: the trains merge it)
+- What changed: `docs/guide/admin/README.md` and `docs/guide/admin/settings.md` on autopilot/U-012a (e31ca69a): every `OCULUS_` setting (what it is, its default, what happens without it), which database role each command uses, the secret key and how to change it, the client address, public sites, email, files, virus scanning, updates, the setup command, the built-in request limits and sign-in waits, a security checklist, and the desktop version's settings. U-012 split into U-012a and U-012b.
+- Decisions: none; no migration
+- Review: n/a (Stage 2b)
+- Gate: not run (docs only); Prettier clean
+- Next: U-012b (the rest of the admin guide), split into parts. Found while writing: nothing an installer can run reseals two-step secrets under a new secret key, so an old key can never be dropped from `OCULUS_SECRET_KEY_PREVIOUS`.
 ## 2026-11-30 18:12 CT — W18 — U-011a Staff guide: signing in, finding and cataloging records
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/U-011a (on autopilot/U-013b). `docs/guide/staff/`: the account and two-step sign-in, signing in and out, the sidebar, finding records, the record editor, ID numbers and templates, files and what happens to them, and a table of messages. U-011 split into U-011a to U-011c.
