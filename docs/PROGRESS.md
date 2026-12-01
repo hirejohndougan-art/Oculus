@@ -10,6 +10,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: PASS on autopilot/S-150 before the lock · tests_passing 7568 (floor then 7554; main's floor is now 7608, unchanged) · npm audit clean
 - **For John:** paste your two public keys (`npm run release -- keygen` prints them) into `packages/api/update-keys.txt`, one per line, and push. Until then nothing is trusted by default, as before.
 - Next: O7 builds and merges S-143, T-108, T-109.
+## 2026-12-01 12:25 CT — O5 — T-102 Legal pages: the approved starter wording in the Pages tab
+- Result: built, not reviewed
+- What changed: autopilot/T-102 (d56a731d): the attorney-approved wording of docs/LEGAL_PAGES.md offered when adding a legal page, its "include only if" paragraphs by ticked features, brackets listed, and a legal page with a starter placeholder refused at publish.
+- Decisions: D-213 (updates D-170)
+- Review: n/a (Stage 2b: merge now, review later)
+- Gate: PASS · tests_passing 7570 (floor 7554) · npm audit clean
+- Next: O5 merges it (Stage 3), then T-088c4b and S-141.
+
 ## 2026-12-01 11:52 CT — O4 — S-128 merged, not reviewed (Stage 2b, own merge)
 - Result: merged, not reviewed
 - What changed: autopilot/S-128 fast-forwarded into main under the merge lock (Stage 3: no merge train has pushed in the last 90 minutes). Main gained only docs since the branch's gate; Prettier checked.
