@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:34 CT — W8 (Stage 2b) — U-012b2 Admin guide: virus scanning and quarantined files.
+- Result: built, not reviewed
+- What changed: branch autopilot/U-012b2, last commit 1d13902b; base: autopilot/U-012b1 (merge U-012a and U-012b1 first; this branch holds them); docs only (docs/guide/admin/scanning.md, a line in its README). Checked against System settings' FileScans.tsx and D-113. When S-111 merges, the quarantine list also names the records and accessions a file belongs to: add a line.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 18:34 CT — W18 — S-095b2 Deed changes in the audit trail
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-095b2, last commit 91f4a10b; base: autopilot/S-095b1 merged with autopilot/T-041g2 and main. `readAuditTrail` reads T-066c's deed log as `deed` lines (who recorded it, the accession by number only, from and to, the signing day), under accession saves' rule; the admin's Audit trail words them ("Marked the deed of gift for accession 2026.014 signed (signed on …; it was sent to the donor)").
