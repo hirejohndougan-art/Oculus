@@ -750,6 +750,9 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
           ? { publicDb, countsDb, desktopOpensPublicSites: true }
           : {}),
         ...(options.adminDir === undefined ? {} : { adminDir: options.adminDir }),
+        // The last GitHub check and hidden notices survive a restart (S-143),
+        // in the settings folder, readable by the person only.
+        updateCheckFolder: join(folder, "update-check"),
       });
     };
     try {
