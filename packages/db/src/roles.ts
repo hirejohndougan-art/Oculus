@@ -186,6 +186,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Signed deed forms (T-067b, D-151): stored, then reviewed once; never
   // deleted, and what was signed never changed (0205's trigger).
   deed_submissions: ["INSERT", "UPDATE"],
+  // Photos and files sent with the online deed form (T-067c2c1, D-158): held
+  // for their form, joined to the signed form once (UPDATE), or deleted
+  // when their form expired unsent (0206's trigger keeps joined ones); the
+  // log append-only.
+  deed_form_files: ["INSERT", "UPDATE", "DELETE"],
+  deed_form_file_events: ["INSERT"],
 });
 
 /**

@@ -877,3 +877,17 @@ export type {
   DeedSubmissionState,
   DeedFormSource,
 } from "./deed-submissions.js";
+export {
+  DEED_FORM_FILE_MAX_BYTES,
+  DEED_FORM_FILE_TYPES,
+  deleteHeldDeedFormFile,
+  insertDeedFormFile,
+  insertDeedFormFileEvent,
+  isFormKey,
+  joinDeedFormFiles,
+  listExpiredDeedFormFiles,
+  listHeldDeedFormFiles,
+  listSubmissionFiles,
+  submissionFileById,
+} from "./deed-form-files.js";
+export type { DeedFormFile, NewDeedFormFile } from "./deed-form-files.js";
