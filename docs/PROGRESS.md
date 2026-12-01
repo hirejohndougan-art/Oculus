@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 04:05 CT — O6 — T-106a, T-106b, T-106c: updates from GitHub (built, not reviewed, risky)
+- Result: built, not reviewed (Stage 2b: left for the merge trains, which pushed in the last 90 minutes)
+- What changed: T-106 split into three parts on stacked branches: autopilot/T-106a (the GitHub Releases source; a release trusted only through its signed manifest published beside the package; HTTPS to GitHub's hosts only, redirects and addresses checked; a paced, resumable download through D-092's own check; the notice and its dismissal; `pack` writes the manifest and signature beside the package), autopilot/T-106b (automatic updates, off by default, turned on with a fresh code, a window of hours; code-only releases installed by "automatic", database-changing ones only downloaded; migration 0253 for the change log), autopilot/T-106c (the admin's notice and Updates tab, the desktop told of releases, docs/RELEASING.md).
+- Decisions: D-207, D-208, D-209
+- Review: one independent security review per part (subagents that hadn't seen the work); no high findings; every fix made is listed in its decision entry. Not the Stage 3 review.
+- Gate: PASS on autopilot/T-106c (holds all three) · tests_passing 7455 (floor 7286; baseline not changed, Stage 1 rule) · npm audit clean. A gate on autopilot/T-106a alone failed once in public-api.site-forms.test.ts (an unrelated flake, S-143 item 5); a run alongside another gate failed once in DeedTemplates.test.tsx (timing; passes alone).
+- Needs John: Q-26 (ship his public update keys in the repository?). To publish a release: docs/RELEASING.md.
+- Next: the trains merge autopilot/T-106c (or a, b, c in order); then Stage 3 reviews them as risky.
 ## 2026-12-01 03:46 CT — MT1 — train-MT1-12: 8 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: The Claude assistant chain built by CL1 since the last batch: T-107a, T-107b, S-142, T-107d, S-145, T-107e, T-107c and T-107f (autopilot branches, bottom of the chain first; migrations 0260 to 0262). One conflict: db assistant.ts keeps T-107b's conversations and S-142's re-sealing of the stored Claude key. Catalog fingerprints regenerated.
