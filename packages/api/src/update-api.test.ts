@@ -6,7 +6,7 @@
 // through: upload in parts, check, install, roll back. When updates aren't
 // set up, the status says so and every change answers 503. Every person and
 // address is invented (example.org, RFC 2606).
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
@@ -77,9 +77,13 @@ beforeAll(async () => {
     routes: routes({ manager: undefined, runningRoot: scratch }),
   });
   gitStatusFile = join(scratch, "oculus-update-status.json");
+  // A copy run from the repository, as shared hosting's git pull leaves it.
+  const checkout = join(scratch, "checkout");
+  await mkdir(checkout);
+  await writeFile(join(checkout, "package.json"), '{ "name": "oculus", "version": "0.1.0" }');
   offGit = await buildServer({
     env: TEST_ENV,
-    routes: routes({ manager: undefined, runningRoot: scratch, gitStatusFile }),
+    routes: routes({ manager: undefined, runningRoot: checkout, gitStatusFile }),
   });
   const make = async (name: string, user: (typeof w)["root"]) => {
     const s = await fullSession(w.db, user, w.a);
@@ -231,7 +235,12 @@ describe("the status", () => {
     const plain = await call("GET", "/api/system/update", { as: "root", server: off });
     expect(plain.json.gitUpdates).toBeNull();
     const before = await call("GET", "/api/system/update", { as: "root", server: offGit });
-    expect(before.json).toMatchObject({ configured: false, gitUpdates: { state: "never_run" } });
+    expect(before.json).toMatchObject({
+      configured: false,
+      // Its package.json version, not "a development build".
+      runningVersion: "0.1.0",
+      gitUpdates: { state: "never_run" },
+    });
     const commit = "c".repeat(40);
     await writeFile(
       gitStatusFile,

@@ -56,10 +56,9 @@ import {
   UPDATE_RESTART_ENV,
   UPLOAD_PART_BYTES,
   UpdateRefusal,
-  releaseVersion,
   type UpdateManager,
 } from "./update-manager.js";
-import type { UpdateChecker } from "./update-github.js";
+import { runningVersionOf, type UpdateChecker } from "./update-github.js";
 import { readGitUpdateStatus } from "./update-git-status.js";
 import type { AutomaticUpdates } from "./update-automatic.js";
 
@@ -177,7 +176,10 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         if (manager === undefined) {
           return {
             configured: false,
-            runningVersion: await releaseVersion(options.runningRoot ?? RUNNING_ROOT),
+            // Shown only: a copy run from the repository (shared hosting's git
+            // pull, the desktop) says its package.json version, as the GitHub
+            // check does (D-209), instead of "a development build" (D-229).
+            runningVersion: await runningVersionOf(options.runningRoot ?? RUNNING_ROOT),
             variables: [UPDATE_DIR_ENV, UPDATE_KEYS_ENV, UPDATE_RESTART_ENV, UPDATE_BACKUP_ENV],
             github: await github(),
             gitUpdates:
