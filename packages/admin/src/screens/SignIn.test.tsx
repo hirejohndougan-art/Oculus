@@ -91,6 +91,44 @@ describe("the Login screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("heading", { name: "Set up two-step sign-in" })).toBeTruthy();
   });
+
+  it("on the desktop version, goes from the password straight in, never to setting up (D-216)", async () => {
+    const sent = fakeServer({
+      "POST /api/sign-in": [200, { ...PENDING, next: "desktop" }],
+      "GET /api/sign-in/pending": [200, { ...PENDING, next: "desktop" }],
+      "POST /api/sign-in/desktop": [
+        200,
+        { session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } },
+      ],
+      "GET /api/me": [200, ONE_SITE],
+    });
+    renderAt("/sign-in");
+    await userEvent.type(await screen.findByLabelText(/^Email/), "ada@example.org");
+    await userEvent.type(screen.getByLabelText(/^Password/), "Invented river bend");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Set up two-step sign-in" })).toBeNull();
+    expect(sent.filter((s) => s.path === "/api/sign-in/desktop")).toHaveLength(1);
+    expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
+  });
+
+  it("on the desktop version, leaves the set-up screen for the desktop sign-in (D-216)", async () => {
+    const sent = fakeServer({
+      "GET /api/sign-in/pending": [200, { ...PENDING, next: "desktop" }],
+      "POST /api/sign-in/desktop": [
+        200,
+        { session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } },
+      ],
+      "GET /api/me": [200, ONE_SITE],
+    });
+    renderAt("/sign-in/set-up");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+    ).toBeTruthy();
+    expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
+  });
 });
 
 describe("the code screen", () => {

@@ -60,7 +60,7 @@ Things to know about the public side on this computer (S-116, D-206):
 On a server, everyone signs in with a password **and** a second step (a code from an authenticator app or an email, D-215). On the desktop version that second step is optional (D-216):
 
 - **Without a set-up**, you sign in with your password alone, and confirm sensitive changes with your password alone. Oculus still slows down wrong passwords and signs you out after 30 minutes without use.
-- **If you set up two-step sign-in yourself**, Oculus asks for its code from then on, on this computer too, and keeps your recovery codes working.
+- **If you set up two-step sign-in yourself**, Oculus asks for its code from then on, on this computer too, and keeps your recovery codes working. Signing in never takes you to set one up here: before this was fixed, a first sign-in could land on the set-up screen by mistake. **To stop using one:** a system manager (you, on a one-person install) opens **People**, the person, **Reset two-step sign-in…**, and confirms with a current code or a recovery code. That person is signed out and from then on signs in with the password alone.
 - `npm run desktop:database` marks the database as this computer's when it makes it (only the database's owner can make that mark, so it can't be set from inside Oculus). A database made before this release gets the mark the next time you run `npm run desktop:database` (on Windows, `node packages\api\dist\desktop-database-cli.js`); until then the launcher says that two-step sign-in is still required.
 - With no set-ups, losing the secret key locks nobody out: it seals only authenticator set-ups.
 
