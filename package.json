@@ -1,7 +1,7 @@
 {
   "name": "oculus",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Open-source collections platform for archives, museums and historical societies.",
   "license": "MIT",
   "type": "module",
