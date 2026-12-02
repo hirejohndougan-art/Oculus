@@ -41,6 +41,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 - **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 to 0262. John's exception to D-004, recorded in D-210.
 
+## John's answers (2026-12-01 19:17 CT)
+
+- **New: T-111, the host check with automatic fallbacks** (risky): Oculus tests what its host can do and picks a working option for each feature (serving, background jobs, rate limits in one-request mode, PostgreSQL tools, image work, scanning, email, files, restarts, outgoing connections), never weakening security, with a System health screen. Builds on SH-1. Details and best guesses on T-111's roadmap line. Reserved: T-111 (the builder reserves its parts, migration and decision numbers at the claim).
+
 ## John's answers (2026-12-01 14:15 CT)
 
 - **S-154: A, as built.** System managers aren't required to use an authenticator app; one on emailed codes still can't reset someone else's authenticator. New S-163: warn them at set-up (and when the role is granted) that emailed codes are less secure. Reserved: S-163.
