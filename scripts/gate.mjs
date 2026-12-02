@@ -13,6 +13,8 @@ mkdirSync(".gate", { recursive: true });
 removeBuildOutput(process.cwd());
 
 const steps = [
+  // Files that clash on Windows and macOS (case only, or an extension-less import).
+  ["Case clashes", "npm", ["run", "case"]],
   ["Format (Prettier)", "npm", ["run", "format:check"]],
   ["Lint (ESLint)", "npm", ["run", "lint"]],
   ["Type check (tsc)", "npm", ["run", "typecheck"]],

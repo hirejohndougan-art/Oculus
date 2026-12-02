@@ -2,6 +2,32 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+<<<<<<< HEAD
+## 2026-12-01 18:35 CT — Claude chat with John — admin build on Windows fixed (case clash)
+- Result: merged
+- What changed: `packages/admin/src/accessions/printouts.ts` and its test renamed (git mv) to `printoutData.ts` and `printoutData.test.ts`: on a case-insensitive file system `./accessions/Printouts` loaded `printouts.ts` instead of `Printouts.tsx`, so `npm run build` failed on Windows ("AccessionRegister" is not exported). New gate step "Case clashes" (`npm run case`, scripts/check-case.mjs, with tests): fails when tracked paths differ only by case, or when two modules in one folder differ only by case once an import's left-out extension is dropped (`git ls-files | sort -f | uniq -di` alone misses this one, since the extensions differ).
+- Decisions: none
+- Review: n/a
+- Gate: full gate not run; case check, prettier, eslint, admin typecheck, the three affected test files (26 tests) and the admin build passed
+- Next: none
+
+## 2026-12-01 18:07 CT — O9 — S-163 merged (own merge, Stage 3)
+- Result: merged, not reviewed (risky)
+- What changed: autopilot/S-163 fast-forwarded into main: a system manager setting up two-step sign-in with email offered is warned that emailed codes are less secure (anyone who reads their email could sign in as them; while on email they can't reset others' authenticators); an authenticator is recommended, not required (John's answer to S-154). Set-up screen, "Check your email", the People page, the admin guide. Gate passed on the branch with main merged in (7789); main then gained S-152 (service and API): typecheck and format check pass.
+- Decisions: D-215 amended
+- Review: one independent security check (subagent): safe; its low finding (the flag showed while a reset's set-up code was still needed) fixed with an attack test.
+- Gate: PASS · tests_passing 7789 (floor 7780 → 7789) · npm audit clean
+- Next: O9 merges T-104d.
+=======
+## 2026-12-01 18:10 CT — Claude chat with John — SH-1 merged (shared hosting mode)
+- Result: merged, not reviewed (risky)
+- What changed: Oculus can run on shared hosting that forbids opening a port (SiteGround: `listen EPERM`): deploy/siteground/index.php hands each request to packages/api/dist/cgi.js, which builds the admin server, answers through Fastify's `inject` and exits; cgi-cron.js runs the cleanup and two-step notices from the host's cron. Setup in deploy/siteground/README.md.
+- Decisions: none (John, 2026-12-01 18:05 CT: quick build, merge now, bug and security checks later)
+- Review: n/a (later review; see SH-1 in REVIEW-LATER.md)
+- Gate: not run at John's request; typecheck, eslint, prettier and a smoke test of cgi.js passed
+- Next: install on oculus.dickinsonhistoricalsociety.org.
+>>>>>>> origin/main
+
 ## 2026-12-01 17:33 CT — O9 — S-152 merged (own merge, Stage 3)
 - Result: merged, not reviewed
 - What changed: autopilot/S-152 fast-forwarded into main: `blankDeedPdf` takes the countersignature's heading from the caller in the template's language; the staff PDF routes give T-089's approved wording (never drafts), so a Spanish paper form says it in Spanish once Spanish is approved. Gate passed on the branch with main merged in at 72070c17 (7778 tests); main then gained S-153 (admin only): typecheck and format check pass.
