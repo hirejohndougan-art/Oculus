@@ -2739,3 +2739,45 @@ describe("identifier versions after the S-061 review", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("an item's scans (D-224)", () => {
+  it("lists the digital assets that represent the record, and nothing else", async () => {
+    await ready();
+    const org = await organization();
+    const chair = await create(org, objectDraft());
+    const other = await create(org, objectDraft());
+    const front = await create(org, {
+      kind: "digital_asset",
+      title: "Front <view>",
+      mediaType: "image/jpeg",
+      templateKey: "invented-asset",
+      represents: chair.id,
+    });
+    await create(org, {
+      kind: "digital_asset",
+      title: "Not this chair's",
+      mediaType: "image/png",
+      templateKey: "invented-asset",
+      represents: other.id,
+    });
+    const back = await create(org, {
+      kind: "digital_asset",
+      title: "Back",
+      mediaType: "application/pdf",
+      templateKey: "invented-asset",
+      represents: chair.id,
+    });
+    const listed = ok(await service.listScansOf(ctx(org), chair.id));
+    expect([...listed.scans].sort((a, b) => a.title.localeCompare(b.title))).toEqual([
+      { id: back.id, title: "Back", mediaType: "application/pdf", state: "draft" },
+      { id: front.id, title: "Front <view>", mediaType: "image/jpeg", state: "draft" },
+    ]);
+    expect(ok(await service.listScansOf(ctx(org), front.id)).scans).toEqual([]);
+    // Another organization's record is no record at all; a bad ID is refused.
+    const elsewhere = await organization();
+    expect(codes(await service.listScansOf(ctx(elsewhere), chair.id))).toEqual(["unknown_record"]);
+    expect(codes(await service.listScansOf(ctx(org), "not-an-id" as never))).toEqual([
+      "invalid_id",
+    ]);
+  });
+});

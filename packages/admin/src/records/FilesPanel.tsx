@@ -208,7 +208,7 @@ const WITHHELD: Readonly<Record<string, string>> = {
 const STALLED =
   "Released from quarantine: download once a virus scanner is set up and finds it clean";
 
-interface FileListReply {
+export interface FileListReply {
   readonly files: readonly StoredFileEntry[];
   readonly maxFileBytes: number | null;
 }
@@ -223,7 +223,7 @@ interface Upload {
 }
 
 /** Types the viewer shows and the server makes thumbnails of (D-086, D-097). */
-const VIEWABLE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+export const VIEWABLE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
 const previewId = (fileId: string) => `preview-${fileId}`;
 
@@ -242,7 +242,7 @@ const FORMAT_LABELS: Readonly<Record<string, string>> = {
  * naming the format from then on); anything else (busy, a fault) is tried
  * again a little later, twice at most.
  */
-function Thumbnail(props: { readonly url: string; readonly label: string }) {
+export function Thumbnail(props: { readonly url: string; readonly label: string }) {
   const [attempt, setAttempt] = useState(0);
   const [none, setNone] = useState(false);
   const live = useRef(true);
@@ -299,7 +299,7 @@ export function sizeText(bytes: number): string {
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit] ?? "TB"}`;
 }
 
-function failureText(error: unknown): string {
+export function failureText(error: unknown): string {
   if (!(error instanceof ApiError)) return "It couldn't be uploaded. Try again.";
   switch (error.code) {
     case "payload_too_large":
