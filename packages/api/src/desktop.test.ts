@@ -1026,6 +1026,15 @@ describe("pruneUpdateBackups (S-034c item 13)", () => {
       expect(codeOf(() => readDesktopSettings(folder))).toBe("settings_invalid");
     }
   });
+
+  it("reads updateFromGitHub from desktop.json, true or false", () => {
+    writeFileSync(join(folder, "desktop.json"), JSON.stringify({ updateFromGitHub: false }));
+    expect(readDesktopSettings(folder).updateFromGitHub).toBe(false);
+    for (const bad of [0, "false", null]) {
+      writeFileSync(join(folder, "desktop.json"), JSON.stringify({ updateFromGitHub: bad }));
+      expect(codeOf(() => readDesktopSettings(folder))).toBe("settings_invalid");
+    }
+  });
 });
 
 describe("update backups per database (S-088b item 4)", () => {

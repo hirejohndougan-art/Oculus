@@ -294,12 +294,21 @@ describe("start-oculus.cmd (S-034e)", () => {
     expect(updateAt).toBeGreaterThan(probeAt);
     expect(startAt).toBeGreaterThan(updateAt);
     // Only a probe that exists is asked (an older build would have started).
-    expect(cmd).toContain('if not exist "packages\\api\\dist\\desktop-probe-cli.js" goto update');
+    expect(cmd).toContain('if not exist "packages\\api\\dist\\desktop-probe-cli.js" goto pull');
     expect(
       existsSync(join(import.meta.dirname, "..", "packages", "api", "src", "desktop-probe-cli.ts")),
     ).toBe(true);
-    const { OTHER_DATABASE } = await import("../packages/api/src/desktop-probe-cli.ts");
+    const { NOT_RUNNING, OTHER_DATABASE } =
+      await import("../packages/api/src/desktop-probe-cli.ts");
     expect(cmd).toContain(`if "%ERRORLEVEL%"=="${String(OTHER_DATABASE)}" goto failed`);
+    // It gets the latest from GitHub only when Oculus surely isn't running
+    // (D-221), and just before the install-and-build step.
+    expect(cmd).toContain(`if "%ERRORLEVEL%"=="${String(NOT_RUNNING)}" goto pull`);
+    const pullAt = cmd.indexOf("node scripts\\desktop-pull.mjs");
+    expect(pullAt).toBeGreaterThan(cmd.indexOf(":pull"));
+    expect(cmd.indexOf(":pull")).toBeGreaterThan(probeAt);
+    expect(updateAt).toBeGreaterThan(pullAt);
+    expect(cmd.slice(pullAt, updateAt)).not.toMatch(/errorlevel|goto/i);
     // Any other code (not running, or a probe that crashed after an
     // interrupted install) goes on to the update, never to a dead end.
     const probeBlock = cmd.slice(probeAt, cmd.indexOf(":update"));
