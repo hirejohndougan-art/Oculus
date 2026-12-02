@@ -1,7 +1,7 @@
 # The browser setup wizard for shared hosting (design, not built)
 
 **PROPOSED (2026-12-01).** A design only; nothing here is built. Decision
-entry: D-221 in DECISIONS.md. It changes `deploy/siteground/` (the
+entry: D-222 in DECISIONS.md. It changes `deploy/siteground/` (the
 one-request-at-a-time mode: `index.php`, `cgi.ts`, `cgi-cron.ts`, built
 2026-12-01 and not yet reviewed) and adds one Node entry point.
 
