@@ -120,13 +120,15 @@ Oculus needs: Node 22 or newer, PostgreSQL 15 or newer, a writable folder outsid
 
 **Ladder (other outgoing):** each feature that needs the internet (update checks, maps, Claude) checks once, turns itself off with a note if it can't connect, and keeps the manual route (zip upload for updates).
 
-## Decisions only John can make
+## Decisions (John, 2026-12-01 19:29 CT: "figure out how to solve them yourself")
 
-1. **A single-database-role mode** for hosts where only one database user is possible. It removes the separation between the app, the public reader and the restore role. Recommendation: no; send those users to an outside PostgreSQL.
-2. **Method override through POST** when a host firewall blocks PUT/DELETE/PATCH. Recommendation: yes, limited to Oculus's API with the same checks.
-3. **Object storage (S3-compatible)** for hosts with no lasting disk. Recommendation: later, as a future feature.
-4. **An email provider's HTTPS API** when SMTP is blocked. Recommendation: later; the hand-passed links cover it for now.
-5. **Recommending outside managed PostgreSQL** in the install guide for hosts without PostgreSQL 15+, and which providers to name.
+Decided in the same chat; the full wording is on Q-29 to Q-33 under T-111 in docs/ROADMAP.md.
+
+1. **Only one database user allowed (Q-29):** no single-role mode, because it would run every page as the owner and let the public sites read with staff rights. Setup makes the three roles itself where it can, prints the panel steps where a panel makes users, and otherwise walks the person through connecting an outside PostgreSQL.
+2. **Firewall blocks PUT, PATCH or DELETE (Q-30):** try the real method, then POST with an override header, then POST to a reserved path. Staff API only, POST only, and every check of the real route still runs.
+3. **No lasting disk (Q-31):** a lasting folder first, then an S3-compatible bucket the organization supplies (private, signed by hand with no vendor SDK, files still scanned and streamed through Oculus), then refuse uploads with the fix.
+4. **Every SMTP port blocked (Q-32):** other ports, then an email service over HTTPS (Mailgun, SendGrid, Postmark, Brevo, Amazon SES or a generic webhook) when a key is given, then queued mail with links a system manager passes on by hand.
+5. **Naming outside PostgreSQL providers (Q-33):** yes, as examples with no endorsement; the host check tests the database, not the provider's name.
 
 ## Not covered
 

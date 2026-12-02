@@ -41,6 +41,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 - **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 to 0262. John's exception to D-004, recorded in D-210.
 
+## John's answers (2026-12-01 19:29 CT)
+
+- **Q-29 to Q-33 (T-111's hosting questions): "figure out how to solve them yourself."** Decided and written on each question's roadmap line: no single-database-role mode (setup makes the roles, or walks the person to an outside PostgreSQL); a method-override ladder for firewalls that block PUT, PATCH and DELETE; S3-compatible bucket storage built now for hosts with no lasting disk; email over HTTPS built now for hosts that block SMTP; outside PostgreSQL providers named as examples. All part of T-111; the storage, email and method-override parts are risky and each needs a decision entry.
+
 ## John's answers (2026-12-01 19:17 CT)
 
 - **New: T-111, the host check with automatic fallbacks** (risky): Oculus tests what its host can do and picks a working option for each feature (serving, background jobs, rate limits in one-request mode, PostgreSQL tools, image work, scanning, email, files, restarts, outgoing connections), never weakening security, with a System health screen. Builds on SH-1. Details and best guesses on T-111's roadmap line. Reserved: T-111 (the builder reserves its parts, migration and decision numbers at the claim).
