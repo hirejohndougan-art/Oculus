@@ -177,6 +177,7 @@ export {
   identityGrantHint,
   reservedRoleName,
   checkWriterConnection,
+  createRevokesFor,
   grantPublicReaderRole,
   checkPublicReaderConnection,
   PUBLIC_READER_FUNCTIONS,

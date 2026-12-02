@@ -1,6 +1,18 @@
 # Copy into the subdomain's public_html as ".htaccess".
 # Every request goes to index.php, which hands it to Oculus.
 DirectoryIndex index.php
+
+# "RewriteEngine On" here is required, not optional: without it Apache uses
+# the rules of a parent folder's .htaccess (on SiteGround, ~/www/.htaccess,
+# e.g. another app such as Omeka installed at the top), which can send every
+# .php request in this subdomain to that app's missing index.php (a 404).
 RewriteEngine On
 RewriteCond %{REQUEST_URI} !^/index\.php$
 RewriteRule ^ index.php [L,QSA]
+
+# SiteGround writes PHP's errors to a file named php_errorlog inside
+# public_html. Never serve it (or any other log, or this file) to anyone,
+# even if the rewrite above stops applying.
+<FilesMatch "^(php_errorlog|error_log|.*\.log|\.ht.*)$">
+    Require all denied
+</FilesMatch>

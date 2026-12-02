@@ -199,8 +199,18 @@ export async function objectSummaries(db: Queryable): Promise<ObjectSummaries> {
  * temporary schemas, and so do default privileges, settings for this
  * database, its subscriptions, and any change to the public schema's owner,
  * privileges or comment.
+ *
+ * With `hostManagedSchema` (setup only, D-222: `OCULUS_HOST_MANAGED_SCHEMA=on`
+ * on a shared host that owns `public`, as SiteGround does), the public
+ * schema's owner, comment and grants to named roles are the host's and not
+ * counted; `public_schema_changes` then counts only a missing `public` or
+ * PUBLIC holding CREATE on it. Restore never passes it.
  */
-export async function contentsOf(db: Queryable): Promise<Record<string, number>> {
+export async function contentsOf(
+  db: Queryable,
+  options: { readonly hostManagedSchema?: boolean } = {},
+): Promise<Record<string, number>> {
+  const hostManaged = options.hostManagedSchema === true;
   const [row] = await db.rows<Record<string, number>>(sql`
     WITH temp AS (
       SELECT oid FROM pg_catalog.pg_namespace
@@ -243,12 +253,15 @@ export async function contentsOf(db: Queryable): Promise<Record<string, number>>
       (SELECT pg_catalog.count(*)::pg_catalog.int4 FROM pg_catalog.pg_db_role_setting
         WHERE setdatabase = (SELECT oid FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database())) AS database_settings,
       (SELECT pg_catalog.count(*)::pg_catalog.int4 FROM pg_catalog.pg_namespace n
-        WHERE n.nspname = 'public' AND NOT (
+        WHERE n.nspname = 'public' AND CASE WHEN ${hostManaged}::pg_catalog.bool THEN EXISTS (
+          SELECT 1 FROM pg_catalog.aclexplode(COALESCE(n.nspacl, pg_catalog.acldefault('n', n.nspowner))) AS x
+           WHERE x.grantee = 0 AND x.privilege_type = 'CREATE'
+        ) ELSE NOT (
           n.oid = 2200
           AND n.nspowner = 'pg_database_owner'::pg_catalog.regrole
           AND n.nspacl::pg_catalog.text = '{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}'
           AND pg_catalog.obj_description(n.oid, 'pg_namespace') IS NOT DISTINCT FROM 'standard public schema'
-        )) + (SELECT CASE WHEN pg_catalog.to_regnamespace('public') IS NULL THEN 1 ELSE 0 END)::pg_catalog.int4 AS public_schema_changes`);
+        ) END) + (SELECT CASE WHEN pg_catalog.to_regnamespace('public') IS NULL THEN 1 ELSE 0 END)::pg_catalog.int4 AS public_schema_changes`);
   return Object.fromEntries(Object.entries(row ?? {}).filter(([, count]) => count > 0));
 }
 

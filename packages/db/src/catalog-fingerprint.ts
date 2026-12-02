@@ -439,8 +439,17 @@ export async function tablesWithRowsIn(tx: Queryable): Promise<string[]> {
  * USAGE to PUBLIC), which the migrations leave. Grants to named roles are
  * `namedRoleGrants`' (S-102): the writer's and the public reader's are made
  * before setup on the desktop, under names only that install knows.
+ *
+ * With `hostManagedSchema` (D-222), the schema itself may belong to another
+ * role (a shared host's, as on SiteGround): `owner of schema public` isn't
+ * reported. Everything in it must still have the one owner, and PUBLIC still
+ * may not create there.
  */
-export async function otherOwnersAndOpenGrants(db: Queryable): Promise<string[]> {
+export async function otherOwnersAndOpenGrants(
+  db: Queryable,
+  options: HostManagedSchemaOption = {},
+): Promise<string[]> {
+  const hostManaged = options.hostManagedSchema === true;
   const rows = await db.rows<{ found: string }>(sql`
     WITH pub AS (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'public'),
          own AS (SELECT c.relowner AS owner FROM pg_catalog.pg_class c
@@ -464,6 +473,7 @@ export async function otherOwnersAndOpenGrants(db: Queryable): Promise<string[]>
     SELECT 'owner of schema public'
       FROM pg_catalog.pg_namespace n
      WHERE n.nspname = 'public'
+       AND NOT ${hostManaged}::pg_catalog.bool
        AND n.nspowner NOT IN (
              10, 'pg_database_owner'::pg_catalog.regrole,
              (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user),
@@ -507,6 +517,15 @@ export async function otherOwnersAndOpenGrants(db: Queryable): Promise<string[]>
   return rows.map((row) => row.found).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
+/**
+ * Setup's opt-in for a `public` schema a shared host owns (D-222,
+ * `OCULUS_HOST_MANAGED_SCHEMA=on`): the schema's owner and its grants to the
+ * host's own roles aren't counted against the database.
+ */
+export interface HostManagedSchemaOption {
+  readonly hostManagedSchema?: boolean;
+}
+
 /** The roles setup is told about (S-102, D-205): their grants are expected. */
 export interface ExpectedRoles {
   /** The writer (`grantWriterRole`): USAGE on `public`, SELECT on every table, and `writerPrivileges`. */
@@ -526,7 +545,13 @@ export interface ExpectedRoles {
  * - `granted to <role>: EXECUTE on function <name>` and `… on type <name>`:
  *   the migrations grant no function or type to a named role;
  * - `granted to <role>: <privilege> on schema public`: anything on the
- *   schema but its owner's and the writer's and reader's USAGE;
+ *   schema but its owner's and the writer's and reader's USAGE; with
+ *   `hostManagedSchema` (D-222), USAGE and CREATE without the grant option
+ *   are also accepted for the database's owner, the role asking, the
+ *   migrations' owner, the writer and the reader (a shared host grants
+ *   every linked user both). The writer's CREATE is still refused when it
+ *   connects (`checkWriterConnection`, D-067), which names the REVOKE to
+ *   ask the host for; any other role holding anything is still found;
  * - `member of the owner: <role>`: a role that can act as the owner
  *   (`SET ROLE`, or inherit its rights), other than the role asking; and
  *   `member of <writer or reader>: <role>`, which holds their rights;
@@ -540,7 +565,9 @@ export async function namedRoleGrants(
   roles: ExpectedRoles,
   writerPrivileges: Readonly<Record<string, readonly string[]>>,
   allowedSettings: readonly string[],
+  options: HostManagedSchemaOption = {},
 ): Promise<string[]> {
+  const hostManaged = options.hostManagedSchema === true;
   const writerMay = JSON.stringify(
     Object.fromEntries(
       Object.entries(writerPrivileges).map(([table, privileges]) => [
@@ -602,6 +629,16 @@ export async function namedRoleGrants(
        AND a.grantee <> 0 AND a.grantee <> n.nspowner
        AND NOT (a.grantee IN (SELECT oid FROM writer UNION ALL SELECT oid FROM reader)
                 AND a.privilege_type = 'USAGE' AND NOT a.is_grantable)
+       -- A shared host's own layout (D-222): every linked user may use and
+       -- create in the schema the host owns.
+       AND NOT (${hostManaged}::pg_catalog.bool
+                AND a.privilege_type IN ('USAGE', 'CREATE') AND NOT a.is_grantable
+                AND a.grantee IN (SELECT oid FROM writer
+                                  UNION ALL SELECT oid FROM reader
+                                  UNION ALL SELECT oid FROM asking
+                                  UNION ALL SELECT owner FROM own
+                                  UNION ALL SELECT d.datdba FROM pg_catalog.pg_database d
+                                             WHERE d.datname = pg_catalog.current_database()))
     UNION ALL
     SELECT DISTINCT 'member of the owner: ' || pg_catalog.pg_get_userbyid(m.member)
       FROM pg_catalog.pg_auth_members m
