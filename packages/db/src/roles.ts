@@ -427,13 +427,25 @@ function listed(items: readonly string[]): string {
  * `grantWriterRole` gives. Empty when the connection is fit to be the service's. Run it at
  * startup and after every migration (new tables, new default privileges).
  */
-export async function checkWriterConnection(db: Queryable): Promise<WriterRoleProblem[]> {
+export async function checkWriterConnection(
+  db: Queryable,
+  options: {
+    /**
+     * D-223 (`OCULUS_ALLOW_HOST_WRITER_CREATE=on`, amends this check): the
+     * writer's own CREATE on the database and on schema `public`, which a
+     * shared host grants and won't revoke, isn't a problem. CREATE through
+     * PUBLIC or on any other schema still is, and so is owning anything.
+     */
+    readonly allowHostCreate?: boolean;
+  } = {},
+): Promise<WriterRoleProblem[]> {
   return checkRoleConnection(db, {
     selectAll: true,
     privileges: WRITER_PRIVILEGES,
     functions: [],
     noun: "writer",
     grant: "grantWriterRole",
+    allowHostCreate: options.allowHostCreate === true,
   });
 }
 
@@ -453,6 +465,8 @@ interface RoleProfile {
    * (`schema.name(argument types)`); others are `security_definer_function`.
    */
   readonly definers?: readonly string[];
+  /** D-223: the role's own CREATE on the database and on `public` is allowed. */
+  readonly allowHostCreate?: boolean;
 }
 
 async function checkRoleConnection(
@@ -744,14 +758,20 @@ async function checkRoleConnection(
     statements.length === 0
       ? ""
       : ` Whoever granted it (on a shared host, the host's support) must run: ${statements.join(" ")}`;
-  const databaseCreate = all((r) => r.database_create);
+  // D-223: only the role's own grants, on the database and on `public`.
+  const hostGranted = (statement: string): boolean =>
+    profile.allowHostCreate === true &&
+    !statement.endsWith(" FROM PUBLIC;") &&
+    (statement.startsWith("REVOKE CREATE ON DATABASE ") ||
+      statement.startsWith("REVOKE CREATE ON SCHEMA public FROM "));
+  const databaseCreate = all((r) => r.database_create).filter((s) => !hostGranted(s));
   if (unknown || databaseCreate.length > 0) {
     add(
       "database_create",
       `The service's login, role or PUBLIC may CREATE in the database.${revoke(databaseCreate)}`,
     );
   }
-  const schemaCreate = all((r) => r.schema_create);
+  const schemaCreate = all((r) => r.schema_create).filter((s) => !hostGranted(s));
   if (unknown || schemaCreate.length > 0) {
     add(
       "schema_create",

@@ -13,7 +13,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contentsOf } from "./backup-catalog.js";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { checkBeforeSetup } from "./first-setup.js";
-import { migrate } from "./migrate.js";
+import { runGrantCli } from "./grant-cli.js";
+import { foreignOwnedObjects } from "./host-writer-create.js";
+import { migrate, MigrationError } from "./migrate.js";
 import { checkWriterConnection, createRevokesFor, grantWriterRole } from "./roles.js";
 import { runSetupCli, type Ask } from "./setup-cli.js";
 import { sql } from "./sql.js";
@@ -285,5 +287,124 @@ describe("a public schema the host owns (D-222)", () => {
         checkBeforeSetup(db, undefined, undefined, options),
       ),
     ).toEqual({ state: "other", reason: "not_empty" });
+  }, 120_000);
+});
+
+describe("a writer the host lets CREATE (D-223)", () => {
+  const ON = { OCULUS_ALLOW_HOST_WRITER_CREATE: "on" };
+
+  it("lets the server run with the writer's own CREATE, but never when it owns anything", async () => {
+    const testDb = await siteGroundDatabase();
+    const asOwner = urlAs(testDb.url, owner);
+    const asWriter = urlAs(testDb.url, writer);
+    const done = await setup(asOwner, {
+      OCULUS_HOST_MANAGED_SCHEMA: "on",
+      OCULUS_WRITER_ROLE: writer,
+      ...ON,
+    });
+    expect([done.code, done.out]).toEqual([0, done.out]);
+    // With the writer's CREATE allowed, setup doesn't ask for the REVOKE.
+    expect(done.out).not.toContain("REVOKE CREATE");
+    const out: string[] = [];
+    expect(
+      await runGrantCli(
+        [writer],
+        { OCULUS_DATABASE_URL: asOwner, ...ON },
+        (l) => out.push(l),
+        (l) => out.push(l),
+      ),
+    ).toBe(0);
+    await withDb(asWriter, async (db) => {
+      // Off (the default): refused, as D-067 says.
+      expect((await checkWriterConnection(db)).map((p) => p.code)).toEqual([
+        "database_create",
+        "schema_create",
+      ]);
+      expect(await checkWriterConnection(db, { allowHostCreate: true })).toEqual([]);
+      // A temporary table of its own session is not "owning" anything.
+      await db.transaction(async (q) => {
+        await q.execute(sql`CREATE TEMPORARY TABLE d223_scratch (n int) ON COMMIT DROP`);
+        expect(await checkWriterConnection(q, { allowHostCreate: true })).toEqual([]);
+        expect(await withDb(asOwner, (o) => foreignOwnedObjects(o))).toEqual([]);
+      });
+      // Anything it makes stops it (and is named to the owner).
+      await db.execute(
+        sql`CREATE FUNCTION public.d223_planted() RETURNS int LANGUAGE sql AS 'SELECT 1'`,
+      );
+      expect(
+        (await checkWriterConnection(db, { allowHostCreate: true })).map((p) => p.code),
+      ).toEqual(["owner", "owns_object"]);
+    });
+    expect(await withDb(asOwner, (o) => foreignOwnedObjects(o))).toEqual([
+      `function public.d223_planted() (owner ${writer})`,
+    ]);
+    // The owner's commands refuse while it is there.
+    const refused: string[] = [];
+    expect(
+      await runGrantCli(
+        [writer],
+        { OCULUS_DATABASE_URL: asOwner, ...ON },
+        (l) => refused.push(l),
+        (l) => refused.push(l),
+      ),
+    ).toBe(1);
+    expect(refused.join(" ")).toContain(`function public.d223_planted() (owner ${writer})`);
+    expect(
+      await runGrantCli(
+        [writer],
+        { OCULUS_DATABASE_URL: asOwner, OCULUS_ALLOW_HOST_WRITER_CREATE: "maybe" },
+        () => undefined,
+        () => undefined,
+      ),
+    ).toBe(2);
+    // CREATE through PUBLIC, or on another schema, is still refused.
+    await withDb(testDb.url, async (su) => {
+      await su.execute(sql`DROP FUNCTION public.d223_planted()`);
+      await su.transaction((q) => run(q, "CREATE SCHEMA d223_other AUTHORIZATION %I", root));
+      await su.transaction((q) => run(q, "GRANT CREATE ON SCHEMA d223_other TO %I", writer));
+    });
+    expect(
+      (await withDb(asWriter, (db) => checkWriterConnection(db, { allowHostCreate: true }))).map(
+        (p) => p.message,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(`REVOKE CREATE ON SCHEMA d223_other FROM ${writer};`),
+      ]),
+    );
+    await withDb(testDb.url, (su) => su.execute(sql`DROP SCHEMA d223_other`));
+    await withDb(testDb.url, (su) =>
+      su.transaction((q) => run(q, "GRANT CREATE ON SCHEMA public TO PUBLIC")),
+    );
+    expect(
+      (await withDb(asWriter, (db) => checkWriterConnection(db, { allowHostCreate: true }))).map(
+        (p) => p.message,
+      ),
+    ).toEqual([expect.stringContaining("REVOKE CREATE ON SCHEMA public FROM PUBLIC;")]);
+  }, 120_000);
+
+  it("refuses to migrate, before a file runs, while the writer owns anything", async () => {
+    const testDb = await siteGroundDatabase();
+    const asOwner = urlAs(testDb.url, owner);
+    // A schema named after the owner: "$user" in a default search_path.
+    await withDb(urlAs(testDb.url, writer), (db) =>
+      db.transaction((q) => run(q, "CREATE SCHEMA %I", owner)),
+    );
+    const failure = await migrate({ connectionString: asOwner, hostWriterCreate: true }).catch(
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(MigrationError);
+    expect((failure as MigrationError).code).toBe("foreign_owner");
+    expect((failure as MigrationError).message).toContain(`schema ${owner} (owner ${writer})`);
+    const tables = await withDb(
+      testDb.url,
+      async (db) =>
+        (await db.rows(sql`SELECT 1 FROM pg_class WHERE relname = 'oculus_migrations'`)).length,
+    );
+    expect(tables).toBe(0);
+    // Gone again, it migrates.
+    await withDb(testDb.url, (su) => su.transaction((q) => run(q, "DROP SCHEMA %I", owner)));
+    const result = await migrate({ connectionString: asOwner, hostWriterCreate: true });
+    expect(result.applied.length).toBeGreaterThan(0);
   }, 120_000);
 });

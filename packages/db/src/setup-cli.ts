@@ -46,6 +46,7 @@ import { isKnownTimeZone } from "./organization-time-zone.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
 import type { ExpectedRoles } from "./catalog-fingerprint.js";
 import { contentsOf } from "./backup-catalog.js";
+import { HOST_WRITER_CREATE_VARIABLE, hostWriterCreateFrom } from "./host-writer-create.js";
 import { createRevokesFor, grantIdentityRead, identityGrantHint } from "./roles.js";
 import { sql } from "./sql.js";
 
@@ -138,6 +139,11 @@ export async function runSetupCli(
     rawErr(`${HOST_MANAGED_SCHEMA_VARIABLE} must be on or off.`);
     return 2;
   }
+  const hostWriterCreate = hostWriterCreateFrom(env);
+  if (hostWriterCreate === undefined) {
+    rawErr(`${HOST_WRITER_CREATE_VARIABLE} must be on or off.`);
+    return 2;
+  }
   const url = env[DATABASE_URL_VARIABLE];
   if (url === undefined || url.trim() === "") {
     rawErr(
@@ -217,7 +223,7 @@ export async function runSetupCli(
     }
     try {
       // Keys pressed while migrating aren't shown (and are never answers).
-      await quietWhile(() => migrate({ connectionString: url, log: out }));
+      await quietWhile(() => migrate({ connectionString: url, log: out, hostWriterCreate }));
     } catch (error) {
       if (error instanceof MigrationError) {
         err(`Setup stopped: the database could not be prepared (${error.code}): ${error.message}`);
@@ -228,7 +234,7 @@ export async function runSetupCli(
     }
     // A shared host's writer (D-222) may CREATE in the database and in
     // `public`; the server will refuse it until the host takes that away.
-    if (hostManagedSchema && roles.writer !== undefined) {
+    if (hostManagedSchema && !hostWriterCreate && roles.writer !== undefined) {
       const revokes = await createRevokesFor(db, roles.writer).catch(() => []);
       if (revokes.length > 0) {
         out(

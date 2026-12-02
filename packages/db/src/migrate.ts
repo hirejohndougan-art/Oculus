@@ -54,6 +54,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { openSession, type Session } from "./client.js";
+import { foreignOwnedObjects, foreignOwnedRefusal } from "./host-writer-create.js";
 import { RESTORE_UNFINISHED_MESSAGE, restoreUnfinished } from "./restore-mark.js";
 import { sql } from "./sql.js";
 
@@ -102,6 +103,7 @@ export class MigrationError extends Error {
       | "commit_unknown"
       | "applied_not_recorded"
       | "connection_failed"
+      | "foreign_owner"
       | "failed",
     message: string,
     options?: ErrorOptions,
@@ -220,6 +222,15 @@ export interface MigrateOptions {
   fileLockAttempts?: number;
   /** The pause after a file's first lock timeout, in ms, doubled each time (default 2 000). */
   fileLockPauseMs?: number;
+  /**
+   * A shared host's writer may CREATE (D-223, `OCULUS_ALLOW_HOST_WRITER_CREATE`):
+   * inside each file's transaction, just before it runs, refuse
+   * (`foreign_owner`) if anything in the database belongs to another role
+   * than the one migrating, the database's owner or `public`'s owner, and
+   * run the file with `search_path` set to `pg_catalog, public` (never a
+   * `"$user"` schema the writer could make).
+   */
+  hostWriterCreate?: boolean;
   log?: (message: string) => void;
 }
 
@@ -381,6 +392,7 @@ async function applyOne(
   lock: Lock,
   file: MigrationFile,
   lockTimeoutMs: number,
+  hostWriterCreate = false,
 ): Promise<void> {
   if (!(await lockHeld(lock))) {
     throw new MigrationError(
@@ -402,6 +414,19 @@ async function applyOne(
     );
     started = row;
     if (started === undefined) throw new MigrationError("failed", "No transaction ID.");
+    if (hostWriterCreate) {
+      // D-223: as close to the file as the runner can get.
+      await session.rows(
+        sql`SELECT pg_catalog.set_config('search_path', 'pg_catalog, public', true)`,
+      );
+      const found = await foreignOwnedObjects(session);
+      if (found.length > 0) {
+        throw new MigrationError(
+          "foreign_owner",
+          `${file.name} was not run. ${foreignOwnedRefusal(found)}`,
+        );
+      }
+    }
     // Only the runner's own transaction has this savepoint, so after a failure
     // rolling back to it shows whether the failed block is still the runner's.
     await session.control("SAVEPOINT oculus_migration");
@@ -727,7 +752,13 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
         for (const file of pending) {
           for (let attempt = 1; ; attempt += 1) {
             try {
-              await applyOne(session, lock, file, fileLockTimeoutMs);
+              await applyOne(
+                session,
+                lock,
+                file,
+                fileLockTimeoutMs,
+                options.hostWriterCreate === true,
+              );
               break;
             } catch (error) {
               // Never again a file that is in (a reset failing after its

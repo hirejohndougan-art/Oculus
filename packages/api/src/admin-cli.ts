@@ -25,7 +25,14 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { checkWriterConnection, desktopInstall, openDatabase, type Queryable } from "@oculus/db";
+import {
+  HOST_WRITER_CREATE_VARIABLE,
+  checkWriterConnection,
+  desktopInstall,
+  hostWriterCreateFrom,
+  openDatabase,
+  type Queryable,
+} from "@oculus/db";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
@@ -43,10 +50,16 @@ const DATABASE_URL_VARIABLE = "OCULUS_DATABASE_URL";
  * also gives the exact REVOKE statements to ask the host for (D-222), which
  * name the database, the schema and the role.
  */
-export async function writerConnectionRefusal(db: Queryable): Promise<string | undefined> {
+export async function writerConnectionRefusal(
+  db: Queryable,
+  /** Read for `OCULUS_ALLOW_HOST_WRITER_CREATE` (D-223) only. */
+  env: Readonly<Record<string, string | undefined>> = {},
+): Promise<string | undefined> {
+  const allowHostCreate = hostWriterCreateFrom(env);
+  if (allowHostCreate === undefined) return `${HOST_WRITER_CREATE_VARIABLE} must be on or off.`;
   let problems: readonly { readonly code: string; readonly message: string }[];
   try {
-    problems = await checkWriterConnection(db);
+    problems = await checkWriterConnection(db, { allowHostCreate });
   } catch {
     return `${DATABASE_URL_VARIABLE}: the database account can't be checked (is the database running and reachable?)`;
   }
@@ -119,7 +132,7 @@ export async function runAdminCli(
   let built: { close: () => Promise<unknown> } | undefined;
   try {
     // Before anything else starts (S-062): the service must write as the plain writer.
-    const refusal = await writerConnectionRefusal(db);
+    const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
     // T-105b (D-216): a desktop database (a desktop backup restored here,
     // say) keeps its mark; npm run admin never skips the second step, but

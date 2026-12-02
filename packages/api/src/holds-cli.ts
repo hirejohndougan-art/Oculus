@@ -85,7 +85,7 @@ export async function runHoldsCli(
   }
   try {
     // As the server: the plain writer role only (S-062, D-067).
-    const refusal = await writerConnectionRefusal(db);
+    const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) {
       io.err(refusal);
       return 1;

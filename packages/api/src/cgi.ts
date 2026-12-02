@@ -108,7 +108,7 @@ export async function answerCgiRequest(
     mailer = mailerFromEnv(serverEnv, { log: cgiLog });
     // The writer check (S-062, D-067) alongside the build: one query's time.
     const [refusal, built] = await Promise.allSettled([
-      writerConnectionRefusal(db),
+      writerConnectionRefusal(db, env),
       buildAdminServer({
         db,
         env: serverEnv,

@@ -32,8 +32,12 @@ and expands `$` and `!`.
 
 Keep the owner's settings for setup and migrations in a second file, e.g.
 `~/oculus-owner.env` (also `chmod 600`, outside `public_html`), with the same
-rule: `OCULUS_DATABASE_URL` as the owner, plus `OCULUS_WRITER_ROLE` and
-`OCULUS_HOST_MANAGED_SCHEMA='on'`.
+rule: `OCULUS_DATABASE_URL` as the owner, plus `OCULUS_WRITER_ROLE`,
+`OCULUS_HOST_MANAGED_SCHEMA='on'` and, on SiteGround,
+`OCULUS_ALLOW_HOST_WRITER_CREATE='on'` (step 3). Better still, don't keep the
+owner's password on the server at all: the website runs as the same Linux
+user as your files, so anyone who could run code through it could read that
+file. Create it only when you migrate or update, and delete it afterwards.
 
 ## Set up
 
@@ -61,13 +65,28 @@ rule: `OCULUS_DATABASE_URL` as the owner, plus `OCULUS_WRITER_ROLE` and
    `OCULUS_HOST_MANAGED_SCHEMA=on` lets setup accept SiteGround's `public`
    (D-222); it still refuses anything owned by any other role, rights given
    to any role but the host's own, the owner, the writer and the reader, and
-   PUBLIC being allowed to create in `public`. Setup prints the request for
-   the next step.
-3. **Ask SiteGround to take CREATE away from the writer.** The server refuses
-   to run as a writer that may create objects (D-067: it could plant one that
-   the owner's next migration runs), and only SiteGround can revoke what it
-   granted. Open a support ticket (text below). Until they do, every page
-   answers 503 and `~/oculus-cgi.log` says why.
+   PUBLIC being allowed to create in `public`.
+3. **The writer's CREATE.** SiteGround also lets the writer create objects in
+   the database and in `public`, and won't take that away (support said no,
+   2026-12-01). Oculus refuses such a writer by default (D-067: an object it
+   planted could run with the owner's rights during the owner's next
+   migration). On SiteGround, put `OCULUS_ALLOW_HOST_WRITER_CREATE='on'` in
+   **both** `~/oculus.env` and `~/oculus-owner.env` (D-223). That accepts the
+   writer's own CREATE on the database and on `public` only, and in return:
+   - the site refuses to answer (503, reason in `~/oculus-cgi.log`) if the
+     writer owns anything at all, so anything it plants stops the site;
+   - setup, `db:migrate`, `grant-cli` and updates refuse to run if anything in
+     the database belongs to a role other than the owner or SiteGround's own,
+     checked again inside each migration just before it runs, and migrations
+     never search a schema named after the owner.
+
+   **What remains:** someone who already had the writer's access could plant
+   something in the moment between that check and a migration using it. If
+   either refusal ever names something you didn't make, don't drop it and
+   carry on: treat the site as compromised. The admin's Problems page keeps
+   showing the writer's CREATE (`database_create, schema_create`) as a
+   reminder. If SiteGround ever agrees to run the support request below,
+   remove the setting from both files.
 4. Copy `index.php` and `htaccess.txt` (as `.htaccess`) into
    `~/www/<subdomain>/public_html`. A new `.php` file can take about a minute
    before PHP sees it (until then it 404s); wait and reload. Don't test with a
@@ -82,7 +101,7 @@ rule: `OCULUS_DATABASE_URL` as the owner, plus `OCULUS_WRITER_ROLE` and
 
 Errors from Node go to `~/oculus-cgi.log`.
 
-### The support request (step 3)
+### The support request (if SiteGround ever agrees)
 
 > Hello. On my PostgreSQL database `DBNAME`, the database user `WRITER` must
 > not be able to create objects (the application refuses to run otherwise).

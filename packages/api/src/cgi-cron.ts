@@ -37,7 +37,7 @@ export async function runCgiCron(
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
-    const refusal = await writerConnectionRefusal(db);
+    const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
     mailer = mailerFromEnv(serverEnv, { log: defaultLog });
     app = await buildAdminServer({
