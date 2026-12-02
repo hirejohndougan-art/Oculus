@@ -1,0 +1,28 @@
+.guide {
+  margin-top: 8px;
+  font-size: var(--size-small);
+}
+.guide summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.group {
+  margin: 12px 0 0;
+  font-weight: 600;
+  color: var(--text-label);
+}
+.name {
+  font-weight: 600;
+}
+.chosen {
+  margin: 6px 0 0;
+  font-size: var(--size-small);
+  color: var(--text-label);
+}

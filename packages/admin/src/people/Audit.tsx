@@ -232,6 +232,11 @@ function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
 
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
+  if (entry.type === "site_rights_choices") {
+    const site = sites.get(entry.siteId) ?? "a site";
+    const n = entry.hiddenCount;
+    return `Changed the rights choices of ${site}: ${n === 0 ? "none" : String(n)} hidden`;
+  }
   if (entry.type === "site_footer_credit") {
     const site = sites.get(entry.siteId) ?? "a site";
     return `${entry.shown ? "Showed" : "Hid"} “Powered by Oculus” in the footer of ${site}`;
