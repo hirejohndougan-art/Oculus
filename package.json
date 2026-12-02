@@ -14,6 +14,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "case": "node scripts/check-case.mjs",
     "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js .",
     "typecheck": "npm run typecheck --workspaces",
     "test": "vitest run",

@@ -37,7 +37,7 @@ import {
   registerOrder,
   registerRow,
   type LetterDraft,
-} from "./printouts";
+} from "./printoutData";
 import { ACCESSIONS_KEY, contactKey, listAccessions, readContact, useAccession } from "./queries";
 
 /** At most this many pages of 100 are gathered for one register. */

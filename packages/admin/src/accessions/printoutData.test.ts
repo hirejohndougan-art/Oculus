@@ -15,7 +15,7 @@ import {
   registerFileName,
   registerOrder,
   registerRow,
-} from "./printouts";
+} from "./printoutData";
 
 function acc(number: string, receivedOn: string, change: Partial<Accession> = {}): Accession {
   return {
