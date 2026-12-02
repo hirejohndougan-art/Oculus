@@ -752,13 +752,20 @@ describe("the writer role", () => {
         subscription,
       );
       try {
-        await run(server, "GRANT pg_create_subscription TO %I", probe);
-        await run(server, "GRANT CREATE ON DATABASE %I TO %I", db, probe);
-        await run(s.owner, "ALTER SUBSCRIPTION %I OWNER TO %I", subscription, probe);
-        await run(server, "REVOKE CREATE ON DATABASE %I FROM %I", db, probe);
-        await run(server, "REVOKE pg_create_subscription FROM %I", probe);
-        // Any subscription in the database is refused too (S-015).
-        expect(await probeCodes()).toEqual(["owns_object", "subscription"]);
+        if (pg16) {
+          await run(server, "GRANT pg_create_subscription TO %I", probe);
+          await run(server, "GRANT CREATE ON DATABASE %I TO %I", db, probe);
+          await run(s.owner, "ALTER SUBSCRIPTION %I OWNER TO %I", subscription, probe);
+          await run(server, "REVOKE CREATE ON DATABASE %I FROM %I", db, probe);
+          await run(server, "REVOKE pg_create_subscription FROM %I", probe);
+          // Any subscription in the database is refused too (S-015).
+          expect(await probeCodes()).toEqual(["owns_object", "subscription"]);
+        } else {
+          // Before PostgreSQL 16 there is no pg_create_subscription and only
+          // a superuser may own a subscription, so the probe can't be given
+          // one; any subscription in the database is still refused (S-015).
+          expect(await probeCodes()).toEqual(["subscription"]);
+        }
       } finally {
         await run(s.owner, "ALTER SUBSCRIPTION %I SET (slot_name = NONE)", subscription);
         await run(s.owner, "DROP SUBSCRIPTION %I", subscription);

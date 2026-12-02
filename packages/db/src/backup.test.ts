@@ -609,7 +609,8 @@ describe("backup and restore", () => {
         "CREATE SERVER t052_srv FOREIGN DATA WRAPPER t052_fdw2",
       ],
     ],
-    ["a cast", ["CREATE CAST (uuid AS bytea) WITH INOUT"]],
+    // A pair PostgreSQL will never cast itself (19 made uuid to bytea built in).
+    ["a cast", ["CREATE CAST (macaddr AS point) WITH INOUT"]],
     ["a collation", ['CREATE COLLATION public.t052_c FROM "C"']],
     [
       "a text search configuration",

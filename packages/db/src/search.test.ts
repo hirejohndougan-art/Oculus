@@ -588,8 +588,11 @@ describe("keeping the index in step", () => {
     const dense = await record(org, pairs(60_000, 166), fields);
     // The part PostgreSQL limits to under 1 MB is the lexemes and their
     // positions: the whole value less its 8-byte header and 4 bytes a word.
+    // Measured on a fresh copy (text and back), never the stored value: a
+    // stored value may be compressed (PostgreSQL 19's lz4 shrinks this one
+    // by a third), but the limit is on the value itself.
     const [size] = await db.rows<{ data: number }>(
-      sql`SELECT (pg_column_size(search_document) - 8 - 4 * length(search_document))::integer AS data
+      sql`SELECT (pg_column_size(search_document::text::tsvector) - 8 - 4 * length(search_document))::integer AS data
           FROM public.records WHERE organization_id = ${org}::uuid AND id = ${dense.id}::uuid`,
     );
     const data = size?.data ?? Infinity;
