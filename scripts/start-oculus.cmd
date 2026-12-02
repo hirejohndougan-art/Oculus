@@ -11,16 +11,23 @@ cd /d "%~dp0.."
 
 rem Ask first whether Oculus already runs, so nothing is rebuilt under it.
 rem (Builds from before S-034e have no desktop-probe-cli.js.)
-if not exist "packages\api\dist\desktop-probe-cli.js" goto update
+if not exist "packages\api\dist\desktop-probe-cli.js" goto pull
 node packages\api\dist\desktop-probe-cli.js
 rem 0: a window opened on the running Oculus. 4: it's starting or busy.
-rem 6: it runs with another database. 5 (not running), or anything else (the
-rem probe couldn't run, as after an interrupted install): update, which
-rem installs and builds again if it has to.
+rem 6: it runs with another database. 5: not running, so get the latest
+rem from GitHub first. Anything else (the probe couldn't run, as after an
+rem interrupted install): update without pulling, since Oculus may be open.
 if "%ERRORLEVEL%"=="0" exit /b 0
 if "%ERRORLEVEL%"=="4" goto wait
 if "%ERRORLEVEL%"=="6" goto failed
+if "%ERRORLEVEL%"=="5" goto pull
 goto update
+
+:pull
+rem Gets the latest Oculus from GitHub (git pull --ff-only, D-221). Never
+rem stops the start: offline, no git, or "updateFromGitHub": false in
+rem desktop.json just starts the version this folder has.
+node scripts\desktop-pull.mjs
 
 :update
 rem Installs (only if the update changed what Oculus needs) and builds

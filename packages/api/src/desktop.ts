@@ -452,6 +452,12 @@ export interface DesktopSettings {
   backupBeforeUpdate?: boolean;
   /** How many `before-update-*` backups to keep (default 5; S-034c). */
   keepUpdateBackups?: number;
+  /**
+   * Get the latest Oculus from GitHub (`git pull --ff-only`) each time
+   * start-oculus.cmd starts it (default true). Read by
+   * scripts/desktop-pull.mjs; listed here so desktop.json accepts it.
+   */
+  updateFromGitHub?: boolean;
   port?: number;
   /**
    * Each site's public port on this computer, by site ID (T-071), kept so
@@ -512,6 +518,14 @@ export function readDesktopSettings(folder: string): DesktopSettings {
         );
       }
       settings.backupBeforeUpdate = entry;
+    } else if (key === "updateFromGitHub") {
+      if (typeof entry !== "boolean") {
+        throw new DesktopError(
+          "settings_invalid",
+          `"updateFromGitHub" in ${file} must be true or false.`,
+        );
+      }
+      settings.updateFromGitHub = entry;
     } else if (key === "keepUpdateBackups") {
       if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1 || entry > 1000) {
         throw new DesktopError(
