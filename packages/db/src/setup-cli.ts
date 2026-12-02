@@ -31,6 +31,7 @@
 import { createInterface, type Interface } from "node:readline";
 import { normalizeEmail } from "@oculus/core";
 import { Writable } from "node:stream";
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { openDatabase, type Database } from "./client.js";
 import { redact, secretsOf } from "./backup-connection.js";
@@ -525,7 +526,10 @@ export function terminalAsk(): {
   };
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const terminal = terminalAsk();
   try {
     process.exitCode = await runSetupCli(

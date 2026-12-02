@@ -67,7 +67,9 @@ if [ -z "$ACTIVE" ] || [ ! -d "$ACTIVE/.git" ]; then
   say "update: $APP is not a link to an Oculus copy; see deploy/siteground/README.md (Updates)."
   exit 1
 fi
+# Real paths throughout (SiteGround's home folder is itself a link).
 if [ "$ACTIVE" = "$(readlink -f "$SLOT_A")" ]; then NEXT="$SLOT_B"; else NEXT="$SLOT_A"; fi
+NEXT="$(readlink -f "$NEXT" 2>/dev/null || printf %s "$NEXT")"
 if [ ! -d "$NEXT/.git" ]; then
   say "update: the second copy $NEXT is missing; see deploy/siteground/README.md (Updates)."
   exit 1
@@ -115,18 +117,46 @@ if [ ! -f "$NEXT/packages/api/dist/cgi.js" ] || [ ! -f "$NEXT/packages/admin/dis
 fi
 
 if [ -n "$MIGRATE_ENV" ]; then
-  WRITER="$("$NODE" -e 'import(process.argv[1]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[2],"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV")"
+  # The settings file first: with-env.js must not see itself as the command run.
+  WRITER="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$MIGRATE_ENV" "$NEXT/packages/api/dist/with-env.js")"
   if [ -z "$WRITER" ]; then
     say "update: $MIGRATE_ENV doesn't name OCULUS_WRITER_ROLE; nothing changed."
     exit 1
   fi
   say "update: running ${NEW:0:8}'s database changes as the owner."
-  if ! "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1 | tee -a "$LOG"; then
+  MIGRATED="$("$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1)"
+  STATUS=$?
+  printf '%s\n' "$MIGRATED" | tee -a "$LOG"
+  # Exit 0 alone isn't enough: a command that never ran also exits 0.
+  if [ "$STATUS" -ne 0 ] || ! printf '%s' "$MIGRATED" | grep -q '^Done: '; then
     say "update: the database changes failed (above); the site stays on ${CUR:0:8}. Some changes may already be in the database."
     exit 1
   fi
   if ! "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/grant-cli.js" "$WRITER" 2>&1 | tee -a "$LOG"; then
     say "update: granting the writer failed (above); the site stays on ${CUR:0:8}."
+    exit 1
+  fi
+fi
+
+# The admin's built files into the web folder (D-228), before the switch,
+# so the new index.html never asks for a file that isn't there yet; older
+# files stay for pages already open. OCULUS_WEB_DIR, here or in the
+# settings file; unset, the files keep coming through Oculus. SiteGround's
+# front server answers them itself and lets browsers keep them a year, so
+# react-aria.css, whose name doesn't change with its content, stays with
+# Oculus; the rest are named by content (assets/) or never change.
+WEB="${OCULUS_WEB_DIR:-}"
+ENV_FILE="${OCULUS_ENV_FILE:-$HOME/oculus.env}"
+if [ -z "$WEB" ] && [ -r "$ENV_FILE" ]; then
+  WEB="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WEB_DIR??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js")"
+fi
+if [ -n "$WEB" ]; then
+  if [ ! -f "$WEB/index.php" ]; then
+    say "update: OCULUS_WEB_DIR ($WEB) has no index.php, so it isn't Oculus's web folder; the site stays on ${CUR:0:8}."
+    exit 1
+  fi
+  if ! tar -C "$NEXT/packages/admin/dist" --exclude='*.html' --exclude='./react-aria.css' -cf - . | tar -C "$WEB" -xf - 2>>"$LOG"; then
+    say "update: copying the admin's files into $WEB failed; the site stays on ${CUR:0:8}."
     exit 1
   fi
 fi
