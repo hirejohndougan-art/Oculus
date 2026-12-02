@@ -416,7 +416,7 @@ describe("startup", () => {
         });
       const home = await via("archive.example.org");
       expect(home.statusCode).toBe(200);
-      expect(home.body).toContain("<h1>Invented archive site</h1>");
+      expect(home.body).toContain('<h1 id="home-title">Invented archive site</h1>');
       // www. isn't listed here, and the admin's host keeps the admin.
       expect((await via("www.archive.example.org")).statusCode).toBe(404);
       expect((await via("admin.example.org")).body).toContain("<title>Oculus</title>");
