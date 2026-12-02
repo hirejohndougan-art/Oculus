@@ -594,6 +594,17 @@ export interface FindingAidFile {
   readonly notices: readonly Issue[];
 }
 
+/** One scan or recording of a record (D-224): a digital asset whose `represents` is it. */
+export interface ScanSummary {
+  readonly id: RecordId;
+  readonly title: string;
+  readonly mediaType?: string;
+  readonly state: WorkflowState;
+}
+
+/** The most scans `listScansOf` answers for one record. */
+export const MAX_LISTED_SCANS = 200;
+
 export interface ReadRecord {
   readonly record: CatalogRecord;
   readonly version: number;
@@ -721,6 +732,16 @@ export interface RecordService
     ProblemOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
+  /**
+   * The scans and recordings of a record (D-224): the digital assets whose
+   * `represents` is it, oldest first (then by title), at most `MAX_LISTED_SCANS`, for
+   * someone who may view the record. Each is checked as `readRecord`
+   * checks it; one the person may not view is left out, never named.
+   */
+  listScansOf(
+    context: ServiceContext,
+    recordId: RecordId,
+  ): Promise<ServiceResult<{ readonly scans: readonly ScanSummary[] }>>;
   /**
    * An EAD file (T-059b, D-107, D-120) of an archival unit and the units
    * below it on its site, for someone who may view it (`records.view`).
@@ -4229,6 +4250,43 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         });
         if (deleted.ok || allowed.checker.access.systemManager) return deleted;
         return withoutHiddenUses(deleted);
+      });
+    },
+
+    async listScansOf(context, recordId) {
+      return run("listScansOf", context, async (tx, who) => {
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+        }
+        const allowed = await mayChange(tx, who, recordId, "share", []);
+        if (!allowed.ok) return allowed;
+        const rows = await tx.rows<{ id: RecordId }>(sql`
+          SELECT id::text AS id FROM public.records
+          WHERE organization_id = ${who.organizationId}::uuid
+            AND represents_id = ${recordId}::uuid
+            AND kind = 'digital_asset'
+          ORDER BY created_at, title, id
+          LIMIT ${MAX_LISTED_SCANS}`);
+        const scans: ScanSummary[] = [];
+        for (const row of rows) {
+          // Each scan as readRecord checks it: one the person may not view is left out.
+          const mine = await mayChange(tx, who, row.id, "share", []);
+          if (!mine.ok) continue;
+          const stored = await readStoredRecord(tx, who.organizationId, row.id);
+          if (stored?.ok !== true) continue;
+          const state = await readWorkflowState(tx, who.organizationId, row.id);
+          if (state === undefined) continue;
+          const record = stored.value.record;
+          scans.push(
+            Object.freeze({
+              id: row.id,
+              title: record.title,
+              ...(record.kind === "digital_asset" ? { mediaType: record.mediaType } : {}),
+              state: state.state,
+            }),
+          );
+        }
+        return { ok: true, value: Object.freeze({ scans: Object.freeze(scans) }) };
       });
     },
 

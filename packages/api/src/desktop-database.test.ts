@@ -323,7 +323,8 @@ describe("npm run desktop:database, then npm run desktop", () => {
     const port = new URL(publicAddress).port;
     const home = await getAs(port, "/");
     expect(home.status).toBe(200);
-    expect(home.body).toContain("<h1>Invented Archive</h1>");
+    // The home page (D-222, T-113): the site's name as its heading.
+    expect(home.body).toMatch(/<h1[^>]*>Invented Archive<\/h1>/);
     // The staff API isn't there (D-090), and the port is kept for next time.
     expect((await getAs(port, "/api/me")).status).toBe(404);
     const kept = JSON.parse(readFileSync(join(folder, "desktop.json"), "utf8")) as {
@@ -363,7 +364,7 @@ describe("npm run desktop:database, then npm run desktop", () => {
           ?.slice('Public site "Invented Archive": '.length) ?? "";
       const movedPort = new URL(moved).port;
       expect(movedPort).not.toBe(port);
-      expect((await getAs(movedPort, "/")).body).toContain("<h1>Invented Archive</h1>");
+      expect((await getAs(movedPort, "/")).body).toMatch(/<h1[^>]*>Invented Archive<\/h1>/);
       const keptAgain = JSON.parse(readFileSync(join(folder, "desktop.json"), "utf8")) as {
         publicPorts?: Record<string, number>;
       };

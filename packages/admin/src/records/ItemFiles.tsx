@@ -1,0 +1,267 @@
+/**
+ * An item's files (D-224): photos, scans and recordings added straight from
+ * the item's page. Oculus keeps each file on a digital asset ("Scan or
+ * recording", D-086) that represents the item, so "Add files" makes that
+ * record for each file (its title the file's name, its type the browser's
+ * guess, else `application/octet-stream`; the server still sniffs the bytes)
+ * with a template that allows digital assets (the item's own when it does),
+ * then uploads the file to it. The item's scans are listed with a thumbnail
+ * of each one's first image and a link to open it, where its files can be
+ * viewed, downloaded, added to or removed as before.
+ *
+ * Every step is an ordinary call (`POST /api/records`, the files upload,
+ * `GET /api/records/:id/scans`): the server checks each as it always does.
+ */
+import { useRef, useState } from "react";
+import { FileTrigger } from "react-aria-components";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api, problemText, uploadFile } from "../api";
+import { Button, Note, TextLink } from "../components/ui";
+import { fileUrl } from "./FileViewer";
+import {
+  Thumbnail,
+  VIEWABLE,
+  failureText,
+  servable,
+  sizeText,
+  type FileListReply,
+} from "./FilesPanel";
+import { useTemplates } from "./queries";
+import styles from "./Records.module.css";
+
+/** One scan or recording of the item, as `GET /api/records/:id/scans` lists it. */
+export interface ScanEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly mediaType?: string;
+  readonly state: string;
+}
+
+export const scansKey = (recordId: string) => ["record", recordId, "scans"] as const;
+
+/** The longest title a new scan is given (core allows more; a file name rarely needs it). */
+const MAX_SCAN_TITLE = 200;
+
+/** The media type a new scan record gets: the browser's guess when it is a plain one. */
+export function scanMediaType(file: File): string {
+  const type = file.type.toLowerCase();
+  return /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/.test(type)
+    ? type
+    : "application/octet-stream";
+}
+
+interface Props {
+  readonly siteId: string;
+  readonly recordId: string;
+  /** The item's template, used for its scans when it allows digital assets. */
+  readonly templateKey?: string;
+  /** May the person add files here (they may edit the item). */
+  readonly canAdd: boolean;
+  /** The item is published: say that new scans start as drafts. */
+  readonly published: boolean;
+}
+
+interface Adding {
+  readonly key: number;
+  readonly name: string;
+  readonly size: number;
+  readonly sent: number;
+  readonly status: "waiting" | "sending" | "done" | "failed";
+  readonly message?: string;
+}
+
+export function ItemFiles(props: Props) {
+  const { siteId, recordId } = props;
+  const queries = useQueryClient();
+  const templates = useTemplates(siteId);
+  const scans = useQuery({
+    queryKey: scansKey(recordId),
+    queryFn: () =>
+      api<{ scans: ScanEntry[] }>(`/api/records/${encodeURIComponent(recordId)}/scans`, {
+        site: siteId,
+      }),
+    refetchOnWindowFocus: false,
+  });
+  const [adding, setAdding] = useState<readonly Adding[]>([]);
+  const [busy, setBusy] = useState(false);
+  const nextKey = useRef(1);
+
+  const allowing = (templates.data ?? []).filter((t) =>
+    t.template.appliesTo.includes("digital_asset"),
+  );
+  const template =
+    allowing.find((t) => t.key === props.templateKey)?.key ?? allowing[0]?.key ?? undefined;
+
+  const update = (key: number, change: Partial<Adding>) => {
+    setAdding((all) => all.map((a) => (a.key === key ? { ...a, ...change } : a)));
+  };
+
+  async function add(files: readonly File[]) {
+    if (template === undefined) return;
+    const batch: Adding[] = files.map((f) => ({
+      key: nextKey.current++,
+      name: f.name,
+      size: f.size,
+      sent: 0,
+      status: "waiting",
+    }));
+    setAdding((all) => [...all.filter((a) => a.status !== "done"), ...batch]);
+    setBusy(true);
+    for (const [i, file] of files.entries()) {
+      const entry = batch[i];
+      if (entry === undefined) continue;
+      if (file.size === 0) {
+        update(entry.key, { status: "failed", message: "The file is empty." });
+        continue;
+      }
+      update(entry.key, { status: "sending" });
+      let created: { record: { id: string }; version: number };
+      try {
+        const title = file.name.trim().slice(0, MAX_SCAN_TITLE) || "Untitled file";
+        created = await api<{ record: { id: string }; version: number }>("/api/records", {
+          body: {
+            record: {
+              kind: "digital_asset",
+              title,
+              templateKey: template,
+              fields: {},
+              mediaType: scanMediaType(file),
+              represents: recordId,
+            },
+          },
+          site: siteId,
+        });
+      } catch (error) {
+        update(entry.key, {
+          status: "failed",
+          message:
+            error instanceof ApiError && error.code === "not_permitted"
+              ? "You may not add records here."
+              : `Its record couldn't be made: ${problemText(error)}`,
+        });
+        continue;
+      }
+      try {
+        await uploadFile(`/api/records/${encodeURIComponent(created.record.id)}/files`, file, {
+          ifMatch: created.version,
+          site: siteId,
+          onProgress: (sent) => {
+            update(entry.key, { sent });
+          },
+        });
+        update(entry.key, { status: "done", sent: file.size, message: "Added." });
+      } catch (error) {
+        update(entry.key, {
+          status: "failed",
+          message: `${failureText(error)} Its record was made: open it below to try again.`,
+        });
+      }
+      await queries.invalidateQueries({ queryKey: scansKey(recordId) });
+    }
+    setBusy(false);
+  }
+
+  const list = scans.data?.scans ?? [];
+
+  return (
+    <section className={styles.panel} aria-labelledby="item-files-title">
+      <h2 id="item-files-title" className={styles.sectionTitle}>
+        Files
+      </h2>
+      <p className={styles.meta}>
+        Photos, scans and recordings of this item. Each file is kept as its own scan record, linked
+        to this item, where you can view, download or remove it.
+      </p>
+      {props.canAdd && props.published ? (
+        <Note tone="blue">
+          New files start as drafts: publish each one from its own page to show it on the public
+          site.
+        </Note>
+      ) : null}
+      {props.canAdd ? (
+        templates.isPending ? null : template === undefined ? (
+          <Note tone="amber">
+            No template allows scans and recordings, so files can't be added yet. A system manager
+            can allow them on a template in Settings.
+          </Note>
+        ) : (
+          <div className={styles.actions}>
+            <FileTrigger
+              allowsMultiple
+              onSelect={(selected) => {
+                if (selected === null || busy) return;
+                void add([...selected]);
+              }}
+            >
+              <Button variant="secondary" isDisabled={busy}>
+                Add files
+              </Button>
+            </FileTrigger>
+          </div>
+        )
+      ) : null}
+      {adding.length === 0 ? null : (
+        <ul className={styles.uploads} aria-label="Files being added">
+          {adding.map((a) => (
+            <li key={a.key} className={styles.upload}>
+              <span className={styles.uploadName}>{a.name}</span>
+              <progress
+                className={styles.progress}
+                max={Math.max(a.size, 1)}
+                value={a.status === "done" ? Math.max(a.size, 1) : a.sent}
+                aria-label={`Adding ${a.name}`}
+              />
+              <span className={styles.meta}>
+                {a.status === "waiting"
+                  ? "Waiting"
+                  : a.status === "sending"
+                    ? `${sizeText(a.sent)} of ${sizeText(a.size)}`
+                    : a.message}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {scans.isError ? (
+        <Note tone="amber">
+          This item&apos;s files couldn&apos;t be listed. Reload to try again.
+        </Note>
+      ) : scans.isPending ? null : list.length === 0 ? (
+        <p className={styles.meta}>No files yet.</p>
+      ) : (
+        <ul className={styles.uploads} aria-label="This item's files">
+          {list.map((scan) => (
+            <ScanRow key={scan.id} siteId={siteId} scan={scan} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** One scan: a thumbnail of its first image it may show, its title as a link, its state. */
+function ScanRow(props: { readonly siteId: string; readonly scan: ScanEntry }) {
+  const { scan } = props;
+  const files = useQuery({
+    queryKey: ["record", scan.id, "files"],
+    queryFn: () =>
+      api<FileListReply>(`/api/records/${encodeURIComponent(scan.id)}/files`, {
+        site: props.siteId,
+      }),
+    refetchOnWindowFocus: false,
+  });
+  const image = (files.data?.files ?? []).find((f) => VIEWABLE.has(f.mediaType) && servable(f));
+  const count = files.data?.files.length;
+  return (
+    <li className={styles.upload}>
+      {image === undefined ? null : (
+        <Thumbnail url={`${fileUrl(scan.id, image.id, "thumbnail")}?size=small`} label="Image" />
+      )}
+      <TextLink href={`/sites/${props.siteId}/records/${scan.id}`}>{scan.title}</TextLink>
+      <span className={styles.meta}>
+        {scan.state === "published" ? "Published" : "Draft"}
+        {count === undefined ? "" : ` · ${String(count)} ${count === 1 ? "file" : "files"}`}
+      </span>
+    </li>
+  );
+}

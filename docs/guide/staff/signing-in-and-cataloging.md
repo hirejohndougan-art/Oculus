@@ -152,6 +152,8 @@ Two things about templates are worth knowing even if you never edit one:
 
 Files are kept on a record of the kind **digital file**. Usually that record says which object or archival unit it is a scan or recording of ("Scan of"). Open the record and find the **Files** section.
 
+**From the item itself (the easy way).** An object or archival unit has its own **Files** section. **Add files** there makes a scan record for each file (named after the file, linked to the item) and uploads the file to it, in one step. The section lists the item's scans with a thumbnail of each one's first image; open one to view, download, add to or remove its files. On a published item, new files start as drafts: publish each from its own page. A scan's page has **Open the item this is a scan of** to get back.
+
 ### Uploading
 
 1. Choose **Add files** and pick one or more files from your computer. Each shows its progress under "Uploads".

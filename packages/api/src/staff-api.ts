@@ -2142,6 +2142,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       ),
     },
     {
+      // A record's scans and recordings (D-224): the digital assets that
+      // represent it, each one the person may view.
+      method: "GET",
+      path: "/api/records/:id/scans",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listScansOf(context, recordId(request));
+        return answer(result, reply, (value) => ({ scans: value.scans }));
+      }),
+    },
+    {
       method: "GET",
       path: "/api/records/:id",
       handler: signedIn("read", false, async (request, reply, { context }) => {

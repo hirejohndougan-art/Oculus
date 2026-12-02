@@ -39,6 +39,7 @@ import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
 import { EadPanel } from "./EadPanel";
 import { FilesPanel } from "./FilesPanel";
+import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
@@ -929,6 +930,11 @@ function Editor(props: EditorProps) {
                   }}
                   errors={shownErrors("represents")}
                 />
+                {/^[0-9a-f-]{36}$/.test(draft.represents.trim()) ? (
+                  <TextLink href={`/sites/${props.siteId}/records/${draft.represents.trim()}`}>
+                    Open the item this is a scan of
+                  </TextLink>
+                ) : null}
               </>
             ) : null}
             {draft.kind === "agent" ? (
@@ -1079,6 +1085,20 @@ function Editor(props: EditorProps) {
             recordId={reply.record.id}
             version={reply.version}
             canUpload={can.edit}
+            published={state === "published"}
+          />
+        ) : null}
+
+        {/* An item's files (D-224): each kept as a scan that represents it. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+          <ItemFiles
+            siteId={siteId}
+            recordId={reply.record.id}
+            {...(reply.record.templateKey === undefined
+              ? {}
+              : { templateKey: reply.record.templateKey })}
+            canAdd={can.edit}
             published={state === "published"}
           />
         ) : null}
