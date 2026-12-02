@@ -4677,7 +4677,9 @@ export function publicPages(options: PublicPageOptions): {
       );
     },
     async notFoundPage(request) {
-      const wantsHtml = wantsPage(request.accept);
+      // The home page (D-222) answers every GET of `/` as a page, whatever
+      // the request accepts, as D-109's fixed home page did.
+      const wantsHtml = wantsPage(request.accept) || addressOf(request.url) === HOME_PAGE_ADDRESS;
       const site = siteAt(request.protocol, request.host);
       if (site === undefined) return undefined;
       // Braked like every public read; past it, the plain JSON 404.

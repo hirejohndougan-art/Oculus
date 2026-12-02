@@ -1327,8 +1327,9 @@ describe("the home page at / (D-222)", () => {
     expect(home.body).not.toContain("Search the collection");
     // A menu link to the home page goes to /.
     expect(home.body).toMatch(/<a href="\/"[^>]*>Home<\/a>/);
-    // Asked for as data, `/` is still not a page.
-    expect((await get("/", "application/json")).statusCode).toBe(404);
+    // `/` is the home page however it is asked for, as D-109's page was.
+    expect((await get("/", "application/json")).statusCode).toBe(200);
+    expect((await get("/")).statusCode).toBe(200);
 
     await publishDesign({ pages: [] }, { main: [], footer: [] });
     const after = await get("/", BROWSER);
