@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 18:07 CT — O9 — S-163 merged (own merge, Stage 3)
+- Result: merged, not reviewed (risky)
+- What changed: autopilot/S-163 fast-forwarded into main: a system manager setting up two-step sign-in with email offered is warned that emailed codes are less secure (anyone who reads their email could sign in as them; while on email they can't reset others' authenticators); an authenticator is recommended, not required (John's answer to S-154). Set-up screen, "Check your email", the People page, the admin guide. Gate passed on the branch with main merged in (7789); main then gained S-152 (service and API): typecheck and format check pass.
+- Decisions: D-215 amended
+- Review: one independent security check (subagent): safe; its low finding (the flag showed while a reset's set-up code was still needed) fixed with an attack test.
+- Gate: PASS · tests_passing 7789 (floor 7780 → 7789) · npm audit clean
+- Next: O9 merges T-104d.
+
 ## 2026-12-01 17:33 CT — O9 — S-152 merged (own merge, Stage 3)
 - Result: merged, not reviewed
 - What changed: autopilot/S-152 fast-forwarded into main: `blankDeedPdf` takes the countersignature's heading from the caller in the template's language; the staff PDF routes give T-089's approved wording (never drafts), so a Spanish paper form says it in Spanish once Spanish is approved. Gate passed on the branch with main merged in at 72070c17 (7778 tests); main then gained S-153 (admin only): typecheck and format check pass.
