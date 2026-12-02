@@ -1914,6 +1914,8 @@ function compiledCli(): Promise<string> {
       "sql",
       "migrate",
       "migrate-cli",
+      // migrate.ts and migrate-cli.ts import it (D-226).
+      "host-writer-create",
     ]) {
       const text = await readFile(join(here, `${name}.ts`), "utf8");
       const js = ts.transpileModule(text, {
