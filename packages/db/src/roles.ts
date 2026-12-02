@@ -887,7 +887,19 @@ export async function grantPublicReaderRole(db: Queryable, role: string): Promis
  * for the public sites; T-050/T-051 run it at startup and after every
  * migration, and refuse to serve when it reports anything.
  */
-export async function checkPublicReaderConnection(db: Queryable): Promise<WriterRoleProblem[]> {
+export async function checkPublicReaderConnection(
+  db: Queryable,
+  options: {
+    /**
+     * D-230 (`OCULUS_ALLOW_HOST_WRITER_CREATE=on`, as D-226 for the writer):
+     * the reader's own CREATE on the database and on schema `public`, which
+     * a shared host grants every user and won't revoke, isn't a problem.
+     * Owning anything still is, and so is CREATE through PUBLIC or on any
+     * other schema; owner commands refuse anything another role owns.
+     */
+    readonly allowHostCreate?: boolean;
+  } = {},
+): Promise<WriterRoleProblem[]> {
   return checkRoleConnection(db, {
     selectAll: false,
     privileges: {},
@@ -895,5 +907,6 @@ export async function checkPublicReaderConnection(db: Queryable): Promise<Writer
     noun: "public reader",
     grant: "grantPublicReaderRole",
     definers: PUBLIC_READER_DEFINERS,
+    allowHostCreate: options.allowHostCreate === true,
   });
 }

@@ -4,6 +4,9 @@
  * `OCULUS_DATABASE_URL`, connected as the owner of the tables (the
  * migrating role). Run after migrations, so tables a new migration made get
  * the writer's grants too (T-060, D-092). The URL is never printed.
+ * `grant-cli.js --reader <role>` gives the public sites' reader its one
+ * grant instead (`grantPublicReaderRole`, D-080; D-230), for servers: only
+ * the desktop launcher could make one before.
  * Exit codes: 0 done, 1 failed, 2 usage.
  */
 import { realpathSync } from "node:fs";
@@ -16,7 +19,15 @@ import {
   foreignOwnedRefusal,
   hostWriterCreateFrom,
 } from "./host-writer-create.js";
-import { grantWriterRole, identityGrantHint, reservedRoleName } from "./roles.js";
+import {
+  grantPublicReaderRole,
+  grantWriterRole,
+  identityGrantHint,
+  reservedRoleName,
+} from "./roles.js";
+
+const USAGE =
+  "Usage: node packages/db/dist/grant-cli.js <writer role>, or --reader <public reader role> (lower case, digits and _)";
 
 export async function runGrantCli(
   args: readonly string[],
@@ -24,14 +35,16 @@ export async function runGrantCli(
   out: (line: string) => void,
   err: (line: string) => void,
 ): Promise<number> {
-  const [role] = args;
+  const reader = args[0] === "--reader";
+  const rest = reader ? args.slice(1) : args;
+  const [role] = rest;
   if (
-    args.length !== 1 ||
+    rest.length !== 1 ||
     role === undefined ||
     !/^[a-z_][a-z0-9_]{0,62}$/.test(role) ||
     reservedRoleName(role)
   ) {
-    err("Usage: node packages/db/dist/grant-cli.js <writer role (lower case, digits and _)>");
+    err(USAGE);
     return 2;
   }
   const hostWriterCreate = hostWriterCreateFrom(env);
@@ -57,6 +70,11 @@ export async function runGrantCli(
     if (found.length > 0) {
       err(`Grant refused: ${foreignOwnedRefusal(found)}`);
       return 1;
+    }
+    if (reader) {
+      await db.transaction((tx) => grantPublicReaderRole(tx, role));
+      out(`Done: the public reader's privileges granted to ${role}.`);
+      return 0;
     }
     const granted = await db.transaction((tx) => grantWriterRole(tx, role));
     out(`Done: the writer's privileges granted to ${role}.`);

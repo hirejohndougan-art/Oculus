@@ -17,14 +17,24 @@ import type { MouseEvent } from "react";
 import { ApiError, api } from "../api";
 import styles from "./Frame.module.css";
 
-/** The site's public home address (`<origin>/`), or undefined when the value isn't a bare http(s) origin. */
+/**
+ * The site's public home address (`<origin>/`, or `<origin>/<name>/` for a
+ * site at a path on the admin's host, D-230), or undefined when the value
+ * isn't a bare http(s) origin, optionally with one path of plain segments
+ * (no query, fragment, credentials or trailing slash).
+ */
 export function publicHomeAddress(origin: string | null | undefined): string | undefined {
   if (typeof origin !== "string" || origin === "") return undefined;
   try {
     const url = new URL(origin);
     if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
-    if (url.origin !== origin) return undefined;
-    return `${url.origin}/`;
+    if (url.origin === origin) return `${url.origin}/`;
+    const path = origin.slice(url.origin.length);
+    if (!/^(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)+$/.test(path)) return undefined;
+    if (`${url.origin}${url.pathname}` !== origin || url.search !== "" || url.hash !== "") {
+      return undefined;
+    }
+    return `${url.origin}${path}/`;
   } catch {
     return undefined;
   }

@@ -101,10 +101,14 @@ export async function checkPublicSites(
   writer: Queryable,
   reader: Database,
   hosts: readonly PublicSiteHost[],
+  /** D-230: a shared host's own CREATE grants to the reader are allowed (`OCULUS_ALLOW_HOST_WRITER_CREATE=on`). */
+  options: { readonly allowHostCreate?: boolean } = {},
 ): Promise<readonly PublicSite[]> {
   let problems: readonly { readonly code: string }[];
   try {
-    problems = await checkPublicReaderConnection(reader);
+    problems = await checkPublicReaderConnection(reader, {
+      allowHostCreate: options.allowHostCreate === true,
+    });
   } catch {
     throw new Error(`${PUBLIC_DATABASE_URL_ENV}: the public reader's connection can't be checked`);
   }

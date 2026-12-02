@@ -135,6 +135,33 @@ For the Dickinson install they are
 `REVOKE CREATE ON DATABASE dbb87mgberbef7 FROM u5sstmvc08rvt;` and
 `REVOKE CREATE ON SCHEMA public FROM u5sstmvc08rvt;`.
 
+## Public sites at a path (no subdomain per site)
+
+A site's public pages can live under the admin's own address, Omeka S-style
+(D-230): `https://oculus.example.org/archives/` for one site,
+`https://oculus.example.org/cemetery/` for another, staff staying at
+`https://oculus.example.org/`. No new subdomain is needed.
+
+1. **A third database user, the public reader.** In Site Tools > Site >
+   PostgreSQL, create a user (label it `oculus_reader`), letters and digits
+   in its password, and add it to the database. Then, as the owner:
+   `node packages/api/dist/with-env.js ~/oculus-owner.env -- node packages/db/dist/grant-cli.js --reader READER`
+   SiteGround gives this user CREATE too; `OCULUS_ALLOW_HOST_WRITER_CREATE='on'`
+   (already set for the writer) accepts that for the reader the same way.
+2. **In `~/oculus.env`:**
+   `OCULUS_PATH_SITES='archives=<site id>'` (the site's ID is in the admin,
+   Settings > Sites; the name is lower-case letters, digits and hyphens, not
+   one Oculus uses itself) and
+   `OCULUS_PUBLIC_DATABASE_URL='postgresql://READER:PASSWORD@localhost:5432/DBNAME'`
+   (the password percent-encoded, as for the writer).
+3. Reload `https://oculus.example.org/archives/`. "View public site" in the
+   admin now opens it.
+
+The trade-off: public pages then share the admin's address, so the staff
+sign-in cookie travels with them. Oculus keeps public pages free of inline
+script and needs its anti-forgery header for every staff change, but separate
+hosts are safer; D-230 says what remains.
+
 ## Updates
 
 `deploy/siteground/update.sh`, run by cron every 30 minutes, keeps the site on

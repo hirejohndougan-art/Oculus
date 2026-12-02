@@ -33,6 +33,15 @@ import { openDatabase } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
+import {
+  pathSitesFromEnv,
+  replaceStandIns,
+  rewriteAnswer,
+  routePathSite,
+  withPathSites,
+  type PathRoute,
+  type PathSites,
+} from "./path-sites.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { publicPoolOptions } from "./public-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
@@ -91,10 +100,28 @@ export async function answerCgiRequest(
   if (url === undefined || url.trim() === "") {
     return errorAnswer(503, "Oculus is not configured (OCULUS_DATABASE_URL is not set).");
   }
+  // Public sites at a path on the admin's host (D-230): checked first, and a
+  // bare `/<name>` is sent on to `/<name>/` before anything is built.
+  let paths: PathSites | undefined;
+  try {
+    paths = pathSitesFromEnv(env);
+  } catch (error) {
+    err(`Oculus refused this request: ${error instanceof Error ? error.message : "bad settings"}`);
+    return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
+  }
+  const route: PathRoute =
+    paths === undefined ? { kind: "other" } : routePathSite(paths, request.url, request.headers);
+  if (route.kind === "redirect") {
+    return {
+      status: 308,
+      headers: { location: route.location, "cache-control": "no-store" },
+      body: "",
+    };
+  }
   // The PHP front sits in front of this process like a proxy on loopback.
   const serverEnv: Record<string, string | undefined> = {
     OCULUS_TRUSTED_PROXY: "loopback",
-    ...env,
+    ...(paths === undefined ? env : withPathSites(env, paths)),
   };
   const db = openDatabase(url, { applicationName: "oculus-cgi", max: 2 });
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
@@ -117,6 +144,9 @@ export async function answerCgiRequest(
         log: cgiLog,
         warn: () => undefined,
         housekeeping: false,
+        ...(paths === undefined
+          ? {}
+          : { publicAddress: (origin: string) => replaceStandIns(paths, origin) }),
         ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
       }),
     ]);
@@ -130,7 +160,8 @@ export async function answerCgiRequest(
     if (refusal.status === "rejected") throw refusal.reason;
     if (built.status === "rejected") throw built.reason;
     if (app === undefined) throw new Error("The server was not built.");
-    const headers: Record<string, string> = { ...request.headers };
+    const headers: Record<string, string> =
+      route.kind === "site" ? { ...route.headers } : { ...request.headers };
     if (request.remoteAddress !== undefined) headers["x-forwarded-for"] = request.remoteAddress;
     headers["x-forwarded-proto"] = request.https === false ? "http" : "https";
     const body =
@@ -139,7 +170,7 @@ export async function answerCgiRequest(
         : Buffer.from(request.body, "base64");
     const reply = await app.inject({
       method: method as InjectMethod,
-      url: request.url,
+      url: route.kind === "site" ? route.url : request.url,
       headers,
       remoteAddress: "127.0.0.1",
       ...(body === undefined ? {} : { payload: body }),
@@ -149,10 +180,18 @@ export async function answerCgiRequest(
       if (value === undefined) continue;
       outHeaders[name] = Array.isArray(value) ? value.map(String) : String(value);
     }
+    const answer =
+      paths === undefined
+        ? { status: reply.statusCode, headers: outHeaders, body: reply.rawPayload }
+        : rewriteAnswer(paths, route.kind === "site" ? route.site : undefined, {
+            status: reply.statusCode,
+            headers: outHeaders,
+            body: reply.rawPayload,
+          });
     return {
-      status: reply.statusCode,
-      headers: outHeaders,
-      body: reply.rawPayload.toString("base64"),
+      status: answer.status,
+      headers: answer.headers,
+      body: answer.body.toString("base64"),
     };
   } catch (error) {
     defaultLog({

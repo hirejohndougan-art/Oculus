@@ -77,6 +77,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
   databaseIdentity,
+  hostWriterCreateFrom,
   loadSecretKeyring,
   RESTORE_UNFINISHED_MESSAGE,
   restoreUnfinished,
@@ -301,6 +302,12 @@ export interface AdminServerOptions {
    * standard error. Fixed-shape records still go to `log`.
    */
   readonly warn?: (line: string) => void;
+  /**
+   * The address visitors use for a public site's origin, where it differs
+   * (D-230: a site at a path on the admin's host, served on a stand-in
+   * origin): used for addresses that leave by email. Default: the origin.
+   */
+  readonly publicAddress?: (origin: string) => string;
   /** The writer's pool (D-067). */
   readonly db: Database;
   /**
@@ -498,7 +505,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   }
   const publicDb = options.publicDb;
   const publicSites =
-    publicDb === undefined ? [] : await checkPublicSites(options.db, publicDb, publicHosts);
+    publicDb === undefined
+      ? []
+      : await checkPublicSites(options.db, publicDb, publicHosts, {
+          // D-230: the same setting as the writer's (D-226); a malformed value
+          // was already refused by the writer check, so anything but `on` is off.
+          allowHostCreate: hostWriterCreateFrom(env) === true,
+        });
   // The edit bar (T-087a, D-166): this process's passes, only with public sites.
   const editorPasses =
     publicSites.length > 0 && adminOrigin !== undefined && adminOrigin !== ""
@@ -823,7 +836,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         : { editor: { passes: editorPasses.passes, sites: publicSites } }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {
-        siteOrigin: (siteId: string) => publicSites.find((p) => p.siteId === siteId)?.origin,
+        siteOrigin: (siteId: string) => {
+          const origin = publicSites.find((p) => p.siteId === siteId)?.origin;
+          return origin === undefined ? undefined : (options.publicAddress?.(origin) ?? origin);
+        },
         ...(mailer === undefined ? {} : { deliver: mailer.deliverDeedFormLink }),
       },
     }),

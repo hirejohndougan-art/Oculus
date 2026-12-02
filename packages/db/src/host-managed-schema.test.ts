@@ -16,7 +16,12 @@ import { checkBeforeSetup } from "./first-setup.js";
 import { runGrantCli } from "./grant-cli.js";
 import { foreignOwnedObjects } from "./host-writer-create.js";
 import { migrate, MigrationError } from "./migrate.js";
-import { checkWriterConnection, createRevokesFor, grantWriterRole } from "./roles.js";
+import {
+  checkPublicReaderConnection,
+  checkWriterConnection,
+  createRevokesFor,
+  grantWriterRole,
+} from "./roles.js";
 import { runSetupCli, type Ask } from "./setup-cli.js";
 import { sql } from "./sql.js";
 import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
@@ -38,7 +43,8 @@ const admin = `d222_admin_${tag}`;
 const owner = `d222_owner_${tag}`;
 const writer = `d222_writer_${tag}`;
 const other = `d222_other_${tag}`;
-const ROLES = [root, admin, owner, writer, other];
+const reader = `d222_reader_${tag}`;
+const ROLES = [root, admin, owner, writer, other, reader];
 const made: TestDatabase[] = [];
 
 /** Runs one statement whose names (`%I`, in order) are quoted by format(). */
@@ -134,6 +140,7 @@ beforeAll(async () => {
       await run(q, "CREATE ROLE %I LOGIN", owner);
       await run(q, "CREATE ROLE %I LOGIN", writer);
       await run(q, "CREATE ROLE %I NOLOGIN", other);
+      await run(q, "CREATE ROLE %I LOGIN", reader);
     });
   });
 });
@@ -381,6 +388,71 @@ describe("a writer the host lets CREATE (D-226)", () => {
         (p) => p.message,
       ),
     ).toEqual([expect.stringContaining("REVOKE CREATE ON SCHEMA public FROM PUBLIC;")]);
+  }, 120_000);
+
+  it("gives the public reader its grant on the host's database, and lets it keep only the host's own CREATE (D-230)", async () => {
+    const testDb = await siteGroundDatabase();
+    const asOwner = urlAs(testDb.url, owner);
+    const asReader = urlAs(testDb.url, reader);
+    const done = await setup(asOwner, {
+      OCULUS_HOST_MANAGED_SCHEMA: "on",
+      OCULUS_WRITER_ROLE: writer,
+      ...ON,
+    });
+    expect([done.code, done.out]).toEqual([0, done.out]);
+    // The host links the reader as it linked the others: its grants come
+    // from the database's owner and root, not from Oculus's owner.
+    await withDb(testDb.url, (su) =>
+      su.transaction(async (q) => {
+        await run(q, "GRANT CONNECT, CREATE, TEMPORARY ON DATABASE %I TO %I", testDb.name, reader);
+        await run(q, "GRANT USAGE, CREATE ON SCHEMA public TO %I", reader);
+      }),
+    );
+    const out: string[] = [];
+    expect(
+      await runGrantCli(
+        ["--reader", reader],
+        { OCULUS_DATABASE_URL: asOwner, ...ON },
+        (l) => out.push(l),
+        (l) => out.push(l),
+      ),
+    ).toBe(0);
+    expect(out).toEqual([`Done: the public reader's privileges granted to ${reader}.`]);
+    expect(
+      await runGrantCli(
+        ["--reader"],
+        { OCULUS_DATABASE_URL: asOwner },
+        () => undefined,
+        () => undefined,
+      ),
+    ).toBe(2);
+    await withDb(asReader, async (db) => {
+      // Off (the default): the host's CREATE is refused, as for the writer.
+      expect((await checkPublicReaderConnection(db)).map((p) => p.code)).toEqual([
+        "database_create",
+        "schema_create",
+      ]);
+      expect(await checkPublicReaderConnection(db, { allowHostCreate: true })).toEqual([]);
+      // Anything it makes stops it, and the owner's commands name it.
+      await db.execute(
+        sql`CREATE FUNCTION public.d230_planted() RETURNS int LANGUAGE sql AS 'SELECT 1'`,
+      );
+      expect(
+        (await checkPublicReaderConnection(db, { allowHostCreate: true })).map((p) => p.code),
+      ).toEqual(expect.arrayContaining(["owns_object"]));
+    });
+    expect(await withDb(asOwner, (o) => foreignOwnedObjects(o))).toEqual([
+      `function public.d230_planted() (owner ${reader})`,
+    ]);
+    expect(
+      await runGrantCli(
+        ["--reader", reader],
+        { OCULUS_DATABASE_URL: asOwner, ...ON },
+        () => undefined,
+        () => undefined,
+      ),
+    ).toBe(1);
+    await withDb(testDb.url, (su) => su.execute(sql`DROP FUNCTION public.d230_planted()`));
   }, 120_000);
 
   it("refuses to migrate, before a file runs, while the writer owns anything", async () => {
