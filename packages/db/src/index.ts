@@ -177,6 +177,7 @@ export {
   identityGrantHint,
   reservedRoleName,
   checkWriterConnection,
+  createRevokesFor,
   grantPublicReaderRole,
   checkPublicReaderConnection,
   PUBLIC_READER_FUNCTIONS,
@@ -1074,3 +1075,9 @@ export type {
   ProblemSource,
   ProblemState,
 } from "./problems.js";
+export {
+  HOST_WRITER_CREATE_VARIABLE,
+  foreignOwnedObjects,
+  foreignOwnedRefusal,
+  hostWriterCreateFrom,
+} from "./host-writer-create.js";

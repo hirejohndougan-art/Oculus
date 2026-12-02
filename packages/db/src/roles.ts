@@ -280,6 +280,36 @@ export async function grantWriterRole(
 }
 
 /**
+ * The REVOKE statements that would take CREATE on the connected database
+ * and on any schema away from `role` (held directly or through PUBLIC),
+ * read from the catalogs by any role (D-225). `checkWriterConnection`
+ * refuses a writer that holds either; setup on a shared host (where every
+ * linked user gets both, and only the host can take them away) prints
+ * these so the request to the host can be sent before the server is
+ * started. Empty when the role holds neither, or doesn't exist.
+ */
+export async function createRevokesFor(db: Queryable, role: string): Promise<string[]> {
+  const rows = await db.rows<{ statement: string }>(sql`
+    WITH r AS (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = ${role})
+    SELECT DISTINCT pg_catalog.format('REVOKE CREATE ON DATABASE %I FROM %s;', d.datname,
+             CASE WHEN x.grantee = 0 THEN 'PUBLIC'
+                  ELSE pg_catalog.quote_ident(pg_catalog.pg_get_userbyid(x.grantee)::text) END) AS statement
+      FROM r, pg_catalog.pg_database d,
+           pg_catalog.aclexplode(COALESCE(d.datacl, pg_catalog.acldefault('d', d.datdba))) AS x
+     WHERE d.datname = pg_catalog.current_database()
+       AND x.grantee IN (r.oid, 0) AND x.privilege_type = 'CREATE'
+    UNION
+    SELECT DISTINCT pg_catalog.format('REVOKE CREATE ON SCHEMA %I FROM %s;', n.nspname,
+             CASE WHEN x.grantee = 0 THEN 'PUBLIC'
+                  ELSE pg_catalog.quote_ident(pg_catalog.pg_get_userbyid(x.grantee)::text) END)
+      FROM r, pg_catalog.pg_namespace n,
+           pg_catalog.aclexplode(COALESCE(n.nspacl, pg_catalog.acldefault('n', n.nspowner))) AS x
+     WHERE x.grantee IN (r.oid, 0) AND x.privilege_type = 'CREATE'`);
+  // "DATABASE" sorts before "SCHEMA": the database's line first.
+  return rows.map((row) => row.statement).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/**
  * The line to show when `grantIdentityRead` couldn't make its grant
  * (S-052, D-086): nothing fails over it, but the purge refuses until then.
  */
@@ -400,13 +430,25 @@ function listed(items: readonly string[]): string {
  * `grantWriterRole` gives. Empty when the connection is fit to be the service's. Run it at
  * startup and after every migration (new tables, new default privileges).
  */
-export async function checkWriterConnection(db: Queryable): Promise<WriterRoleProblem[]> {
+export async function checkWriterConnection(
+  db: Queryable,
+  options: {
+    /**
+     * D-226 (`OCULUS_ALLOW_HOST_WRITER_CREATE=on`, amends this check): the
+     * writer's own CREATE on the database and on schema `public`, which a
+     * shared host grants and won't revoke, isn't a problem. CREATE through
+     * PUBLIC or on any other schema still is, and so is owning anything.
+     */
+    readonly allowHostCreate?: boolean;
+  } = {},
+): Promise<WriterRoleProblem[]> {
   return checkRoleConnection(db, {
     selectAll: true,
     privileges: WRITER_PRIVILEGES,
     functions: [],
     noun: "writer",
     grant: "grantWriterRole",
+    allowHostCreate: options.allowHostCreate === true,
   });
 }
 
@@ -426,6 +468,8 @@ interface RoleProfile {
    * (`schema.name(argument types)`); others are `security_definer_function`.
    */
   readonly definers?: readonly string[];
+  /** D-226: the role's own CREATE on the database and on `public` is allowed. */
+  readonly allowHostCreate?: boolean;
 }
 
 async function checkRoleConnection(
@@ -448,8 +492,8 @@ async function checkRoleConnection(
     extra: string[] | null;
     columns: string[] | null;
     defaults: string[] | null;
-    database_create: boolean;
-    schema_create: boolean;
+    database_create: string[] | null;
+    schema_create: string[] | null;
     parameters: string[] | null;
     replica: boolean;
     settings: string[] | null;
@@ -529,15 +573,23 @@ async function checkRoleConnection(
             WHERE x.grantee IN (w.oid, 0)
               AND NOT (x.grantee = 0 AND ((d.defaclobjtype = 'f' AND x.privilege_type = 'EXECUTE')
                                           OR (d.defaclobjtype = 'T' AND x.privilege_type = 'USAGE')))) AS defaults,
-           EXISTS (SELECT 1 FROM pg_catalog.pg_database d,
-                          pg_catalog.aclexplode(COALESCE(d.datacl, pg_catalog.acldefault('d', d.datdba))) AS x
-                   WHERE d.datname = pg_catalog.current_database()
-                     AND x.grantee IN (w.oid, 0) AND x.privilege_type = 'CREATE') AS database_create,
+           -- As the REVOKE that takes it away (D-225), for the message: on a
+           -- shared host only the host can run it.
+           (SELECT pg_catalog.array_agg(DISTINCT pg_catalog.format('REVOKE CREATE ON DATABASE %I FROM %s;',
+                     d.datname, CASE WHEN x.grantee = 0 THEN 'PUBLIC'
+                                     ELSE pg_catalog.quote_ident(pg_catalog.pg_get_userbyid(x.grantee)::text) END))
+            FROM pg_catalog.pg_database d,
+                 pg_catalog.aclexplode(COALESCE(d.datacl, pg_catalog.acldefault('d', d.datdba))) AS x
+            WHERE d.datname = pg_catalog.current_database()
+              AND x.grantee IN (w.oid, 0) AND x.privilege_type = 'CREATE') AS database_create,
            -- CREATE on any schema: triggers pin search_path, but owner
            -- sessions (migrations, backups) use the default one.
-           EXISTS (SELECT 1 FROM pg_catalog.pg_namespace n,
-                          pg_catalog.aclexplode(COALESCE(n.nspacl, pg_catalog.acldefault('n', n.nspowner))) AS x
-                   WHERE x.grantee IN (w.oid, 0) AND x.privilege_type = 'CREATE') AS schema_create,
+           (SELECT pg_catalog.array_agg(DISTINCT pg_catalog.format('REVOKE CREATE ON SCHEMA %I FROM %s;',
+                     n.nspname, CASE WHEN x.grantee = 0 THEN 'PUBLIC'
+                                     ELSE pg_catalog.quote_ident(pg_catalog.pg_get_userbyid(x.grantee)::text) END))
+            FROM pg_catalog.pg_namespace n,
+                 pg_catalog.aclexplode(COALESCE(n.nspacl, pg_catalog.acldefault('n', n.nspowner))) AS x
+            WHERE x.grantee IN (w.oid, 0) AND x.privilege_type = 'CREATE') AS schema_create,
            -- pg_parameter_acl exists from PostgreSQL 15, the oldest supported (D-049).
            (SELECT pg_catalog.array_agg(DISTINCT p.parname || ' ' || x.privilege_type)
             FROM pg_catalog.pg_parameter_acl p, pg_catalog.aclexplode(p.paracl) AS x
@@ -703,11 +755,31 @@ async function checkRoleConnection(
   if (defaults.length > 0) {
     add("default_privilege", `Default privileges on future objects: ${listed(defaults)}.`);
   }
-  if (any((r) => r.database_create)) {
-    add("database_create", "The service's login, role or PUBLIC may CREATE in the database.");
+  // Named exactly (D-225): whoever granted it (on a shared host, the host)
+  // must take it away; the owner can't.
+  const revoke = (statements: readonly string[]): string =>
+    statements.length === 0
+      ? ""
+      : ` Whoever granted it (on a shared host, the host's support) must run: ${statements.join(" ")}`;
+  // D-226: only the role's own grants, on the database and on `public`.
+  const hostGranted = (statement: string): boolean =>
+    profile.allowHostCreate === true &&
+    !statement.endsWith(" FROM PUBLIC;") &&
+    (statement.startsWith("REVOKE CREATE ON DATABASE ") ||
+      statement.startsWith("REVOKE CREATE ON SCHEMA public FROM "));
+  const databaseCreate = all((r) => r.database_create).filter((s) => !hostGranted(s));
+  if (unknown || databaseCreate.length > 0) {
+    add(
+      "database_create",
+      `The service's login, role or PUBLIC may CREATE in the database.${revoke(databaseCreate)}`,
+    );
   }
-  if (any((r) => r.schema_create)) {
-    add("schema_create", "The service's login, role or PUBLIC may CREATE in schema public.");
+  const schemaCreate = all((r) => r.schema_create).filter((s) => !hostGranted(s));
+  if (unknown || schemaCreate.length > 0) {
+    add(
+      "schema_create",
+      `The service's login, role or PUBLIC may CREATE in a schema.${revoke(schemaCreate)}`,
+    );
   }
   const parameters = all((r) => r.parameters);
   if (parameters.length > 0) {

@@ -1,0 +1,106 @@
+/**
+ * Shared hosting's settings file (`~/oculus.env`, D-225): one rule, read the
+ * same way by `deploy/siteground/index.php` (each web request) and by this
+ * launcher (cron, and commands run by hand), so a value never means one
+ * thing to the web and another to the background jobs. Nothing sources the
+ * file with a shell any more: bash would split a value at a space and expand
+ * `$`, `!` and backquotes.
+ *
+ * The rule, line by line:
+ * - blank lines and lines starting with `#` (after leading spaces) are skipped;
+ * - otherwise `NAME=value`: the name is what comes before the first `=`,
+ *   trimmed, and must be letters, digits and `_`, not starting with a digit
+ *   (other lines are skipped);
+ * - the value is the rest, trimmed; if it then starts and ends with `'`,
+ *   that one pair of quotes is removed and nothing else changes. No escapes,
+ *   no `$` expansion, no comments after a value: `#`, `$`, `!`, `&`, `@` and
+ *   spaces are kept as they are.
+ * Values are written `NAME='value'` (the setup wizard design's format, PR #2), with no `'` or line
+ * break inside, so the file still means the same if someone sources it.
+ * A password inside `OCULUS_DATABASE_URL` is still a URL's: characters other
+ * than `A-Za-z0-9-._~` are percent-encoded (`@` is `%40`, `#` is `%23`).
+ *
+ *   node packages/api/dist/with-env.js ~/oculus.env -- node packages/api/dist/cgi-cron.js
+ *
+ * runs the command with the file's values added to (and over) the current
+ * environment, and exits with its exit code. No value is ever printed.
+ */
+import { spawn } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** PHP's `trim()`: spaces, tabs, line breaks, NUL and vertical tabs only (not JavaScript's wider set). */
+function phpTrim(text: string): string {
+  const trimmed = (c: string | undefined): boolean =>
+    c !== undefined && " \t\n\r\0\u000b".includes(c);
+  let start = 0;
+  let end = text.length;
+  while (start < end && trimmed(text[start])) start++;
+  while (end > start && trimmed(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+
+/** The settings in an env file's text, by the rule above. */
+export function parseEnvFile(text: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = phpTrim(raw);
+    if (line === "" || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq < 0) continue;
+    const name = phpTrim(line.slice(0, eq));
+    if (!NAME.test(name)) continue;
+    let value = phpTrim(line.slice(eq + 1));
+    if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
+      value = value.slice(1, -1);
+    }
+    values[name] = value;
+  }
+  return values;
+}
+
+/** Runs `with-env <file> -- <command> [args…]`; resolves with the exit code. */
+export async function runWithEnv(
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+  err: (line: string) => void,
+): Promise<number> {
+  const [file, dashes, command, ...rest] = args;
+  if (file === undefined || dashes !== "--" || command === undefined) {
+    err("Usage: with-env.js <settings file> -- <command> [arguments…]");
+    return 2;
+  }
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    err(`with-env: can't read the settings file ${file}.`);
+    return 2;
+  }
+  const merged: Record<string, string> = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (value !== undefined) merged[name] = value;
+  }
+  Object.assign(merged, parseEnvFile(text));
+  return new Promise((resolve) => {
+    const child = spawn(command, rest, { env: merged, stdio: "inherit" });
+    child.on("error", () => {
+      err(`with-env: couldn't start ${command}.`);
+      resolve(127);
+    });
+    child.on("exit", (code, signal) => {
+      resolve(code ?? (signal === null ? 1 : 128));
+    });
+  });
+}
+
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
+  process.exitCode = await runWithEnv(process.argv.slice(2), process.env, (line) => {
+    console.error(line);
+  });
+}

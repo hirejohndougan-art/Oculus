@@ -368,6 +368,15 @@ export interface SetupCheckOptions {
    * makes the database `"other"`.
    */
   readonly roles?: ExpectedRoles;
+  /**
+   * A `public` schema a shared host owns and grants to its own roles
+   * (D-225, `OCULUS_HOST_MANAGED_SCHEMA=on`; SiteGround): its owner, comment
+   * and grants to the database's owner, the role asking, the writer and the
+   * reader aren't counted. Everything Oculus makes must still have the one
+   * owner, nothing may be granted to PUBLIC, and PUBLIC may not create in
+   * `public`. Off by default.
+   */
+  readonly hostManagedSchema?: boolean;
 }
 
 /** The longest a check waits for a lock before failing (S-102). */
@@ -396,7 +405,8 @@ async function checkBeforeSetupIn(
   fingerprints: Readonly<Record<string, StoredFingerprint>>,
   options: SetupCheckOptions,
 ): Promise<BeforeSetup> {
-  const contents = await contentsOf(tx);
+  const hostManaged = { hostManagedSchema: options.hostManagedSchema === true };
+  const contents = await contentsOf(tx, hostManaged);
   const present = await tx.rows<{ name: string; plain: boolean }>(sql`
     SELECT c.relname::text AS name,
            c.relkind = 'r' AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity AS plain
@@ -452,7 +462,7 @@ async function checkBeforeSetupIn(
   // against what these files were seen to leave, then rows nobody has made yet.
   const changed = await catalogChanges(tx, files, fingerprints);
   if (changed.length > 0) return { state: "other", reason: "not_from_migrations", found: changed };
-  const open = await otherOwnersAndOpenGrants(tx);
+  const open = await otherOwnersAndOpenGrants(tx, hostManaged);
   if (open.length > 0) return { state: "other", reason: "not_from_migrations", found: open };
   // Named roles (S-102): only the ones setup was told about, holding no more
   // than their own grants.
@@ -461,6 +471,7 @@ async function checkBeforeSetupIn(
     options.roles ?? {},
     WRITER_PRIVILEGES,
     ALLOWED_ROLE_SETTINGS,
+    hostManaged,
   );
   if (named.length > 0) return { state: "other", reason: "not_from_migrations", found: named };
   const rowsIn = await tablesWithRowsIn(tx);

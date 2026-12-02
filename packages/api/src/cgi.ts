@@ -13,6 +13,16 @@
  * The background jobs (cleanup, two-step alert notices) are off here; the
  * host's cron runs them with `cgi-cron.js` instead.
  *
+ * Like `npm run admin` and `cgi-cron.js`, every request refuses to answer
+ * unless `OCULUS_DATABASE_URL` connects as the plain writer D-067 asks for
+ * (`writerConnectionRefusal`): the check runs alongside the server's build,
+ * so it adds one query's time, not a round of its own (D-225). The reason
+ * goes to standard error (the host's log), never to the browser.
+ *
+ * The start-up warning that no virus scanner is set up is left to
+ * `cgi-cron.js`, which says it each run: said here, it would go to the log
+ * with every page (D-225).
+ *
  * Known gaps of this mode (BUILT, NOT REVIEWED — John, 2026-12-01): anything
  * the server keeps in memory between requests starts empty each time, the
  * sign-in rate limits included; every request pays the server's start-up.
@@ -20,10 +30,12 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { openDatabase } from "@oculus/db";
+import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { publicPoolOptions } from "./public-api.js";
+import type { ApiLogRecord } from "./staff-api.js";
 
 export interface CgiRequest {
   readonly method: string;
@@ -54,10 +66,24 @@ function errorAnswer(status: number, text: string): CgiAnswer {
   };
 }
 
+/**
+ * The log for one request: everything but the start-up record that no
+ * scanner is set up, which `cgi-cron.js` gives instead (D-225).
+ */
+function cgiLog(record: ApiLogRecord): void {
+  if (record.event === "startup_warning" && record.code === "files_not_scanned") return;
+  defaultLog(record);
+}
+
 /** Answers one request with a freshly built server, then closes it. */
 export async function answerCgiRequest(
   request: CgiRequest,
   env: Readonly<Record<string, string | undefined>>,
+  /** Where the writer check's refusal goes; default: standard error. */
+  err: (line: string) => void = (line) => {
+    process.stderr.write(`${line}
+`);
+  },
 ): Promise<CgiAnswer> {
   const method = request.method.toUpperCase();
   if (!METHODS.has(method)) return errorAnswer(405, "Method not allowed");
@@ -79,16 +105,31 @@ export async function answerCgiRequest(
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
-    mailer = mailerFromEnv(serverEnv, { log: defaultLog });
-    app = await buildAdminServer({
-      db,
-      env: serverEnv,
-      logger: false,
-      mailer,
-      log: defaultLog,
-      housekeeping: false,
-      ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
-    });
+    mailer = mailerFromEnv(serverEnv, { log: cgiLog });
+    // The writer check (S-062, D-067) alongside the build: one query's time.
+    const [refusal, built] = await Promise.allSettled([
+      writerConnectionRefusal(db, env),
+      buildAdminServer({
+        db,
+        env: serverEnv,
+        logger: false,
+        mailer,
+        log: cgiLog,
+        warn: () => undefined,
+        housekeeping: false,
+        ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
+      }),
+    ]);
+    if (built.status === "fulfilled") app = built.value;
+    // The refusal first, even if the build failed too.
+    if (refusal.status === "fulfilled" && refusal.value !== undefined) {
+      err(`Oculus refused this request: ${refusal.value}`);
+      return errorAnswer(503, "Oculus can't answer until its database account is fixed.");
+    }
+    // Never answer unchecked.
+    if (refusal.status === "rejected") throw refusal.reason;
+    if (built.status === "rejected") throw built.reason;
+    if (app === undefined) throw new Error("The server was not built.");
     const headers: Record<string, string> = { ...request.headers };
     if (request.remoteAddress !== undefined) headers["x-forwarded-for"] = request.remoteAddress;
     headers["x-forwarded-proto"] = request.https === false ? "http" : "https";
@@ -144,7 +185,15 @@ if (
   } catch {
     answer = errorAnswer(400, "Bad request");
   }
-  process.stdout.write(JSON.stringify(answer));
+  // Exit only once the whole answer has reached the pipe: PHP reads it
+  // through one, and Node writes to pipes in pieces, so exiting straight
+  // after write() cut every answer over 64 KiB short (the admin's script,
+  // a 502 and a blank page).
+  await new Promise<void>((resolve) => {
+    process.stdout.write(JSON.stringify(answer), () => {
+      resolve();
+    });
+  });
   // Workers or timers left by a build must not keep the PHP request waiting.
   process.exit(0);
 }

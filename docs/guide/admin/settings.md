@@ -135,6 +135,21 @@ Leave these unset and updates are installed by hand. Set them to let a system ma
 
 `npm run setup` asks its questions at the keyboard. Four answers can be given ahead instead: `OCULUS_SETUP_ORGANIZATION`, `OCULUS_SETUP_SITE`, `OCULUS_SETUP_NAME` and `OCULUS_SETUP_EMAIL`. The first person's password is always typed (or piped in), never taken from a setting.
 
+Setup refuses any database that has anything in it Oculus didn't make, or roles holding rights Oculus didn't give. Two settings tell it what to expect:
+
+| Setting | What it is |
+|---|---|
+| `OCULUS_WRITER_ROLE` (and `OCULUS_PUBLIC_READER_ROLE`) | The writer (and public reader) role's name, when it already holds rights before setup: given by `npm run db:grant`, or by a shared host that grants every database user rights on `public`. |
+| `OCULUS_HOST_MANAGED_SCHEMA` | `on` only on a shared host that owns the schema `public` itself and grants every database user rights on it (SiteGround does; you can't change it there). Setup then accepts that `public` belongs to the host and that the database's owner, the role running setup, the writer and the reader may use and create in it. It still refuses anything else: tables, functions or types in `public` owned by any other role, rights given to any other role, and anyone at all (`PUBLIC`) being allowed to create in `public`. `off` (the default) keeps the full check. Setup suggests it when this is the only reason it refused. |
+
+On such a host the writer is also allowed to create in the database and in `public`, and **by default the server refuses to start with it** (D-067): a writer that can create objects could plant one that the owner's next migration runs. The setup command and the server's refusal print the exact request for your host, which looks like `REVOKE CREATE ON DATABASE <database> FROM <writer>; REVOKE CREATE ON SCHEMA public FROM <writer>;`.
+
+If the host won't run it (SiteGround won't), `OCULUS_ALLOW_HOST_WRITER_CREATE=on` (D-226), set for the server **and** for the owner's commands, accepts the writer's own CREATE on the database and on `public`, and nothing more (CREATE through PUBLIC or on any other schema is still refused). In return the server refuses if the writer owns anything at all, and `npm run setup`, `npm run db:migrate`, `grant-cli` and updates refuse while anything in the database belongs to a role other than the owner, the database's owner or `public`'s owner (checked again just before each migration runs), and migrations never search a schema named after the owner. This is weaker than D-067: someone with the writer's access could still plant something in the moment between that check and a migration using it. The Problems page keeps listing the writer's CREATE as a reminder. See `deploy/siteground/README.md`.
+
+## Shared hosting (one request at a time)
+
+On a host that won't let Node listen on a port (SiteGround), the settings live in one file, `~/oculus.env`, read the same way by the web front (`index.php`) and by cron and commands run by hand (`node packages/api/dist/with-env.js ~/oculus.env -- <command>`). Write each value as `NAME='value'`: one pair of single quotes is removed and nothing else changes, so spaces and `# $ ! & @` are fine, but a value may not hold `'` or a line break. A password inside `OCULUS_DATABASE_URL` is still part of a URL, so write it percent-encoded (`@` as `%40`, `#` as `%23`, `/` as `%2F`, `%` as `%25`). Updates from GitHub there come from `deploy/siteground/update.sh` run by cron, following `main` (D-227), not from the settings below; an update with database changes waits until you run it with the owner's settings. The rest is in `deploy/siteground/README.md`.
+
 ## Limits people can meet
 
 These are built in. No setting changes them, except the downloads setting above.

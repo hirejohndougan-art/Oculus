@@ -16,7 +16,12 @@ import {
   testServerUrl,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { runAdminCli, writerConnectionRefusal } from "./admin-cli.js";
+import { answerCgiRequest } from "./cgi.js";
 import { runHoldsCli } from "./holds-cli.js";
 
 let testDb: TestDatabase;
@@ -138,6 +143,48 @@ describe("the admin server's database role at start (S-062)", () => {
     } finally {
       await down.close();
     }
+  });
+
+  it("names the REVOKE a shared host must run when CREATE is all that's wrong (D-225)", async () => {
+    const name = new URL(testDb.url).pathname.slice(1);
+    await db.transaction(async (q) => {
+      await withRole(q, writer, "GRANT CREATE ON SCHEMA public TO %I");
+      await q.rows(sql`SELECT set_config('oculus_test.db', current_database(), true)`);
+      await withRole(q, writer, "GRANT CREATE ON DATABASE " + '"' + name + '"' + " TO %I");
+    });
+    try {
+      const refusal = await refusalAs(writer);
+      expect(refusal).toMatch(/found: database_create, schema_create\./);
+      expect(refusal).toContain(`must run: REVOKE CREATE ON DATABASE ${name} FROM ${writer};`);
+      expect(refusal).toContain(`REVOKE CREATE ON SCHEMA public FROM ${writer};`);
+    } finally {
+      await db.transaction(async (q) => {
+        await withRole(q, writer, "REVOKE CREATE ON SCHEMA public FROM %I");
+        await withRole(q, writer, "REVOKE CREATE ON DATABASE " + '"' + name + '"' + " FROM %I");
+      });
+    }
+    expect(await refusalAs(writer)).toBeUndefined();
+  });
+
+  it("refuses every one-request (CGI) answer unless it connects as the plain writer (D-225)", async () => {
+    const request = { method: "GET", url: "/", headers: {} };
+    const env = {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: "http://localhost",
+      OCULUS_ADMIN_ORIGIN: "http://localhost",
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_FILES_DIR: mkdtempSync(join(tmpdir(), "oculus-cgi-files-")),
+    };
+    const said: string[] = [];
+    const refused = await answerCgiRequest(
+      request,
+      { ...env, OCULUS_DATABASE_URL: testDb.url },
+      (line) => said.push(line),
+    );
+    expect(refused.status).toBe(503);
+    expect(Buffer.from(refused.body, "base64").toString()).not.toMatch(/superuser/);
+    expect(said.join(" ")).toMatch(/must connect as the plain writer role.*superuser/);
+    expect(said).toHaveLength(1);
   });
 
   it("makes npm run admin exit 1 before listening, never showing the URL", async () => {

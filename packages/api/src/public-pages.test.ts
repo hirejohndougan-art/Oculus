@@ -420,11 +420,48 @@ describe("the layout", () => {
     const look = lookOf(stored({ siteName: "DHS <Archives>" }), false);
     const page = defaultHomePage(look);
     expect(page.status).toBe(200);
-    expect(page.body).toContain("<h1>DHS &lt;Archives&gt;</h1>");
+    expect(page.body).toContain('<h1 id="home-title">DHS &lt;Archives&gt;</h1>');
     expect(page.body).toContain('<a href="/search">Search the collection</a>');
     expect(page.body).toContain('role="banner"');
     expect(page.body).toContain('href="/site.css');
     expect(page.body).not.toContain("being built");
+    expect(page.body).not.toContain("<script");
+  });
+
+  it("lays the home page out like the mockup from what is public: hero, types, picture cards, decades (T-113)", () => {
+    const look = lookOf(stored({ siteName: "DHS Archives" }), false);
+    const page = defaultHomePage(look, {
+      recent: [
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          title: "Depot <and> park",
+          type: "image",
+          date: "1909",
+          fileId: "00000000-0000-4000-8000-0000000000f1",
+        },
+        { id: "00000000-0000-4000-8000-000000000002", title: "Bayou survey" },
+      ],
+      facets: {
+        types: [{ value: "image", count: 12 }],
+        subjects: [{ value: "Railroads", count: 3 }],
+        decades: [{ value: "1900", count: 4 }],
+      },
+    });
+    expect(page.body).toContain(
+      '<form class="home-search" action="/search" method="get" role="search">',
+    );
+    expect(page.body).toContain('<select id="home-type" name="type">');
+    expect(page.body).toContain("12 records");
+    expect(page.body).toContain("Try:");
+    expect(page.body).toContain("Depot &lt;and&gt; park");
+    expect(page.body).toContain(
+      'src="/site/images/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000f1"',
+    );
+    // A record with no image gets a plain tile, not a broken picture.
+    expect(page.body).toContain('class="home-card-picture home-card-empty"');
+    expect(page.body).toContain("Browse by decade");
+    // With no menu of its own, the header offers Home, Browse and Search.
+    expect(page.body).toContain('<a href="/browse">Browse</a>');
     expect(page.body).not.toContain("<script");
   });
 });

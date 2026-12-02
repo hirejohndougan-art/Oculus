@@ -4,6 +4,7 @@
  * printed, since it may hold a password.
  */
 import { pathToFileURL } from "node:url";
+import { HOST_WRITER_CREATE_VARIABLE, hostWriterCreateFrom } from "./host-writer-create.js";
 import { migrate, MigrationError } from "./migrate.js";
 
 export const DATABASE_URL_VARIABLE = "OCULUS_DATABASE_URL";
@@ -14,6 +15,11 @@ export async function runMigrateCli(
   out: (line: string) => void,
   err: (line: string) => void,
 ): Promise<number> {
+  const hostWriterCreate = hostWriterCreateFrom(env);
+  if (hostWriterCreate === undefined) {
+    err(`${HOST_WRITER_CREATE_VARIABLE} must be on or off.`);
+    return 2;
+  }
   const connectionString = env[DATABASE_URL_VARIABLE];
   if (connectionString === undefined || connectionString.trim() === "") {
     err(
@@ -22,7 +28,7 @@ export async function runMigrateCli(
     return 2;
   }
   try {
-    const result = await migrate({ connectionString, log: out });
+    const result = await migrate({ connectionString, log: out, hostWriterCreate });
     out(`Done: ${String(result.applied.length)} migration(s) applied.`);
     return 0;
   } catch (error) {

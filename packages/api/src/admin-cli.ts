@@ -25,7 +25,14 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { checkWriterConnection, desktopInstall, openDatabase, type Queryable } from "@oculus/db";
+import {
+  HOST_WRITER_CREATE_VARIABLE,
+  checkWriterConnection,
+  desktopInstall,
+  hostWriterCreateFrom,
+  openDatabase,
+  type Queryable,
+} from "@oculus/db";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
@@ -37,22 +44,40 @@ const DATABASE_URL_VARIABLE = "OCULUS_DATABASE_URL";
 
 /**
  * Why `db` can't be the server's connection (S-062, D-067), or undefined
- * when it is the plain writer. Names the problems' codes only, never a role
- * name, a value or the URL.
+ * when it is the plain writer. Names the problems' codes, never a value or
+ * the URL; when all that's wrong is that the role may CREATE in the
+ * database or a schema (a shared host grants every linked user both), it
+ * also gives the exact REVOKE statements to ask the host for (D-225), which
+ * name the database, the schema and the role.
  */
-export async function writerConnectionRefusal(db: Queryable): Promise<string | undefined> {
-  let problems: readonly { readonly code: string }[];
+export async function writerConnectionRefusal(
+  db: Queryable,
+  /** Read for `OCULUS_ALLOW_HOST_WRITER_CREATE` (D-226) only. */
+  env: Readonly<Record<string, string | undefined>> = {},
+): Promise<string | undefined> {
+  const allowHostCreate = hostWriterCreateFrom(env);
+  if (allowHostCreate === undefined) return `${HOST_WRITER_CREATE_VARIABLE} must be on or off.`;
+  let problems: readonly { readonly code: string; readonly message: string }[];
   try {
-    problems = await checkWriterConnection(db);
+    problems = await checkWriterConnection(db, { allowHostCreate });
   } catch {
     return `${DATABASE_URL_VARIABLE}: the database account can't be checked (is the database running and reachable?)`;
   }
   if (problems.length === 0) return undefined;
   const codes = [...new Set(problems.map((p) => p.code))].sort();
   const missingOnly = codes.every((code) => code === "missing_privilege");
+  // Only when CREATE is all that's wrong (a shared host's writer, D-225):
+  // then the REVOKE to ask the host for, which names the database and role.
+  const create = (code: string): boolean => code === "database_create" || code === "schema_create";
+  const ask = codes.every((code) => create(code) || code === "missing_privilege")
+    ? ` ${problems
+        .filter((p) => create(p.code))
+        .map((p) => p.message)
+        .join(" ")}`
+    : "";
   return missingOnly
     ? `${DATABASE_URL_VARIABLE}'s role lacks some of the writer's privileges (missing_privilege), usually tables from an update that weren't granted to it. Run the running release's packages/db/dist/grant-cli.js <writer role> (under <updates folder>/current on a server) with OCULUS_DATABASE_URL set to the owner's account, then start again (D-067).`
-    : `${DATABASE_URL_VARIABLE} must connect as the plain writer role made for Oculus (grantWriterRole, D-067), never a superuser or the owner; found: ${codes.join(", ")}`;
+    : `${DATABASE_URL_VARIABLE} must connect as the plain writer role made for Oculus (grantWriterRole, D-067), never a superuser or the owner; found: ${codes.join(", ")}.${ask}`;
 }
 
 /** Starts the server; resolves with the exit code if it doesn't start. */
@@ -107,7 +132,7 @@ export async function runAdminCli(
   let built: { close: () => Promise<unknown> } | undefined;
   try {
     // Before anything else starts (S-062): the service must write as the plain writer.
-    const refusal = await writerConnectionRefusal(db);
+    const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
     // T-105b (D-216): a desktop database (a desktop backup restored here,
     // say) keeps its mark; npm run admin never skips the second step, but

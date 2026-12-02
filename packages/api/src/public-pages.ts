@@ -659,6 +659,20 @@ export function siteCss(look: Look): string {
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // The default home page (D-222, T-113): search hero, type tiles, picture cards.
+    `.home-hero{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(2)} ${unit(1.5)};margin:0 0 ${unit(2)}}`,
+    `.home-hero h1{margin:0 0 ${unit(0.5)};font-size:clamp(1.8rem,4vw,2.6rem)}.home-lead{font-size:1.15rem;max-width:44rem;margin:0 0 ${unit(1.25)}}`,
+    `.home-search{display:flex;flex-wrap:wrap;align-items:flex-end;gap:${unit(0.75)}}.home-search label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
+    `.home-search-q{flex:1 1 18rem}.home-search input,.home-search select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.6)} ${unit(0.75)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.home-search-type{flex:0 1 12rem}.home-search button{font:inherit;font-weight:700;padding:${unit(0.6)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
+    `.home-tries{display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1)};margin:${unit(1)} 0 0}.home-tries span{color:${color(c.muted)}}`,
+    `.home-section{margin:${unit(2)} 0}.home-section-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:${unit(0.5)}}.home-section-head h2{margin:0 0 ${unit(0.75)}}`,
+    `.home-tiles,.home-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1)}}.home-tiles{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.home-cards{grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))}`,
+    `.home-tiles a,.home-cards a{display:flex;flex-direction:column;gap:${unit(0.25)};height:100%;box-sizing:border-box;background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)};text-decoration:none;color:${color(c.text)}}`,
+    `.home-tiles a:hover,.home-cards a:hover{border-color:${color(c.link)}}.home-tile-name,.home-card-title{color:${color(c.link)};font-weight:700;text-decoration:underline}`,
+    `.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
+    `.home-card-picture{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
+    `.home-card-type{font-size:0.8rem;text-transform:uppercase;letter-spacing:0.04em;color:${color(c.muted)}}`,
     // The collection blocks (T-085a).
     `.page-search{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)};margin:${unit(1)} 0}.page-search label{flex-basis:100%;font-weight:700}`,
     `.page-feature{margin:${unit(1.25)} 0}.page-feature img{display:block;max-width:100%;height:auto}.page-feature figcaption{margin-top:${unit(0.5)}}`,
@@ -896,7 +910,8 @@ export function layout(
         }
         <div class="site-shell">
           <header class="site-header" role="banner">
-            ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
+            ${logo}<a href="/">${look.siteName}</a
+            >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
             ${blocksHtml(look.headerFooter?.header)}
           </header>
           <main id="main" tabindex="-1">${page.main}</main>
@@ -1707,21 +1722,149 @@ export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageR
 }
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
+/** What the default home page shows from the collection (D-222, T-113). */
+export interface HomeContent {
+  /** The newest public records, each with its first served image when it has one. */
+  readonly recent: readonly (BrowseEntry & { readonly fileId?: string })[];
+  /** The site's public types, subjects and decades, with counts. */
+  readonly facets?: SearchFacets;
+}
+
+/** How many of the newest records the default home page shows (T-113). */
+export const HOME_RECENT_COUNT = 8;
+
+/** The header's menu when the site has none of its own (T-113). */
+export const DEFAULT_MAIN_MENU: readonly DrawnLink[] = Object.freeze([
+  { label: "Home", href: "/" },
+  { label: "Browse", href: "/browse" },
+  { label: "Search", href: "/search" },
+]);
+
 /**
- * The home page of a site with no live page at `/` (D-222): the site's
- * name in its theme, with its header, menus and footer, and a way into the
- * collection. A live page at `/` replaces it.
+ * The home page of a site with no live page at `/` (D-222), laid out like
+ * the archive home in the mockup (T-113): a search hero with the site's
+ * description and a few subjects to try, the public types as tiles, the
+ * newest records as picture cards, and the decades. Everything comes from
+ * what is public on the site; a section with nothing to show is left out. A
+ * live page at `/` replaces it.
  */
-export function defaultHomePage(look: Look): PageReply {
+export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }): PageReply {
+  const lead =
+    look.search?.description !== undefined && look.search.description !== ""
+      ? look.search.description
+      : `Photographs, documents, maps, objects and more from the collections of ${look.siteName}.`;
+  const types = home.facets?.types ?? [];
+  const tries = (home.facets?.subjects ?? []).slice(0, 4);
+  const hero = html`<section class="home-hero" aria-labelledby="home-title">
+    <h1 id="home-title">${look.siteName}</h1>
+    <p class="home-lead">${lead}</p>
+    <form class="home-search" action="/search" method="get" role="search">
+      <div class="home-search-q">
+        <label for="home-q">Search the collection</label>
+        <input
+          id="home-q"
+          name="q"
+          type="search"
+          maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+          placeholder="Names, places, subjects, ID numbers"
+        />
+      </div>
+      ${
+        types.length === 0
+          ? ""
+          : html`<div class="home-search-type">
+              <label for="home-type">Type</label>
+              <select id="home-type" name="type">
+                <option value="">All types</option>
+                ${types.map(
+                  (t) => html`<option value="${t.value}">${facetLabel("type", t.value)}</option>`,
+                )}
+              </select>
+            </div>`
+      }
+      <button type="submit">Search</button>
+    </form>
+    ${
+      tries.length === 0
+        ? ""
+        : html`<p class="home-tries">
+            <span>Try:</span>
+            ${tries.map(
+              (t) =>
+                html`<a href="${searchHref("", { subject: t.value })}"
+                  >${facetLabel("subject", t.value)}</a
+                >`,
+            )}
+          </p>`
+    }
+  </section>`;
+  const typeTiles =
+    types.length === 0
+      ? ""
+      : html`<section class="home-section" aria-labelledby="home-types">
+          <div class="home-section-head">
+            <h2 id="home-types">Browse the collection</h2>
+            <a href="/browse">Browse everything</a>
+          </div>
+          <ul class="home-tiles">
+            ${types.map(
+              (t) =>
+                html`<li>
+                  <a href="${searchHref("", { type: t.value })}"
+                    ><span class="home-tile-name">${facetLabel("type", t.value)}</span
+                    ><span class="muted"
+                      >${String(t.count)} ${t.count === 1 ? "record" : "records"}</span
+                    ></a
+                  >
+                </li>`,
+            )}
+          </ul>
+        </section>`;
+  const recent =
+    home.recent.length === 0
+      ? html`<section class="home-section panel">
+          <h2>The collection</h2>
+          <p>
+            Records appear here as they are published. <a href="/search">Search the collection</a>
+          </p>
+        </section>`
+      : html`<section class="home-section" aria-labelledby="home-recent">
+          <div class="home-section-head">
+            <h2 id="home-recent">Recent additions</h2>
+            <a href="/browse">Browse everything</a>
+          </div>
+          <ul class="home-cards">
+            ${home.recent.map(
+              (e) =>
+                html`<li>
+                  <a href="/records/${e.id}">
+                    ${
+                      e.fileId === undefined
+                        ? html`<span
+                            class="home-card-picture home-card-empty"
+                            aria-hidden="true"
+                          ></span>`
+                        : html`<img
+                            class="home-card-picture"
+                            src="/site/images/${e.id}/${e.fileId}"
+                            alt=""
+                            loading="lazy"
+                          />`
+                    }
+                    ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type)}</span>`}
+                    <span class="home-card-title">${e.title}</span>
+                    ${e.date === undefined ? "" : html`<span class="muted">${e.date}</span>`}
+                  </a>
+                </li>`,
+            )}
+          </ul>
+        </section>`;
+  const decades = decadesBlockHtml("Browse by decade", home.facets?.decades);
   return pageReply(
     200,
     layout(look, {
       title: look.siteName,
-      main: html`<h1>${look.siteName}</h1>
-        <div class="panel">
-          <p>Welcome to ${look.siteName}.</p>
-          <p><a href="/search">Search the collection</a></p>
-        </div>`,
+      main: html`${hero}${typeTiles}${recent}${decades}`,
     }),
   );
 }
@@ -3376,6 +3519,53 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /**
+   * What the default home page shows (D-222, T-113): the newest public
+   * records (each with its first served image, when it has one), the
+   * site's facets and decades, read as a page with those blocks would read
+   * them. A failure leaves the page with nothing from the collection,
+   * never an error page.
+   */
+  const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
+    const page: SitePage = {
+      id: "default-home",
+      title: look.siteName,
+      address: HOME_PAGE_ADDRESS,
+      blocks: [
+        { type: "recent", count: HOME_RECENT_COUNT },
+        { type: "facets" },
+        { type: "decades" },
+      ],
+    };
+    const found: PublicSitePage = { page, globals: {}, pageAddresses: {}, publicRecords: [] };
+    try {
+      const got = await pageCollections(site, page, found, look);
+      const files = options.files;
+      const recent: (BrowseEntry & { fileId?: string })[] = [];
+      for (const entry of got.recent.slice(0, HOME_RECENT_COUNT)) {
+        let fileId: string | undefined;
+        if (files !== undefined) {
+          try {
+            fileId = (await publicImages(site, entry.id, files.scanLimitBytes))[0]?.id;
+          } catch {
+            fileId = undefined;
+          }
+        }
+        recent.push(fileId === undefined ? { ...entry } : { ...entry, fileId });
+      }
+      return got.facets === undefined
+        ? { recent }
+        : { recent, facets: { ...got.facets, decades: got.decades ?? got.facets.decades } };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "homeContent",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return { recent: [] };
+    }
+  };
+
+  /**
    * The picture of each image block whose record is public on the site: its
    * first image file the public file rules serve (T-084d4). At most
    * `MAX_PAGE_IMAGES` records are read for a page.
@@ -4734,7 +4924,8 @@ export function publicPages(options: PublicPageOptions): {
       }
       // The home page with no live page at `/` (D-222): the site's own
       // welcome in its theme, never a page-not-found.
-      if (address === HOME_PAGE_ADDRESS) return defaultHomePage(look);
+      if (address === HOME_PAGE_ADDRESS)
+        return defaultHomePage(look, await homeContent(site, look));
       // An old link the site redirects (T-088a, D-167): after its own pages.
       const moved = await redirectFor(site, request.url);
       if (moved === "unavailable") return undefined;

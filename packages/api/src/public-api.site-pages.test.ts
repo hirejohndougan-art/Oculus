@@ -1297,9 +1297,14 @@ describe("the home page at / (D-222)", () => {
     await publishDesign({ pages: [] }, undefined);
     const home = await get("/", BROWSER);
     expect(home.statusCode).toBe(200);
-    expect(home.body).toContain("<h1>Invented &lt;Harbour&gt; &amp; Society</h1>");
+    expect(home.body).toContain('<h1 id="home-title">Invented &lt;Harbour&gt; &amp; Society</h1>');
+    // The search hero and the default menu (T-113).
+    expect(home.body).toContain(
+      '<form class="home-search" action="/search" method="get" role="search">',
+    );
+    expect(home.body).toContain('<a href="/browse">Browse</a>');
     expect(home.body).toContain('href="/site.css');
-    expect(home.body).toContain('<a href="/search">Search the collection</a>');
+    expect(home.body).toContain('<label for="home-q">Search the collection</label>');
     expect(home.body).not.toContain("being built");
   });
 
