@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 17:33 CT — O9 — S-152 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/S-152 fast-forwarded into main: `blankDeedPdf` takes the countersignature's heading from the caller in the template's language; the staff PDF routes give T-089's approved wording (never drafts), so a Spanish paper form says it in Spanish once Spanish is approved. Gate passed on the branch with main merged in at 72070c17 (7778 tests); main then gained S-153 (admin only): typecheck and format check pass.
+- Decisions: D-143 amended
+- Review: n/a (later review)
+- Gate: PASS · tests_passing 7778 on the branch (floor stays 7780) · npm audit clean
+- Next: O9 merges S-163, then T-104d.
+
 ## 2026-12-01 17:00 CT — O9 — S-153 merged (own merge, Stage 3)
 - Result: merged, not reviewed
 - What changed: autopilot/S-153 fast-forwarded into main: the deed screen's "Download the paper form (PDF)" fetches the form first and saves it, so a retired template, an ended sign-in or removed donor access is said in an alert instead of being saved as a JSON file (`apiFile` in packages/admin/src/api.ts).

@@ -756,8 +756,22 @@ function drawBlock(
   }
 }
 
-/** The words of the paper form's own, not the template's: kept short and fixed (S-090). */
+/**
+ * The heading over the organization's countersignature (S-090) when the
+ * caller gives none: English. The staff route gives it in the template's
+ * language from T-089's approved wording (S-152, S-128).
+ */
 const ACCEPTED_FOR_ORGANIZATION = "Accepted for the organization";
+
+/** What `blankDeedPdf` may be told beside the merge values. */
+export interface DeedPdfOptions {
+  /**
+   * The countersignature's heading in the template's language (S-152):
+   * called with the template's language tag; English when left out or
+   * when it gives no text.
+   */
+  readonly acceptedForOrganization?: (language: string) => string;
+}
 
 /** Every string in `value`, wherever it sits (for finding which characters a form needs). */
 function stringsIn(value: unknown, out: string[]): void {
@@ -855,7 +869,7 @@ function isOrganizationsSignature(block: DeedBlock): boolean {
  * wording may name staff-only merge fields), and nothing is printed when a
  * form the donor sees already has the organization's signature.
  */
-function drawCountersignature(w: Writer, template: DeedTemplate): void {
+function drawCountersignature(w: Writer, template: DeedTemplate, heading: string): void {
   const blocks = template.sections.flatMap((section) =>
     section.blocks.map((block) => ({ block, staffOnly: section.staffOnly === true })),
   );
@@ -864,7 +878,7 @@ function drawCountersignature(w: Writer, template: DeedTemplate): void {
   w.begin("Sect");
   w.gap(10);
   w.room(BODY * LINE + BODY * 2.4 * 3);
-  w.paragraph(ACCEPTED_FOR_ORGANIZATION, { bold: true });
+  w.paragraph(heading, { bold: true });
   w.writeLine("Signature:");
   w.writeLine("Printed name:");
   w.writeLine("Date:", 260);
@@ -939,10 +953,17 @@ function finishTags(w: Writer): void {
 export async function blankDeedPdf(
   input: unknown,
   values: DeedPdfValues = {},
+  options: DeedPdfOptions = {},
 ): Promise<Validated<DeedPdf>> {
   const checked = validateDeedTemplate(input);
   if (!checked.ok) return checked;
   const template = checked.value;
+  const given = options.acceptedForOrganization?.(template.language);
+  // One line of plain text; anything else is the English heading.
+  const heading =
+    typeof given === "string" && given.trim() !== "" && given.length <= 200
+      ? given.replace(/\s+/g, " ").trim()
+      : ACCEPTED_FOR_ORGANIZATION;
   const doc = await PDFDocument.create();
   // A fixed date: the same template gives the same file (no "today" inside).
   const fixed = new Date(Date.UTC(2000, 0, 1));
@@ -950,7 +971,9 @@ export async function blankDeedPdf(
   doc.setModificationDate(fixed);
   doc.setProducer("Oculus");
   doc.setCreator("Oculus");
-  const faces = await facesFor(doc, charactersNeeded(template, values));
+  const needed = charactersNeeded(template, values);
+  for (const char of heading.normalize("NFC")) needed.add(char.codePointAt(0) ?? 0x3f);
+  const faces = await facesFor(doc, needed);
   const w = new Writer(doc, faces.regular, faces.bold);
   // The title a viewer shows: as on the page, never raw merge fields.
   const title = wording(template.title, values).normalize("NFC").replace(/\s+/g, " ").trim();
@@ -970,7 +993,7 @@ export async function blankDeedPdf(
     for (const block of section.blocks) drawBlock(w, template, block, values);
     w.end();
   }
-  drawCountersignature(w, template);
+  drawCountersignature(w, template, heading);
 
   const total = w.pages.length;
   w.pages.forEach((page, i) => {

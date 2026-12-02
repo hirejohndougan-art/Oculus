@@ -227,6 +227,56 @@ describe("S-090 (1): the organization's signature on paper", () => {
     expect(all).not.toContain("accession");
   });
 
+  it("takes its heading from the caller, in the template's language (S-152)", async () => {
+    const asked: string[] = [];
+    const r = await blankDeedPdf(
+      template({ language: "es" }, [ORG_SIGNATURE]),
+      {},
+      {
+        acceptedForOrganization: (language) => {
+          asked.push(language);
+          return "Aceptado en nombre de la organización";
+        },
+      },
+    );
+    if (!r.ok) throw new Error("refused");
+    expect(asked).toEqual(["es"]);
+    const shown = hexTexts((await contents(r.value.pdf)).join("\n")).map((h) =>
+      Buffer.from(h, "hex").toString("latin1"),
+    );
+    expect(shown).toContain("Aceptado en nombre de la organización");
+    expect(shown).not.toContain("Accepted for the organization");
+  });
+
+  it("falls back to English when the caller's heading is empty or not one short line", async () => {
+    for (const given of ["", "   ", "x".repeat(201)]) {
+      const r = await blankDeedPdf(
+        template({}, [ORG_SIGNATURE]),
+        {},
+        {
+          acceptedForOrganization: () => given,
+        },
+      );
+      if (!r.ok) throw new Error("refused");
+      const shown = hexTexts((await contents(r.value.pdf)).join("\n")).map((h) =>
+        Buffer.from(h, "hex").toString("latin1"),
+      );
+      expect(shown).toContain("Accepted for the organization");
+    }
+  });
+
+  it("chooses the font with the heading too: a heading in Greek is drawn, not replaced", async () => {
+    const r = await blankDeedPdf(
+      template({}, [ORG_SIGNATURE]),
+      {},
+      {
+        acceptedForOrganization: () => "Αποδεκτό",
+      },
+    );
+    if (!r.ok) throw new Error("refused");
+    expect([r.value.font, r.value.replaced]).toEqual(["noto-sans", 0]);
+  });
+
   it("puts the block after the donor's sections, on the page it fits", async () => {
     const r = await pdfOf(template({}, [ORG_SIGNATURE]));
     const pages = await contents(r.pdf);
