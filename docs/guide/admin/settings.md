@@ -148,7 +148,7 @@ If the host won't run it (SiteGround won't), `OCULUS_ALLOW_HOST_WRITER_CREATE=on
 
 ## Shared hosting (one request at a time)
 
-On a host that won't let Node listen on a port (SiteGround), the settings live in one file, `~/oculus.env`, read the same way by the web front (`index.php`) and by cron and commands run by hand (`node packages/api/dist/with-env.js ~/oculus.env -- <command>`). Write each value as `NAME='value'`: one pair of single quotes is removed and nothing else changes, so spaces and `# $ ! & @` are fine, but a value may not hold `'` or a line break. A password inside `OCULUS_DATABASE_URL` is still part of a URL, so write it percent-encoded (`@` as `%40`, `#` as `%23`, `/` as `%2F`, `%` as `%25`). The rest is in `deploy/siteground/README.md`.
+On a host that won't let Node listen on a port (SiteGround), the settings live in one file, `~/oculus.env`, read the same way by the web front (`index.php`) and by cron and commands run by hand (`node packages/api/dist/with-env.js ~/oculus.env -- <command>`). Write each value as `NAME='value'`: one pair of single quotes is removed and nothing else changes, so spaces and `# $ ! & @` are fine, but a value may not hold `'` or a line break. A password inside `OCULUS_DATABASE_URL` is still part of a URL, so write it percent-encoded (`@` as `%40`, `#` as `%23`, `/` as `%2F`, `%` as `%25`). Updates from GitHub there come from `deploy/siteground/update.sh` run by cron, following `main` (D-227), not from the settings below; an update with database changes waits until you run it with the owner's settings. The rest is in `deploy/siteground/README.md`.
 
 ## Limits people can meet
 

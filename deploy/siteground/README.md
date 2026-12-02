@@ -41,15 +41,13 @@ file. Create it only when you migrate or update, and delete it afterwards.
 
 ## Set up
 
-1. **Build.** `@swc/core` (the admin's build tool) can't load on SiteGround
-   (it reads `/proc`, which the host hides: "read Linux mount table"), so the
-   admin can't be built there.
-   - On the server: clone the repo to `~/oculus-src`, then
-     `npm ci && npm run build:server` there (everything but the admin).
-   - On your own computer, from the **same commit**: `npm ci && npm run build`,
-     then upload the folder `packages/admin/dist` to
-     `~/oculus-src/packages/admin/dist` (Site Tools' File Manager takes a zip;
-     or `scp -r`). Do this again after every update.
+1. **Build.** Clone the repo to `~/oculus-src`, then `npm ci && npm run build`
+   there. (The admin's build used `@swc/core`, which can't load on SiteGround
+   because it reads `/proc`; it now uses `@vitejs/plugin-react`, D-227.) Then
+   make the second copy and the link that updates use (see **Updates** below):
+   `git clone ~/oculus-src ~/oculus-b && git -C ~/oculus-b remote set-url origin "$(git -C ~/oculus-src remote get-url origin)"`
+   and `ln -sfn ~/oculus-src ~/oculus-app`, and set
+   `OCULUS_APP_DIR='/home/USER/oculus-app'` in `~/oculus.env`.
 2. **The database.** Create a PostgreSQL database and two users in Site Tools
    (Site > PostgreSQL): one to own Oculus's tables, one for the server (the
    writer). SiteGround gives both CREATE on the database and on schema
@@ -91,8 +89,11 @@ file. Create it only when you migrate or update, and delete it afterwards.
    `~/www/<subdomain>/public_html`. A new `.php` file can take about a minute
    before PHP sees it (until then it 404s); wait and reload. Don't test with a
    file named `t.php`: the web server answers that name with its own 403.
-5. In Site Tools > Devs > Cron Jobs, every 5 minutes:
-   `cd ~/oculus-src && /usr/local/bin/node packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node packages/api/dist/cgi-cron.js`
+5. In Site Tools > Devs > Cron Jobs (SiteGround has no `crontab` command), add two:
+   - every 5 minutes, the background jobs:
+     `cd ~/oculus-app && /usr/local/bin/node packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
+   - every 30 minutes, updates from GitHub (below):
+     `bash ~/oculus-app/deploy/siteground/update.sh`
 6. **The page cache.** SiteGround's Dynamic Cache once served the same answer
    to two requests. `index.php` now marks every answer `Cache-Control:
    private, no-store` unless Oculus says it is public, but also turn the
@@ -120,6 +121,34 @@ Setup and the server's refusal print these two lines with the real names.
 For the Dickinson install they are
 `REVOKE CREATE ON DATABASE dbb87mgberbef7 FROM u5sstmvc08rvt;` and
 `REVOKE CREATE ON SCHEMA public FROM u5sstmvc08rvt;`.
+
+## Updates
+
+`deploy/siteground/update.sh`, run by cron every 30 minutes, keeps the site on
+the latest `main` from GitHub (D-227; the desktop version does the same,
+D-221). It follows `main` as it is: what the nightly sessions merge there
+reaches the site within half an hour, without a review (D-003).
+
+- **Two copies take turns.** `~/oculus-src` and `~/oculus-b`; `~/oculus-app`
+  links to the one in use, and `index.php` and cron go through the link. An
+  update is fetched, installed (`npm ci`) and built in the other copy, and
+  only then does the link switch, in one step. If GitHub can't be reached or
+  the build fails, the site stays as it was and `~/oculus-update.log` says
+  why.
+- **Fast-forward only.** If `main`'s history was rewritten, nothing is
+  updated and the log says a person must look.
+- **Database changes wait for you.** An update that adds files to
+  `packages/db/migrations` isn't installed by cron: the site stays on its
+  version and the log says so once. Then, over SSH, put the owner's settings
+  back in `~/oculus-owner.env` (`OCULUS_DATABASE_URL` as the owner,
+  `OCULUS_WRITER_ROLE`, `OCULUS_HOST_MANAGED_SCHEMA='on'`,
+  `OCULUS_ALLOW_HOST_WRITER_CREATE='on'`; `chmod 600`) and run
+  `bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env`.
+  It builds the update, runs its migrations and the writer's grants as the
+  owner, switches over, and you delete the file again. The owner's password
+  never stays on the server for cron.
+- **To stop updates**, remove the cron job. To stay on another branch, set
+  `OCULUS_UPDATE_BRANCH` in the cron line (`OCULUS_UPDATE_BRANCH=x bash …`).
 
 ## The other app at the top of `~/www`
 

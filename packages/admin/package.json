@@ -29,7 +29,7 @@
     "@testing-library/user-event": "14.6.13",
     "@types/react": "19.3.2",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react-swc": "4.3.3",
+    "@vitejs/plugin-react": "5.1.4",
     "eslint-plugin-react-hooks": "7.1.1",
     "jsdom": "31.0.1"
   }

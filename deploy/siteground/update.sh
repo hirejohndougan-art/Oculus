@@ -1,0 +1,133 @@
+#!/bin/bash
+# Oculus on shared hosting: get the latest from GitHub (D-227).
+#
+#   bash ~/oculus-app/deploy/siteground/update.sh                 (cron, every 30 min)
+#   bash ~/oculus-app/deploy/siteground/update.sh --migrate FILE  (you, by hand)
+#
+# Two copies of Oculus take turns: ~/oculus-src and ~/oculus-b (change with
+# OCULUS_SLOT_A / OCULUS_SLOT_B). ~/oculus-app is a link to the one in use;
+# index.php (OCULUS_APP_DIR) and cron go through the link. An update is
+# fetched, built and checked in the other copy, and only then does the link
+# switch over, in one step: visitors never meet a half-built version, and a
+# failed build changes nothing.
+#
+# - Follows OCULUS_UPDATE_BRANCH (default main), fast-forward only.
+# - An update that brings database changes (new files in
+#   packages/db/migrations) is held: the site stays on its version and the
+#   log says, once per update, to run this script with --migrate and the
+#   owner's settings file. That runs the migrations and the writer's grants
+#   as the owner (with-env.js), then switches over. The owner's password is
+#   only needed then, never kept for cron.
+# - One run at a time (a lock folder); everything goes to ~/oculus-update.log.
+set -uo pipefail
+
+APP="${OCULUS_APP_LINK:-$HOME/oculus-app}"
+SLOT_A="${OCULUS_SLOT_A:-$HOME/oculus-src}"
+SLOT_B="${OCULUS_SLOT_B:-$HOME/oculus-b}"
+BRANCH="${OCULUS_UPDATE_BRANCH:-main}"
+LOG="${OCULUS_UPDATE_LOG:-$HOME/oculus-update.log}"
+STATE="${OCULUS_UPDATE_STATE:-$HOME}"
+HELD="$STATE/.oculus-update-held"
+LOCK="$STATE/.oculus-update.lock"
+NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
+BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build}"
+
+log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
+say() { log "$*"; printf '%s\n' "$*"; }
+
+MIGRATE_ENV=""
+if [ "${1:-}" = "--migrate" ]; then
+  MIGRATE_ENV="${2:-}"
+  if [ -z "$MIGRATE_ENV" ] || [ ! -r "$MIGRATE_ENV" ]; then
+    echo "Usage: update.sh --migrate <owner's settings file, e.g. ~/oculus-owner.env>" >&2
+    exit 2
+  fi
+elif [ -n "${1:-}" ]; then
+  echo "Usage: update.sh [--migrate <owner's settings file>]" >&2
+  exit 2
+fi
+
+if ! mkdir "$LOCK" 2>/dev/null; then
+  # A lock older than two hours was left by a run that died.
+  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +120 2>/dev/null)" ]; then
+    rmdir "$LOCK" 2>/dev/null && mkdir "$LOCK" 2>/dev/null || exit 0
+  else
+    [ -n "$MIGRATE_ENV" ] && echo "Another update is running; try again in a few minutes." >&2
+    exit 0
+  fi
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+
+ACTIVE="$(readlink -f "$APP" 2>/dev/null || true)"
+if [ -z "$ACTIVE" ] || [ ! -d "$ACTIVE/.git" ]; then
+  say "update: $APP is not a link to an Oculus copy; see deploy/siteground/README.md (Updates)."
+  exit 1
+fi
+if [ "$ACTIVE" = "$(readlink -f "$SLOT_A")" ]; then NEXT="$SLOT_B"; else NEXT="$SLOT_A"; fi
+if [ ! -d "$NEXT/.git" ]; then
+  say "update: the second copy $NEXT is missing; see deploy/siteground/README.md (Updates)."
+  exit 1
+fi
+
+cd "$ACTIVE" || exit 1
+if ! git fetch -q origin "$BRANCH" 2>>"$LOG"; then
+  log "update: couldn't reach GitHub; trying again next time."
+  exit 0
+fi
+CUR="$(git rev-parse HEAD)"
+NEW="$(git rev-parse "origin/$BRANCH")"
+if [ "$CUR" = "$NEW" ]; then
+  [ -n "$MIGRATE_ENV" ] && echo "Already up to date (${CUR:0:8})."
+  rm -f "$HELD"
+  exit 0
+fi
+if ! git merge-base --is-ancestor "$CUR" "$NEW"; then
+  say "update: ${NEW:0:8} on $BRANCH doesn't follow ${CUR:0:8} (history rewritten?); not updating. A person must look."
+  exit 1
+fi
+
+MIGRATIONS="$(git diff --name-only --diff-filter=A "$CUR" "$NEW" -- packages/db/migrations | wc -l)"
+if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ]; then
+  if [ "$(cat "$HELD" 2>/dev/null)" != "$NEW" ]; then
+    log "update: ${NEW:0:8} brings $MIGRATIONS database change(s), so it waits for you. Run: bash $APP/deploy/siteground/update.sh --migrate ~/oculus-owner.env"
+    printf '%s' "$NEW" > "$HELD"
+  fi
+  exit 0
+fi
+
+say "update: building ${NEW:0:8} in $NEXT (now ${CUR:0:8})."
+cd "$NEXT" || exit 1
+if ! { git fetch -q origin "$BRANCH" && git checkout -q --force --detach "$NEW"; } >>"$LOG" 2>&1; then
+  say "update: couldn't check out ${NEW:0:8} in $NEXT; nothing changed."
+  exit 1
+fi
+if ! bash -c "$BUILD" >>"$LOG" 2>&1; then
+  say "update: the build of ${NEW:0:8} failed (details above in $LOG); the site stays on ${CUR:0:8}."
+  exit 1
+fi
+if [ ! -f "$NEXT/packages/api/dist/cgi.js" ] || [ ! -f "$NEXT/packages/admin/dist/index.html" ]; then
+  say "update: the build of ${NEW:0:8} is incomplete; the site stays on ${CUR:0:8}."
+  exit 1
+fi
+
+if [ -n "$MIGRATE_ENV" ]; then
+  WRITER="$("$NODE" -e 'import(process.argv[1]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[2],"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV")"
+  if [ -z "$WRITER" ]; then
+    say "update: $MIGRATE_ENV doesn't name OCULUS_WRITER_ROLE; nothing changed."
+    exit 1
+  fi
+  say "update: running ${NEW:0:8}'s database changes as the owner."
+  if ! "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1 | tee -a "$LOG"; then
+    say "update: the database changes failed (above); the site stays on ${CUR:0:8}. Some changes may already be in the database."
+    exit 1
+  fi
+  if ! "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/grant-cli.js" "$WRITER" 2>&1 | tee -a "$LOG"; then
+    say "update: granting the writer failed (above); the site stays on ${CUR:0:8}."
+    exit 1
+  fi
+fi
+
+# Switch the link in one step (rename over the old link).
+ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"
+rm -f "$HELD"
+say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
