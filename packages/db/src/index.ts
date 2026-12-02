@@ -991,6 +991,12 @@ export {
   type StoredFooterCredit,
 } from "./site-footer-credit.js";
 export {
+  SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES,
+  readRightsChoices,
+  writeRightsChoices,
+  type StoredRightsChoices,
+} from "./site-rights-choices.js";
+export {
   SITE_SEARCH_TABLE_PRIVILEGES,
   readPublicSiteSearch,
   readSiteSearch,

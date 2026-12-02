@@ -102,7 +102,7 @@ The form is built from the record's template, so different kinds of record show 
 Some kinds of field check what you type:
 
 - **Dates** are typed in a standard form so they sort and search correctly: `1923`, `1923-06`, `1923-06-14`, `1923/1925` for a range, `1923~` for "about 1923", `1923?` for "possibly 1923". If Oculus doesn't accept a date, it says why beside the field.
-- **Rights**: choose the statement that fits. A record can't be published without one.
+- **Rights**: choose the statement or license that fits from the list. Under the list, Oculus says what the chosen one means, and **What do these mean?** explains every choice, with a link to its full definition. Not sure yet? Choose *Copyright Not Evaluated*. A record can't be published without one. Your site's managers may have hidden choices the site doesn't use; a record that already has a hidden one keeps it.
 - **Controlled terms** (subjects, names, places): choose from your organization's list so the same thing is always spelled the same way.
 - **Links to other records**: choose the record; Oculus shows its title.
 - **Web links** must be complete addresses, starting `https://`.

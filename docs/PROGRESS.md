@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-01 20:55 CT — Claude chat with John — T-112 merged (rights choices per site, rights explained)
+- Result: merged, not reviewed (risky)
+- What changed: Site settings › Rights choices: a site's managers untick the rights statements and licenses the site doesn't use (live when saved, in the audit trail, at least one kept); the record editor offers the rest, keeps a record's own hidden value, says what the chosen one means and has "What do these mean?" with every choice explained and linked to its full definition. Migration 0270, D-223; `GET`/`PUT /api/sites/:id/rights-choices`.
+- Decisions: D-223
+- Review: n/a (later review; T-112 in REVIEW-LATER.md)
+- Gate: full gate not run; typecheck, eslint, prettier, the case check, the db package's tests and the new API test against PostgreSQL 16 (824), the admin's records, site settings, people and styles tests, and the admin build passed; catalog fingerprints regenerated
+- Next: none
+
 ## 2026-12-01 20:40 CT — Claude chat with John — rights pick list in the record editor
 - Result: merged, not reviewed
 - What changed: a record's rights are chosen from a pick list ("Rights statement or license") of the 12 rightsstatements.org statements and the 8 Creative Commons licenses and public domain tools, instead of typing a URI; the note stays a text field. A stored value not on the list shows as "Other: <uri>" so it isn't lost. packages/admin/src/records/rightsChoices.ts copies core's RIGHTS_TERMS (the admin can't import core); a test keeps the two identical.
