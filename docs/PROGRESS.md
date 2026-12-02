@@ -2,6 +2,7 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+<<<<<<< HEAD
 ## 2026-12-01 18:07 CT — O9 — S-163 merged (own merge, Stage 3)
 - Result: merged, not reviewed (risky)
 - What changed: autopilot/S-163 fast-forwarded into main: a system manager setting up two-step sign-in with email offered is warned that emailed codes are less secure (anyone who reads their email could sign in as them; while on email they can't reset others' authenticators); an authenticator is recommended, not required (John's answer to S-154). Set-up screen, "Check your email", the People page, the admin guide. Gate passed on the branch with main merged in (7789); main then gained S-152 (service and API): typecheck and format check pass.
@@ -9,6 +10,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: one independent security check (subagent): safe; its low finding (the flag showed while a reset's set-up code was still needed) fixed with an attack test.
 - Gate: PASS · tests_passing 7789 (floor 7780 → 7789) · npm audit clean
 - Next: O9 merges T-104d.
+=======
+## 2026-12-01 18:10 CT — Claude chat with John — SH-1 merged (shared hosting mode)
+- Result: merged, not reviewed (risky)
+- What changed: Oculus can run on shared hosting that forbids opening a port (SiteGround: `listen EPERM`): deploy/siteground/index.php hands each request to packages/api/dist/cgi.js, which builds the admin server, answers through Fastify's `inject` and exits; cgi-cron.js runs the cleanup and two-step notices from the host's cron. Setup in deploy/siteground/README.md.
+- Decisions: none (John, 2026-12-01 18:05 CT: quick build, merge now, bug and security checks later)
+- Review: n/a (later review; see SH-1 in REVIEW-LATER.md)
+- Gate: not run at John's request; typecheck, eslint, prettier and a smoke test of cgi.js passed
+- Next: install on oculus.dickinsonhistoricalsociety.org.
+>>>>>>> origin/main
 
 ## 2026-12-01 17:33 CT — O9 — S-152 merged (own merge, Stage 3)
 - Result: merged, not reviewed
