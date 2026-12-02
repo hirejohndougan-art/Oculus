@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0268_authenticator_move.sql";
+export const CATALOG_DETAIL_MIGRATION = "0270_site_rights_choices.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -107,6 +107,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_public_access: "3474e9626b8754af",
     site_public_access_events: "d27ca4e988a9792d",
     site_redirects: "0e5763f70bdd36a3",
+    site_rights_choice_events: "102df29d1328929e",
+    site_rights_choices: "227e55a5da43e492",
     site_search_settings: "0492eb9271929f6b",
     site_themes: "99aff17166f1eff0",
     site_visitor_unlocks: "4b81f17fdda49d15",
@@ -226,6 +228,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_public_access: "bf093b9463dd351a",
     site_public_access_events: "d17cbcd41b97a5cc",
     site_redirects: "528858ddce30eca2",
+    site_rights_choice_events: "d79fc9663475e75f",
+    site_rights_choices: "1daaf4fe6054bde1",
     site_search_settings: "e7c86f61955c5525",
     site_themes: "0fdb31d7a899c033",
     site_visitor_unlocks: "b148147140c96eaa",
@@ -345,6 +349,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_public_access: "af193c6f195613f8",
     site_public_access_events: "b773117420158aec",
     site_redirects: "b6cab69b2e393266",
+    site_rights_choice_events: "b884696625268f76",
+    site_rights_choices: "98d21b09551fa4b7",
     site_search_settings: "0a4ae3dc431503d7",
     site_themes: "afee0d5554eeaf91",
     site_visitor_unlocks: "442be5443fcd19f0",
@@ -462,6 +468,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_public_access: "f4e5ef9689d69a24",
     site_public_access_events: "2766b056c51ed5df",
     site_redirects: "040b0edeea11f889",
+    site_rights_choice_events: "4f74f152718d0085",
+    site_rights_choices: "e291f237cc190a77",
     site_search_settings: "4efff90605a1944a",
     site_themes: "1ab2c0e94d50f33a",
     site_visitor_unlocks: "9768e6a048f2eacf",
@@ -655,6 +663,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_public_access_events_append_only: "2cfe46744bd01f14",
     site_public_access_events_check_new: "dbaf05e5db37a282",
     site_public_access_step: "1b28d7b3a1333892",
+    site_rights_choice_events_append_only: "88921607ad4b6467",
+    site_rights_choice_events_check_new: "ded89b85331fffef",
+    site_rights_choices_step: "de390b98b5a1e863",
     site_search_settings_step: "6b91d566265f8fd0",
     site_themes_next_version: "f3f00199f5e417c3",
     site_visitor_unlocks_check_new: "fedf62876be96cf0",
@@ -762,6 +773,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_passwords: "277d7cedb931a9d3",
     site_public_access: "d94f73eb0f266c5f",
     site_public_access_events: "fb971faf427db9de",
+    site_rights_choice_events: "cdd934a98ad8467d",
+    site_rights_choices: "53ecf185725283e4",
     site_search_settings: "b25b969b665e33df",
     site_themes: "4e7f20f6f694d9a7",
     site_visitor_unlocks: "35dc792e7209bb84",

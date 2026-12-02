@@ -86,6 +86,8 @@ import {
   starterTheme,
   FORM_FIELDS,
   isPageAddress,
+  isSitePageAddress,
+  HOME_PAGE_ADDRESS,
   noticeRunning,
   legalPagesAmong,
   redirectFromPath,
@@ -394,7 +396,7 @@ export function hrefOf(
       const address = Object.hasOwn(pageAddresses, link.pageId)
         ? pageAddresses[link.pageId]
         : undefined;
-      return address !== undefined && isPageAddress(address) ? address : undefined;
+      return address !== undefined && isSitePageAddress(address) ? address : undefined;
     }
     case "search":
       return `/search?q=${encodeURIComponent(link.query)}`;
@@ -1481,7 +1483,7 @@ export function addressOf(url: string | undefined): string | undefined {
   }
   const trimmed = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
   const address = trimmed.toLowerCase();
-  return isPageAddress(address) ? address : undefined;
+  return isSitePageAddress(address) ? address : undefined;
 }
 
 /** What a news or events address asks for (T-088j2), or undefined when it isn't one. */
@@ -1705,6 +1707,25 @@ export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageR
 }
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
+/**
+ * The home page of a site with no live page at `/` (D-222): the site's
+ * name in its theme, with its header, menus and footer, and a way into the
+ * collection. A live page at `/` replaces it.
+ */
+export function defaultHomePage(look: Look): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: look.siteName,
+      main: html`<h1>${look.siteName}</h1>
+        <div class="panel">
+          <p>Welcome to ${look.siteName}.</p>
+          <p><a href="/search">Search the collection</a></p>
+        </div>`,
+    }),
+  );
+}
+
 export function notFoundPage(look: Look): PageReply {
   return pageReply(
     404,
@@ -3975,7 +3996,7 @@ export function publicPages(options: PublicPageOptions): {
     const pageId = request.params.pageId ?? "";
     const addresses = stored.pageAddresses ?? {};
     const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
-    if (forms === undefined || address === undefined || !isPageAddress(address)) {
+    if (forms === undefined || address === undefined || !isSitePageAddress(address)) {
       return notFoundPage(look);
     }
     const found = await readPage(site, address);
@@ -4656,7 +4677,9 @@ export function publicPages(options: PublicPageOptions): {
       );
     },
     async notFoundPage(request) {
-      const wantsHtml = wantsPage(request.accept);
+      // The home page (D-222) answers every GET of `/` as a page, whatever
+      // the request accepts, as D-109's fixed home page did.
+      const wantsHtml = wantsPage(request.accept) || addressOf(request.url) === HOME_PAGE_ADDRESS;
       const site = siteAt(request.protocol, request.host);
       if (site === undefined) return undefined;
       // Braked like every public read; past it, the plain JSON 404.
@@ -4709,6 +4732,9 @@ export function publicPages(options: PublicPageOptions): {
           }
         }
       }
+      // The home page with no live page at `/` (D-222): the site's own
+      // welcome in its theme, never a page-not-found.
+      if (address === HOME_PAGE_ADDRESS) return defaultHomePage(look);
       // An old link the site redirects (T-088a, D-167): after its own pages.
       const moved = await redirectFor(site, request.url);
       if (moved === "unavailable") return undefined;

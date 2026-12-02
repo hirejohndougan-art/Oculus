@@ -57,7 +57,7 @@ Oculus needs: Node 22 or newer, PostgreSQL 15 or newer, a writable folder outsid
 
 **Ladder (database):**
 1. PostgreSQL on the same host, version 15+ (refuse older, with the version found).
-2. Roles: if the owner can `CREATE ROLE`, make them; if not, print the panel steps ("make three users named …, give each access to this database") and check each login once they exist. A **single-role mode would weaken security** and needs John's decision.
+2. Roles: if the owner can `CREATE ROLE`, make them; if not, print the panel steps ("make three users named …, give each access to this database") and check each login once they exist. There is no single-role mode (it would weaken security; decided, Q-29).
 3. No PostgreSQL on the host, or too old: guide the user to an outside managed PostgreSQL, and check it:
    - TLS on and the certificate checked; SNI sent.
    - A longer connect timeout with retries, so a sleeping database wakes up instead of failing setup.
@@ -76,7 +76,7 @@ Oculus needs: Node 22 or newer, PostgreSQL 15 or newer, a writable folder outsid
 
 **Ladder (requests):**
 1. **Probe the firewall** at setup and from `host:check`: send Oculus's own test endpoint a JSON POST, a PUT, a PATCH, a DELETE, and bodies with SQL-looking and HTML-looking text. Each must reach Oculus.
-2. If a method is blocked: **fall back to POST with a method-override header**, accepted only on Oculus's own API, with the same sign-in, CSRF and recent-sign-in checks as the real method. (Security-sensitive: needs a decision entry and review.)
+2. If a method is blocked: **fall back to POST with a method-override header**, accepted only on Oculus's own API, with the same sign-in, CSRF and recent-sign-in checks as the real method. (Decided, Q-30; security-sensitive, so it needs a decision entry and review.)
 3. If bodies are blocked: report it and write the host support request (which URL, which method, the time) so the host can whitelist the rule. Never tell users to turn the firewall off for the whole site.
 4. **Caches:** every staff, API and signed-in answer carries `Cache-Control: no-store` (or `private`) and `X-LiteSpeed-Cache-Control: no-cache`; the probe makes two requests that must differ.
 5. **HTTPS behind a proxy:** the probe compares the scheme and address the browser used with what Oculus sees, and setup sets `OCULUS_TRUSTED_PROXY` to the exact number of hops (never "trust all"). Sign-in refuses with a plain message when the browser is on HTTPS but Oculus sees HTTP and no trusted proxy is set.
@@ -104,7 +104,7 @@ Oculus needs: Node 22 or newer, PostgreSQL 15 or newer, a writable folder outsid
 1. The files folder must be writable, outside the web root, and **persistent**. On a known ephemeral platform (detected from the platform's own environment variables), refuse uploads until the files folder is on a mounted volume, and say how to add one.
 2. Check free space and files left against the expected size; warn early.
 3. **Tiles:** where files are limited, store each image's tiles packed into one file (served by Oculus), or fall back to the plain image viewer for that site. (A design point for the builder's decision entry.)
-4. Object storage (S3-compatible) as a storage option would cover every ephemeral host, but it's a new feature using an outside service. **Needs John.**
+4. An S3-compatible bucket the organization supplies, for hosts with no lasting disk (decided, Q-31: built now).
 
 ### 7. Outgoing connections
 
@@ -116,17 +116,19 @@ Oculus needs: Node 22 or newer, PostgreSQL 15 or newer, a writable folder outsid
 1. The configured SMTP server and port.
 2. If the connection times out: try the same server on 587 (STARTTLS), then 465 (TLS), then 2525, and save the first that works.
 3. If none works: say "outgoing email is blocked by your host", queue mail, and **show invitation and password-reset links to a system manager to pass on by hand**, so nobody is locked out.
-4. Sending through an email provider's HTTPS API is a new outside service. **Needs John.**
+4. Before giving up on step 3: an email service over HTTPS when the organization gives a key (decided, Q-32: built now).
 
 **Ladder (other outgoing):** each feature that needs the internet (update checks, maps, Claude) checks once, turns itself off with a note if it can't connect, and keeps the manual route (zip upload for updates).
 
-## Decisions only John can make
+## Decisions (John, 2026-12-01 19:29 CT: "figure out how to solve them yourself")
 
-1. **A single-database-role mode** for hosts where only one database user is possible. It removes the separation between the app, the public reader and the restore role. Recommendation: no; send those users to an outside PostgreSQL.
-2. **Method override through POST** when a host firewall blocks PUT/DELETE/PATCH. Recommendation: yes, limited to Oculus's API with the same checks.
-3. **Object storage (S3-compatible)** for hosts with no lasting disk. Recommendation: later, as a future feature.
-4. **An email provider's HTTPS API** when SMTP is blocked. Recommendation: later; the hand-passed links cover it for now.
-5. **Recommending outside managed PostgreSQL** in the install guide for hosts without PostgreSQL 15+, and which providers to name.
+Decided in the same chat; the full wording is on Q-29 to Q-33 under T-111 in docs/ROADMAP.md.
+
+1. **Only one database user allowed (Q-29):** no single-role mode, because it would run every page as the owner and let the public sites read with staff rights. Setup makes the three roles itself where it can, prints the panel steps where a panel makes users, and otherwise walks the person through connecting an outside PostgreSQL.
+2. **Firewall blocks PUT, PATCH or DELETE (Q-30):** try the real method, then POST with an override header, then POST to a reserved path. Staff API only, POST only, and every check of the real route still runs.
+3. **No lasting disk (Q-31):** a lasting folder first, then an S3-compatible bucket the organization supplies (private, signed by hand with no vendor SDK, files still scanned and streamed through Oculus), then refuse uploads with the fix.
+4. **Every SMTP port blocked (Q-32):** other ports, then an email service over HTTPS (Mailgun, SendGrid, Postmark, Brevo, Amazon SES or a generic webhook) when a key is given, then queued mail with links a system manager passes on by hand.
+5. **Naming outside PostgreSQL providers (Q-33):** yes, as examples with no endorsement; the host check tests the database, not the provider's name.
 
 ## Not covered
 

@@ -815,6 +815,22 @@ export type AuditEntry =
     }
   | {
       /**
+       * A site's rights choices changed: which rights statements and
+       * licenses its editors are offered (T-112, D-223). For
+       * whole-organization viewers only.
+       */
+      readonly type: "site_rights_choices";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      /** How many of the accepted rights the site now hides. */
+      readonly hiddenCount: number;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
+      /**
        * "Powered by Oculus" turned on or off in a site's footer (T-108,
        * D-218). For whole-organization viewers only.
        */
@@ -963,6 +979,7 @@ interface AuditRow {
     | "site_password"
     | "site_public_access"
     | "site_footer_credit"
+    | "site_rights_choices"
     | "custom_role";
   at: string;
   position: string;
@@ -998,6 +1015,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "site_rights_choices":
+      return Object.freeze({
+        type: "site_rights_choices" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        hiddenCount: Number(r.kind ?? "0"),
+        siteId: r.site_id ?? "",
+        version: r.version ?? 0,
+      });
     case "site_footer_credit":
       return Object.freeze({
         type: "site_footer_credit" as const,
@@ -1604,6 +1630,21 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR w.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR w.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR w.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A site's rights choices changed (T-112, D-223), for whole-organization viewers.
+      SELECT 'site_rights_choices', v.occurred_at, 'rc' || v.id::text, 'user:' || v.actor_id::text,
+             NULL, v.version, NULL, NULL, NULL, NULL, NULL, NULL,
+             v.id::text, cardinality(v.hidden)::text, NULL, NULL,
+             v.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.site_rights_choice_events v
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND v.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR v.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR v.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR v.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

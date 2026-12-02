@@ -15,6 +15,9 @@
  * re-entry form appears in place) and starts from the version read; it is
  * in the audit trail.
  *
+ * And "Rights choices" (T-112, D-223): which rights statements and licenses
+ * the site's editors are offered (RightsChoicesSection.tsx).
+ *
  * And "Show 'Powered by Oculus' in the footer" (T-108, D-218): on by
  * default, live when saved, in the audit trail. It needs no password again
  * (it changes only one line of the footer).
@@ -28,6 +31,7 @@ import type { FrameContext } from "../frame/Frame";
 import { useReauthenticated } from "../people/Reauth";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
+import { RightsChoicesSection } from "./RightsChoicesSection";
 import styles from "../settings/Settings.module.css";
 
 type Access = "open" | "password" | "restricted";
@@ -109,6 +113,7 @@ export function SiteSettings() {
         <PublicAccessForm siteId={siteId} current={state.data} />
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
+      {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
     </>
   );
 }

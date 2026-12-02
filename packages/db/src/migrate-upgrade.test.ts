@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { defaultMigrationsDir, migrate, MIGRATION_FILE } from "./migrate.js";
-import { BUILT_IN_ROLES } from "@oculus/core";
+import { BUILT_IN_ROLES, STARTER_THEMES } from "@oculus/core";
 import { sql } from "./sql.js";
 import { insertTemplateVersion } from "./catalog.js";
 import type { OrganizationId } from "@oculus/core";
@@ -527,15 +527,26 @@ describe("upgrading a database that holds data", () => {
 
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0128_theme_events.sql");
-    // Every row kept; the one new row is 0266's install of Reading Room
-    // (T-110b: an install with people gets it, logged as Oculus's own).
+    // Every row kept; the new rows are 0266's install of Reading Room, then
+    // 0269's of the nineteen others (T-110b, D-222: an install with people
+    // gets them, each logged as Oculus's own).
     const now = await log();
     const added = now.filter((r) => !before.some((b) => b.id === r.id));
-    expect(added.map((r) => `${r.subject} ${r.action}`)).toEqual(["theme created"]);
+    expect(added.map((r) => `${r.subject} ${r.action}`)).toEqual(
+      STARTER_THEMES.map(() => "theme created"),
+    );
     expect(JSON.parse(added[0]?.row ?? "{}")).toMatchObject({
       actor: "system:oculus",
       subject_key: "reading-room",
     });
+    expect(
+      added
+        .map((r) => (JSON.parse(r.row) as { actor?: string; subject_key?: string }).subject_key)
+        .sort(),
+    ).toEqual(STARTER_THEMES.map((t) => t.key).sort());
+    expect(new Set(added.map((r) => (JSON.parse(r.row) as { actor?: string }).actor))).toEqual(
+      new Set(["system:oculus"]),
+    );
     expect(now.filter((r) => before.some((b) => b.id === r.id))).toEqual(before);
     expect(
       await db.rows<{ name: string }>(sql`
@@ -545,7 +556,7 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
     // And the old subjects still log through the replaced function.
     await db.execute(sql`UPDATE public.sites SET name = 'Archives again' WHERE id = ${site}::uuid`);
-    expect((await log()).length).toBe(before.length + 2);
+    expect((await log()).length).toBe(now.length + 1);
   });
 
   it("gives each record's latest version an identifier snapshot at 0123, and keeps the rest", async () => {

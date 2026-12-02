@@ -851,7 +851,7 @@ function PagesForm(props: {
           />
           <TextInput
             label="Address"
-            help="Starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours."
+            help="/ alone makes this the site's home page. Otherwise it starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours."
             value={page.address}
             maxLength={MAX_PAGE_ADDRESS}
             isRequired

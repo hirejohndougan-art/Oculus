@@ -570,6 +570,37 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // The rights a site offers in the record editor (T-112, D-223): read by
+    // anyone with a grant on the site, changed by its managers; live when saved, logged.
+    {
+      method: "GET",
+      path: "/api/sites/:id/rights-choices",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readRightsChoices(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/rights-choices",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["hidden"], reply);
+        if (extra) return extra;
+        const result = await service.saveRightsChoices(
+          context,
+          request.params.id ?? "",
+          body.hidden,
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
     {
       method: "POST",
       path: "/api/sites/:id/design/publish",

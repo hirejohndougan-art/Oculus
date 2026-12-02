@@ -41,6 +41,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 - **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 to 0262. John's exception to D-004, recorded in D-210.
 
+## John's answers (2026-12-01 19:29 CT)
+
+- **Q-29 to Q-33 (T-111's hosting questions): "figure out how to solve them yourself."** Decided and written on each question's roadmap line: no single-database-role mode (setup makes the roles, or walks the person to an outside PostgreSQL); a method-override ladder for firewalls that block PUT, PATCH and DELETE; S3-compatible bucket storage built now for hosts with no lasting disk; email over HTTPS built now for hosts that block SMTP; outside PostgreSQL providers named as examples. All part of T-111; the storage, email and method-override parts are risky and each needs a decision entry.
+
 ## John's answers (2026-12-01 19:17 CT)
 
 - **New: T-111, the host check with automatic fallbacks** (risky): Oculus tests what its host can do and picks a working option for each feature (serving, background jobs, rate limits in one-request mode, PostgreSQL tools, image work, scanning, email, files, restarts, outgoing connections), never weakening security, with a System health screen. Builds on SH-1. Details and best guesses on T-111's roadmap line. Reserved: T-111 (the builder reserves its parts, migration and decision numbers at the claim).
@@ -351,6 +355,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0267, D-218, D-219, S-161 (S-162 released, unused) | O7 | T-108 (0267 the per-site setting, D-218 the footer line) and T-109 (D-219 the icon, S-161 a site's own favicon); all used |
 | S-164, S-165 | O9 | S-090's merge: S-164 its follow-ups (tag the signed form too; the countersignature when the organization's donor-side signature is conditional); S-165 spare for a question for John (released if unused) |
 | migration 0268, D-220, S-166, S-167 | O9 | T-104d: moving from an emailed code to an authenticator (0268 and D-220 used, on autopilot/T-104d); S-165 (needs John: email-origin system managers resetting authenticators), S-166 (T-104d's follow-ups) and S-167 (needs John: the server enforcing the move) filed |
+| migration 0270, D-223, T-112 | chat with John (2026-12-01 20:40 CT) | T-112: rights choices per site (a site manager hides the ones the site doesn't use) and "What do these mean?" in the record editor |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 

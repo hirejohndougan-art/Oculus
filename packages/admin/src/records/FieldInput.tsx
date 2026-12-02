@@ -22,6 +22,8 @@ import {
   type InheritedValue,
   type PartValue,
 } from "./model";
+import { RIGHTS_HELP, offeredRights, rightsOptions } from "./rightsChoices";
+import { ChosenRights, RightsGuide, useRightsChoices } from "./RightsGuide";
 import styles from "./Records.module.css";
 
 const DATE_HELP = "An EDTF date: 1909, 1909-04-25, 1909~ for about 1909, 195X for the 1950s.";
@@ -55,6 +57,37 @@ function helpOf(field: FieldDefinition): string | undefined {
   return parts.length === 0 ? undefined : parts.join(" ");
 }
 
+/**
+ * The rights pick list (T-112): the choices the site offers (all but the
+ * ones its managers hid), the record's own value always kept, what the
+ * chosen one means, and "What do these mean?" for all of them.
+ */
+function RightsPicker(props: {
+  readonly siteId: string;
+  readonly value: string;
+  readonly isReadOnly: boolean;
+  readonly isRequired: boolean;
+  readonly onChange: (value: string) => void;
+}) {
+  const choices = useRightsChoices(props.siteId);
+  const hidden = choices.data?.hidden ?? [];
+  return (
+    <div>
+      <Choice
+        label="Rights statement or license"
+        value={props.value}
+        help={RIGHTS_HELP}
+        isDisabled={props.isReadOnly}
+        isRequired={props.isRequired}
+        onChange={props.onChange}
+        options={rightsOptions(props.value, hidden)}
+      />
+      <ChosenRights uri={props.value} />
+      <RightsGuide choices={offeredRights(hidden)} />
+    </div>
+  );
+}
+
 /** One value: a text input, a pick list, or a group of parts. */
 function OneValue(props: {
   readonly field: FieldDefinition;
@@ -65,6 +98,7 @@ function OneValue(props: {
   readonly help: string | undefined;
   readonly errors: readonly string[] | undefined;
   readonly isReadOnly: boolean;
+  readonly siteId: string;
 }) {
   const { field } = props;
   const parts = PARTS[field.kind];
@@ -121,6 +155,22 @@ function OneValue(props: {
               : part === "vocabulary" && field.vocabularies !== undefined
                 ? field.vocabularies
                 : undefined;
+          if (field.kind === "rights" && part === "uri") {
+            // The site's offered statements and licenses, so nobody has to look up a URI.
+            return (
+              <RightsPicker
+                key={part}
+                siteId={props.siteId}
+                value={value[part] ?? ""}
+                isReadOnly={props.isReadOnly}
+                isRequired={field.required}
+                onChange={(v) => {
+                  set(part, v);
+                  props.onBlur();
+                }}
+              />
+            );
+          }
           if (choices !== undefined) {
             return (
               <Choice
@@ -207,6 +257,7 @@ export function FieldInput(props: FieldInputProps) {
           help={help}
           errors={props.errors}
           isReadOnly={props.isReadOnly}
+          siteId={props.siteId}
         />
         {inherited}
       </div>
@@ -233,6 +284,7 @@ export function FieldInput(props: FieldInputProps) {
             help={undefined}
             errors={undefined}
             isReadOnly={props.isReadOnly}
+            siteId={props.siteId}
           />
           {props.isReadOnly || list.length <= 1 ? null : (
             <div>

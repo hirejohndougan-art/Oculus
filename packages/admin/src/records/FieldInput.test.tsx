@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// The rights field (T-112): a pick list of the statements and licenses the
+// site offers, what the chosen one means, and "What do these mean?".
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FieldInput } from "./FieldInput";
+import type { FieldDefinition } from "./model";
+import { rightsChoicesKey } from "./RightsGuide";
+
+const RIGHTS: FieldDefinition = {
+  key: "rights",
+  label: "Rights",
+  kind: "rights",
+  required: true,
+  repeatable: false,
+  visibility: "public",
+  inherited: false,
+};
+const SITE = "site-1";
+const INC = "http://rightsstatements.org/vocab/InC/1.0/";
+const CNE = "http://rightsstatements.org/vocab/CNE/1.0/";
+
+afterEach(cleanup);
+
+function renderRights(uri: string, hidden: readonly string[], onChange = vi.fn()) {
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queries.setQueryData(rightsChoicesKey(SITE), { hidden, version: 1, canChange: false });
+  render(
+    <QueryClientProvider client={queries}>
+      <FieldInput
+        field={RIGHTS}
+        value={{ uri, note: "" }}
+        onChange={onChange}
+        onBlur={() => undefined}
+        errors={undefined}
+        inherited={undefined}
+        siteId={SITE}
+        isReadOnly={false}
+      />
+    </QueryClientProvider>,
+  );
+  return onChange;
+}
+
+describe("the rights field", () => {
+  it("offers the site's statements and licenses, and stores the chosen one's URI", async () => {
+    const onChange = renderRights("", [INC]);
+    await userEvent.click(screen.getByRole("button", { name: /Rights statement or license/ }));
+    const listbox = await screen.findByRole("listbox");
+    // 20 accepted, one hidden by the site, plus "None chosen".
+    expect(within(listbox).getAllByRole("option")).toHaveLength(20);
+    expect(within(listbox).queryByRole("option", { name: "In Copyright (InC)" })).toBeNull();
+    await userEvent.click(
+      within(listbox).getByRole("option", { name: "Copyright Not Evaluated (CNE)" }),
+    );
+    expect(onChange).toHaveBeenLastCalledWith({ uri: CNE, note: "" });
+    expect(screen.queryByRole("textbox", { name: "Link (URI)" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Note" })).toBeTruthy();
+  });
+
+  it("keeps a record's own value the site hides, and says what the chosen one means", () => {
+    renderRights(INC, [INC]);
+    expect(screen.getByText(/Still under copyright\./)).toBeTruthy();
+    const meaning = screen.getByText(/Still under copyright\./);
+    expect(meaning.querySelector("a")?.getAttribute("href")).toBe(
+      "https://rightsstatements.org/page/InC/1.0/",
+    );
+    expect(meaning.textContent).toMatch(
+      /Full definition of In Copyright \(InC\) \(opens in a new tab\)/,
+    );
+  });
+
+  it("explains every offered choice under 'What do these mean?'", async () => {
+    renderRights("", [INC]);
+    await userEvent.click(screen.getByText("What do these mean?"));
+    const statements = screen.getByRole("region", { name: "RightsStatements.org" });
+    expect(within(statements).getAllByRole("listitem")).toHaveLength(11);
+    expect(within(statements).getByText(/Nobody has checked the copyright yet/)).toBeTruthy();
+    const cc = screen.getByRole("region", { name: "Creative Commons" });
+    expect(within(cc).getAllByRole("listitem")).toHaveLength(8);
+  });
+});

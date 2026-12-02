@@ -252,6 +252,17 @@ export type AuditEntry =
       readonly version: number;
     }
   | {
+      /** A site's rights choices changed (T-112): how many it now hides. */
+      readonly type: "site_rights_choices";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly hiddenCount: number;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
       /** "Powered by Oculus" turned on or off in a site's footer (T-108). */
       readonly type: "site_footer_credit";
       readonly at: string;

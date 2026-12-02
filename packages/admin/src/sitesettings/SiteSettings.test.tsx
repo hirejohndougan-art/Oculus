@@ -150,4 +150,39 @@ describe("site settings", () => {
     puts = sent.filter((s) => s.method === "PUT");
     expect([puts[1]?.body, puts[1]?.headers["if-match"]]).toEqual([{ shown: true }, '"v1"']);
   });
+
+  it("hides rights choices the site doesn't use, keeping at least one (T-112)", async () => {
+    const RIGHTS = `/api/sites/${SITE_1}/rights-choices`;
+    const INC = "http://rightsstatements.org/vocab/InC/1.0/";
+    const EU = "http://rightsstatements.org/vocab/InC-OW-EU/1.0/";
+    let state = { hidden: [] as string[], version: 0, canChange: true };
+    const sent = server({
+      [`GET ${PATH}`]: [200, { access: "open", version: 2, passwordSet: false, effective: "open" }],
+      [`GET ${RIGHTS}`]: () => [200, state],
+      [`PUT ${RIGHTS}`]: (s) => {
+        state = {
+          hidden: (s.body as { hidden: string[] }).hidden,
+          version: state.version + 1,
+          canChange: true,
+        };
+        return [200, state];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/settings`);
+    const eu = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /In Copyright - EU Orphan Work \(InC-OW-EU\)/,
+    });
+    expect(eu.checked).toBe(true);
+    expect(screen.getByText(/Rarely used outside the EU\./)).toBeTruthy();
+    await user.click(eu);
+    await user.click(screen.getByRole("checkbox", { name: /^In Copyright \(InC\)/ }));
+    await user.click(screen.getByRole("button", { name: "Save rights choices" }));
+    expect(await screen.findByText(/Saved. Editors see the new list at once./)).toBeTruthy();
+    const puts = sent.filter((s) => s.method === "PUT");
+    // In the list's order, from version 0.
+    expect(puts.map((p) => [p.body, p.headers["if-none-match"]])).toEqual([
+      [{ hidden: [INC, EU] }, "*"],
+    ]);
+  });
 });

@@ -121,6 +121,8 @@ const ALL_TABLES = [
   "site_public_access",
   "site_public_access_events",
   "site_redirects",
+  "site_rights_choice_events",
+  "site_rights_choices",
   "site_search_settings",
   "site_themes",
   "site_visitor_unlocks",
