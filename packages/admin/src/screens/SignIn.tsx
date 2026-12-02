@@ -34,7 +34,10 @@ export function SignIn() {
     try {
       const reply = await api<PendingState>("/api/sign-in", { body: { email, password } });
       setPassword("");
-      await navigate(reply.next === "code" ? "/sign-in/code" : "/sign-in/set-up");
+      // Only someone who must set up two-step sign-in goes to set it up. A
+      // code, or the desktop version's sign-in without one (T-105b, D-216),
+      // is the code screen's: it signs the desktop in by itself.
+      await navigate(reply.next === "set_up" ? "/sign-in/set-up" : "/sign-in/code");
     } catch (error) {
       setProblem(
         error instanceof ApiError && error.code === "invalid_credentials"

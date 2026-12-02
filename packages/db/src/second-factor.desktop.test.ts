@@ -267,6 +267,37 @@ describe("a desktop database (the owner's mark)", () => {
       () => Promise.resolve(),
     );
     expect(reset).toMatchObject({ ok: true, value: { reset: true } });
+    // Reset, they have no set-up in use, so on the desktop they now sign in
+    // with the password alone, with no set-up link and no new set-up (D-216).
+    const theirs = await pending(target.userId);
+    expect(await completeDesktopSignIn(db, theirs.token, { source: source() })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("lets a lone system manager reset their own set-up with a recovery code, then sign in without one", async () => {
+    // The install's only system manager, who set up an authenticator.
+    const me = { userId: admin };
+    const factor = await giveTestFactor(db, keys, me.userId, 3);
+    const p = await pending(me.userId);
+    const signedIn = await completeSecondStep(db, keys, p.token, {
+      source: source(),
+      recoveryCode: factor.codes.pop() ?? "",
+    });
+    if (!signedIn.ok) throw new Error(JSON.stringify(signedIn));
+    const reset = await resetSecondFactor(
+      db,
+      keys,
+      signedIn.token,
+      me.userId,
+      { source: source(), recoveryCode: factor.codes.pop() ?? "" },
+      () => Promise.resolve(),
+    );
+    expect(reset).toMatchObject({ ok: true, value: { reset: true } });
+    const next = await pending(me.userId);
+    expect(await completeDesktopSignIn(db, next.token, { source: source() })).toMatchObject({
+      ok: true,
+    });
   });
 
   it("removing the mark ends every session and asks everyone for a second step again", async () => {

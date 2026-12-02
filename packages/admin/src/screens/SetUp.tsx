@@ -17,7 +17,7 @@
  * sign in as them) and that while on email they can't reset other people's
  * authenticators (D-215). An authenticator is recommended, never required.
  */
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { endSession } from "../session";
@@ -91,6 +91,13 @@ export function SetUp() {
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+
+  // The desktop version signs in someone with no set-up without one (T-105b,
+  // D-216): never offered set-up on the way in, even by an old link or a
+  // reload here. Setting one up stays possible from the person's account.
+  useEffect(() => {
+    if (pending?.next === "desktop") void navigate("/sign-in/code", { replace: true });
+  }, [pending, navigate]);
 
   async function failed(error: unknown) {
     if (!(error instanceof ApiError)) {
