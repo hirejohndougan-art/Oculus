@@ -3,6 +3,15 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-01 18:42 CT — O9 — T-104d merged (own merge, Stage 3)
+- Result: merged, not reviewed (risky)
+- What changed: autopilot/T-104d fast-forwarded into main: a person on emailed codes moves to an authenticator app themselves (a recent sign-in, a current emailed or recovery code and a code from the new app, in one transaction the database checks; the email set-up revoked, new recovery codes, other sessions ended, a notice emailed); under "authenticator only" the sign-in by one last emailed code leads to that set-up (enforced by the admin, not the server: S-167). Migration 0268, D-220. Gate passed on the branch with S-163 and main merged in (7818); main then gained SH-1 (shared hosting) and docs: typecheck and format check pass. Built by an O9 subagent, checked by two separate independent subagents.
+- Decisions: D-220 (amends D-215)
+- Review: two independent security checks; the first's two medium and one low findings fixed with attack tests; the second: safe. S-166 filed.
+- Gate: PASS · tests_passing 7818 (floor 7789 → 7818) · npm audit clean
+- **For John:** S-165 (may a system manager whose two-step came from email reset anyone's authenticator?) and S-167 (should the server, not only the admin, hold a person to the move under "authenticator only"?).
+- Next: O9's tasks are done.
+
 ## 2026-12-01 18:35 CT — Claude chat with John — admin build on Windows fixed (case clash)
 - Result: merged
 - What changed: `packages/admin/src/accessions/printouts.ts` and its test renamed (git mv) to `printoutData.ts` and `printoutData.test.ts`: on a case-insensitive file system `./accessions/Printouts` loaded `printouts.ts` instead of `Printouts.tsx`, so `npm run build` failed on Windows ("AccessionRegister" is not exported). New gate step "Case clashes" (`npm run case`, scripts/check-case.mjs, with tests): fails when tracked paths differ only by case, or when two modules in one folder differ only by case once an import's left-out extension is dropped (`git ls-files | sort -f | uniq -di` alone misses this one, since the extensions differ).
