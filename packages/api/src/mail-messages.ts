@@ -181,6 +181,19 @@ export function checkAdminOrigin(value: unknown, production: boolean): string {
   throw new MailContentError("bad_origin");
 }
 
+/**
+ * A public site's address for a link in a message: an origin as
+ * `checkAdminOrigin` takes it, or (D-230, a site at a path on the admin's
+ * host) that origin followed by plain path segments, `/archives`, with no
+ * trailing slash, query or fragment.
+ */
+export function checkSiteAddress(value: unknown, production: boolean): string {
+  if (typeof value !== "string") throw new MailContentError("bad_origin");
+  const path = /^(https?:\/\/[^/?#]+)((?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*)$/.exec(value);
+  if (path === null) throw new MailContentError("bad_origin");
+  return checkAdminOrigin(path[1], production) + (path[2] ?? "");
+}
+
 /** Escapes text for HTML content and double- or single-quoted attributes. */
 export function escapeHtml(text: string): string {
   return text
@@ -513,7 +526,7 @@ export function renderDeedFormLink(
   const at = checkExpiry(input.expiresAt);
   const organization = checkName(input.organizationName);
   const site = checkName(input.siteName);
-  const origin = checkAdminOrigin(input.siteOrigin, production);
+  const origin = checkSiteAddress(input.siteOrigin, production);
   return build(
     "deed_form_link",
     to,

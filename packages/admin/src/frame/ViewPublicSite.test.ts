@@ -9,14 +9,28 @@ describe("publicHomeAddress", () => {
     expect(publicHomeAddress("http://localhost:4781")).toBe("http://localhost:4781/");
   });
 
-  it("refuses anything that isn't a bare http(s) origin", () => {
+  it("takes a site at a path on the admin's host (D-230)", () => {
+    expect(publicHomeAddress("https://oculus.example.org/archives")).toBe(
+      "https://oculus.example.org/archives/",
+    );
+    expect(publicHomeAddress("https://oculus.example.org/cemetery-walk")).toBe(
+      "https://oculus.example.org/cemetery-walk/",
+    );
+  });
+
+  it("refuses anything that isn't a bare http(s) origin, or one with plain path segments", () => {
     for (const value of [
       null,
       undefined,
       "",
       "javascript:alert(1)",
       "data:text/html,hi",
-      "https://archive.example.org/path",
+      "https://archive.example.org/path/",
+      "https://archive.example.org/Path",
+      "https://archive.example.org/path?token=x",
+      "https://archive.example.org/path#x",
+      "https://archive.example.org/pa th",
+      "https://archive.example.org/../x",
       "https://archive.example.org/?token=x",
       "https://user:pw@archive.example.org",
       "https://ARCHIVE.example.org",

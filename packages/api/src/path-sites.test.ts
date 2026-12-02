@@ -1,0 +1,366 @@
+// Public sites at a path on the admin's host (D-230): the settings, where a
+// request goes, how answers are rewritten, and a real site's pages served
+// through `/archives/` with every root-relative link kept under it.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newSiteId } from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
+import { checkSiteAddress } from "./mail-messages.js";
+import {
+  pathSitesFromEnv,
+  prefixCss,
+  prefixHtml,
+  replaceStandIns,
+  rewriteAnswer,
+  routePathSite,
+  withPathSites,
+  type PathSites,
+} from "./path-sites.js";
+import { makeWorld, type World } from "./staff-api.fixtures.js";
+
+const ADMIN = "https://oculus.example.org";
+const SITE = "0b8c1a52-4c1e-4f6a-9d4e-1f2a3b4c5d6e";
+const OTHER = "5f0e7d6c-1b2a-4c3d-8e9f-0a1b2c3d4e5f";
+
+function paths(spec = `archives=${SITE},cemetery-walk=${OTHER}`): PathSites {
+  const found = pathSitesFromEnv({ OCULUS_PATH_SITES: spec, OCULUS_ADMIN_ORIGIN: ADMIN });
+  if (found === undefined) throw new Error("no path sites");
+  return found;
+}
+
+describe("OCULUS_PATH_SITES (D-230)", () => {
+  it("reads names and sites, each with a stand-in origin and the address visitors use", () => {
+    expect(pathSitesFromEnv({})).toBeUndefined();
+    const p = paths();
+    expect(p.adminOrigin).toBe(ADMIN);
+    expect(p.sites).toEqual([
+      {
+        name: "archives",
+        siteId: SITE,
+        standIn: "https://archives.path-site.invalid",
+        base: `${ADMIN}/archives`,
+      },
+      {
+        name: "cemetery-walk",
+        siteId: OTHER,
+        standIn: "https://cemetery-walk.path-site.invalid",
+        base: `${ADMIN}/cemetery-walk`,
+      },
+    ]);
+  });
+
+  it("refuses bad names, reserved names, repeats, bad site IDs and a missing or plain-http admin origin", () => {
+    const bad =
+      (spec: string, ...admin: [string | undefined] | []) =>
+      () =>
+        pathSitesFromEnv({
+          OCULUS_PATH_SITES: spec,
+          OCULUS_ADMIN_ORIGIN: admin.length === 0 ? ADMIN : admin[0],
+        });
+    expect(bad(`Archives=${SITE}`)).toThrow(/lower case/);
+    expect(bad(`arch_ives=${SITE}`)).toThrow(/lower case/);
+    expect(bad(`-archives=${SITE}`)).toThrow(/lower case/);
+    expect(bad(`archives=not-a-uuid`)).toThrow(/UUID/);
+    expect(bad(`${"a".repeat(41)}=${SITE}`)).toThrow(/at most 40/);
+    for (const reserved of [
+      "api",
+      "sign-in",
+      "sites",
+      "settings",
+      "assets",
+      "fonts",
+      "records",
+      "health",
+    ]) {
+      expect(bad(`${reserved}=${SITE}`)).toThrow(/used by Oculus itself/);
+    }
+    expect(bad(`archives=${SITE},archives=${OTHER}`)).toThrow(/listed twice/);
+    expect(bad(`archives=${SITE}`, undefined)).toThrow(/OCULUS_ADMIN_ORIGIN/);
+    expect(bad(`archives=${SITE}`, "http://oculus.example.org")).toThrow(/OCULUS_ADMIN_ORIGIN/);
+    expect(bad(`archives=${SITE}`, `${ADMIN}/`)).toThrow(/OCULUS_ADMIN_ORIGIN/);
+  });
+
+  it("adds the stand-ins to the server's origins and public sites, after any already there", () => {
+    const env = withPathSites(
+      { OCULUS_ORIGINS: ADMIN, OCULUS_PUBLIC_SITES: `https://other.example.org=${OTHER}` },
+      paths(`archives=${SITE}`),
+    );
+    expect(env.OCULUS_ORIGINS).toBe(`${ADMIN},https://archives.path-site.invalid`);
+    expect(env.OCULUS_PUBLIC_SITES).toBe(
+      `https://other.example.org=${OTHER},https://archives.path-site.invalid=${SITE}`,
+    );
+  });
+});
+
+describe("where a request goes", () => {
+  const p = paths();
+
+  it("sends a bare name on to its slash, keeping the query", () => {
+    expect(routePathSite(p, "/archives", {})).toEqual({ kind: "redirect", location: "/archives/" });
+    expect(routePathSite(p, "/archives?q=1", {})).toEqual({
+      kind: "redirect",
+      location: "/archives/?q=1",
+    });
+  });
+
+  it("hands a site's path to its stand-in host, the name taken off, Origin and Referer moved onto it", () => {
+    const route = routePathSite(p, "/archives/records/1?x=2", {
+      Host: "oculus.example.org",
+      Origin: ADMIN,
+      Referer: `${ADMIN}/archives/search?q=a`,
+      Cookie: "a=b",
+    });
+    expect(route).toEqual({
+      kind: "site",
+      site: p.sites[0],
+      url: "/records/1?x=2",
+      headers: {
+        host: "archives.path-site.invalid",
+        origin: "https://archives.path-site.invalid",
+        referer: "https://archives.path-site.invalid/search?q=a",
+        cookie: "a=b",
+      },
+    });
+    expect(routePathSite(p, "/archives/", {})).toMatchObject({ kind: "site", url: "/" });
+  });
+
+  it("leaves an Origin from anywhere else alone, so the server's own check refuses it", () => {
+    const route = routePathSite(p, "/archives/site/unlock", { origin: "https://evil.example" });
+    expect(route).toMatchObject({ kind: "site", headers: { origin: "https://evil.example" } });
+  });
+
+  it("passes everything else to the admin unchanged", () => {
+    for (const url of ["/", "/sign-in", "/api/me", "/archivesx/", "/sites/x", "/assets/a.js"]) {
+      expect(routePathSite(p, url, {})).toEqual({ kind: "other" });
+    }
+  });
+});
+
+describe("how answers are rewritten", () => {
+  const p = paths();
+  const [site] = p.sites;
+  if (site === undefined) throw new Error("no site");
+
+  it("puts root-relative links, sources, forms and srcset under the name, once", () => {
+    const html = `<a href="/">Home</a><a href="/records/1">R</a><img src='/site/logo' srcset="/i/1 1x, /i/2 2x">
+<form action="/search"><a href="//cdn.example/x">cdn</a><a href="https://example.org/x">abs</a>
+<a href="/archives/already">same</a><a href="#top">frag</a><a href="?q=1">rel</a>
+<div style="background:url(/site/images/a)"></div>`;
+    expect(prefixHtml(site, html))
+      .toBe(`<a href="/archives/">Home</a><a href="/archives/records/1">R</a><img src='/archives/site/logo' srcset="/archives/i/1 1x, /archives/i/2 2x">
+<form action="/archives/search"><a href="//cdn.example/x">cdn</a><a href="https://example.org/x">abs</a>
+<a href="/archives/already">same</a><a href="#top">frag</a><a href="?q=1">rel</a>
+<div style="background:url(/archives/site/images/a)"></div>`);
+  });
+
+  it("puts style urls under the name", () => {
+    expect(
+      prefixCss(site, `@font-face{src:url("/site/fonts/a.woff2")} a{b:url( '/x')} c{d:url(//e/f)}`),
+    ).toBe(
+      `@font-face{src:url("/archives/site/fonts/a.woff2")} a{b:url( '/archives/x')} c{d:url(//e/f)}`,
+    );
+  });
+
+  it("replaces stand-in origins with the visitors' address, in every text body and redirect", () => {
+    expect(replaceStandIns(p, `{"url":"https://archives.path-site.invalid/records/1"}`)).toBe(
+      `{"url":"${ADMIN}/archives/records/1"}`,
+    );
+    const admin = rewriteAnswer(p, undefined, {
+      status: 200,
+      headers: { "content-type": "application/json", "content-length": "99" },
+      body: Buffer.from(`{"publicOrigin":"https://cemetery-walk.path-site.invalid","path":"/x"}`),
+    });
+    expect(admin.body.toString()).toBe(`{"publicOrigin":"${ADMIN}/cemetery-walk","path":"/x"}`);
+    expect(admin.headers["content-length"]).toBeUndefined();
+    const moved = rewriteAnswer(p, site, {
+      status: 303,
+      headers: { location: "/search?q=a" },
+      body: Buffer.alloc(0),
+    });
+    expect(moved.headers.location).toBe("/archives/search?q=a");
+    const absolute = rewriteAnswer(p, site, {
+      status: 302,
+      headers: { Location: "https://archives.path-site.invalid/" },
+      body: Buffer.alloc(0),
+    });
+    expect(absolute.headers.Location).toBe(`${ADMIN}/archives/`);
+  });
+
+  it("leaves binary and compressed bodies alone", () => {
+    const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x2f]);
+    expect(
+      rewriteAnswer(p, site, { status: 200, headers: { "content-type": "image/png" }, body: image })
+        .body,
+    ).toBe(image);
+    const gz = Buffer.from(`href="/x"`);
+    expect(
+      rewriteAnswer(p, site, {
+        status: 200,
+        headers: { "content-type": "text/html", "content-encoding": "gzip" },
+        body: gz,
+      }).body,
+    ).toBe(gz);
+  });
+});
+
+describe("a site's address in an email", () => {
+  it("takes an origin, or an origin and plain path segments", () => {
+    expect(checkSiteAddress(ADMIN, true)).toBe(ADMIN);
+    expect(checkSiteAddress(`${ADMIN}/archives`, true)).toBe(`${ADMIN}/archives`);
+    for (const bad of [
+      `${ADMIN}/`,
+      `${ADMIN}/a?b`,
+      `${ADMIN}/A`,
+      `${ADMIN}/a/`,
+      "http://example.org/a",
+      "x",
+    ]) {
+      expect(() => checkSiteAddress(bad, true)).toThrow();
+    }
+  });
+});
+
+describe("a real site through /archives/ (D-230)", () => {
+  let w: World;
+  let reader: Database;
+  let readerRole: string;
+  let app: FastifyInstance;
+  let dir: string;
+  let filesDir: string;
+  let p: PathSites;
+
+  async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+    await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                            set_config('oculus_test.statement', ${statement}, true)`);
+    await q.execute(sql`DO $$ BEGIN
+      EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+    END $$`);
+  }
+
+  beforeAll(async () => {
+    w = await makeWorld();
+    readerRole = `oculus_d230_reader_${newSiteId().slice(0, 8)}`;
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+    } finally {
+      await server.close();
+    }
+    await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+    const url = new URL(w.testDb.url);
+    url.username = readerRole;
+    reader = openDatabase(url.toString(), { max: 2 });
+    dir = mkdtempSync(join(tmpdir(), "oculus-d230-"));
+    writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus</title>");
+    mkdirSync(join(dir, "assets"));
+    filesDir = mkdtempSync(join(tmpdir(), "oculus-d230-files-"));
+    p = paths(`archives=${w.a1}`);
+    app = await buildAdminServer({
+      db: w.db,
+      publicDb: reader,
+      env: withPathSites(
+        {
+          NODE_ENV: "development",
+          OCULUS_ORIGINS: ADMIN,
+          OCULUS_ADMIN_ORIGIN: ADMIN,
+          OCULUS_TRUSTED_PROXY: "loopback",
+          OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+          OCULUS_FILES_DIR: filesDir,
+        },
+        p,
+      ),
+      adminFiles: loadAdminFiles(dir),
+      log: () => undefined,
+      publicAddress: (origin) => replaceStandIns(p, origin),
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(filesDir, { recursive: true, force: true });
+    await reader.close();
+    await w.db.close();
+    await w.testDb.drop();
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+    } finally {
+      await server.close();
+    }
+  });
+
+  /** What cgi.ts does for one request. */
+  async function get(url: string) {
+    const route = routePathSite(p, url, { host: "oculus.example.org", accept: "text/html" });
+    if (route.kind === "redirect")
+      return { status: 308, headers: { location: route.location }, body: "" };
+    const reply = await app.inject({
+      method: "GET",
+      url: route.kind === "site" ? route.url : url,
+      headers: {
+        ...(route.kind === "site"
+          ? route.headers
+          : { host: "oculus.example.org", accept: "text/html" }),
+        "x-forwarded-proto": "https",
+      },
+      remoteAddress: "127.0.0.1",
+    });
+    const headers: Record<string, string | string[]> = {};
+    for (const [name, value] of Object.entries(reply.headers)) {
+      if (value !== undefined)
+        headers[name] = Array.isArray(value) ? value.map(String) : String(value);
+    }
+    const answer = rewriteAnswer(p, route.kind === "site" ? route.site : undefined, {
+      status: reply.statusCode,
+      headers,
+      body: reply.rawPayload,
+    });
+    return { status: answer.status, headers: answer.headers, body: answer.body.toString("utf8") };
+  }
+
+  it("serves the site's home page under the name, every root-relative link kept under it", async () => {
+    expect(await get("/archives")).toMatchObject({
+      status: 308,
+      headers: { location: "/archives/" },
+    });
+    const home = await get("/archives/");
+    expect(home.status).toBe(200);
+    expect(String(home.headers["content-type"])).toMatch(/^text\/html/);
+    const links = [...home.body.matchAll(/\s(?:href|src|action)\s*=\s*["'](\/[^"']*)["']/gi)].map(
+      (m) => m[1],
+    );
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link).toMatch(/^\/archives\/|^\/\//);
+    expect(home.body).not.toContain("path-site.invalid");
+    expect(home.body).toContain('href="/archives/site.css');
+  });
+
+  it("serves the site's styles with their font addresses under the name", async () => {
+    const css = await get("/archives/site.css");
+    expect(css.status).toBe(200);
+    expect(css.body).not.toMatch(/url\(\s*["']?\/(?!archives\/|\/)/);
+  });
+
+  it("keeps the admin and the API where they were", async () => {
+    const admin = await get("/");
+    expect(admin.status).toBe(200);
+    expect(admin.body).toContain("<title>Oculus</title>");
+    expect((await get("/api/me")).status).toBe(401);
+    // A public path on the admin's own host without the name is not a site's.
+    expect((await get("/site.css")).status).toBe(404);
+  });
+});
