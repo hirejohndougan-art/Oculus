@@ -10,7 +10,8 @@
  * - `title`: plain text, 1 to 120 characters;
  * - `address`: where it is on the site's host, `/` and one to four
  *   segments of lower-case letters, digits and single hyphens
- *   (`/about`, `/visit/hours`), at most 100 characters; never under a path
+ *   (`/about`, `/visit/hours`), at most 100 characters, or `/` alone for
+ *   the site's home page (`HOME_PAGE_ADDRESS`, D-222); never under a path
  *   the public pages already use (`/records`, `/search`, `/site` …,
  *   `RESERVED_PAGE_SEGMENTS`), and two pages never share one;
  * - `blocks`: at most 50, from a closed list:
@@ -500,6 +501,18 @@ const LIMITS = {
 
 const SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** The home page's address (D-222): a page here is what the site shows at `/`. */
+export const HOME_PAGE_ADDRESS = "/";
+
+/**
+ * An address a site's own page may have: a page address (`isPageAddress`)
+ * or the home page's, `/` (D-222). Exhibits, legal pages and the sitemap's
+ * page list keep to `isPageAddress`.
+ */
+export function isSitePageAddress(value: unknown): value is string {
+  return value === HOME_PAGE_ADDRESS || isPageAddress(value);
+}
+
 /** A page address as stored: `/` and 1 to 4 lower-case segments, not reserved. */
 export function isPageAddress(value: unknown): value is string {
   return typeof value === "string" && addressOk(value);
@@ -520,7 +533,7 @@ function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]
     return undefined;
   }
   const address = value.trim().toLowerCase();
-  if (addressOk(address)) return address;
+  if (address === HOME_PAGE_ADDRESS || addressOk(address)) return address;
   const first = address.slice(1).split("/")[0] ?? "";
   if (address.startsWith("/") && RESERVED_PAGE_SEGMENTS.has(first)) {
     issues.push(
@@ -536,7 +549,7 @@ function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]
     issue(
       path,
       "invalid_address",
-      `An address starts with / and has up to ${String(MAX_PAGE_SEGMENTS)} parts of letters, digits and single hyphens, such as /about or /visit/hours (at most ${String(MAX_PAGE_ADDRESS)} characters).`,
+      `An address is / for the home page, or starts with / and has up to ${String(MAX_PAGE_SEGMENTS)} parts of letters, digits and single hyphens, such as /about or /visit/hours (at most ${String(MAX_PAGE_ADDRESS)} characters).`,
     ),
   );
   return undefined;

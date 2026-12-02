@@ -26,7 +26,7 @@ A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link h
 
 ## Pages
 
-The site's own pages, such as About us or Visit: up to 50. Each has a **Title**, an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused) and up to 50 **blocks**: headings, text (a blank line between paragraphs), a record's image, an image from the site's media, a list of links, and catalog blocks (search box, browse facets, item grid, finding-aid tree, featured item, recent additions) and some theme blocks. **Every image needs a description in words** ("What the image shows"). A record's image shows only while that record is public. Text is always plain text: markup is refused. After a page is saved once, **Edit as on the site** shows it as visitors see it.
+The site's own pages, such as About us or Visit: up to 50. Each has a **Title**, an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused; **/** alone makes the page the site's home page) and up to 50 **blocks**: headings, text (a blank line between paragraphs), a record's image, an image from the site's media, a list of links, and catalog blocks (search box, browse facets, item grid, finding-aid tree, featured item, recent additions) and some theme blocks. **Every image needs a description in words** ("What the image shows"). A record's image shows only while that record is public. Text is always plain text: markup is refused. After a page is saved once, **Edit as on the site** shows it as visitors see it.
 
 - **Global blocks** are a named set of blocks you edit once and place on any page. One still in use can't be removed.
 - **Popup**: choose a global block and a **Popup title**. It appears at the foot of the page with a Close button. For now **it appears every time the page is opened**, so keep it short. A setting that lets it stay closed, with a small cookie and a notice to visitors, is coming.
@@ -34,7 +34,7 @@ The site's own pages, such as About us or Visit: up to 50. Each has a **Title**,
 
 ## Themes and Theme settings
 
-**Themes** shows the installed themes as cards. **Use <name>** saves it to the draft; your own colours and fonts are kept. System managers can also install the starter themes: Reading Room, Library Stacks, Plain Access (the most readable), Finding Aid First and Museum Label.
+**Themes** shows the installed themes as cards. **Use <name>** saves it to the draft; your own colours and fonts are kept. All twenty designed themes come installed, Reading Room first. Reading Room is the default: a site that hasn't chosen a theme is drawn with it.
 
 **Theme settings** (choose a theme first) changes the colours and fonts. Leave a colour empty to use the theme's; write one as # and six digits, such as #1d4f73. **Save colours and fonts** checks contrast. Text must stay readable (WCAG 2.2 AA): **a pair that is too low is refused and nothing is saved**, with a message like `"text" (#aaaaaa) on "page" (#ffffff) has a contrast of 2.32:1; it needs at least 4.5:1…` (the names are the colour roles, such as Body text on Page background). A pair that only just passes is saved and listed as a warning.
 

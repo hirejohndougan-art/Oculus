@@ -976,11 +976,16 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       routes,
       ...(options.logger === undefined ? {} : { logger: options.logger }),
       ...(admin === undefined ? {} : { admin }),
-      // The public home pages until Phase 4 (D-109).
-      publicHomes: publicSites.map((site) => ({
-        origin: site.origin,
-        siteName: site.siteName ?? "",
-      })),
+      // The fixed "being built" home pages (D-109), only where the public
+      // pages aren't served: with them, `/` is the site's own home page in
+      // its theme (D-222).
+      publicHomes:
+        pages === undefined
+          ? publicSites.map((site) => ({
+              origin: site.origin,
+              siteName: site.siteName ?? "",
+            }))
+          : [],
       ...(pages === undefined
         ? {}
         : { notFoundPage: pages.notFoundPage, pageBody: pages.pageBody }),

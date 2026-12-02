@@ -1289,3 +1289,50 @@ describe("the Oculus icon and 'Powered by Oculus' on the public host (T-108, T-1
     }
   });
 });
+
+describe("the home page at / (D-222)", () => {
+  const HOME = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+
+  it("is the site's own welcome in its theme while no page is at /, never the old placeholder", async () => {
+    await publishDesign({ pages: [] }, undefined);
+    const home = await get("/", BROWSER);
+    expect(home.statusCode).toBe(200);
+    expect(home.body).toContain("<h1>Invented &lt;Harbour&gt; &amp; Society</h1>");
+    expect(home.body).toContain('href="/site.css');
+    expect(home.body).toContain('<a href="/search">Search the collection</a>');
+    expect(home.body).not.toContain("being built");
+  });
+
+  it("is the live page at / once one is published, and the old welcome again once it is gone", async () => {
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: HOME,
+            title: "Welcome to the invented harbour",
+            address: "/",
+            blocks: [{ type: "text", paragraphs: ["Our <home> page."] }],
+          },
+        ],
+      },
+      {
+        main: [{ label: "Home", link: { type: "page", pageId: HOME } }],
+        footer: [],
+      },
+    );
+    const home = await get("/", BROWSER);
+    expect(home.statusCode).toBe(200);
+    expect(home.body).toContain("<h1>Welcome to the invented harbour</h1>");
+    expect(home.body).toContain("Our &lt;home&gt; page.");
+    expect(home.body).not.toContain("Search the collection");
+    // A menu link to the home page goes to /.
+    expect(home.body).toMatch(/<a href="\/"[^>]*>Home<\/a>/);
+    // Asked for as data, `/` is still not a page.
+    expect((await get("/", "application/json")).statusCode).toBe(404);
+
+    await publishDesign({ pages: [] }, { main: [], footer: [] });
+    const after = await get("/", BROWSER);
+    expect(after.body).not.toContain("Welcome to the invented harbour");
+    expect(after.body).toContain("Search the collection");
+  });
+});

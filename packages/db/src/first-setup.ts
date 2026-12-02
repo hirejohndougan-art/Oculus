@@ -23,6 +23,7 @@
  */
 import {
   DEFAULT_STARTER_THEME_KEY,
+  STARTER_THEMES,
   PasswordWorkBusyError,
   checkNewPassword,
   hashPassword,
@@ -101,24 +102,28 @@ export interface FirstInstallResult {
 }
 
 /**
- * Installs the default theme (Reading Room, core's starter) as Oculus's own
- * install (`installed_by` NULL, the change log's actor `system:oculus`),
- * unless a theme with its key is already installed (T-110b, D-217). Only on
- * a schema at 0266 or later, where `installed_by` may be NULL.
+ * Installs every designed theme (core's twenty starters, Reading Room, the
+ * default, first) as Oculus's own install (`installed_by` NULL, the change
+ * log's actor `system:oculus`), each unless a theme with its key is already
+ * installed (T-110b, D-217; all twenty, D-222). Only on a schema at 0266 or
+ * later, where `installed_by` may be NULL.
  */
-export async function installDefaultTheme(tx: Queryable): Promise<void> {
+export async function installStarterThemes(tx: Queryable): Promise<void> {
   const [column] = await tx.rows<{ nullable: boolean }>(sql`
     SELECT NOT a.attnotnull AS nullable FROM pg_catalog.pg_attribute a
     WHERE a.attrelid = pg_catalog.to_regclass('public.themes')
       AND a.attname = 'installed_by' AND NOT a.attisdropped`);
   if (column?.nullable !== true) return;
-  const theme = starterTheme(DEFAULT_STARTER_THEME_KEY);
-  if (theme === undefined) throw new Error("No default starter theme in core.");
+  const first = starterTheme(DEFAULT_STARTER_THEME_KEY);
+  if (first === undefined) throw new Error("No default starter theme in core.");
+  const themes = [first, ...STARTER_THEMES.filter((t) => t.key !== first.key)];
   await tx.rows(sql`SELECT pg_catalog.set_config('oculus.actor', 'system:oculus', true)`);
-  await tx.execute(sql`
-    INSERT INTO public.themes (key, revision, theme, installed_by)
-    VALUES (${theme.key}, 1, ${JSON.stringify(theme)}::jsonb, NULL)
-    ON CONFLICT (key) DO NOTHING`);
+  for (const theme of themes) {
+    await tx.execute(sql`
+      INSERT INTO public.themes (key, revision, theme, installed_by)
+      VALUES (${theme.key}, 1, ${JSON.stringify(theme)}::jsonb, NULL)
+      ON CONFLICT (key) DO NOTHING`);
+  }
 }
 
 /** The starter template's key. */
@@ -796,7 +801,7 @@ export async function setUpFirstInstall(
       // install. Last, as it sets the change log's actor for the rest of
       // this transaction. A schema from before 0266 (installed_by still
       // required) gets none, as the setup of that time installed none.
-      await installDefaultTheme(tx);
+      await installStarterThemes(tx);
     });
   } catch (error) {
     if (error instanceof AlreadySetUp || sqlState(error) === "23505") {
