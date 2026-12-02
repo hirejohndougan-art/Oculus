@@ -8,7 +8,12 @@ import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_STARTER_THEME_KEY, starterTheme, type Validated } from "@oculus/core";
+import {
+  DEFAULT_STARTER_THEME_KEY,
+  STARTER_THEMES,
+  starterTheme,
+  type Validated,
+} from "@oculus/core";
 import { tablesWithRows } from "./catalog-fingerprint.js";
 import { openDatabase, openSession, type Database } from "./client.js";
 import { setUpFirstInstall } from "./first-setup.js";
@@ -54,6 +59,18 @@ async function migratedBefore0266(all = false): Promise<{ db: Database; url: str
   const db = openDatabase(test.url, { max: 2 });
   opened.push(db);
   return { db, url: test.url };
+}
+
+/** Migrates through 0266 itself and no further (0269 installs the other themes, D-222). */
+async function migrateThrough0266(url: string): Promise<{ applied: readonly string[] }> {
+  const dir = mkdtempSync(join(tmpdir(), "oculus-0266-"));
+  dirs.push(dir);
+  for (const name of readdirSync(defaultMigrationsDir())) {
+    if (name <= FILE && name.endsWith(".sql")) {
+      copyFileSync(join(defaultMigrationsDir(), name), join(dir, name));
+    }
+  }
+  return migrate({ connectionString: url, dir });
 }
 
 async function addUser(db: Database): Promise<string> {
@@ -109,7 +126,7 @@ describe("migration 0266: Reading Room always installed", () => {
   it("installs it on an existing install, by Oculus itself, once, and is safe to run again", async () => {
     const { db, url } = await migratedBefore0266();
     await addUser(db);
-    const result = await migrate({ connectionString: url });
+    const result = await migrateThrough0266(url);
     expect(result.applied).toContain(FILE);
     const after = await themes(db);
     expect(after).toEqual([
@@ -140,13 +157,13 @@ describe("migration 0266: Reading Room always installed", () => {
       UPDATE public.themes SET revision = 2, theme = ${JSON.stringify(theirs)}::jsonb
       WHERE key = 'reading-room'`);
     const before = await themes(db);
-    await migrate({ connectionString: url });
+    await migrateThrough0266(url);
     expect(await themes(db)).toEqual(before);
     expect(before[0]?.installed_by).toBe(admin);
     expect(before[0]?.revision).toBe(2);
   });
 
-  it("writes nothing on a new database, so setup still finds it empty, and setup installs it", async () => {
+  it("writes nothing on a new database, so setup still finds it empty, and setup installs it (with the others, D-222)", async () => {
     const { db } = await migratedBefore0266(true);
     expect(await themes(db)).toEqual([]);
     expect(await tablesWithRows(db)).toEqual([]);
@@ -159,21 +176,22 @@ describe("migration 0266: Reading Room always installed", () => {
         siteName: "Archives",
       }),
     );
-    expect(await themes(db)).toEqual([
-      {
-        key: "reading-room",
-        revision: 1,
-        theme: starterTheme("reading-room"),
-        installed_by: null,
-      },
-    ]);
-    expect(await themeEvents(db)).toEqual([{ actor: "system:oculus", key: "reading-room" }]);
+    const installed = await themes(db);
+    expect(installed.find((t) => t.key === "reading-room")).toEqual({
+      key: "reading-room",
+      revision: 1,
+      theme: starterTheme("reading-room"),
+      installed_by: null,
+    });
+    expect(installed).toHaveLength(STARTER_THEMES.length);
+    // Reading Room, the default, first.
+    expect((await themeEvents(db))[0]).toEqual({ actor: "system:oculus", key: "reading-room" });
   });
 
   it("refuses to remove the default theme, by DELETE or TRUNCATE, and still removes another", async () => {
     const { db, url } = await migratedBefore0266();
     const admin = await addUser(db);
-    await migrate({ connectionString: url });
+    await migrateThrough0266(url);
     await expect(
       db.execute(sql`DELETE FROM public.themes WHERE key = 'reading-room'`),
     ).rejects.toMatchObject({ code: "23000", constraint: "themes_keep_default" });

@@ -8,6 +8,7 @@ import {
   MAX_PAGES,
   RESERVED_PAGE_SEGMENTS,
   isPageAddress,
+  isSitePageAddress,
   legalPageAt,
   legalPagesAmong,
   pageAt,
@@ -76,20 +77,21 @@ describe("a site's pages", () => {
       expect(isPageAddress(bad)).toBe(false);
       expect(codes({ pages: [page({ address: bad })] })).toEqual(["reserved_address"]);
     }
-    for (const bad of [
-      "about",
-      "/",
-      "/a//b",
-      "/a/b/c/d/e",
-      "/café",
-      "/a--b",
-      "/a_b",
-      "/-a",
-      "/a/",
-    ]) {
+    for (const bad of ["about", "/a//b", "/a/b/c/d/e", "/café", "/a--b", "/a_b", "/-a", "/a/"]) {
       expect(isPageAddress(bad)).toBe(false);
       expect(codes({ pages: [page({ address: bad })] })).toEqual(["invalid_address"]);
     }
+    // `/` alone is the home page (D-222): a page may have it, once, but it
+    // is not a page address for exhibits, legal pages or the sitemap.
+    expect(isPageAddress("/")).toBe(false);
+    expect(isSitePageAddress("/")).toBe(true);
+    expect(isSitePageAddress("/about")).toBe(true);
+    expect(isSitePageAddress("//")).toBe(false);
+    expect(codes({ pages: [page({ address: "/" })] })).toEqual([]);
+    expect(codes({ pages: [page({ address: " / " })] })).toEqual([]);
+    expect(codes({ pages: [page({ address: "/" }), page({ address: "/" })] })).toEqual([
+      "duplicate_address",
+    ]);
     expect(isPageAddress("/visit/hours-and-directions")).toBe(true);
     expect(isPageAddress("/recordsroom")).toBe(true);
     expect(codes({ pages: [page(), page()] })).toEqual(["duplicate_address"]);

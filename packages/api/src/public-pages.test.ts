@@ -15,6 +15,7 @@ import { html } from "./pages.js";
 import { FONT_FILE_NAMES } from "./public-fonts.js";
 import {
   DEFAULT_LOOK,
+  defaultHomePage,
   itemPage,
   layout,
   eventTime,
@@ -414,6 +415,18 @@ describe("the layout", () => {
     expect(a.body).toBe(b.body);
     expect(a.body).toContain("<h1>Page not found</h1>");
   });
+
+  it("writes a themed home page for a site with no page at / (D-222)", () => {
+    const look = lookOf(stored({ siteName: "DHS <Archives>" }), false);
+    const page = defaultHomePage(look);
+    expect(page.status).toBe(200);
+    expect(page.body).toContain("<h1>DHS &lt;Archives&gt;</h1>");
+    expect(page.body).toContain('<a href="/search">Search the collection</a>');
+    expect(page.body).toContain('role="banner"');
+    expect(page.body).toContain('href="/site.css');
+    expect(page.body).not.toContain("being built");
+    expect(page.body).not.toContain("<script");
+  });
 });
 
 describe("the item page (T-080b)", () => {
@@ -460,7 +473,9 @@ describe("a site's own pages and menus (T-084d3)", () => {
     expect(addressOf("/About/?x=1")).toBe("/about");
     expect(addressOf("/visit/hours#top")).toBe("/visit/hours");
     expect(addressOf("/records/abc")).toBeUndefined();
-    expect(addressOf("/")).toBeUndefined();
+    // `/` is the home page's address (D-222).
+    expect(addressOf("/")).toBe("/");
+    expect(addressOf("/?x=1")).toBe("/");
     expect(addressOf("/%E0%A4%A")).toBeUndefined();
     expect(addressOf("/caf%C3%A9")).toBeUndefined();
     expect(addressOf(undefined)).toBeUndefined();
