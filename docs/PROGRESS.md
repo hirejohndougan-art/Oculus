@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-01 21:05 CT — Claude chat with John — T-113 merged (default home page like the mockup)
+- Result: merged, not reviewed
+- What changed: `defaultHomePage` (public-pages.ts) draws the mockup's archive home from what is public on the site: search hero, type tiles, picture cards of the newest records, decades; read as a page with recent, facets and decades blocks (`homeContent`). The header falls back to Home, Browse and Search when the site has no main menu.
+- Decisions: none (amends D-222's welcome; John, 2026-12-01 20:53 CT)
+- Review: n/a (later review)
+- Gate: full gate not run; api typecheck, eslint, the public pages tests against PostgreSQL 16 (329) and a rendered screenshot checked
+- Next: none
+
 ## 2026-12-01 20:55 CT — Claude chat with John — T-112 merged (rights choices per site, rights explained)
 - Result: merged, not reviewed (risky)
 - What changed: Site settings › Rights choices: a site's managers untick the rights statements and licenses the site doesn't use (live when saved, in the audit trail, at least one kept); the record editor offers the rest, keeps a record's own hidden value, says what the chosen one means and has "What do these mean?" with every choice explained and linked to its full definition. Migration 0270, D-223; `GET`/`PUT /api/sites/:id/rights-choices`.
