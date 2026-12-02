@@ -3,6 +3,7 @@
  * by the OCULUS_DATABASE_URL environment variable (D-057). The URL is never
  * printed, since it may hold a password.
  */
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { HOST_WRITER_CREATE_VARIABLE, hostWriterCreateFrom } from "./host-writer-create.js";
 import { migrate, MigrationError } from "./migrate.js";
@@ -44,7 +45,10 @@ export async function runMigrateCli(
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   process.exitCode = await runMigrateCli(
     process.env,
     (line) => {

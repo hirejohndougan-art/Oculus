@@ -67,7 +67,9 @@ if [ -z "$ACTIVE" ] || [ ! -d "$ACTIVE/.git" ]; then
   say "update: $APP is not a link to an Oculus copy; see deploy/siteground/README.md (Updates)."
   exit 1
 fi
+# Real paths throughout (SiteGround's home folder is itself a link).
 if [ "$ACTIVE" = "$(readlink -f "$SLOT_A")" ]; then NEXT="$SLOT_B"; else NEXT="$SLOT_A"; fi
+NEXT="$(readlink -f "$NEXT" 2>/dev/null || printf %s "$NEXT")"
 if [ ! -d "$NEXT/.git" ]; then
   say "update: the second copy $NEXT is missing; see deploy/siteground/README.md (Updates)."
   exit 1
@@ -115,13 +117,18 @@ if [ ! -f "$NEXT/packages/api/dist/cgi.js" ] || [ ! -f "$NEXT/packages/admin/dis
 fi
 
 if [ -n "$MIGRATE_ENV" ]; then
-  WRITER="$("$NODE" -e 'import(process.argv[1]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[2],"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV")"
+  # The settings file first: with-env.js must not see itself as the command run.
+  WRITER="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$MIGRATE_ENV" "$NEXT/packages/api/dist/with-env.js")"
   if [ -z "$WRITER" ]; then
     say "update: $MIGRATE_ENV doesn't name OCULUS_WRITER_ROLE; nothing changed."
     exit 1
   fi
   say "update: running ${NEW:0:8}'s database changes as the owner."
-  if ! "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1 | tee -a "$LOG"; then
+  MIGRATED="$("$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1)"
+  STATUS=$?
+  printf '%s\n' "$MIGRATED" | tee -a "$LOG"
+  # Exit 0 alone isn't enough: a command that never ran also exits 0.
+  if [ "$STATUS" -ne 0 ] || ! printf '%s' "$MIGRATED" | grep -q '^Done: '; then
     say "update: the database changes failed (above); the site stays on ${CUR:0:8}. Some changes may already be in the database."
     exit 1
   fi

@@ -9,6 +9,7 @@
  *
  * Exit codes: 0 done (or there was no mark), 1 failed, 2 usage.
  */
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { openDatabase } from "./client.js";
 import { unmarkDesktopInstall } from "./desktop-install.js";
@@ -52,7 +53,10 @@ export async function runRequireTwoStepCli(
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   process.exitCode = await runRequireTwoStepCli(
     process.env,
     (line) => {

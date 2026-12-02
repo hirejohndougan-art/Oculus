@@ -18,6 +18,7 @@
  *
  * No URL, path or secret is printed.
  */
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
   databaseIdentity,
@@ -180,7 +181,10 @@ export async function runFilesCli(
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const code = await runFilesCli(process.argv.slice(2), process.env, {
     out: (line) => {
       console.log(line);

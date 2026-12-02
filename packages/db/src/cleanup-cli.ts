@@ -6,6 +6,7 @@
  * and lookups refuse ended sessions whether or not it runs. Connect as the
  * writer role. The URL is never printed, since it may hold a password.
  */
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ConnectionError } from "./backup-connection.js";
 import { openDatabase, type Database } from "./client.js";
@@ -52,7 +53,10 @@ export async function runCleanupCli(
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   process.exitCode = await runCleanupCli(
     process.env,
     (line) => {

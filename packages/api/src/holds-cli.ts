@@ -12,6 +12,7 @@
  * (cron, or Site Tools' cron on SiteGround); the desktop runs it at each
  * start. No URL, record or accession detail is printed.
  */
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { openDatabase } from "@oculus/db";
 import { applyAccessHolds, type AccessHoldsReport } from "@oculus/service";
@@ -115,7 +116,10 @@ export async function runHoldsCli(
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const code = await runHoldsCli(process.argv.slice(2), process.env, {
     out: (line) => {
       console.log(line);

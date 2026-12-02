@@ -30,6 +30,7 @@
  *
  * Exit codes: 0 done, 1 not finished or failed, 2 usage.
  */
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ConnectionError } from "./backup-connection.js";
 import { openDatabase, type Database } from "./client.js";
@@ -248,7 +249,10 @@ export async function runResealCli(env: Env, out: Line, err: Line): Promise<numb
   return runReseal({ url, keys: env, out, err });
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   process.exitCode = await runResealCli(
     process.env,
     (line) => {
