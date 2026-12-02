@@ -17,6 +17,11 @@
  * input), never taken from the environment or the command line. Nothing
  * printed shows the URL or the password.
  *
+ * On a shared host that owns schema `public` and grants every linked user
+ * rights on it (SiteGround), `OCULUS_HOST_MANAGED_SCHEMA=on` lets setup
+ * accept that (D-225); after migrating it then prints the REVOKE statements
+ * the host must run for the writer named in `OCULUS_WRITER_ROLE`.
+ *
  * After migrating it lets the connected role read the cluster's system
  * identifier (`grantIdentityRead`, for the purge of removed files, S-052)
  * when it is allowed to; if not, it says so in one line and goes on.
@@ -40,7 +45,9 @@ import { migrate, MigrationError } from "./migrate.js";
 import { isKnownTimeZone } from "./organization-time-zone.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
 import type { ExpectedRoles } from "./catalog-fingerprint.js";
-import { grantIdentityRead, identityGrantHint } from "./roles.js";
+import { contentsOf } from "./backup-catalog.js";
+import { HOST_WRITER_CREATE_VARIABLE, hostWriterCreateFrom } from "./host-writer-create.js";
+import { createRevokesFor, grantIdentityRead, identityGrantHint } from "./roles.js";
 import { sql } from "./sql.js";
 
 type Line = (line: string) => void;
@@ -67,6 +74,23 @@ export const SETUP_TIME_ZONE_VARIABLE = "OCULUS_SETUP_TIME_ZONE";
 export const SETUP_WRITER_ROLE_VARIABLE = "OCULUS_WRITER_ROLE";
 /** The public sites' reader, if granted before setup (USAGE on `public` only). */
 export const SETUP_READER_ROLE_VARIABLE = "OCULUS_PUBLIC_READER_ROLE";
+/**
+ * `on` when a shared host owns schema `public` and grants its own roles
+ * rights there (D-225, SiteGround); `off` or unset otherwise. Anything else
+ * is a usage error.
+ */
+export const HOST_MANAGED_SCHEMA_VARIABLE = "OCULUS_HOST_MANAGED_SCHEMA";
+
+/** `OCULUS_HOST_MANAGED_SCHEMA`'s value: true, false, or undefined when it isn't `on` or `off`. */
+export function hostManagedSchemaFrom(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean | undefined {
+  const value = (env[HOST_MANAGED_SCHEMA_VARIABLE] ?? "").trim().toLowerCase();
+  if (value === "" || value === "off") return false;
+  if (value === "on") return true;
+  return undefined;
+}
+
 /** How many times a time zone Oculus doesn't know is asked for again. */
 const TIME_ZONE_TRIES = 3;
 
@@ -110,6 +134,16 @@ export async function runSetupCli(
     readonly roles?: ExpectedRoles;
   } = {},
 ): Promise<number> {
+  const hostManagedSchema = hostManagedSchemaFrom(env);
+  if (hostManagedSchema === undefined) {
+    rawErr(`${HOST_MANAGED_SCHEMA_VARIABLE} must be on or off.`);
+    return 2;
+  }
+  const hostWriterCreate = hostWriterCreateFrom(env);
+  if (hostWriterCreate === undefined) {
+    rawErr(`${HOST_WRITER_CREATE_VARIABLE} must be on or off.`);
+    return 2;
+  }
   const url = env[DATABASE_URL_VARIABLE];
   if (url === undefined || url.trim() === "") {
     rawErr(
@@ -151,7 +185,7 @@ export async function runSetupCli(
         state: before,
         reason,
         found = [],
-      } = await checkBeforeSetup(db, undefined, undefined, { roles }));
+      } = await checkBeforeSetup(db, undefined, undefined, { roles, hostManagedSchema }));
     } catch (error) {
       err(`Setup stopped: could not check the database: ${messageOf(error)}`);
       return 1;
@@ -180,11 +214,16 @@ export async function runSetupCli(
           `If you gave the writer its rights with \`npm run db:grant\` before setup, name it in ${SETUP_WRITER_ROLE_VARIABLE} (and the public sites' reader in ${SETUP_READER_ROLE_VARIABLE}) and run setup again.`,
         );
       }
+      if (!hostManagedSchema && (await hostOwnsPublic(db, found))) {
+        err(
+          `Schema \`public\` here belongs to another role than PostgreSQL's own (a shared host such as SiteGround owns it and grants it to every database user). If your host made this database that way and you can't change it, set ${HOST_MANAGED_SCHEMA_VARIABLE}=on and run setup again (D-225; docs/guide/admin/settings.md).`,
+        );
+      }
       return 1;
     }
     try {
       // Keys pressed while migrating aren't shown (and are never answers).
-      await quietWhile(() => migrate({ connectionString: url, log: out }));
+      await quietWhile(() => migrate({ connectionString: url, log: out, hostWriterCreate }));
     } catch (error) {
       if (error instanceof MigrationError) {
         err(`Setup stopped: the database could not be prepared (${error.code}): ${error.message}`);
@@ -192,6 +231,16 @@ export async function runSetupCli(
         err(`Setup stopped: the database could not be prepared: ${messageOf(error)}`);
       }
       return 1;
+    }
+    // A shared host's writer (D-225) may CREATE in the database and in
+    // `public`; the server will refuse it until the host takes that away.
+    if (hostManagedSchema && !hostWriterCreate && roles.writer !== undefined) {
+      const revokes = await createRevokesFor(db, roles.writer).catch(() => []);
+      if (revokes.length > 0) {
+        out(
+          `The writer (${roles.writer}) may CREATE in this database or a schema, so Oculus's server will refuse to start with it (D-067). Ask your host's support to run, as the role that granted it: ${revokes.join(" ")}`,
+        );
+      }
     }
     // The purge of removed files needs the cluster's system identifier
     // (S-052): granted to this role when it may; otherwise one line, and on.
@@ -272,7 +321,11 @@ export async function runSetupCli(
     }
     finished?.();
     // Checked again as it writes, with every table locked (S-102).
-    const result = await setUpFirstInstall(db, { ...answers, password }, { check: { roles } });
+    const result = await setUpFirstInstall(
+      db,
+      { ...answers, password },
+      { check: { roles, hostManagedSchema } },
+    );
     if (!result.ok) {
       const already = result.issues.some((i) => i.code === "already_set_up");
       err(already ? "Setup refused:" : "Setup stopped. Nothing was saved. Please fix:");
@@ -300,6 +353,20 @@ export async function runSetupCli(
   } finally {
     await db.close();
   }
+}
+
+/**
+ * Whether setup was refused only for what a host-owned `public` brings
+ * (D-225): before migrating, the schema's own differences; after, its
+ * owner or grants on it.
+ */
+async function hostOwnsPublic(db: Database, found: readonly string[]): Promise<boolean> {
+  if (found.length > 0) {
+    return found.every((f) => f === "owner of schema public" || f.endsWith(" on schema public"));
+  }
+  const contents = await contentsOf(db).catch(() => ({}));
+  const kinds = Object.keys(contents);
+  return kinds.length === 1 && kinds[0] === "public_schema_changes";
 }
 
 /** This computer's time zone as Node reports it; UTC if it can't say. */

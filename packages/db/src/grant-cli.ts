@@ -10,6 +10,12 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { openDatabase } from "./client.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
+import {
+  HOST_WRITER_CREATE_VARIABLE,
+  foreignOwnedObjects,
+  foreignOwnedRefusal,
+  hostWriterCreateFrom,
+} from "./host-writer-create.js";
 import { grantWriterRole, identityGrantHint, reservedRoleName } from "./roles.js";
 
 export async function runGrantCli(
@@ -28,6 +34,11 @@ export async function runGrantCli(
     err("Usage: node packages/db/dist/grant-cli.js <writer role (lower case, digits and _)>");
     return 2;
   }
+  const hostWriterCreate = hostWriterCreateFrom(env);
+  if (hostWriterCreate === undefined) {
+    err(`${HOST_WRITER_CREATE_VARIABLE} must be on or off.`);
+    return 2;
+  }
   const url = env[DATABASE_URL_VARIABLE];
   if (url === undefined || url.trim() === "") {
     err(`${DATABASE_URL_VARIABLE} is not set.`);
@@ -41,6 +52,12 @@ export async function runGrantCli(
     return 2;
   }
   try {
+    // D-226: nothing of anyone else's in the database the owner works in.
+    const found = hostWriterCreate ? await foreignOwnedObjects(db) : [];
+    if (found.length > 0) {
+      err(`Grant refused: ${foreignOwnedRefusal(found)}`);
+      return 1;
+    }
     const granted = await db.transaction((tx) => grantWriterRole(tx, role));
     out(`Done: the writer's privileges granted to ${role}.`);
     // Not a failure: the purge of removed files waits for it (S-052).

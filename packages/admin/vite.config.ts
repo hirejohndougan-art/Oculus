@@ -1,9 +1,11 @@
-// The admin's build (D-073): React with SWC on the pinned Vite 7. In
+// The admin's build (D-073, D-227): React with Babel (@vitejs/plugin-react) on the
+// pinned Vite 7; SWC needs /proc, which shared hosts hide, so the admin
+// couldn't be built there. In
 // development the Vite server forwards /api to Fastify on 127.0.0.1 with
 // changeOrigin off, so the browser sees one origin and the Origin, Host,
 // cookie and CSRF checks run unchanged (list http://localhost:5173 in
 // OCULUS_ORIGINS and OCULUS_ADMIN_ORIGIN).
-import react from "@vitejs/plugin-react-swc";
+import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { readFileSync } from "node:fs";
 

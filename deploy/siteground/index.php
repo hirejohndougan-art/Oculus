@@ -8,14 +8,25 @@
 $home = dirname(__DIR__, 3);              // ~/www/<subdomain>/public_html -> ~
 $envFile = $home . '/oculus.env';         // settings, kept outside public_html
 
+// The settings file's one rule (D-225), the same as packages/api/src/with-env.ts
+// (cron and commands run by hand): skip blank lines and # comments; NAME=value
+// with NAME letters, digits and _; the value trimmed, then one surrounding
+// pair of single quotes removed. Nothing else: no escapes, no $ expansion,
+// spaces and # $ ! & @ kept. Write values as NAME='value'.
 $env = [];
 if (is_readable($envFile)) {
-    foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+    foreach (preg_split('/\r?\n/', (string) file_get_contents($envFile)) as $line) {
         $line = trim($line);
         if ($line === '' || $line[0] === '#') continue;
         $eq = strpos($line, '=');
         if ($eq === false) continue;
-        $env[trim(substr($line, 0, $eq))] = trim(substr($line, $eq + 1));
+        $name = trim(substr($line, 0, $eq));
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) continue;
+        $value = trim(substr($line, $eq + 1));
+        if (strlen($value) >= 2 && $value[0] === "'" && substr($value, -1) === "'") {
+            $value = substr($value, 1, -1);
+        }
+        $env[$name] = $value;
     }
 }
 $node = $env['OCULUS_NODE_BIN'] ?? 'node';
@@ -23,8 +34,12 @@ $app = $env['OCULUS_APP_DIR'] ?? ($home . '/oculus-src');
 $env['PATH'] = $env['PATH'] ?? '/usr/local/bin:/usr/bin:/bin';
 $env['HOME'] = $env['HOME'] ?? $home;
 
+// The host's page cache (SiteGround's Dynamic Cache) must never keep an
+// answer for the next visitor: everything is private and unstored unless
+// Oculus itself says it is public (D-225).
 function fail($status, $text) {
     http_response_code($status);
+    header('Cache-Control: private, no-store');
     header('Content-Type: text/plain; charset=utf-8');
     echo $text;
     exit;
@@ -70,9 +85,23 @@ $answer = json_decode($out, true);
 if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no answer.');
 
 http_response_code((int) $answer['status']);
+$cachePublic = false;
 foreach ($answer['headers'] as $name => $value) {
     $lower = strtolower($name);
     if ($lower === 'content-length' || $lower === 'transfer-encoding' || $lower === 'connection') continue;
+    if ($lower === 'cache-control') {
+        // Kept only when Oculus says public (and sets no cookie, below).
+        $cachePublic = stripos(implode(',', (array) $value), 'public') !== false;
+        if (!$cachePublic) continue;
+    }
     foreach ((array) $value as $one) header($name . ': ' . $one, false);
+}
+$setsCookie = false;
+foreach (array_keys($answer['headers']) as $name) {
+    if (strtolower($name) === 'set-cookie') $setsCookie = true;
+}
+if (!$cachePublic || $setsCookie) {
+    header_remove('Cache-Control');
+    header('Cache-Control: private, no-store');
 }
 echo base64_decode($answer['body']);

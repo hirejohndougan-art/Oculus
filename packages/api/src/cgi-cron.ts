@@ -3,7 +3,11 @@
  * cron starts this every few minutes. It builds the server with the cleanup
  * and the two-step alert notices on (the cleanup runs at once), lets them
  * work for `OCULUS_CRON_SECONDS` (default 50), then closes and exits. Nothing
- * listens on a port.
+ * listens on a port. Run it through `with-env.js` so it reads `~/oculus.env`
+ * by the same rule as `index.php` (D-225):
+ * `node packages/api/dist/with-env.js ~/oculus.env -- node packages/api/dist/cgi-cron.js`.
+ * With no virus scanner set up it says so once per run, which `cgi.js`
+ * leaves to it.
  *
  * BUILT, NOT REVIEWED (John, 2026-12-01).
  */
@@ -33,7 +37,7 @@ export async function runCgiCron(
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
-    const refusal = await writerConnectionRefusal(db);
+    const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
     mailer = mailerFromEnv(serverEnv, { log: defaultLog });
     app = await buildAdminServer({
@@ -42,7 +46,7 @@ export async function runCgiCron(
       logger: false,
       mailer,
       log: defaultLog,
-      housekeeping: { cleanupFirstAfterMs: 0, noticesEveryMs: Math.min(60_000, holdMs) },
+      housekeeping: { cleanupFirstAfterMs: 10, noticesEveryMs: Math.min(60_000, holdMs) },
     });
     await new Promise((resolve) => setTimeout(resolve, holdMs));
     return 0;

@@ -127,6 +127,7 @@ afterAll(async () => {
       DROP ROLE IF EXISTS oculus_t052_signal;
       DROP ROLE IF EXISTS oculus_t052_nested;
       DROP ROLE IF EXISTS oculus_t052_admins;
+      DROP ROLE IF EXISTS oculus_t052_super;
       DROP ROLE IF EXISTS oculus_t052_createdb;
       DROP ROLE IF EXISTS oculus_t052_replicator;
       DROP ROLE IF EXISTS oculus_t052_bypass;
@@ -1627,6 +1628,10 @@ describe("who may restore", () => {
   it("refuses every role but a plain one: attributes or any membership at all", async () => {
     const { file } = await sharedBackup();
     await role("oculus_t052_admins", [], "NOLOGIN CREATEROLE");
+    // A superuser of the test's own, not the server's: every other test
+    // file's databases belong to that one, and setup's checks run at the same
+    // time would find this login among its members (first-setup.test.ts).
+    await role("oculus_t052_super", [], "NOLOGIN SUPERUSER");
     const [subscription] = await pool(testServerUrl()).rows(
       sql`SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'pg_create_subscription'`,
     );
@@ -1634,8 +1639,8 @@ describe("who may restore", () => {
       [
         "oculus_t052_sneaky",
         "LOGIN",
-        ["GRANT postgres TO oculus_t052_sneaky"],
-        "is a member of postgres",
+        ["GRANT oculus_t052_super TO oculus_t052_sneaky"],
+        "is a member of oculus_t052_super",
       ],
       [
         "oculus_t052_files",
@@ -1909,6 +1914,8 @@ function compiledCli(): Promise<string> {
       "sql",
       "migrate",
       "migrate-cli",
+      // migrate.ts and migrate-cli.ts import it (D-226).
+      "host-writer-create",
     ]) {
       const text = await readFile(join(here, `${name}.ts`), "utf8");
       const js = ts.transpileModule(text, {
