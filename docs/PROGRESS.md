@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 18:10 CT — Claude chat with John — SH-1 merged (shared hosting mode)
+- Result: merged, not reviewed (risky)
+- What changed: Oculus can run on shared hosting that forbids opening a port (SiteGround: `listen EPERM`): deploy/siteground/index.php hands each request to packages/api/dist/cgi.js, which builds the admin server, answers through Fastify's `inject` and exits; cgi-cron.js runs the cleanup and two-step notices from the host's cron. Setup in deploy/siteground/README.md.
+- Decisions: none (John, 2026-12-01 18:05 CT: quick build, merge now, bug and security checks later)
+- Review: n/a (later review; see SH-1 in REVIEW-LATER.md)
+- Gate: not run at John's request; typecheck, eslint, prettier and a smoke test of cgi.js passed
+- Next: install on oculus.dickinsonhistoricalsociety.org.
+
 ## 2026-12-01 17:33 CT — O9 — S-152 merged (own merge, Stage 3)
 - Result: merged, not reviewed
 - What changed: autopilot/S-152 fast-forwarded into main: `blankDeedPdf` takes the countersignature's heading from the caller in the template's language; the staff PDF routes give T-089's approved wording (never drafts), so a Spanish paper form says it in Spanish once Spanish is approved. Gate passed on the branch with main merged in at 72070c17 (7778 tests); main then gained S-153 (admin only): typecheck and format check pass.

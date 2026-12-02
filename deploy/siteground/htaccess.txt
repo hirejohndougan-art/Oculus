@@ -1,0 +1,6 @@
+# Copy into the subdomain's public_html as ".htaccess".
+# Every request goes to index.php, which hands it to Oculus.
+DirectoryIndex index.php
+RewriteEngine On
+RewriteCond %{REQUEST_URI} !^/index\.php$
+RewriteRule ^ index.php [L,QSA]
