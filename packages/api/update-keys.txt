@@ -10,4 +10,7 @@
 # backup key. Public keys only: never the .pem file or anything from it.
 # Lines starting with # and blank lines are ignored.
 #
-# No keys yet: with none listed, nothing is trusted (docs/RELEASING.md).
+# John's keys, made 2026-12-02: main (ID 488b8c7cc811a9e2) and backup
+# (ID fe1c76d40a1c388a), kept apart.
+ed25519:9Ijs1d4cXpENsNubSfvfPuIchYBp3vRclmgKcR-klYI
+ed25519:WO-lkzafuI4yjM-XLeBYUmzuI5Wrj7B2SWLIX2cKLBA
