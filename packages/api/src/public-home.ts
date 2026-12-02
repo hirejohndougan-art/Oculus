@@ -3,8 +3,10 @@
  * D-109): `GET /` (and HEAD) on a host `OCULUS_PUBLIC_SITES` maps to a site
  * answers one fixed page that says the site's name and "This public site is
  * being built". Nothing else: no record, no count, no link, no script, no
- * form. It is the address the admin's "View public site" button opens, so
- * that button never lands on a bare error.
+ * form. It is now only a fallback: wherever the public pages are served
+ * (any install with a public reader, desktop or online), `/` is the site's
+ * themed home page (public-pages.ts, `starterHomePage`) and this page is
+ * never sent.
  *
  * It is the one HTML page the server builds itself, so it is not a route
  * (handlers still can't send HTML, D-058): the server's not-found handler

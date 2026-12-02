@@ -42,7 +42,7 @@ Oculus also shows each site's public side, the pages visitors will see, on this 
 - When Oculus starts, the black window lists each one, for example `Public site "Digital archive": http://localhost:4781/`.
 - In Oculus, the **View public site** button under the site name opens it in your usual web browser.
 - Each site keeps its own address (`localhost` and a number) from one start to the next, so you can bookmark it.
-- It shows exactly what a visitor would see: nothing that isn't published, and you aren't signed in there. Until the real public pages are built, it's a page with the site's name that says "This public site is being built".
+- It shows exactly what a visitor would see: nothing that isn't published, and you aren't signed in there. It opens the site's home page in the site's theme (the default theme, Reading Room, until you choose another): the site's own page at `/home` when one is live, otherwise a starter home with a welcome, a search box, the newest public records and the browse links. The online version shows the same pages at the site's public address.
 - Nobody else can open it: like the rest of Oculus, it answers only this computer.
 - A site you add while Oculus is running gets its public address the next time you start Oculus.
 

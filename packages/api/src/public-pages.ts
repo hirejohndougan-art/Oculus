@@ -1147,6 +1147,40 @@ export function popupBlocks(page: SitePage, found: PublicSitePage): readonly Pag
   return page.popup === undefined ? [] : globalBlocksOf(found)(page.popup.globalId);
 }
 
+/** Where a site keeps its own home page: drawn at `/` when it is live. */
+export const HOME_PAGE_ADDRESS = "/home";
+
+/** Whether a request's path is the home page, `/` (any query ignored). */
+export function isHomePath(url: string | undefined): boolean {
+  if (url === undefined) return false;
+  return (url.split(/[?#]/, 1)[0] ?? "") === "/";
+}
+
+/**
+ * The starter home page, for a site with no live page at `/home`: a
+ * welcome, a search box, the newest public records and the browse facets,
+ * drawn in the site's theme like any page. Empty blocks draw nothing, so a
+ * site with nothing public yet shows its name, the welcome and the search.
+ */
+export function starterHomePage(siteName: string): SitePage {
+  return Object.freeze({
+    id: "00000000-0000-4000-8000-000000000000",
+    title: siteName,
+    address: "/",
+    blocks: Object.freeze([
+      {
+        type: "text",
+        paragraphs: [
+          `Welcome to the online collection of ${siteName}. Search or browse the records shared here.`,
+        ],
+      },
+      { type: "search" },
+      { type: "recent", count: 8 },
+      { type: "facets" },
+    ]) as unknown as SitePage["blocks"],
+  });
+}
+
 export function sitePage(
   look: Look,
   page: SitePage,
@@ -1157,6 +1191,8 @@ export function sitePage(
   form?: FormState,
   status: 200 | 422 | 429 = 200,
   closed: ReadonlySet<string> = new Set(),
+  /** The edit bar's page; `null` for a page that isn't stored (the starter home). */
+  editPageId: string | null = page.id,
 ): PageReply {
   const records = new Set(found.publicRecords);
   const draw = (block: PageBlock, index: number) => {
@@ -1374,7 +1410,10 @@ export function sitePage(
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
     }),
-    { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
+    {
+      ...(editPageId === null ? {} : { editPageId }),
+      ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
+    },
   );
 }
 
@@ -3608,6 +3647,31 @@ export function publicPages(options: PublicPageOptions): {
     return redirectTarget(found.to) === found.to ? redirectReply(found.to) : undefined;
   };
 
+  /**
+   * A stored live page drawn at `address`: `undefined` when core refuses it
+   * or its address isn't `address` (never drawn as it is).
+   */
+  const drawLivePage = async (
+    site: PublicSite,
+    look: Look,
+    found: PublicSitePage,
+    address: string,
+    closed: ReadonlySet<string>,
+  ): Promise<PageReply | undefined> => {
+    const page = validateSitePage(found.page);
+    if (!page.ok || page.value.address !== address) return undefined;
+    const images = await pageImages(site, page.value, found);
+    if (images === "unavailable") return undefined;
+    const media = await pageMedia(site, page.value);
+    if (media === "unavailable") return undefined;
+    const collections = await pageCollections(site, page.value, found, look);
+    const form =
+      forms !== undefined && pageForm(page.value) !== undefined
+        ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
+        : undefined;
+    return sitePage(look, page.value, found, images, media, collections, form, 200, closed);
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -4661,6 +4725,43 @@ export function publicPages(options: PublicPageOptions): {
       if (site === undefined) return undefined;
       // Braked like every public read; past it, the plain JSON 404.
       if (!limiter.take(clientKey(request.ip), "public")) return undefined;
+      // The home page, whatever the request accepts (`/` is never a data
+      // address): the site's own page at /home when it has a live one, else
+      // the starter home, in the site's theme (the default theme when none
+      // is chosen).
+      if (isHomePath(request.url)) {
+        const stored = await read(site);
+        if (stored === undefined) return undefined;
+        const look = lookOf(stored, logoServed(stored), now());
+        const closed = closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups));
+        const found = await readPage(site, HOME_PAGE_ADDRESS);
+        if (found === "unavailable") return undefined;
+        if (found !== undefined) {
+          const drawn = await drawLivePage(site, look, found, HOME_PAGE_ADDRESS, closed);
+          if (drawn !== undefined) return drawn;
+        }
+        const starter = starterHomePage(look.siteName);
+        const empty: PublicSitePage = {
+          page: starter,
+          globals: {},
+          pageAddresses: {},
+          publicRecords: [],
+        };
+        const collections = await pageCollections(site, starter, empty, look);
+        // No edit bar link: the starter home isn't a stored page.
+        return sitePage(
+          look,
+          starter,
+          empty,
+          new Map(),
+          new Map(),
+          collections,
+          undefined,
+          200,
+          closed,
+          null,
+        );
+      }
       // Data, not a page: only an old link's redirect (T-088a), else the JSON 404.
       if (!wantsHtml) {
         const moved = await redirectFor(site, request.url);
@@ -4677,36 +4778,15 @@ export function publicPages(options: PublicPageOptions): {
         if (drawn === "unavailable") return undefined;
         return drawn ?? notFoundPage(look);
       }
+      const closed = closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups));
       // One of the site's own pages (T-084d3, D-161)?
       const address = addressOf(request.url);
       if (address !== undefined) {
         const found = await readPage(site, address);
         if (found === "unavailable") return undefined;
         if (found !== undefined) {
-          const page = validateSitePage(found.page);
-          // A stored page core refuses is never drawn as it is.
-          if (page.ok && page.value.address === address) {
-            const images = await pageImages(site, page.value, found);
-            if (images === "unavailable") return undefined;
-            const media = await pageMedia(site, page.value);
-            if (media === "unavailable") return undefined;
-            const collections = await pageCollections(site, page.value, found, look);
-            const form =
-              forms !== undefined && pageForm(page.value) !== undefined
-                ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
-                : undefined;
-            return sitePage(
-              look,
-              page.value,
-              found,
-              images,
-              media,
-              collections,
-              form,
-              200,
-              closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
-            );
-          }
+          const drawn = await drawLivePage(site, look, found, address, closed);
+          if (drawn !== undefined) return drawn;
         }
       }
       // An old link the site redirects (T-088a, D-167): after its own pages.

@@ -1289,3 +1289,52 @@ describe("the Oculus icon and 'Powered by Oculus' on the public host (T-108, T-1
     }
   });
 });
+
+describe("the home page on the public host", () => {
+  const HOME = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+
+  it("draws the starter home in the site's theme until the site has a live /home page", async () => {
+    await publishDesign({ pages: [] }, { main: [], footer: [] });
+    for (const accept of [BROWSER, undefined]) {
+      const home = await get("/", accept);
+      expect(home.statusCode).toBe(200);
+      expect(home.headers["content-type"]).toMatch(/^text\/html/);
+      const body = home.body;
+      // The site's own layout and stylesheet (its theme, else the default),
+      // never the old "being built" page.
+      expect(body).toContain('<link rel="stylesheet" href="/site.css" />');
+      expect(body).toContain("<h1>Invented &lt;Harbour&gt; &amp; Society</h1>");
+      expect(body).toContain('action="/search"');
+      expect(body).not.toContain("being built");
+      expect(body).not.toMatch(/<script/i);
+    }
+    // A query is ignored; only `/` is the home page.
+    expect((await get("/?from=admin", BROWSER)).statusCode).toBe(200);
+  });
+
+  it("draws the site's live /home page at /, and never a draft of it", async () => {
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: HOME,
+            title: "Welcome <home>",
+            address: "/home",
+            blocks: [{ type: "text", paragraphs: ["Our invented harbour archive."] }],
+          },
+        ],
+      },
+      undefined,
+    );
+    const home = await get("/", BROWSER);
+    expect(home.statusCode).toBe(200);
+    expect(home.body).toContain("<h1>Welcome &lt;home&gt;</h1>");
+    expect(home.body).toContain("<p>Our invented harbour archive.</p>");
+    // Taken off: the starter home again.
+    await publishDesign({ pages: [] }, undefined);
+    const after = await get("/", BROWSER);
+    expect(after.statusCode).toBe(200);
+    expect(after.body).toContain("<h1>Invented &lt;Harbour&gt; &amp; Society</h1>");
+    expect(after.body).not.toContain("Welcome &lt;home&gt;");
+  });
+});
