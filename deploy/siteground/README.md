@@ -160,6 +160,12 @@ reaches the site within half an hour, without a review (D-003).
   It builds the update, runs its migrations and the writer's grants as the
   owner, switches over, and you delete the file again. The owner's password
   never stays on the server for cron.
+- **In the admin:** System settings > Updates shows the version running,
+  the last check and anything waiting for you, from the status file the
+  script writes after every run (`~/oculus-update-status.json`). Tell the
+  server where it is: `OCULUS_GIT_UPDATES_STATUS='/home/USER/oculus-update-status.json'`
+  in `~/oculus.env` (D-229). The tab warns when the job hasn't run for two
+  hours.
 - **To stop updates**, remove the cron job. To stay on another branch, set
   `OCULUS_UPDATE_BRANCH` in the cron line (`OCULUS_UPDATE_BRANCH=x bash …`).
 

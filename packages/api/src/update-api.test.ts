@@ -6,7 +6,7 @@
 // through: upload in parts, check, install, roll back. When updates aren't
 // set up, the status says so and every change answers 503. Every person and
 // address is invented (example.org, RFC 2606).
-import { rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
@@ -30,6 +30,9 @@ import { Refusal } from "./errors.js";
 let w: World;
 let app: FastifyInstance;
 let off: FastifyInstance;
+/** Not set up, but told where shared hosting's update script writes (D-229). */
+let offGit: FastifyInstance;
+let gitStatusFile = "";
 let home: string;
 let scratch: string;
 let key: TestKey;
@@ -63,12 +66,24 @@ beforeAll(async () => {
     runScript,
     runningRoot: join(home, "current"),
   });
-  const routes = (updates: { manager: UpdateManager | undefined; runningRoot?: string }) =>
-    staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r), updates });
+  const routes = (updates: {
+    manager: UpdateManager | undefined;
+    runningRoot?: string;
+    gitStatusFile?: string;
+  }) => staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r), updates });
   app = await buildServer({ env: TEST_ENV, routes: routes({ manager }) });
   off = await buildServer({
     env: TEST_ENV,
     routes: routes({ manager: undefined, runningRoot: scratch }),
+  });
+  gitStatusFile = join(scratch, "oculus-update-status.json");
+  // A copy run from the repository, as shared hosting's git pull leaves it.
+  const checkout = join(scratch, "checkout");
+  await mkdir(checkout);
+  await writeFile(join(checkout, "package.json"), '{ "name": "oculus", "version": "0.1.0" }');
+  offGit = await buildServer({
+    env: TEST_ENV,
+    routes: routes({ manager: undefined, runningRoot: checkout, gitStatusFile }),
   });
   const make = async (name: string, user: (typeof w)["root"]) => {
     const s = await fullSession(w.db, user, w.a);
@@ -86,6 +101,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await off.close();
+  await offGit.close();
   await w.db.close();
   await w.testDb.drop();
   await rm(home, { recursive: true, force: true });
@@ -213,6 +229,41 @@ describe("the status", () => {
       restart: "none",
       partBytes: UPLOAD_PART_BYTES,
     });
+  });
+
+  it("adds what shared hosting's update script did last, when told where it writes (D-229)", async () => {
+    const plain = await call("GET", "/api/system/update", { as: "root", server: off });
+    expect(plain.json.gitUpdates).toBeNull();
+    const before = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect(before.json).toMatchObject({
+      configured: false,
+      // Its package.json version, not "a development build".
+      runningVersion: "0.1.0",
+      gitUpdates: { state: "never_run" },
+    });
+    const commit = "c".repeat(40);
+    await writeFile(
+      gitStatusFile,
+      JSON.stringify({
+        version: 1,
+        checkedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+        state: "up_to_date",
+        branch: "main",
+        running: commit,
+        latest: commit,
+        migrations: 0,
+      }),
+    );
+    const after = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect(after.json.gitUpdates).toMatchObject({
+      state: "up_to_date",
+      stale: false,
+      branch: "main",
+      running: commit,
+    });
+    // System managers only, like the rest of the status.
+    const other = await call("GET", "/api/system/update", { as: "cataloger", server: offGit });
+    expect(other.status).toBe(403);
   });
 
   it("says when updates aren't set up, and refuses every change", async () => {

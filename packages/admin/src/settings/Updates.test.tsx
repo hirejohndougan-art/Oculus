@@ -82,6 +82,71 @@ describe("the Updates screen", () => {
     expect(screen.getByText(/a development build/)).toBeTruthy();
   });
 
+  describe("updates by git pull on shared hosting (D-229)", () => {
+    const A = "a".repeat(40);
+    const B = "0123456789abcdef0123456789abcdef01234567";
+    const status = (git: unknown) => ({
+      configured: false,
+      runningVersion: "0.1.0",
+      variables: ["OCULUS_UPDATE_DIR"],
+      gitUpdates: git,
+    });
+    const checked = {
+      checkedAt: "2026-12-02T05:00:00Z",
+      stale: false,
+      branch: "main",
+      running: A,
+      latest: A,
+      migrations: 0,
+    };
+
+    it("shows the version, the branch, the last check and that it is up to date", async () => {
+      server(status({ ...checked, state: "up_to_date" }));
+      renderAt("/settings/updates");
+      expect(await screen.findByText(/Up to date with GitHub/)).toBeTruthy();
+      expect(screen.getByText(/This server is running Oculus 0\.1\.0/)).toBeTruthy();
+      expect(screen.getByText("aaaaaaaa")).toBeTruthy();
+      expect(screen.getByText("main")).toBeTruthy();
+      expect(screen.getByText(/Last checked:/)).toBeTruthy();
+      expect(screen.queryByText(/Updates aren't set up/)).toBeNull();
+    });
+
+    it("says what to run when an update waits for its database changes", async () => {
+      server(status({ ...checked, state: "held", latest: B, migrations: 2 }));
+      renderAt("/settings/updates");
+      expect(await screen.findByText(/changes the database \(2 changes\)/)).toBeTruthy();
+      expect(screen.getByText("01234567")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env",
+        ),
+      ).toBeTruthy();
+    });
+
+    it("warns when the job hasn't run, can't be read, failed, or GitHub was out of reach", async () => {
+      const cases: [unknown, RegExp][] = [
+        [{ state: "never_run" }, /The update job hasn't run yet/],
+        [{ state: "unreadable" }, /status can't be read/],
+        [{ ...checked, state: "failed", latest: B }, /failed, so the site stays on its version/],
+        [{ ...checked, state: "unreachable" }, /GitHub couldn't be reached/],
+        [{ ...checked, state: "not_fast_forward", latest: B }, /history was rewritten/],
+        [{ ...checked, state: "up_to_date", stale: true }, /hasn't run since then/],
+      ];
+      for (const [git, text] of cases) {
+        server(status(git));
+        renderAt("/settings/updates");
+        expect(await screen.findByText(text), String(text)).toBeTruthy();
+        cleanup();
+      }
+    });
+
+    it("keeps the set-up message where the server isn't told about the script", async () => {
+      server({ ...status(null) });
+      renderAt("/settings/updates");
+      expect(await screen.findByText(/Updates aren't set up on this server yet/)).toBeTruthy();
+    });
+  });
+
   it("reads the status as background, so its polling never holds off the idle sign-out (T-062)", async () => {
     const sent = server({
       configured: false,

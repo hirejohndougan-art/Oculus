@@ -11,7 +11,10 @@
  * they are (no new content type, no larger body limit, no longer timeout).
  *
  * - `GET /api/system/update`: the status (update-manager.ts `UpdateStatus`),
- *   or `{ configured: false, … }` when `OCULUS_UPDATE_DIR` isn't set.
+ *   or `{ configured: false, … }` when `OCULUS_UPDATE_DIR` isn't set; then
+ *   `gitUpdates` is what shared hosting's update script did last
+ *   (update-git-status.ts, D-229), or `null` when the server isn't told
+ *   where it writes that.
  * - `POST /api/system/update/uploads` `{ size }`: 201 `{ uploadId, partBytes }`.
  * - `PUT /api/system/update/uploads/:id/parts/:index` `{ data }`: `{ received }`.
  * - `POST /api/system/update/uploads/:id/finish`: 202; the package is checked
@@ -53,10 +56,10 @@ import {
   UPDATE_RESTART_ENV,
   UPLOAD_PART_BYTES,
   UpdateRefusal,
-  releaseVersion,
   type UpdateManager,
 } from "./update-manager.js";
-import type { UpdateChecker } from "./update-github.js";
+import { runningVersionOf, type UpdateChecker } from "./update-github.js";
+import { readGitUpdateStatus } from "./update-git-status.js";
 import type { AutomaticUpdates } from "./update-automatic.js";
 
 export interface UpdateApiOptions {
@@ -68,6 +71,11 @@ export interface UpdateApiOptions {
   readonly checker?: UpdateChecker;
   /** Automatic updates (T-106b); only with a manager and a checker. */
   readonly automatic?: AutomaticUpdates;
+  /**
+   * Where shared hosting's update script writes its status
+   * (`OCULUS_GIT_UPDATES_STATUS`, D-229); shown when there's no manager.
+   */
+  readonly gitStatusFile?: string;
 }
 
 interface Shared {
@@ -168,9 +176,16 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         if (manager === undefined) {
           return {
             configured: false,
-            runningVersion: await releaseVersion(options.runningRoot ?? RUNNING_ROOT),
+            // Shown only: a copy run from the repository (shared hosting's git
+            // pull, the desktop) says its package.json version, as the GitHub
+            // check does (D-209), instead of "a development build" (D-229).
+            runningVersion: await runningVersionOf(options.runningRoot ?? RUNNING_ROOT),
             variables: [UPDATE_DIR_ENV, UPDATE_KEYS_ENV, UPDATE_RESTART_ENV, UPDATE_BACKUP_ENV],
             github: await github(),
+            gitUpdates:
+              options.gitStatusFile === undefined
+                ? null
+                : await readGitUpdateStatus(options.gitStatusFile),
           };
         }
         return answer(reply, async () => ({

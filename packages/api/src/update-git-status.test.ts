@@ -1,0 +1,82 @@
+// What shared hosting's update script did last (update-git-status.ts, D-229):
+// read strictly, a missing file is "never run", anything off is "unreadable".
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  GIT_UPDATES_STALE_MS,
+  gitUpdateStatusFrom,
+  readGitUpdateStatus,
+} from "./update-git-status.js";
+
+const A = "a".repeat(40);
+const B = "0123456789abcdef0123456789abcdef01234567";
+const GOOD = {
+  version: 1,
+  checkedAt: "2026-12-02T05:00:00Z",
+  state: "held",
+  branch: "main",
+  running: A,
+  latest: B,
+  migrations: 2,
+};
+const AT = Date.parse(GOOD.checkedAt);
+
+describe("the update script's status (D-229)", () => {
+  it("reads a good file, and says when the job hasn't run for over two hours", () => {
+    expect(gitUpdateStatusFrom(GOOD, AT + 60_000)).toEqual({
+      state: "held",
+      checkedAt: GOOD.checkedAt,
+      stale: false,
+      branch: "main",
+      running: A,
+      latest: B,
+      migrations: 2,
+    });
+    expect(gitUpdateStatusFrom(GOOD, AT + GIT_UPDATES_STALE_MS + 1)).toMatchObject({
+      stale: true,
+    });
+    for (const state of ["up_to_date", "updated", "failed", "unreachable", "not_fast_forward"]) {
+      expect(gitUpdateStatusFrom({ ...GOOD, state }, AT).state).toBe(state);
+    }
+  });
+
+  it("calls anything else unreadable", () => {
+    const bad: unknown[] = [
+      null,
+      [],
+      "held",
+      { ...GOOD, version: 2 },
+      { ...GOOD, extra: "<script>" },
+      { ...GOOD, state: "installed" },
+      { ...GOOD, checkedAt: "yesterday" },
+      { ...GOOD, checkedAt: "2026-13-45T99:99:99Z" },
+      { ...GOOD, branch: "main; rm -rf ~" },
+      { ...GOOD, branch: "" },
+      { ...GOOD, running: "abc" },
+      { ...GOOD, latest: A.toUpperCase() },
+      { ...GOOD, migrations: -1 },
+      { ...GOOD, migrations: 1.5 },
+      { ...GOOD, migrations: "2" },
+    ];
+    for (const value of bad) {
+      expect(gitUpdateStatusFrom(value, AT), JSON.stringify(value)).toEqual({
+        state: "unreadable",
+      });
+    }
+  });
+
+  it("reads the file: never run when it isn't there, unreadable when it's broken or too big", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "oculus-git-status-"));
+    const file = join(dir, "status.json");
+    expect(await readGitUpdateStatus(file, AT)).toEqual({ state: "never_run" });
+    writeFileSync(file, JSON.stringify(GOOD));
+    expect(await readGitUpdateStatus(file, AT)).toMatchObject({ state: "held", migrations: 2 });
+    writeFileSync(file, "{ not json");
+    expect(await readGitUpdateStatus(file, AT)).toEqual({ state: "unreadable" });
+    writeFileSync(file, JSON.stringify({ ...GOOD, pad: "x".repeat(5000) }));
+    expect(await readGitUpdateStatus(file, AT)).toEqual({ state: "unreadable" });
+    expect(await readGitUpdateStatus(dir, AT)).toEqual({ state: "unreadable" });
+  });
+});
