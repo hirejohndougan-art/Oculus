@@ -1,5 +1,5 @@
 /**
- * A shared host's writer that may CREATE (D-223, amends D-067): SiteGround
+ * A shared host's writer that may CREATE (D-226, amends D-067): SiteGround
  * grants every database user CREATE on the database and on schema `public`
  * and won't take it away, so `checkWriterConnection` would refuse every
  * writer there. `OCULUS_ALLOW_HOST_WRITER_CREATE=on` lets the writer keep
@@ -70,7 +70,7 @@ export async function foreignOwnedObjects(db: Queryable): Promise<string[]> {
   return rows.map((row) => row.found).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-/** The refusal for owner commands when `foreignOwnedObjects` finds anything (D-223). */
+/** The refusal for owner commands when `foreignOwnedObjects` finds anything (D-226). */
 export function foreignOwnedRefusal(found: readonly string[]): string {
   const shown = found.slice(0, 10).map((f) => f.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?"));
   const more = found.length > 10 ? ` and ${String(found.length - 10)} more` : "";

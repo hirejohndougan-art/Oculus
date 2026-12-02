@@ -1,4 +1,4 @@
-// Setup on a shared host that owns schema `public` (D-222), rebuilt as
+// Setup on a shared host that owns schema `public` (D-225), rebuilt as
 // SiteGround lays a database out: a hidden admin role owns the database, a
 // "root" role owns `public`, and every linked user (the owner Oculus migrates
 // as, and the writer) is granted USAGE and CREATE on `public` and CONNECT,
@@ -147,7 +147,7 @@ afterAll(async () => {
   });
 });
 
-describe("a public schema the host owns (D-222)", () => {
+describe("a public schema the host owns (D-225)", () => {
   it("leaves contentsOf's default (restore's check) as it was", async () => {
     const plain = await freshDatabase();
     made.push(plain);
@@ -290,7 +290,7 @@ describe("a public schema the host owns (D-222)", () => {
   }, 120_000);
 });
 
-describe("a writer the host lets CREATE (D-223)", () => {
+describe("a writer the host lets CREATE (D-226)", () => {
   const ON = { OCULUS_ALLOW_HOST_WRITER_CREATE: "on" };
 
   it("lets the server run with the writer's own CREATE, but never when it owns anything", async () => {

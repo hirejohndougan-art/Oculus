@@ -1,5 +1,5 @@
 /**
- * Shared hosting's settings file (`~/oculus.env`, D-222): one rule, read the
+ * Shared hosting's settings file (`~/oculus.env`, D-225): one rule, read the
  * same way by `deploy/siteground/index.php` (each web request) and by this
  * launcher (cron, and commands run by hand), so a value never means one
  * thing to the web and another to the background jobs. Nothing sources the
@@ -15,7 +15,7 @@
  *   that one pair of quotes is removed and nothing else changes. No escapes,
  *   no `$` expansion, no comments after a value: `#`, `$`, `!`, `&`, `@` and
  *   spaces are kept as they are.
- * Values are written `NAME='value'` (D-221's format), with no `'` or line
+ * Values are written `NAME='value'` (the setup wizard design's format, PR #2), with no `'` or line
  * break inside, so the file still means the same if someone sources it.
  * A password inside `OCULUS_DATABASE_URL` is still a URL's: characters other
  * than `A-Za-z0-9-._~` are percent-encoded (`@` is `%40`, `#` is `%23`).

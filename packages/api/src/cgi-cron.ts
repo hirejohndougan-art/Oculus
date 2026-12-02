@@ -4,7 +4,7 @@
  * and the two-step alert notices on (the cleanup runs at once), lets them
  * work for `OCULUS_CRON_SECONDS` (default 50), then closes and exits. Nothing
  * listens on a port. Run it through `with-env.js` so it reads `~/oculus.env`
- * by the same rule as `index.php` (D-222):
+ * by the same rule as `index.php` (D-225):
  * `node packages/api/dist/with-env.js ~/oculus.env -- node packages/api/dist/cgi-cron.js`.
  * With no virus scanner set up it says so once per run, which `cgi.js`
  * leaves to it.

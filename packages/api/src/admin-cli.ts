@@ -47,12 +47,12 @@ const DATABASE_URL_VARIABLE = "OCULUS_DATABASE_URL";
  * when it is the plain writer. Names the problems' codes, never a value or
  * the URL; when all that's wrong is that the role may CREATE in the
  * database or a schema (a shared host grants every linked user both), it
- * also gives the exact REVOKE statements to ask the host for (D-222), which
+ * also gives the exact REVOKE statements to ask the host for (D-225), which
  * name the database, the schema and the role.
  */
 export async function writerConnectionRefusal(
   db: Queryable,
-  /** Read for `OCULUS_ALLOW_HOST_WRITER_CREATE` (D-223) only. */
+  /** Read for `OCULUS_ALLOW_HOST_WRITER_CREATE` (D-226) only. */
   env: Readonly<Record<string, string | undefined>> = {},
 ): Promise<string | undefined> {
   const allowHostCreate = hostWriterCreateFrom(env);
@@ -66,7 +66,7 @@ export async function writerConnectionRefusal(
   if (problems.length === 0) return undefined;
   const codes = [...new Set(problems.map((p) => p.code))].sort();
   const missingOnly = codes.every((code) => code === "missing_privilege");
-  // Only when CREATE is all that's wrong (a shared host's writer, D-222):
+  // Only when CREATE is all that's wrong (a shared host's writer, D-225):
   // then the REVOKE to ask the host for, which names the database and role.
   const create = (code: string): boolean => code === "database_create" || code === "schema_create";
   const ask = codes.every((code) => create(code) || code === "missing_privilege")

@@ -279,7 +279,7 @@ export async function grantWriterRole(
 /**
  * The REVOKE statements that would take CREATE on the connected database
  * and on any schema away from `role` (held directly or through PUBLIC),
- * read from the catalogs by any role (D-222). `checkWriterConnection`
+ * read from the catalogs by any role (D-225). `checkWriterConnection`
  * refuses a writer that holds either; setup on a shared host (where every
  * linked user gets both, and only the host can take them away) prints
  * these so the request to the host can be sent before the server is
@@ -431,7 +431,7 @@ export async function checkWriterConnection(
   db: Queryable,
   options: {
     /**
-     * D-223 (`OCULUS_ALLOW_HOST_WRITER_CREATE=on`, amends this check): the
+     * D-226 (`OCULUS_ALLOW_HOST_WRITER_CREATE=on`, amends this check): the
      * writer's own CREATE on the database and on schema `public`, which a
      * shared host grants and won't revoke, isn't a problem. CREATE through
      * PUBLIC or on any other schema still is, and so is owning anything.
@@ -465,7 +465,7 @@ interface RoleProfile {
    * (`schema.name(argument types)`); others are `security_definer_function`.
    */
   readonly definers?: readonly string[];
-  /** D-223: the role's own CREATE on the database and on `public` is allowed. */
+  /** D-226: the role's own CREATE on the database and on `public` is allowed. */
   readonly allowHostCreate?: boolean;
 }
 
@@ -570,7 +570,7 @@ async function checkRoleConnection(
             WHERE x.grantee IN (w.oid, 0)
               AND NOT (x.grantee = 0 AND ((d.defaclobjtype = 'f' AND x.privilege_type = 'EXECUTE')
                                           OR (d.defaclobjtype = 'T' AND x.privilege_type = 'USAGE')))) AS defaults,
-           -- As the REVOKE that takes it away (D-222), for the message: on a
+           -- As the REVOKE that takes it away (D-225), for the message: on a
            -- shared host only the host can run it.
            (SELECT pg_catalog.array_agg(DISTINCT pg_catalog.format('REVOKE CREATE ON DATABASE %I FROM %s;',
                      d.datname, CASE WHEN x.grantee = 0 THEN 'PUBLIC'
@@ -752,13 +752,13 @@ async function checkRoleConnection(
   if (defaults.length > 0) {
     add("default_privilege", `Default privileges on future objects: ${listed(defaults)}.`);
   }
-  // Named exactly (D-222): whoever granted it (on a shared host, the host)
+  // Named exactly (D-225): whoever granted it (on a shared host, the host)
   // must take it away; the owner can't.
   const revoke = (statements: readonly string[]): string =>
     statements.length === 0
       ? ""
       : ` Whoever granted it (on a shared host, the host's support) must run: ${statements.join(" ")}`;
-  // D-223: only the role's own grants, on the database and on `public`.
+  // D-226: only the role's own grants, on the database and on `public`.
   const hostGranted = (statement: string): boolean =>
     profile.allowHostCreate === true &&
     !statement.endsWith(" FROM PUBLIC;") &&

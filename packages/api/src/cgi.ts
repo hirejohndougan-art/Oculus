@@ -16,12 +16,12 @@
  * Like `npm run admin` and `cgi-cron.js`, every request refuses to answer
  * unless `OCULUS_DATABASE_URL` connects as the plain writer D-067 asks for
  * (`writerConnectionRefusal`): the check runs alongside the server's build,
- * so it adds one query's time, not a round of its own (D-222). The reason
+ * so it adds one query's time, not a round of its own (D-225). The reason
  * goes to standard error (the host's log), never to the browser.
  *
  * The start-up warning that no virus scanner is set up is left to
  * `cgi-cron.js`, which says it each run: said here, it would go to the log
- * with every page (D-222).
+ * with every page (D-225).
  *
  * Known gaps of this mode (BUILT, NOT REVIEWED — John, 2026-12-01): anything
  * the server keeps in memory between requests starts empty each time, the
@@ -68,7 +68,7 @@ function errorAnswer(status: number, text: string): CgiAnswer {
 
 /**
  * The log for one request: everything but the start-up record that no
- * scanner is set up, which `cgi-cron.js` gives instead (D-222).
+ * scanner is set up, which `cgi-cron.js` gives instead (D-225).
  */
 function cgiLog(record: ApiLogRecord): void {
   if (record.event === "startup_warning" && record.code === "files_not_scanned") return;

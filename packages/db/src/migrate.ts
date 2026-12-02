@@ -223,7 +223,7 @@ export interface MigrateOptions {
   /** The pause after a file's first lock timeout, in ms, doubled each time (default 2 000). */
   fileLockPauseMs?: number;
   /**
-   * A shared host's writer may CREATE (D-223, `OCULUS_ALLOW_HOST_WRITER_CREATE`):
+   * A shared host's writer may CREATE (D-226, `OCULUS_ALLOW_HOST_WRITER_CREATE`):
    * inside each file's transaction, just before it runs, refuse
    * (`foreign_owner`) if anything in the database belongs to another role
    * than the one migrating, the database's owner or `public`'s owner, and
@@ -415,7 +415,7 @@ async function applyOne(
     started = row;
     if (started === undefined) throw new MigrationError("failed", "No transaction ID.");
     if (hostWriterCreate) {
-      // D-223: as close to the file as the runner can get.
+      // D-226: as close to the file as the runner can get.
       await session.rows(
         sql`SELECT pg_catalog.set_config('search_path', 'pg_catalog, public', true)`,
       );

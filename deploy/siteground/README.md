@@ -1,7 +1,7 @@
 # Oculus on shared hosting (SiteGround)
 
 **BUILT, NOT REVIEWED (John, 2026-12-01).** Bug and security checks come later.
-Updated with what the first real SiteGround install found (D-222).
+Updated with what the first real SiteGround install found (D-225).
 
 Shared hosts like SiteGround let Node run but refuse to let it open a port
 (`listen EPERM`), so `npm run admin` can't serve. This mode answers **one
@@ -63,7 +63,7 @@ file. Create it only when you migrate or update, and delete it afterwards.
    ```
 
    `OCULUS_HOST_MANAGED_SCHEMA=on` lets setup accept SiteGround's `public`
-   (D-222); it still refuses anything owned by any other role, rights given
+   (D-225); it still refuses anything owned by any other role, rights given
    to any role but the host's own, the owner, the writer and the reader, and
    PUBLIC being allowed to create in `public`.
 3. **The writer's CREATE.** SiteGround also lets the writer create objects in
@@ -71,7 +71,7 @@ file. Create it only when you migrate or update, and delete it afterwards.
    2026-12-01). Oculus refuses such a writer by default (D-067: an object it
    planted could run with the owner's rights during the owner's next
    migration). On SiteGround, put `OCULUS_ALLOW_HOST_WRITER_CREATE='on'` in
-   **both** `~/oculus.env` and `~/oculus-owner.env` (D-223). That accepts the
+   **both** `~/oculus.env` and `~/oculus-owner.env` (D-226). That accepts the
    writer's own CREATE on the database and on `public` only, and in return:
    - the site refuses to answer (503, reason in `~/oculus-cgi.log`) if the
      writer owns anything at all, so anything it plants stops the site;

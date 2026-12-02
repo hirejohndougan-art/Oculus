@@ -19,7 +19,7 @@
  *
  * On a shared host that owns schema `public` and grants every linked user
  * rights on it (SiteGround), `OCULUS_HOST_MANAGED_SCHEMA=on` lets setup
- * accept that (D-222); after migrating it then prints the REVOKE statements
+ * accept that (D-225); after migrating it then prints the REVOKE statements
  * the host must run for the writer named in `OCULUS_WRITER_ROLE`.
  *
  * After migrating it lets the connected role read the cluster's system
@@ -76,7 +76,7 @@ export const SETUP_WRITER_ROLE_VARIABLE = "OCULUS_WRITER_ROLE";
 export const SETUP_READER_ROLE_VARIABLE = "OCULUS_PUBLIC_READER_ROLE";
 /**
  * `on` when a shared host owns schema `public` and grants its own roles
- * rights there (D-222, SiteGround); `off` or unset otherwise. Anything else
+ * rights there (D-225, SiteGround); `off` or unset otherwise. Anything else
  * is a usage error.
  */
 export const HOST_MANAGED_SCHEMA_VARIABLE = "OCULUS_HOST_MANAGED_SCHEMA";
@@ -216,7 +216,7 @@ export async function runSetupCli(
       }
       if (!hostManagedSchema && (await hostOwnsPublic(db, found))) {
         err(
-          `Schema \`public\` here belongs to another role than PostgreSQL's own (a shared host such as SiteGround owns it and grants it to every database user). If your host made this database that way and you can't change it, set ${HOST_MANAGED_SCHEMA_VARIABLE}=on and run setup again (D-222; docs/guide/admin/settings.md).`,
+          `Schema \`public\` here belongs to another role than PostgreSQL's own (a shared host such as SiteGround owns it and grants it to every database user). If your host made this database that way and you can't change it, set ${HOST_MANAGED_SCHEMA_VARIABLE}=on and run setup again (D-225; docs/guide/admin/settings.md).`,
         );
       }
       return 1;
@@ -232,7 +232,7 @@ export async function runSetupCli(
       }
       return 1;
     }
-    // A shared host's writer (D-222) may CREATE in the database and in
+    // A shared host's writer (D-225) may CREATE in the database and in
     // `public`; the server will refuse it until the host takes that away.
     if (hostManagedSchema && !hostWriterCreate && roles.writer !== undefined) {
       const revokes = await createRevokesFor(db, roles.writer).catch(() => []);
@@ -357,7 +357,7 @@ export async function runSetupCli(
 
 /**
  * Whether setup was refused only for what a host-owned `public` brings
- * (D-222): before migrating, the schema's own differences; after, its
+ * (D-225): before migrating, the schema's own differences; after, its
  * owner or grants on it.
  */
 async function hostOwnsPublic(db: Database, found: readonly string[]): Promise<boolean> {

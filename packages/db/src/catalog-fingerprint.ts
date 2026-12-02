@@ -440,7 +440,7 @@ export async function tablesWithRowsIn(tx: Queryable): Promise<string[]> {
  * `namedRoleGrants`' (S-102): the writer's and the public reader's are made
  * before setup on the desktop, under names only that install knows.
  *
- * With `hostManagedSchema` (D-222), the schema itself may belong to another
+ * With `hostManagedSchema` (D-225), the schema itself may belong to another
  * role (a shared host's, as on SiteGround): `owner of schema public` isn't
  * reported. Everything in it must still have the one owner, and PUBLIC still
  * may not create there.
@@ -518,7 +518,7 @@ export async function otherOwnersAndOpenGrants(
 }
 
 /**
- * Setup's opt-in for a `public` schema a shared host owns (D-222,
+ * Setup's opt-in for a `public` schema a shared host owns (D-225,
  * `OCULUS_HOST_MANAGED_SCHEMA=on`): the schema's owner and its grants to the
  * host's own roles aren't counted against the database.
  */
@@ -546,7 +546,7 @@ export interface ExpectedRoles {
  *   the migrations grant no function or type to a named role;
  * - `granted to <role>: <privilege> on schema public`: anything on the
  *   schema but its owner's and the writer's and reader's USAGE; with
- *   `hostManagedSchema` (D-222), USAGE and CREATE without the grant option
+ *   `hostManagedSchema` (D-225), USAGE and CREATE without the grant option
  *   are also accepted for the database's owner, the role asking, the
  *   migrations' owner, the writer and the reader (a shared host grants
  *   every linked user both). The writer's CREATE is still refused when it
@@ -629,7 +629,7 @@ export async function namedRoleGrants(
        AND a.grantee <> 0 AND a.grantee <> n.nspowner
        AND NOT (a.grantee IN (SELECT oid FROM writer UNION ALL SELECT oid FROM reader)
                 AND a.privilege_type = 'USAGE' AND NOT a.is_grantable)
-       -- A shared host's own layout (D-222): every linked user may use and
+       -- A shared host's own layout (D-225): every linked user may use and
        -- create in the schema the host owns.
        AND NOT (${hostManaged}::pg_catalog.bool
                 AND a.privilege_type IN ('USAGE', 'CREATE') AND NOT a.is_grantable

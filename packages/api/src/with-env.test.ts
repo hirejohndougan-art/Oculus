@@ -1,4 +1,4 @@
-// The shared-hosting settings file's one rule (with-env.ts, D-222): what
+// The shared-hosting settings file's one rule (with-env.ts, D-225): what
 // index.php and the cron launcher both read. Every value is invented.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ const FILE = [
   "WINDOWS_LINE='crlf'\r",
 ].join("\n");
 
-describe("the shared-hosting settings file (D-222)", () => {
+describe("the shared-hosting settings file (D-225)", () => {
   it("reads values as written: spaces, # $ ! & @ kept, one pair of single quotes removed", () => {
     expect(parseEnvFile(FILE)).toEqual({
       OCULUS_MAIL_FROM_NAME: "Invented County Historical Society",
@@ -40,7 +40,7 @@ describe("the shared-hosting settings file (D-222)", () => {
     });
   });
 
-  it("matches bash for values written NAME='value' (D-221's format)", () => {
+  it("matches bash for values written NAME='value' (the setup wizard design's format, PR #2)", () => {
     const quoted = [
       "A='Invented County Historical Society'",
       "B='p@ss#word!$HOME&more `x`'",

@@ -8,7 +8,7 @@
 $home = dirname(__DIR__, 3);              // ~/www/<subdomain>/public_html -> ~
 $envFile = $home . '/oculus.env';         // settings, kept outside public_html
 
-// The settings file's one rule (D-222), the same as packages/api/src/with-env.ts
+// The settings file's one rule (D-225), the same as packages/api/src/with-env.ts
 // (cron and commands run by hand): skip blank lines and # comments; NAME=value
 // with NAME letters, digits and _; the value trimmed, then one surrounding
 // pair of single quotes removed. Nothing else: no escapes, no $ expansion,
@@ -36,7 +36,7 @@ $env['HOME'] = $env['HOME'] ?? $home;
 
 // The host's page cache (SiteGround's Dynamic Cache) must never keep an
 // answer for the next visitor: everything is private and unstored unless
-// Oculus itself says it is public (D-222).
+// Oculus itself says it is public (D-225).
 function fail($status, $text) {
     http_response_code($status);
     header('Cache-Control: private, no-store');

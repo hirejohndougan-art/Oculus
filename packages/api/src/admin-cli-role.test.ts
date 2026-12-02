@@ -145,7 +145,7 @@ describe("the admin server's database role at start (S-062)", () => {
     }
   });
 
-  it("names the REVOKE a shared host must run when CREATE is all that's wrong (D-222)", async () => {
+  it("names the REVOKE a shared host must run when CREATE is all that's wrong (D-225)", async () => {
     const name = new URL(testDb.url).pathname.slice(1);
     await db.transaction(async (q) => {
       await withRole(q, writer, "GRANT CREATE ON SCHEMA public TO %I");
@@ -166,7 +166,7 @@ describe("the admin server's database role at start (S-062)", () => {
     expect(await refusalAs(writer)).toBeUndefined();
   });
 
-  it("refuses every one-request (CGI) answer unless it connects as the plain writer (D-222)", async () => {
+  it("refuses every one-request (CGI) answer unless it connects as the plain writer (D-225)", async () => {
     const request = { method: "GET", url: "/", headers: {} };
     const env = {
       NODE_ENV: "development",

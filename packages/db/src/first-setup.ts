@@ -365,7 +365,7 @@ export interface SetupCheckOptions {
   readonly roles?: ExpectedRoles;
   /**
    * A `public` schema a shared host owns and grants to its own roles
-   * (D-222, `OCULUS_HOST_MANAGED_SCHEMA=on`; SiteGround): its owner, comment
+   * (D-225, `OCULUS_HOST_MANAGED_SCHEMA=on`; SiteGround): its owner, comment
    * and grants to the database's owner, the role asking, the writer and the
    * reader aren't counted. Everything Oculus makes must still have the one
    * owner, nothing may be granted to PUBLIC, and PUBLIC may not create in

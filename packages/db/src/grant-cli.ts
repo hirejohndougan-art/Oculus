@@ -52,7 +52,7 @@ export async function runGrantCli(
     return 2;
   }
   try {
-    // D-223: nothing of anyone else's in the database the owner works in.
+    // D-226: nothing of anyone else's in the database the owner works in.
     const found = hostWriterCreate ? await foreignOwnedObjects(db) : [];
     if (found.length > 0) {
       err(`Grant refused: ${foreignOwnedRefusal(found)}`);
