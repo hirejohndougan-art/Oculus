@@ -31,6 +31,10 @@ HELD="$STATE/.oculus-update-held"
 LOCK="$STATE/.oculus-update.lock"
 NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
 BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build}"
+# SiteGround counts threads against about 80 processes per account: esbuild
+# (Vite's bundler) starts one per CPU core and dies ("newosproc") unless held
+# to one; libuv's pool is kept small too.
+export GOMAXPROCS="${GOMAXPROCS:-1}" UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
 
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }

@@ -41,8 +41,10 @@ file. Create it only when you migrate or update, and delete it afterwards.
 
 ## Set up
 
-1. **Build.** Clone the repo to `~/oculus-src`, then `npm ci && npm run build`
-   there. (The admin's build used `@swc/core`, which can't load on SiteGround
+1. **Build.** Clone the repo to `~/oculus-src`, then
+   `npm ci && GOMAXPROCS=1 npm run build` there (`GOMAXPROCS=1`: SiteGround's
+   process limit counts threads, and the bundler otherwise starts one per
+   core and dies with `newosproc`). (The admin's build used `@swc/core`, which can't load on SiteGround
    because it reads `/proc`; it now uses `@vitejs/plugin-react`, D-227.) Then
    make the second copy and the link that updates use (see **Updates** below):
    `git clone ~/oculus-src ~/oculus-b && git -C ~/oculus-b remote set-url origin "$(git -C ~/oculus-src remote get-url origin)"`
