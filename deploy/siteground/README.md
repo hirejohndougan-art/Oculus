@@ -91,6 +91,17 @@ file. Create it only when you migrate or update, and delete it afterwards.
    `~/www/<subdomain>/public_html`. A new `.php` file can take about a minute
    before PHP sees it (until then it 404s); wait and reload. Don't test with a
    file named `t.php`: the web server answers that name with its own 403.
+   Then put the admin's built files there too, so the web server answers
+   them without starting Node (D-228), and tell the update script where:
+   `tar -C ~/oculus-app/packages/admin/dist --exclude='*.html' --exclude='./react-aria.css' -cf - . | tar -C ~/www/<subdomain>/public_html -xf -`
+   and `OCULUS_WEB_DIR='/home/USER/www/<subdomain>/public_html'` in
+   `~/oculus.env`. Each request that reaches Oculus starts a Node process,
+   and SiteGround allows about 80 processes and threads per account; a page
+   asks for about nine files at once, which used to run out (a 502 on a font
+   or the script). Now a page starts two. The front server keeps these files
+   in browsers for a year: fine for `assets/` (named by content), fonts and
+   icons; `react-aria.css` keeps its name across versions, so it stays with
+   Oculus.
 5. In Site Tools > Devs > Cron Jobs (SiteGround has no `crontab` command), add two:
    - every 5 minutes, the background jobs:
      `cd ~/oculus-app && /usr/local/bin/node packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
@@ -161,6 +172,10 @@ send every `.php` request here to that app's missing `index.php` (a 404).
 `htaccess.txt` has `RewriteEngine On`: keep it.
 
 ## Known gaps and limits
+
+- **Copy `index.php` and `htaccess.txt` again by hand** when they change:
+  the update script updates Oculus, not the files in `public_html` other
+  than the admin's built files.
 
 - **Limits on SiteGround's shared plans:** about 80 processes for the
   account (each page is one Node process while it runs), about 0.6–0.7 s and

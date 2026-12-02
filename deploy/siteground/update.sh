@@ -138,6 +138,29 @@ if [ -n "$MIGRATE_ENV" ]; then
   fi
 fi
 
+# The admin's built files into the web folder (D-228), before the switch,
+# so the new index.html never asks for a file that isn't there yet; older
+# files stay for pages already open. OCULUS_WEB_DIR, here or in the
+# settings file; unset, the files keep coming through Oculus. SiteGround's
+# front server answers them itself and lets browsers keep them a year, so
+# react-aria.css, whose name doesn't change with its content, stays with
+# Oculus; the rest are named by content (assets/) or never change.
+WEB="${OCULUS_WEB_DIR:-}"
+ENV_FILE="${OCULUS_ENV_FILE:-$HOME/oculus.env}"
+if [ -z "$WEB" ] && [ -r "$ENV_FILE" ]; then
+  WEB="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WEB_DIR??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js")"
+fi
+if [ -n "$WEB" ]; then
+  if [ ! -f "$WEB/index.php" ]; then
+    say "update: OCULUS_WEB_DIR ($WEB) has no index.php, so it isn't Oculus's web folder; the site stays on ${CUR:0:8}."
+    exit 1
+  fi
+  if ! tar -C "$NEXT/packages/admin/dist" --exclude='*.html' --exclude='./react-aria.css' -cf - . | tar -C "$WEB" -xf - 2>>"$LOG"; then
+    say "update: copying the admin's files into $WEB failed; the site stays on ${CUR:0:8}."
+    exit 1
+  fi
+fi
+
 # Switch the link in one step (rename over the old link).
 ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"
 rm -f "$HELD"

@@ -1,5 +1,6 @@
 # Copy into the subdomain's public_html as ".htaccess".
-# Every request goes to index.php, which hands it to Oculus.
+# Pages and the API go to index.php, which hands each request to Oculus;
+# the admin's built files are served by the web server itself (D-228).
 DirectoryIndex index.php
 
 # "RewriteEngine On" here is required, not optional: without it Apache uses
@@ -7,8 +8,34 @@ DirectoryIndex index.php
 # e.g. another app such as Omeka installed at the top), which can send every
 # .php request in this subdomain to that app's missing index.php (a 404).
 RewriteEngine On
+
+# The admin's built files (scripts, styles, fonts, icons) are copied here
+# by update.sh (OCULUS_WEB_DIR, README.md) and served as they are. Each
+# request through index.php starts a Node process, and SiteGround allows
+# about 80 processes and threads per account: a page asking for nine files
+# at once ran out (D-228). Only real files are served this way (SiteGround
+# doesn't follow links here), never a .php or .html file: index.html still
+# comes from Oculus, with its headers.
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteCond %{REQUEST_URI} !\.(php|html?)$
+RewriteRule ^ - [L]
+
+# Everything else goes to Oculus.
 RewriteCond %{REQUEST_URI} !^/index\.php$
 RewriteRule ^ index.php [L,QSA]
+
+AddType application/manifest+json .webmanifest
+
+# The same headers Oculus gives these files (admin-files.ts), where the web
+# server applies them: the admin's policy, no sniffing, no referrer, and
+# no caching (caching is still to be decided, D-058).
+<FilesMatch "\.(js|css|woff2?|svg|png|ico|webmanifest|json|txt)$">
+    Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Cache-Control "no-store"
+</FilesMatch>
 
 # SiteGround writes PHP's errors to a file named php_errorlog inside
 # public_html. Never serve it (or any other log, or this file) to anyone,
