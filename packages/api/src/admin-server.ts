@@ -136,6 +136,7 @@ import {
 } from "./staff-api.js";
 import { automaticChangeLog, updateChangeLog } from "./update-change-log.js";
 import { AutomaticUpdates } from "./update-automatic.js";
+import { GIT_UPDATES_STATUS_ENV } from "./update-git-status.js";
 import { updateManagerFromEnv, updateKeysFromEnv, type UpdateManager } from "./update-manager.js";
 import { updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
@@ -541,6 +542,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     log({ event: "startup_warning", code: "database_unreadable" });
   }
 
+  const gitStatusSetting = env[GIT_UPDATES_STATUS_ENV]?.trim() ?? "";
+  const gitStatusFile = gitStatusSetting === "" ? undefined : gitStatusSetting;
   // D-092: a malformed update setting stops the start, naming the variable only.
   const updates =
     options.updates === null
@@ -772,6 +775,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         : {
             updates: {
               manager: updates,
+              // Shared hosting's updates by git pull (D-229).
+              ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
               ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
             },

@@ -77,6 +77,20 @@ export interface AutomaticStatus {
   } | null;
 }
 
+/** What shared hosting's update script did last (D-229): updates by git pull. */
+export type GitUpdates =
+  | { readonly state: "never_run" | "unreadable" }
+  | {
+      readonly state:
+        "up_to_date" | "updated" | "held" | "failed" | "unreachable" | "not_fast_forward";
+      readonly checkedAt: string;
+      readonly stale: boolean;
+      readonly branch: string;
+      readonly running: string;
+      readonly latest: string;
+      readonly migrations: number;
+    };
+
 export interface UpdateStatus {
   readonly configured: boolean;
   readonly runningVersion: string | null;
@@ -103,6 +117,94 @@ export interface UpdateStatus {
   readonly variables?: readonly string[];
   readonly github?: GitHubCheck | null;
   readonly automatic?: AutomaticStatus | null;
+  /** Only when not configured, on a server told where the update script writes (D-229). */
+  readonly gitUpdates?: GitUpdates | null;
+}
+
+/** The command that runs an update the script held for its database changes. */
+export const HELD_UPDATE_COMMAND =
+  "bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env";
+
+/**
+ * Shared hosting's updates from GitHub by git pull (D-227, D-229): the
+ * version running, the last check, and what, if anything, needs a person.
+ */
+function GitUpdatesPanel(props: { readonly running: string; readonly git: GitUpdates }) {
+  const { git } = props;
+  const intro = (
+    <div>
+      <h2 className={styles.panelTitle}>Updates</h2>
+      <p>
+        This server is running {props.running}
+        {"running" in git ? (
+          <>
+            {" "}
+            (commit <code>{git.running.slice(0, 8)}</code>)
+          </>
+        ) : null}
+        . It updates itself from GitHub every 30 minutes
+        {"branch" in git ? (
+          <>
+            , following <code>{git.branch}</code>
+          </>
+        ) : null}
+        .
+      </p>
+    </div>
+  );
+  if (!("checkedAt" in git)) {
+    return (
+      <>
+        {intro}
+        <Note tone="amber">
+          {git.state === "never_run"
+            ? "The update job hasn't run yet. Add it to the host's scheduled jobs (cron), as deploy/siteground/README.md says, and this shows its first check within half an hour."
+            : "The update job's status can't be read. Look at ~/oculus-update.log on the server."}
+        </Note>
+      </>
+    );
+  }
+  const latest = git.latest.slice(0, 8);
+  return (
+    <>
+      {intro}
+      <p>Last checked: {when(git.checkedAt)}.</p>
+      {git.stale ? (
+        <Note tone="amber">
+          The update job hasn't run since then. Check the host's scheduled jobs (cron).
+        </Note>
+      ) : null}
+      {git.state === "up_to_date" ? <Note tone="green">Up to date with GitHub.</Note> : null}
+      {git.state === "updated" ? (
+        <Note tone="green">Updated to the latest version from GitHub at the last check.</Note>
+      ) : null}
+      {git.state === "held" ? (
+        <Note tone="amber">
+          A newer version (commit <code>{latest}</code>) changes the database (
+          {git.migrations === 1 ? "1 change" : `${String(git.migrations)} changes`}), so it waits
+          for you. On the server, with the owner&apos;s settings file in place, run:{" "}
+          <code>{HELD_UPDATE_COMMAND}</code>
+        </Note>
+      ) : null}
+      {git.state === "failed" ? (
+        <Note tone="amber">
+          The last update (commit <code>{latest}</code>) failed, so the site stays on its version.
+          The details are in ~/oculus-update.log on the server.
+        </Note>
+      ) : null}
+      {git.state === "unreachable" ? (
+        <Note tone="amber">
+          GitHub couldn&apos;t be reached at the last check. The job tries again in half an hour.
+        </Note>
+      ) : null}
+      {git.state === "not_fast_forward" ? (
+        <Note tone="amber">
+          The version on GitHub doesn&apos;t follow this one (its history was rewritten), so nothing
+          is updated until a person looks. See ~/oculus-update.log on the server.
+        </Note>
+      ) : null}
+    </>
+  );
 }
 
 /**
@@ -207,6 +309,10 @@ export function Updates() {
     );
   }
   const running = s.runningVersion === null ? "a development build" : `Oculus ${s.runningVersion}`;
+
+  if (!s.configured && s.gitUpdates !== undefined && s.gitUpdates !== null) {
+    return <GitUpdatesPanel running={running} git={s.gitUpdates} />;
+  }
 
   if (!s.configured) {
     return (

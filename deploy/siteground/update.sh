@@ -29,6 +29,9 @@ LOG="${OCULUS_UPDATE_LOG:-$HOME/oculus-update.log}"
 STATE="${OCULUS_UPDATE_STATE:-$HOME}"
 HELD="$STATE/.oculus-update-held"
 LOCK="$STATE/.oculus-update.lock"
+# What the last run did, for the admin's Updates tab (D-229): the server reads
+# it from the path in its OCULUS_GIT_UPDATES_STATUS.
+STATUS_FILE="${OCULUS_GIT_UPDATES_STATUS:-$STATE/oculus-update-status.json}"
 NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
 BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build}"
 # SiteGround counts threads against about 80 processes per account: esbuild
@@ -60,7 +63,16 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     exit 0
   fi
 fi
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+RESULT="" CUR="" NEW="" MIGRATIONS=0
+write_status() {
+  [ -n "$RESULT" ] && [ -n "$CUR" ] || return 0
+  local running="$CUR"
+  [ "$RESULT" = updated ] && running="$NEW"
+  printf '{"version":1,"checkedAt":"%s","state":"%s","branch":"%s","running":"%s","latest":"%s","migrations":%d}\n' \
+    "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$RESULT" "$BRANCH" "$running" "${NEW:-$CUR}" "$MIGRATIONS" \
+    > "$STATUS_FILE.next" 2>/dev/null && mv -f "$STATUS_FILE.next" "$STATUS_FILE"
+}
+trap 'write_status; rmdir "$LOCK" 2>/dev/null' EXIT
 
 ACTIVE="$(readlink -f "$APP" 2>/dev/null || true)"
 if [ -z "$ACTIVE" ] || [ ! -d "$ACTIVE/.git" ]; then
@@ -76,24 +88,28 @@ if [ ! -d "$NEXT/.git" ]; then
 fi
 
 cd "$ACTIVE" || exit 1
+CUR="$(git rev-parse HEAD)"
 if ! git fetch -q origin "$BRANCH" 2>>"$LOG"; then
+  RESULT=unreachable
   log "update: couldn't reach GitHub; trying again next time."
   exit 0
 fi
-CUR="$(git rev-parse HEAD)"
 NEW="$(git rev-parse "origin/$BRANCH")"
 if [ "$CUR" = "$NEW" ]; then
+  RESULT=up_to_date
   [ -n "$MIGRATE_ENV" ] && echo "Already up to date (${CUR:0:8})."
   rm -f "$HELD"
   exit 0
 fi
 if ! git merge-base --is-ancestor "$CUR" "$NEW"; then
+  RESULT=not_fast_forward
   say "update: ${NEW:0:8} on $BRANCH doesn't follow ${CUR:0:8} (history rewritten?); not updating. A person must look."
   exit 1
 fi
 
 MIGRATIONS="$(git diff --name-only --diff-filter=A "$CUR" "$NEW" -- packages/db/migrations | wc -l)"
 if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ]; then
+  RESULT=held
   if [ "$(cat "$HELD" 2>/dev/null)" != "$NEW" ]; then
     log "update: ${NEW:0:8} brings $MIGRATIONS database change(s), so it waits for you. Run: bash $APP/deploy/siteground/update.sh --migrate ~/oculus-owner.env"
     printf '%s' "$NEW" > "$HELD"
@@ -101,6 +117,8 @@ if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ]; then
   exit 0
 fi
 
+# From here, any exit before the switch is a failure.
+RESULT=failed
 say "update: building ${NEW:0:8} in $NEXT (now ${CUR:0:8})."
 cd "$NEXT" || exit 1
 if ! { git fetch -q origin "$BRANCH" && git checkout -q --force --detach "$NEW"; } >>"$LOG" 2>&1; then
@@ -162,6 +180,6 @@ if [ -n "$WEB" ]; then
 fi
 
 # Switch the link in one step (rename over the old link).
-ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"
+ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP" && RESULT=updated
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
