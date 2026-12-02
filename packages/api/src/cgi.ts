@@ -185,7 +185,15 @@ if (
   } catch {
     answer = errorAnswer(400, "Bad request");
   }
-  process.stdout.write(JSON.stringify(answer));
+  // Exit only once the whole answer has reached the pipe: PHP reads it
+  // through one, and Node writes to pipes in pieces, so exiting straight
+  // after write() cut every answer over 64 KiB short (the admin's script,
+  // a 502 and a blank page).
+  await new Promise<void>((resolve) => {
+    process.stdout.write(JSON.stringify(answer), () => {
+      resolve();
+    });
+  });
   // Workers or timers left by a build must not keep the PHP request waiting.
   process.exit(0);
 }
