@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-01 20:40 CT — Claude chat with John — rights pick list in the record editor
+- Result: merged, not reviewed
+- What changed: a record's rights are chosen from a pick list ("Rights statement or license") of the 12 rightsstatements.org statements and the 8 Creative Commons licenses and public domain tools, instead of typing a URI; the note stays a text field. A stored value not on the list shows as "Other: <uri>" so it isn't lost. packages/admin/src/records/rightsChoices.ts copies core's RIGHTS_TERMS (the admin can't import core); a test keeps the two identical.
+- Decisions: none (John asked for the rights to be built in, 2026-12-01 20:27 CT)
+- Review: n/a (later review)
+- Gate: full gate not run; case check, prettier, eslint, admin typecheck, the records tests (108) and the admin build passed
+- Next: none
+
 ## 2026-12-01 18:42 CT — O9 — T-104d merged (own merge, Stage 3)
 - Result: merged, not reviewed (risky)
 - What changed: autopilot/T-104d fast-forwarded into main: a person on emailed codes moves to an authenticator app themselves (a recent sign-in, a current emailed or recovery code and a code from the new app, in one transaction the database checks; the email set-up revoked, new recovery codes, other sessions ended, a notice emailed); under "authenticator only" the sign-in by one last emailed code leads to that set-up (enforced by the admin, not the server: S-167). Migration 0268, D-220. Gate passed on the branch with S-163 and main merged in (7818); main then gained SH-1 (shared hosting) and docs: typecheck and format check pass. Built by an O9 subagent, checked by two separate independent subagents.

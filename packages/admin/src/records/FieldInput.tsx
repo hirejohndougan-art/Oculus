@@ -22,6 +22,7 @@ import {
   type InheritedValue,
   type PartValue,
 } from "./model";
+import { RIGHTS_HELP, rightsOptions } from "./rightsChoices";
 import styles from "./Records.module.css";
 
 const DATE_HELP = "An EDTF date: 1909, 1909-04-25, 1909~ for about 1909, 195X for the 1950s.";
@@ -121,6 +122,24 @@ function OneValue(props: {
               : part === "vocabulary" && field.vocabularies !== undefined
                 ? field.vocabularies
                 : undefined;
+          if (field.kind === "rights" && part === "uri") {
+            // The accepted statements and licenses, so nobody has to look up a URI.
+            return (
+              <Choice
+                key={part}
+                label="Rights statement or license"
+                value={value[part] ?? ""}
+                help={RIGHTS_HELP}
+                isDisabled={props.isReadOnly}
+                isRequired={field.required}
+                onChange={(v) => {
+                  set(part, v);
+                  props.onBlur();
+                }}
+                options={rightsOptions(value[part] ?? "")}
+              />
+            );
+          }
           if (choices !== undefined) {
             return (
               <Choice
