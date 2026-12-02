@@ -879,7 +879,9 @@ describe("checkSettingsFolder: links on the way, and a check that can't be made 
 
 function changeableByOthersThrows(path: string): string {
   try {
-    changeableByOthers(path, 0);
+    // As whoever runs the test: as root (0), a link this account owns is
+    // refused as another account's before the loop is ever reached.
+    changeableByOthers(path, statSync(folder).uid);
   } catch (error) {
     return String((error as NodeJS.ErrnoException).code);
   }
