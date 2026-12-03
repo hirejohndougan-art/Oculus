@@ -2,7 +2,6 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-<<<<<<< HEAD
 ## 2026-12-03 04:10 CT — Claude chat with John — S-164 merged (paper deed form follow-ups)
 - Result: merged, not reviewed (risky)
 - What changed: the signed deed's fixed PDF is tagged for screen readers like the blank form; the paper form prints the plain "Accepted for the organization" block when the donor's copy shows the organization's signature only under a condition; the bundled fonts are checked against FONTS.json's SHA-256 when read. D-143 amended.
@@ -106,7 +105,6 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: one independent security check (subagent): safe; its low finding (the flag showed while a reset's set-up code was still needed) fixed with an attack test.
 - Gate: PASS · tests_passing 7789 (floor 7780 → 7789) · npm audit clean
 - Next: O9 merges T-104d.
-=======
 ## 2026-12-01 18:10 CT — Claude chat with John — SH-1 merged (shared hosting mode)
 - Result: merged, not reviewed (risky)
 - What changed: Oculus can run on shared hosting that forbids opening a port (SiteGround: `listen EPERM`): deploy/siteground/index.php hands each request to packages/api/dist/cgi.js, which builds the admin server, answers through Fastify's `inject` and exits; cgi-cron.js runs the cleanup and two-step notices from the host's cron. Setup in deploy/siteground/README.md.
@@ -114,7 +112,6 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: n/a (later review; see SH-1 in REVIEW-LATER.md)
 - Gate: not run at John's request; typecheck, eslint, prettier and a smoke test of cgi.js passed
 - Next: install on oculus.dickinsonhistoricalsociety.org.
->>>>>>> origin/main
 
 ## 2026-12-01 17:33 CT — O9 — S-152 merged (own merge, Stage 3)
 - Result: merged, not reviewed

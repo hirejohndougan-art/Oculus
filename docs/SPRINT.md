@@ -359,6 +359,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0270, D-223, T-112 | chat with John (2026-12-01 20:40 CT) | T-112: rights choices per site (a site manager hides the ones the site doesn't use) and "What do these mean?" in the record editor |
 | T-113 | chat with John (2026-12-01 21:05 CT) | T-113: the default public home page laid out like the mockup (search hero, types, picture cards, decades; a default header menu) |
 | S-168 | chat with John (2026-12-02 20:50 CT) | S-168: roll back a crashed automatic update and email system managers (Q-27, option C) |
+| D-233, T-114 to T-118 | chat with John (2026-12-03 04:10 CT) | Adding items in bulk: T-114 batch upload (D-233), T-115 photo metadata, T-116 spreadsheet import, T-117 OCR, T-118 newspapers |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
