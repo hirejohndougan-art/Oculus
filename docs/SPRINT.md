@@ -362,6 +362,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | T-113 | chat with John (2026-12-01 21:05 CT) | T-113: the default public home page laid out like the mockup (search hero, types, picture cards, decades; a default header menu) |
 | S-168 | chat with John (2026-12-02 20:50 CT) | S-168: roll back a crashed automatic update and email system managers (Q-27, option C) |
 | D-233, T-114 to T-118 | chat with John (2026-12-03 04:10 CT) | Adding items in bulk: T-114 batch upload (D-233), T-115 photo metadata, T-116 spreadsheet import, T-117 OCR, T-118 newspapers |
+| D-235 | chat with John (2026-12-03 05:00 CT) | T-115: a photo's own details into a batch upload's new drafts |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 

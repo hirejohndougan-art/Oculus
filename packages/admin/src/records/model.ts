@@ -86,6 +86,8 @@ export interface FieldDefinition {
   readonly identifierTypes?: readonly string[];
   readonly maxLength?: number;
   readonly recordKinds?: readonly string[];
+  /** The standard elements it maps to (Dublin Core's `date`, say), as the template says. */
+  readonly standards?: readonly { readonly standard: string; readonly element: string }[];
 }
 
 export interface FieldTemplate {

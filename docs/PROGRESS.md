@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 05:20 CT — Claude chat with John — T-115 merged (a photo's own details into new drafts)
+- Result: merged, not reviewed (risky)
+- What changed: the batch upload reads each file's own title, caption, keywords, creator and date (XMP, IPTC, EXIF text tags; JPEG, TIFF, PNG) in the browser, bounded, shows them in the plan, and fills new drafts' fields mapped to those Dublin Core elements, if the person keeps them; made again without them if refused. Never EXIF's camera date. Staff guide updated.
+- Decisions: D-235
+- Review: n/a (later review; T-115 in REVIEW-LATER.md)
+- Gate: full gate not run; the whole admin records suite (132 tests), typecheck, lint and format passed
+- Next: T-116 (spreadsheet import with a check first).
+
 ## 2026-12-03 04:40 CT — Claude chat with John — T-114 merged (batch upload)
 - Result: merged, not reviewed (risky)
 - What changed: "Add many files" on Item records: choose files or a folder (up to 500); the server reads the names for the organization's ID numbers (`identifierCandidates`, core) and finds the working site's records holding them (`matchFileNames`, `POST /api/batch-upload/matches`); a plan the person can change; then a new draft where needed (with the number from the name), a scan record and the upload for each file, waiting and retrying on 429. Filed T-115 to T-118 (photo metadata, spreadsheet import, OCR, newspapers). Staff guide: "Adding many files at once".

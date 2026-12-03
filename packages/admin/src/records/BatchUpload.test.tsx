@@ -14,6 +14,37 @@ import { SITE_1, fakeServer, me, type Sent } from "../testing.fixtures";
 import { BatchUpload, planFor, setPauseForTests, type FileMatch } from "./BatchUpload";
 import { A1, RECORD_ID, TEMPLATE } from "./records.fixtures";
 
+const enc = new TextEncoder();
+/** A tiny JPEG whose Photoshop APP13 block holds IPTC's title, caption, keyword and date. */
+function jpegWithIptc(): Uint8Array<ArrayBuffer> {
+  const rec = (dataset: number, text: string) => {
+    const v = enc.encode(text);
+    return [0x1c, 2, dataset, v.length >> 8, v.length & 0xff, ...v];
+  };
+  const iptc = [
+    ...rec(5, "Loading strawberries"),
+    ...rec(120, "Crates on an invented platform."),
+    ...rec(25, "Strawberries"),
+    ...rec(55, "19250614"),
+  ];
+  const block = [
+    ...enc.encode("Photoshop 3.0\u0000"),
+    ...enc.encode("8BIM"),
+    0x04,
+    0x04,
+    0,
+    0,
+    0,
+    0,
+    iptc.length >> 8,
+    iptc.length & 0xff,
+    ...iptc,
+    ...(iptc.length % 2 === 1 ? [0] : []),
+  ];
+  const len = block.length + 2;
+  return Uint8Array.from([0xff, 0xd8, 0xff, 0xed, len >> 8, len & 0xff, ...block, 0xff, 0xd9]);
+}
+
 const NEW_ITEM = "33333333-3333-4333-8333-333333333333";
 const SCAN = "44444444-4444-4444-8444-444444444444";
 const TEMPLATES = {
@@ -105,6 +136,51 @@ async function pick(files: File[]) {
   if (input === null) throw new Error("no file input");
   await userEvent.upload(input, files);
 }
+
+const DC_TEMPLATES = {
+  templates: [
+    {
+      key: "t-object",
+      version: 1,
+      template: {
+        ...TEMPLATE,
+        fields: [
+          {
+            key: "description",
+            label: "Description",
+            kind: "long_text",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+            standards: [{ standard: "dcterms", element: "description" }],
+          },
+          {
+            key: "date",
+            label: "Date",
+            kind: "date",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+            standards: [{ standard: "dcterms", element: "date" }],
+          },
+          {
+            key: "subject",
+            label: "Subject",
+            kind: "text",
+            required: false,
+            repeatable: true,
+            visibility: "public",
+            inherited: false,
+            standards: [{ standard: "dcterms", element: "subject" }],
+          },
+        ],
+      },
+    },
+    TEMPLATES.templates[1],
+  ],
+};
 
 describe("planFor", () => {
   const found = (over: Partial<FileMatch>): FileMatch => ({
@@ -258,6 +334,57 @@ describe("adding many files (T-114)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add 1 files" }));
     expect(await screen.findByText("Added to An invented lantern.")).toBeTruthy();
     expect(calls).toBe(2);
+  });
+
+  it("fills a new draft from the photo's own details, and tries again without them if refused (T-115)", async () => {
+    let objects = 0;
+    const sent: Sent[] = fakeServer(
+      base({
+        "GET /api/templates": [200, DC_TEMPLATES],
+        "POST /api/batch-upload/matches": [
+          200,
+          { files: [{ fileName: "scan_0042.jpg", title: "scan 0042", candidates: [] }] },
+        ],
+        "POST /api/records": (request: Sent) => {
+          const record = (request.body as { record: { kind: string } }).record;
+          if (record.kind !== "object") return [201, { record: { id: SCAN }, version: 1 }];
+          objects++;
+          return objects === 1
+            ? [422, { issues: [{ path: ["fields", "date"], code: "invalid_date", message: "x" }] }]
+            : [201, { record: { id: NEW_ITEM }, version: 1 }];
+        },
+      }),
+    );
+    fakeXhr();
+    show();
+    await pick([new File([jpegWithIptc()], "scan_0042.jpg", { type: "image/jpeg" })]);
+    expect(
+      await screen.findByText(/From the file: title “Loading strawberries” · date 1925-06-14/),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /New draft: Loading strawberries/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Add 1 files" }));
+    expect(
+      await screen.findByText(
+        "Made a new draft and added the file. The file's own details didn't fit the template's fields, so they were left out.",
+      ),
+    ).toBeTruthy();
+    const objectsSent = sent
+      .filter((s) => s.method === "POST" && s.path === "/api/records")
+      .map((s) => (s.body as { record: { kind: string } }).record)
+      .filter((r) => r.kind === "object");
+    expect(objectsSent).toEqual([
+      {
+        kind: "object",
+        title: "Loading strawberries",
+        templateKey: "t-object",
+        fields: {
+          description: "Crates on an invented platform.",
+          date: "1925-06-14",
+          subject: ["Strawberries"],
+        },
+      },
+      { kind: "object", title: "Loading strawberries", templateKey: "t-object", fields: {} },
+    ]);
   });
 
   it("offers nothing to someone who may not make records", async () => {

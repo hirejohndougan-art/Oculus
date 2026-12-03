@@ -176,7 +176,8 @@ On **Item records**, **Add many files** takes a whole batch: choose files, or **
 1. Oculus reads only each file's **name** first. If the name holds an ID number of a record on this site, the file goes onto that record. Name files like `DS5C740014.jpg`, `DS5C740014_back.tif` or `DS5C740014 (2).jpg`; the number must stand on its own in the name, so `DS5C7400141.jpg` is not read as DS5C740014.
 2. You see **the plan**: each file with what will happen to it, **Add to** a record, **New draft** (titled from the file's name), or **Skip it**, and a note saying why. Change any line before you start. A number more than one record holds, or one on a record that doesn't take files (a person or a place, say), is skipped until you choose.
 3. Choose the **record type** and **template** for the new drafts, and whether a new draft gets the number from its file's name (when no record here has it yet).
-4. Press **Add**. Each file is added the way an item's own **Add files** adds it, and the list says what happened, with a link to each record. Nothing is published: new drafts and their files wait for you on Item records.
+4. If your photos carry their own details (a title, date, caption, keywords or photographer written in by Lightroom, Photoshop or a scanning program), the plan shows them under each file, and **The files' own details** decides whether new drafts are filled from them. They go into the fields your template marks as description, date, subject and creator; a file's title becomes the draft's title. A camera's or scanner's own date is never used, since for a scan it is the day it was scanned. Records a file is added to are never changed.
+5. Press **Add**. Each file is added the way an item's own **Add files** adds it, and the list says what happened, with a link to each record. Nothing is published: new drafts and their files wait for you on Item records.
 
 If Oculus says you are going too fast, the batch waits a little and carries on by itself.
 

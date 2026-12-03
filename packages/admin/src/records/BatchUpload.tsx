@@ -10,7 +10,9 @@
  * record that represents the item, then the file uploaded to it. A file for
  * a new draft makes the draft first (an object, with the chosen record type
  * and template, titled from the file's name, and given the number its name
- * holds when no record has it yet). Every step is an ordinary call the
+ * holds when no record has it yet, and, when the person keeps them, the
+ * title, date, caption, keywords and creator written into the file itself,
+ * read in this browser: T-115, D-235). Every step is an ordinary call the
  * server checks as it always does; nothing is ever published. A refusal for
  * going too fast (429) waits and tries again.
  */
@@ -22,6 +24,13 @@ import { Choice } from "./controls";
 import { failureText } from "./FilesPanel";
 import { scanMediaType } from "./ItemFiles";
 import { KIND_LABELS, recordPath } from "./model";
+import {
+  detailsText,
+  fieldsFromDetails,
+  hasDetails,
+  readPhotoDetails,
+  type PhotoDetails,
+} from "./photoMetadata";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "./queries";
 import styles from "./Records.module.css";
 
@@ -32,6 +41,8 @@ const ITEM_KINDS: ReadonlySet<string> = new Set(["object", "archival_unit"]);
 /** How long to wait after "too many requests" before trying again, and how often. */
 const RETRY_WAIT_MS = 20_000;
 const MAX_RETRIES = 6;
+/** How many files' own details are read at once. */
+const READ_AT_ONCE = 4;
 
 interface MatchedRecord {
   readonly recordId: string;
@@ -67,6 +78,8 @@ interface Row {
   readonly message?: string;
   /** The record the file went onto (made or matched). */
   readonly recordId?: string;
+  /** What the file says about itself (T-115), once read. */
+  readonly details?: PhotoDetails;
 }
 
 /** What a file does unless the person says otherwise, and why, in a sentence. */
@@ -144,6 +157,8 @@ export function BatchUpload(props: { readonly siteId: string }) {
   const [recordType, setRecordType] = useState("");
   const [itemTemplate, setItemTemplate] = useState("");
   const [giveNumbers, setGiveNumbers] = useState(true);
+  const [useDetails, setUseDetails] = useState(true);
+  const [readingDetails, setReadingDetails] = useState(false);
   const nextKey = useRef(1);
 
   const canCreate = abilities.data?.createKinds.includes("object") === true;
@@ -209,25 +224,57 @@ export function BatchUpload(props: { readonly siteId: string }) {
     } catch (error) {
       setRows([]);
       setProblem(`The files' names couldn't be checked: ${problemText(error)}`);
+      return;
     } finally {
       setReading(false);
     }
+    await readAllDetails(files);
   }
 
-  async function makeDraft(row: Row): Promise<{ id: string; numbered: boolean }> {
-    const number = row.found.candidates[0];
-    const record = {
-      kind: "object",
-      title: row.found.title,
-      templateKey,
-      fields: {},
-      ...(chosenType === undefined ? {} : { recordTypeKey: chosenType.key }),
+  /** Reads each file's own details (T-115) in this browser, a few at a time. */
+  async function readAllDetails(files: readonly File[]) {
+    setReadingDetails(true);
+    const read = new Map<File, PhotoDetails>();
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length) {
+        const file = files[next++];
+        if (file !== undefined) read.set(file, await readPhotoDetails(file));
+      }
     };
-    const create = (withNumber: boolean) =>
+    await Promise.all(Array.from({ length: READ_AT_ONCE }, worker));
+    setRows((all) =>
+      all.map((r) => {
+        const details = read.get(r.file);
+        return details === undefined ? r : { ...r, details };
+      }),
+    );
+    setReadingDetails(false);
+  }
+
+  const titleOf = (row: Row) =>
+    useDetails && row.details?.title !== undefined ? row.details.title : row.found.title;
+
+  async function makeDraft(
+    row: Row,
+  ): Promise<{ id: string; numbered: boolean; withDetails: boolean; dropped: boolean }> {
+    const number = row.found.candidates[0];
+    const template = (templates.data ?? []).find((t) => t.key === templateKey);
+    const fields =
+      useDetails && row.details !== undefined && template !== undefined
+        ? fieldsFromDetails(template.template.fields, row.details)
+        : {};
+    const create = (withNumber: boolean, withFields: boolean) =>
       patiently(() =>
         api<{ record: { id: string }; version: number }>("/api/records", {
           body: {
-            record,
+            record: {
+              kind: "object",
+              title: titleOf(row),
+              templateKey,
+              fields: withFields ? fields : {},
+              ...(chosenType === undefined ? {} : { recordTypeKey: chosenType.key }),
+            },
             ...(withNumber && number !== undefined
               ? {
                   identifiers: {
@@ -241,22 +288,36 @@ export function BatchUpload(props: { readonly siteId: string }) {
         }),
       );
     const numbered = giveNumbers && number !== undefined && row.found.unchecked !== true;
-    if (numbered) {
+    const detailed = Object.keys(fields).length > 0;
+    // Each try leaves out one more of what the server may refuse: the
+    // file's own details (a value that doesn't fit the field), then the
+    // number (its format, or another record took it meanwhile).
+    const tries: [boolean, boolean][] = [[numbered, detailed]];
+    if (detailed) tries.push([numbered, false]);
+    if (numbered) tries.push([false, false]);
+    for (const [i, [withNumber, withFields]] of tries.entries()) {
       try {
-        return { id: (await create(true)).record.id, numbered: true };
+        const made = await create(withNumber, withFields);
+        return {
+          id: made.record.id,
+          numbered: withNumber,
+          withDetails: withFields,
+          dropped: detailed && !withFields,
+        };
       } catch (error) {
-        // The number didn't fit (its format, or another record took it
-        // meanwhile): make the draft without it and say so.
-        if (!(error instanceof ApiError) || error.status !== 422) throw error;
+        const last = i === tries.length - 1;
+        if (last || !(error instanceof ApiError) || error.status !== 422) throw error;
       }
     }
-    return { id: (await create(false)).record.id, numbered: false };
+    throw new Error("unreachable");
   }
 
   async function addOne(row: Row): Promise<void> {
     let itemId: string;
     let made = false;
     let numbered = false;
+    let withDetails = false;
+    let dropped = false;
     if (row.action === "attach" && row.found.match !== undefined) {
       itemId = row.found.match.record.recordId;
     } else {
@@ -264,6 +325,8 @@ export function BatchUpload(props: { readonly siteId: string }) {
         const draft = await makeDraft(row);
         itemId = draft.id;
         numbered = draft.numbered;
+        withDetails = draft.withDetails;
+        dropped = draft.dropped;
         made = true;
       } catch (error) {
         update(row.key, {
@@ -333,9 +396,15 @@ export function BatchUpload(props: { readonly siteId: string }) {
       sent: row.file.size,
       recordId: itemId,
       message: made
-        ? numbered
-          ? `Made a new draft numbered ${row.found.candidates[0]?.value ?? ""} and added the file.`
-          : "Made a new draft and added the file."
+        ? `${
+            numbered
+              ? `Made a new draft numbered ${row.found.candidates[0]?.value ?? ""}`
+              : "Made a new draft"
+          }${withDetails ? " with the file's own details" : ""} and added the file.${
+            dropped
+              ? " The file's own details didn't fit the template's fields, so they were left out."
+              : ""
+          }`
         : `Added to ${row.found.match?.record.title ?? "the record"}.`,
     });
   }
@@ -360,6 +429,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
   }
 
   const planning = rows.length > 0 && rows.every((r) => r.status === "planned");
+  const anyDetails = rows.some((r) => r.details !== undefined && hasDetails(r.details));
   const loading = abilities.isPending || templates.isPending || types.isPending;
 
   return (
@@ -429,6 +499,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
             </FileTrigger>
           </div>
           {reading ? <p role="status">Reading the files&apos; names…</p> : null}
+          {readingDetails ? <p role="status">Reading the files&apos; own details…</p> : null}
           {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
         </section>
       ) : null}
@@ -477,6 +548,20 @@ export function BatchUpload(props: { readonly siteId: string }) {
                   { id: "leave", label: "Leave the new draft without a number" },
                 ]}
               />
+              {anyDetails ? (
+                <Choice
+                  label="The files' own details"
+                  value={useDetails ? "use" : "leave"}
+                  onChange={(v) => {
+                    setUseDetails(v === "use");
+                  }}
+                  help="The title, date, caption, keywords and creator written into a photo, for its new draft's empty fields."
+                  options={[
+                    { id: "use", label: "Fill new drafts from them" },
+                    { id: "leave", label: "Leave them out" },
+                  ]}
+                />
+              ) : null}
             </div>
           ) : null}
           <div className={styles.tableWrap}>
@@ -498,7 +583,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
                     ...(match !== undefined && ITEM_KINDS.has(match.record.kind)
                       ? [{ id: "attach", label: `Add to ${match.record.title}` }]
                       : []),
-                    { id: "new", label: `New draft: ${r.found.title}` },
+                    { id: "new", label: `New draft: ${titleOf(r)}` },
                     { id: "skip", label: "Skip it" },
                   ];
                   return (
@@ -532,6 +617,13 @@ export function BatchUpload(props: { readonly siteId: string }) {
                       </td>
                       <td>
                         {r.message}
+                        {r.status === "planned" &&
+                        r.action === "new" &&
+                        useDetails &&
+                        r.details !== undefined &&
+                        hasDetails(r.details) ? (
+                          <> {detailsText(r.details)}</>
+                        ) : null}
                         {path === undefined ? null : (
                           <>
                             {" "}
@@ -548,7 +640,12 @@ export function BatchUpload(props: { readonly siteId: string }) {
           {planning ? (
             <div className={styles.actions}>
               <Button
-                isDisabled={running || counts.attach + counts.new === 0 || templateKey === ""}
+                isDisabled={
+                  running ||
+                  readingDetails ||
+                  counts.attach + counts.new === 0 ||
+                  templateKey === ""
+                }
                 onPress={() => void start()}
               >
                 {`Add ${String(counts.attach + counts.new)} files`}
