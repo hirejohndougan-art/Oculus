@@ -839,7 +839,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                   ? "No old secret key is still set."
                   : "An old secret key is still set (OCULUS_SECRET_KEY_PREVIOUS). Run npm run reseal-secrets, then remove it.",
             },
-            // The host check (T-111a, D-233): what this host lets Oculus do.
+            // The host check (T-111a, D-234): what this host lets Oculus do.
             ...(
               await runHostCheck({
                 env,

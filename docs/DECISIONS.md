@@ -3109,7 +3109,7 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **One factor in use, or one plain set-up.** `second_factors_one_active` now covers a plain set-up (`pending`, not a move) as well as a factor in use, so two racing transactions can't leave a set-up beside a factor in use that could never be confirmed, in any isolation level. 0268's trigger check stays (the same `unique_violation` callers expect); the migration removes any such row left already. The move's swap defers the constraint as before.
 - **Tests:** `second-factor.move.test.ts` ("T-104d's follow-ups (S-166)").
 
-## D-233 — The host check: probes, results and the parts of T-111 (2026-12-03; chat with John, "start on 1")
+## D-234 — The host check: probes, results and the parts of T-111 (2026-12-03; chat with John, "start on 1")
 
 - **Status:** accepted (T-111a built). T-111's brief (John, 2026-11-25: "make best guesses and build") split into parts T-111a to T-111g (ROADMAP.md).
 - **What a probe does (T-111a).** `runHostCheck` (packages/api/src/host-check.ts) tries each thing for real: listening on a loopback port, starting `node -e ""`, the database's `server_version_num` and the writer check (D-067, `writerConnectionRefusal`), `pg_dump --version` from `findTools`, clamd's `zPING`, the mail server's greeting, TLS and sign-in (nodemailer's `verify`: nothing is sent), a TLS handshake with api.github.com, and writing then deleting one empty file in `OCULUS_FILES_DIR`. Each has a 10-second limit and is replaceable in tests. It changes nothing it can't undo and writes nowhere but the files folder. Results carry an error's system code only, never its message or any setting's value (passwords, URLs, paths).

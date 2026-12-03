@@ -1,4 +1,4 @@
-// The host check (T-111a, D-233): each probe's result from what the host
+// The host check (T-111a, D-234): each probe's result from what the host
 // does, with the host's actions replaced; the files folder and the database
 // for real. Every name is invented.
 import { mkdtemp, mkdir, readdir, rm } from "node:fs/promises";

@@ -1,5 +1,5 @@
 /**
- * `npm run host:check` (T-111a, D-233): the host check's report, printed.
+ * `npm run host:check` (T-111a, D-234): the host check's report, printed.
  * Reads the same settings the server does (on shared hosting run it through
  * with-env.js so it reads `~/oculus.env` by the same rule):
  *

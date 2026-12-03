@@ -1,5 +1,5 @@
 /**
- * The host check (T-111a, D-233): Oculus tries, for real, what its host lets
+ * The host check (T-111a, D-234): Oculus tries, for real, what its host lets
  * it do, and says for each feature which way it works here, what fell back
  * and why, and a plain fix for each problem. Never guessed from the host's
  * name. Run by `npm run host:check` (host-check-cli.ts) and with Oculus's
