@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-02 22:15 CT — Claude chat with John — S-166 merged (T-104d's follow-ups)
+- Result: merged, not reviewed (risky)
+- What changed: a move to an authenticator now moves the person's `sessions_valid_after` (every other session ends, even one made at the same moment) and makes the confirming session again, same token, signed in after it; wrong emailed codes typed just before a move are still reported by the cleanup; the one-active constraint covers plain set-ups, so racing set-ups can't leave an unconfirmable row. Migration 0271, D-232.
+- Decisions: D-232
+- Review: n/a (later review; S-166 in REVIEW-LATER.md)
+- Gate: full gate not run; all database tests (807), the move's API tests, typecheck, lint and format passed
+- Next: S-159, T-009a, S-127, S-164, S-161, T-111; Phase 6.
+
 ## 2026-12-02 22:20 CT — Claude chat with John — S-168 merged (roll back a crashed automatic update)
 - Result: merged, not reviewed (risky)
 - What changed: John's answer to Q-27 (C). A release installed by an automatic update is on trial until it has run 3 minutes after a start; a second start before then goes back to the release before it (a rollback by `automatic`), asks for a restart when set to exit, and emails every system manager (`update_rolled_back`). D-209 amended.

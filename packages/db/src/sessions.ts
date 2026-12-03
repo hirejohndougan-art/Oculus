@@ -1334,9 +1334,9 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
     SELECT count(*)::int AS n FROM alerted`);
   // Sign-in codes checked an hour ago whose count never came (S-054d): told
   // now, one alert per person, unless a right code in the same waiting
-  // session explained them (its sign-in pass) or the factor was revoked
-  // since (a reset, S-054b). A row marked told (a wait's alert had it) just
-  // goes. Only these rows are locked here, so no counter waits on this;
+  // session explained them (its sign-in pass) or the factor was reset since
+  // (S-054b; a move to an authenticator isn't a reset, S-166). A row
+  // marked told (a wait's alert had it) just goes. Only these rows are locked here, so no counter waits on this;
   // and a row someone else holds (a wait's alert marking it, a late count
   // settling it) is skipped, not waited for (review, W17): this statement
   // never waits on a row lock, so it can't be half of a deadlock, and the
@@ -1355,8 +1355,14 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
       SELECT o.user_id, count(*)::int AS failures, max(o.started_at) AS last_code_at
       FROM old o
       WHERE NOT o.told
+        -- S-166: an email factor revoked by a move still counts (the
+        -- person still holds the account; only a reset forgives them).
         AND EXISTS (SELECT 1 FROM public.second_factors f
-                    WHERE f.id = o.factor_id AND f.user_id = o.user_id AND f.state <> 'revoked')
+                    WHERE f.id = o.factor_id AND f.user_id = o.user_id
+                      AND (f.state <> 'revoked' OR EXISTS (
+                        SELECT 1 FROM public.second_factors g
+                        WHERE g.replaces = f.id AND g.user_id = f.user_id
+                          AND g.confirmed_at IS NOT NULL AND g.revoked_by_pass IS NULL)))
         AND NOT EXISTS (SELECT 1 FROM public.second_step_passes p
                         WHERE p.user_id = o.user_id AND p.session_id = o.session_id
                           AND p.purpose = 'sign_in')

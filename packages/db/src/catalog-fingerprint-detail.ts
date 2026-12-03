@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0270_site_rights_choices.sql";
+export const CATALOG_DETAIL_MIGRATION = "0271_move_follow_ups.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -316,7 +316,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "0a9adfebe390110d",
     role_assignments: "3afc87654b12904d",
     second_factor_key_losses: "768ded89e49e0506",
-    second_factors: "dad5f698d263dc3b",
+    second_factors: "21b9f76937df67ad",
     second_step_alert_notices: "d1a31dafe5d6cf4e",
     second_step_alerts: "818d4d2318069531",
     second_step_code_checks: "272f094d5d2a5cbe",
@@ -435,7 +435,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "47c584c3948aa3dd",
     role_assignments: "7da4160c3f7596bd",
     second_factor_key_losses: "25a3cd1b3f7114d8",
-    second_factors: "e0a2d5b69bbeaa3b",
+    second_factors: "c244f08b8585bbe4",
     second_step_alert_notices: "73ecce616e4d7bc1",
     second_step_alerts: "5226816eb88da660",
     second_step_code_checks: "473fbaf080b7042e",
@@ -615,7 +615,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_factor_key_losses_check_new: "c02cc463e1bd2fd0",
     second_factors_check_change: "2114a2f00bea92ac",
     second_factors_check_new: "4bf785be6bb1e196",
-    second_factors_reset_ends_sessions: "6a6f805a5a806ec6",
+    second_factors_reset_ends_sessions: "3c1f1187776b9175",
     second_step_alert_notices_check_new: "124ba0da43390360",
     second_step_alert_notices_no_change: "634ce082c2b581df",
     second_step_email_code_here: "c5407e9165f85b8f",
@@ -640,7 +640,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     session_site_unlocks_check_new: "8f4e587fa9610e1b",
     session_site_unlocks_fixed: "118ebd816504adf7",
     sessions_check_change: "5ba471765639a7e1",
-    sessions_check_new: "9e6ce87c3339629b",
+    sessions_check_new: "c9c9611842e7ac98",
     shared_record_home: "559379a9ddceae2e",
     site_design_drafts_step: "990ddd72db6e6467",
     site_design_publications_append_only: "0d7c6fa502c08e8d",

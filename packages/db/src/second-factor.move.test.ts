@@ -29,7 +29,7 @@ import {
   type InvitationMessage,
 } from "./accounts.js";
 import { insertOrganization } from "./catalog.js";
-import { openDatabase, type Database, type Queryable } from "./client.js";
+import { openDatabase, type Database, type Queryable, type Row } from "./client.js";
 import { migrate } from "./migrate.js";
 import { readSystemSettings, writeSystemSettings } from "./permissions.js";
 import { checkWriterConnection, grantWriterRole } from "./roles.js";
@@ -50,8 +50,8 @@ import {
   type EnrolmentMessage,
 } from "./second-factor.js";
 import { giveTestFactor, testKeyring } from "./second-factor.fixtures.js";
-import { resolveSession } from "./sessions.js";
-import { sql } from "./sql.js";
+import { resolveSession, runCleanup } from "./sessions.js";
+import { sql, type Sql } from "./sql.js";
 import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
 
 const ADMIN_EMAIL = "move.admin@example.org";
@@ -910,5 +910,157 @@ describe("the database's hold on a move (the writer role)", () => {
       );
     expect(outcome).toMatchObject({ constraint: "second_factors_state" });
     expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["active", "pending"]);
+  });
+});
+
+describe("T-104d's follow-ups (S-166)", () => {
+  /** A connection on which every statement `match` picks fails first (a count that never came). */
+  function failing(base: Database, match: (text: string) => boolean): Database {
+    const gate = (query: Sql): Promise<void> =>
+      match(query.text) ? Promise.reject(new Error("lock timeout")) : Promise.resolve();
+    const wrap = (q: Queryable): Queryable => ({
+      rows: async <R extends Row = Row>(query: Sql): Promise<R[]> => {
+        await gate(query);
+        return q.rows<R>(query);
+      },
+      execute: async (query: Sql): Promise<number> => {
+        await gate(query);
+        return q.execute(query);
+      },
+    });
+    return {
+      ...wrap(base),
+      transaction: <T>(work: (tx: Queryable) => Promise<T>): Promise<T> =>
+        base.transaction((tx) => work(wrap(tx))),
+      close: () => base.close(),
+    };
+  }
+
+  async function alertsOf(userId: UserId): Promise<number[]> {
+    return (
+      await db.rows<{ failures: number }>(sql`
+        SELECT failures FROM public.second_step_alerts WHERE user_id = ${userId}::uuid
+        ORDER BY created_at, id`)
+    ).map((x) => x.failures);
+  }
+
+  /** Starts and confirms a move from `token`'s session. */
+  async function move(person: EmailPerson, token: string): Promise<void> {
+    const start = await startAuthenticatorMove(db, keys, token);
+    if (!start.ok) throw new Error(JSON.stringify(start));
+    ok2(await sendSecondStepCode(db, token, "move", person.mail.deliver));
+    const done = await confirmAuthenticatorMove(db, keys, token, {
+      code: await codeNow(secretOf(start)),
+      emailCode: person.mail.last(),
+      source: source(),
+    });
+    if (!done.ok) throw new Error(JSON.stringify(done));
+  }
+
+  it("still tells the person about wrong emailed codes typed just before a move", async () => {
+    await ready();
+    const org = await organization();
+    const person = await emailPerson(org);
+    const here = await signInByEmail(person);
+    // Someone else, with the password, types a wrong emailed code whose count never comes.
+    const guess = await pending(person.userId, org);
+    ok2(await sendSecondStepCode(db, guess.token, "sign_in", person.mail.deliver));
+    const right = person.mail.last();
+    const wrong = right === "000000" ? "000001" : "000000";
+    const base = openDatabase(testDb.url, { max: 1 });
+    try {
+      const busy = failing(base, (text) =>
+        text.includes("DELETE FROM public.second_step_code_checks WHERE id"),
+      );
+      await completeSecondStep(busy, keys, guess.token, { source: source(), code: wrong }).catch(
+        () => undefined,
+      );
+    } finally {
+      await base.close();
+    }
+    const checks = await db.rows(sql`
+      SELECT 1 FROM public.second_step_code_checks WHERE user_id = ${person.userId}::uuid`);
+    expect(checks).toHaveLength(1);
+    await move(person, here.token);
+    const before = await alertsOf(person.userId);
+    await db.execute(sql`
+      UPDATE public.second_step_code_checks SET started_at = started_at - interval '2 hours'
+      WHERE user_id = ${person.userId}::uuid`);
+    await runCleanup(db);
+    // The email factor was revoked by the move, not a reset: still told.
+    expect(await alertsOf(person.userId)).toEqual([...before, 1]);
+  });
+
+  it("moves the time that ends the other sessions, and keeps the confirming one signed in", async () => {
+    await ready();
+    const org = await organization();
+    const person = await emailPerson(org);
+    const here = await signInByEmail(person);
+    const elsewhere = await signInByEmail(person);
+    const before = await db.rows<{ at: string; label: string | null; ends: string }>(sql`
+      SELECT u.sessions_valid_after::text AS at, s.client_label AS label, s.expires_at::text AS ends
+      FROM public.users u JOIN public.sessions s ON s.user_id = u.id
+      WHERE u.id = ${person.userId}::uuid AND s.id = ${here.sessionId}::uuid`);
+    await move(person, here.token);
+    const after = await db.rows<{ moved: boolean; after: boolean; same_end: boolean }>(sql`
+      SELECT u.sessions_valid_after > ${before[0]?.at ?? "-infinity"}::timestamptz AS moved,
+             s.signed_in_at > u.sessions_valid_after AS after,
+             abs(extract(epoch FROM s.expires_at - ${before[0]?.ends ?? ""}::timestamptz)) < 2
+               AS same_end
+      FROM public.users u JOIN public.sessions s ON s.user_id = u.id
+      WHERE u.id = ${person.userId}::uuid`);
+    // One session left, signed in after the new time, ending when it did.
+    expect(after).toEqual([{ moved: true, after: true, same_end: true }]);
+    // The same cookie still works, as the same session; the other ended.
+    expect(await resolveSession(db, here.token)).toMatchObject({
+      ok: true,
+      session: { sessionId: here.sessionId },
+    });
+    expect(await resolveSession(db, elsewhere.token)).toMatchObject({ code: "no_session" });
+    // A full session made again like that, without a move, is refused.
+    const outcome = await db
+      .execute(
+        sql`
+        INSERT INTO public.sessions (id, token_hash, user_id, organization_id, stage, signed_in_at,
+          created_at, last_seen_at, rotated_at, password_at, second_step_at, second_step_pass,
+          idle_seconds, absolute_seconds, expires_at)
+        SELECT ${newSessionId()}::uuid, ${hashSessionToken(newSessionToken())}, s.user_id,
+          s.organization_id, 'full', t, t, t, t, t, t, s.second_step_pass, s.idle_seconds,
+          s.absolute_seconds, t + make_interval(secs => s.absolute_seconds)
+        FROM public.sessions s, (SELECT clock_timestamp() AS t) c
+        WHERE s.id = ${here.sessionId}::uuid`,
+      )
+      .then(
+        () => ({ constraint: "none" }),
+        (error: unknown) => ({ constraint: (error as { constraint?: string }).constraint }),
+      );
+    expect(outcome).toMatchObject({ constraint: "sessions_new_full" });
+  });
+
+  it("refuses a plain set-up beside a factor in use by the constraint, not only the trigger", async () => {
+    await ready();
+    const org = await organization();
+    const person = await emailPerson(org);
+    const waiting = await pending(person.userId, org);
+    // As if two transactions both passed the trigger's check: the check off,
+    // in this transaction only.
+    const outcome = await db
+      .transaction(async (q) => {
+        await q.execute(
+          sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+        );
+        await q.execute(sql`
+          INSERT INTO public.second_factors
+            (id, user_id, kind, state, email, enrol_session_id, created_at, ratchet_generation,
+             last_step, chain_length)
+          VALUES (gen_random_uuid(), ${person.userId}::uuid, 'email', 'pending', ${person.email},
+                  ${waiting.sessionId}::uuid, clock_timestamp(), 0, -1, 1)`);
+      })
+      .then(
+        () => ({ constraint: "none" }),
+        (error: unknown) => ({ constraint: (error as { constraint?: string }).constraint }),
+      );
+    expect(outcome).toMatchObject({ constraint: "second_factors_one_active" });
+    expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["active"]);
   });
 });

@@ -135,6 +135,11 @@ const COVERED = [
   // (0014): a person's factors and pass are written and upgraded by a test
   // of their own below.
   "0268_authenticator_move.sql",
+  // 0271 (S-166) widens the one-active constraint to plain set-ups too,
+  // removing any plain set-up left beside a factor in use (never
+  // confirmable). Factors are newer than the seed (0014); the move's tests
+  // (second-factor.move.test.ts) cover it.
+  "0271_move_follow_ups.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
