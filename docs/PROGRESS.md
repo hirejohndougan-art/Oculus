@@ -3,6 +3,9 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-03 02:46 CT — Claude chat with John — Phase 6 paused
+- Result: John put Phase 6 (the Omeka S migration and cutover, T-090 to T-101) on a permanent pause; it is left out of progress counts.
+
 ## 2026-12-02 22:20 CT — Claude chat with John — S-159 merged (test releases can't hide a stable one)
 - Result: merged, not reviewed (risky)
 - What changed: the update check no longer counts releases refused only for an untrusted key (test releases) toward its three tries; it looks further (at most 30, within its time limit). D-209 amended.
