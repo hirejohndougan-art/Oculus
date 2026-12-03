@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 06:35 CT — Claude chat with John — T-127a merged (update job on the Problems screen)
+- Result: merged, not reviewed
+- What changed: "updates from GitHub" among Oculus's checks on itself where the server follows `main` with the cron script: fails, with the cron fix, when the job has stopped (the live server's case since Dec 2), never ran, can't be read, failed, couldn't reach GitHub or found a rewritten branch, and names a waiting database update. T-127b (email) filed.
+- Decisions: none
+- Review: n/a (later review; T-127a in REVIEW-LATER.md)
+- Gate: format, lint and typecheck of the changed files; update-git-status.test.ts (8 passed)
+- Next: T-125 (Check now and Update now), T-124a.
+
 ## 2026-12-03 06:15 CT — Claude chat with John — T-124 merged (artifact icons)
 - Result: merged, not reviewed (risky)
 - What changed: 1,100 artifact icons (321 drawings, 779 colour variations) from `tools/artifact-icons/build.py` into @oculus/core and the admin; the falling icons as the sign-in artwork (still with reduce motion) and sign-in words that no longer assume an authenticator app; icons in every sidebar link, the main empty screens, each item list row and the public home page's type tiles (`/site/artifact-icons/<id>.svg`, exact ids only). Admin icons are decorative spans with a `data:` background, so the screens' "no image made from record text" checks keep their meaning. Filed T-124a to T-124k (nightly drawing batches, choosing icons, wizards, an organization's own sign-in photos) and T-125 to T-127 (Check now and Update now, database updates from the admin, a louder update-job warning). Built as T-119 to T-122 and D-235 and renumbered after another chat took those numbers.

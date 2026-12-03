@@ -142,7 +142,11 @@ import {
 } from "./staff-api.js";
 import { automaticChangeLog, updateChangeLog } from "./update-change-log.js";
 import { AutomaticUpdates } from "./update-automatic.js";
-import { GIT_UPDATES_STATUS_ENV } from "./update-git-status.js";
+import {
+  GIT_UPDATES_STATUS_ENV,
+  gitUpdateSelfCheck,
+  readGitUpdateStatus,
+} from "./update-git-status.js";
 import {
   HEALTHY_START_MS,
   updateManagerFromEnv,
@@ -849,6 +853,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                   ? "No old secret key is still set."
                   : "An old secret key is still set (OCULUS_SECRET_KEY_PREVIOUS). Run npm run reseal-secrets, then remove it.",
             },
+            // The update job, where this server follows GitHub with the cron script (T-127).
+            ...(gitStatusFile === undefined
+              ? []
+              : [gitUpdateSelfCheck(await readGitUpdateStatus(gitStatusFile))]),
             // The host check (T-111a, D-234): what this host lets Oculus do.
             ...(
               await runHostCheck({

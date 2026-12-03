@@ -94,3 +94,78 @@ export async function readGitUpdateStatus(
     return code === "ENOENT" ? { state: "never_run" } : { state: "unreadable" };
   }
 }
+
+/** Where to look when the update job has stopped (deploy/siteground/README.md). */
+const CRON_FIX =
+  "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh` every 30 minutes, and read ~/oculus-update.log.";
+
+/**
+ * The update job as one of Oculus's checks on itself (T-127, the Problems
+ * screen): fine while it runs and the site is on the newest commit; failing,
+ * with the fix, when it has stopped, can't be read, couldn't update, or an
+ * update with database changes waits for a person.
+ */
+export function gitUpdateSelfCheck(status: GitUpdateStatus): {
+  readonly check: string;
+  readonly ok: boolean;
+  readonly detail: string;
+} {
+  const check = "updates from GitHub";
+  switch (status.state) {
+    case "never_run":
+      return {
+        check,
+        ok: false,
+        detail: `The update job hasn't run yet, so this site doesn't update itself. ${CRON_FIX}`,
+      };
+    case "unreadable":
+      return {
+        check,
+        ok: false,
+        detail: `The update job's status file (${GIT_UPDATES_STATUS_ENV}) can't be read. Run the job once by hand and read ~/oculus-update.log.`,
+      };
+    default:
+      break;
+  }
+  if (status.stale) {
+    return {
+      check,
+      ok: false,
+      detail: `The update job hasn't run since ${status.checkedAt}, so this site has stopped updating itself. ${CRON_FIX}`,
+    };
+  }
+  switch (status.state) {
+    case "held":
+      return {
+        check,
+        ok: false,
+        detail: `An update with database changes is waiting (${String(status.migrations)} new ${status.migrations === 1 ? "migration" : "migrations"}). Install it over SSH with update.sh --migrate, as deploy/siteground/README.md says.`,
+      };
+    case "failed":
+      return {
+        check,
+        ok: false,
+        detail:
+          "The last update didn't build, so the site stayed on its version. Read ~/oculus-update.log.",
+      };
+    case "unreachable":
+      return {
+        check,
+        ok: false,
+        detail:
+          "The update job couldn't reach GitHub at its last run. It tries again in half an hour; if this lasts, read ~/oculus-update.log.",
+      };
+    case "not_fast_forward":
+      return {
+        check,
+        ok: false,
+        detail: `The ${status.branch} branch's history was rewritten, so nothing was updated. A person must look: read ~/oculus-update.log.`,
+      };
+    default:
+      return {
+        check,
+        ok: true,
+        detail: `The update job last ran at ${status.checkedAt}; the site runs the newest commit on ${status.branch}.`,
+      };
+  }
+}

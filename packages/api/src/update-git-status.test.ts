@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   GIT_UPDATES_STALE_MS,
+  GIT_UPDATES_STATUS_ENV,
+  gitUpdateSelfCheck,
   gitUpdateStatusFrom,
   readGitUpdateStatus,
 } from "./update-git-status.js";
@@ -78,5 +80,58 @@ describe("the update script's status (D-229)", () => {
     writeFileSync(file, JSON.stringify({ ...GOOD, pad: "x".repeat(5000) }));
     expect(await readGitUpdateStatus(file, AT)).toEqual({ state: "unreadable" });
     expect(await readGitUpdateStatus(dir, AT)).toEqual({ state: "unreadable" });
+  });
+});
+
+describe("the update job on the Problems screen (T-127)", () => {
+  const now = Date.parse("2026-12-03T12:00:00Z");
+  const run = (state: string, checkedAt: string, migrations = 0) =>
+    gitUpdateStatusFrom(
+      {
+        version: 1,
+        checkedAt,
+        state,
+        branch: "main",
+        running: "a".repeat(40),
+        latest: "b".repeat(40),
+        migrations,
+      },
+      now,
+    );
+
+  it("is fine while the job runs and the site is up to date", () => {
+    const check = gitUpdateSelfCheck(run("up_to_date", "2026-12-03T11:45:00Z"));
+    expect(check.ok).toBe(true);
+    expect(check.check).toBe("updates from GitHub");
+  });
+
+  it("fails with the fix when the job has stopped, whatever its last result", () => {
+    for (const state of ["up_to_date", "updated", "held"]) {
+      const check = gitUpdateSelfCheck(run(state, "2026-12-02T06:06:00Z"));
+      expect([state, check.ok]).toEqual([state, false]);
+      expect(check.detail).toContain("hasn't run since 2026-12-02T06:06:00Z");
+      expect(check.detail).toContain("Cron Jobs");
+    }
+  });
+
+  it("fails when the job never ran or its file can't be read", () => {
+    expect(gitUpdateSelfCheck({ state: "never_run" }).ok).toBe(false);
+    expect(gitUpdateSelfCheck({ state: "unreadable" }).detail).toContain(GIT_UPDATES_STATUS_ENV);
+  });
+
+  it("names a waiting database update and how to install it", () => {
+    const check = gitUpdateSelfCheck(run("held", "2026-12-03T11:45:00Z", 2));
+    expect(check.ok).toBe(false);
+    expect(check.detail).toContain("2 new migrations");
+    expect(check.detail).toContain("update.sh --migrate");
+  });
+
+  it("fails on a failed build, an unreachable GitHub and a rewritten branch", () => {
+    for (const state of ["failed", "unreachable", "not_fast_forward"]) {
+      expect([state, gitUpdateSelfCheck(run(state, "2026-12-03T11:45:00Z")).ok]).toEqual([
+        state,
+        false,
+      ]);
+    }
   });
 });
