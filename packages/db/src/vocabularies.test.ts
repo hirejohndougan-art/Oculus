@@ -209,7 +209,7 @@ describe("term keys", () => {
     expect(keyOf(DEPOT)).not.toBe(keyOf({ label: "invented street depot" }));
     // A URI term is its URI: a stale label is still the same term.
     expect(keyOf(LCSH)).toBe(keyOf({ ...LCSH, label: "Railroad" }));
-    expect(keyOf(CHAIR)).toBe(keyOf({ ...CHAIR, uri: "http://nomenclature.info/nom/1/" }));
+    expect(keyOf(CHAIR)).toBe(keyOf({ ...CHAIR, label: "Chairs" }));
     // The same label without a URI, or in another vocabulary, is another term.
     expect(keyOf(LCSH)).not.toBe(keyOf({ label: "Railroads", vocabulary: "lcsh" }));
     expect(keyOf({ label: "Railroads", vocabulary: "lcsh" })).not.toBe(
@@ -239,7 +239,8 @@ describe("term keys", () => {
         "8c4c9a1e47e897c7c6cefcb41028d322a5212a08d7c9a15dae41e415cfa72b08",
       ],
       [
-        { label: "Chair", vocabulary: "nomenclature", uri: "https://NOMENCLATURE.info/nom/./1/" },
+        // The written form must be canonical since T-009a; the bytes are the same.
+        { label: "Chair", vocabulary: "nomenclature", uri: "https://nomenclature.info/nom/1" },
         "nomenclature\u0000uri\u0000//nomenclature.info/nom/1",
         "a713180cb7eaba14a4d9cbe682b49b858145adefabe8dbd28c76996bf007df0b",
       ],
@@ -253,6 +254,9 @@ describe("term keys", () => {
   it("are given only for terms core accepts", () => {
     expect(codes(termKey({ label: "Railroads", uri: LCSH.uri }))).toEqual(["vocabulary_missing"]);
     expect(codes(termKey({ label: " padded" }))).toEqual(["invalid_text"]);
+    expect(codes(termKey({ ...CHAIR, uri: "http://nomenclature.info/nom/1/" }))).toEqual([
+      "not_canonical",
+    ]);
   });
 });
 
@@ -290,7 +294,7 @@ describe("stored terms", () => {
         await tx((q) =>
           saveTerm(q, {
             organizationId: org,
-            term: { ...CHAIR, uri: "http://nomenclature.info/nom/1" },
+            term: { ...CHAIR, label: "Chairs" },
           }),
         ),
       ),
@@ -589,15 +593,14 @@ describe("staff-only counts (nothing typed in a record shown as a term)", () => 
   it("shows a term's canonical URI, never the URI as a record typed it", async () => {
     await ready();
     const org = await organization();
-    // The same term key as CHAIR (dot segments resolve, the scheme is ignored),
-    // with a staff note hidden in the path.
+    // A URI typed another way (dot segments, a staff note in the path, http)
+    // is refused since T-009a, so records hold the canonical form only.
     const typed = "http://nomenclature.info/nom/AAA-secret-note/../1";
     const odd = { label: "Chair", vocabulary: "nomenclature", uri: typed };
-    expect(ok(validateControlledTerm(odd)).uri).toBe(typed);
-    expect(keyOf(odd)).toBe(keyOf(CHAIR));
+    expect(codes(validateControlledTerm(odd))).toEqual(["not_canonical"]);
     expect(canonicalTermUri(typed)).toBe("http://nomenclature.info/nom/1");
     const a = await record(org, { object_name: CHAIR });
-    const b = await record(org, { techniques: [odd] });
+    const b = await record(org, { techniques: [{ ...CHAIR, label: "Chairs" }] });
     for (const id of [a, b]) ok(await refresh(org, id));
 
     const all = ok(await termUsageCounts(db, org));
@@ -606,15 +609,15 @@ describe("staff-only counts (nothing typed in a record shown as a term)", () => 
       {
         termKey: keyOf(CHAIR),
         vocabulary: "nomenclature",
-        uri: "http://nomenclature.info/nom/1",
+        uri: "https://nomenclature.info/nom/1",
         records: 2,
       },
     ]);
-    // Only the odd spelling counted (one field): still the canonical form.
+    // Only the second label counted (one field): the URI, not the label.
     const inField = ok(await termUsageCounts(db, org, { fieldKey: "techniques" }));
     expect(JSON.stringify(inField)).not.toMatch(/secret|\.\./i);
     expect(inField.counts.map((c) => [c.uri, c.records])).toEqual([
-      ["http://nomenclature.info/nom/1", 1],
+      ["https://nomenclature.info/nom/1", 1],
     ]);
     // A stored term shows the organization's own URI.
     ok(await tx((q) => saveTerm(q, { organizationId: org, term: CHAIR })));

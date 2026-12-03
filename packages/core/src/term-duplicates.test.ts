@@ -285,7 +285,7 @@ describe("findNearDuplicateTerms finds what the code before S-005a found", () =>
       label = (label.trim() || "Depot") + pick(designators);
       terms.push(
         rand(8) === 0
-          ? { label, uri: `https://example.org/gnis/${String(rand(50))}`, vocabulary: "gnis" }
+          ? { label, uri: `https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/${String(1 + rand(50))}`, vocabulary: "gnis" }
           : { label },
       );
     }
@@ -397,7 +397,7 @@ describe("findNearDuplicateTerms: what it leaves alone", () => {
           uri: "http://id.loc.gov/authorities/names/n00000001",
           vocabulary: "lcnaf",
         },
-        { label: "Railroad", uri: "https://example.org/gnis/1", vocabulary: "gnis" },
+        { label: "Railroad", uri: "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1", vocabulary: "gnis" },
       ]),
     ).toEqual([]);
   });
@@ -533,10 +533,10 @@ describe("findNearDuplicateTerms: results and limits", () => {
     expect(r.value.truncated).toBe(false);
   });
 
-  it("matches URIs by termUriKey, so http and https copies are the same", () => {
+  it("pairs two labels for one URI (canonical, T-009a)", () => {
     const c = find([
-      { label: "Lantern", uri: "http://nomenclature.info/nom/1234", vocabulary: "nomenclature" },
-      { label: "Lanterns", uri: "https://NOMENCLATURE.info/nom/1234/", vocabulary: "nomenclature" },
+      { label: "Lantern", uri: "https://nomenclature.info/nom/1234", vocabulary: "nomenclature" },
+      { label: "Lanterns", uri: "https://nomenclature.info/nom/1234", vocabulary: "nomenclature" },
       { label: "Lamp", uri: "https://nomenclature.info/nom/1235", vocabulary: "nomenclature" },
     ]);
     expect(summary(c)).toEqual([[0, 1, "same_uri"]]);
@@ -664,9 +664,9 @@ describe("findNearDuplicateTerms: results and limits", () => {
 
   it("only compares URIs when every term has one", () => {
     const r = findNearDuplicateTerms([
-      { label: "Depot", uri: "https://example.org/gnis/1", vocabulary: "gnis" },
-      { label: "Depot", uri: "https://example.org/gnis/2", vocabulary: "gnis" },
-      { label: "Depot", uri: "http://example.org/gnis/1", vocabulary: "gnis" },
+      { label: "Depot", uri: "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1", vocabulary: "gnis" },
+      { label: "Depot", uri: "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/2", vocabulary: "gnis" },
+      { label: "Depots", uri: "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1", vocabulary: "gnis" },
     ]);
     expect(r.ok && summary(r.value.candidates)).toEqual([[0, 2, "same_uri"]]);
   });

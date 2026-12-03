@@ -58,12 +58,16 @@ describe("the vocabulary list", () => {
       ["lcsh", "lc_authority"],
       ["lcnaf", "lc_authority"],
       ["lcgft", "lc_authority"],
-      ["nomenclature", "site"],
-      ["gnis", "web_address"],
+      ["nomenclature", "nomenclature_concept"],
+      ["gnis", "gnis_feature"],
       ["local", "none"],
     ]);
     expect(vocabulary("lcsh")?.uriForm).toBe("http://id.loc.gov/authorities/subjects/{LCCN}");
     expect(vocabulary("lcgft")?.uriForm).toBe("http://id.loc.gov/authorities/genreForms/{LCCN}");
+    expect(vocabulary("nomenclature")?.uriForm).toBe("https://nomenclature.info/nom/{number}");
+    expect(vocabulary("gnis")?.uriForm).toBe(
+      "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/{Feature ID}",
+    );
   });
 
   it("finds nothing for unknown codes, built-in names or non-text", () => {
@@ -112,22 +116,24 @@ describe("validateControlledTerm: accepted terms", () => {
     expect(validateControlledTerm({ label: "Dickinson", vocabulary: "gnis" }).ok).toBe(true);
   });
 
-  it("accepts a Nomenclature URI on nomenclature.info", () => {
-    for (const uri of ["https://nomenclature.info/nom/1234", "https://www.nomenclature.info/x"]) {
+  it("accepts a Nomenclature term's URI, https://nomenclature.info/nom/<number> (T-009a)", () => {
+    for (const uri of ["https://nomenclature.info/nom/1234", "https://nomenclature.info/nom/1"]) {
       expect(validateControlledTerm({ label: "Lantern", uri, vocabulary: "nomenclature" }).ok).toBe(
         true,
       );
     }
   });
 
-  it("accepts any web address for GNIS, whose URI form isn't confirmed", () => {
-    expect(
-      validateControlledTerm({
-        label: "Dickinson",
-        uri: "https://example.org/gnis/1",
-        vocabulary: "gnis",
-      }).ok,
-    ).toBe(true);
+  it("accepts USGS's page for a GNIS feature, by its Feature ID (T-009a)", () => {
+    for (const id of ["1", "1356108", "99999999"]) {
+      expect(
+        validateControlledTerm({
+          label: "Dickinson",
+          uri: `https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/${id}`,
+          vocabulary: "gnis",
+        }).ok,
+      ).toBe(true);
+    }
   });
 
   it("returns a frozen copy, not the input", () => {
@@ -251,14 +257,68 @@ describe("validateControlledTerm: refused terms", () => {
     ).toBe("invalid_lccn");
   });
 
-  it("refuses the bare Nomenclature site and addresses with their own port", () => {
+  it("refuses the bare Nomenclature site, addresses that aren't a term, and their own ports", () => {
     const nom = (uri: string): string | undefined =>
       code({ label: "Lantern", uri, vocabulary: "nomenclature" });
     expect(nom("https://nomenclature.info/")).toBe("not_a_term");
     expect(nom("https://www.nomenclature.info")).toBe("not_a_term");
+    expect(nom("https://nomenclature.info/nom/")).toBe("not_a_term");
+    expect(nom("https://nomenclature.info/nom/agent/2")).toBe("not_a_term");
+    expect(nom("https://nomenclature.info/nom/0")).toBe("not_a_term");
+    expect(nom("https://nomenclature.info/nom/12345678")).toBe("not_a_term");
+    expect(nom("https://nomenclature.info/nom/AAA-secret-note/../1")).toBe("not_canonical");
     expect(nom("https://nomenclature.info:8443/nom/1")).toBe("wrong_site");
     expect(nom("http://nomenclature.info:443/nom/1")).toBe("wrong_site");
-    expect(nom("https://nomenclature.info:443/nom/1")).toBeUndefined(); // the default port
+  });
+
+  it("refuses Nomenclature and GNIS variants as not canonical, naming the canonical form", () => {
+    const issue = (uri: string, v: string) =>
+      validateControlledTerm({ label: "X", uri, vocabulary: v });
+    for (const uri of [
+      "http://nomenclature.info/nom/1234",
+      "https://www.nomenclature.info/nom/1234",
+      "https://nomenclature.info/nom/1234/",
+      "https://nomenclature.info/nom/1234.jsonld",
+      "https://nomenclature.info/nom/1234?lang=fr",
+      "https://nomenclature.info:443/nom/1234",
+    ]) {
+      const r = issue(uri, "nomenclature");
+      expect(!r.ok && r.issues[0]?.code, uri).toBe("not_canonical");
+      expect(!r.ok && r.issues[0]?.message, uri).toContain("https://nomenclature.info/nom/1234.");
+    }
+    for (const uri of [
+      "http://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1356108",
+      "https://edits.nationalmap.gov/apps/gaz-domestic/public/search/names/1356108",
+      "https://geonames.usgs.gov/apex/f?p=gnispq:3:::NO::P3_FID:1356108",
+      "http://gnis-ld.org/lod/gnis/feature/1356108",
+    ]) {
+      const r = issue(uri, "gnis");
+      expect(!r.ok && r.issues[0]?.code, uri).toBe("not_canonical");
+      expect(!r.ok && r.issues[0]?.message, uri).toContain(
+        "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1356108.",
+      );
+    }
+  });
+
+  it("refuses GNIS addresses that aren't one domestic feature", () => {
+    const gnis = (uri: string): string | undefined => code({ label: "X", uri, vocabulary: "gnis" });
+    expect(gnis("https://example.org/gnis/1")).toBe("wrong_site");
+    expect(gnis("https://edits.nationalmap.gov/apps/gaz-domestic/public/search/names")).toBe(
+      "not_a_feature",
+    );
+    expect(gnis("https://edits.nationalmap.gov/apps/gaz-antarctica/public/summary/2826003")).toBe(
+      "not_a_feature",
+    );
+    expect(gnis("https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/0")).toBe(
+      "not_a_feature",
+    );
+    expect(gnis("https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/123456789")).toBe(
+      "not_a_feature",
+    );
+    expect(gnis("https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/12a")).toBe(
+      "not_a_feature",
+    );
+    expect(gnis("https://geonames.usgs.gov/apex/f?p=138:1:::NO:::")).toBe("not_a_feature");
   });
 
   it("refuses a Nomenclature URI on another site", () => {
@@ -322,6 +382,63 @@ describe("termUriKey", () => {
 });
 
 describe("normalizeTermUri", () => {
+  it("turns Nomenclature addresses and pages into the term's URI (T-009a)", () => {
+    const cases: [string, string, string[]][] = [
+      ["https://nomenclature.info/nom/1090", "https://nomenclature.info/nom/1090", []],
+      [
+        "http://www.nomenclature.info/nom/1090.jsonld#x",
+        "https://nomenclature.info/nom/1090",
+        ["changed_scheme", "removed_www", "removed_file_ending", "removed_fragment"],
+      ],
+      [
+        "https://page.nomenclature.info/parcourir-browse.app?id=12900&lang=en&ws=INT",
+        "https://nomenclature.info/nom/12900",
+        ["page_to_uri"],
+      ],
+      [
+        "https://nomenclature.info/nom/271/",
+        "https://nomenclature.info/nom/271",
+        ["removed_trailing_slash"],
+      ],
+    ];
+    for (const [input, uri, changes] of cases) {
+      const r = normalizeTermUri(input);
+      if (!r.ok) throw new Error(`${input}: ${JSON.stringify(r.issues)}`);
+      expect([r.value.uri, r.value.vocabulary, r.value.changes.map((c) => c.code)], input).toEqual([
+        uri,
+        "nomenclature",
+        changes,
+      ]);
+    }
+    const page = normalizeTermUri("https://page.nomenclature.info/parcourir-browse.app?lang=en");
+    expect(!page.ok && page.issues[0]?.code).toBe("not_a_term");
+  });
+
+  it("turns GNIS feature links into USGS's page for the feature (T-009a)", () => {
+    const want = "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1577207";
+    for (const [input, changes] of [
+      [want, []],
+      [
+        "https://edits.nationalmap.gov/apps/gaz-domestic/public/search/names/1577207",
+        ["changed_address"],
+      ],
+      ["http://geonames.usgs.gov/apex/f?p=GNISPQ:3:::NO::P3_FID:1577207", ["changed_address"]],
+      ["http://gnis-ld.org/lod/gnis/feature/1577207", ["changed_address"]],
+      [
+        "http://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1577207/",
+        ["removed_trailing_slash", "changed_scheme"],
+      ],
+    ] as [string, string[]][]) {
+      const r = normalizeTermUri(input);
+      if (!r.ok) throw new Error(`${input}: ${JSON.stringify(r.issues)}`);
+      expect([r.value.uri, r.value.vocabulary, r.value.changes.map((c) => c.code)], input).toEqual([
+        want,
+        "gnis",
+        changes,
+      ]);
+    }
+  });
+
   it("leaves a canonical URI alone", () => {
     expect(normalizeTermUri(HURRICANES)).toEqual({
       ok: true,

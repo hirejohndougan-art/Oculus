@@ -21,22 +21,24 @@
  *   prefixes `sh` (subjects), `gf` (genre/form) and `n` with at most one more
  *   letter (names: `n`, `nb`, `no` and `nr` were seen) come from a sample of
  *   about 400 id.loc.gov URIs; LC's prefix list itself wasn't checked.
- * - `nomenclature`: Nomenclature 4.0 for Museum Cataloging. nomenclature.info
- *   couldn't be reached from the build sandbox, so its term URI form is not
- *   confirmed. Only the site is checked: a URI must be on nomenclature.info
- *   (the address AASLH gives for the online Nomenclature), with no port of
- *   its own, and not the bare site root. Tried again on 2026-11-23 (T-009a):
- *   nomenclature.info still couldn't be read. Secondary sources (the BARTOC
- *   vocabulary registry and an archived copy of the Nomenclature ontology)
- *   give `https://nomenclature.info/nom/` as the vocabulary's URI, but no
- *   concept URI from the issuer, so the check is not tightened on that.
- * - `gnis`: the USGS Geographic Names Information System. The USGS sites
- *   couldn't be reached either, so a GNIS URI is checked only as a web
- *   address (by the template check), not against a pattern. On 2026-11-23
- *   the USGS "Domestic Names" page could be read: it links the search
- *   application (edits.nationalmap.gov/apps/gaz-domestic) and says features
- *   have a "unique Feature ID", but gives no URL or URI form for a feature,
- *   and the application's help page couldn't be read, so this is unchanged.
+ * - `nomenclature`: Nomenclature 4.0 for Museum Cataloging. Confirmed
+ *   2026-12-03 (T-009a) from the issuer: Nomenclature's documentation and
+ *   update notes give a concept's URI as `https://nomenclature.info/nom/`
+ *   and its number (`https://nomenclature.info/nom/1090`), and each term's
+ *   page names it as its "Nomenclature URI". The canonical form is exactly
+ *   that, https and no `www.`; `normalizeTermUri` also turns `http://`,
+ *   `www.`, a trailing slash, a file ending (`.jsonld`, `.ttl`, `.rdf`) and
+ *   a term's page (`page.nomenclature.info/parcourir-browse.app?id=1090`)
+ *   into it.
+ * - `gnis`: the USGS Geographic Names Information System. USGS publishes no
+ *   URI form; a feature has a numeric Feature ID, and USGS's own page for it
+ *   is `https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/` and
+ *   the ID (the form Wikidata's GNIS Feature ID property, P590, links, and
+ *   the one OpenStreetMap uses). That page is the canonical form here;
+ *   `normalizeTermUri` also turns the same app's `/public/search/names/` ID,
+ *   the retired `geonames.usgs.gov` `P3_FID:` links and GNIS-LD's
+ *   `gnis-ld.org/lod/gnis/feature/` ID into it. A Feature ID is 1 to 8
+ *   digits.
  *
  * `findLcTermsWithoutUri` (term-uri-report.ts) lists LC terms stored with no
  * URI, for Data Cleaning.
@@ -50,9 +52,9 @@
  * `www.`, `.html` or `.json` on the end, a trailing slash, an upper case
  * prefix, a query or fragment) are refused with `not_canonical`, and only
  * `normalizeTermUri` turns them into the canonical URI, listing every change.
- * Nomenclature and GNIS URIs are stored as given, since their canonical form
- * isn't known; `termUriKey` compares them loosely (scheme, host case, a
- * trailing slash or dot) without changing what is stored.
+ * Nomenclature and GNIS URIs are held to their canonical forms the same way
+ * (T-009a, 2026-12-03): another form is refused with `not_canonical`, naming
+ * the canonical URI. `termUriKey` still compares any URIs loosely.
  *
  * `controlledTermChecker` plugs these rules into `checkRecordAgainstTemplate`
  * as `checkers.controlled_term`. Lookups use Maps, so text such as
@@ -90,11 +92,12 @@ export type VocabularyCode = (typeof VOCABULARY_CODES)[number];
  * What can be checked about a vocabulary's URIs:
  * - `lc_authority`: the exact id.loc.gov authority form, including the
  *   control number.
- * - `site`: only that the URI is on the issuer's site.
- * - `web_address`: only that it is a web address (the form isn't confirmed).
+ * - `nomenclature_concept`: `https://nomenclature.info/nom/` and the term's
+ *   number (T-009a).
+ * - `gnis_feature`: USGS's page for the feature, by its Feature ID (T-009a).
  * - `none`: the vocabulary's terms have no URI.
  */
-export type UriCheck = "lc_authority" | "site" | "web_address" | "none";
+export type UriCheck = "lc_authority" | "nomenclature_concept" | "gnis_feature" | "none";
 
 export interface Vocabulary {
   readonly code: VocabularyCode;
@@ -117,6 +120,23 @@ export interface ControlledTerm {
 }
 
 const LC_BASE = "http://id.loc.gov/authorities/";
+const NOMENCLATURE_BASE = "https://nomenclature.info/nom/";
+const LC_HOSTS: ReadonlySet<string> = new Set(["id.loc.gov", "www.id.loc.gov"]);
+const NOMENCLATURE_HOSTS: ReadonlySet<string> = new Set([
+  "nomenclature.info",
+  "www.nomenclature.info",
+  "page.nomenclature.info",
+]);
+
+/** The host name in lower case, without trailing dots ("ID.loc.gov." → "id.loc.gov"), or "". */
+function looseHost(uri: string): string {
+  try {
+    return trimEnd(new URL(uri).hostname, ".");
+  } catch {
+    return "";
+  }
+}
+const GNIS_BASE = "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/";
 
 /** The vocabularies Oculus knows, in the order lists show them. */
 export const VOCABULARIES: readonly Vocabulary[] = Object.freeze(
@@ -150,15 +170,16 @@ export const VOCABULARIES: readonly Vocabulary[] = Object.freeze(
       label: "Nomenclature 4.0 for Museum Cataloging",
       shortLabel: "Nomenclature",
       issuer: "Canadian Heritage Information Network and AASLH",
-      uriCheck: "site",
-      uriForm: "https://nomenclature.info/…",
+      uriCheck: "nomenclature_concept",
+      uriForm: `${NOMENCLATURE_BASE}{number}`,
     },
     {
       code: "gnis",
       label: "Geographic Names Information System",
       shortLabel: "GNIS",
       issuer: "U.S. Geological Survey",
-      uriCheck: "web_address",
+      uriCheck: "gnis_feature",
+      uriForm: `${GNIS_BASE}{Feature ID}`,
     },
     {
       code: "local",
@@ -186,10 +207,6 @@ const LC_PREFIX: ReadonlyMap<VocabularyCode, RegExp> = new Map<VocabularyCode, R
   ["lcsh", /^sh$/],
   ["lcnaf", /^n[a-z]?$/],
   ["lcgft", /^gf$/],
-]);
-const NOMENCLATURE_HOSTS: ReadonlySet<string> = new Set([
-  "nomenclature.info",
-  "www.nomenclature.info",
 ]);
 
 /** The vocabulary with this code, or undefined. */
@@ -345,32 +362,33 @@ function checkUri(
         issues.add(path, "not_canonical", `${shown(uri)} should be stored as ${lc.uri}.`);
       }
       return;
-    case "site":
-      if (!NOMENCLATURE_HOSTS.has(hostOf(uri)) || portOf(uri) !== "") {
-        issues.add(
-          path,
-          "wrong_site",
-          `${shown(uri)} is not on nomenclature.info, where ${vocab.shortLabel} terms are published.`,
-        );
-      } else if (pathOf(uri) === "/" || pathOf(uri) === "") {
-        issues.add(
-          path,
-          "not_a_term",
-          `${shown(uri)} is the Nomenclature site itself, not one of its terms.`,
-        );
-      }
-      return;
-    case "web_address":
+    case "nomenclature_concept":
+    case "gnis_feature": {
       // Compared by host name (any port, case or trailing dot), so an LC or
-      // Nomenclature address written another way can't pass as GNIS.
-      if (OTHER_VOCABULARY_HOSTS.has(looseHost(uri)) || lc.idLocGov) {
+      // Nomenclature address written another way is named for what it is.
+      const host = looseHost(uri);
+      if (LC_HOSTS.has(host) || (vocab.code === "gnis" && NOMENCLATURE_HOSTS.has(host))) {
         issues.add(
           path,
           "wrong_vocabulary",
           `${shown(uri)} is from another vocabulary, not ${vocab.shortLabel}.`,
         );
+        return;
+      }
+      const parsed = parseOtherUri(uri);
+      if (!parsed.ok || parsed.vocabulary !== vocab.code) {
+        issues.add(
+          path,
+          parsed.ok ? "wrong_vocabulary" : parsed.recognized ? parsed.code : "wrong_site",
+          parsed.ok
+            ? `${shown(uri)} is from ${vocabulary(parsed.vocabulary)?.shortLabel ?? ""}, not ${vocab.shortLabel}.`
+            : `This is not a ${vocab.shortLabel} URI (${vocab.uriForm ?? ""}). ${parsed.message}`,
+        );
+      } else if (parsed.uri !== uri) {
+        issues.add(path, "not_canonical", `${shown(uri)} should be stored as ${parsed.uri}.`);
       }
       return;
+    }
   }
 }
 
@@ -397,18 +415,6 @@ function urlProblem(text: string): string | undefined {
   return webUrlProblem(text);
 }
 
-/** Hosts whose addresses belong to a vocabulary other than GNIS. */
-const OTHER_VOCABULARY_HOSTS: ReadonlySet<string> = new Set([
-  "id.loc.gov",
-  "www.id.loc.gov",
-  ...NOMENCLATURE_HOSTS,
-]);
-
-/** The host name in lower case, without trailing dots ("ID.loc.gov." → "id.loc.gov"). */
-function looseHost(uri: string): string {
-  return trimEnd(hostOf(uri), ".");
-}
-
 /**
  * A key for comparing term URIs: two URIs with the same key name the same
  * term. It ignores the scheme (http or https), the case of the host name,
@@ -430,37 +436,11 @@ export function termUriKey(uri: string): string {
   }
 }
 
-/** The port written in a web address, or "" for none or the scheme's default. */
-function portOf(uri: string): string {
-  try {
-    return new URL(uri).port;
-  } catch {
-    return "";
-  }
-}
-
-function pathOf(uri: string): string {
-  try {
-    return new URL(uri).pathname;
-  } catch {
-    return "";
-  }
-}
-
 /** `text` without any trailing `ch` (a loop, not a regex, so it is linear). */
 function trimEnd(text: string, ch: string): string {
   let end = text.length;
   while (end > 0 && text[end - 1] === ch) end -= 1;
   return text.slice(0, end);
-}
-
-/** The lower-case host name of a web address that already passed `webUrlProblem`. */
-function hostOf(uri: string): string {
-  try {
-    return new URL(uri).hostname;
-  } catch {
-    return "";
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -477,7 +457,9 @@ export interface TermUriChange {
     | "removed_trailing_slash"
     | "removed_query"
     | "removed_fragment"
-    | "rwo_to_authority";
+    | "rwo_to_authority"
+    | "page_to_uri"
+    | "changed_address";
   readonly message: string;
 }
 
@@ -493,12 +475,26 @@ export interface NormalizedTermUri {
 export const MAX_TERM_URI_TEXT_LENGTH = 500;
 
 /**
- * Turn a pasted id.loc.gov address for an LCSH, LCNAF or LCGFT authority into
- * its canonical URI, listing every change, or explain why it isn't one. Only
- * Library of Congress URIs are recognized: the other vocabularies' canonical
- * forms aren't confirmed (see the header). Never throws.
+ * Turn a pasted id.loc.gov address for an LCSH, LCNAF or LCGFT authority, a
+ * Nomenclature term's address or a GNIS feature's into its canonical URI,
+ * listing every change, or explain why it isn't one (see the header). Never
+ * throws.
  */
 export function normalizeTermUri(input: unknown): Validated<NormalizedTermUri> {
+  const other = parseOtherUri(input);
+  if (other.ok) {
+    return {
+      ok: true,
+      value: Object.freeze({
+        uri: other.uri,
+        vocabulary: other.vocabulary,
+        changes: Object.freeze(other.changes.map((c) => Object.freeze(c))),
+      }),
+    };
+  }
+  if (other.recognized) {
+    return { ok: false, issues: Object.freeze([lcIssue(other.code, other.message)]) };
+  }
   const parsed = parseLcUri(input);
   if (!parsed.ok) {
     const message = parsed.idLocGov
@@ -668,4 +664,190 @@ function lccnProblem(id: string): string | undefined {
     (id.length === 11 && (letters === 1 || letters === 3)) ||
     (id.length === 12 && letters === 2);
   return ok ? undefined : "has the wrong number of letters for its length";
+}
+
+// ---------------------------------------------------------------------------
+// Nomenclature and GNIS URIs (T-009a).
+
+type OtherParsed =
+  | {
+      readonly ok: true;
+      readonly uri: string;
+      readonly vocabulary: VocabularyCode;
+      readonly changes: TermUriChange[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: string;
+      readonly message: string;
+      /** The address is on one of these vocabularies' sites. */
+      readonly recognized: boolean;
+    };
+
+const NOMENCLATURE_ID = /^[1-9][0-9]{0,6}$/;
+const GNIS_ID = /^[1-9][0-9]{0,7}$/;
+/** The retired GNIS query's feature parameter: `gnispq:3:::NO::P3_FID:<id>`. */
+const GNIS_OLD_QUERY = /^gnispq:3:::no::p3_fid:([0-9]+)$/i;
+const NOMENCLATURE_ENDING = /^([0-9]+)(\.(?:jsonld|ttl|rdf|html?))?$/i;
+
+function parseOtherUri(input: unknown): OtherParsed {
+  const fail = (code: string, message: string, recognized = true): OtherParsed => ({
+    ok: false,
+    code,
+    message,
+    recognized,
+  });
+  if (typeof input !== "string" || input.length > MAX_TERM_URI_TEXT_LENGTH) {
+    return fail("not_text", "A URI must be text.", false);
+  }
+  if (textProblem(input) !== undefined) return fail("bad_characters", "Bad characters.", false);
+  const changes: TermUriChange[] = [];
+  const text = input.trim();
+  if (text !== input) {
+    changes.push({ code: "trimmed_spaces", message: "Removed spaces around the URI." });
+  }
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return fail("not_a_web_address", `${shown(text)} is not a web address.`, false);
+  }
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.port !== ""
+  ) {
+    return fail("not_a_web_address", `${shown(text)} is not a plain web address.`, false);
+  }
+  const host = trimEnd(url.hostname, ".");
+  const segments = url.pathname.split("/").slice(1);
+  if (segments.length > 1 && segments[segments.length - 1] === "") {
+    segments.pop();
+    changes.push({ code: "removed_trailing_slash", message: "Removed the trailing slash." });
+  }
+  const dropExtras = (keepQuery: boolean): void => {
+    if (url.search !== "" && !keepQuery) {
+      changes.push({
+        code: "removed_query",
+        message: `Removed ${shown(url.search)} from the end.`,
+      });
+    }
+    if (url.hash !== "") {
+      changes.push({
+        code: "removed_fragment",
+        message: `Removed ${shown(url.hash)} from the end.`,
+      });
+    }
+  };
+
+  if (NOMENCLATURE_HOSTS.has(host)) {
+    const scheme = (): void => {
+      if (url.protocol !== "https:") {
+        changes.push({
+          code: "changed_scheme",
+          message: "Changed http:// to https://, the form Nomenclature publishes.",
+        });
+      }
+    };
+    let id: string | undefined;
+    if (segments[0] === "nom" && segments.length === 2 && host !== "page.nomenclature.info") {
+      const m = NOMENCLATURE_ENDING.exec(segments[1] ?? "");
+      if (m === null) {
+        return fail("not_a_term", `${shown(text)} is not a Nomenclature term's address.`);
+      }
+      id = m[1];
+      scheme();
+      if (host === "www.nomenclature.info") {
+        changes.push({ code: "removed_www", message: "Removed www. from the site name." });
+      }
+      if (m[2] !== undefined) {
+        changes.push({
+          code: "removed_file_ending",
+          message: `Removed ${shown(m[2])} (a file format of the page) from the end.`,
+        });
+      }
+      dropExtras(false);
+    } else if (segments.length === 1 && segments[0] === "parcourir-browse.app") {
+      const param = url.searchParams.get("id");
+      if (param === null) {
+        return fail("not_a_term", `${shown(text)} is Nomenclature's browser, not one term's page.`);
+      }
+      id = param;
+      changes.push({
+        code: "page_to_uri",
+        message: "Changed the term's page to its Nomenclature URI.",
+      });
+      if (url.hash !== "") {
+        changes.push({
+          code: "removed_fragment",
+          message: `Removed ${shown(url.hash)} from the end.`,
+        });
+      }
+    } else {
+      return fail("not_a_term", `${shown(text)} is not a Nomenclature term's address.`);
+    }
+    if (id === undefined || !NOMENCLATURE_ID.test(id)) {
+      return fail("not_a_term", `${shown(id ?? "")} is not a Nomenclature term number.`);
+    }
+    return { ok: true, uri: `${NOMENCLATURE_BASE}${id}`, vocabulary: "nomenclature", changes };
+  }
+
+  let gnisId: string | undefined;
+  let changedAddress = false;
+  if (host === "edits.nationalmap.gov") {
+    const [apps, app, pub, kind, ...rest] = segments;
+    const last = rest.join("/");
+    if (apps === "apps" && app === "gaz-domestic" && pub === "public") {
+      if (kind === "summary" && rest.length === 1) gnisId = last;
+      else if (kind === "search" && rest[0] === "names" && rest.length === 2) {
+        gnisId = rest[1];
+        changedAddress = true;
+      }
+    }
+    if (gnisId === undefined) {
+      return fail(
+        "not_a_feature",
+        `${shown(text)} is not the page of one GNIS feature (${GNIS_BASE}{Feature ID}).`,
+      );
+    }
+    dropExtras(false);
+  } else if (host === "geonames.usgs.gov") {
+    const m = GNIS_OLD_QUERY.exec(url.searchParams.get("p") ?? "");
+    if (m === null) {
+      return fail("not_a_feature", `${shown(text)} is not an old GNIS feature link.`);
+    }
+    gnisId = m[1];
+    changedAddress = true;
+  } else if (host === "gnis-ld.org") {
+    if (
+      segments.length === 4 &&
+      segments[0] === "lod" &&
+      segments[1] === "gnis" &&
+      segments[2] === "feature"
+    ) {
+      gnisId = segments[3];
+      changedAddress = true;
+      dropExtras(false);
+    } else {
+      return fail("not_a_feature", `${shown(text)} is not a GNIS-LD feature address.`);
+    }
+  } else {
+    return fail("unknown_site", `${shown(text)} is not a Nomenclature or GNIS address.`, false);
+  }
+  if (gnisId === undefined || !GNIS_ID.test(gnisId)) {
+    return fail(
+      "not_a_feature",
+      `${shown(gnisId ?? "")} is not a GNIS Feature ID (1 to 8 digits).`,
+    );
+  }
+  if (changedAddress) {
+    changes.push({
+      code: "changed_address",
+      message: "Changed the address to USGS's page for the feature, by its Feature ID.",
+    });
+  } else if (url.protocol !== "https:") {
+    changes.push({ code: "changed_scheme", message: "Changed http:// to https://." });
+  }
+  return { ok: true, uri: `${GNIS_BASE}${gnisId}`, vocabulary: "gnis", changes };
 }

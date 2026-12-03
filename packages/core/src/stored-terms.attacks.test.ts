@@ -233,14 +233,15 @@ describe("validateStoredTerms", () => {
         validateStoredTerms([stored(ARCHIVES, DEPOT, id), stored(ARCHIVES, DEPOTS, id)], ARCHIVES),
       ),
     ).toEqual(["duplicate_id"]);
-    // No vocabulary and `local` are one term; so are http and https copies of one address.
+    // No vocabulary and `local` are one term; so are two labels for one address.
     const local = [stored(ARCHIVES, DEPOT), stored(ARCHIVES, { ...DEPOT, vocabulary: "local" })];
     expect(codes(validateStoredTerms(local, ARCHIVES))).toEqual(["duplicate_term"]);
-    const lantern = (uri: string) => ({ label: "Lantern", vocabulary: "nomenclature", uri });
-    const both = [
-      stored(ARCHIVES, lantern("http://nomenclature.info/nom/1234")),
-      stored(ARCHIVES, lantern("https://nomenclature.info/nom/1234/")),
-    ];
+    const lantern = (label: string) => ({
+      label,
+      vocabulary: "nomenclature",
+      uri: "https://nomenclature.info/nom/1234",
+    });
+    const both = [stored(ARCHIVES, lantern("Lantern")), stored(ARCHIVES, lantern("Lanterns"))];
     expect(codes(validateStoredTerms(both, ARCHIVES))).toEqual(["duplicate_term"]);
     // Two organizations may each store the same term.
     ok(validateStoredTerms([stored(ARCHIVES, DEPOT)], ARCHIVES));
@@ -273,7 +274,7 @@ describe("termIdentity", () => {
     // hex values are pinned in packages/db's vocabularies.test.ts).
     expect(id({ label: "Wood", vocabulary: "local" })).toBe("local\u0000label\u0000Wood");
     expect(
-      id({ label: "Chair", vocabulary: "nomenclature", uri: "https://NOMENCLATURE.info/nom/./1/" }),
+      id({ label: "Chair", vocabulary: "nomenclature", uri: "https://nomenclature.info/nom/1" }),
     ).toBe("nomenclature\u0000uri\u0000//nomenclature.info/nom/1");
   });
 });

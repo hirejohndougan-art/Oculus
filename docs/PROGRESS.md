@@ -3,6 +3,12 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-03 03:55 CT — Claude chat with John — T-009a done (Nomenclature and GNIS URIs)
+- Result: merged, not reviewed
+- What changed: Nomenclature term URIs (`https://nomenclature.info/nom/<number>`) and GNIS feature URIs (USGS's `edits.nationalmap.gov/apps/gaz-domestic/public/summary/<Feature ID>`) confirmed from the issuers and checked like LC's: one canonical form, other forms refused naming it, `normalizeTermUri` converts them. D-014 amended.
+- Gate: full gate not run; core tests (3,489), the database vocabulary tests, typecheck and lint passed
+- Next: S-164.
+
 ## 2026-12-03 02:46 CT — Claude chat with John — Phase 6 paused
 - Result: John put Phase 6 (the Omeka S migration and cutover, T-090 to T-101) on a permanent pause; it is left out of progress counts.
 
