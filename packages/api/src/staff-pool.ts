@@ -32,6 +32,8 @@ import type { DatabaseOptions } from "@oculus/db";
 
 /** Connections in the staff pool. */
 export const STAFF_POOL_SIZE = 10;
+/** Connections in the one-request-at-a-time writer pools (cgi.ts, cgi-cron.ts). */
+export const CGI_POOL_SIZE = 2;
 /** Longest wait for a free connection, then `503 timeout`. */
 export const STAFF_POOL_WAIT_MS = 10_000;
 /** Longest wait for a lock, then `503 timeout`. Under the 30 s handler limit (server.ts). */
@@ -47,11 +49,19 @@ export const STAFF_IDLE_IN_TRANSACTION_MS = 10 * 60_000;
 /** The client's own limit for an answer (pg's `query_timeout`), above the statement limit. */
 export const STAFF_QUERY_TIMEOUT_MS = STAFF_STATEMENT_TIMEOUT_MS + 30_000;
 
-/** The staff pool's options, with the program's name for `pg_stat_activity`. */
-export function staffPoolOptions(applicationName: string): DatabaseOptions {
+/**
+ * The staff pool's options, with the program's name for `pg_stat_activity`.
+ * `max` is for the one-request-at-a-time entry points (cgi.ts,
+ * cgi-cron.ts), which keep a smaller pool but the same time limits (S-063
+ * review).
+ */
+export function staffPoolOptions(
+  applicationName: string,
+  max: number = STAFF_POOL_SIZE,
+): DatabaseOptions {
   return {
     applicationName,
-    max: STAFF_POOL_SIZE,
+    max,
     connectionTimeoutMillis: STAFF_POOL_WAIT_MS,
     lockTimeoutMillis: STAFF_LOCK_TIMEOUT_MS,
     statementTimeoutMillis: STAFF_STATEMENT_TIMEOUT_MS,

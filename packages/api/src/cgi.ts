@@ -29,7 +29,7 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { openDatabase } from "@oculus/db";
+import { openDatabase, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
@@ -45,6 +45,17 @@ import {
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { publicPoolOptions } from "./public-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
+import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
+
+/**
+ * The request's writer pool: the staff pool's time limits (S-063), so one
+ * stuck lock or runaway statement ends this request with `503 timeout`
+ * instead of holding the host's process (S-063 review: this entry point,
+ * added after S-063, had none).
+ */
+export function cgiPoolOptions(): DatabaseOptions {
+  return staffPoolOptions("oculus-cgi", CGI_POOL_SIZE);
+}
 
 export interface CgiRequest {
   readonly method: string;
@@ -123,7 +134,7 @@ export async function answerCgiRequest(
     OCULUS_TRUSTED_PROXY: "loopback",
     ...(paths === undefined ? env : withPathSites(env, paths)),
   };
-  const db = openDatabase(url, { applicationName: "oculus-cgi", max: 2 });
+  const db = openDatabase(url, cgiPoolOptions());
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
   const publicDb =
     publicUrl !== undefined && publicUrl.trim() !== ""

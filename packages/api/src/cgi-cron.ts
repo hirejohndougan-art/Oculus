@@ -13,10 +13,29 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { openDatabase } from "@oculus/db";
+import { openDatabase, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
+import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
+
+/**
+ * The cron run's writer pool: the staff pool's time limits (S-063), so a
+ * stuck lock ends the run's cleanup with an error instead of holding it.
+ */
+export function cronPoolOptions(): DatabaseOptions {
+  return staffPoolOptions("oculus-cron", CGI_POOL_SIZE);
+}
+
+/**
+ * How often the alert notices run inside one cron run of `holdMs`: at most
+ * every minute, and at least twice per run, so a run always sends them
+ * whatever order its timers fire in (S-063 review; an interval equal to the
+ * hold raced the hold's own timer).
+ */
+export function cronNoticesEveryMs(holdMs: number): number {
+  return Math.max(10, Math.min(60_000, Math.floor(holdMs / 2)));
+}
 
 export async function runCgiCron(
   env: Readonly<Record<string, string | undefined>>,
@@ -33,7 +52,7 @@ export async function runCgiCron(
     OCULUS_TRUSTED_PROXY: "loopback",
     ...env,
   };
-  const db = openDatabase(url, { applicationName: "oculus-cron", max: 2 });
+  const db = openDatabase(url, cronPoolOptions());
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
@@ -47,7 +66,7 @@ export async function runCgiCron(
       mailer,
       log: defaultLog,
       servingMode: "one-request",
-      housekeeping: { cleanupFirstAfterMs: 10, noticesEveryMs: Math.min(60_000, holdMs) },
+      housekeeping: { cleanupFirstAfterMs: 10, noticesEveryMs: cronNoticesEveryMs(holdMs) },
     });
     await new Promise((resolve) => setTimeout(resolve, holdMs));
     return 0;
