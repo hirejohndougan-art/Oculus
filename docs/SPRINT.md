@@ -363,6 +363,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0268, D-220, S-166, S-167 | O9 | T-104d: moving from an emailed code to an authenticator (0268 and D-220 used, on autopilot/T-104d); S-165 (needs John: email-origin system managers resetting authenticators), S-166 (T-104d's follow-ups) and S-167 (needs John: the server enforcing the move) filed |
 | T-119 to T-123 | chat with John (2026-12-03 05:00 CT) | Filed: T-119 public item pages show their files, T-120 choose existing files, T-121 files from Omeka S, T-122 Phase 5 show on several sites, T-123 Phase 7 plugin decision |
 | migration 0272, D-236, T-111b | chat with John (2026-12-03 05:15 CT) | T-111b: one-request mode's sign-in and deed form limits in the database (used, on main) |
+| migration 0273, D-239, T-111d | chat with John (2026-12-03 12:57 CT) | T-111d: remember the host check's results |
 | D-238, T-111c | chat with John (2026-12-03 12:12 CT) | T-111c: the system health screen (used, on main) |
 | D-234, T-111a | chat with John (2026-12-03 04:00 CT) | T-111a: the host check's probes (used, on main) |
 | migration 0271, D-232 | chat with John (2026-12-02 22:15 CT) | S-166: T-104d's follow-ups (used, on main) |
