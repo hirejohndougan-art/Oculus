@@ -14,6 +14,7 @@ import { FileHoldQueue } from "./FileHoldQueue";
 import { ProposalQueue } from "./ProposalQueue";
 import { useReviewQueue } from "./queries";
 import styles from "./Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 /**
  * Files added to a record after it was sent for review aren't held for
@@ -72,6 +73,7 @@ export function ReviewQueue(props: {
           )
         ) : records.length === 0 ? (
           <div className={styles.empty}>
+            <EmptyPicture icons={["magnifier", "catalog-card", "rubber-stamp"]} />
             <p>Nothing is waiting for review.</p>
           </div>
         ) : (

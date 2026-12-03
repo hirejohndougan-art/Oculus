@@ -491,3 +491,9 @@
   flex-direction: column;
   gap: 12px;
 }
+/* The kind and type cell's icon beside its words (T-115). */
+.kindCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

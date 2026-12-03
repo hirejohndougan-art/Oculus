@@ -16,6 +16,9 @@ import { KIND_LABELS, STATE_LABELS, recordPath, whenText } from "./model";
 import { useItems, useRecordTypes, useSiteAbilities, type ListParams } from "./queries";
 import { rememberList, rememberedList } from "./listMemory";
 import styles from "./Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
+import { ArtifactIcon } from "../icons/ArtifactIcon";
+import { artifactIconFor } from "../icons/artifact-icons";
 
 const START: ListParams = { q: "", state: "", type: "", sort: "updated", after: undefined };
 
@@ -171,6 +174,13 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           </div>
         ) : records.length === 0 ? (
           <div className={styles.empty}>
+            <EmptyPicture
+              icons={
+                filtered
+                  ? ["magnifier", "catalog-card", "folder"]
+                  : ["archive-box", "photograph", "letter"]
+              }
+            />
             {filtered ? (
               <p>No records match. Try other words, or clear the filters.</p>
             ) : (
@@ -203,8 +213,18 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                         {href === undefined ? r.title : <TextLink href={href}>{r.title}</TextLink>}
                       </td>
                       <td>
-                        {KIND_LABELS[r.kind] ?? r.kind}
-                        {r.recordTypeKey === null ? null : ` · ${typeLabel(r.recordTypeKey)}`}
+                        <span className={styles.kindCell}>
+                          <ArtifactIcon
+                            id={artifactIconFor(
+                              r.recordTypeKey === null ? r.kind : typeLabel(r.recordTypeKey),
+                            )}
+                            size={24}
+                          />
+                          <span>
+                            {KIND_LABELS[r.kind] ?? r.kind}
+                            {r.recordTypeKey === null ? null : ` · ${typeLabel(r.recordTypeKey)}`}
+                          </span>
+                        </span>
                       </td>
                       <td>
                         <StatePill state={r.state} />

@@ -39,7 +39,7 @@ export function ResetRequest() {
   return (
     <AuthLayout
       title="Choose a new password"
-      intro="Type the email address you sign in with, and Oculus will send a link to choose a new password. You'll still need the code from your authenticator app to sign in."
+      intro="Type the email address you sign in with, and Oculus will send a link to choose a new password. You'll still need your sign-in code to sign in."
     >
       {sent ? (
         <Note tone="green" alert>

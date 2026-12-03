@@ -8,6 +8,7 @@ import { useLocation } from "react-router";
 import { api } from "../api";
 import styles from "./People.module.css";
 import { usePeople } from "./shared";
+import { NavIcon } from "../icons/NavIcon";
 
 export const AUDIT_ACCESS_KEY = ["audit", "access"] as const;
 
@@ -23,20 +24,22 @@ export function AdminNav() {
     queryKey: ["deed-templates", "access"],
     queryFn: () => api<unknown>("/api/deed-templates"),
   });
-  const links: [string, string][] = [];
-  if (people.data !== undefined) links.push(["/people", "People"], ["/roles", "Roles"]);
-  if (audit.data !== undefined) links.push(["/audit", "Audit trail"]);
-  if (deeds.data !== undefined) links.push(["/deed-templates", "Deed templates"]);
+  const links: [string, string, string][] = [];
+  if (people.data !== undefined)
+    links.push(["/people", "People", "ribbon-badge"], ["/roles", "Roles", "key"]);
+  if (audit.data !== undefined) links.push(["/audit", "Audit trail", "logbook"]);
+  if (deeds.data !== undefined) links.push(["/deed-templates", "Deed templates", "will"]);
   if (links.length === 0) return null;
   return (
     <ul className={styles.nav} aria-label="Administration">
-      {links.map(([href, label]) => (
+      {links.map(([href, label, icon]) => (
         <li key={href}>
           <Link
             className={styles.navLink}
             href={href}
             {...(location.pathname.startsWith(href) ? { "aria-current": "page" as const } : {})}
           >
+            <NavIcon id={icon} />
             {label}
           </Link>
         </li>

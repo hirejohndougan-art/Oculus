@@ -1290,6 +1290,26 @@ describe("the Oculus icon and 'Powered by Oculus' on the public host (T-108, T-1
   });
 });
 
+describe("the artifact icons on the public host (T-115)", () => {
+  it("serves an icon by exact id as a sandboxed SVG, and nothing else from that path", async () => {
+    const reply = await get("/site/artifact-icons/letter.svg");
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-type"]?.split(";")[0]).toBe("image/svg+xml");
+    expect(reply.headers["x-content-type-options"]).toBe("nosniff");
+    expect(reply.headers["content-security-policy"]).toContain("sandbox");
+    expect(reply.body).toMatch(/^<svg [^>]*viewBox="0 0 64 64"/);
+    expect((await get("/site/artifact-icons/letter-teal.svg")).statusCode).toBe(200);
+    for (const path of [
+      "/site/artifact-icons/no-such-icon.svg",
+      "/site/artifact-icons/letter",
+      "/site/artifact-icons/..%2Fsite.css",
+      "/site/artifact-icons/%3Cscript%3E.svg",
+    ]) {
+      expect([path, (await get(path)).statusCode]).toEqual([path, 404]);
+    }
+  });
+});
+
 describe("the home page at / (D-222)", () => {
   const HOME = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 

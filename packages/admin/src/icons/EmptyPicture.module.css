@@ -1,0 +1,11 @@
+/* The icons above an empty screen's message (T-115). */
+.group {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px auto 12px;
+}
+.icon {
+  display: block;
+}

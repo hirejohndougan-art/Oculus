@@ -7,6 +7,7 @@
 import { NavLink } from "react-router";
 import styles from "../frame/Frame.module.css";
 import { useLoans } from "./queries";
+import { NavIcon } from "../icons/NavIcon";
 
 export function LoanNav() {
   const loans = useLoans();
@@ -17,16 +18,19 @@ export function LoanNav() {
       <ul className={styles.navList} aria-label="Loans">
         <li>
           <NavLink className={styles.navLink} to="/loans" end>
+            <NavIcon id="steamer-trunk" />
             Loan book
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/loans/overdue">
+            <NavIcon id="hourglass" />
             Overdue
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/loans/unexplained">
+            <NavIcon id="barometer" />
             Unexplained moves
           </NavLink>
         </li>

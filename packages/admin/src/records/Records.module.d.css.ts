@@ -18,6 +18,7 @@ declare const styles: {
   readonly header: string;
   readonly inherited: string;
   readonly issues: string;
+  readonly kindCell: string;
   readonly layout: string;
   readonly lead: string;
   readonly legend: string;

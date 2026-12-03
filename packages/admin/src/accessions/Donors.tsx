@@ -27,6 +27,7 @@ import {
   saveContact,
   useDonors,
 } from "./queries";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 const STAFF_ONLY = "Contact details are visible to staff with the Donor relations role only.";
 
@@ -54,9 +55,12 @@ export function Donors() {
       ) : (
         <>
           {donors.length === 0 ? (
-            <p className={styles.empty}>
-              No donors yet: they appear here once an accession names them.
-            </p>
+            <>
+              <EmptyPicture icons={["ribbon-badge", "deed", "photograph"]} />
+              <p className={styles.empty}>
+                No donors yet: they appear here once an accession names them.
+              </p>
+            </>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
