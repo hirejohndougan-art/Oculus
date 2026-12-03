@@ -356,6 +356,30 @@ describe("the check", () => {
     });
   });
 
+  it("looks past any number of test releases signed with a key it doesn't trust (S-159)", async () => {
+    const other = testKey();
+    github.releases = [
+      ...[1, 2, 3, 4, 5].map((n) =>
+        signedRelease(other, `1.${String(n + 1)}.0`, { firstId: 100 + n * 10 }),
+      ),
+      signedRelease(key, "1.1.0"),
+    ];
+    const c = checker();
+    await c.check();
+    expect((await c.state()).available?.version).toBe("1.1.0");
+  });
+
+  it("still stops after three candidates refused for anything else (S-159)", async () => {
+    const unsigned = [2, 3, 4].map((n) => {
+      const r = signedRelease(key, `1.${String(n)}.0`, { firstId: 100 + n * 10 });
+      return { ...r, assets: r.assets.filter((a) => !a.name.endsWith(".sig")) };
+    });
+    github.releases = [...unsigned, signedRelease(key, "1.1.0")];
+    const c = checker();
+    await c.check();
+    expect(await c.state()).toMatchObject({ available: null, lastError: "not_signed" });
+  });
+
   it("refuses a release whose package is larger than Oculus accepts, before downloading it", async () => {
     const r = signedRelease(key, "1.1.0");
     github.releases = [r];

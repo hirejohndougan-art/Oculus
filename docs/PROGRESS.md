@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-02 22:20 CT — Claude chat with John — S-159 merged (test releases can't hide a stable one)
+- Result: merged, not reviewed (risky)
+- What changed: the update check no longer counts releases refused only for an untrusted key (test releases) toward its three tries; it looks further (at most 30, within its time limit). D-209 amended.
+- Decisions: D-209's amendment
+- Review: n/a (later review; S-159 in REVIEW-LATER.md)
+- Gate: full gate not run; update-github tests (84), typecheck, lint and format passed
+- Next: T-009a, S-127, S-164, S-161, T-111; Phase 6.
+
 ## 2026-12-02 22:15 CT — Claude chat with John — S-166 merged (T-104d's follow-ups)
 - Result: merged, not reviewed (risky)
 - What changed: a move to an authenticator now moves the person's `sessions_valid_after` (every other session ends, even one made at the same moment) and makes the confirming session again, same token, signed in after it; wrong emailed codes typed just before a move are still reported by the cleanup; the one-active constraint covers plain set-ups, so racing set-ups can't leave an unconfirmable row. Migration 0271, D-232.

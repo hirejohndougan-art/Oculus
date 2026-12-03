@@ -84,8 +84,16 @@ export const DOWNLOAD_STALL_MS = 60_000;
 export const DOWNLOAD_BYTES_PER_SECOND = 8 * 1024 * 1024;
 /** Releases looked at per check, newest first (GitHub lists newest first). */
 const RELEASES_PER_PAGE = 30;
-/** Candidates whose manifests are fetched in one check. */
+/**
+ * Candidates refused in one check before it gives up. One refused only
+ * because its key isn't trusted here (a test release, not ticked as a
+ * pre-release, D-209) doesn't count (S-159): the check looks further, up
+ * to `MAX_LOOKED_AT` candidates and within its time limit, so test releases
+ * newer than a stable one never hide it.
+ */
 const MAX_CANDIDATES = 3;
+/** Candidates whose manifests are fetched in one check, at most. */
+const MAX_LOOKED_AT = RELEASES_PER_PAGE;
 /** The available release's signed manifest and its signature, kept beside `github-check.json` (S-143). */
 const PROOF_MANIFEST = "github-check.manifest.json";
 const PROOF_SIGNATURE = "github-check.manifest.sig";
@@ -1086,10 +1094,11 @@ export class UpdateChecker {
         .filter((r) => this.prereleases || !r.prerelease)
         .filter((r) => compareVersions(r.version, running) > 0)
         .sort((a, b) => compareVersions(b.version, a.version))
-        .slice(0, MAX_CANDIDATES);
+        .slice(0, MAX_LOOKED_AT);
       let available: AvailableRelease | null = null;
       let lastRefusal: string | null = null;
       let proof: typeof this.proof = null;
+      let refused = 0;
       for (const release of candidates) {
         try {
           ({ available, proof } = await this.trusted(release, running, abort.signal));
@@ -1100,6 +1109,9 @@ export class UpdateChecker {
           lastRefusal = code;
           this.log("update_release_refused", { version: release.version, code });
           if (abort.signal.aborted) break;
+          // S-159: a key not trusted here (a test release) doesn't count.
+          if (code !== "unknown_key") refused += 1;
+          if (refused >= MAX_CANDIDATES) break;
         }
       }
       this.stored = {
