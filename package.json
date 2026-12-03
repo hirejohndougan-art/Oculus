@@ -37,6 +37,7 @@
     "files:adopt": "node packages/api/dist/files-cli.js adopt",
     "files:purge": "node packages/api/dist/files-cli.js purge",
     "holds": "node packages/api/dist/holds-cli.js",
+    "host:check": "node packages/api/dist/host-check-cli.js",
     "desktop:database": "node packages/api/dist/desktop-database-cli.js",
     "desktop:password": "node packages/api/dist/desktop-password-cli.js",
     "desktop:reseal-secrets": "node packages/api/dist/desktop-reseal-secrets-cli.js",

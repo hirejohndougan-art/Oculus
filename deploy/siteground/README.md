@@ -204,6 +204,17 @@ subdomain's own `.htaccess` turns the rewrite engine on itself, and they can
 send every `.php` request here to that app's missing `index.php` (a 404).
 `htaccess.txt` has `RewriteEngine On`: keep it.
 
+## Checking what the host allows
+
+After setup, and whenever something stops working, run the host check
+(T-111a). It tries each thing for real and prints, for every feature, what
+is in use (OK, FALLBACK, WARNING or STOP) and a plain fix:
+
+    cd ~/oculus-app && /usr/local/bin/node packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node packages/api/dist/host-check-cli.js --one-request
+
+It never prints a setting's value and changes nothing. System managers see
+the same results under System settings › Problems › Run the checks.
+
 ## Known gaps and limits
 
 - **Copy `index.php` and `htaccess.txt` again by hand** when they change:

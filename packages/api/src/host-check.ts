@@ -1,0 +1,737 @@
+/**
+ * The host check (T-111a, D-233): Oculus tries, for real, what its host lets
+ * it do, and says for each feature which way it works here, what fell back
+ * and why, and a plain fix for each problem. Never guessed from the host's
+ * name. Run by `npm run host:check` (host-check-cli.ts) and with Oculus's
+ * checks on itself (the Problems screen, T-107d), so the same report is
+ * printed and shown.
+ *
+ * What a probe may do: connect and read (the database, clamd's `zPING`,
+ * the mail server's greeting and sign-in without sending, a TLS handshake
+ * with an outside host), start a tiny child process, and write then delete
+ * one empty file in the files folder. It changes nothing it can't undo and
+ * writes nowhere but Oculus's own folders. It never prints a setting's
+ * value: a password, a URL, a path.
+ *
+ * Each result says what is in use and how sure that is:
+ * - `ok`: the best way works;
+ * - `fallback`: a lesser way is in use, which is as safe (one-request mode
+ *   when the host refuses ports);
+ * - `warning`: it works with something missing (no virus scanner, no
+ *   pg_dump), named, with the fix;
+ * - `stop`: this can't work here, or only less safely, so it doesn't run
+ *   (an owner's database connection, a PostgreSQL older than 15).
+ *
+ * Never weaker: where the only working way would be less safe, the result
+ * is `stop`, never a fallback (T-111).
+ */
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { open, stat, statfs, unlink } from "node:fs/promises";
+import { createServer } from "node:net";
+import { isAbsolute, join } from "node:path";
+import { connect as tlsConnect } from "node:tls";
+import nodemailer from "nodemailer";
+import { executable, findTools, toolMajor, sql, type Queryable } from "@oculus/db";
+import { pingClamd } from "@oculus/service";
+import { writerConnectionRefusal } from "./admin-cli.js";
+import { scannerFromEnv } from "./file-scanning.js";
+import { MailConfigError, smtpConfigFromEnv, type SmtpConfig } from "./mail.js";
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+export type HostStatus = "ok" | "fallback" | "warning" | "stop";
+
+/** One feature's result. */
+export interface HostProbe {
+  /** A code name: `serving`, `jobs`, `database`, … */
+  readonly feature: string;
+  /** The feature in plain words. */
+  readonly label: string;
+  readonly status: HostStatus;
+  /** The way in use here, in plain words ("a port of its own"). */
+  readonly using: string;
+  /** What was found. Never a setting's value. */
+  readonly detail: string;
+  /** What to do about a fallback, warning or stop. */
+  readonly fix?: string;
+}
+
+/** How Oculus is being run. */
+export type ServingMode = "port" | "one-request" | "unknown";
+
+/** The things a probe does, replaceable in tests. */
+export interface HostCheckDeps {
+  /** Listens on a free loopback port and closes it; rejects with the error the host gave. */
+  readonly tryListen: () => Promise<void>;
+  /** Starts `node -e ""` and waits for it. */
+  readonly tryChild: () => Promise<void>;
+  /** The PostgreSQL client tools' folder and major version, or why not. */
+  readonly pgTools: (env: Env) => Promise<{ readonly major: number }>;
+  /** Whether clamd answers. */
+  readonly clamdAnswers: (env: Env) => Promise<boolean>;
+  /** Connects to the mail server, starts TLS and signs in, sending nothing. */
+  readonly verifySmtp: (config: SmtpConfig) => Promise<void>;
+  /** A TLS handshake with `host`:443 within the time limit. */
+  readonly reach: (host: string) => Promise<void>;
+  /** Free bytes where `dir` is. */
+  readonly freeBytes: (dir: string) => Promise<number>;
+}
+
+export interface HostCheckInput {
+  readonly env: Env;
+  /** The writer connection, when one could be opened. */
+  readonly db?: Queryable;
+  /** Why no connection could be opened (no URL, not a URL). */
+  readonly dbProblem?: string;
+  /** Known when run inside the server; the command line tries a port. */
+  readonly mode: ServingMode;
+  /** The admin build's folder. */
+  readonly adminDir: string;
+  readonly deps?: Partial<HostCheckDeps>;
+}
+
+/** Each probe's own time limit. */
+export const PROBE_TIMEOUT_MS = 10_000;
+/** The oldest PostgreSQL Oculus runs on (T-111). */
+export const MIN_POSTGRES_MAJOR = 15;
+/** The update source's host, when updates come from GitHub. */
+const GITHUB_API = "api.github.com";
+
+function withTimeout<T>(work: Promise<T>, ms = PROBE_TIMEOUT_MS): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("timed out"));
+    }, ms);
+    timer.unref();
+  });
+  return Promise.race([work, limit]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/** An error's system code (EPERM, ECONNREFUSED, …), never its message (it can hold a path or value). */
+function codeOf(error: unknown): string {
+  if (typeof error === "object" && error !== null) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && /^[A-Z0-9_]{2,40}$/.test(code)) return code;
+    const response = (error as { responseCode?: unknown }).responseCode;
+    if (typeof response === "number") return `SMTP ${String(response)}`;
+    if (error instanceof Error && error.message === "timed out") return "timed out";
+  }
+  return "failed";
+}
+
+export const defaultHostCheckDeps: HostCheckDeps = {
+  tryListen: () =>
+    new Promise<void>((resolve, reject) => {
+      const server = createServer();
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => {
+        server.close(() => {
+          resolve();
+        });
+      });
+    }),
+  tryChild: () =>
+    new Promise<void>((resolve, reject) => {
+      execFile(process.execPath, ["-e", ""], { timeout: PROBE_TIMEOUT_MS }, (error) => {
+        if (error === null) resolve();
+        else reject(error instanceof Error ? error : new Error("failed"));
+      });
+    }),
+  pgTools: async (env) => {
+    const dir = await findTools({ ...env }, ["pg_dump", "pg_restore"]);
+    const text = await new Promise<string>((resolve, reject) => {
+      execFile(
+        join(dir, executable("pg_dump")),
+        ["--version"],
+        { timeout: PROBE_TIMEOUT_MS, env: { PATH: env.PATH ?? "/usr/bin:/bin", LC_ALL: "C" } },
+        (error, stdout) => {
+          if (error === null) resolve(stdout);
+          else reject(error instanceof Error ? error : new Error("failed"));
+        },
+      );
+    });
+    const major = toolMajor(text);
+    if (major === undefined) throw new Error("unreadable version");
+    return { major };
+  },
+  clamdAnswers: async (env) => {
+    const settings = scannerFromEnv(env);
+    if (settings === undefined) return false;
+    return pingClamd({ ...settings.clamd, timeoutMs: PROBE_TIMEOUT_MS });
+  },
+  verifySmtp: async (config) => {
+    const transporter = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.tls === "implicit",
+      requireTLS: config.tls === "starttls",
+      ignoreTLS: config.tls === "none",
+      ...(config.user === undefined || config.password === undefined
+        ? {}
+        : { auth: { user: config.user, pass: config.password } }),
+      tls: { minVersion: "TLSv1.2", rejectUnauthorized: true },
+      connectionTimeout: PROBE_TIMEOUT_MS,
+      greetingTimeout: PROBE_TIMEOUT_MS,
+      socketTimeout: PROBE_TIMEOUT_MS,
+      logger: false,
+      debug: false,
+    });
+    try {
+      await transporter.verify();
+    } finally {
+      transporter.close();
+    }
+  },
+  reach: (host) =>
+    new Promise<void>((resolve, reject) => {
+      const socket = tlsConnect({ host, port: 443, servername: host, timeout: PROBE_TIMEOUT_MS });
+      socket.once("secureConnect", () => {
+        socket.end();
+        resolve();
+      });
+      socket.once("timeout", () => {
+        socket.destroy();
+        reject(new Error("timed out"));
+      });
+      socket.once("error", reject);
+    }),
+  freeBytes: async (dir) => {
+    const s = await statfs(dir);
+    return s.bavail * s.bsize;
+  },
+};
+
+// ---------------------------------------------------------------- probes
+
+async function serving(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
+  const base = { feature: "serving", label: "Serving pages" };
+  if (input.mode === "port") {
+    return {
+      ...base,
+      status: "ok",
+      using: "a port of its own",
+      detail: "Oculus listens on a port.",
+    };
+  }
+  if (input.mode === "one-request") {
+    return {
+      ...base,
+      status: "fallback",
+      using: "one-request mode (SH-1)",
+      detail:
+        "The host's web server starts Oculus for each request (deploy/siteground). It is as safe, and slower.",
+      fix: "Nothing to do. A host that allows a port of its own (a VPS, or a Node.js app on a plan that has it) runs Oculus faster.",
+    };
+  }
+  try {
+    await withTimeout(deps.tryListen());
+    return {
+      ...base,
+      status: "ok",
+      using: "a port of its own",
+      detail: "This host lets Oculus listen on a port.",
+    };
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === "EPERM" || code === "EACCES") {
+      return {
+        ...base,
+        status: "fallback",
+        using: "one-request mode (SH-1)",
+        detail: `This host refuses to let programs listen on a port (${code}), as shared hosting does.`,
+        fix: "Install with deploy/siteground (index.php and .htaccess in the site's folder, the cron line for background jobs). See its README.",
+      };
+    }
+    return {
+      ...base,
+      status: "warning",
+      using: "unknown",
+      detail: `Listening on a port failed (${code}).`,
+      fix: "Ask your host whether Node.js programs may listen on a port.",
+    };
+  }
+}
+
+function jobs(input: HostCheckInput, servingProbe: HostProbe): HostProbe {
+  const base = { feature: "jobs", label: "Background jobs" };
+  if (servingProbe.using.startsWith("one-request")) {
+    return {
+      ...base,
+      status: "fallback",
+      using: "the host's cron",
+      detail:
+        "In one-request mode nothing runs between requests, so the cleanup, alert emails and automatic updates run from the host's cron.",
+      fix: "In the host's cron settings, every 5 minutes: cd <oculus folder> && node packages/api/dist/with-env.js ~/oculus.env -- node packages/api/dist/cgi-cron.js (deploy/siteground's README has the exact line).",
+    };
+  }
+  return {
+    ...base,
+    status: "ok",
+    using: "timers inside the server",
+    detail:
+      input.mode === "port"
+        ? "The running server runs them."
+        : "They run inside the server while it runs.",
+  };
+}
+
+async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe[]> {
+  const base = { feature: "database", label: "Database" };
+  const db = input.db;
+  if (db === undefined) {
+    return [
+      {
+        ...base,
+        status: "stop",
+        using: "none",
+        detail: input.dbProblem ?? "OCULUS_DATABASE_URL is not set.",
+        fix: "Set OCULUS_DATABASE_URL to the writer role's account (see the admin guide).",
+      },
+    ];
+  }
+  const out: HostProbe[] = [];
+  let major: number | undefined;
+  try {
+    const rows = await withTimeout(
+      db.rows<{ v: string }>(sql`SELECT pg_catalog.current_setting('server_version_num') AS v`),
+    );
+    major = Math.floor(Number(rows[0]?.v ?? "0") / 10_000);
+  } catch (error) {
+    return [
+      {
+        ...base,
+        status: "stop",
+        using: "none",
+        detail: `Oculus can't reach the database (${codeOf(error)}).`,
+        fix: "Check that PostgreSQL is running and OCULUS_DATABASE_URL names it.",
+      },
+    ];
+  }
+  if (major < MIN_POSTGRES_MAJOR) {
+    out.push({
+      ...base,
+      status: "stop",
+      using: `PostgreSQL ${String(major)}`,
+      detail: `The database is PostgreSQL ${String(major)}; Oculus needs ${String(MIN_POSTGRES_MAJOR)} or newer.`,
+      fix: `Ask your host for PostgreSQL ${String(MIN_POSTGRES_MAJOR)} or newer (a newer database on the same plan, or a move).`,
+    });
+    return out;
+  }
+  const refusal = await writerConnectionRefusal(db, input.env);
+  out.push(
+    refusal === undefined
+      ? {
+          ...base,
+          status: "ok",
+          using: `PostgreSQL ${String(major)}, the writer role`,
+          detail: "Oculus connects as its own writer role, with no more rights than it needs.",
+        }
+      : {
+          ...base,
+          status: "stop",
+          using: `PostgreSQL ${String(major)}`,
+          // Names codes and, for a shared host, the REVOKE to ask for; never a value.
+          detail: refusal,
+          fix: "Oculus never runs with an owner's or superuser's rights. Fix the role as described, or ask your host to.",
+        },
+  );
+  // Backups: pg_dump and pg_restore of the server's version or newer.
+  try {
+    const tools = await withTimeout(deps.pgTools(input.env));
+    out.push(
+      tools.major >= major
+        ? {
+            feature: "backups",
+            label: "Backups",
+            status: "ok",
+            using: `pg_dump and pg_restore ${String(tools.major)}`,
+            detail: "Backups, and the backup before an update, use PostgreSQL's own tools.",
+          }
+        : {
+            feature: "backups",
+            label: "Backups",
+            status: "warning",
+            using: "none",
+            detail: `pg_dump is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up.`,
+            fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder.`,
+          },
+    );
+  } catch {
+    out.push({
+      feature: "backups",
+      label: "Backups",
+      status: "warning",
+      using: "none",
+      detail:
+        "pg_dump and pg_restore weren't found, so Oculus can't make backups or the backup before an update here.",
+      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder), or ask your host for its database backups and keep them.",
+    });
+  }
+  return out;
+}
+
+async function imageWork(deps: HostCheckDeps): Promise<HostProbe> {
+  const base = { feature: "images", label: "Image work" };
+  try {
+    await withTimeout(deps.tryChild());
+    return {
+      ...base,
+      status: "ok",
+      using: "a capped child process (D-097)",
+      detail: "Thumbnails and zoom images are made in a separate process with its own limits.",
+    };
+  } catch (error) {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      detail: `This host won't start a child process (${codeOf(error)}), so thumbnails and zoom images can't be made.`,
+      fix: "Ask your host to allow Node.js to start child processes. Uploads are kept either way; images show without thumbnails until then.",
+    };
+  }
+}
+
+async function scanning(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
+  const base = { feature: "scanning", label: "Virus scanning" };
+  let configured: ReturnType<typeof scannerFromEnv>;
+  try {
+    configured = scannerFromEnv(input.env);
+  } catch {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      detail: "A virus scanner setting (OCULUS_CLAMD_…) is malformed, so the server won't start.",
+      fix: "Correct the OCULUS_CLAMD_ settings (see the admin guide).",
+    };
+  }
+  if (configured === undefined) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none",
+      detail: "No virus scanner is set up, so uploads aren't scanned (S-040b).",
+      fix: "Install ClamAV (clamd) and set OCULUS_CLAMD_SOCKET, or ask your host whether it offers one.",
+    };
+  }
+  const socket = "socket" in configured.clamd.address;
+  const answers = await withTimeout(deps.clamdAnswers(input.env)).catch(() => false);
+  return answers
+    ? {
+        ...base,
+        status: "ok",
+        using: socket ? "clamd on its socket" : "clamd over TCP on this machine",
+        detail: "clamd answers; uploads are scanned.",
+      }
+    : {
+        ...base,
+        status: "warning",
+        using: socket ? "clamd on its socket" : "clamd over TCP on this machine",
+        detail: "clamd is set up but doesn't answer, so uploads wait or go unscanned.",
+        fix: "Start clamd (systemctl start clamav-daemon) and check the socket or port in OCULUS_CLAMD_….",
+      };
+}
+
+async function email(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
+  const base = { feature: "email", label: "Email" };
+  if ((input.env.OCULUS_SMTP_HOST ?? "").trim() === "") {
+    return {
+      ...base,
+      status: "warning",
+      using: "none",
+      detail:
+        "No mail server is set, so password resets, invitations and alerts can't be sent (in production the server won't start).",
+      fix: "Set OCULUS_SMTP_HOST, OCULUS_SMTP_PORT, OCULUS_SMTP_USER, its password and OCULUS_MAIL_FROM (your host's or mail provider's settings).",
+    };
+  }
+  let config: SmtpConfig;
+  try {
+    config = smtpConfigFromEnv(input.env);
+  } catch (error) {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      // MailConfigError messages name the variable, never its value.
+      detail: error instanceof MailConfigError ? error.message : "The mail settings can't be read.",
+      fix: "Correct the mail settings named above.",
+    };
+  }
+  try {
+    await withTimeout(deps.verifySmtp(config), PROBE_TIMEOUT_MS * 3);
+    return {
+      ...base,
+      status: "ok",
+      using: `SMTP (${config.tls === "implicit" ? "TLS" : config.tls === "starttls" ? "STARTTLS" : "this machine"})`,
+      detail: "The mail server answered and accepted the sign-in. Nothing was sent.",
+    };
+  } catch (error) {
+    const code = codeOf(error);
+    const why =
+      code === "ECONNREFUSED"
+        ? "the mail server refused the connection (wrong port?)"
+        : code === "ETIMEDOUT" || code === "ESOCKET" || code === "timed out"
+          ? "no answer (the host may block outgoing mail on this port)"
+          : code === "EAUTH" || code.startsWith("SMTP 5")
+            ? "the sign-in was refused (user or password)"
+            : code === "ENOTFOUND" || code === "EDNS"
+              ? "the mail server's name wasn't found"
+              : code === "ETLS" || code === "CERT_HAS_EXPIRED"
+                ? "TLS failed (wrong TLS setting for this port?)"
+                : `it failed (${code})`;
+    return {
+      ...base,
+      status: "warning",
+      using: "SMTP",
+      detail: `Email can't be sent: ${why}.`,
+      fix: "Check OCULUS_SMTP_HOST, OCULUS_SMTP_PORT and OCULUS_SMTP_TLS against your mail provider's settings, and ask your host whether outgoing mail on that port is allowed.",
+    };
+  }
+}
+
+async function filesFolder(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
+  const base = { feature: "files", label: "Files folder" };
+  const dir = (input.env.OCULUS_FILES_DIR ?? "").trim();
+  if (dir === "" || !isAbsolute(dir)) {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      detail: "OCULUS_FILES_DIR isn't set to a full path, so uploads can't be kept.",
+      fix: "Set OCULUS_FILES_DIR to a folder outside the website's own folder (for example ~/oculus-files, written out in full).",
+    };
+  }
+  try {
+    if (!(await stat(dir)).isDirectory()) throw new Error("not a folder");
+  } catch {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      detail: "OCULUS_FILES_DIR doesn't name a folder that exists.",
+      fix: "Make the folder (readable only by the account Oculus runs as), then check again.",
+    };
+  }
+  // Inside the website's folder, the web server could serve files without
+  // Oculus's checks (M-001): never, so that is a stop.
+  const parts = dir.split(/[\\/]+/);
+  if (parts.some((p) => ["public_html", "www", "htdocs", "httpdocs", "wwwroot"].includes(p))) {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      detail:
+        "The files folder is inside the website's own folder, where the web server could hand files out without Oculus's checks.",
+      fix: "Move it outside the website's folder (for example next to public_html, not in it) and change OCULUS_FILES_DIR.",
+    };
+  }
+  const probe = join(dir, `.oculus-host-check-${randomBytes(8).toString("hex")}`);
+  try {
+    const handle = await open(probe, "wx", 0o600);
+    await handle.close();
+    await unlink(probe);
+  } catch (error) {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      detail: `Oculus can't write in the files folder (${codeOf(error)}).`,
+      fix: "Give the account Oculus runs as permission to write in the folder.",
+    };
+  }
+  const minText = (input.env.OCULUS_FILES_MIN_FREE_MIB ?? "").trim();
+  const minBytes = /^\d{1,7}$/.test(minText) ? Number(minText) * 1024 * 1024 : 2 * 1024 ** 3;
+  try {
+    const free = await deps.freeBytes(dir);
+    const gib = (free / 1024 ** 3).toFixed(1);
+    if (free < minBytes) {
+      return {
+        ...base,
+        status: "warning",
+        using: "the files folder",
+        detail: `Only ${gib} GiB is free; uploads stop below ${String(Math.round(minBytes / 1024 ** 2))} MiB.`,
+        fix: "Free up space, or ask your host for more.",
+      };
+    }
+    return {
+      ...base,
+      status: "ok",
+      using: "the files folder",
+      detail: `Writable, outside the website's folder, ${gib} GiB free.`,
+    };
+  } catch {
+    return {
+      ...base,
+      status: "ok",
+      using: "the files folder",
+      detail: "Writable and outside the website's folder (the free space couldn't be read).",
+    };
+  }
+}
+
+function restart(input: HostCheckInput, servingProbe: HostProbe): HostProbe {
+  const base = { feature: "restart", label: "Restart after an update" };
+  if (servingProbe.using.startsWith("one-request")) {
+    return {
+      ...base,
+      status: "ok",
+      using: "each request starts the new version",
+      detail: "In one-request mode nothing needs restarting after an update.",
+    };
+  }
+  return (input.env.OCULUS_UPDATE_RESTART ?? "").trim() === "exit"
+    ? {
+        ...base,
+        status: "ok",
+        using: "the process manager",
+        detail:
+          "After an update Oculus exits and its process manager starts the new version (OCULUS_UPDATE_RESTART=exit).",
+      }
+    : {
+        ...base,
+        status: "warning",
+        using: "by hand",
+        detail: "After an update, someone restarts Oculus by hand (the update screen says so).",
+        fix: "Run Oculus under a process manager that starts it again when it exits (systemd, pm2, or the host's Node.js app manager) and set OCULUS_UPDATE_RESTART=exit.",
+      };
+}
+
+async function outgoing(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
+  const base = { feature: "outgoing", label: "Outgoing connections (updates)" };
+  if ((input.env.OCULUS_UPDATE_SOURCE ?? "").trim() === "off") {
+    return {
+      ...base,
+      status: "ok",
+      using: "none needed",
+      detail: "Updates from GitHub are turned off.",
+    };
+  }
+  try {
+    await withTimeout(deps.reach(GITHUB_API));
+    return {
+      ...base,
+      status: "ok",
+      using: "HTTPS to GitHub",
+      detail: "Oculus can reach GitHub to check for updates.",
+    };
+  } catch (error) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none",
+      detail: `Oculus can't reach GitHub (${codeOf(error)}), so it can't find updates; upload them by hand instead.`,
+      fix: "Ask your host to allow outgoing HTTPS (port 443) to api.github.com, or set OCULUS_UPDATE_SOURCE=off and upload updates.",
+    };
+  }
+}
+
+function adminBuild(input: HostCheckInput): HostProbe {
+  const base = { feature: "admin", label: "The admin's build" };
+  return existsSync(join(input.adminDir, "index.html"))
+    ? { ...base, status: "ok", using: "the built admin", detail: "The admin's pages are built." }
+    : {
+        ...base,
+        status: "stop",
+        using: "none",
+        detail: "The admin isn't built here, so its pages can't be shown.",
+        fix: "Build it (npm run build) on a computer that can, and upload packages/admin/dist; shared hosts often can't run the build tools.",
+      };
+}
+
+/** Every probe, in the order the report lists them. Never throws. */
+export async function runHostCheck(input: HostCheckInput): Promise<readonly HostProbe[]> {
+  const deps: HostCheckDeps = { ...defaultHostCheckDeps, ...input.deps };
+  const safe = async (
+    feature: string,
+    label: string,
+    work: () => Promise<HostProbe | HostProbe[]>,
+  ) => {
+    try {
+      const r = await work();
+      return Array.isArray(r) ? r : [r];
+    } catch (error) {
+      return [
+        {
+          feature,
+          label,
+          status: "warning" as const,
+          using: "unknown",
+          detail: `The check itself failed (${codeOf(error)}).`,
+        },
+      ];
+    }
+  };
+  const servingProbe = (await safe("serving", "Serving pages", () => serving(input, deps)))[0];
+  const first = servingProbe ?? {
+    feature: "serving",
+    label: "Serving pages",
+    status: "warning" as const,
+    using: "unknown",
+    detail: "",
+  };
+  const results = await Promise.all([
+    safe("database", "Database", () => database(input, deps)),
+    safe("images", "Image work", () => imageWork(deps)),
+    safe("scanning", "Virus scanning", () => scanning(input, deps)),
+    safe("email", "Email", () => email(input, deps)),
+    safe("files", "Files folder", () => filesFolder(input, deps)),
+    safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
+  ]);
+  return Object.freeze(
+    [first, jobs(input, first), ...results.flat(), restart(input, first), adminBuild(input)].map(
+      (p) => Object.freeze(p),
+    ),
+  );
+}
+
+const MARK: Readonly<Record<HostStatus, string>> = {
+  ok: "OK      ",
+  fallback: "FALLBACK",
+  warning: "WARNING ",
+  stop: "STOP    ",
+};
+
+/** The report as lines of plain text, as `npm run host:check` prints it. */
+export function hostReportLines(probes: readonly HostProbe[]): string[] {
+  const lines: string[] = [];
+  for (const p of probes) {
+    lines.push(`${MARK[p.status]} ${p.label}: ${p.using}`);
+    lines.push(`         ${p.detail}`);
+    if (p.fix !== undefined && p.status !== "ok") lines.push(`         Fix: ${p.fix}`);
+  }
+  const stops = probes.filter((p) => p.status === "stop").length;
+  const warnings = probes.filter((p) => p.status === "warning").length;
+  lines.push(
+    stops > 0
+      ? `${String(stops)} problem${stops === 1 ? "" : "s"} stop Oculus from working here; fix them first.`
+      : warnings > 0
+        ? `Oculus can run here; ${String(warnings)} thing${warnings === 1 ? " is" : "s are"} missing (see the warnings).`
+        : "Everything Oculus needs works here.",
+  );
+  return lines;
+}
+
+/**
+ * A probe as one of Oculus's checks on itself (the Problems screen, T-107d):
+ * a fallback counts as fine (it is as safe); a warning or stop fails, with
+ * the fix.
+ */
+export function hostSelfCheck(p: HostProbe): {
+  readonly check: string;
+  readonly ok: boolean;
+  readonly detail: string;
+} {
+  const ok = p.status === "ok" || p.status === "fallback";
+  return {
+    check: `host: ${p.label.toLowerCase()}`,
+    ok,
+    detail:
+      `${p.using === "none" ? "" : `Using ${p.using}. `}${p.detail}` +
+      (p.fix !== undefined && p.status !== "ok" ? ` ${p.fix}` : ""),
+  };
+}

@@ -710,7 +710,7 @@ export {
 } from "./reseal-secrets-cli.js";
 export type { ResealOptions, ResealReport } from "./reseal-secrets-cli.js";
 export type { Ask } from "./setup-cli.js";
-export { backup, BackupError } from "./backup.js";
+export { backup, BackupError, executable, findTools, toolMajor } from "./backup.js";
 export {
   RESTORE_MARK_SCHEMA,
   RESTORE_UNFINISHED_MESSAGE,

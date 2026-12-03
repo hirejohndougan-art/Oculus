@@ -143,6 +143,7 @@ export async function answerCgiRequest(
         mailer,
         log: cgiLog,
         warn: () => undefined,
+        servingMode: "one-request",
         housekeeping: false,
         ...(paths === undefined
           ? {}

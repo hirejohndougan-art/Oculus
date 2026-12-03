@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 04:15 CT — Claude chat with John — T-111a merged (the host check's probes)
+- Result: merged, not reviewed (risky)
+- What changed: T-111 split into T-111a to T-111g (D-233). Built (a): `npm run host:check` tries each thing for real (a port, child processes, PostgreSQL's version and the writer role, pg_dump, clamd, the mail server's sign-in without sending, the files folder, restart, GitHub, the admin's build) and reports ok, fallback, warning or stop with a plain fix; the same results are in the Problems screen's checks.
+- Decisions: D-233
+- Review: n/a (later review; T-111a in REVIEW-LATER.md)
+- Gate: full gate not run; host check tests (20), admin server and one-request mode tests, problems tests, typecheck and lint passed; the command was run against a real throwaway PostgreSQL
+- Next: T-111b (the sign-in rate limits in the database in one-request mode).
+
 ## 2026-12-03 04:10 CT — Claude chat with John — S-164 merged (paper deed form follow-ups)
 - Result: merged, not reviewed (risky)
 - What changed: the signed deed's fixed PDF is tagged for screen readers like the blank form; the paper form prints the plain "Accepted for the organization" block when the donor's copy shows the organization's signature only under a condition; the bundled fonts are checked against FONTS.json's SHA-256 when read. D-143 amended.

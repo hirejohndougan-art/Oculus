@@ -145,6 +145,7 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import { updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import { hostSelfCheck, runHostCheck, type ServingMode } from "./host-check.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export { isProduction };
@@ -352,6 +353,11 @@ export interface AdminServerOptions {
   readonly deliverEnrolment?: EnrolmentDelivery;
   /** The admin build's folder (default: packages/admin/dist). */
   readonly adminDir?: string;
+  /**
+   * How this server is run, for the host check (T-111a): `port` (default),
+   * or `one-request` from cgi.ts and cgi-cron.ts.
+   */
+  readonly servingMode?: ServingMode;
   /** Already-loaded admin files (tests). */
   readonly adminFiles?: AdminFiles;
   /** Fixed-shape log records; default: one JSON line on standard error. */
@@ -833,6 +839,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                   ? "No old secret key is still set."
                   : "An old secret key is still set (OCULUS_SECRET_KEY_PREVIOUS). Run npm run reseal-secrets, then remove it.",
             },
+            // The host check (T-111a, D-233): what this host lets Oculus do.
+            ...(
+              await runHostCheck({
+                env,
+                db: options.db,
+                mode: options.servingMode ?? "port",
+                adminDir: options.adminDir ?? DEFAULT_ADMIN_DIR,
+              })
+            ).map(hostSelfCheck),
           ];
         },
       },

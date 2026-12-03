@@ -46,6 +46,7 @@ export async function runCgiCron(
       logger: false,
       mailer,
       log: defaultLog,
+      servingMode: "one-request",
       housekeeping: { cleanupFirstAfterMs: 10, noticesEveryMs: Math.min(60_000, holdMs) },
     });
     await new Promise((resolve) => setTimeout(resolve, holdMs));

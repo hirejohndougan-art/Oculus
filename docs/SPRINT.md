@@ -355,6 +355,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0267, D-218, D-219, S-161 (S-162 released, unused) | O7 | T-108 (0267 the per-site setting, D-218 the footer line) and T-109 (D-219 the icon, S-161 a site's own favicon); all used |
 | S-164, S-165 | O9 | S-090's merge: S-164 its follow-ups (tag the signed form too; the countersignature when the organization's donor-side signature is conditional); S-165 spare for a question for John (released if unused) |
 | migration 0268, D-220, S-166, S-167 | O9 | T-104d: moving from an emailed code to an authenticator (0268 and D-220 used, on autopilot/T-104d); S-165 (needs John: email-origin system managers resetting authenticators), S-166 (T-104d's follow-ups) and S-167 (needs John: the server enforcing the move) filed |
+| D-233, T-111a | chat with John (2026-12-03 04:00 CT) | T-111a: the host check's probes (used, on main) |
 | migration 0271, D-232 | chat with John (2026-12-02 22:15 CT) | S-166: T-104d's follow-ups (used, on main) |
 | migration 0270, D-223, T-112 | chat with John (2026-12-01 20:40 CT) | T-112: rights choices per site (a site manager hides the ones the site doesn't use) and "What do these mean?" in the record editor |
 | T-113 | chat with John (2026-12-01 21:05 CT) | T-113: the default public home page laid out like the mockup (search hero, types, picture cards, decades; a default header menu) |
