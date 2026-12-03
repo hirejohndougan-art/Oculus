@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 14:35 CT — R1 (Stage 3 review) — S-063 reviewed (cleanup and alert notices on the desktop; staff time limits)
+- Result: reviewed, full; one finding fixed and merged
+- What changed: S-063's own diff is sound (503 `timeout` mapping for 57014, 55P03 and the pool wait, never error text; the cleanup runner never overlaps and stops cleanly; long work such as migrations, backups and restores uses other connections). Fixed: cgi.ts and cgi-cron.ts (shared hosting, D-230, added after S-063) opened the writer pool with no wait, lock, statement or idle-transaction limit; both now use `staffPoolOptions` with `CGI_POOL_SIZE` 2. The cron run's alert notices ran only because one timer was made before another (interval equal to the hold); now `cronNoticesEveryMs`, half the hold, at most a minute. Test: packages/api/src/cgi-pools.test.ts (fails on the old code). Branch review/S-063.
+- Decisions: none
+- Review: independent subagent review of the S-063 diff against current main: found the CGI gap and the timer race (both fixed); lower notes filed as S-169 (risky: notices and "email set up" must count email over HTTPS when Q-32 lands), S-170 (batched cleanup deletes), S-171 (hashing a large existing copy under the file lock now meets the 10 s lock limit)
+- Gate: PASS · tests_passing 8017 (was 7818 floor) · npm audit clean
+- Next: the next unticked risky line in REVIEW-LATER.md (S-066 is not risky; T-066c is next risky)
+
 ## 2026-12-03 13:15 CT — Claude chat with John — T-111d merged (the host check's results remembered)
 - Result: merged, not reviewed (risky)
 - What changed: the host check's results are saved (`host_checks`, migration 0273) with what changed since the check before; Oculus checks soon after start and hourly when one is due (a day old, or after an update), and when asked; warnings and stops go to the Problems list. The health screen shows the saved check and names changes. D-239.
