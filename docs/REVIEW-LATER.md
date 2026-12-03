@@ -5,7 +5,7 @@ Merged by the merge trains without a per-task review (John, 2026-11-30 17:16 CT;
 Format: `- [ ] <id> · <title> · branch · risky or not · merged by, batch · unfixed findings, if any`
 
 ## Waiting for review
-- [ ] S-063 · Cleanup and alert notices on the desktop; time limits for staff work · integrate-S-063 · risky · MT1, train-MT1-1 · none noted (its own review was finished)
+- [ ] S-063 · Cleanup and alert notices on the desktop; time limits for staff work · integrate-S-063 · risky · MT1, train-MT1-1 · none noted (its own review was finished) · Reviewing (R1, 2026-12-03 13:01 CT, full)
 - [ ] S-066 · Indexes for the audit trail's newer kinds · integrate-S-066 · not risky · MT1, train-MT1-1 · share steps and site-scoped or actor-filtered readers of the audit trail still read past other rows (no follow-up number taken)
 - [ ] T-066c · Deed signed: date and who in the change log · integrate-T-066c · risky · MT1, train-MT1-1 · none; low items left for S-095 (a deed status set to none by direct SQL isn't logged; no unique key on (accession, version) in the log)
 - [ ] T-073a · Accessions and donors: staff API routes · integrate-T-073a · risky · MT1, train-MT1-1 · GET /api/accessions hands back another site's accession ID as `next`, and `?before=` tells a real out-of-sight ID from a missing one (S-083); reading saved details of an out-of-sight agent takes longer than the 404 for none saved (timing only)
