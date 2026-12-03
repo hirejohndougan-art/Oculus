@@ -255,6 +255,47 @@ describe("GET /api/records (the items list)", () => {
   });
 });
 
+describe("POST /api/batch-upload/matches (T-114)", () => {
+  async function post(as: string | undefined, body: unknown, csrf = true) {
+    const headers: Record<string, string> = {
+      origin: SAME_ORIGIN.origin,
+      "content-type": "application/json",
+      [SITE_HEADER]: w.a1,
+    };
+    const token = as === undefined ? undefined : tokens[as];
+    if (token !== undefined) {
+      headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
+      if (csrf) headers[CSRF_HEADER] = csrfTokenFor(token);
+    }
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/batch-upload/matches",
+      headers,
+      payload: JSON.stringify(body),
+    });
+    return { status: res.statusCode, json: JSON.parse(res.body) as Record<string, unknown> };
+  }
+
+  it("plans a batch for someone who may make records, reading only names", async () => {
+    const r = await post("cataloger", { fileNames: ["IMG_0001.jpg", "Zebra lantern.tif"] });
+    expect(r.status).toBe(200);
+    expect(r.json.files).toEqual([
+      { fileName: "IMG_0001.jpg", candidates: [] },
+      { fileName: "Zebra lantern.tif", candidates: [] },
+    ]);
+  });
+
+  it("needs a session, the CSRF token, a right to make records, and a plain body", async () => {
+    expect((await post(undefined, { fileNames: ["a.jpg"] })).status).toBe(401);
+    expect((await post("cataloger", { fileNames: ["a.jpg"] }, false)).status).toBe(403);
+    expect((await post("reader", { fileNames: ["a.jpg"] })).status).toBe(403);
+    const extra = await post("cataloger", { fileNames: ["a.jpg"], more: 1 });
+    expect(extra.status).toBe(422);
+    const empty = await post("cataloger", { fileNames: [] });
+    expect([empty.status, codes(empty)]).toEqual([422, ["invalid_file_names"]]);
+  });
+});
+
 describe("GET /api/record-types and /api/working-site", () => {
   it("lists the organization's record types for people who see records", async () => {
     const r = await get("/api/record-types", "reader");

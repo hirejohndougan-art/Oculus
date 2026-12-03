@@ -87,6 +87,16 @@ export {
   matchesIdentifierPattern,
 } from "./identifier-pattern.js";
 export type { IdentifierPattern } from "./identifier-pattern.js";
+export {
+  MAX_STEM_LENGTH,
+  MAX_TRIES_PER_TYPE,
+  MAX_CANDIDATES_PER_NAME,
+  fileNameMatchers,
+  fileNameStem,
+  identifierCandidates,
+  titleFromFileName,
+} from "./file-name-identifiers.js";
+export type { FileNameCandidate, FileNameMatchers } from "./file-name-identifiers.js";
 export { identifierKey } from "./identifier-key.js";
 export {
   UNIQUENESS_RULES,

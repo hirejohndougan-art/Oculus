@@ -183,6 +183,7 @@ function endpoints(recordId: string): {
     { method: "GET", url: `/api/records/${recordId}` },
     { method: "POST", url: "/api/records", body: { record: objectDraft() } },
     { method: "POST", url: "/api/records/check", body: { record: objectDraft() } },
+    { method: "POST", url: "/api/batch-upload/matches", body: { fileNames: ["DS5C740014.jpg"] } },
     {
       method: "PUT",
       url: `/api/records/${recordId}`,

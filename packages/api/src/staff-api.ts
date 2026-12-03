@@ -2444,6 +2444,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // A batch upload's plan (T-114, D-233): which of the working site's
+      // records the files belong to, by the ID numbers in their names. Reads
+      // only; the upload itself is the ordinary record and file calls.
+      method: "POST",
+      path: "/api/batch-upload/matches",
+      handler: signedIn("search", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fileNames"], reply);
+        if (extra) return extra;
+        const result = await service.matchFileNames(context, body.fileNames);
+        return answer(result, reply, (value) => ({ files: value.files }));
+      }),
+    },
+    {
       method: "GET",
       path: "/api/record-types",
       handler: signedIn("read", false, async (_request, reply, { context }) => {

@@ -112,6 +112,7 @@ import {
   MAX_EAD_EXPORT_BYTES,
   valueFitsField,
   permits,
+  fileNameMatchers,
   writeEad,
   withEadSettings,
   type EadExportField,
@@ -171,6 +172,13 @@ import {
   type EadImportOperations,
 } from "./ead-import.js";
 import { createEadImportJobs } from "./ead-import-jobs.js";
+import {
+  MAX_FILE_NAMES,
+  MAX_FILE_NAME_LENGTH,
+  matchFileNames as planFileNames,
+  type FileNameMatch,
+  type MatchedRecord,
+} from "./file-name-matches.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
@@ -643,6 +651,11 @@ export interface SiteAbilities {
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
+/** A batch upload's plan (T-114): what was found for each file name, in order. */
+export interface FileNameMatches {
+  readonly files: readonly FileNameMatch[];
+}
+
 export interface ItemList {
   readonly records: readonly ItemListEntry[];
   /** Present when there are more: pass it as `after` for the next page. */
@@ -960,6 +973,17 @@ export interface RecordService
    * query), `after` (the previous page's `next`) and `limit` (1 to 100).
    */
   listItems(context: ServiceContext, options?: unknown): Promise<ServiceResult<ItemList>>;
+  /**
+   * Which records a batch upload's files belong to (T-114, D-233), by the ID
+   * numbers in their names (`identifierCandidates`), looked up as staff
+   * search's identifier lookup on the records of the working site the
+   * person may see (as `listItems`). Up to `MAX_FILE_NAMES` names; reads
+   * only, never writes. Needs a working site and `records.create` there.
+   */
+  matchFileNames(
+    context: ServiceContext,
+    fileNames: unknown,
+  ): Promise<ServiceResult<FileNameMatches>>;
   /** The organization's record types (T-046), for anyone who may read templates. */
   listRecordTypes(context: ServiceContext): Promise<ServiceResult<readonly RecordTypeSummary[]>>;
   /** What the person may do in the working site (T-046): see `SiteAbilities`. */
@@ -4954,6 +4978,89 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           throw error;
         }
       });
+    },
+
+    async matchFileNames(context, fileNames) {
+      return run(
+        "matchFileNames",
+        context,
+        async (tx, who): Promise<ServiceResult<FileNameMatches>> => {
+          const org = who.organizationId;
+          if (
+            !Array.isArray(fileNames) ||
+            fileNames.length === 0 ||
+            fileNames.length > MAX_FILE_NAMES ||
+            !fileNames.every(
+              (n): n is string =>
+                typeof n === "string" && n.length > 0 && n.length <= MAX_FILE_NAME_LENGTH,
+            )
+          ) {
+            return refusal(
+              ["fileNames"],
+              "invalid_file_names",
+              `Give from 1 to ${String(MAX_FILE_NAMES)} file names, each at most ${String(MAX_FILE_NAME_LENGTH)} characters.`,
+            );
+          }
+          const access = await readAccess(tx, org, who.actor);
+          if (!access.ok) return access;
+          if (who.siteId === null) {
+            return refusal(
+              ["context", "siteId"],
+              "site_required",
+              "Choose a site to work in first: a batch upload adds to one site.",
+            );
+          }
+          const checker = new RecordAccess(tx, org, access.value, "read");
+          if (!(await checker.worksOn(who.siteId))) return unknownSite(["context", "siteId"]);
+          // Making drafts here is what the plan is for: someone who can't
+          // gets no list of which numbers this site's records hold.
+          if (!permits(access.value, "records.create", { on: "catalog", site: who.siteId })) {
+            return notPermitted();
+          }
+          // As the items list (D-074, D-079): only records of the working site,
+          // and only if the person sees every record of it.
+          const whole = await wholeSites(tx, org, access.value, "records.view");
+          const sites: readonly SiteId[] =
+            whole === "all" || whole.includes(who.siteId) ? [who.siteId] : [];
+          const types = await readIdentifierTypes(tx, org);
+          if (!types.ok) return { ok: false, issues: types.issues };
+          await tx.rows(
+            sql`SELECT set_config('statement_timeout', ${String(searchTimeoutMs)}, true)`,
+          );
+          try {
+            const files = await planFileNames(
+              fileNames,
+              fileNameMatchers(types.value),
+              async (value): Promise<readonly MatchedRecord[]> => {
+                if (sites.length === 0) return [];
+                const found = await searchStoredRecords(tx, org, value, { limit: 3, sites });
+                if (!found.ok) return [];
+                return found.value.hits
+                  .filter((h) => h.matchedBy.includes("identifier"))
+                  .map((h) =>
+                    Object.freeze({
+                      recordId: h.recordId,
+                      title: h.title,
+                      kind: h.kind,
+                      state: h.state,
+                      version: h.version,
+                    }),
+                  );
+              },
+            );
+            return { ok: true, value: Object.freeze({ files }) };
+          } catch (error) {
+            if (sqlState(error) === "57014") {
+              return refusal(
+                ["fileNames"],
+                "search_timeout",
+                "Looking up the numbers took too long and was stopped. Try fewer files at a time.",
+              );
+            }
+            throw error;
+          }
+        },
+      );
     },
 
     async listRecordTypes(context) {
