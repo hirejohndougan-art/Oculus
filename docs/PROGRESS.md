@@ -9,6 +9,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: n/a (later review; T-111a in REVIEW-LATER.md)
 - Gate: full gate not run; host check tests (20), admin server and one-request mode tests, problems tests, typecheck and lint passed; the command was run against a real throwaway PostgreSQL
 - Next: T-111b (the sign-in rate limits in the database in one-request mode).
+## 2026-12-03 04:40 CT — Claude chat with John — T-114 merged (batch upload)
+- Result: merged, not reviewed (risky)
+- What changed: "Add many files" on Item records: choose files or a folder (up to 500); the server reads the names for the organization's ID numbers (`identifierCandidates`, core) and finds the working site's records holding them (`matchFileNames`, `POST /api/batch-upload/matches`); a plan the person can change; then a new draft where needed (with the number from the name), a scan record and the upload for each file, waiting and retrying on 429. Filed T-115 to T-118 (photo metadata, spreadsheet import, OCR, newspapers). Staff guide: "Adding many files at once".
+- Decisions: D-233
+- Review: n/a (later review; T-114 in REVIEW-LATER.md)
+- Gate: full gate not run; the whole api, admin, service and core suites (7,024 tests) passed except `ead-offthread.test.ts`'s out-of-memory case, which fails here on its own too and touches nothing this change does (a worker heap limit on this machine's Node 22.23); typecheck, lint and format passed
+- Next: T-115 (a photo's own metadata into the drafts a batch upload makes).
 
 ## 2026-12-03 04:10 CT — Claude chat with John — S-164 merged (paper deed form follow-ups)
 - Result: merged, not reviewed (risky)

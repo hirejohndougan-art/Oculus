@@ -169,6 +169,17 @@ What happens to a file after you add it:
 
 If an upload is refused, the message says why: the file is larger than the server takes, larger than the virus scanner accepts, your organization has used all its space for files, or someone else changed the record while you were uploading (reload and try again).
 
+### Adding many files at once
+
+On **Item records**, **Add many files** takes a whole batch: choose files, or **Choose a folder**, up to 500 at a time.
+
+1. Oculus reads only each file's **name** first. If the name holds an ID number of a record on this site, the file goes onto that record. Name files like `DS5C740014.jpg`, `DS5C740014_back.tif` or `DS5C740014 (2).jpg`; the number must stand on its own in the name, so `DS5C7400141.jpg` is not read as DS5C740014.
+2. You see **the plan**: each file with what will happen to it, **Add to** a record, **New draft** (titled from the file's name), or **Skip it**, and a note saying why. Change any line before you start. A number more than one record holds, or one on a record that doesn't take files (a person or a place, say), is skipped until you choose.
+3. Choose the **record type** and **template** for the new drafts, and whether a new draft gets the number from its file's name (when no record here has it yet).
+4. Press **Add**. Each file is added the way an item's own **Add files** adds it, and the list says what happened, with a link to each record. Nothing is published: new drafts and their files wait for you on Item records.
+
+If Oculus says you are going too fast, the batch waits a little and carries on by itself.
+
 ### Looking at, downloading and removing files
 
 - **Preview** opens an image in the page. Very large images, and files that aren't plain images, say to download them instead.

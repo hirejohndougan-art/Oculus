@@ -265,7 +265,7 @@ describe("POST /api/batch-upload/matches (T-114)", () => {
     const token = as === undefined ? undefined : tokens[as];
     if (token !== undefined) {
       headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
-      if (csrf) headers[CSRF_HEADER] = csrfTokenFor(token);
+      if (csrf) headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
     }
     const res = await app.inject({
       method: "POST",
@@ -280,8 +280,8 @@ describe("POST /api/batch-upload/matches (T-114)", () => {
     const r = await post("cataloger", { fileNames: ["IMG_0001.jpg", "Zebra lantern.tif"] });
     expect(r.status).toBe(200);
     expect(r.json.files).toEqual([
-      { fileName: "IMG_0001.jpg", candidates: [] },
-      { fileName: "Zebra lantern.tif", candidates: [] },
+      { fileName: "IMG_0001.jpg", title: "IMG 0001", candidates: [] },
+      { fileName: "Zebra lantern.tif", title: "Zebra lantern", candidates: [] },
     ]);
   });
 

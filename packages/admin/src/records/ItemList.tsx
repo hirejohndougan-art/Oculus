@@ -72,6 +72,14 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
             >
               + Catalog an item
             </AriaLink>
+            {abilities.data?.createKinds.includes("object") === true ? (
+              <AriaLink
+                className={`${ui.button} ${ui.secondary}`}
+                href={`/sites/${siteId}/batch-upload`}
+              >
+                Add many files
+              </AriaLink>
+            ) : null}
           </div>
         ) : null}
       </div>

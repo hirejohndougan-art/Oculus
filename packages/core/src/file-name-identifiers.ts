@@ -54,8 +54,18 @@ export interface FileNameCandidate {
 
 type Matcher =
   | { readonly kind: "pattern"; readonly typeKey: string; readonly pattern: IdentifierPattern }
-  | { readonly kind: "prefix"; readonly typeKey: string; readonly prefix: string; readonly digits: number }
-  | { readonly kind: "year"; readonly typeKey: string; readonly separator: string; readonly digits: number };
+  | {
+      readonly kind: "prefix";
+      readonly typeKey: string;
+      readonly prefix: string;
+      readonly digits: number;
+    }
+  | {
+      readonly kind: "year";
+      readonly typeKey: string;
+      readonly separator: string;
+      readonly digits: number;
+    };
 
 /** The ways a file name can name a number of these types, checked once. */
 export interface FileNameMatchers {
@@ -244,9 +254,6 @@ export function identifierCandidates(
 
 /** A title for a new record made from a file: its name without the extension, separators as spaces. */
 export function titleFromFileName(fileName: string): string {
-  const stem = fileNameStem(fileName)
-    .replace(/[_]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const stem = fileNameStem(fileName).replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
   return stem === "" ? "Untitled file" : stem;
 }

@@ -11,7 +11,6 @@ import {
   type IdentifierType,
   type Issue,
   type OrganizationId,
-  type RecordId,
   type SiteId,
   type UserId,
   type Validated,
@@ -258,7 +257,7 @@ async function make(w: World, site: SiteId, title: string, type: string, value: 
       { identifiers: { current: [{ type, value, primary: true }], former: [] } },
     ),
   );
-  return made.record.id as RecordId;
+  return made.record.id;
 }
 
 async function recordCount(org: OrganizationId): Promise<number> {
@@ -322,7 +321,14 @@ describe("matchFileNames through the service", () => {
   it("refuses names that aren't a short list of text", async () => {
     await ready();
     const w = await world();
-    for (const bad of [[], "DS5C740014.jpg", [""], [42], new Array(501).fill("a.jpg"), ["x".repeat(1025)]]) {
+    for (const bad of [
+      [],
+      "DS5C740014.jpg",
+      [""],
+      [42],
+      new Array(501).fill("a.jpg"),
+      ["x".repeat(1025)],
+    ]) {
       expect(codes(await service.matchFileNames(at(w, w.cataloger), bad))).toEqual([
         "invalid_file_names",
       ]);

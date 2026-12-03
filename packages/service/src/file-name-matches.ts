@@ -16,6 +16,7 @@
  */
 import {
   identifierCandidates,
+  titleFromFileName,
   type FileNameCandidate,
   type FileNameMatchers,
   type RecordId,
@@ -40,6 +41,8 @@ export interface MatchedRecord {
 /** What Oculus found for one file name. */
 export interface FileNameMatch {
   readonly fileName: string;
+  /** The title a new draft made from the file gets (its name, tidied). */
+  readonly title: string;
   /** The numbers the name seems to hold, in order. */
   readonly candidates: readonly FileNameCandidate[];
   /** The record the first number held by exactly one record belongs to. */
@@ -94,6 +97,7 @@ export async function matchFileNames(
     out.push(
       Object.freeze({
         fileName,
+        title: titleFromFileName(fileName),
         candidates,
         ...(match === undefined ? {} : { match: Object.freeze(match) }),
         ...(ambiguous === undefined ? {} : { ambiguous: Object.freeze(ambiguous) }),
