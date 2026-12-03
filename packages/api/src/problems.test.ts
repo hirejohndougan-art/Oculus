@@ -42,6 +42,25 @@ beforeAll(async () => {
             { check: "virus scanning", ok: false, detail: "No scanner." },
             { check: "files folder", ok: true, detail: "Set." },
           ]),
+        // T-111c: the health screen's host check, made up here.
+        hostCheck: () =>
+          Promise.resolve([
+            {
+              feature: "serving",
+              label: "Serving pages",
+              status: "fallback" as const,
+              using: "one-request mode (SH-1)",
+              detail: "Each request.",
+            },
+            {
+              feature: "email",
+              label: "Email",
+              status: "warning" as const,
+              using: "SMTP",
+              detail: "Sign-in refused.",
+              fix: "Check the settings.",
+            },
+          ]),
       },
     }),
   });
@@ -229,6 +248,28 @@ describe("problems over HTTP", () => {
     const rows = await w.db.rows<{ place: string }>(sql`
       SELECT place FROM public.system_problems WHERE source = 'check'`);
     expect(rows.map((x) => x.place)).toEqual(["virus scanning"]);
+  });
+});
+
+describe("the health screen (T-111c)", () => {
+  it("runs the host check for system managers only, recording warnings and stops", async () => {
+    expect((await call("POST", "/api/system/health", "manager")).status).toBe(403);
+    expect((await call("POST", "/api/system/health", "cataloger")).status).toBe(403);
+    const r = await call("POST", "/api/system/health", "root");
+    expect(r.status).toBe(200);
+    const body = r.json as unknown as {
+      probes: { feature: string; status: string }[];
+      checkedAt: string;
+    };
+    expect(body.probes.map((p) => [p.feature, p.status])).toEqual([
+      ["serving", "fallback"],
+      ["email", "warning"],
+    ]);
+    expect(Number.isNaN(Date.parse(body.checkedAt))).toBe(false);
+    const rows = await w.db.rows<{ place: string }>(sql`
+      SELECT place FROM public.system_problems WHERE source = 'check' AND place LIKE 'host:%'`);
+    // The warning is recorded; the fallback (as safe) isn't.
+    expect(rows.map((x) => x.place)).toEqual(["host: email"]);
   });
 });
 

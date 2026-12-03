@@ -825,6 +825,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       problems: {
         recorder: problems,
         agent,
+        // System settings › Health (T-111c, D-238).
+        hostCheck: () =>
+          runHostCheck({
+            env,
+            db: options.db,
+            mode: options.servingMode ?? "port",
+            adminDir: options.adminDir ?? DEFAULT_ADMIN_DIR,
+          }),
         // Oculus's checks on itself (T-107d, D-212), in plain words.
         checks: async () => {
           const role = await service.checkConnection();

@@ -221,6 +221,11 @@ export function SettingsLayout() {
               Problems
             </NavLink>
           </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/health">
+              Health
+            </NavLink>
+          </li>
         </ul>
       </nav>
       <Outlet context={context} />

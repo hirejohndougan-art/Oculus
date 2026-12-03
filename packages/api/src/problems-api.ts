@@ -12,6 +12,10 @@
  * - `POST /api/system/problems/checks` — runs Oculus's checks on itself now
  *   (the database role, the files folder, virus scanning, the Claude key),
  *   records what fails, and answers every check's result.
+ * - `POST /api/system/health` — the host check now (T-111c, D-238): every
+ *   feature's result (`ok`, `fallback`, `warning`, `stop`), the way in use,
+ *   what was found and the fix, and `checkedAt`. System managers only; a
+ *   warning or stop is recorded as a problem like a failed check.
  * - `POST /api/system/problems/:id/diagnose` — starts a conversation with
  *   Claude about the problem (409 when the person has no Claude); answers
  *   as a conversation turn.
@@ -25,6 +29,7 @@
 import type { RecordService } from "@oculus/service";
 import { isUserId } from "@oculus/core";
 import type { Agent } from "./assistant-agent.js";
+import type { HostProbe } from "./host-check.js";
 import { Refusal } from "./errors.js";
 import { bugReportLink, framesOf, type ProblemRecorder } from "./problems.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -52,6 +57,8 @@ export interface ProblemsApiOptions {
   readonly checks?: () => Promise<readonly SelfCheck[]>;
   /** The Claude agent, for "Ask Claude". */
   readonly agent?: Agent;
+  /** The host check (T-111c): what this host lets Oculus do. */
+  readonly hostCheck?: () => Promise<readonly HostProbe[]>;
 }
 
 interface Shared {
@@ -139,6 +146,23 @@ export function problemsApiRoutes(options: ProblemsApiOptions, shared: Shared): 
         }
         await options.recorder?.flush();
         return { checks: results };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/health",
+      handler: signedIn("write", true, async (_request, reply, { context }) => {
+        // System managers only: the same check as reading problems.
+        const allowed = await service.listProblems(context, { state: "open" });
+        if (!allowed.ok) return refused(allowed, reply, log);
+        const probes = options.hostCheck === undefined ? [] : await options.hostCheck();
+        for (const p of probes) {
+          if (p.status === "warning" || p.status === "stop") {
+            options.recorder?.report({ source: "check", place: `host: ${p.label.toLowerCase()}` });
+          }
+        }
+        await options.recorder?.flush();
+        return { probes, checkedAt: new Date().toISOString() };
       }),
     },
     {

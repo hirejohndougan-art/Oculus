@@ -3156,3 +3156,12 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **Choosing an icon.** `artifactIconFor(name)` guesses from a type's or category's name: the whole name, then two- and three-word phrases, then single words from the last, each also in the singular, against the drawings' names and a list of everyday words (photo → photograph, oral history → cassette tape, archival_unit → folder); else the catalog card. Choosing by hand is T-124i.
 - **The sign-in artwork.** The falling icons replace the "[Photo from the collection]" placeholder: about 70 drawings, a different set each visit, spread evenly across the panel's width (edge ones cut off) and over time; still with "reduce motion". The per-icon numbers go in as CSS custom properties through React's style object (the CSSOM), so the admin's no-inline-style policy holds. An organization's own photos are T-124k.
 - **Rejected:** 1,100 separate SVG files in the admin build (over MAX_ADMIN_FILES, 500); one sprite file with `<use>` (CSS variables and external `use` behave unevenly across browsers, and the admin's policy would block the sprite's styles); inserting SVG markup into React pages (`dangerouslySetInnerHTML`, even of fixed markup); a font of icons (no colour).
+
+## D-238 — The system health screen (T-111c; 2026-12-03, chat with John)
+
+- **Status:** accepted (T-111c built). Builds on D-234 (the host check).
+- **Where.** System settings › Health (`/settings/health`, a tab after Problems), for system managers. Opening it runs the host check (`POST /api/system/health`, a POST because it connects out and writes a probe file); "Check again" repeats it. A result is kept for a minute in the page; nothing is stored yet (T-111d remembers results).
+- **What it shows.** A summary first (stops, else what is missing, else "Everything Oculus needs works here"), then every feature ordered by what stops Oculus first: its name, a plain status ("Works", "Works another way", "Something is missing", "Can't work here"), the way in use, what was found and the fix ("How to fix", or "To do better" for a fallback). Never a setting's value (the probes never carry one).
+- **Who.** The route asks the service the same question as reading problems (system managers only; 403 otherwise). A warning or stop is recorded on the Problems list as a failed check (`host: <feature>`), as "Run the checks" does; a fallback isn't.
+- **Tests:** `SystemHealth.test.tsx` (the tab, the order, the fixes, checking again, a refusal), `problems.test.ts` (who may, what is recorded).
+

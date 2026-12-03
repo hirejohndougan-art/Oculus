@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 12:25 CT — Claude chat with John — T-111c merged (the system health screen)
+- Result: merged, not reviewed
+- What changed: System settings › Health (system managers) runs the host check when opened and lists each feature, stops first: whether it works, the way in use, what was found and how to fix it; "Check again" repeats it. Warnings and stops also go to the Problems list. D-238.
+- Decisions: D-238
+- Review: n/a (later review; T-111c in REVIEW-LATER.md)
+- Gate: full gate not run; the health screen, settings and problems tests, typecheck and lint passed
+- Next: T-111d (remember the results, check at each start and after updates).
+
 ## 2026-12-03 06:35 CT — Claude chat with John — T-127a merged (update job on the Problems screen)
 - Result: merged, not reviewed
 - What changed: "updates from GitHub" among Oculus's checks on itself where the server follows `main` with the cron script: fails, with the cron fix, when the job has stopped (the live server's case since Dec 2), never ran, can't be read, failed, couldn't reach GitHub or found a rewritten branch, and names a waiting database update. T-127b (email) filed.
