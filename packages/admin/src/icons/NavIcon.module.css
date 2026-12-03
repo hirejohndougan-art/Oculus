@@ -1,0 +1,15 @@
+/* An artifact icon on a light tile beside a sidebar link (T-124). */
+.tile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #f3f5f9;
+}
+.image {
+  display: block;
+}

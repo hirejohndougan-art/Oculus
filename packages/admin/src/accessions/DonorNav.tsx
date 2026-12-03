@@ -8,6 +8,7 @@
 import { NavLink } from "react-router";
 import styles from "../frame/Frame.module.css";
 import { useAccessionPages } from "./queries";
+import { NavIcon } from "../icons/NavIcon";
 
 export function DonorNav() {
   const pages = useAccessionPages();
@@ -18,26 +19,31 @@ export function DonorNav() {
       <ul className={styles.navList} aria-label="Donor relations">
         <li>
           <NavLink className={styles.navLink} to="/accessions">
+            <NavIcon id="accession-tag" />
             Accessions
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/deeds">
+            <NavIcon id="deed" />
             Deeds
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/donors">
+            <NavIcon id="ribbon-badge" />
             Donors
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/donor-links">
+            <NavIcon id="key-ring" />
             Donor links
           </NavLink>
         </li>
         <li>
           <NavLink className={styles.navLink} to="/signed-forms">
+            <NavIcon id="fountain-pen" />
             Signed forms
           </NavLink>
         </li>

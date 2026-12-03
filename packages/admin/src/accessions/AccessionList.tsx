@@ -23,6 +23,7 @@ import {
   type AccessionView,
 } from "./model";
 import { useAccessionPages } from "./queries";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 export const DONOR_ONLY =
   "Only people with the Donor relations role can see accessions and donors.";
@@ -165,7 +166,10 @@ export function AccessionList() {
           <p role="status">Loading…</p>
         ) : null
       ) : loaded.length === 0 ? (
-        <p className={styles.empty}>No accessions yet.</p>
+        <>
+          <EmptyPicture icons={["accession-tag", "archive-box", "deed"]} />
+          <p className={styles.empty}>No accessions yet.</p>
+        </>
       ) : rows.length === 0 ? (
         <p className={styles.empty}>No accessions loaded match these filters.</p>
       ) : (

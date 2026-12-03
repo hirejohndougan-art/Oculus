@@ -1,0 +1,54 @@
+/* The sign-in artwork (T-124): artifact icons falling down the picture panel. */
+.sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #f3f5f9;
+}
+.fall {
+  position: absolute;
+  top: calc(var(--size) * -1.5);
+  /* Edge icons are allowed to be cut off, so the whole width is used. */
+  left: calc(var(--across) * (100% + var(--size) * 0.6) - var(--size) * 0.8);
+  width: var(--size);
+  height: var(--size);
+  animation-name: fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: top, transform;
+}
+.icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(var(--turn));
+  animation: inherit;
+  animation-name: spin;
+}
+@keyframes fall {
+  from {
+    top: calc(var(--size) * -1.5);
+    transform: translateX(0);
+  }
+  to {
+    top: calc(100% + var(--size) * 0.5);
+    transform: translateX(var(--drift));
+  }
+}
+@keyframes spin {
+  from {
+    transform: rotate(var(--turn));
+  }
+  to {
+    transform: rotate(calc(var(--turn) + var(--spin)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fall,
+  .icon {
+    animation: none;
+  }
+  .fall {
+    top: var(--rest);
+  }
+}

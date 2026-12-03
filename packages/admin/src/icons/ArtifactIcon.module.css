@@ -1,0 +1,6 @@
+/* One artifact icon (T-124): the picture is the background. */
+.icon {
+  display: inline-block;
+  flex: none;
+  background: center / contain no-repeat;
+}

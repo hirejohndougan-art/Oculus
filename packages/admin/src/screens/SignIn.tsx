@@ -52,7 +52,7 @@ export function SignIn() {
   return (
     <AuthLayout
       title="Sign in"
-      intro="Sign in to catalog, arrange and publish the collection. You'll need your password and the code from your authenticator app."
+      intro="Sign in to catalog, arrange and publish the collection. You'll need your password and your sign-in code."
     >
       {notice === undefined ? null : <Note tone="blue">{notice}</Note>}
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>

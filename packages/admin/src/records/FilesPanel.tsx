@@ -41,6 +41,7 @@ import { ConfirmPanel } from "./controls";
 import { FileViewer, fileUrl } from "./FileViewer";
 import { whenText } from "./model";
 import styles from "./Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 /** A file's virus scan, as the server lists it (D-113). */
 export type ScanState =
@@ -707,7 +708,10 @@ export function FilesPanel(props: Props) {
           The files couldn't be loaded. {problemText(list.error)}
         </Note>
       ) : files.length === 0 ? (
-        <p className={styles.empty}>No files yet.</p>
+        <>
+          <EmptyPicture icons={["photograph", "film-strip", "folder"]} />
+          <p className={styles.empty}>No files yet.</p>
+        </>
       ) : (
         <>
           {scanNotes}

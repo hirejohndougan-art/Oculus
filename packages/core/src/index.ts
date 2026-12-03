@@ -1204,3 +1204,14 @@ export type {
   AssistantModel,
   AssistantSettings,
 } from "./assistant.js";
+
+export {
+  ARTIFACT_ICONS,
+  FALLBACK_ARTIFACT_ICON,
+  artifactIcon,
+  artifactIconDataUrl,
+  artifactIconFor,
+  artifactIconSvg,
+  isArtifactIconId,
+} from "./artifact-icons.js";
+export type { ArtifactIcon } from "./artifact-icons.js";

@@ -24,6 +24,7 @@ import {
   type LoanView,
 } from "./model";
 import { useLoans, useOverdue, useRecordTitles, useUnexplained } from "./queries";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 export const LOANS_NOT_PERMITTED = "You can't see loans: you need to view records on a site.";
 
@@ -128,7 +129,10 @@ export function LoanBook() {
           <p role="status">Loading…</p>
         ) : null
       ) : all.length === 0 ? (
-        <p className={styles.empty}>No loans yet.</p>
+        <>
+          <EmptyPicture icons={["steamer-trunk", "picture-frame", "accession-tag"]} />
+          <p className={styles.empty}>No loans yet.</p>
+        </>
       ) : shown.length === 0 ? (
         <p className={styles.empty}>No loans match these filters.</p>
       ) : (

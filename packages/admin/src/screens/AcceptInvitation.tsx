@@ -222,7 +222,7 @@ export function AcceptInvitation() {
   return (
     <AuthLayout
       title="Join Oculus"
-      intro="You've been invited to catalog, arrange and publish the collection. Make your account: then you'll set up two-step sign-in with an authenticator app."
+      intro="You've been invited to catalog, arrange and publish the collection. Make your account: then you'll set up two-step sign-in."
     >
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         <Field

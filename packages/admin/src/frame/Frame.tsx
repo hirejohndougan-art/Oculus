@@ -37,6 +37,7 @@ import { UpdateNotice } from "./UpdateNotice";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
+import { NavIcon } from "../icons/NavIcon";
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -287,17 +288,20 @@ export function Frame() {
           <ul className={styles.navList}>
             <li>
               <NavLink className={styles.navLink} to={`/sites/${here.siteId}`} end>
+                <NavIcon id="catalog-card" />
                 Item records
               </NavLink>
             </li>
             <li>
               <NavLink className={styles.navLink} to={`/sites/${here.siteId}/shared`}>
+                <NavIcon id="folder" />
                 Shared with this site
               </NavLink>
             </li>
             {abilities.data?.createKinds.includes("archival_unit") === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
+                  <NavIcon id="archive-box" />
                   Import a finding aid
                 </NavLink>
               </li>
@@ -305,6 +309,7 @@ export function Frame() {
             {siteSettings.data !== undefined ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/settings`}>
+                  <NavIcon id="compass" />
                   Site settings
                 </NavLink>
               </li>
@@ -312,6 +317,7 @@ export function Frame() {
             {abilities.data?.design === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
+                  <NavIcon id="brayer" />
                   Design
                 </NavLink>
               </li>
@@ -320,6 +326,7 @@ export function Frame() {
               // Its managers read what visitors sent (T-088h3a), as they change its design.
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
+                  <NavIcon id="envelope" />
                   Public submissions
                 </NavLink>
               </li>
@@ -331,6 +338,7 @@ export function Frame() {
             (approval.data?.required === true && (abilities.data?.createKinds.length ?? 0) > 0) ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
+                  <NavIcon id="magnifier" />
                   Waiting for review
                 </NavLink>
               </li>
@@ -346,6 +354,7 @@ export function Frame() {
             <ul className={styles.navList}>
               <li>
                 <NavLink className={styles.navLink} to="/settings">
+                  <NavIcon id="server" />
                   System settings
                 </NavLink>
               </li>

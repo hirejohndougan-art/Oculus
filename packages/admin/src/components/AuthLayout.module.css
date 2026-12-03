@@ -8,7 +8,8 @@
 .picture {
   flex: 1 1 520px;
   min-height: 240px;
-  background: var(--frame-dark);
+  background: #f3f5f9;
+  overflow: hidden;
   position: relative;
   display: flex;
   align-items: flex-end;

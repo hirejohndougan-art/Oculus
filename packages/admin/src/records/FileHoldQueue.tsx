@@ -22,6 +22,7 @@ import { sizeText } from "./FilesPanel";
 import { recordPath, whenText } from "./model";
 import { decideWaitingFile, useWaitingFiles, waitingFilesKey, type WaitingFile } from "./queries";
 import styles from "./Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 /** Why a decision was refused, in words. */
 function decisionProblem(error: unknown): string {
@@ -186,6 +187,7 @@ export function FileHoldQueue(props: { readonly siteId: string }) {
       ) : null}
       {here.length === 0 ? (
         <div className={styles.empty}>
+          <EmptyPicture icons={["photograph", "rubber-stamp", "folder"]} />
           <p>No files are waiting for approval.</p>
         </div>
       ) : (

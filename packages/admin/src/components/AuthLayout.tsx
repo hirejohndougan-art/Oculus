@@ -1,9 +1,10 @@
 /**
- * The frame of the sign-in screens (mockup Login): a charcoal panel with an
- * honest placeholder caption beside a column with the Oculus wordmark, the
- * screen's heading and one plain sentence about it, then the form.
+ * The frame of the sign-in screens (mockup Login): the falling artifact
+ * icons (T-124) beside a column with the Oculus wordmark, the screen's
+ * heading and one plain sentence about it, then the form.
  */
 import type { ReactNode } from "react";
+import { FallingIcons } from "../icons/FallingIcons";
 import styles from "./AuthLayout.module.css";
 
 export function AuthLayout(props: {
@@ -17,7 +18,7 @@ export function AuthLayout(props: {
         Skip to main content
       </a>
       <div className={styles.picture} aria-hidden="true">
-        <p className={styles.caption}>[Photo from the collection]</p>
+        <FallingIcons />
       </div>
       <main id="main" className={styles.panel} tabIndex={-1}>
         <div className={styles.column}>

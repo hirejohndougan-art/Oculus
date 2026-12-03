@@ -128,6 +128,9 @@ import {
   type ThemeColorRole,
   type RecordId,
   type ThemeFont,
+  artifactIconFor,
+  artifactIconSvg,
+  isArtifactIconId,
 } from "@oculus/core";
 import {
   DEED_FORM_FILE_MAX_BYTES,
@@ -674,7 +677,7 @@ export function siteCss(look: Look): string {
     `.home-section{margin:${unit(2)} 0}.home-section-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:${unit(0.5)}}.home-section-head h2{margin:0 0 ${unit(0.75)}}`,
     `.home-tiles,.home-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1)}}.home-tiles{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.home-cards{grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))}`,
     `.home-tiles a,.home-cards a{display:flex;flex-direction:column;gap:${unit(0.25)};height:100%;box-sizing:border-box;background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)};text-decoration:none;color:${color(c.text)}}`,
-    `.home-tiles a:hover,.home-cards a:hover{border-color:${color(c.link)}}.home-tile-name,.home-card-title{color:${color(c.link)};font-weight:700;text-decoration:underline}`,
+    `.home-tiles a:hover,.home-cards a:hover{border-color:${color(c.link)}}.home-tile-name,.home-card-title{color:${color(c.link)};font-weight:700;text-decoration:underline}.home-tile-icon{display:block;width:3rem;height:3rem}`,
     `.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
     `.home-card-picture{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
     `.home-card-type{font-size:0.8rem;text-transform:uppercase;letter-spacing:0.04em;color:${color(c.muted)}}`,
@@ -1816,7 +1819,13 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
               (t) =>
                 html`<li>
                   <a href="${searchHref("", { type: t.value })}"
-                    ><span class="home-tile-name">${facetLabel("type", t.value)}</span
+                    ><img
+                      class="home-tile-icon"
+                      src="/site/artifact-icons/${artifactIconFor(facetLabel("type", t.value))}.svg"
+                      alt=""
+                      width="48"
+                      height="48"
+                    /><span class="home-tile-name">${facetLabel("type", t.value)}</span
                     ><span class="muted"
                       >${String(t.count)} ${t.count === 1 ? "record" : "records"}</span
                     ></a
@@ -4390,6 +4399,27 @@ export function publicPages(options: PublicPageOptions): {
           });
         },
       })),
+      {
+        // An artifact icon (T-124, D-237): fixed drawings from @oculus/core,
+        // by exact id, the same for every site; the browse tiles show them.
+        method: "GET",
+        path: "/site/artifact-icons/:file",
+        handler: (request) => {
+          siteOf(request);
+          const file = request.params.file ?? "";
+          const id = file.endsWith(".svg") ? file.slice(0, -4) : "";
+          if (!isArtifactIconId(id)) throw new Refusal(404, "not_found");
+          const body = Buffer.from(artifactIconSvg(id, 64), "utf8");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: "image/svg+xml",
+            fileName: file,
+            disposition: "inline",
+            ownAsset: true,
+          });
+        },
+      },
       {
         method: "GET",
         path: "/site.css",

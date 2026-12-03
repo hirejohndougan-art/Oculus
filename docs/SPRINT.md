@@ -31,6 +31,11 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
+## John's answers (2026-12-03, chat)
+
+- **New: T-124, artifact icons** (D-237): 1,100 icons (321 drawn, 779 colour variations), the falling icons as the sign-in artwork, icons in menus, empty screens, item lists and the public home page's tiles. Built and merged in the chat. **T-124a to T-124h** (draw about 100 a night to replace the variations) are for the nightly builds; T-124i to T-124k follow.
+- **New: T-125 to T-127** (updates): Check now and Update now for servers that follow `main`; installing a waiting database update from the admin with the owner's password typed once and never stored (amends D-092 and D-227); a louder warning when the update job stops. Reserved: T-124 to T-127, D-237.
+
 ## John's answers (2026-12-01 00:10 CT)
 
 - **Two-step sign-in methods (new task T-104):** the organization chooses which methods its people use; an emailed code is one of them; nobody is forced to use an authenticator app. This replaces D-052's "TOTP for every staff account". Details and best guesses are on T-104's roadmap line (Phase 2); the builder records them in a decision entry.
@@ -208,6 +213,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| T-124 (T-124a to T-124k), T-125, T-126, T-127, D-237 | Claude chat with John (2026-12-03) | Artifact icons and sign-in artwork (T-124 and its parts, D-237); Check now and Update now (T-125); database updates from the admin (T-126); the louder update-job warning (T-127) |
 | D-206 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
 | Q-16 | W24 | Who reads a loan's valuation, insurance and lender (for John; used, on main) |
 | D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |

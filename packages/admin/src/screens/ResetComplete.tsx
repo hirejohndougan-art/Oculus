@@ -90,7 +90,7 @@ export function ResetComplete() {
         intro="Every session that was signed in with the old password has ended."
       >
         <Note tone="green" alert>
-          Your new password is saved. Sign in with it and the code from your authenticator app.
+          Your new password is saved. Sign in with it and your sign-in code.
         </Note>
         <div className={authStyles.row}>
           <TextLink href="/sign-in">Sign in</TextLink>

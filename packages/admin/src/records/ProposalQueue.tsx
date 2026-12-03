@@ -34,6 +34,7 @@ import {
   type Proposal,
 } from "./queries";
 import styles from "./Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 /** Why a decision was refused, in words. */
 function decisionProblem(error: unknown): string {
@@ -397,6 +398,7 @@ export function ProposalQueue(props: { readonly siteId: string }) {
         </div>
       ) : here.length === 0 ? (
         <div className={styles.empty}>
+          <EmptyPicture icons={["rubber-stamp", "catalog-card", "fountain-pen"]} />
           <p>
             {more
               ? "None of the changes read so far are of this site's records."

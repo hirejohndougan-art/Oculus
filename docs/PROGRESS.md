@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 06:15 CT — Claude chat with John — T-124 merged (artifact icons)
+- Result: merged, not reviewed (risky)
+- What changed: 1,100 artifact icons (321 drawings, 779 colour variations) from `tools/artifact-icons/build.py` into @oculus/core and the admin; the falling icons as the sign-in artwork (still with reduce motion) and sign-in words that no longer assume an authenticator app; icons in every sidebar link, the main empty screens, each item list row and the public home page's type tiles (`/site/artifact-icons/<id>.svg`, exact ids only). Admin icons are decorative spans with a `data:` background, so the screens' "no image made from record text" checks keep their meaning. Filed T-124a to T-124k (nightly drawing batches, choosing icons, wizards, an organization's own sign-in photos) and T-125 to T-127 (Check now and Update now, database updates from the admin, a louder update-job warning). Built as T-119 to T-122 and D-235 and renumbered after another chat took those numbers.
+- Decisions: D-237
+- Review: n/a (later review; T-124 in REVIEW-LATER.md)
+- Gate: on the branch before the rebase: format, lint, typecheck, build, end-to-end with Alfa (12 passed), npm audit (0) and licenses passed; the whole suite passed (7,975 tests) except `ead-offthread.test.ts`'s out-of-memory case, which fails on this machine on its own too, as the T-114 entry says. After rebasing onto main (T-115, T-111b): format, lint, typecheck and the touched suites re-run. Baseline left as main has it.
+- Next: T-124a (draw icon batch 1), T-125.
+
 ## 2026-12-03 05:25 CT — Claude chat with John — T-111b merged (one-request mode's limits in the database)
 - Result: merged, not reviewed (risky)
 - What changed: on shared hosting (one-request mode) the sign-in, code, set-up and password-reset limits per address and per IPv6 /48, and the online deed form's sends per address and per site, are counted in the database (`request_counts`, migration 0272), so they hold across requests: SH-1's known gap for sign-in is closed. Addresses are stored only as hashes. D-236.
