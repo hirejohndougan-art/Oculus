@@ -239,7 +239,12 @@ import {
   formSentPage,
   type FormState,
 } from "./site-form-page.js";
-import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
+import {
+  DEFAULT_RATE_LIMITS,
+  SessionRateLimiter,
+  type RateBucket,
+  type SharedCounts,
+} from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 import type { DeedCopyMailInput } from "./mail-messages.js";
@@ -2733,6 +2738,8 @@ export interface PublicPageOptions {
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
+  /** Counts kept in the database in one-request mode (T-111b, D-236): the deed form's limits. */
+  readonly sharedCounts?: SharedCounts;
   /**
    * The public record routes' limiter (`publicApiRoutes({ limiter })`), so
    * pages, the stylesheet and the logo count against the same per-client
@@ -2967,6 +2974,12 @@ export function publicPages(options: PublicPageOptions): {
   const clock = options.clock ?? Date.now;
   const deedSeal = options.formSeal ?? new FormSeal();
   const deedCounter = new DeedFormCounter(clock);
+  // One-request mode (T-111b, D-236): the deed form's limits counted in the
+  // database, so they hold across requests (a fixed window there).
+  const deedTake = (key: string, limit: number, windowMs: number): Promise<boolean> =>
+    options.sharedCounts === undefined
+      ? Promise.resolve(deedCounter.take(key, limit, windowMs))
+      : options.sharedCounts.take("deedForm", key, limit, windowMs);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
   const logoLimits = options.files?.logoStreams;
@@ -3900,7 +3913,7 @@ export function publicPages(options: PublicPageOptions): {
       };
     }
     if (
-      !deedCounter.take(`files:${clientKey(request.ip)}`, DEED_FORM_FILE_SENDS_PER_HOUR, 3_600_000)
+      !(await deedTake(`files:${clientKey(request.ip)}`, DEED_FORM_FILE_SENDS_PER_HOUR, 3_600_000))
     ) {
       return {
         status: 429,
@@ -4040,12 +4053,12 @@ export function publicPages(options: PublicPageOptions): {
       return again({ "": [words.openedTooLongAgo] });
     }
     if (
-      !deedCounter.take(
+      !(await deedTake(
         `client:${clientKey(request.ip)}`,
         DEED_FORM_LIMITS.perAddressPerHour,
         3_600_000,
-      ) ||
-      !deedCounter.take(`site:${site.siteId}`, DEED_FORM_LIMITS.perSitePerDay, 86_400_000)
+      )) ||
+      !(await deedTake(`site:${site.siteId}`, DEED_FORM_LIMITS.perSitePerDay, 86_400_000))
     ) {
       return again({ "": [words.tooManyForms(form.value.organizationName)] }, 429);
     }

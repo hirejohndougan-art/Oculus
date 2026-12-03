@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 05:25 CT — Claude chat with John — T-111b merged (one-request mode's limits in the database)
+- Result: merged, not reviewed (risky)
+- What changed: on shared hosting (one-request mode) the sign-in, code, set-up and password-reset limits per address and per IPv6 /48, and the online deed form's sends per address and per site, are counted in the database (`request_counts`, migration 0272), so they hold across requests: SH-1's known gap for sign-in is closed. Addresses are stored only as hashes. D-236.
+- Decisions: D-236
+- Review: n/a (later review; T-111b in REVIEW-LATER.md)
+- Gate: full gate not run; request counts (as the writer role, 20 requests at once), sign-in API, deed form, migrations, catalog fingerprints, admin server and one-request mode tests, typecheck and lint passed
+- Next: T-111c (the health screen), T-111d to T-111g.
+
 ## 2026-12-03 05:20 CT — Claude chat with John — T-115 merged (a photo's own details into new drafts)
 - Result: merged, not reviewed (risky)
 - What changed: the batch upload reads each file's own title, caption, keywords, creator and date (XMP, IPTC, EXIF text tags; JPEG, TIFF, PNG) in the browser, bounded, shows them in the plan, and fills new drafts' fields mapped to those Dublin Core elements, if the person keeps them; made again without them if refused. Never EXIF's camera date. Staff guide updated.

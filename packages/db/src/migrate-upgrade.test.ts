@@ -140,6 +140,8 @@ const COVERED = [
   // confirmable). Factors are newer than the seed (0014); the move's tests
   // (second-factor.move.test.ts) cover it.
   "0271_move_follow_ups.sql",
+  // 0272 (T-111b) adds request_counts, a new table (counts kept for a few
+  // minutes in one-request mode); nothing older changes.
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

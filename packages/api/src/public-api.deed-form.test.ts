@@ -7,7 +7,7 @@
 // thanked; anything not offered is the page-not-found page. Every person
 // and answer is invented.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { newSiteId } from "@oculus/core";
+import { DEED_FORM_LIMITS, newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   openDatabase,
@@ -341,6 +341,50 @@ describe("sending the form", () => {
     expect(again.statusCode).toBe(422);
     expect(again.body).toContain(`value="${drawn.replaceAll('"', "&quot;")}"`);
     expect(broken.body).toMatch(/name="d\.donor-signature"\s+value=""/);
+  });
+
+  it("counts its limits in the shared counts in one-request mode (T-111b)", async () => {
+    const asked: string[] = [];
+    let allow = true;
+    const shared = {
+      take: (bucket: string, key: string, limit: number, windowMs: number) => {
+        asked.push(`${bucket} ${key.split(":")[0] ?? ""} ${String(limit)} ${String(windowMs)}`);
+        return Promise.resolve(allow);
+      },
+      atLimit: () => Promise.resolve(false),
+    };
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const sharedPages = publicPages({
+      db: reader,
+      sites,
+      deedForms: w.service,
+      clock: () => now,
+      formSeal: new FormSeal(Buffer.alloc(32, 7)),
+      sharedCounts: shared,
+    });
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: sharedPages.routes,
+      notFoundPage: sharedPages.notFoundPage,
+    });
+    try {
+      const seal = sealOf((await page(`/deed-of-gift/${templateId}`, server)).body);
+      now += 20_000;
+      expect(
+        (await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.77", server)).statusCode,
+      ).toBe(200);
+      expect(asked).toEqual([
+        `deedForm client ${String(DEED_FORM_LIMITS.perAddressPerHour)} 3600000`,
+        `deedForm site ${String(DEED_FORM_LIMITS.perSitePerDay)} 86400000`,
+      ]);
+      allow = false;
+      expect(
+        (await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.77", server)).statusCode,
+      ).toBe(429);
+    } finally {
+      await server.close();
+    }
   });
 
   it("takes at most five forms an hour from one address", async () => {

@@ -1,3 +1,5 @@
+import { requestCountAtLimit, takeRequestCount, type Queryable } from "@oculus/db";
+
 /**
  * A per-session request limit (T-042, D-079): cheap, in memory, one fixed
  * one-minute window per session and kind of request. It is a brake on one
@@ -213,4 +215,34 @@ export class SessionRateLimiter {
   get size(): number {
     return this.windows.size + this.limited.size;
   }
+}
+
+/**
+ * Counts kept outside this process (T-111b, D-236): in one-request mode
+ * (SH-1) each request is its own process, so the limits that must hold
+ * across requests are counted in the database. Same rule as the limiter's
+ * `take` and `atLimit`, with the window given per call.
+ */
+export interface SharedCounts {
+  take(bucket: string, key: string, limit: number, windowMs: number): Promise<boolean>;
+  atLimit(bucket: string, key: string, limit: number, windowMs: number): Promise<boolean>;
+}
+
+/** The limiter's own window, for shared counts of its buckets. */
+export const RATE_WINDOW_MS = WINDOW_MS;
+
+/** Shared counts in the database (migration 0272) through `take` and `atLimit` of @oculus/db. */
+export function databaseCounts(
+  db: Queryable,
+  counts: {
+    readonly take: typeof takeRequestCount;
+    readonly atLimit: typeof requestCountAtLimit;
+  } = { take: takeRequestCount, atLimit: requestCountAtLimit },
+): SharedCounts {
+  const seconds = (ms: number): number => Math.max(1, Math.ceil(ms / 1000));
+  return {
+    take: (bucket, key, limit, windowMs) => counts.take(db, bucket, key, limit, seconds(windowMs)),
+    atLimit: (bucket, key, limit, windowMs) =>
+      counts.atLimit(db, bucket, key, limit, seconds(windowMs)),
+  };
 }

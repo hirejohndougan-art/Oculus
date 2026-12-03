@@ -27,6 +27,7 @@ import {
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { signInRoutes } from "./sign-in-api.js";
+import { databaseCounts, type SharedCounts } from "./rate-limit.js";
 import { CSRF_HEADER, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
 import { makeWorld, pendingSession, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
@@ -35,6 +36,10 @@ const keys = testKeyring();
 let w: World;
 let app: FastifyInstance;
 let limited: FastifyInstance;
+let makeRoutes: (
+  rateLimits?: Record<string, number>,
+  extra?: { sharedCounts?: SharedCounts },
+) => NonNullable<NonNullable<Parameters<typeof buildServer>[0]>["routes"]>;
 let networked: FastifyInstance;
 const logged: ApiLogRecord[] = [];
 const resets: PasswordResetMessage[] = [];
@@ -141,7 +146,7 @@ async function signedIn(userId: UserId, organizationId?: OrganizationId) {
 
 beforeAll(async () => {
   w = await makeWorld();
-  const routes = (rateLimits = {}) => [
+  const routes = (rateLimits = {}, extra: { sharedCounts?: SharedCounts } = {}) => [
     ...staffApiRoutes({ db: w.db, service: w.service, log: () => undefined }),
     ...signInRoutes({
       db: w.db,
@@ -153,6 +158,7 @@ beforeAll(async () => {
       },
       log: (record) => logged.push(record),
       rateLimits,
+      ...extra,
       // T-070: a1's public address; a2's ID under the other organization's key never matches.
       publicOrigins: new Map([
         [`${w.a}/${w.a1}`, "https://archive.example.org"],
@@ -161,6 +167,7 @@ beforeAll(async () => {
       resetOptions: { backgroundDelayMs: { min: 0, max: 0 } },
     }),
   ];
+  makeRoutes = routes;
   app = await buildServer({ env: TEST_ENV, routes: routes() });
   limited = await buildServer({ env: TEST_ENV, routes: routes({ credentials: 2, write: 1 }) });
   networked = await buildServer({
@@ -246,6 +253,45 @@ describe("POST /api/sign-in", () => {
     expect(third.statusCode).toBe(429);
     expect(third.body).toBe('{"error":"rate_limited"}');
     expect(third.headers["retry-after"]).toBe("60");
+  });
+
+  it("in one-request mode, holds the limit across requests, each its own server (T-111b)", async () => {
+    // Three servers, as three requests in one-request mode each build one:
+    // nothing kept in memory carries over, the database's counts do.
+    const servers: FastifyInstance[] = [];
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        servers.push(
+          await buildServer({
+            env: TEST_ENV,
+            routes: makeRoutes({ credentials: 2 }, { sharedCounts: databaseCounts(w.db) }),
+          }),
+        );
+      }
+      const ip = "198.51.100.77";
+      const body = { email: "shared-limit@example.org", password: "Wrong invented password" };
+      const [first] = servers;
+      if (first === undefined) throw new Error("no server");
+      const codes: number[] = [];
+      for (const server of servers)
+        codes.push((await post("/api/sign-in", body, { ip, server })).statusCode);
+      expect(codes).toEqual([401, 401, 429]);
+      // Another address has its own count.
+      expect(
+        (
+          await post("/api/sign-in", body, {
+            ip: "198.51.100.78",
+            server: first,
+          })
+        ).statusCode,
+      ).toBe(401);
+      // The address is never stored, only a hash.
+      const rows = await w.db.rows<{ key: string }>(sql`SELECT key FROM public.request_counts`);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(JSON.stringify(rows)).not.toContain("198.51.100");
+    } finally {
+      for (const server of servers) await server.close();
+    }
   });
 
   it("refuses a foreign or missing Origin, a bad body and other content types", async () => {

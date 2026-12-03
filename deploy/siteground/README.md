@@ -229,9 +229,13 @@ the same results under System settings › Problems › Run the checks.
 - Every request starts the server again, so pages are slower than a normal
   install. The writer check (D-067) runs alongside that start each time,
   adding about one query.
-- Anything kept in memory between requests starts empty each time; the
-  sign-in rate limits (rate-limit.ts) are among them, so they **don't hold
-  here** (SH-1's known gap; T-111 moves them to the database).
+- Anything kept in memory between requests starts empty each time. The
+  limits that must hold are counted in the database here instead (T-111b):
+  sign-in, code, set-up and password-reset posts per address (and per IPv6
+  /48), and the online deed form's sends per address and per site. The
+  per-session API brakes and the public pages' per-address brakes are still
+  kept in memory, so they don't hold here; the host's own limit on processes
+  per account is the brake for those.
 - The file scans, file sweep and updates' timers only run while a request or
   the cron run is open.
 - **No virus scanner** (no clamd on shared hosting): uploaded files are

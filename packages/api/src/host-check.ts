@@ -224,7 +224,7 @@ async function serving(input: HostCheckInput, deps: HostCheckDeps): Promise<Host
       status: "fallback",
       using: "one-request mode (SH-1)",
       detail:
-        "The host's web server starts Oculus for each request (deploy/siteground). It is as safe, and slower.",
+        "The host's web server starts Oculus for each request (deploy/siteground). The sign-in and deed form limits are counted in the database there, so they hold (T-111b). It is as safe, and slower.",
       fix: "Nothing to do. A host that allows a port of its own (a VPS, or a Node.js app on a plan that has it) runs Oculus faster.",
     };
   }

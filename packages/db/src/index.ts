@@ -1081,3 +1081,9 @@ export {
   foreignOwnedRefusal,
   hostWriterCreateFrom,
 } from "./host-writer-create.js";
+export {
+  REQUEST_COUNT_TABLE_PRIVILEGES,
+  deleteOldRequestCounts,
+  requestCountAtLimit,
+  takeRequestCount,
+} from "./request-counts.js";

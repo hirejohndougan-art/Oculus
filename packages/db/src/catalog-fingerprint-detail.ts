@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0271_move_follow_ups.sql";
+export const CATALOG_DETAIL_MIGRATION = "0272_request_counts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -71,6 +71,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "fdfd70b5b35f69d2",
     record_versions: "e699884a2800beca",
     records: "6e458494cafa1849",
+    request_counts: "5becc655640df233",
     role_assignments: "356a00f2f8311164",
     second_factor_key_losses: "fa31178dc34117eb",
     second_factors: "dc3dd7aefe9f437a",
@@ -193,6 +194,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "48c9825b7404cd6e",
     record_versions: "e21b600ab44f353e",
     records: "5a4f3c7fbcb0563f",
+    request_counts: "467909bfc1ad3102",
     role_assignments: "2d7fd5db891eb823",
     second_factor_key_losses: "4eceddce0b638682",
     second_factors: "0ea0b0dc7e47d3d8",
@@ -314,6 +316,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "257ac9e265f7b305",
     record_versions: "5d5fcc5922b2ff59",
     records: "0a9adfebe390110d",
+    request_counts: "7150ead68a6ff623",
     role_assignments: "3afc87654b12904d",
     second_factor_key_losses: "768ded89e49e0506",
     second_factors: "21b9f76937df67ad",
@@ -433,6 +436,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "3b38a22927203aca",
     record_versions: "193d6907497aed4f",
     records: "47c584c3948aa3dd",
+    request_counts: "dde7cac986439d7a",
     role_assignments: "7da4160c3f7596bd",
     second_factor_key_losses: "25a3cd1b3f7114d8",
     second_factors: "c244f08b8585bbe4",

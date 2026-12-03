@@ -118,7 +118,12 @@ import {
   SlowReads,
 } from "./public-api.js";
 import { MAX_LOOK_CACHE_MS, PUBLIC_LOOK_CACHE_MS, publicPages } from "./public-pages.js";
-import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
+import {
+  DEFAULT_RATE_LIMITS,
+  SessionRateLimiter,
+  databaseCounts,
+  type RateBucket,
+} from "./rate-limit.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
   PUBLIC_DATABASE_URL_ENV,
@@ -462,6 +467,10 @@ export function clientAddressProblem(
 /** Builds the admin's server, ready to `listen` (or `inject` in tests). */
 export async function buildAdminServer(options: AdminServerOptions): Promise<FastifyInstance> {
   const env = options.env ?? process.env;
+  // T-111b (D-236): limits that must hold across requests, in the database
+  // when each request is its own process.
+  const sharedCounts =
+    options.servingMode === "one-request" ? databaseCounts(options.db) : undefined;
   const log = options.log ?? defaultLog;
   const production = isProduction(env);
 
@@ -738,6 +747,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     publicDb === undefined || publicSites.length === 0
       ? undefined
       : publicPages({
+          ...(sharedCounts === undefined ? {} : { sharedCounts }),
           db: publicDb,
           // Only to list which records a site shows, for /browse (T-080d1)
           // and /search (T-080d2); each is read again through publicDb.
@@ -866,6 +876,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     ...signInRoutes({
       db: options.db,
       keys,
+      // One-request mode (T-111b, D-236): the per-address limits counted in
+      // the database, since memory starts empty on every request there.
+      ...(sharedCounts === undefined ? {} : { sharedCounts }),
       service,
       deliverReset,
       ...(mailer === undefined ? {} : { deliverPasswordChanged: mailer.deliverPasswordChanged }),

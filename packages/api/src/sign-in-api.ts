@@ -111,7 +111,13 @@ import type { RecordService } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import { publicOriginKey } from "./public-sites.js";
-import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
+import {
+  DEFAULT_RATE_LIMITS,
+  RATE_WINDOW_MS,
+  SessionRateLimiter,
+  type RateBucket,
+  type SharedCounts,
+} from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
   CSRF_HEADER,
@@ -188,6 +194,12 @@ export interface SignInApiOptions {
   readonly mailAvailable?: boolean;
   /** Requests per minute per client address or session (rate-limit.ts). */
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
+  /**
+   * Counts kept in the database (T-111b, D-236): set in one-request mode,
+   * where the per-address limits kept in memory would start empty on every
+   * request. The sign-in posts' limits are counted there instead.
+   */
+  readonly sharedCounts?: SharedCounts;
   /** The limiter's and the warning's clock (tests). */
   readonly clock?: () => number;
   /** Passed to `requestPasswordReset` (tests shorten the background wait). */
@@ -433,7 +445,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
   const log = options.log ?? defaultLog;
   const publicOrigins = options.publicOrigins ?? new Map<string, string>();
   const clock = options.clock ?? Date.now;
-  const limiter = new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, ...options.rateLimits }, clock);
+  const limits = { ...DEFAULT_RATE_LIMITS, ...options.rateLimits };
+  const limiter = new SessionRateLimiter(limits, clock);
   const onError = (operation: string) => (error: unknown) => {
     log({ event: "sign_in_error", operation, ...redactedError(error) });
   };
@@ -469,13 +482,37 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
    * counted only for requests the /64's own limit let through, so one busy
    * /64 can't use up more of its network's minute than its own 60.
    */
-  function limitAddress(source: string): void {
+  async function limitAddress(source: string): Promise<void> {
     const network = throttleNetworkKey(source);
     const networkKey = network === undefined ? undefined : `network:${network}`;
+    const addressKey = `address:${throttleSourceKey(source)}`;
+    // One-request mode (T-111b, D-236): counted in the database, so the
+    // limits hold across requests; the same buckets, limits and order.
+    const shared = options.sharedCounts;
+    if (shared !== undefined) {
+      const credentials = limits.credentials;
+      const networkLimit = limits.credentialsNetwork;
+      if (
+        networkKey !== undefined &&
+        (await shared.atLimit("credentialsNetwork", networkKey, networkLimit, RATE_WINDOW_MS))
+      ) {
+        throw new RateLimited();
+      }
+      if (!(await shared.take("credentials", addressKey, credentials, RATE_WINDOW_MS))) {
+        throw new RateLimited();
+      }
+      if (
+        networkKey !== undefined &&
+        !(await shared.take("credentialsNetwork", networkKey, networkLimit, RATE_WINDOW_MS))
+      ) {
+        throw new RateLimited();
+      }
+      return;
+    }
     if (networkKey !== undefined && limiter.atLimit(networkKey, "credentialsNetwork")) {
       throw new RateLimited();
     }
-    if (!limiter.take(`address:${throttleSourceKey(source)}`, "credentials")) {
+    if (!limiter.take(addressKey, "credentials")) {
       throw new RateLimited();
     }
     if (networkKey !== undefined && !limiter.take(networkKey, "credentialsNetwork")) {
@@ -501,7 +538,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     request: OculusRequest,
     post: boolean,
   ): Promise<{ token: string; session: FullSession }> {
-    limitAddress(sourceOf(request));
+    await limitAddress(sourceOf(request));
     const token = cookieToken(request, post);
     const resolved = await resolveSession(db, token, {
       activity: isActivity(request),
@@ -616,7 +653,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request, reply) => {
         const source = sourceOf(request);
         const body = textBody(request, ["email", "password"]);
-        limitAddress(source);
+        await limitAddress(source);
         if (body.email === undefined || body.password === undefined) {
           throw new Refusal(400, "bad_body");
         }
@@ -662,7 +699,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       method: "GET",
       path: "/api/sign-in/pending",
       handler: async (request) => {
-        limitAddress(sourceOf(request));
+        await limitAddress(sourceOf(request));
         const token = cookieToken(request, false);
         const state = await pendingSignInState(db, token, { onError: onError("pendingState") });
         if (!state.ok) throw fixedAnswer(state.code);
@@ -682,7 +719,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const source = sourceOf(request);
         const token = cookieToken(request, true);
         const body = textBody(request, ["code", "recoveryCode", "organizationId"]);
-        limitAddress(source);
+        await limitAddress(source);
         if ((body.code === undefined) === (body.recoveryCode === undefined)) {
           throw new Refusal(400, "bad_body");
         }
@@ -711,7 +748,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const source = sourceOf(request);
         const token = cookieToken(request, true);
         const body = textBody(request, ["setUpLink", "method"]);
-        limitAddress(source);
+        await limitAddress(source);
         const method = body.method ?? "authenticator";
         if (method !== "authenticator" && method !== "email") throw new Refusal(400, "bad_body");
         if (method === "email") {
@@ -751,7 +788,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const source = sourceOf(request);
         const token = cookieToken(request, true);
         const body = textBody(request, ["code", "organizationId"]);
-        limitAddress(source);
+        await limitAddress(source);
         if (body.code === undefined) throw new Refusal(400, "bad_body");
         const organizationId = organizationOf(body.organizationId);
         const done = await confirmEnrolment(
@@ -782,7 +819,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (options.desktop !== true) throw new Refusal(404, "not_found");
         const token = cookieToken(request, true);
         const body = textBody(request, ["organizationId"]);
-        limitAddress(source);
+        await limitAddress(source);
         const organizationId = organizationOf(body.organizationId);
         const done = await completeDesktopSignIn(
           db,
@@ -804,7 +841,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const source = sourceOf(request);
         const token = cookieToken(request, true);
         textBody(request, []);
-        limitAddress(source);
+        await limitAddress(source);
         if (deliverCode === undefined) throw fixedAnswer("method_not_allowed");
         const sent = await sendSecondStepCode(db, token, "sign_in", deliverCode, {
           onError: onError("sendSecondStepCode"),
@@ -929,7 +966,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       method: "POST",
       path: "/api/sign-out",
       handler: async (request, reply) => {
-        limitAddress(sourceOf(request));
+        await limitAddress(sourceOf(request));
         const token = request.cookies[OCULUS_COOKIES.session];
         // Without a session there is nothing to protect: just clear the cookie.
         if (token === undefined) {
@@ -1183,7 +1220,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request, reply) => {
         const source = sourceOf(request);
         const body = textBody(request, ["token", "email", "displayName", "password"]);
-        limitAddress(source);
+        await limitAddress(source);
         const { token, email, displayName, password } = body;
         if (
           token === undefined ||
@@ -1268,7 +1305,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request, reply) => {
         const source = sourceOf(request);
         const body = textBody(request, ["email"]);
-        limitAddress(source);
+        await limitAddress(source);
         if (body.email === undefined) throw new Refusal(400, "bad_body");
         const answer = await requestPasswordReset(
           db,
@@ -1298,7 +1335,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request, reply) => {
         const source = sourceOf(request);
         const body = textBody(request, ["token", "password"]);
-        limitAddress(source);
+        await limitAddress(source);
         if (body.token === undefined || body.password === undefined) {
           throw new Refusal(400, "bad_body");
         }

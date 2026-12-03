@@ -98,6 +98,7 @@ import {
   writeSecondStepPass,
   type SecondStepProof,
 } from "./second-step.js";
+import { deleteOldRequestCounts } from "./request-counts.js";
 import { sql } from "./sql.js";
 
 /**
@@ -1309,6 +1310,8 @@ export const UNEXPLAINED_TOLD_AFTER_SECONDS = 60 * 60;
 export async function runCleanup(db: Queryable): Promise<CleanupResult> {
   const sessions = await deleteExpiredSessions(db);
   const signInThrottles = await deleteExpiredSignInThrottles(db);
+  // T-111b: request counts whose window ended long ago.
+  await deleteOldRequestCounts(db);
   // core's SECOND_STEP_THROTTLE forgets a counter after a day without a
   // failure; a waiting session's counter is useless once the session is gone.
   // A person's unexplained wrong codes (`wrong:`, S-045) an hour old can't
