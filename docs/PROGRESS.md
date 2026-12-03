@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-02 20:55 CT — Claude chat with John — answers recorded, three branches merged, old branches deleted
+- Result: merged
+- What changed: John's answers (2026-12-02 20:46 CT) on the roadmap: S-165 B where there are two or more system managers, else A; S-167 C; Q-27 C (filed as S-168); Q-28 A (as built). `fix-gate-tests` (the four tests failing on other PostgreSQL versions or as a non-root user) merged; the theme design canvas (`design/public-site-themes`) merged as reference; the setup wizard design merged as proposed D-231 (first D-221, then D-222; both taken). The 456 finished or superseded branches on GitHub deleted at John's request.
+- Decisions: D-231 (proposed, not built)
+- Review: n/a
+- Gate: full gate not run; the four fixed test files pass against PostgreSQL 16 (221 tests); lint, format and the case check pass
+- Next: S-165, S-167 and S-168 are ready to build.
+
 ## 2026-12-01 21:05 CT — Claude chat with John — T-113 merged (default home page like the mockup)
 - Result: merged, not reviewed
 - What changed: `defaultHomePage` (public-pages.ts) draws the mockup's archive home from what is public on the site: search hero, type tiles, picture cards of the newest records, decades; read as a page with recent, facets and decades blocks (`homeContent`). The header falls back to Home, Browse and Search when the site has no main menu.

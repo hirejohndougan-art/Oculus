@@ -357,6 +357,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0268, D-220, S-166, S-167 | O9 | T-104d: moving from an emailed code to an authenticator (0268 and D-220 used, on autopilot/T-104d); S-165 (needs John: email-origin system managers resetting authenticators), S-166 (T-104d's follow-ups) and S-167 (needs John: the server enforcing the move) filed |
 | migration 0270, D-223, T-112 | chat with John (2026-12-01 20:40 CT) | T-112: rights choices per site (a site manager hides the ones the site doesn't use) and "What do these mean?" in the record editor |
 | T-113 | chat with John (2026-12-01 21:05 CT) | T-113: the default public home page laid out like the mockup (search hero, types, picture cards, decades; a default header menu) |
+| S-168 | chat with John (2026-12-02 20:50 CT) | S-168: roll back a crashed automatic update and email system managers (Q-27, option C) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
