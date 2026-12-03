@@ -3,6 +3,12 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-03 04:10 CT — Claude chat with John — S-164 merged (paper deed form follow-ups)
+- Result: merged, not reviewed (risky)
+- What changed: the signed deed's fixed PDF is tagged for screen readers like the blank form; the paper form prints the plain "Accepted for the organization" block when the donor's copy shows the organization's signature only under a condition; the bundled fonts are checked against FONTS.json's SHA-256 when read. D-143 amended.
+- Gate: full gate not run; deed PDF, signed deed, deed form and deed submission tests (181), typecheck and lint passed
+- Next: Phase 3 is down to S-127 (waits on a template in another script) and S-140 (waits on Node 24.7).
+
 ## 2026-12-03 03:55 CT — Claude chat with John — T-009a done (Nomenclature and GNIS URIs)
 - Result: merged, not reviewed
 - What changed: Nomenclature term URIs (`https://nomenclature.info/nom/<number>`) and GNIS feature URIs (USGS's `edits.nationalmap.gov/apps/gaz-domestic/public/summary/<Feature ID>`) confirmed from the issuers and checked like LC's: one canonical form, other forms refused naming it, `normalizeTermUri` converts them. D-014 amended.

@@ -15,7 +15,7 @@ import {
   PDFRawStream,
   decodePDFRawStream,
 } from "pdf-lib";
-import { blankDeedPdf } from "./deed-pdf.js";
+import { blankDeedPdf, fontMatches, notoFile } from "./deed-pdf.js";
 
 type Json = Record<string, unknown>;
 
@@ -313,6 +313,43 @@ describe("S-090 (1): the organization's signature on paper", () => {
     expect(shown.some((t) => t.startsWith("Received for the society"))).toBe(true);
   });
 
+  it("prints the plain block when the donor's form shows the organization's signature only for some answers (S-164)", async () => {
+    const conditional = (withStaffOnly: boolean): Json => {
+      const t = template({}, withStaffOnly ? [ORG_SIGNATURE] : []);
+      const sections = t.sections as { blocks: Json[] }[];
+      sections[0]?.blocks.push(
+        {
+          id: "pick",
+          type: "singleChoice",
+          label: "Invented choice",
+          options: [
+            { id: "y", label: "Yes" },
+            { id: "n", label: "No" },
+          ],
+        },
+        {
+          id: "visible-org",
+          type: "signature",
+          label: "Received for the society",
+          signer: "representative",
+          allowTyped: true,
+          showIf: { block: "pick", is: ["y"] },
+        },
+      );
+      return t;
+    };
+    const shownIn = async (t: Json) =>
+      hexTexts((await contents((await pdfOf(t)).pdf)).join("\n")).map((h) =>
+        Buffer.from(h, "hex").toString("latin1"),
+      );
+    // A staff-only one beside it: the plain block, once.
+    const both = await shownIn(conditional(true));
+    expect(both.filter((t) => t === "Accepted for the organization")).toHaveLength(1);
+    expect(both.some((t) => t.startsWith("Received for the society"))).toBe(true);
+    // Only the conditional one (no staff-only signature): as before, nothing added.
+    expect(await shownIn(conditional(false))).not.toContain("Accepted for the organization");
+  });
+
   it("adds nothing when staff-only sections hold no organization signature", async () => {
     const r = await pdfOf(template({}, [{ id: "n", type: "text", text: "Staff only." }]));
     const shown = hexTexts((await contents(r.pdf)).join("\n")).map((h) =>
@@ -448,5 +485,29 @@ describe("S-090 (3): letters the standard fonts lack", () => {
     const r = await pdfOf(template(), { "organization.name": "Историческое общество" });
     expect(r.font).toBe("noto-sans");
     expect(r.replaced).toBe(0);
+  });
+});
+
+describe("S-164 (3): the bundled fonts are checked against FONTS.json", () => {
+  it("reads every listed font file, each matching its SHA-256", () => {
+    for (const subset of ["latin", "latin-ext", "greek", "cyrillic", "vietnamese"]) {
+      for (const weight of [400, 700] as const) {
+        expect(notoFile(subset, weight).byteLength, `${subset} ${String(weight)}`).toBeGreaterThan(
+          1000,
+        );
+      }
+    }
+  });
+
+  it("refuses a changed font file and one FONTS.json doesn't list", () => {
+    const name = "noto-sans-latin-400-normal.woff";
+    const bytes = notoFile("latin", 400);
+    expect(fontMatches(name, bytes)).toBe(true);
+    const changed = new Uint8Array(bytes);
+    changed[changed.length - 1] = (changed[changed.length - 1] ?? 0) ^ 1;
+    expect(fontMatches(name, changed)).toBe(false);
+    expect(fontMatches("noto-sans-greek-400-normal.woff", bytes)).toBe(false);
+    expect(fontMatches("noto-sans-arabic-400-normal.woff", bytes)).toBe(false);
+    expect(() => notoFile("arabic", 400)).toThrow();
   });
 });

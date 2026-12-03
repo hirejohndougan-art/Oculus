@@ -49,6 +49,7 @@ import {
   type DeedTemplate,
   type Validated,
 } from "@oculus/core";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
 import {
@@ -188,11 +189,42 @@ const NOTO_SUBSETS = ["latin", "latin-ext", "greek", "cyrillic", "vietnamese"] a
 const NOTO_FILES = new URL("../fonts/", import.meta.url);
 const NOTO_BYTES = new Map<string, Uint8Array>();
 
-function notoFile(subset: string, weight: 400 | 700): Uint8Array {
+/** FONTS.json's SHA-256 for each bundled font file (read once). */
+let fontHashes: ReadonlyMap<string, string> | undefined;
+function expectedFontHash(name: string): string | undefined {
+  if (fontHashes === undefined) {
+    const list = JSON.parse(readFileSync(new URL("FONTS.json", NOTO_FILES), "utf8")) as {
+      files?: Record<string, { sha256?: unknown }>;
+    };
+    fontHashes = new Map(
+      Object.entries(list.files ?? {}).flatMap(([file, entry]) =>
+        typeof entry.sha256 === "string" ? [[file, entry.sha256] as const] : [],
+      ),
+    );
+  }
+  return fontHashes.get(name);
+}
+
+/** Whether `bytes` are the font file FONTS.json lists as `name` (its SHA-256). */
+export function fontMatches(name: string, bytes: Uint8Array): boolean {
+  const want = expectedFontHash(name);
+  return want !== undefined && createHash("sha256").update(bytes).digest("hex") === want;
+}
+
+/**
+ * A bundled font file's bytes, checked against FONTS.json's SHA-256 when
+ * read (S-164): a file changed or swapped on disk, or one FONTS.json
+ * doesn't list, is refused, never embedded in a donor's form.
+ */
+export function notoFile(subset: string, weight: 400 | 700): Uint8Array {
   const name = `noto-sans-${subset}-${String(weight)}-normal.woff`;
   let bytes = NOTO_BYTES.get(name);
   if (bytes === undefined) {
-    bytes = new Uint8Array(readFileSync(new URL(name, NOTO_FILES)));
+    const read = new Uint8Array(readFileSync(new URL(name, NOTO_FILES)));
+    if (!fontMatches(name, read)) {
+      throw new Error(`The bundled font ${name} doesn't match FONTS.json.`);
+    }
+    bytes = read;
     NOTO_BYTES.set(name, bytes);
   }
   return bytes;
@@ -278,8 +310,8 @@ export class Writer {
   private readonly mcids: StructNode[][] = [];
 
   /**
-   * `tagged` false (the signed form, T-067e, which writes no structure
-   * tree): no marked content and no object numbers set aside for one.
+   * `tagged` false: no marked content and no object numbers set aside for
+   * a structure tree. Both forms are tagged since S-164.
    */
   constructor(
     readonly doc: PDFDocument,
@@ -867,14 +899,23 @@ function isOrganizationsSignature(block: DeedBlock): boolean {
  * a fixed heading and the signature, printed name and date lines. The
  * block's own label is never used (it sits in a staff-only section, where
  * wording may name staff-only merge fields), and nothing is printed when a
- * form the donor sees already has the organization's signature.
+ * form the donor sees already has the organization's signature with no
+ * condition (S-164: one shown only for some answers doesn't count).
  */
 function drawCountersignature(w: Writer, template: DeedTemplate, heading: string): void {
   const blocks = template.sections.flatMap((section) =>
     section.blocks.map((block) => ({ block, staffOnly: section.staffOnly === true })),
   );
   const mine = blocks.filter((x) => isOrganizationsSignature(x.block));
-  if (mine.length === 0 || mine.some((x) => !x.staffOnly)) return;
+  // Printed when a staff-only section holds one and every one the donor's
+  // form shows has a condition (S-164): "Only if you chose …" is no place
+  // to countersign a form whose donor chose otherwise.
+  if (
+    !mine.some((x) => x.staffOnly) ||
+    mine.some((x) => !x.staffOnly && x.block.showIf === undefined)
+  ) {
+    return;
+  }
   w.begin("Sect");
   w.gap(10);
   w.room(BODY * LINE + BODY * 2.4 * 3);
@@ -886,7 +927,7 @@ function drawCountersignature(w: Writer, template: DeedTemplate, heading: string
 }
 
 /** Writes the structure tree and everything a reader of the tagged PDF needs (S-090). */
-function finishTags(w: Writer): void {
+export function finishTags(w: Writer): void {
   const context = w.doc.context;
   const prune = (node: StructNode): boolean => {
     for (let i = node.kids.length - 1; i >= 0; i -= 1) {

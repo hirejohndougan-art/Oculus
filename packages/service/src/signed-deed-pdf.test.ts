@@ -4,7 +4,7 @@
 // form is the standard deed starter; every answer is invented.
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { PDFDocument } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { STARTER_DEED_TEMPLATES, validateDeedTemplate, type DeedAnswers } from "@oculus/core";
 import { signedDeedPdf, type SignedDeedSource } from "./signed-deed-pdf.js";
 
@@ -105,10 +105,7 @@ describe("signedDeedPdf (T-067e)", () => {
     expect(Buffer.from(a.pdf).equals(Buffer.from(other.pdf))).toBe(false);
   });
 
-  it("writes no marked content and no object numbers it doesn't use (S-090's review)", async () => {
-    // The shared writer tags the blank form; the signed form has no
-    // structure tree, so it must not carry marked content or object
-    // numbers set aside for one (qpdf warned about the count).
+  it("is tagged as the blank form is: a structure tree, every mark content or artifact (S-164)", async () => {
     const r = await signedDeedPdf(source);
     const raw = Buffer.from(r.pdf).toString("latin1");
     const contents: string[] = [];
@@ -120,10 +117,35 @@ describe("signedDeedPdf (T-067e)", () => {
         contents.push(body.toString("latin1"));
       }
     }
-    expect(contents.join("\n")).not.toMatch(/\b(BDC|BMC|EMC)\b/);
-    expect(raw).not.toContain("/StructTreeRoot");
+    const content = contents.filter((c) => /\bBT\b|\bS\b/.test(c)).join("\n");
+    // Nothing drawn outside marked content: text inside tagged content, the
+    // drawn signature's strokes, lines and the footer inside artifacts.
+    const outside = content
+      .replace(/\/Artifact BMC[\s\S]*?\bEMC\b/g, "")
+      .replace(/BDC[\s\S]*?\bEMC\b/g, "");
+    expect(outside).not.toMatch(/\bBT\b/);
+    expect(outside).not.toMatch(/\bl\b/);
+    // The strokes of the drawn signature are an artifact.
+    const artifacts = [...content.matchAll(/\/Artifact BMC([\s\S]*?)\bEMC\b/g)].map((m) => m[1]);
+    expect(artifacts.some((a) => (a?.match(/\bl\b/g) ?? []).length >= 3)).toBe(true);
+    // The footer is an artifact, and no text is read twice.
+    expect(artifacts.some((a) => /\bTj\b/.test(a ?? ""))).toBe(true);
+
+    const doc = await PDFDocument.load(r.pdf);
+    const catalog = doc.catalog;
+    expect(catalog.get(PDFName.of("StructTreeRoot"))).toBeDefined();
+    expect(
+      catalog.lookup(PDFName.of("MarkInfo"), PDFDict).get(PDFName.of("Marked"))?.toString(),
+    ).toBe("true");
+    expect(catalog.get(PDFName.of("Lang"))?.toString()).toContain("en");
+    const roles = [...raw.matchAll(/\/S \/(\w+)/g)].map((m) => m[1]);
+    expect(roles[0] === "Document" || roles.includes("Document")).toBe(true);
+    for (const role of ["H1", "H2", "Sect", "P"]) expect(roles, role).toContain(role);
+    // Still no object numbers set aside and left unused (S-090's review).
     const numbers = [...raw.matchAll(/^(\d+) 0 obj/gm)].map((m) => Number(m[1]));
     const size = Number(/\/Size (\d+)/.exec(raw)?.[1]);
     expect(size).toBe(Math.max(...numbers) + 1);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    expect(numbers.length).toBe(size - 1);
   });
 });

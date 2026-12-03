@@ -5,7 +5,10 @@
  * of the signed content on every page, so the paper and the record can be
  * matched. Built from the stored submission and the exact approved version
  * it was signed on; drawn with T-069g's writer (US Letter, Helvetica, text
- * and lines only: nothing in it runs, links or fetches).
+ * and lines only: nothing in it runs, links or fetches). Tagged as the
+ * blank form is (S-164): a structure tree in reading order (the title and
+ * section titles as headings, each section a Sect), with lines, a drawn
+ * signature's strokes and the page footer as artifacts.
  *
  * Shown: the blocks the donor saw (core's `visibleDeedBlocks`), never a
  * staff-only section; the receiving organization's signature line is
@@ -29,6 +32,7 @@ import {
   SMALL,
   TITLE,
   Writer,
+  finishTags,
   standardFace,
   wording,
   type DeedPdf,
@@ -100,28 +104,32 @@ function drawSignature(w: Writer, value: Record<string, unknown>): void {
   w.room(boxHeight + 12);
   w.y -= boxHeight + 6;
   const bottom = w.y;
-  for (const stroke of strokes) {
-    for (let i = 2; i < stroke.length; i += 2) {
-      w.page.drawLine({
-        start: {
-          x: MARGIN + (stroke[i - 2] ?? 0) * scale,
-          y: bottom + (height - (stroke[i - 1] ?? 0)) * scale,
-        },
-        end: {
-          x: MARGIN + (stroke[i] ?? 0) * scale,
-          y: bottom + (height - (stroke[i + 1] ?? 0)) * scale,
-        },
-        thickness: 1.2,
-        color: INK,
-      });
+  // Marks only, read as nothing (S-164): the label above says whose it is.
+  w.artifact(() => {
+    for (const stroke of strokes) {
+      for (let i = 2; i < stroke.length; i += 2) {
+        w.page.drawLine({
+          start: {
+            x: MARGIN + (stroke[i - 2] ?? 0) * scale,
+            y: bottom + (height - (stroke[i - 1] ?? 0)) * scale,
+          },
+          end: {
+            x: MARGIN + (stroke[i] ?? 0) * scale,
+            y: bottom + (height - (stroke[i + 1] ?? 0)) * scale,
+          },
+          thickness: 1.2,
+          color: INK,
+        });
+      }
     }
-  }
-  w.page.drawLine({
-    start: { x: MARGIN, y: bottom - 2 },
-    end: { x: MARGIN + boxWidth, y: bottom - 2 },
-    thickness: 0.5,
-    color: INK,
+    w.page.drawLine({
+      start: { x: MARGIN, y: bottom - 2 },
+      end: { x: MARGIN + boxWidth, y: bottom - 2 },
+      thickness: 0.5,
+      color: INK,
+    });
   });
+  w.blank = false;
 }
 
 /** The PDF of a signed form. */
@@ -138,9 +146,9 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
   doc.setLanguage(source.template.language);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const w = new Writer(doc, standardFace(font), standardFace(bold), false);
+  const w = new Writer(doc, standardFace(font), standardFace(bold));
 
-  w.paragraph(wording(source.template.title, values), { size: TITLE, bold: true });
+  w.paragraph(wording(source.template.title, values), { size: TITLE, bold: true, role: "H1" });
   w.paragraph(`Signed online on ${source.signedAt.replace("T", " ").replace("Z", "")} (UTC).`, {
     size: BODY,
   });
@@ -152,9 +160,10 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
       (b) => shown.has(b.id) || (b.type === "signature" && b.signer === "representative"),
     );
     if (blocks.length === 0) continue;
+    w.begin("Sect");
     w.gap(14);
     w.room(SECTION * 3);
-    w.paragraph(section.title, { size: SECTION, bold: true });
+    w.paragraph(section.title, { size: SECTION, bold: true, role: "H2" });
     for (const block of blocks) {
       const value = source.answers[block.id];
       switch (block.type) {
@@ -196,11 +205,13 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
         }
       }
     }
+    w.end();
   }
 
   w.gap(18);
   w.room(SECTION * 4);
-  w.paragraph("Electronic signature consent agreed to", { size: SECTION, bold: true });
+  w.begin("Sect");
+  w.paragraph("Electronic signature consent agreed to", { size: SECTION, bold: true, role: "H2" });
   w.paragraph(source.consentText);
   w.gap(10);
   w.paragraph(
@@ -209,19 +220,24 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
   w.paragraph("SHA-256 digest of what was signed:");
   // On a line of its own, so it is never broken.
   w.paragraph(source.digest);
+  w.end();
 
   const total = w.pages.length;
   w.pages.forEach((page, i) => {
     const text = `Digest ${source.digest.slice(0, 16)}… · Page ${String(i + 1)} of ${String(total)}`;
     const printable = w.printable(text);
-    page.drawText(printable, {
-      x: PAGE_WIDTH - MARGIN - font.widthOfTextAtSize(printable, SMALL),
-      y: MARGIN / 2,
-      size: SMALL,
-      font,
-      color: INK,
-    });
+    // Pagination: an artifact, not read aloud on every page (S-164).
+    w.artifact(() => {
+      page.drawText(printable, {
+        x: PAGE_WIDTH - MARGIN - font.widthOfTextAtSize(printable, SMALL),
+        y: MARGIN / 2,
+        size: SMALL,
+        font,
+        color: INK,
+      });
+    }, page);
   });
+  finishTags(w);
   const pdf = await doc.save({ useObjectStreams: false });
   return Object.freeze({
     pdf,
