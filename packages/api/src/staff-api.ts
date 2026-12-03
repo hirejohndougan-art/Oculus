@@ -202,6 +202,7 @@ import {
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
+  authenticatorMoveFor,
   keepSessionInUse,
   LOGO_MAX_BYTES,
   resolveSession,
@@ -835,6 +836,11 @@ export type Handler = (
 /** EAD uploads and original downloads running at once in one process (each holds up to 50 MiB). */
 export const MAX_EAD_TRANSFERS = 4;
 
+/** System settings' route: open to a system manager who must still move (S-167). */
+const SYSTEM_SETTINGS_PATH = "/api/system-settings";
+/** The session's own route (the idle timer): open to someone who must still move (S-167). */
+const SESSION_PATH = "/api/session";
+
 /** The staff API's routes, for `buildServer({ routes })`. */
 export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const { db, service } = options;
@@ -873,6 +879,21 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }
       const session = resolved.session;
       if (!limiter.take(session.sessionId, bucket)) throw new Refusal(429, "rate_limited");
+      // S-167 (John, 2026-12-02 20:46 CT: C; D-220's amendment): someone who
+      // must move from emailed codes to an authenticator (the rule no longer
+      // allows emailed codes) is refused every staff request until they do;
+      // the move, its code, /api/me and sign-out are sign-in routes and stay
+      // open, and so does `/api/session` (the idle timer on the set-up page).
+      // A system manager may still read and change System settings, so one
+      // on email who narrowed the rule can widen it again.
+      if (
+        (await authenticatorMoveFor(db, session.userId, options.mailAvailable === true)) ===
+          "required" &&
+        request.path !== SESSION_PATH &&
+        !(session.systemAdmin && request.path === SYSTEM_SETTINGS_PATH)
+      ) {
+        throw new Refusal(403, "two_step_move_required");
+      }
       const siteHeader = request.headers[SITE_HEADER];
       if (siteHeader !== undefined && !isSiteId(siteHeader)) {
         reply.status(422);
@@ -2120,7 +2141,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     },
     {
       method: "GET",
-      path: "/api/session",
+      path: SESSION_PATH,
       handler: signedIn("read", false, (request, _reply, { session }) =>
         Promise.resolve({
           userId: session.userId,
@@ -3098,7 +3119,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     },
     {
       method: "GET",
-      path: "/api/system-settings",
+      path: SYSTEM_SETTINGS_PATH,
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.readSystemSettings(context);
         return answer(result, reply, (value) => {
@@ -3109,7 +3130,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     },
     {
       method: "PUT",
-      path: "/api/system-settings",
+      path: SYSTEM_SETTINGS_PATH,
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);

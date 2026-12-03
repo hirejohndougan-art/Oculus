@@ -358,4 +358,65 @@ describe("moving to an authenticator over HTTP", () => {
     expect(confirm.statusCode).toBe(409);
     expect(confirm.json()).toEqual({ error: "move_not_started" });
   });
+
+  it("under authenticator only, refuses every staff request until the move; System settings stays open to a system manager (S-167)", async () => {
+    const blocked = (r: LightMyRequestResponse): boolean =>
+      r.statusCode === 403 && r.json<{ error?: string }>().error === "two_step_move_required";
+    const person = await w.member(w.a, "BlockedMover");
+    const before = await setUpByEmail(person);
+    expect(blocked(await send("GET", "/api/templates", undefined, before))).toBe(false);
+    const rootWaiting = await password(w.root);
+    const rootSetUp = await send("POST", "/api/sign-in/set-up", { method: "email" }, rootWaiting);
+    expect(rootSetUp.statusCode).toBe(200);
+    // The system manager is in both organizations: they choose one.
+    const root = fullOf(
+      await send(
+        "POST",
+        "/api/sign-in/set-up/confirm",
+        { code: lastCode(), organizationId: w.a },
+        rootWaiting,
+      ),
+    );
+    try {
+      await setRule("authenticator");
+      // Each signs in by one last emailed code.
+      const signIn = async (userId: UserId): Promise<Call> => {
+        const waiting = await password(userId);
+        expect((await send("POST", "/api/sign-in/send-code", {}, waiting)).statusCode).toBe(200);
+        return fullOf(
+          await send(
+            "POST",
+            "/api/sign-in/code",
+            { code: lastCode(), ...(userId === w.root ? { organizationId: w.a } : {}) },
+            waiting,
+          ),
+        );
+      };
+      const full = await signIn(person);
+      for (const path of ["/api/templates", "/api/identifier-types", "/api/system-settings"]) {
+        const refused = await send("GET", path, undefined, full);
+        expect([path, refused.statusCode, refused.json()]).toEqual([
+          path,
+          403,
+          { error: "two_step_move_required" },
+        ]);
+      }
+      // A session from before the rule changed is refused too.
+      expect(blocked(await send("GET", "/api/templates", undefined, before))).toBe(true);
+      // The sign-in routes stay open: who they are, the move, signing out.
+      expect((await send("GET", "/api/me", undefined, full)).statusCode).toBe(200);
+      expect((await send("GET", "/api/two-step", undefined, full)).statusCode).toBe(200);
+      expect((await send("GET", "/api/session", undefined, full)).statusCode).toBe(200);
+      // The system manager on email reaches System settings only, so they
+      // can widen the rule again.
+      const manager = await signIn(w.root);
+      expect((await send("GET", "/api/system-settings", undefined, manager)).statusCode).toBe(200);
+      expect(blocked(await send("GET", "/api/templates", undefined, manager))).toBe(true);
+      expect(root.cookie).toBeDefined();
+    } finally {
+      await setRule("either");
+    }
+    // Once the rule allows emailed codes again, they work as before.
+    expect(blocked(await send("GET", "/api/templates", undefined, before))).toBe(false);
+  });
 });

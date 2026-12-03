@@ -51,6 +51,11 @@ export function MoveToAuthenticator(props: {
   readonly required: boolean;
   /** The session's marker, for telling the other tabs on signing out. */
   readonly sessionMarker?: string;
+  /**
+   * A system manager: while required, System settings' sign-in rules stay
+   * open to them (S-167), so one who narrowed the rule can widen it again.
+   */
+  readonly systemManager?: boolean;
 }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
@@ -193,6 +198,16 @@ export function MoveToAuthenticator(props: {
     );
   const signOutLink = props.required ? (
     <div className={authStyles.row}>
+      {props.systemManager === true ? (
+        <Button
+          variant="link"
+          onPress={() => {
+            void navigate("/settings/sign-in");
+          }}
+        >
+          Change the sign-in rules
+        </Button>
+      ) : null}
       <Button variant="link" onPress={() => void signOut()}>
         Sign out
       </Button>

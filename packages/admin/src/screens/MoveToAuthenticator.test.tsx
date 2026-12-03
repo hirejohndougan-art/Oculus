@@ -158,6 +158,41 @@ describe("moving to an authenticator app", () => {
     expect(sent.some((s) => s.path === "/api/sign-out")).toBe(true);
   });
 
+  it("lets a system manager who must move change the sign-in rules, and only that (S-167)", async () => {
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true, twoStepMove: "required" }],
+      "GET /api/system-settings": [
+        200,
+        {
+          settings: {
+            sessionIdleMinutes: 240,
+            sessionAbsoluteMinutes: 720,
+            secondStepMethods: "authenticator",
+          },
+          version: 3,
+          mailAvailable: true,
+        },
+      ],
+    });
+    const { router } = renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Change the sign-in rules" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/settings/sign-in");
+    });
+    expect(
+      await screen.findByRole("link", { name: "Back to setting up an authenticator app" }),
+    ).toBeTruthy();
+    // Still nothing else of Oculus.
+    expect(screen.queryByRole("navigation", { name: "Oculus" })).toBeNull();
+  });
+
+  it("offers no settings link to someone who isn't a system manager", async () => {
+    fakeServer({ "GET /api/me": [200, { ...me([A1]), twoStepMove: "required" }] });
+    renderAt("/");
+    expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change the sign-in rules" })).toBeNull();
+  });
+
   it("is offered from the account menu under either method, and not otherwise", async () => {
     fakeServer({
       "GET /api/me": [200, { ...me([A1]), twoStepMove: "offered" }],

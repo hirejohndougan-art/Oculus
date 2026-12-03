@@ -5,7 +5,7 @@
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
 import { useEffect, useRef, useState } from "react";
-import { NavLink, Navigate, Outlet, useNavigate, useParams } from "react-router";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Button as AriaButton,
@@ -30,6 +30,7 @@ import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/SiteSettings";
+import { SignInSettings } from "../settings/Settings";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { UpdateNotice } from "./UpdateNotice";
@@ -55,6 +56,7 @@ export interface FrameContext {
 
 export function Frame() {
   const navigate = useNavigate();
+  const location = useLocation();
   const queries = useQueryClient();
   const { siteId } = useParams();
   const me = useMe();
@@ -225,13 +227,26 @@ export function Frame() {
     ) : null;
   // T-104d (D-220): the rule no longer allows emailed codes, so someone
   // signed in by one last emailed code sets up an authenticator app before
-  // anything else (a page of its own; the server doesn't refuse their
-  // other requests meanwhile, D-220).
+  // anything else (a page of its own). The server refuses their other
+  // requests meanwhile (S-167), except System settings for a system
+  // manager, who may change the sign-in rules from here.
   if (person.twoStepMove === "required") {
+    if (person.systemAdmin && location.pathname === "/settings/sign-in") {
+      return (
+        <>
+          <main id="main" className={styles.content} tabIndex={-1}>
+            <NavLink to="/">Back to setting up an authenticator app</NavLink>
+            <SignInSettings />
+          </main>
+          {idleGuard}
+        </>
+      );
+    }
     return (
       <>
         <MoveToAuthenticator
           required
+          systemManager={person.systemAdmin}
           {...(person.sessionMarker === undefined ? {} : { sessionMarker: person.sessionMarker })}
         />
         {idleGuard}
