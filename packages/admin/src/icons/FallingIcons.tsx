@@ -52,16 +52,16 @@ export function fallingIcons(seed: number, count: number = FALLING_ICON_COUNT): 
     const across = (index * 0.7548776662) % 1; // even spacing across
     const spin = (random() < 0.5 ? -1 : 1) * (120 + random() * 240);
     out.push({
-      key: `${index}-${icon.id}`,
+      key: `${String(index)}-${icon.id}`,
       id: icon.id,
       size,
       style: {
         "--across": across.toFixed(4),
-        "--size": `${size}px`,
-        "--drift": `${Math.round((random() * 2 - 1) * 30)}px`,
-        "--turn": `${Math.round(random() * 360)}deg`,
-        "--spin": `${Math.round(spin)}deg`,
-        "--rest": `${Math.round(((index * 0.569840291) % 1) * 100)}%`,
+        "--size": `${String(size)}px`,
+        "--drift": `${String(Math.round((random() * 2 - 1) * 30))}px`,
+        "--turn": `${String(Math.round(random() * 360))}deg`,
+        "--spin": `${String(Math.round(spin))}deg`,
+        "--rest": `${String(Math.round(((index * 0.569840291) % 1) * 100))}%`,
         animationDuration: `${duration.toFixed(2)}s`,
         animationDelay: `${(-phase * duration).toFixed(2)}s`,
       } as CSSProperties,
@@ -70,8 +70,11 @@ export function fallingIcons(seed: number, count: number = FALLING_ICON_COUNT): 
   return out.sort((a, b) => a.size - b.size);
 }
 
+/** One layout per page load: a different set of drawings on every visit. */
+const VISIT_SEED = Math.floor(Math.random() * 2147483646) + 1;
+
 export function FallingIcons() {
-  const icons = useMemo(() => fallingIcons(Math.floor(Math.random() * 2147483646) + 1), []);
+  const icons = useMemo(() => fallingIcons(VISIT_SEED), []);
   return (
     <div className={styles.sky} aria-hidden="true" data-testid="falling-icons">
       {icons.map((icon) => (

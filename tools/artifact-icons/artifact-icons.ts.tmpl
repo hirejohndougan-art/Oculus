@@ -49,9 +49,17 @@ export function isArtifactIconId(id: string): boolean {
   return BY_ID.has(id);
 }
 
+const FALLBACK: ArtifactIcon = Object.freeze({
+  id: FALLBACK_ARTIFACT_ICON,
+  name: "Catalog card",
+  category: "Archive care",
+  drawing: FALLBACK_ARTIFACT_ICON,
+  palette: "",
+});
+
 /** The icon with this id, or the fallback. */
 export function artifactIcon(id: string): ArtifactIcon {
-  return BY_ID.get(id) ?? (BY_ID.get(FALLBACK_ARTIFACT_ICON) as ArtifactIcon);
+  return BY_ID.get(id) ?? FALLBACK;
 }
 
 const INK = "#1d3461";
@@ -76,7 +84,7 @@ export function artifactIconSvg(id: string, size = 48): string {
   const markup = paint(ARTIFACT_ICON_DRAWINGS[icon.drawing] ?? "", icon.palette);
   const px = Number.isFinite(size) && size > 0 && size <= 512 ? Math.round(size) : 48;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${px}" height="${px}" ` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${String(px)}" height="${String(px)}" ` +
     `aria-hidden="true" focusable="false">${markup}</svg>`
   );
 }
@@ -217,14 +225,13 @@ export function artifactIconFor(name: string): string {
   for (let length = Math.min(parts.length, 3); length >= 2; length -= 1) {
     for (let start = parts.length - length; start >= 0; start -= 1) {
       const phrase = parts.slice(start, start + length);
-      const last = phrase.length - 1;
-      const tried = [...phrase.slice(0, last), singular(phrase[last] as string)].join("-");
+      const head = phrase.slice(0, -1);
+      const tried = [...head, ...phrase.slice(-1).map(singular)].join("-");
       const found = lookup(phrase.join("-")) ?? lookup(tried);
       if (found !== undefined) return found;
     }
   }
-  for (let index = parts.length - 1; index >= 0; index -= 1) {
-    const part = parts[index] as string;
+  for (const part of [...parts].reverse()) {
     const found = lookup(part) ?? lookup(singular(part));
     if (found !== undefined) return found;
   }

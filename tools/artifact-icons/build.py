@@ -101,7 +101,7 @@ for target in ("packages/core/src/artifact-icons-data.ts", "packages/admin/src/i
     path = os.path.join(ROOT, target)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, "w").write(out)
-helper = open(os.path.join(HERE, "artifact-icons.ts")).read()
+helper = open(os.path.join(HERE, "artifact-icons.ts.tmpl")).read()
 for target in ("packages/core/src/artifact-icons.ts", "packages/admin/src/icons/artifact-icons.ts"):
     open(os.path.join(ROOT, target), "w").write(helper)
 import subprocess

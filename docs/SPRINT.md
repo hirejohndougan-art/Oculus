@@ -31,6 +31,11 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
+## John's answers (2026-12-03, chat)
+
+- **New: T-119, artifact icons** (D-235): 1,100 icons (321 drawn, 779 colour variations), the falling icons as the sign-in artwork, icons in menus, empty screens, item lists and the public home page's tiles. Built and merged in the chat. **T-119a to T-119h** (draw about 100 a night to replace the variations) are for the nightly builds; T-119i to T-119k follow.
+- **New: T-120 to T-122** (updates): Check now and Update now for servers that follow `main`; installing a waiting database update from the admin with the owner's password typed once and never stored (amends D-092 and D-227); a louder warning when the update job stops. Reserved: T-119 to T-122, D-235.
+
 ## John's answers (2026-12-01 00:10 CT)
 
 - **Two-step sign-in methods (new task T-104):** the organization chooses which methods its people use; an emailed code is one of them; nobody is forced to use an authenticator app. This replaces D-052's "TOTP for every staff account". Details and best guesses are on T-104's roadmap line (Phase 2); the builder records them in a decision entry.
