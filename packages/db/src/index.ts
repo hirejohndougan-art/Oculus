@@ -638,8 +638,9 @@ export {
   insertAccessionFileEvent,
   listAccessionFiles,
   readDeedEvents,
+  readDeedSigning,
 } from "./accession-files.js";
-export type { AccessionFile, DeedEvent, NewAccessionFile } from "./accession-files.js";
+export type { AccessionFile, DeedEvent, DeedSigning, NewAccessionFile } from "./accession-files.js";
 export type {
   DonorSourceRow,
   SaveOutcome,

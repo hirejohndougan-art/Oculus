@@ -77,6 +77,7 @@ import {
   MAX_ACCESSION_FILES,
   readAccession as readStoredAccession,
   readDeedEvents,
+  readDeedSigning,
   type AccessionFile,
   type DeedEvent,
   DEED_FORM_FILE_MAX_BYTES,
@@ -2872,24 +2873,14 @@ export function fileOperations(
             producing.accessionId,
           );
           // The change that made it signed: the newest change to `signed`;
-          // a later change of only the signing day keeps it signed.
+          // a later change of only the signing day keeps it signed. The day
+          // is the one the newest change gives: none once it was taken off,
+          // never an earlier one (Stage 2 review). Read from the whole log,
+          // so 200 later day-only corrections can't hide it (R1 review).
           let signing: NonNullable<DeedOfGiftPanel["accession"]>["signing"] = null;
           if (producing.deedStatus === "signed") {
-            const events = await readDeedEvents(tx, who.organizationId, producing.accessionId);
-            const marked = [...events]
-              .reverse()
-              .find((e) => e.toStatus === "signed" && e.fromStatus !== "signed");
-            const latest = events.at(-1);
-            if (marked !== undefined) {
-              signing = Object.freeze({
-                // The day as the accession gives it now: none once it was
-                // taken off, never an earlier one (Stage 2 review).
-                signedOn: latest === undefined ? marked.signedOn : latest.signedOn,
-                recordedBy: marked.recordedBy,
-                recordedByName: marked.recordedByName,
-                recordedAt: marked.recordedAt,
-              });
-            }
+            signing =
+              (await readDeedSigning(tx, who.organizationId, producing.accessionId)) ?? null;
           }
           return {
             ok: true,

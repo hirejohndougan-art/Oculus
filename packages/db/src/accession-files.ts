@@ -328,3 +328,63 @@ export async function readDeedEvents(
     ),
   );
 }
+
+/** Who marked an accession's deed signed, and when (T-066c; R1 review). */
+export interface DeedSigning {
+  /** The signing day the newest change gives, `YYYY-MM-DD`, if any. */
+  readonly signedOn: string | null;
+  readonly recordedBy: string;
+  /** As `DeedEvent.recordedByName`. */
+  readonly recordedByName: string | null;
+  readonly recordedAt: string;
+}
+
+/**
+ * STAFF ONLY: the change that made the deed signed (the newest change to
+ * `signed` from anything else), with the signing day the newest change gives;
+ * undefined when the log's newest change isn't to `signed`. Read straight from
+ * the log, not from `readDeedEvents`' newest 200, so any number of later
+ * day-only corrections can't push it out (R1's review of T-066c).
+ */
+export async function readDeedSigning(
+  db: Queryable,
+  organizationId: OrganizationId,
+  accessionId: string,
+): Promise<DeedSigning | undefined> {
+  checkOrganization(organizationId);
+  if (!isRecordId(accessionId)) return undefined;
+  const rows = await db.rows<{
+    signed_on: string | null;
+    recorded_by: string;
+    recorded_by_name: string | null;
+    recorded_at: string;
+  }>(sql`
+    WITH latest AS (
+      SELECT e.to_status, e.signed_on FROM public.accession_deed_events e
+      WHERE e.organization_id = ${organizationId}::uuid AND e.accession_id = ${accessionId}::uuid
+      ORDER BY e.accession_version DESC LIMIT 1
+    ), marked AS (
+      SELECT e.organization_id, e.recorded_by, e.recorded_at FROM public.accession_deed_events e
+      WHERE e.organization_id = ${organizationId}::uuid AND e.accession_id = ${accessionId}::uuid
+        AND e.to_status = 'signed' AND e.from_status IS DISTINCT FROM 'signed'
+      ORDER BY e.accession_version DESC LIMIT 1
+    )
+    SELECT to_char(l.signed_on, 'YYYY-MM-DD') AS signed_on, m.recorded_by::text AS recorded_by,
+      u.display_name AS recorded_by_name,
+      to_char(m.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at
+    FROM latest l CROSS JOIN marked m
+    -- Named as readDeedEvents names people.
+    LEFT JOIN public.users u ON u.id = m.recorded_by
+      AND (u.system_admin
+           OR EXISTS (SELECT 1 FROM public.organization_members om
+                      WHERE om.organization_id = m.organization_id AND om.user_id = u.id))
+    WHERE l.to_status = 'signed'`);
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  return Object.freeze({
+    signedOn: row.signed_on,
+    recordedBy: row.recorded_by,
+    recordedByName: row.recorded_by_name,
+    recordedAt: row.recorded_at,
+  });
+}

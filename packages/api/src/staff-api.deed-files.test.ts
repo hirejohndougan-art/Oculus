@@ -552,6 +552,34 @@ describe("a deed marked signed in the change log (T-066c)", () => {
     expect((unsigned.json.accession as { signing: unknown }).signing).toBeNull();
   });
 
+  it("keeps who marked it signed after more than 200 later signing-day changes (R1 review)", async () => {
+    const chair = await makeObject(w, w.a, w.a1, "An invented rocking chair");
+    const id = await accession(w.db, w.a, w.root, "2026.004", [chair.id]);
+    await resave(id, w.root, (d) => {
+      const rest = { ...d };
+      delete rest.deedSignedOn;
+      return { ...rest, deedStatus: "sent" };
+    });
+    await resave(id, w.manager, (d) => ({
+      ...d,
+      deedStatus: "signed",
+      deedSignedOn: "2026-06-01",
+    }));
+    // 201 corrections of only the day: the change to signed falls out of the
+    // newest 200, but it is still the one that made the deed signed.
+    for (let n = 0; n < 201; n += 1) {
+      const day = `2026-06-${String((n % 28) + 1).padStart(2, "0")}`;
+      await resave(id, w.donor, (d) => ({ ...d, deedSignedOn: day }));
+    }
+    const panel = await send(`/api/records/${chair.id}/deed-of-gift`, { as: "manager" });
+    expect(panel.status).toBe(200);
+    const signing = (panel.json.accession as { signing: Record<string, unknown> | null }).signing;
+    expect(signing).not.toBeNull();
+    expect(signing?.recordedBy).toBe(w.manager);
+    // The day as the accession gives it now (the last correction).
+    expect(signing?.signedOn).toBe(`2026-06-${String((200 % 28) + 1).padStart(2, "0")}`);
+  });
+
   it("names who recorded a change only as the audit trail would (Stage 2 review)", async () => {
     const stool = await makeObject(w, w.a, w.a1, "An invented stool");
     const id = await accession(w.db, w.a, w.root, "2026.003", [stool.id]);
