@@ -1,6 +1,6 @@
 /**
  * The frame of the sign-in screens (mockup Login): the falling artifact
- * icons (T-115) beside a column with the Oculus wordmark, the screen's
+ * icons (T-119) beside a column with the Oculus wordmark, the screen's
  * heading and one plain sentence about it, then the form.
  */
 import type { ReactNode } from "react";

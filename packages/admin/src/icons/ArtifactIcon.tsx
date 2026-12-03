@@ -1,5 +1,5 @@
 /**
- * One artifact icon (T-115) as a decorative image: `alt=""`, so a screen
+ * One artifact icon (T-119) as a decorative image: `alt=""`, so a screen
  * reader passes over it and reads the label beside it instead. The picture
  * is a `data:` URL made from fixed markup in the repository; the admin's
  * policy allows `data:` images (admin-files.ts).

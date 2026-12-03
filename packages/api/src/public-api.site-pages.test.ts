@@ -1290,7 +1290,7 @@ describe("the Oculus icon and 'Powered by Oculus' on the public host (T-108, T-1
   });
 });
 
-describe("the artifact icons on the public host (T-115)", () => {
+describe("the artifact icons on the public host (T-119)", () => {
   it("serves an icon by exact id as a sandboxed SVG, and nothing else from that path", async () => {
     const reply = await get("/site/artifact-icons/letter.svg");
     expect(reply.statusCode).toBe(200);

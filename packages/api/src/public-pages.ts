@@ -4387,7 +4387,7 @@ export function publicPages(options: PublicPageOptions): {
         },
       })),
       {
-        // An artifact icon (T-115, D-235): fixed drawings from @oculus/core,
+        // An artifact icon (T-119, D-235): fixed drawings from @oculus/core,
         // by exact id, the same for every site; the browse tiles show them.
         method: "GET",
         path: "/site/artifact-icons/:file",

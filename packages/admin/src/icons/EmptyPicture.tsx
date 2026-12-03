@@ -1,6 +1,6 @@
 /**
  * A small group of artifact icons above a "nothing here yet" message
- * (T-115). Decoration only: the message beside it says what is empty.
+ * (T-119). Decoration only: the message beside it says what is empty.
  */
 import { ArtifactIcon } from "./ArtifactIcon";
 import styles from "./EmptyPicture.module.css";

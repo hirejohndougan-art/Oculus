@@ -1,5 +1,5 @@
 /**
- * The sign-in screens' artwork (T-115, John 2026-12-03): the artifact icons
+ * The sign-in screens' artwork (T-119, John 2026-12-03): the artifact icons
  * tumbling down the panel beside the form, spread evenly across its width
  * (the edge ones partly cut off) and over time, each falling, drifting and
  * turning at its own pace. A different set of drawings on every visit.

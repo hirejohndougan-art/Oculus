@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FALLING_ICON_COUNT, FallingIcons, fallingIcons } from "./FallingIcons";
 import { ARTIFACT_ICONS } from "./artifact-icons";
 
-describe("the sign-in artwork (T-115)", () => {
+describe("the sign-in artwork (T-119)", () => {
   it("places the asked number of drawings, all different, smallest first", () => {
     const icons = fallingIcons(42);
     expect(icons).toHaveLength(FALLING_ICON_COUNT);

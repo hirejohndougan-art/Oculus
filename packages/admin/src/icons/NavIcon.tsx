@@ -1,5 +1,5 @@
 /**
- * An artifact icon on a light round tile, for the dark sidebar (T-115): the
+ * An artifact icon on a light round tile, for the dark sidebar (T-119): the
  * icons are drawn for light grounds. Decorative; the link's text is its name.
  */
 import { ArtifactIcon } from "./ArtifactIcon";

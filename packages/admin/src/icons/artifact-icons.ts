@@ -1,5 +1,5 @@
 /**
- * The Oculus artifact icons (T-115, D-235): 1,100 flat two-tone pictures of
+ * The Oculus artifact icons (T-119, D-235): 1,100 flat two-tone pictures of
  * archive objects, used for item types, empty screens, menus, wizards and
  * the public sites' browse tiles. The first 321 are drawings of their own;
  * the rest are colour variations of those drawings, kept until the nightly

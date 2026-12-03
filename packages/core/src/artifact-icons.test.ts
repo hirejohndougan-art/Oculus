@@ -10,7 +10,7 @@ import {
 } from "./artifact-icons.js";
 import { ARTIFACT_ICON_DRAWINGS } from "./artifact-icons-data.js";
 
-describe("artifact icons (T-115)", () => {
+describe("artifact icons (T-119)", () => {
   it("has 1,100 icons with unique ids, 321 of them drawings of their own", () => {
     expect(ARTIFACT_ICONS).toHaveLength(1100);
     expect(new Set(ARTIFACT_ICONS.map((icon) => icon.id)).size).toBe(1100);
