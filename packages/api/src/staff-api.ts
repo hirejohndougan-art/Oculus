@@ -256,6 +256,8 @@ export interface ApiLogRecord {
     | "client_address_warning"
     | "reset_settled"
     | "startup_warning"
+    // A host check result that changed (T-111d): `code` feature:from>to.
+    | "host_check_changed"
     // The mail outbox and senders (mail-outbox.ts, mail.ts, D-085): the
     // message kind as `operation`, an error class or reason as `code`.
     | "mail_sent"

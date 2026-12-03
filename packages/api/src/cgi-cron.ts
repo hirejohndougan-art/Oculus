@@ -47,7 +47,12 @@ export async function runCgiCron(
       mailer,
       log: defaultLog,
       servingMode: "one-request",
-      housekeeping: { cleanupFirstAfterMs: 10, noticesEveryMs: Math.min(60_000, holdMs) },
+      housekeeping: {
+        cleanupFirstAfterMs: 10,
+        noticesEveryMs: Math.min(60_000, holdMs),
+        // A host check when one is due (T-111d): daily, and after an update.
+        hostCheckFirstAfterMs: 10,
+      },
     });
     await new Promise((resolve) => setTimeout(resolve, holdMs));
     return 0;

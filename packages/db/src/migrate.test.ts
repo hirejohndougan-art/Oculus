@@ -62,6 +62,7 @@ const ALL_TABLES = [
   "file_store_binding",
   "file_store_epochs",
   "former_identifiers",
+  "host_checks",
   "identifier_counters",
   "identifier_holdings",
   "identifier_types",

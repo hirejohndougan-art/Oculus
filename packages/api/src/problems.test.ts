@@ -25,6 +25,7 @@ let w: World;
 let app: FastifyInstance;
 const tokens: Record<string, string> = {};
 let recorder: ReturnType<typeof createProblemRecorder>;
+let hostChecks = 0;
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -42,16 +43,13 @@ beforeAll(async () => {
             { check: "virus scanning", ok: false, detail: "No scanner." },
             { check: "files folder", ok: true, detail: "Set." },
           ]),
-        // T-111c: the health screen's host check, made up here.
-        hostCheck: () =>
+        // T-111c, T-111d: the health screen's host check and saved results, made up here.
+        hostCheck: () => {
+          hostChecks += 1;
+          return Promise.resolve([]);
+        },
+        savedHostChecks: () =>
           Promise.resolve([
-            {
-              feature: "serving",
-              label: "Serving pages",
-              status: "fallback" as const,
-              using: "one-request mode (SH-1)",
-              detail: "Each request.",
-            },
             {
               feature: "email",
               label: "Email",
@@ -59,6 +57,8 @@ beforeAll(async () => {
               using: "SMTP",
               detail: "Sign-in refused.",
               fix: "Check the settings.",
+              checkedAt: "2026-12-03T18:00:00.000Z",
+              version: "1.4.0",
             },
           ]),
       },
@@ -252,24 +252,20 @@ describe("problems over HTTP", () => {
 });
 
 describe("the health screen (T-111c)", () => {
-  it("runs the host check for system managers only, recording warnings and stops", async () => {
-    expect((await call("POST", "/api/system/health", "manager")).status).toBe(403);
-    expect((await call("POST", "/api/system/health", "cataloger")).status).toBe(403);
+  it("runs the host check and shows the saved results, for system managers only", async () => {
+    for (const method of ["GET", "POST"] as const) {
+      expect((await call(method, "/api/system/health", "manager")).status).toBe(403);
+      expect((await call(method, "/api/system/health", "cataloger")).status).toBe(403);
+    }
+    expect(hostChecks).toBe(0);
     const r = await call("POST", "/api/system/health", "root");
     expect(r.status).toBe(200);
-    const body = r.json as unknown as {
-      probes: { feature: string; status: string }[];
-      checkedAt: string;
-    };
-    expect(body.probes.map((p) => [p.feature, p.status])).toEqual([
-      ["serving", "fallback"],
-      ["email", "warning"],
-    ]);
-    expect(Number.isNaN(Date.parse(body.checkedAt))).toBe(false);
-    const rows = await w.db.rows<{ place: string }>(sql`
-      SELECT place FROM public.system_problems WHERE source = 'check' AND place LIKE 'host:%'`);
-    // The warning is recorded; the fallback (as safe) isn't.
-    expect(rows.map((x) => x.place)).toEqual(["host: email"]);
+    expect(hostChecks).toBe(1);
+    const read = await call("GET", "/api/system/health", "root");
+    expect(read.json).toEqual(r.json);
+    expect(hostChecks).toBe(1);
+    const body = read.json as unknown as { checks: { feature: string; status: string }[] };
+    expect(body.checks.map((p) => [p.feature, p.status])).toEqual([["email", "warning"]]);
   });
 });
 

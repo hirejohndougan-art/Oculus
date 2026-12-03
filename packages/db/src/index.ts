@@ -1087,3 +1087,12 @@ export {
   requestCountAtLimit,
   takeRequestCount,
 } from "./request-counts.js";
+export {
+  HOST_CHECK_TABLE_PRIVILEGES,
+  hostCheckDue,
+  readHostChecks,
+  saveHostChecks,
+  type HostCheckChange,
+  type HostCheckInput,
+  type SavedHostCheck,
+} from "./host-checks.js";

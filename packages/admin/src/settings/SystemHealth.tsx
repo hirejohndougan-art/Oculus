@@ -2,9 +2,13 @@
  * System settings › Health (T-111c, D-238): what this host lets Oculus do.
  * For each feature, the way in use, what fell back and why, and a plain
  * fix — from the host check (T-111a), which tries each thing for real.
- * System managers only. Opening the screen checks; "Check again" repeats.
+ * System managers only. It shows the last saved check (T-111d: Oculus checks
+ * at start when a day has passed or after an update, and on asking), with
+ * what changed since the one before; with none saved yet it checks at once.
+ * "Check now" checks again.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import records from "../records/Records.module.css";
@@ -20,6 +24,13 @@ export interface HostProbe {
   readonly using: string;
   readonly detail: string;
   readonly fix?: string;
+}
+
+/** A saved result (T-111d). */
+export interface SavedHostCheck extends HostProbe {
+  readonly previous?: { readonly status: HostStatus; readonly using: string; readonly at: string };
+  readonly checkedAt: string;
+  readonly version: string;
 }
 
 const KEY = ["system-health"] as const;
@@ -58,20 +69,32 @@ export function summaryOf(probes: readonly HostProbe[]): {
 }
 
 export function SystemHealth() {
-  const health = useQuery({
+  const queries = useQueryClient();
+  const saved = useQuery({
     queryKey: KEY,
-    queryFn: () =>
-      api<{ probes: readonly HostProbe[]; checkedAt: string }>("/api/system/health", {
-        method: "POST",
-      }),
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
+    queryFn: () => api<{ checks: readonly SavedHostCheck[] }>("/api/system/health"),
     retry: false,
   });
-  const probes = [...(health.data?.probes ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
-  const summary = health.data === undefined ? undefined : summaryOf(health.data.probes);
+  const check = useMutation({
+    mutationFn: () =>
+      api<{ checks: readonly SavedHostCheck[] }>("/api/system/health", { method: "POST" }),
+    onSuccess: (data) => {
+      queries.setQueryData(KEY, data);
+    },
+  });
+  // Nothing saved yet (a new install): check at once.
+  const none = saved.data?.checks.length === 0;
+  const { mutate, isIdle } = check;
+  useEffect(() => {
+    if (none && isIdle) mutate();
+  }, [none, isIdle, mutate]);
+  const checks = saved.data?.checks ?? [];
+  const probes = [...checks].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+  const summary = checks.length === 0 ? undefined : summaryOf(checks);
+  const last = checks[0];
+  const busy = check.isPending;
   return (
-    <section className={records.panel} aria-labelledby="health-title" aria-busy={health.isFetching}>
+    <section className={records.panel} aria-labelledby="health-title" aria-busy={busy}>
       <h2 id="health-title" className={records.sectionTitle}>
         Health
       </h2>
@@ -83,24 +106,25 @@ export function SystemHealth() {
       <div className={records.actions}>
         <Button
           variant="secondary"
-          isDisabled={health.isFetching}
+          isDisabled={busy}
           onPress={() => {
-            void health.refetch();
+            check.mutate();
           }}
         >
-          {health.isFetching ? "Checking…" : "Check again"}
+          {busy ? "Checking…" : "Check now"}
         </Button>
-        {health.data === undefined ? null : (
+        {last === undefined ? null : (
           <span className={records.lead}>
-            Checked {new Date(health.data.checkedAt).toLocaleString()}
+            Last checked {new Date(last.checkedAt).toLocaleString()}, Oculus {last.version}
           </span>
         )}
       </div>
-      {health.data === undefined ? (
-        health.error === null ? (
+      <Refusals error={check.error} />
+      {saved.data === undefined || (none && checks.length === 0) ? (
+        saved.error === null && check.error === null ? (
           <p role="status">Checking… this can take up to half a minute.</p>
         ) : (
-          <Refusals error={health.error} />
+          <Refusals error={saved.error} />
         )
       ) : (
         <>
@@ -118,6 +142,12 @@ export function SystemHealth() {
                   {p.using === "none" ? null : <>In use: {p.using}. </>}
                   {p.detail}
                 </Note>
+                {p.previous === undefined ? null : (
+                  <p>
+                    <strong>Changed</strong> {new Date(p.previous.at).toLocaleDateString()}: it was
+                    &ldquo;{STATUS[p.previous.status].word}&rdquo;, using {p.previous.using}.
+                  </p>
+                )}
                 {p.fix === undefined || p.status === "ok" ? null : (
                   <p>
                     <strong>{p.status === "fallback" ? "To do better: " : "How to fix: "}</strong>

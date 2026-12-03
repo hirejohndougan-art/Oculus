@@ -3165,3 +3165,12 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **Who.** The route asks the service the same question as reading problems (system managers only; 403 otherwise). A warning or stop is recorded on the Problems list as a failed check (`host: <feature>`), as "Run the checks" does; a fallback isn't.
 - **Tests:** `SystemHealth.test.tsx` (the tab, the order, the fixes, checking again, a refusal), `problems.test.ts` (who may, what is recorded).
 
+## D-239 — The host check's results are remembered and checked again when due (T-111d; 2026-12-03, chat with John)
+
+- **Status:** accepted (T-111d built). Builds on D-234 and D-238.
+- **Kept.** `public.host_checks` (migration 0273), one row per feature in the report's order: its plain result (status, way in use, what was found, the fix; the probes never carry a setting's value), when it was checked and by which Oculus version, and, when its status or way in use changed from the check before, what it was and when (`previous_status`, `previous_using`, `changed_at`), kept until the next change. Each check replaces the set in one transaction (an advisory lock makes two saves at once take turns). The writer gets INSERT, UPDATE and DELETE. Install-wide.
+- **When it runs.** At start and hourly the server asks whether a check is due (none saved, the last older than a day, or saved by another version: an update), and runs it if so, one at a time (the server's housekeeping: soon after start on a port; within the cron run in one-request mode, where `cgi-cron.js` asks at once). And whenever a system manager asks (Health › "Check now", or `POST /api/system/health`). The version is the release's (or the root package.json's), "development" for a build without one.
+- **What it does with the result.** Each warning and stop goes to the Problems list as a failed check (`host: <feature>`; the recorder counts repeats), whoever ran it; each change is logged (`host_check_changed`, `code` `feature:from>to`).
+- **The health screen** (D-238) now shows the last saved check (`GET /api/system/health`) with when and by which version, and "Changed <date>: it was …" on a feature that changed; it checks at once only when nothing is saved yet. "Check now" replaces "Check again".
+- **Tests:** `host-checks.test.ts` (as the writer role: due, saved order, changes kept, two saves at once, clipping), `admin-server.test.ts` (a check soon after start, saved, not repeated), `problems.test.ts`, `SystemHealth.test.tsx`.
+
