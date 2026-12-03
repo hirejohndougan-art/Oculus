@@ -14,7 +14,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
-import { summaryOf, type HostProbe } from "./SystemHealth";
+import { summaryOf, type HostProbe, type SavedHostCheck } from "./SystemHealth";
 
 afterEach(() => {
   cleanup();
@@ -62,18 +62,25 @@ const PROBES: readonly HostProbe[] = [
   },
 ];
 
-function server(reply: Reply | ((s: Sent) => Reply)): Sent[] {
+const saved = (probes: readonly HostProbe[]): readonly SavedHostCheck[] =>
+  probes.map((p) => ({ ...p, checkedAt: "2026-12-03T18:00:00.000Z", version: "1.4.0" }));
+
+function server(
+  reply: Reply | ((s: Sent) => Reply),
+  check: Reply | ((s: Sent) => Reply) = reply,
+): Sent[] {
   return fakeServer({
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/people": [403, { error: "not_permitted" }],
     "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
-    "POST /api/system/health": reply,
+    "GET /api/system/health": reply,
+    "POST /api/system/health": check,
   });
 }
 
 describe("System settings › Health", () => {
-  it("is a tab that checks on opening and lists what stops Oculus first, with each fix", async () => {
-    const sent = server([200, { probes: PROBES, checkedAt: "2026-12-03T18:00:00.000Z" }]);
+  it("is a tab showing the last check, what stops Oculus first, with each fix", async () => {
+    const sent = server([200, { checks: saved(PROBES) }]);
     renderAt("/settings/health");
     const tabs = await screen.findByRole("navigation", { name: "System settings" });
     expect(within(tabs).getByRole("link", { name: "Health" }).getAttribute("href")).toBe(
@@ -95,24 +102,50 @@ describe("System settings › Health", () => {
     expect(within(list).getByText(/In use: one-request mode/)).toBeTruthy();
     // A fallback's fix reads as a way to do better, not a problem.
     expect(within(list).getByText("To do better:")).toBeTruthy();
+    expect(screen.getByText(/Last checked .*, Oculus 1\.4\.0/)).toBeTruthy();
+    // The saved check is shown; nothing is checked again unasked.
+    expect(sent.filter((s) => s.method === "POST" && s.path === "/api/system/health")).toHaveLength(
+      0,
+    );
+  });
+
+  it("checks at once when nothing is saved yet", async () => {
+    const sent = server([200, { checks: [] }], [200, { checks: saved(PROBES.slice(2, 3)) }]);
+    renderAt("/settings/health");
+    expect(await screen.findByText("Everything Oculus needs works here.")).toBeTruthy();
     expect(sent.filter((s) => s.method === "POST" && s.path === "/api/system/health")).toHaveLength(
       1,
     );
   });
 
-  it("checks again on asking", async () => {
+  it("says what changed since the check before", async () => {
+    const [serving] = saved(PROBES.slice(0, 1));
+    if (serving === undefined) throw new Error("no probe");
+    const changed: SavedHostCheck = {
+      ...serving,
+      previous: { status: "ok", using: "a port of its own", at: "2026-12-02T18:00:00.000Z" },
+    };
+    server([200, { checks: [changed] }]);
+    renderAt("/settings/health");
+    expect(await screen.findByText(/it was .Works., using a port of its own/)).toBeTruthy();
+  });
+
+  it("checks now on asking, and shows the new result", async () => {
     const user = userEvent.setup();
     let calls = 0;
-    server(() => {
+    server([200, { checks: saved(PROBES.slice(2, 3)) }], () => {
       calls += 1;
-      return [200, { probes: PROBES.slice(2, 3), checkedAt: "2026-12-03T18:00:00.000Z" }];
+      return [200, { checks: saved(PROBES) }];
     });
     renderAt("/settings/health");
     expect(await screen.findByText("Everything Oculus needs works here.")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await user.click(screen.getByRole("button", { name: "Check now" }));
     await waitFor(() => {
-      expect(calls).toBe(2);
+      expect(calls).toBe(1);
     });
+    expect(
+      await screen.findByText("1 thing stops Oculus from working fully here. Fix it first."),
+    ).toBeTruthy();
   });
 
   it("says so in plain words when the server refuses", async () => {

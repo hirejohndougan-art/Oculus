@@ -12,10 +12,13 @@
  * - `POST /api/system/problems/checks` — runs Oculus's checks on itself now
  *   (the database role, the files folder, virus scanning, the Claude key),
  *   records what fails, and answers every check's result.
- * - `POST /api/system/health` — the host check now (T-111c, D-238): every
- *   feature's result (`ok`, `fallback`, `warning`, `stop`), the way in use,
- *   what was found and the fix, and `checkedAt`. System managers only; a
- *   warning or stop is recorded as a problem like a failed check.
+ * - `GET /api/system/health` — the host check's saved results (T-111d,
+ *   D-239): each feature's result (`ok`, `fallback`, `warning`, `stop`), the
+ *   way in use, what was found and the fix, `checkedAt`, `version`, and
+ *   `previous` (what it was and when it changed) for one that changed.
+ * - `POST /api/system/health` — the host check now (T-111c, D-238), saved;
+ *   answers as GET. System managers only, both; warnings and stops go to
+ *   the Problems list.
  * - `POST /api/system/problems/:id/diagnose` — starts a conversation with
  *   Claude about the problem (409 when the person has no Claude); answers
  *   as a conversation turn.
@@ -29,6 +32,7 @@
 import type { RecordService } from "@oculus/service";
 import { isUserId } from "@oculus/core";
 import type { Agent } from "./assistant-agent.js";
+import type { SavedHostCheck } from "@oculus/db";
 import type { HostProbe } from "./host-check.js";
 import { Refusal } from "./errors.js";
 import { bugReportLink, framesOf, type ProblemRecorder } from "./problems.js";
@@ -57,8 +61,13 @@ export interface ProblemsApiOptions {
   readonly checks?: () => Promise<readonly SelfCheck[]>;
   /** The Claude agent, for "Ask Claude". */
   readonly agent?: Agent;
-  /** The host check (T-111c): what this host lets Oculus do. */
+  /**
+   * The host check (T-111c): runs it now, saves it (T-111d) and puts its
+   * warnings and stops on the Problems list.
+   */
   readonly hostCheck?: () => Promise<readonly HostProbe[]>;
+  /** The host check's saved results (T-111d). */
+  readonly savedHostChecks?: () => Promise<readonly SavedHostCheck[]>;
 }
 
 interface Shared {
@@ -155,14 +164,22 @@ export function problemsApiRoutes(options: ProblemsApiOptions, shared: Shared): 
         // System managers only: the same check as reading problems.
         const allowed = await service.listProblems(context, { state: "open" });
         if (!allowed.ok) return refused(allowed, reply, log);
-        const probes = options.hostCheck === undefined ? [] : await options.hostCheck();
-        for (const p of probes) {
-          if (p.status === "warning" || p.status === "stop") {
-            options.recorder?.report({ source: "check", place: `host: ${p.label.toLowerCase()}` });
-          }
-        }
+        if (options.hostCheck !== undefined) await options.hostCheck();
         await options.recorder?.flush();
-        return { probes, checkedAt: new Date().toISOString() };
+        return {
+          checks: options.savedHostChecks === undefined ? [] : await options.savedHostChecks(),
+        };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/health",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const allowed = await service.listProblems(context, { state: "open" });
+        if (!allowed.ok) return refused(allowed, reply, log);
+        return {
+          checks: options.savedHostChecks === undefined ? [] : await options.savedHostChecks(),
+        };
       }),
     },
     {

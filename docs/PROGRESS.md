@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 13:15 CT — Claude chat with John — T-111d merged (the host check's results remembered)
+- Result: merged, not reviewed (risky)
+- What changed: the host check's results are saved (`host_checks`, migration 0273) with what changed since the check before; Oculus checks soon after start and hourly when one is due (a day old, or after an update), and when asked; warnings and stops go to the Problems list. The health screen shows the saved check and names changes. D-239.
+- Decisions: D-239
+- Review: n/a (later review; T-111d in REVIEW-LATER.md)
+- Gate: full gate not run; saved results (as the writer role), admin server, problems, health screen, migrations and catalog fingerprint tests, typecheck and lint passed
+- Next: T-111e (warn when cron hasn't run), T-111f, T-111g.
+
 ## 2026-12-03 12:25 CT — Claude chat with John — T-111c merged (the system health screen)
 - Result: merged, not reviewed
 - What changed: System settings › Health (system managers) runs the host check when opened and lists each feature, stops first: whether it works, the way in use, what was found and how to fix it; "Check again" repeats it. Warnings and stops also go to the Problems list. D-238.

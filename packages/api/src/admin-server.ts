@@ -77,10 +77,13 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
   databaseIdentity,
+  hostCheckDue,
   hostWriterCreateFrom,
   loadSecretKeyring,
   RESTORE_UNFINISHED_MESSAGE,
+  readHostChecks,
   restoreUnfinished,
+  saveHostChecks,
   sql,
   type Database,
   type EnrolmentDelivery,
@@ -149,12 +152,13 @@ import {
 } from "./update-git-status.js";
 import {
   HEALTHY_START_MS,
+  RUNNING_ROOT,
   updateManagerFromEnv,
   updateKeysFromEnv,
   type UpdateManager,
 } from "./update-manager.js";
-import { updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
-import { hostSelfCheck, runHostCheck, type ServingMode } from "./host-check.js";
+import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import { hostSelfCheck, runHostCheck, type HostProbe, type ServingMode } from "./host-check.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export { isProduction };
@@ -436,6 +440,10 @@ export interface HousekeepingTimes {
   readonly cleanupEveryMs?: number;
   /** Default 60 s (alert-notices.ts). */
   readonly noticesEveryMs?: number;
+  /** When the first "is a host check due?" runs (T-111d); default 60 s. */
+  readonly hostCheckFirstAfterMs?: number;
+  /** How often it asks again; default an hour. A check is due daily and after an update. */
+  readonly hostCheckEveryMs?: number;
 }
 
 /** The default log: one JSON line on standard error. */
@@ -725,6 +733,29 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     db: options.db,
     ...(options.version === undefined ? {} : { version: options.version }),
   });
+  // The host check (T-111d, D-239): run, saved with what changed, and its
+  // warnings and stops on the Problems list; at start when one is due (none
+  // in a day, or another version's: after an update), and when asked.
+  const versionForChecks = async (): Promise<string> =>
+    options.version ?? (await runningVersionOf(RUNNING_ROOT).catch(() => null)) ?? "development";
+  const checkHost = async (by: "asked" | "timer"): Promise<readonly HostProbe[]> => {
+    const probes = await runHostCheck({
+      env,
+      db: options.db,
+      mode: options.servingMode ?? "port",
+      adminDir: options.adminDir ?? DEFAULT_ADMIN_DIR,
+    });
+    const changes = await saveHostChecks(options.db, probes, await versionForChecks());
+    for (const c of changes) {
+      log({ event: "host_check_changed", code: `${c.feature}:${c.from}>${c.to}`, operation: by });
+    }
+    for (const p of probes) {
+      if (p.status === "warning" || p.status === "stop") {
+        problems.report({ source: "check", place: `host: ${p.label.toLowerCase()}` });
+      }
+    }
+    return probes;
+  };
   const logServiceError = serviceErrorLogger(log);
   const service = createService(options.db, {
     onError: (error, operation) => {
@@ -825,14 +856,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       problems: {
         recorder: problems,
         agent,
-        // System settings › Health (T-111c, D-238).
-        hostCheck: () =>
-          runHostCheck({
-            env,
-            db: options.db,
-            mode: options.servingMode ?? "port",
-            adminDir: options.adminDir ?? DEFAULT_ADMIN_DIR,
-          }),
+        // System settings › Health (T-111c, D-238): checked now and saved
+        // (T-111d, D-239); the saved results.
+        hostCheck: () => checkHost("asked"),
+        savedHostChecks: () => readHostChecks(options.db),
         // Oculus's checks on itself (T-107d, D-212), in plain words.
         checks: async () => {
           const role = await service.checkConnection();
@@ -1157,6 +1184,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     scans = setInterval(() => void scan(), FILE_SCAN_EVERY_MS);
     scans.unref();
   }
+  let hostFirst: ReturnType<typeof setTimeout> | undefined;
+  let hostEvery: ReturnType<typeof setInterval> | undefined;
   if (options.housekeeping !== false) {
     const times: HousekeepingTimes =
       typeof options.housekeeping === "object" ? options.housekeeping : {};
@@ -1168,6 +1197,27 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         : { firstAfterMs: times.cleanupFirstAfterMs }),
       ...(times.cleanupEveryMs === undefined ? {} : { intervalMs: times.cleanupEveryMs }),
     });
+    // The host check when one is due (T-111d): soon after start, then hourly.
+    // One at a time: a check takes seconds, and one asked for while
+    // another runs would find it not saved yet and start a second.
+    let checking = false;
+    const dueCheck = async (): Promise<void> => {
+      if (checking) return;
+      checking = true;
+      try {
+        if (await hostCheckDue(options.db, await versionForChecks(), HOST_CHECK_MAX_AGE_S)) {
+          await checkHost("timer");
+        }
+      } catch (error) {
+        jobLog({ event: "service_error", operation: "hostCheck", ...redactedError(error) });
+      } finally {
+        checking = false;
+      }
+    };
+    hostFirst = setTimeout(() => void dueCheck(), times.hostCheckFirstAfterMs ?? 60_000);
+    hostFirst.unref();
+    hostEvery = setInterval(() => void dueCheck(), times.hostCheckEveryMs ?? 3_600_000);
+    hostEvery.unref();
     // "Someone is guessing your two-step codes" (D-077, D-085), every minute,
     // through the mailer's notice lane. Only with a real sender (SMTP): the
     // development sender tells no one, and a notice it "sent" would hold
@@ -1191,12 +1241,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     if (purgeTimer !== undefined) clearInterval(purgeTimer);
     if (retry !== undefined) clearTimeout(retry);
     if (scans !== undefined) clearInterval(scans);
+    if (hostFirst !== undefined) clearTimeout(hostFirst);
+    if (hostEvery !== undefined) clearInterval(hostEvery);
     claim.release();
     void thumbnails?.close();
     void iiifRenderer?.close();
   });
   return app;
 }
+
+/** A host check is due when the last is older than a day (T-111d). */
+const HOST_CHECK_MAX_AGE_S = 86_400;
 
 /** The active system managers' addresses (S-168's notice). */
 async function systemManagerEmails(db: Database): Promise<string[]> {

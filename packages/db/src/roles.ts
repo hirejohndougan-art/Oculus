@@ -57,6 +57,7 @@ import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { ASSISTANT_TABLE_PRIVILEGES } from "./assistant.js";
 import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { REQUEST_COUNT_TABLE_PRIVILEGES } from "./request-counts.js";
+import { HOST_CHECK_TABLE_PRIVILEGES } from "./host-checks.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
@@ -141,6 +142,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // their state and note changed; never deleted.
   ...PROBLEM_TABLE_PRIVILEGES,
   ...REQUEST_COUNT_TABLE_PRIVILEGES,
+  ...HOST_CHECK_TABLE_PRIVILEGES,
   // Loans and condition checks (T-018b, D-118): loans made and changed,
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.

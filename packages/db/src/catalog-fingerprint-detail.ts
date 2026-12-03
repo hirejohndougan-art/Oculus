@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0272_request_counts.sql";
+export const CATALOG_DETAIL_MIGRATION = "0273_host_checks.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -47,6 +47,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "69d8dfac8978b208",
     file_store_epochs: "09eb08788329a16d",
     former_identifiers: "7d24389393f504ae",
+    host_checks: "331055a989767c54",
     identifier_counters: "c6b54745a7d254bf",
     identifier_holdings: "1ee070fd63f36a55",
     identifier_types: "41f9ecd86b7cd970",
@@ -170,6 +171,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "2e61c9992aca80b0",
     file_store_epochs: "3193ac2e6e85883c",
     former_identifiers: "d93e4c0e019afa0b",
+    host_checks: "562cc0869899a79c",
     identifier_counters: "c7d94f62f8defa53",
     identifier_holdings: "c350fce2f426e4f7",
     identifier_types: "b985f9f5312f88ee",
@@ -292,6 +294,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "d6144bffe1d826ee",
     file_store_epochs: "ad54d65c9272c1bd",
     former_identifiers: "18d354224e674cd7",
+    host_checks: "e31d2d6ed2ddc43a",
     identifier_counters: "ad6eeaf25d36e063",
     identifier_holdings: "5d6ea079f10eed6b",
     identifier_types: "653794795947311b",
@@ -412,6 +415,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "07de489921e24ff6",
     file_store_epochs: "edd806818163e18b",
     former_identifiers: "e9447b58853b246e",
+    host_checks: "0f593a1fcdd37f40",
     identifier_counters: "a9931e17688805e3",
     identifier_holdings: "f57a643102c108da",
     identifier_types: "d25241b1a7f61a20",

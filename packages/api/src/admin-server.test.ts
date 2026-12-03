@@ -533,6 +533,41 @@ describe("the background jobs (S-063)", () => {
     await db.execute(sql`DELETE FROM public.sign_in_throttles WHERE key = ${KEY}`);
   }, 30_000);
 
+  it("checks the host soon after start when a check is due, saves it, and not again (T-111d)", async () => {
+    await db.execute(sql`DELETE FROM public.host_checks`);
+    const logged: ApiLogRecord[] = [];
+    const app = await buildAdminServer({
+      db,
+      env: { ...DEV, OCULUS_UPDATE_SOURCE: "off" },
+      adminFiles: files,
+      version: "9.9.9",
+      log: (r) => logged.push(r),
+      housekeeping: {
+        cleanupFirstAfterMs: 60_000,
+        hostCheckFirstAfterMs: 10,
+        hostCheckEveryMs: 50,
+      },
+    });
+    const saved = async () =>
+      db.rows<{ feature: string; version: string; checked_at: string }>(sql`
+        SELECT feature, version, checked_at::text AS checked_at FROM public.host_checks
+        ORDER BY position`);
+    try {
+      const deadline = Date.now() + 25_000;
+      while ((await saved()).length === 0 && Date.now() < deadline) await sleep(50);
+      const first = await saved();
+      expect(first.map((r) => r.feature)).toContain("database");
+      expect(new Set(first.map((r) => r.version))).toEqual(new Set(["9.9.9"]));
+      // Asked again every 50 ms, but not due again today for this version.
+      await sleep(400);
+      expect((await saved()).map((r) => r.checked_at)).toEqual(first.map((r) => r.checked_at));
+    } finally {
+      await app.close();
+    }
+    expect(logged.filter((r) => r.event === "service_error")).toEqual([]);
+    await db.execute(sql`DELETE FROM public.host_checks`);
+  }, 40_000);
+
   /** A mailer whose notice lane counts the notice runs (each run asks its room first). */
   function countingMailer(): { mailer: Mailer; runs: () => number } {
     let runs = 0;
