@@ -83,6 +83,36 @@ export const UPDATE_WRITER_ROLE_ENV = "OCULUS_UPDATE_WRITER_ROLE";
  * ID, written to the change log as the source `automatic`.
  */
 export const AUTOMATIC = "automatic";
+/**
+ * How long a release installed by an automatic update must run before its
+ * start counts as healthy (S-168): a start that doesn't last this long, and
+ * is followed by another start of the same release, rolls it back.
+ */
+export const HEALTHY_START_MS = 3 * 60_000;
+/** The trial of an automatic install, kept in the updates folder until its start is healthy (S-168). */
+const TRIAL_FILE = "trial.json";
+
+/** An automatic install on trial (S-168). */
+interface Trial {
+  readonly version: string;
+  /** The release it replaced: where a failed start goes back to. */
+  readonly from: string;
+  /** Starts of this release since the install that didn't last `HEALTHY_START_MS`. */
+  readonly starts: number;
+  readonly at: string;
+}
+
+/** What `startTrial` found at a start (S-168). */
+export type TrialOutcome =
+  | { readonly kind: "none" }
+  | { readonly kind: "watching"; readonly version: string }
+  | {
+      readonly kind: "rolled_back";
+      readonly version: string;
+      readonly to: string;
+      readonly at: string;
+    }
+  | { readonly kind: "rollback_failed"; readonly version: string };
 
 /** Raw bytes per uploaded part: well under the API's 1 MiB body limit once in base64. */
 export const UPLOAD_PART_BYTES = 512 * 1024;
@@ -448,6 +478,99 @@ export class UpdateManager {
     const temp = this.path(`state.json.${randomBytes(6).toString("hex")}`);
     await writeFile(temp, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
     await rename(temp, this.path("state.json"));
+  }
+
+  // ------------------------------------------------- automatic trial (S-168)
+
+  private async readTrial(): Promise<Trial | undefined> {
+    try {
+      const parsed: unknown = JSON.parse(await readFile(this.path(TRIAL_FILE), "utf8"));
+      if (typeof parsed !== "object" || parsed === null) return undefined;
+      const t = parsed as Record<string, unknown>;
+      if (
+        !isVersion(t.version) ||
+        !isVersion(t.from) ||
+        typeof t.starts !== "number" ||
+        !Number.isSafeInteger(t.starts) ||
+        t.starts < 0 ||
+        typeof t.at !== "string"
+      ) {
+        return undefined;
+      }
+      return { version: t.version, from: t.from, starts: t.starts, at: t.at };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async writeTrial(trial: Trial): Promise<void> {
+    await this.makeHome();
+    const temp = this.path(`${TRIAL_FILE}.${randomBytes(6).toString("hex")}`);
+    await writeFile(temp, JSON.stringify(trial, null, 2) + "\n", { mode: 0o600 });
+    await rename(temp, this.path(TRIAL_FILE));
+  }
+
+  private async dropTrial(): Promise<void> {
+    await rm(this.path(TRIAL_FILE), { force: true });
+  }
+
+  /**
+   * At a start (S-168, John's answer to Q-27: C). A release that an
+   * automatic update installed is on trial until it has run for
+   * `HEALTHY_START_MS` (`confirmHealthyStart`). If this is a later start of
+   * it while the trial is still open (the process stopped before then, and
+   * the process manager started it again), the server goes back to the
+   * release before it, as a rollback by `automatic` (code-only releases
+   * only: automatic updates never install one that changes the database,
+   * and the rollback checks that again), and asks for a restart when the
+   * restart mode is `exit`. Anything else (no trial, another release
+   * running, not running from the updates folder) ends the trial.
+   */
+  async startTrial(): Promise<TrialOutcome> {
+    const trial = await this.readTrial();
+    if (trial === undefined) return { kind: "none" };
+    const running = await releaseVersion(this.runningRoot);
+    if (running !== trial.version || !(await this.runningFromCurrent())) {
+      await this.dropTrial();
+      return { kind: "none" };
+    }
+    if (trial.starts === 0) {
+      await this.writeTrial({ ...trial, starts: 1 });
+      this.log("update_trial_watching", { version: trial.version });
+      return { kind: "watching", version: trial.version };
+    }
+    try {
+      await this.rollback(trial.from, AUTOMATIC, () => undefined);
+    } catch (error) {
+      // A release that can't be gone back to stays, and isn't tried again.
+      await this.dropTrial();
+      this.log("update_trial_rollback_failed", {
+        version: trial.version,
+        code: error instanceof UpdateRefusal ? error.code : "failed",
+      });
+      return { kind: "rollback_failed", version: trial.version };
+    }
+    await this.dropTrial();
+    this.log("update_trial_rolled_back", { version: trial.version, to: trial.from });
+    if (this.restart === "exit" && this.requestRestart !== undefined) {
+      const restart = this.requestRestart;
+      this.log("update_restarting", { kind: "rollback" });
+      setTimeout(restart, 1500).unref();
+    }
+    return { kind: "rolled_back", version: trial.version, to: trial.from, at: this.now() };
+  }
+
+  /**
+   * The release on trial has run for `HEALTHY_START_MS` (S-168): its start
+   * was healthy, so the trial ends. True when it ended one.
+   */
+  async confirmHealthyStart(): Promise<boolean> {
+    const trial = await this.readTrial();
+    if (trial === undefined) return false;
+    if (trial.version !== (await releaseVersion(this.runningRoot))) return false;
+    await this.dropTrial();
+    this.log("update_trial_healthy", { version: trial.version });
+    return true;
   }
 
   // ---------------------------------------------------------- the folders
@@ -1069,6 +1192,17 @@ export class UpdateManager {
       } catch {
         this.log("update_bookkeeping_failed", { version });
       }
+      // S-168: an automatic install is on trial until its first start has
+      // run long enough; any other install ends a trial.
+      try {
+        if (by === AUTOMATIC && from !== null) {
+          await this.writeTrial({ version, from, starts: 0, at: this.now() });
+        } else {
+          await this.dropTrial();
+        }
+      } catch {
+        this.log("update_bookkeeping_failed", { version });
+      }
       // After the folder's own record, so a slow database never leaves it behind.
       await this.logChange(entry);
     } finally {
@@ -1103,6 +1237,8 @@ export class UpdateManager {
       } catch {
         this.log("update_bookkeeping_failed", { version });
       }
+      // A person's rollback ends a trial too (S-168).
+      await this.dropTrial().catch(() => undefined);
       await this.logChange(entry);
       this.log("update_rolled_back", { version, from: from ?? "development" });
     } finally {

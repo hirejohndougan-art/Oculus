@@ -10,6 +10,7 @@ import { readFile, readdir, readlink, rm, stat, writeFile } from "node:fs/promis
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  AUTOMATIC,
   UPLOAD_PART_BYTES,
   UpdateManager,
   UpdateRefusal,
@@ -508,6 +509,79 @@ describe("rolling back", () => {
     m.startRollback("0.0.1", "user-1");
     await m.idle();
     expect((await m.status()).job).toMatchObject({ error: "no_rollback" });
+  });
+});
+
+describe("an automatic install's trial (S-168)", () => {
+  beforeEach(async () => {
+    await firstInstall("0.1.0");
+  });
+
+  async function automaticInstall(m: UpdateManager) {
+    await upload(m, testPackage(key, "0.2.0"));
+    m.startInstall("0.2.0", AUTOMATIC);
+    await m.idle();
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "0.2.0"));
+  }
+
+  it("goes back to the release before it when a start doesn't last, and asks for a restart", async () => {
+    let restarts = 0;
+    const m = manager({ restart: "exit", requestRestart: () => restarts++ });
+    await automaticInstall(m);
+    await new Promise((r) => setTimeout(r, 1700));
+    restarts = 0;
+    // The first start of the new release: watched.
+    expect(await m.startTrial()).toEqual({ kind: "watching", version: "0.2.0" });
+    // It stopped before it was healthy, and was started again: back to 0.1.0.
+    const back = await m.startTrial();
+    expect(back).toMatchObject({ kind: "rolled_back", version: "0.2.0", to: "0.1.0" });
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "0.1.0"));
+    const status = await m.status();
+    expect(status.history[0]).toMatchObject({
+      kind: "rollback",
+      version: "0.1.0",
+      from: "0.2.0",
+      by: AUTOMATIC,
+    });
+    await new Promise((r) => setTimeout(r, 1700));
+    expect(restarts).toBe(1);
+    // The trial is over: the old release's starts are ordinary.
+    expect(await m.startTrial()).toEqual({ kind: "none" });
+    expect(await readdir(home)).not.toContain("trial.json");
+  });
+
+  it("ends the trial once the start is healthy", async () => {
+    const m = manager();
+    await automaticInstall(m);
+    expect(await m.startTrial()).toEqual({ kind: "watching", version: "0.2.0" });
+    expect(await m.confirmHealthyStart()).toBe(true);
+    expect(await m.startTrial()).toEqual({ kind: "none" });
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "0.2.0"));
+  });
+
+  it("puts nothing on trial for a person's install, and a person's rollback ends a trial", async () => {
+    const m = manager();
+    await upload(m, testPackage(key, "0.2.0"));
+    m.startInstall("0.2.0", "user-1");
+    await m.idle();
+    expect(await m.startTrial()).toEqual({ kind: "none" });
+
+    const n = manager();
+    await upload(n, testPackage(key, "0.3.0"));
+    n.startInstall("0.3.0", AUTOMATIC);
+    await n.idle();
+    n.startRollback("0.2.0", "user-2");
+    await n.idle();
+    expect(await n.startTrial()).toEqual({ kind: "none" });
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "0.2.0"));
+  });
+
+  it("ignores a broken trial file", async () => {
+    const m = manager();
+    await automaticInstall(m);
+    await writeFile(join(home, "trial.json"), "{not json");
+    expect(await m.startTrial()).toEqual({ kind: "none" });
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "0.2.0"));
   });
 });
 

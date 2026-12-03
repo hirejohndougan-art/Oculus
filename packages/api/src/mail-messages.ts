@@ -42,7 +42,8 @@ export type MailKind =
   | "two_step_changed"
   | "invitation"
   | "deed_form_link"
-  | "deed_copy";
+  | "deed_copy"
+  | "update_rolled_back";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -571,6 +572,52 @@ export function renderTwoStepChanged(input: TwoStepChangedMailInput, origin: str
       {
         text: "If it wasn't you, tell your administrator at once: they can reset your two-step sign-in.",
       },
+    ],
+    [],
+    at + NOTICE_LIFE_MS,
+  );
+}
+
+/** What `renderUpdateRolledBack` needs (S-168, D-209's amendment). */
+export interface UpdateRolledBackMailInput {
+  /** A system manager's address. */
+  readonly email: string;
+  /** When the server went back. */
+  readonly at: string;
+  /** The automatic update that didn't start cleanly. */
+  readonly version: string;
+  /** The version running again. */
+  readonly to: string;
+}
+
+const VERSION_TEXT = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$/;
+
+/**
+ * The notice to system managers after an automatic update didn't start
+ * cleanly and the server went back to the version before it (S-168): the
+ * two versions and where to look, no link but the admin's own.
+ */
+export function renderUpdateRolledBack(
+  input: UpdateRolledBackMailInput,
+  origin: string,
+): RenderedMail {
+  const to = checkAddress(input.email);
+  const at = checkExpiry(input.at);
+  if (!VERSION_TEXT.test(input.version) || !VERSION_TEXT.test(input.to)) {
+    throw new MailContentError("bad_value");
+  }
+  return build(
+    "update_rolled_back",
+    to,
+    "Oculus went back to the previous version after an automatic update",
+    [
+      {
+        text: `At ${expiryText(at)}, Oculus ${input.version}, installed by an automatic update, didn't start cleanly, so the server went back to ${input.to}, the version it ran before. Nothing in the database was changed by that update.`,
+      },
+      {
+        text: `Automatic updates won't install ${input.version} again; they wait for the next release. The Updates tab in System settings shows the history, and the server's log says what went wrong.`,
+      },
+      { link: `${origin}/sign-in` },
     ],
     [],
     at + NOTICE_LIFE_MS,

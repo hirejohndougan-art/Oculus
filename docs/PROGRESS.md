@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 <<<<<<< HEAD
+## 2026-12-02 22:20 CT — Claude chat with John — S-168 merged (roll back a crashed automatic update)
+- Result: merged, not reviewed (risky)
+- What changed: John's answer to Q-27 (C). A release installed by an automatic update is on trial until it has run 3 minutes after a start; a second start before then goes back to the release before it (a rollback by `automatic`), asks for a restart when set to exit, and emails every system manager (`update_rolled_back`). D-209 amended.
+- Decisions: D-209's amendment
+- Review: n/a (later review; S-168 in REVIEW-LATER.md)
+- Gate: full gate not run; update manager, automatic updates, mail, admin server, update API and release command tests (172), typecheck, lint and format passed
+- Next: S-166, S-159, T-009a, S-127, S-164, S-161, T-111; Phase 6.
+
 ## 2026-12-02 21:55 CT — Claude chat with John — S-165 closed, S-167 merged
 - Result: merged, not reviewed (risky)
 - What changed: S-165 needed no change: an install has exactly one system manager (`system_admin = bootstrap`), so John's "else A" applies; his option B is noted under Future ideas for when more can be made. S-167 (John: C): the staff API's session step refuses someone who must move from emailed codes to an authenticator with `403 two_step_move_required` on every route but `/api/session` and, for a system manager, `/api/system-settings`; the admin's set-up page gives a system manager **Change the sign-in rules** (System settings' sign-in page alone). D-220 amended.

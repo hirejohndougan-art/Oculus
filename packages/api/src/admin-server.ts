@@ -138,7 +138,12 @@ import {
 import { automaticChangeLog, updateChangeLog } from "./update-change-log.js";
 import { AutomaticUpdates } from "./update-automatic.js";
 import { GIT_UPDATES_STATUS_ENV } from "./update-git-status.js";
-import { updateManagerFromEnv, updateKeysFromEnv, type UpdateManager } from "./update-manager.js";
+import {
+  HEALTHY_START_MS,
+  updateManagerFromEnv,
+  updateKeysFromEnv,
+  type UpdateManager,
+} from "./update-manager.js";
 import { updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
@@ -1042,6 +1047,37 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // A few minutes after the start, never delaying it (T-106).
   updateChecker?.start();
   automaticUpdates?.start();
+  // S-168 (John's answer to Q-27: C): a release an automatic update just
+  // installed is on trial until it has run a few minutes; a start after one
+  // that didn't last goes back to the release before it, and the system
+  // managers are told by email. Never delays or stops the start.
+  let healthy: NodeJS.Timeout | undefined;
+  if (updates !== null && updates !== undefined) {
+    const manager = updates;
+    void (async () => {
+      try {
+        const outcome = await manager.startTrial();
+        if (outcome.kind === "watching") {
+          healthy = setTimeout(() => {
+            void manager.confirmHealthyStart().catch(() => undefined);
+          }, HEALTHY_START_MS);
+          healthy.unref();
+        } else if (outcome.kind === "rolled_back" && mailer !== undefined) {
+          const deliver = mailer.deliverUpdateRolledBack;
+          for (const email of await systemManagerEmails(options.db)) {
+            await deliver({
+              email,
+              at: outcome.at,
+              version: outcome.version,
+              to: outcome.to,
+            }).catch(() => undefined);
+          }
+        }
+      } catch {
+        log({ event: "startup_warning", code: "update_trial" });
+      }
+    })();
+  }
   const timer = setInterval(() => void sweep(), FILE_SWEEP_EVERY_MS);
   timer.unref();
   const lease = setInterval(() => void renew(), FILE_LEASE_EVERY_MS);
@@ -1105,6 +1141,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     }
   }
   app.server.once("close", () => {
+    if (healthy !== undefined) clearTimeout(healthy);
     clearInterval(timer);
     clearInterval(lease);
     if (purgeTimer !== undefined) clearInterval(purgeTimer);
@@ -1115,4 +1152,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     void iiifRenderer?.close();
   });
   return app;
+}
+
+/** The active system managers' addresses (S-168's notice). */
+async function systemManagerEmails(db: Database): Promise<string[]> {
+  const rows = await db.rows<{ email: string }>(sql`
+    SELECT email FROM public.users WHERE system_admin AND disabled_at IS NULL`);
+  return rows.map((r) => r.email);
 }

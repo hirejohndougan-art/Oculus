@@ -30,6 +30,7 @@ import {
   renderSecondStepAlert,
   renderTwoStepSetup,
   renderTwoStepChanged,
+  renderUpdateRolledBack,
   renderTwoStepCode,
 } from "./mail-messages.js";
 import { classifyMailError, createOutbox, laneOf, MailRefusedError } from "./mail-outbox.js";
@@ -169,6 +170,31 @@ describe("the messages", () => {
       `${ORIGIN}/sign-in`,
     ]);
     expect(mail.text).not.toContain("#");
+  });
+
+  it("tells system managers an automatic update was rolled back at start, naming both versions (S-168)", () => {
+    const mail = renderUpdateRolledBack(
+      { email: TO, at: "2026-12-02T09:35:00.000Z", version: "0.3.0", to: "0.2.1" },
+      ORIGIN,
+    );
+    expect(mail.kind).toBe("update_rolled_back");
+    expect(mail.subject).toBe("Oculus went back to the previous version after an automatic update");
+    expect(mail.text).toContain(
+      "Oculus 0.3.0, installed by an automatic update, didn't start cleanly",
+    );
+    expect(mail.text).toContain("went back to 0.2.1");
+    expect(mail.secrets).toEqual([]);
+    expect([...mail.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      `${ORIGIN}/sign-in`,
+    ]);
+    expect(laneOf("update_rolled_back")).toBe("notice");
+    // Only version numbers are put in the text.
+    expect(() =>
+      renderUpdateRolledBack(
+        { email: TO, at: "2026-12-02T09:35:00.000Z", version: "0.3.0 <b>", to: "0.2.1" },
+        ORIGIN,
+      ),
+    ).toThrow();
   });
 
   it("tells the person their two-step sign-in moved to an app, with no code and only the sign-in link (T-104d)", () => {

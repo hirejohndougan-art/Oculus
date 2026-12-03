@@ -141,7 +141,8 @@ export function laneOf(kind: MailKind): MailLane {
   return kind === "two_step_alert" ||
     kind === "password_changed" ||
     kind === "two_step_changed" ||
-    kind === "deed_copy"
+    kind === "deed_copy" ||
+    kind === "update_rolled_back"
     ? "notice"
     : "link";
 }

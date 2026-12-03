@@ -73,6 +73,8 @@ import {
   renderSecondStepAlert,
   renderTwoStepSetup,
   renderTwoStepCode,
+  renderUpdateRolledBack,
+  type UpdateRolledBackMailInput,
   type MailKind,
   type RenderedMail,
 } from "./mail-messages.js";
@@ -347,6 +349,8 @@ export interface Mailer {
   readonly deliverAlert: SecondStepAlertDelivery;
   /** The donor's copy of a deed signed online (T-067f4a, D-157): queued, never awaited. */
   readonly deliverDeedCopy: (message: DeedCopyMailInput) => Promise<void>;
+  /** To each system manager after an automatic update was rolled back at start (S-168). */
+  readonly deliverUpdateRolledBack: (message: UpdateRolledBackMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
   readonly deliverDeedFormLink: (
     message: DeedFormLinkMailInput,
@@ -413,6 +417,8 @@ export function createMailer(options: MailerOptions): Mailer {
     deliverAlert: (message) =>
       hand("two_step_alert", undefined, () => renderSecondStepAlert(message, origin)),
     deliverDeedCopy: (message) => hand("deed_copy", undefined, () => renderDeedCopy(message)),
+    deliverUpdateRolledBack: (message) =>
+      hand("update_rolled_back", undefined, () => renderUpdateRolledBack(message, origin)),
     outbox,
     close: () => outbox.close(),
   } satisfies Mailer);
