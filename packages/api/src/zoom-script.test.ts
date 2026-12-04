@@ -263,4 +263,16 @@ describe("the deep-zoom viewer (T-058d)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("asks for no tiles over a picture that is the original file (S-185)", () => {
+    // A small picture attribute, which would otherwise need tiles at once.
+    load(
+      pageOf(serviceOf(6000, 4000))
+        .replace("<figure ", '<figure data-direct="1" ')
+        .replace('width="650"', 'width="200"'),
+    );
+    button("Zoom in")?.click();
+    button("Zoom in")?.click();
+    expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
+  });
 });

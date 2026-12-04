@@ -2207,7 +2207,11 @@ function sharedImageOf(
   if (!first?.image.service.startsWith("/")) return undefined;
   const size = pictureSize(first.image);
   return {
-    url: `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
+    // The original itself where pictures are shown directly (S-185).
+    url:
+      first.image.direct === true
+        ? first.file.url
+        : `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
     width: size.width,
     height: size.height,
     alt: pictureAlt(title, 0, shown.length),
@@ -2235,9 +2239,10 @@ function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
         data-tile="${image.tileWidth}"
         data-factors="${image.scaleFactors.join(",")}"
         data-original="${file.url}"
+        ${image.direct === true ? html`data-direct="1"` : ""}
       >
         <img
-          src="${image.service}/full/${size.width},${size.height}/0/default.jpg"
+          src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
           ${n === 0 ? "" : html`loading="lazy"`}
           alt="${alt}"
           width="${size.width}"

@@ -219,6 +219,12 @@ export interface PublicImageService {
   readonly scaleFactors: readonly number[];
   /** Its listed sizes, smallest first (every one a rendering the service answers). */
   readonly sizes: readonly { readonly width: number; readonly height: number }[];
+  /**
+   * Images are made in process here (a shared host, T-111f), where a page
+   * scan's listed size is past the decode budget: the page shows the
+   * original file itself and asks for no zoom tiles (S-185).
+   */
+  readonly direct?: boolean;
 }
 
 /** The most images an item page shows (T-058d): the rest are download links only. */
@@ -968,6 +974,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     if (!info.ok) return undefined;
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
+    const where = await files.iiif.where?.().catch(() => undefined);
     return {
       service,
       width: info.value.width,
@@ -975,6 +982,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       tileWidth: tile.width,
       scaleFactors: [...tile.scaleFactors],
       sizes: info.value.sizes.map((z) => ({ width: z.width, height: z.height })),
+      ...(where === "in-process" ? { direct: true } : {}),
     };
   };
 

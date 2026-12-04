@@ -57,6 +57,13 @@ describe("the item page's pictures (T-058d)", () => {
     expect(page.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/site/zoom.js">']);
   });
 
+  it("shows the original file itself where images are made in process (S-185)", () => {
+    const page = pageOf({ ...serviceOf(1300, 700), direct: true });
+    expect(page.body).toContain(`src="http://127.0.0.1/records/${RECORD}/files/${FILE}"`);
+    expect(page.body).not.toContain("/full/650,350/");
+    expect(page.body).toContain('data-direct="1"');
+  });
+
   it("never shows more than the page width, and only a size the service lists", () => {
     const big = serviceOf(5000, 2000);
     const shown = /full\/(\d+),(\d+)\//.exec(pageOf(big).body);

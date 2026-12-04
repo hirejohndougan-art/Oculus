@@ -145,7 +145,11 @@ export const ZOOM_SCRIPT = `"use strict";
       // Tiles only once the picture underneath is no longer sharp enough:
       // never at the whole-image view, never once it is the original file.
       var onScreen = W * scale * (window.devicePixelRatio || 1);
-      var sharp = under.getAttribute("data-fell-back") ? W : whole(picture.getAttribute("width"));
+      // The original file underneath (a direct picture, S-185, or a fallback) is as sharp as it gets.
+      var sharp =
+        under.getAttribute("data-fell-back") || figure.getAttribute("data-direct")
+          ? W
+          : whole(picture.getAttribute("width"));
       var noTiles = tilesOff || onScreen <= sharp * 1.05;
       var f = factorFor(), R = T * f, wanted = {}, count = 0;
       var i0 = Math.max(0, Math.floor(x / R)), i1 = Math.min(Math.ceil(W / R) - 1, Math.floor((x + b.w / scale) / R));

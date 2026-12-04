@@ -5,6 +5,7 @@ Merged by the merge trains without a per-task review (John, 2026-11-30 17:16 CT;
 Format: `- [ ] <id> · <title> · branch · risky or not · merged by, batch · unfixed findings, if any`
 
 ## Waiting for review
+- [ ] S-185 · Pictures show the original file where images are made in process · main (claude.ai chat) · not risky · John's chat, 2026-12-04 · no full gate; large originals (up to the upload cap) now load whole on item pages there
 - [ ] S-184 · Updates copy the admin's build when it is unchanged · main (claude.ai chat) · risky (updates) · John's chat, 2026-12-04 · tested by hand with throwaway slots only; check the diff's path list covers everything the admin bundle is built from (workspace deps, Vite config)
 - [ ] S-181c · zoom.js: no tiles while the picture is sharp, none after a failure, original retried twice, lazy pictures · main 0bbde425 (claude.ai chat) · not risky · John's chat, 2026-12-04 · no full gate
 - [ ] S-182 · An item's page shows its scans (T-119), a scan links to its item, scans out of Browse · main (claude.ai chat) · risky (published/private boundary) · John's chat, 2026-12-04 · no full gate (John); check that no unpublished or other-site scan, file or item title can reach a page through the staff-listed candidates, and the extra reads' cost against the public read budget
