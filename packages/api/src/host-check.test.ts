@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   hostReportLines,
   hostSelfCheck,
+  imageWorkFromEnv,
   runHostCheck,
   type HostCheckDeps,
   type HostProbe,
@@ -145,10 +146,44 @@ describe("the database", () => {
 });
 
 describe("images, scanning, email, outgoing connections", () => {
-  it("stops image work when the host refuses child processes", async () => {
+  // T-111f changed this: a refused child process now falls back to image
+  // work in process, with smaller limits, instead of stopping it.
+  it("falls back to image work in process when the host refuses child processes (T-111f)", async () => {
     const r = await check({}, { tryChild: fail("EAGAIN") });
-    expect(of(r, "images")).toMatchObject({ status: "stop" });
+    expect(of(r, "images")).toMatchObject({
+      status: "fallback",
+      using: "in Oculus's own process, with smaller limits (T-111f)",
+    });
     expect(of(r, "images")?.detail).toContain("EAGAIN");
+    expect(of(r, "images")?.detail).toContain("12 MiB and 16 megapixels");
+    expect(of(r, "images")?.detail).not.toContain("/secret/path");
+    const images = of(r, "images");
+    if (images !== undefined) expect(hostSelfCheck(images).ok).toBe(true);
+  });
+
+  it("follows OCULUS_IMAGE_WORK: in process without asking, a stop when a process is required and refused", async () => {
+    let tried = false;
+    const forced = await check(
+      { OCULUS_IMAGE_WORK: "in-process" },
+      {
+        tryChild: () => {
+          tried = true;
+          return Promise.resolve();
+        },
+      },
+    );
+    expect(tried).toBe(false);
+    expect(of(forced, "images")).toMatchObject({ status: "fallback" });
+    expect(of(forced, "images")?.using).toContain("OCULUS_IMAGE_WORK");
+    const required = await check({ OCULUS_IMAGE_WORK: "process" }, { tryChild: fail("EPERM") });
+    expect(of(required, "images")).toMatchObject({ status: "stop", using: "none" });
+    const fine = await check({ OCULUS_IMAGE_WORK: "process" });
+    expect(of(fine, "images")).toMatchObject({ status: "ok" });
+    const wrong = await check({ OCULUS_IMAGE_WORK: "threads please" });
+    expect(of(wrong, "images")).toMatchObject({ status: "stop" });
+    expect(of(wrong, "images")?.detail).not.toContain("threads please");
+    expect(imageWorkFromEnv({})).toBe("auto");
+    expect(imageWorkFromEnv({ OCULUS_IMAGE_WORK: " auto " })).toBe("auto");
   });
 
   it("warns with no scanner, or one that doesn't answer; ok when it answers", async () => {

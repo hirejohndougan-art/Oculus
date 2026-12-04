@@ -1060,6 +1060,12 @@ export function fileOperations(
     refusal(["files"], "internal_error", "The file's stored copy can't be read.");
   const noThumbnail = (): ServiceRefusal =>
     refusal(["fileId"], "no_thumbnail", "No thumbnail can be made of this file.");
+  const notHere = (): ServiceRefusal =>
+    refusal(
+      ["fileId"],
+      "thumbnail_not_here",
+      "This image is too large to preview on this host (T-111f).",
+    );
   /**
    * The asset as the person may attach to it, under its row lock: visible,
    * editable by them, a digital asset, at the version they saw.
@@ -2089,7 +2095,8 @@ export function fileOperations(
       if (cached instanceof Uint8Array) return { ok: true, value: { jpeg: cached } };
       if (cached === "none") return noThumbnail();
       if (cached !== undefined && clock().getTime() - cached.timedOutAt < THUMBNAIL_RETRY_MS) {
-        return noThumbnail();
+        // Made in process (T-111f), the wait is for a host that can do more.
+        return renderer?.where?.() === "in-process" ? notHere() : noThumbnail();
       }
       if (options.cacheOnly === true) {
         return refusal(["fileId"], "not_cached", "No thumbnail is cached for this file.");
@@ -2176,6 +2183,13 @@ export function fileOperations(
             // tried again.
             await remember("none");
             return noThumbnail();
+          case "not_here":
+            // Made in process (T-111f) and too large for the smaller limits
+            // there, or a WebP: a placeholder saying so. Remembered for a
+            // while only, so a host that allows a decoder process later
+            // (a plan upgrade, a move) gets its thumbnail.
+            await remember("timeout");
+            return notHere();
           case "timeout":
           case "lost":
             // Remembered for a while (THUMBNAIL_RETRY_MS), so it can't keep

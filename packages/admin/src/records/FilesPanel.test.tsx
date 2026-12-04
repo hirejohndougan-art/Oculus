@@ -157,6 +157,23 @@ describe("viewing and downloading (M-003)", () => {
     }
   });
 
+  it("says when the host can't preview an image this large (T-111f)", async () => {
+    const thumb = `/api/records/${RECORD_ID}/files/${PHOTO.id}/thumbnail?size=small`;
+    fakeServer({
+      [LIST]: [200, { files: [PHOTO], maxFileBytes: 1000 }],
+      [`HEAD ${thumb}`]: [422, {}],
+      [`GET ${thumb}`]: [422, { error: "thumbnail_not_here" }],
+    });
+    show(false);
+    const button = await screen.findByRole("button", { name: "Preview photo.jpg" });
+    button.querySelector("img")?.dispatchEvent(new Event("error"));
+    await waitFor(() => {
+      expect(within(button).getByText("Too large to preview on this host")).toBeTruthy();
+    });
+    expect(within(button).getByText(/JPEG/)).toBeTruthy();
+    expect(button.querySelector("img")).toBeNull();
+  });
+
   it("says why an image can't be shown, by its status", async () => {
     fakeServer({
       [LIST]: [200, { files: [PHOTO], maxFileBytes: 1000 }],

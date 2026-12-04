@@ -100,6 +100,16 @@ export {
   type ThumbnailSize,
 } from "./thumbnail-worker.js";
 export {
+  IN_PROCESS_LIMITS,
+  IN_PROCESS_SOURCE_MAX_BYTES,
+  IN_PROCESS_TYPES,
+  createChosenRenderer,
+  createInProcessRenderer,
+  type ChosenRendererOptions,
+  type ImageWork,
+  type InProcessRendererOptions,
+} from "./thumbnails-in-process.js";
+export {
   createThumbnailRenderer,
   type RenderResult,
   type ThumbnailRenderer,

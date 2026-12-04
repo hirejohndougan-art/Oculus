@@ -94,7 +94,11 @@ import {
   AUTOMATIC_PURGE_EVERY_MS,
   clamdScanner,
   createService,
+  createChosenRenderer,
+  createInProcessRenderer,
   createThumbnailRenderer,
+  type ImageWork,
+  type ThumbnailRenderer,
   FILE_LEASE_RENEW_MS,
   pingClamd,
   openFileStore,
@@ -158,7 +162,13 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
-import { hostSelfCheck, runHostCheck, type HostProbe, type ServingMode } from "./host-check.js";
+import {
+  hostSelfCheck,
+  imageWorkFromEnv,
+  runHostCheck,
+  type HostProbe,
+  type ServingMode,
+} from "./host-check.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export { isProduction };
@@ -723,10 +733,28 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Thumbnails (M-003, T-072, D-097): one renderer (a decoder child
   // process at a time), stopped with the server. Turned off, none is made.
   const thumbnailsOn = options.thumbnails !== false;
-  const thumbnails = thumbnailsOn ? createThumbnailRenderer() : undefined;
+  // Where images are made (T-111f, D-243): a decoder process, or, where the
+  // host refuses child processes, in this process with smaller limits.
+  // `auto` follows the host check's saved result for image work (D-239).
+  const imageWorkSetting = imageWorkFromEnv(env);
+  const chooseImageWork = async (): Promise<ImageWork> => {
+    const images = (await readHostChecks(options.db)).find((c) => c.feature === "images");
+    return images === undefined || images.status === "ok" ? "process" : "in-process";
+  };
+  const imageRenderer = (maxQueued?: number): ThumbnailRenderer => {
+    const queued = maxQueued === undefined ? {} : { maxQueued };
+    if (imageWorkSetting === "process") return createThumbnailRenderer(queued);
+    if (imageWorkSetting === "in-process") return createInProcessRenderer(queued);
+    return createChosenRenderer({
+      choose: chooseImageWork,
+      process: () => createThumbnailRenderer(queued),
+      inProcess: () => createInProcessRenderer(queued),
+    });
+  };
+  const thumbnails = thumbnailsOn ? imageRenderer() : undefined;
   // Its own decoder process and queue (8 waiting): a viewer asks for many
   // tiles at once, and visitors must never hold up staff thumbnails.
-  const iiifRenderer = thumbnailsOn ? createThumbnailRenderer({ maxQueued: 8 }) : undefined;
+  const iiifRenderer = thumbnailsOn ? imageRenderer(8) : undefined;
   // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
   // private data, written in batches; stopped with the server.
   // The version: the one given, or the installed release's (a server
