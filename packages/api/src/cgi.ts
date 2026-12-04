@@ -28,6 +28,7 @@
  * sign-in rate limits included; every request pays the server's start-up.
  */
 import { realpathSync } from "node:fs";
+import { argon2OnMainThread } from "@oculus/core";
 import { pathToFileURL } from "node:url";
 import { openDatabase, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
@@ -105,6 +106,9 @@ export async function answerCgiRequest(
 `);
   },
 ): Promise<CgiAnswer> {
+  // One request per process: password hashing on this thread, never a
+  // worker thread, whose V8 shared hosting may refuse memory for (D-241).
+  argon2OnMainThread(true);
   const method = request.method.toUpperCase();
   if (!METHODS.has(method)) return errorAnswer(405, "Method not allowed");
   const url = env.OCULUS_DATABASE_URL;

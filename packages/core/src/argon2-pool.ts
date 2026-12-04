@@ -137,6 +137,7 @@ export function endIdleArgon2Workers(): void {
  * throws rather than queue, as a guard.
  */
 export function runArgon2id(job: Argon2Job): Promise<Buffer> {
+  if (onMainThread) return runHere(job);
   let w = idle.pop();
   if (w === undefined) {
     if (live >= MAX_ARGON2_WORKERS) {
@@ -160,6 +161,45 @@ export function runArgon2id(job: Argon2Job): Promise<Buffer> {
       length: job.length,
     });
   });
+}
+
+let onMainThread = false;
+
+/**
+ * Computes on the calling thread instead (T-111, D-241): for one-request
+ * mode (SH-1), where each process answers one request, so nothing else
+ * waits on its event loop, and where shared hosting may refuse the extra
+ * virtual memory a worker thread's V8 reserves ("Failed to reserve virtual
+ * memory for CodeRange", which ends the whole process).
+ */
+export function argon2OnMainThread(on: boolean): void {
+  onMainThread = on;
+}
+
+interface Argon2Lib {
+  argon2id(options: {
+    password: Uint8Array;
+    salt: Uint8Array;
+    iterations: number;
+    parallelism: number;
+    memorySize: number;
+    hashLength: number;
+    outputType: "binary";
+  }): Promise<Uint8Array>;
+}
+
+async function runHere(job: Argon2Job): Promise<Buffer> {
+  const library = createRequire(import.meta.url)(libraryPath()) as Argon2Lib;
+  const hash = await library.argon2id({
+    password: job.password,
+    salt: job.salt,
+    iterations: job.t,
+    parallelism: job.p,
+    memorySize: job.m,
+    hashLength: job.length,
+    outputType: "binary",
+  });
+  return Buffer.from(hash.buffer, hash.byteOffset, hash.byteLength);
 }
 
 /** Threads alive now (tests only). */

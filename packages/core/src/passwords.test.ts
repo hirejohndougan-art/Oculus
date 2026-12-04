@@ -6,7 +6,12 @@
 // scrypt hashes are made here the way every hash before U-004 was made.
 import { scrypt } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { argon2WorkersAlive, endIdleArgon2Workers, runArgon2id } from "./argon2-pool.js";
+import {
+  argon2OnMainThread,
+  argon2WorkersAlive,
+  endIdleArgon2Workers,
+  runArgon2id,
+} from "./argon2-pool.js";
 import {
   ALLOWED_ARGON2ID_SETTINGS,
   ALLOWED_SCRYPT_SETTINGS,
@@ -75,6 +80,27 @@ describe("Argon2id itself", () => {
     expect(key.toString("hex")).toBe(
       "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7",
     );
+  });
+
+  it("gives the same answer on the main thread, with no worker (one-request hosting, D-241)", async () => {
+    endIdleArgon2Workers();
+    argon2OnMainThread(true);
+    try {
+      const key = await runArgon2id({
+        password: Buffer.from("password"),
+        salt: Buffer.from("somesalt"),
+        m: 65536,
+        t: 2,
+        p: 1,
+        length: 32,
+      });
+      expect(key.toString("hex")).toBe(
+        "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7",
+      );
+      expect(argon2WorkersAlive()).toBe(0);
+    } finally {
+      argon2OnMainThread(false);
+    }
   });
 
   it("fails only the job that failed, and keeps working after it", async () => {

@@ -3187,3 +3187,10 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **Not done here** (T-128d and later): an upload link for files (Blueprint's pattern) so Claude can attach files over the connector; client ID metadata documents (the 2025-11-25 alternative to registration).
 - **Tests:** `connector-api.test.ts` (16: discovery, registration, PKCE and single-use codes, the page's routes, the MCP methods, the level and access cuts, risky asking first, rotation and reuse, the switch, disconnecting, a password change), `Connections.test.tsx`, plus the existing assistant, route and origin tests.
 
+## D-241 — One-request mode hashes passwords on the main thread (2026-12-03, chat with John)
+
+- **Status:** accepted (built). Amends D-202 for one-request mode (SH-1).
+- **Why.** On the live SiteGround install, confirming a password (System settings › Claude's "Confirm it's you") failed with "Something went wrong": the worker thread that computes Argon2id couldn't start (`Fatal process out of memory: Failed to reserve virtual memory for CodeRange`, in `node::worker::Worker::Run`), which ends the whole process. Shared hosting caps an account's virtual memory, and each worker thread's V8 reserves its own code range.
+- **Decision.** `argon2OnMainThread(true)` (core argon2-pool.ts), set by `cgi.ts` for every request: Argon2id runs on the calling thread with the same library and gives the same bytes (the reference test vector, passwords.test.ts). Nothing waits on that thread there: each process answers one request. On a port (`npm run admin`, the desktop) the worker pool is unchanged.
+- **Still open.** Other worker threads (thumbnails, EAD off the main thread, the lease lock) may meet the same limit on such hosts; T-111f (images without child processes) should look at them with the host check.
+

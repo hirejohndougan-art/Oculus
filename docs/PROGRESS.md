@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 20:45 CT — Claude chat with John — D-241: password hashing on the main thread in one-request mode
+- Result: merged, not reviewed
+- What changed: the live server couldn't start the Argon2id worker thread (V8 refused virtual memory for its code range), so "Confirm it's you" failed. `cgi.ts` now computes Argon2id on the main thread (`argon2OnMainThread`); same bytes, no worker.
+- Gate: passwords.test.ts (the reference vector on the main thread, no worker started), cgi-pools.test.ts, typecheck, ESLint, Prettier
+
 ## 2026-12-03 21:00 CT — Claude chat with John — T-128: the Claude connector (MCP, "Sign in with Oculus")
 - Result: merged, not reviewed (risky: sign-in, tokens, a new route kind)
 - What changed: Oculus is now an MCP server Claude's own apps can add as a custom connector at `<admin>/api/mcp`. Each person signs in with their Oculus account and chooses read, build or full; no key anywhere and no Anthropic API key. OAuth 2.1 (registration, PKCE S256, rotating refresh tokens, revocation), the panel's tools cut to the person's Claude level and the chosen access, risky tools asking first, everything in the Claude action log. A switch in System settings › Claude (off by default); connections listed and disconnectable by the person and by system managers. Machine routes (no Origin, no cookies, the only ones to see Authorization). Shared hosting: `.htaccess` passes Authorization; `update.sh` keeps the web folder's `index.php` and `.htaccess` current. Migration 0274, D-240.

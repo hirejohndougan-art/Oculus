@@ -374,6 +374,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-235 | chat with John (2026-12-03 05:00 CT) | T-115: a photo's own details into a batch upload's new drafts |
 | S-169 to S-171 | R1 (2026-12-03 13:20 CT) | Follow-ups from the Stage 3 review of S-063: alert notices with email over HTTPS, batched cleanup deletes, hashing outside the file lock |
 | migration 0274, D-240, T-128 (parts a to d) | chat with John (2026-12-03 20:05 CT) | T-128: the Claude connector, Oculus as an MCP server with "Sign in with Oculus" (OAuth), no key in any address and no Anthropic API key |
+| D-241 | chat with John (2026-12-03 20:40 CT) | One-request mode computes password hashes on the main thread (the live server's worker threads were refused memory) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
