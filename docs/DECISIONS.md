@@ -3187,6 +3187,16 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **Not done here** (T-128d and later): an upload link for files (Blueprint's pattern) so Claude can attach files over the connector; client ID metadata documents (the 2025-11-25 alternative to registration).
 - **Tests:** `connector-api.test.ts` (16: discovery, registration, PKCE and single-use codes, the page's routes, the MCP methods, the level and access cuts, risky asking first, rotation and reuse, the switch, disconnecting, a password change), `Connections.test.tsx`, plus the existing assistant, route and origin tests.
 
+## D-244 — The connector uploads files with nothing done in a browser (2026-12-03, chat with John)
+
+- **Status:** accepted (built, T-128d). Amends D-240 (the connector offered no uploads) and T-128d's plan (a browser page the person drops files on).
+- **Why.** John: "I want you to be able to upload files without me doing anything", from any computer with nothing installed beyond the Claude desktop app. Claude's own workspace can't reach the server, so Oculus has to fetch, or be sent the bytes by a program on the person's computer.
+- **Decision.**
+  - `upload_from_url`: the server downloads from a public `http:`/`https:` address on the scheme's own port, with no credentials in it. Every address the name resolves to must be public (the update checker's `publicLookup`; an IP written in the address is checked the same way), the connection goes to the address checked, and redirects (at most 5) are checked again. No cookies, proxy or pooled connection; a fixed user agent. A declared size over the cap is refused before reading; the store and scanner caps hold while it streams.
+  - `make_upload_address`: an address that works for 30 minutes, for one digital asset at one version: `/api/mcp/uploads/<grant id>/<token>`, where the token is sealed with the server's key (AES-GCM) and bound to the connection as additional data, so it can't be read, changed, made or used with another connection. No table, so no migration. It is a machine upload route: a POST passes only with no `Origin` and no `Sec-Fetch-Site`, so no web page can send one (routes.ts now allows machine upload routes). Anything wrong with it answers the same 404 as an address that never existed.
+  - Both are `change` tools: offered at build and full access, never read. Both run as Claude for the person through the same `mayAttachFile`/`receive`/`attachFile` as the admin's uploads, so every rule holds (permission and Claude level on the asset, its version, the organization's total, the scanner's size limit, scanning, the approval step). The connection is checked again after the bytes arrive (`liveConnectorGrant`): one ended meanwhile attaches nothing. Every use is in the Claude action log (the download's host only, never the address).
+- **Still open.** Site media and the logo over the connector (risky, full access) are not offered yet. On shared hosting a long download runs inside one web request and may meet the host's time limit.
+
 ## D-241 — One-request mode hashes passwords on the main thread (2026-12-03, chat with John)
 
 - **Status:** accepted (built). Amends D-202 for one-request mode (SH-1).

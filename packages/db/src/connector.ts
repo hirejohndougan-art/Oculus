@@ -27,6 +27,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { isOrganizationId, isUserId, type OrganizationId, type UserId } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import { openSecret, sealSecret, type SecretKeyring } from "./secret-key.js";
 import { sql } from "./sql.js";
 
 export const CONNECTOR_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
@@ -417,6 +418,76 @@ export async function resolveConnectorToken(
     access: row.access,
     resource: row.resource,
   });
+}
+
+/**
+ * The grant itself while it is live (not ended, the person's sessions still
+ * valid, the organization's connector switched on), whatever its current
+ * access token: for work that outlasts one request, such as a download or
+ * an upload address the connector handed out (T-128d). Doesn't mark it used.
+ */
+export async function liveConnectorGrant(
+  db: Queryable,
+  grantId: unknown,
+): Promise<ConnectorCaller | undefined> {
+  if (
+    typeof grantId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(grantId)
+  ) {
+    return undefined;
+  }
+  const [row] = await db.rows<{
+    id: string;
+    user_id: string;
+    organization_id: string;
+    access: ConnectorAccess;
+    resource: string;
+  }>(sql`
+    SELECT g.id::text AS id, g.user_id::text AS user_id,
+      g.organization_id::text AS organization_id, g.access, g.resource
+    FROM public.connector_grants g
+    JOIN public.assistant_settings s ON s.organization_id = g.organization_id
+    WHERE g.id = ${grantId}::uuid AND g.ended_at IS NULL AND s.connector
+      AND public.session_access_ok(g.user_id, g.organization_id, g.created_at)`);
+  if (row === undefined || !isUserId(row.user_id) || !isOrganizationId(row.organization_id)) {
+    return undefined;
+  }
+  return Object.freeze({
+    grantId: row.id,
+    userId: row.user_id,
+    organizationId: row.organization_id,
+    access: row.access,
+    resource: row.resource,
+  });
+}
+
+const UPLOAD_ADDRESS_CONTEXT = "oculus/connector-upload-address/v1";
+
+/**
+ * Seals what a connector upload address holds (T-128d) under the server's
+ * key, bound to the connection (`grantId`, as the seal's additional data):
+ * it can't be read, changed, made without the key or used with another
+ * connection. Base64url.
+ */
+export function sealConnectorUploadAddress(
+  keyring: SecretKeyring,
+  grantId: string,
+  body: Uint8Array,
+): string {
+  return sealSecret(keyring, body, `${UPLOAD_ADDRESS_CONTEXT}/${grantId}`).toString("base64url");
+}
+
+/** What a sealed upload address holds, or `undefined` for anything not sealed by us for this connection. */
+export function openConnectorUploadAddress(
+  keyring: SecretKeyring,
+  grantId: string,
+  token: string,
+): Buffer | undefined {
+  return openSecret(
+    keyring,
+    Buffer.from(token, "base64url"),
+    `${UPLOAD_ADDRESS_CONTEXT}/${grantId}`,
+  );
 }
 
 /** Ends the grant a token belongs to (RFC 7009 revocation), for the app it was given to. */

@@ -1,0 +1,472 @@
+// The connector's own uploads (T-128d, D-244): upload addresses that take a
+// file's bytes from a program, and downloads from public addresses, both
+// acting as Claude for the person with every attach rule. Every person,
+// app, address and file here is invented.
+import { createHash, randomBytes } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, type RecordId } from "@oculus/core";
+import { loadSecretKeyring, sql } from "@oculus/db";
+import {
+  createService,
+  openFileStore,
+  type FileStore,
+  type RecordService,
+  type ServiceContext,
+} from "@oculus/service";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import {
+  connectorUploadTools,
+  openUploadAddress,
+  sealUploadAddress,
+  UPLOAD_ADDRESS_PATH,
+} from "./connector-uploads.js";
+import { checkedUrl, DownloadError, startDownload, type RawGet } from "./public-download.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
+import {
+  INC,
+  actorOf,
+  fullSession,
+  makeAs,
+  makeWorld,
+  ok,
+  type World,
+} from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+
+const ADMIN = "http://localhost";
+const CALLBACK = "https://claude.example/api/mcp/auth_callback";
+const MAX_FILE = 64 * 1024;
+const keyring = loadSecretKeyring({ OCULUS_SECRET_KEY: randomBytes(32).toString("base64url") });
+let w: World;
+let app: FastifyInstance;
+let store: FileStore;
+let service: RecordService;
+let filesDir: string;
+const sessions: Record<string, string> = {};
+const ids: Record<string, string> = {};
+
+const assetDraft = (title: string) => ({
+  kind: "digital_asset",
+  mediaType: "image/png",
+  title,
+  templateKey: "t-asset",
+  fields: { rights: { uri: INC } },
+});
+
+/** A tiny valid PNG's first bytes, then filler: sniffed as image/png. */
+const PNG = Buffer.concat([
+  Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),
+  randomBytes(200),
+]);
+
+beforeAll(async () => {
+  w = await makeWorld();
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-connector-files-"));
+  store = await openFileStore({ dir: filesDir, maxFileBytes: MAX_FILE });
+  service = createService(w.db, { files: store });
+  expect(await service.bindFileStore()).toEqual({ ok: true });
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service,
+      files: store,
+      log: () => undefined,
+      connector: { adminOrigin: ADMIN, version: "9.9.9", keyring },
+    }),
+  });
+  sessions.cataloger = (await fullSession(w.db, w.cataloger, w.a)).token;
+  const ctx = { organizationId: w.a, actor: actorOf(w.root) };
+  const current = ok(await service.readAssistantSettings(ctx));
+  ok(
+    await service.changeAssistantSettings(
+      ctx,
+      {
+        settings: {
+          enabled: false,
+          model: "claude-opus-5-5",
+          confirm: "every_change",
+          connector: true,
+        },
+      },
+      { expectedVersion: current.version },
+      keyring,
+    ),
+  );
+  ok(
+    await service.setAssistantLevel(ctx, w.cataloger, {
+      reach: "sites",
+      sites: [w.a1],
+      abilities: ["read", "catalog"],
+    }),
+  );
+  ids.a1 = await makeAs(w, w.a, w.a1, assetDraft("An invented scan"));
+  ids.a1b = await makeAs(w, w.a, w.a1, assetDraft("An invented second scan"));
+  ids.a2 = await makeAs(w, w.a, w.a2, assetDraft("An invented scan on another site"));
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+  rmSync(filesDir, { recursive: true, force: true });
+});
+
+async function machine(url: string, body: unknown, form = false, token?: string) {
+  const res = await app.inject({
+    method: "POST",
+    url,
+    headers: {
+      "content-type": form ? "application/x-www-form-urlencoded" : "application/json",
+      ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+    },
+    payload: form
+      ? new URLSearchParams(body as Record<string, string>).toString()
+      : JSON.stringify(body),
+  });
+  return {
+    status: res.statusCode,
+    json: res.body === "" ? {} : res.json<Record<string, unknown>>(),
+  };
+}
+
+/** Signs in through the connector as the cataloger at `access`; answers the access token and grant. */
+async function connect(access: "read" | "build" | "full") {
+  const made = await machine("/api/oauth/register", {
+    client_name: "Invented Claude",
+    redirect_uris: [CALLBACK],
+    token_endpoint_auth_method: "none",
+  });
+  const client = made.json.client_id as string;
+  const verifier = randomBytes(40).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: client,
+    redirect_uri: CALLBACK,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: "s",
+    resource: `${ADMIN}/api/mcp`,
+  });
+  const started = await app.inject({ method: "GET", url: `/api/oauth/authorize?${query}` });
+  const requestId = String(started.headers.location).split("/").pop() ?? "";
+  const token = sessions.cataloger ?? "";
+  const allowed = await app.inject({
+    method: "POST",
+    url: `/api/connector/requests/${requestId}/allow`,
+    headers: {
+      origin: SAME_ORIGIN.origin,
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      "content-type": "application/json",
+    },
+    payload: JSON.stringify({ access }),
+  });
+  expect(allowed.statusCode).toBe(200);
+  const back = new URL(allowed.json<{ redirect: string }>().redirect);
+  const tokens = await machine(
+    "/api/oauth/token",
+    {
+      grant_type: "authorization_code",
+      code: back.searchParams.get("code") ?? "",
+      redirect_uri: CALLBACK,
+      client_id: client,
+      code_verifier: verifier,
+      resource: `${ADMIN}/api/mcp`,
+    },
+    true,
+  );
+  expect(tokens.status).toBe(200);
+  const accessToken = tokens.json.access_token as string;
+  const [row] = await w.db.rows<{ id: string }>(sql`
+    SELECT id::text AS id FROM public.connector_grants ORDER BY created_at DESC LIMIT 1`);
+  return { access: accessToken, grantId: row?.id ?? "" };
+}
+
+let nextId = 1;
+async function call(token: string, name: string, args: Record<string, unknown>) {
+  const res = await machine(
+    "/api/mcp",
+    { jsonrpc: "2.0", id: nextId++, method: "tools/call", params: { name, arguments: args } },
+    false,
+    token,
+  );
+  const result = res.json.result as { isError: boolean; content: { text: string }[] };
+  return {
+    isError: result.isError,
+    value: JSON.parse(result.content[0]?.text ?? "null") as Record<string, unknown>,
+  };
+}
+
+/** Sends bytes to an upload address as curl would: no Origin. */
+async function send(url: string, bytes: Buffer, headers: Record<string, string> = {}) {
+  const path = new URL(url).pathname;
+  const res = await app.inject({
+    method: "POST",
+    url: path,
+    headers: {
+      "content-type": "application/octet-stream",
+      "x-oculus-file-name": encodeURIComponent("Invented scan 1931.png"),
+      ...headers,
+    },
+    payload: bytes,
+  });
+  return {
+    status: res.statusCode,
+    json: res.body === "" ? {} : res.json<Record<string, unknown>>(),
+  };
+}
+
+const fileCount = async (id: string) =>
+  (
+    await w.db.rows<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM public.stored_files WHERE record_id = ${id}::uuid`,
+    )
+  )[0]?.n ?? 0;
+
+describe("the tools offered", () => {
+  it("are offered at build and full, never read", async () => {
+    for (const [access, offered] of [
+      ["read", false],
+      ["build", true],
+    ] as const) {
+      const c = await connect(access);
+      const listed = await machine(
+        "/api/mcp",
+        { jsonrpc: "2.0", id: nextId++, method: "tools/list", params: {} },
+        false,
+        c.access,
+      );
+      const names = (listed.json.result as { tools: { name: string }[] }).tools.map((t) => t.name);
+      expect(names.includes("upload_from_url")).toBe(offered);
+      expect(names.includes("make_upload_address")).toBe(offered);
+      expect(names).not.toContain("upload_file");
+    }
+  });
+});
+
+describe("upload addresses", () => {
+  it("take a file for the asset they name, as Claude for the person", async () => {
+    const c = await connect("build");
+    const made = await call(c.access, "make_upload_address", {
+      recordId: ids.a1,
+      expectedVersion: 1,
+    });
+    expect(made.isError).toBe(false);
+    const url = made.value.url as string;
+    expect(url.startsWith(`${ADMIN}${UPLOAD_ADDRESS_PATH}/`)).toBe(true);
+    const sent = await send(url, PNG);
+    expect(sent.status).toBe(201);
+    expect(sent.json).toMatchObject({ created: true, file: { name: "Invented scan 1931.png" } });
+    // The same content again is the file already there.
+    expect((await send(url, PNG)).status).toBe(200);
+    expect(await fileCount(ids.a1 ?? "")).toBe(1);
+    const actions = ok(
+      await service.listAssistantActions(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        { userId: w.cataloger },
+      ),
+    );
+    expect(actions.actions.map((a) => a.tool)).toEqual(
+      expect.arrayContaining(["make_upload_address", "upload_address"]),
+    );
+  });
+
+  it("are refused for an asset beyond the person's Claude level, or at an old version", async () => {
+    const c = await connect("build");
+    // Site A2 is outside the cataloger's Claude level.
+    expect(
+      (await call(c.access, "make_upload_address", { recordId: ids.a2, expectedVersion: 1 }))
+        .isError,
+    ).toBe(true);
+    expect(
+      (await call(c.access, "make_upload_address", { recordId: ids.a1b, expectedVersion: 7 }))
+        .isError,
+    ).toBe(true);
+  });
+
+  it("answer 404 when changed, run out, or once the connection ends", async () => {
+    const c = await connect("build");
+    const made = await call(c.access, "make_upload_address", {
+      recordId: ids.a1b,
+      expectedVersion: 1,
+    });
+    const url = made.value.url as string;
+    const token = url.split("/").pop() ?? "";
+    // Changed by one character.
+    const middle = token.charAt(10);
+    const flipped = `${token.slice(0, 10)}${middle === "A" ? "B" : "A"}${token.slice(11)}`;
+    expect(flipped).not.toBe(token);
+    expect((await send(url.replace(token, flipped), PNG)).status).toBe(404);
+    // Run out.
+    const old = sealUploadAddress(keyring, {
+      grantId: c.grantId,
+      recordId: ids.a1b as RecordId,
+      version: 1,
+      expiresAt: Date.now() - 1000,
+    }).token;
+    expect((await send(url.replace(token, old), PNG)).status).toBe(404);
+    expect(openUploadAddress(keyring, c.grantId, old, Date.now())).toBeUndefined();
+    // Moved to another connection: the token is bound to its own.
+    const other = await connect("build");
+    expect((await send(url.replace(c.grantId, other.grantId), PNG)).status).toBe(404);
+    // Sealed under another server's key.
+    const otherKeys = loadSecretKeyring({
+      OCULUS_SECRET_KEY: randomBytes(32).toString("base64url"),
+    });
+    const foreign = sealUploadAddress(otherKeys, {
+      grantId: c.grantId,
+      recordId: ids.a1b as RecordId,
+      version: 1,
+      expiresAt: Date.now() + 60_000,
+    }).token;
+    expect((await send(url.replace(token, foreign), PNG)).status).toBe(404);
+    // The connection ended.
+    await w.db.execute(sql`
+      UPDATE public.connector_grants SET ended_at = clock_timestamp() WHERE id = ${c.grantId}::uuid`);
+    expect((await send(url, PNG)).status).toBe(404);
+    expect(await fileCount(ids.a1b ?? "")).toBe(0);
+  });
+
+  it("refuse a request a web page sent (with an Origin)", async () => {
+    const c = await connect("build");
+    const made = await call(c.access, "make_upload_address", {
+      recordId: ids.a1b,
+      expectedVersion: 1,
+    });
+    const sent = await send(made.value.url as string, PNG, { origin: SAME_ORIGIN.origin });
+    expect(sent.status).toBe(403);
+    expect(await fileCount(ids.a1b ?? "")).toBe(0);
+  });
+});
+
+describe("downloading from an address", () => {
+  it("refuses addresses that aren't public, before connecting", () => {
+    for (const bad of [
+      "ftp://files.example/scan.png",
+      "file:///etc/passwd",
+      "http://localhost/scan.png",
+      "http://127.0.0.1/scan.png",
+      "http://10.1.2.3/scan.png",
+      "http://169.254.169.254/latest/meta-data",
+      "http://[::1]/scan.png",
+      "http://[::ffff:127.0.0.1]/scan.png",
+      "https://files.example:8443/scan.png",
+      "https://user:pass@files.example/scan.png",
+      "not an address",
+    ]) {
+      expect(() => checkedUrl(bad), bad).toThrow(DownloadError);
+    }
+    expect(checkedUrl("https://files.example/a%20scan.png").hostname).toBe("files.example");
+  });
+
+  /** A fake far server: `routes` maps an address to a reply. */
+  function fakeGet(
+    routes: Record<string, { status: number; headers?: Record<string, string>; body?: Buffer }>,
+    asked: string[] = [],
+  ): RawGet {
+    return (url) => {
+      asked.push(url.href);
+      const r = routes[url.href];
+      if (r === undefined) return Promise.reject(new Error("unreachable"));
+      const message = Readable.from(
+        r.body === undefined ? [] : [r.body],
+      ) as unknown as IncomingMessage;
+      Object.assign(message, { statusCode: r.status, headers: r.headers ?? {} });
+      return Promise.resolve(message);
+    };
+  }
+
+  it("follows redirects, checking each one again", async () => {
+    const asked: string[] = [];
+    const get = fakeGet(
+      {
+        "https://files.example/a": { status: 302, headers: { location: "/b" } },
+        "https://files.example/b": { status: 302, headers: { location: "http://10.0.0.5/x" } },
+      },
+      asked,
+    );
+    await expect(
+      startDownload("https://files.example/a", {
+        signal: AbortSignal.timeout(5000),
+        maxBytes: MAX_FILE,
+        get,
+      }),
+    ).rejects.toMatchObject({ code: "not_public" });
+    // The private address was never asked for.
+    expect(asked).toEqual(["https://files.example/a", "https://files.example/b"]);
+  });
+
+  it("refuses a reply that says it is too large, and a missing file", async () => {
+    const get = fakeGet({
+      "https://files.example/big": {
+        status: 200,
+        headers: { "content-length": String(MAX_FILE + 1) },
+      },
+      "https://files.example/gone": { status: 404 },
+    });
+    const opts = { signal: AbortSignal.timeout(5000), maxBytes: MAX_FILE, get };
+    await expect(startDownload("https://files.example/big", opts)).rejects.toMatchObject({
+      code: "too_large",
+    });
+    await expect(startDownload("https://files.example/gone", opts)).rejects.toMatchObject({
+      code: "not_found",
+    });
+  });
+
+  it("attaches what it downloads, with the name the server gives", async () => {
+    const c = await connect("build");
+    const get = fakeGet({
+      "https://files.example/download?id=7": {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "content-length": String(PNG.length),
+          "content-disposition": 'attachment; filename="Invented depot 1912.png"',
+        },
+        body: PNG,
+      },
+    });
+    const [tool] = connectorUploadTools({
+      db: w.db,
+      files: store,
+      keyring,
+      adminOrigin: ADMIN,
+      get,
+    });
+    expect(tool?.name).toBe("upload_from_url");
+    const context = {
+      organizationId: w.a,
+      actor: actorOf(w.cataloger),
+      sessionId: c.grantId,
+      assistant: true,
+      assistantVia: "connector",
+    } as ServiceContext;
+    const id = await makeAs(w, w.a, w.a1, assetDraft("An invented depot scan"));
+    const result = await tool?.run(service, context, {
+      recordId: id,
+      expectedVersion: 1,
+      url: "https://files.example/download?id=7",
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { created: true, file: { name: "Invented depot 1912.png" } },
+    });
+    expect(await fileCount(id)).toBe(1);
+    // A refused address says so with a code, and attaches nothing.
+    const refused = await tool?.run(service, context, {
+      recordId: id,
+      expectedVersion: 1,
+      url: "http://192.168.1.10/x.png",
+    });
+    expect(refused).toMatchObject({ ok: false, code: "not_public" });
+  });
+});

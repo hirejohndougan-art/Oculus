@@ -847,6 +847,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         : {
             connector: {
               adminOrigin,
+              // Seals the connector's upload addresses (T-128d).
+              keyring: keys,
               ...(options.version === undefined ? {} : { version: options.version }),
             },
           }),
