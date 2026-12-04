@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-04 CT — O10 — T-111e merged
+- Result: merged, not reviewed (Stage 3 review later)
+- What changed: autopilot/T-111e merged (cron_runs, migration 0275; the background-jobs warnings). Main's S-179 cron flag kept in the probe's cron line.
+- Decisions: D-242
+- Review: n/a (not risky)
+- Gate: PASS · tests_passing 8078 on the branch before main's T-111f; typecheck, Prettier and the host-check tests after merging main · npm audit clean
+- Next: T-111g (O10)
+
 ## 2026-12-03 22:35 CT — Claude chat with John — S-179: the update's build out of memory on SiteGround
 - Result: merged, not reviewed
 - What changed: the live update to 392839af failed in `vite build` with "Cannot allocate Wasm memory" (Node's fetch loads WebAssembly; V8's trap handler reserves ~10 GB of address space). Node now starts with `--disable-wasm-trap-handler` in update.sh, index.php, the README's cron line and the host check's fix text. Live cron (set in Site Tools with John's approval): the update line passes NODE_OPTIONS itself, every 5 minutes with `--when-due`.
