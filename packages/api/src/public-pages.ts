@@ -225,6 +225,7 @@ import {
   type PublicPageHooks,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
+import { dateWords, typeWords } from "./public-words.js";
 import {
   FONT_FILE_NAMES,
   fontFaces,
@@ -1315,7 +1316,7 @@ export function sitePage(
               ${entries.map(
                 (e) =>
                   html`<tr>
-                    <td>${e.date ?? ""}</td>
+                    <td>${e.date === undefined ? "" : dateWords(e.date)}</td>
                     <td><a href="/records/${e.id}">${e.title}</a></td>
                     <td>${e.type === undefined ? "" : facetLabel("type", e.type)}</td>
                   </tr>`,
@@ -1869,7 +1870,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
                     }
                     ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type)}</span>`}
                     <span class="home-card-title">${e.title}</span>
-                    ${e.date === undefined ? "" : html`<span class="muted">${e.date}</span>`}
+                    ${e.date === undefined ? "" : html`<span class="muted">${dateWords(e.date)}</span>`}
                   </a>
                 </li>`,
             )}
@@ -1909,6 +1910,23 @@ export function notFoundPage(look: Look): PageReply {
 export const MAX_LOGO_STREAMS = 16;
 
 /** A value as the page shows it: a link for an http(s) address, else text. */
+/** A field's value on the item page: dates and DCMI types in words (S-187), links as links. */
+function termValueHtml(term: string, value: string): SafeHtml {
+  if (term === "date" || term === "created" || term === "issued" || term === "modified") {
+    const words = dateWords(value);
+    if (words === value) return valueHtml(value);
+    // HTML's datetime takes only a plain year, month or day, never EDTF's marks or ranges.
+    return /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value)
+      ? html`<time datetime="${value}">${words}</time>`
+      : html`${words}`;
+  }
+  if (term === "type") {
+    const words = typeWords(value);
+    if (words !== value) return html`${words}`;
+  }
+  return valueHtml(value);
+}
+
 function valueHtml(value: string): SafeHtml {
   return /^https?:\/\/[^\s"<>]+$/i.test(value)
     ? html`<a href="${value}">${value}</a>`
@@ -2085,7 +2103,7 @@ export function itemPage(
           ${terms.map(
             ([term, values]) =>
               html`<dt>${TERM_LABELS[term] ?? term}</dt>
-                ${values.map((v) => html`<dd>${valueHtml(v)}</dd>`)}`,
+                ${values.map((v) => html`<dd>${termValueHtml(term, v)}</dd>`)}`,
           )}
         </dl>`;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
@@ -2426,7 +2444,12 @@ function entryList(entries: readonly BrowseEntry[], className: string): SafeHtml
             e.type === undefined && e.date === undefined
               ? ""
               : html`<span class="muted"
-                  >${[e.type, e.date].filter((x) => x !== undefined).join(", ")}</span
+                  >${[
+                    e.type === undefined ? undefined : typeWords(e.type),
+                    e.date === undefined ? undefined : dateWords(e.date),
+                  ]
+                    .filter((x) => x !== undefined)
+                    .join(", ")}</span
                 >`
           }
         </li>`,
