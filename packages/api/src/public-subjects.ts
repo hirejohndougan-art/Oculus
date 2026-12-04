@@ -202,6 +202,19 @@ export class PublicSubjects {
   }
 
   /**
+   * Resolves once the pass running now (if any) has finished, without
+   * stopping it (S-178): the shared-hosting cron run waits here before it
+   * closes, so a count that takes longer than its stay still stores the
+   * datestamps and search index the public pages read. If no pass has
+   * started yet (a stay shorter than the first check's timer), one runs now.
+   */
+  async settled(): Promise<void> {
+    if (!this.stopped && !this.passStarted) await this.check();
+    await this.running;
+    await Promise.all([...this.inFlight]);
+  }
+
+  /**
    * Stops the checks: a count in progress stops at its next record, and no
    * check starts again. Resolves once nothing runs on the pool.
    */
@@ -214,6 +227,8 @@ export class PublicSubjects {
   }
 
   private readonly inFlight = new Set<Promise<void>>();
+  /** Whether a pass has started since this was made (for `settled`). */
+  private passStarted = false;
 
   /** One pass: the marker once per organization, then each site that needs a count. */
   async check(): Promise<void> {
@@ -221,6 +236,7 @@ export class PublicSubjects {
     // One pass at a time: a second call waits for the one running.
     const running = [...this.inFlight][0];
     if (running !== undefined) return running;
+    this.passStarted = true;
     const pass = this.pass();
     this.inFlight.add(pass);
     try {

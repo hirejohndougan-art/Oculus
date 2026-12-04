@@ -705,8 +705,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           db: options.countsDb,
           sites: publicSites,
           log,
-          // OAI-PMH's lists read the datestamps this pass stores (S-041, D-108).
-          oaiStamps: oaiEmail !== undefined,
+          // The datestamps this pass stores (S-041, D-108) are what OAI-PMH's
+          // lists read, and also what the public browse page, the "recent
+          // additions" block and the sitemap list (T-080d1): always stored,
+          // OAI-PMH on or not (S-178). Before, with OAI-PMH off, browse stayed
+          // empty however much was published.
+          oaiStamps: true,
           // The public search page's index (T-080d2, D-153): sites are
           // public here, so their pages are served.
           searchIndex: true,
@@ -1207,6 +1211,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         // The cron run stays until every queued download has run (D-246).
         await downloadWorker?.stop({ drain: cronRun });
         await problems.stop();
+        // The cron run lets a count in progress finish first (S-178): on
+        // shared hosting it is the only place the public browse list and
+        // search index are brought up to date.
+        if (cronRun) await publicSubjects?.settled();
         await publicSubjects?.stop();
         await automaticUpdates?.stop();
         await updateChecker?.stop();
