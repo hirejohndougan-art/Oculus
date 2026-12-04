@@ -213,6 +213,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-204 | Claude chat with John (2026-12-04) | The public item page: who, when, where and what first; technical details in a tab (used, on main) |
 | T-179 to T-191 | Claude chat with John (2026-12-04) | Wizards: the framework (T-179) and the twelve wizards (used, on main) |
 | T-166 to T-178 | Claude chat with John (2026-12-04) | Gaps from CatalogIt, CollectionSpace and Mukurtu: QR labels to the Spectrum check (used, on main) |
 | T-146 to T-165 | Claude chat with John (2026-12-04) | Gaps from the comparison report: deaccessioning to public submissions as drafts (T-146 to T-163, T-165; T-164 unused, released) (used, on main) |
