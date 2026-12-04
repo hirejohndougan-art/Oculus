@@ -42,7 +42,11 @@ BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build}"
 # to one; libuv's pool is kept small too.
 export GOMAXPROCS="${GOMAXPROCS:-1}" UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
 # V8's own worker threads too (4 by default): npm and the build need few.
-export NODE_OPTIONS="${NODE_OPTIONS:---v8-pool-size=1}"
+# --disable-wasm-trap-handler (S-179): WebAssembly otherwise reserves about
+# 10 GB of address space per instance, which SiteGround's memory limit
+# refuses; Node's own fetch (undici) loads WebAssembly, and the admin's
+# build died there ("Cannot allocate Wasm memory", 2026-12-03).
+export NODE_OPTIONS="${NODE_OPTIONS:---v8-pool-size=1 --disable-wasm-trap-handler}"
 
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }

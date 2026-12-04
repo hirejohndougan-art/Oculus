@@ -104,7 +104,7 @@ file. Create it only when you migrate or update, and delete it afterwards.
    Oculus.
 5. In Site Tools > Devs > Cron Jobs (SiteGround has no `crontab` command), add two:
    - every 5 minutes, the background jobs:
-     `cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
+     `cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
    - every 5 minutes, updates from GitHub (below; it checks GitHub about
      every half hour, or within 5 minutes of "Check for updates now"):
      `bash ~/oculus-app/deploy/siteground/update.sh --when-due`

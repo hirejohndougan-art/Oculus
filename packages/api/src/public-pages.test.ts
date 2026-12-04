@@ -407,6 +407,14 @@ describe("the layout", () => {
     expect(page).toContain("<title>Page &lt;one&gt; · ");
   });
 
+  it("names the site once in the home page's title (S-173)", () => {
+    const look = lookOf(stored(), false);
+    const home = layout(look, { title: look.siteName, main: html`<p>Hello</p>` }).toString();
+    expect(home).toContain("<title>Invented &lt;Harbour&gt; &amp; Society</title>");
+    const other = layout(look, { title: "Browse", main: html`<p>Hello</p>` }).toString();
+    expect(other).toContain("<title>Browse · Invented &lt;Harbour&gt; &amp; Society</title>");
+  });
+
   it("writes the same page-not-found page every time", () => {
     const look = lookOf(stored(), false);
     const a = notFoundPage(look);

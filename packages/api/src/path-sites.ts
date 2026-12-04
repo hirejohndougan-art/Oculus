@@ -327,3 +327,43 @@ export function rewriteAnswer(
   );
   return { status: answer.status, headers: sized, body: Buffer.from(out, "utf8") };
 }
+
+/**
+ * The robots.txt at the root of the admin's host (S-173). Crawlers read
+ * robots.txt only at a host's root (RFC 9309 §2.3), so each site's own
+ * (`/<name>/robots.txt`) is never seen. This one gathers them: the admin is
+ * disallowed, each site allowed under its name with its own Disallow rules
+ * put under that name, and each site's sitemap listed. `perSite` is each
+ * site's own robots.txt as the server wrote it (stand-in origins and all).
+ */
+export function rootRobotsTxt(
+  paths: PathSites,
+  perSite: readonly { readonly site: PathSite; readonly text: string }[],
+): string {
+  const rules: string[] = ["User-agent: *", "Disallow: /"];
+  const sitemaps: string[] = [];
+  for (const { site, text } of perSite) {
+    rules.push(`Allow: /${site.name}/`);
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.replace(/#.*$/, "").trim();
+      const colon = line.indexOf(":");
+      if (colon < 0) continue;
+      const field = line.slice(0, colon).trim().toLowerCase();
+      const value = line.slice(colon + 1).trim();
+      if (field === "disallow" && value.startsWith("/")) {
+        rules.push(`Disallow: /${site.name}${value}`);
+      } else if (field === "disallow" && value === "") {
+        // An empty Disallow allows everything: the Allow above says that.
+      } else if (field === "sitemap" && value !== "") {
+        sitemaps.push(`Sitemap: ${replaceStandIns(paths, value)}`);
+      }
+    }
+  }
+  return [...rules, ...(sitemaps.length === 0 ? [] : ["", ...sitemaps]), ""].join("\n");
+}
+
+/** Whether a request is for the admin host's own `/robots.txt`. */
+export function isRootRobots(url: string): boolean {
+  const q = url.search(/[?#]/);
+  return (q < 0 ? url : url.slice(0, q)) === "/robots.txt";
+}
