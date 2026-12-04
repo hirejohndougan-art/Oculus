@@ -2,7 +2,7 @@
 
 T-132 (hidden images with a placeholder) is not built yet. Until it is, an item whose image must not be public is copied like this:
 
-- a **stand-in placeholder asset**, published: the chosen \"Available to view in person\" still from [design/placeholders/](design/placeholders/), with "STAND-IN PLACEHOLDER" in its staff notes;
+- a **stand-in placeholder asset**, published: the chosen "Available to view in person" still from [design/placeholders/](design/placeholders/), with "STAND-IN PLACEHOLDER" in its staff notes;
 - the **hidden images**, left unpublished (staff-only), with "HIDDEN: do not publish" in their staff notes.
 
 When T-132 is built, S-192 works through this list: mark each hidden image hidden, publish it, delete the stand-in asset, check the public page and tick the line. Every item copied with a stand-in **must be added here** when it is copied.
@@ -15,7 +15,7 @@ Site: DHS Archives (`5d0676cf-32bf-4b5c-afa4-7b9da0da7794`).
   - Stand-in: `49a46b62-8fb1-4ce6-a88c-cdd3eb37129b`. Its file is the first, retired design (placeholder-in-person.png at c448290); replace it with the design John picks.
   - Hidden: `7ced7798-996f-4023-b24b-8dcbcd380184`, Omeka media #1541, which is Omeka's own "Available in Person.png" graphic, not a scan. The color transparencies are not digitized; when they are scanned, add the scans as hidden images and delete #1541's copy.
 - [ ] **November Meeting 1973 Weed 'N Wish Garden Club** (Omeka #1392). Record `8b71d970-12d0-459d-a7f4-6626a4e06b5f`, published 2026-12-04 with its two public slides.
-  - Stand-in: `1cf3340b-aedd-455f-b9f0-84d658e03bc5`, retitled \"Available to view in person\" (only wording now, John 2026-12-04 02:39 CT). Its file is the retired copyright design (placeholder-copyright.png at c448290); replace it with the design John picks. Omeka's note: kept on file due to copyright.
+  - Stand-in: `1cf3340b-aedd-455f-b9f0-84d658e03bc5`, retitled "Available to view in person" (only wording now, John 2026-12-04 02:39 CT). Its file is the retired copyright design (placeholder-copyright.png at c448290); replace it with the design John picks. Omeka's note: kept on file due to copyright.
   - Hidden: `867e1c84-4a92-4cf7-a551-f84153fc66e9`, Omeka media #2119 ("restricted to in person.jpg"), Omeka's placeholder graphic, not a scan. The third image itself is not online; when it is scanned, add it hidden and delete #2119's copy.
 
 ## In Omeka with a placeholder, not copied yet
