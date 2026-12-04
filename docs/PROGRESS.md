@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-04 CT — O10 — T-111e Warn when cron hasn't run
+- Result: built, not reviewed
+- What changed: cron_runs (migration 0275); cgi-cron records each run; the background-jobs probe warns when cron never ran, stopped, is cut off or failed; the health screen reads it live in one-request mode; Problems list. Branch autopilot/T-111e.
+- Decisions: D-242
+- Review: n/a (not risky)
+- Gate: PASS · tests_passing 8060 (floor 8018) · npm audit clean
+- Next: T-111f, T-111g (O10)
+
 ## 2026-12-03 21:40 CT — Claude chat with John — T-128d: background downloads, site images and the logo, updates over the connector
 - Result: merged, not reviewed (risky: server-side downloads, uploads, update requests)
 - What changed: connector downloads never run inside a web request. They are queued as sealed job files (download-queue.ts), run at once by a server on a port and by the cron run on shared hosting, with `download_status`. New tools: `site_image_from_url` and `make_site_upload_address` (site images and the logo, risky), and `update_status` and `check_for_updates` (system managers, the second risky). Record uploads need the "files" ability. db: `sealForConnection`/`openForConnection` replace the upload address's own helpers. No migration. D-246.
