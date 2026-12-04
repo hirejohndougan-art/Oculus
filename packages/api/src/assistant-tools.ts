@@ -68,7 +68,7 @@ export function claudeContext(context: ServiceContext): ServiceContext {
   return { ...context, assistant: true };
 }
 
-function outcome<T>(result: ServiceResult<T>, shape?: (value: T) => unknown): ToolOutcome {
+export function outcome<T>(result: ServiceResult<T>, shape?: (value: T) => unknown): ToolOutcome {
   if (result.ok)
     return { ok: true, value: shape === undefined ? result.value : shape(result.value) };
   return {

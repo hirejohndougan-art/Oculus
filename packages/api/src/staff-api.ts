@@ -618,7 +618,7 @@ function optionalBody(
  * `cleanFileName`: metadata only, never part of a path. `400 bad_file_name`
  * when it can't be decoded or kept.
  */
-function uploadName(request: OculusRequest): string {
+export function uploadName(request: OculusRequest): string {
   const raw = request.headers[FILE_NAME_HEADER];
   if (raw === undefined) return UNNAMED_FILE;
   let decoded: string;
@@ -638,7 +638,7 @@ function uploadName(request: OculusRequest): string {
  * request's own type unless it is `application/octet-stream`. A hint, kept
  * beside the type sniffed from the bytes; `400 bad_file_type` when malformed.
  */
-function claimedType(request: OculusRequest, contentType: string): string | undefined {
+export function claimedType(request: OculusRequest, contentType: string): string | undefined {
   const raw = request.headers[FILE_TYPE_HEADER];
   if (raw === undefined) {
     return contentType === "application/octet-stream" ? undefined : contentType;
@@ -2652,7 +2652,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // The Claude connector: Oculus as an MCP server, "Sign in with Oculus" (T-128, D-240).
     ...("transaction" in db
       ? connectorRoutes(
-          { ...(options.connector ?? {}), mailAvailable: options.mailAvailable === true },
+          {
+            ...(options.connector ?? {}),
+            mailAvailable: options.mailAvailable === true,
+            // The connector's upload tools (T-128d).
+            ...(options.files === undefined ? {} : { files: options.files }),
+          },
           { service, db: db as TransactionalDb, log, signedIn },
         )
       : []),

@@ -44,7 +44,11 @@
  * removing files, site settings and System settings, the panel's "risky"
  * tools). A risky tool first answers what it would do and runs only when
  * Claude calls it again with `confirm: true`, after asking the person.
- * Upload tools (the panel's browser uploads) aren't offered. Sites with a
+ * Upload tools (the panel's browser uploads) aren't offered; the connector
+ * has its own instead (connector-uploads.ts, T-128d): `upload_from_url` and
+ * `make_upload_address`, whose address is the one route here that takes a
+ * file's bytes (`POST /api/mcp/uploads/:grant/:token`, a machine upload route).
+ * Sites with a
  * site password stay locked (the grant is no session that unlocked them).
  * Every call is in the Claude action log.
  *
@@ -70,8 +74,19 @@ import {
   type ConnectorTokens,
   type Queryable,
 } from "@oculus/db";
-import type { RecordService, ServiceContext } from "@oculus/service";
+import type { SecretKeyring } from "@oculus/db";
+import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
 import { ASSISTANT_TOOLS, type AssistantTool, type ToolOutcome } from "./assistant-tools.js";
+import {
+  connectorContext,
+  connectorUploadTools,
+  storeStream,
+  UPLOAD_ADDRESS_PATH,
+  uploadAddressCaller,
+} from "./connector-uploads.js";
+import type { DownloadQueue } from "./download-queue.js";
+import type { UpdateChecker } from "./update-github.js";
+import { claimedType, uploadName } from "./staff-api.js";
 import { Refusal } from "./errors.js";
 import { databaseCounts } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -101,6 +116,16 @@ export interface ConnectorOptions {
   readonly version?: string;
   /** Whether a real mailer is set up (the two-step move rule reads it). */
   readonly mailAvailable?: boolean;
+  /** The files folder: without it the upload tools refuse (T-128d). */
+  readonly files?: FileStore;
+  /** The server's keys, which seal upload addresses: without them none are made (T-128d). */
+  readonly keyring?: SecretKeyring;
+  /** The background downloads' queue (T-128d, D-246); without it the download tools refuse. */
+  readonly downloadQueue?: DownloadQueue;
+  /** Runs the queue now, where this server runs it itself (a port); left out where cron does. */
+  readonly kickDownloads?: () => void;
+  /** Updates, for `update_status` and `check_for_updates` (D-246). */
+  readonly updates?: { readonly gitStatusFile?: string; readonly checker?: UpdateChecker };
 }
 
 /** The database, with transactions (a code is redeemed in one). */
@@ -153,6 +178,17 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
   const counts = databaseCounts(db);
   const resource = admin === undefined ? undefined : `${admin}${MCP_PATH}`;
   const metadataUrl = `${admin ?? ""}/.well-known/oauth-protected-resource${MCP_PATH}`;
+  // The connector's own upload tools (T-128d) beside the panel's.
+  const uploadDeps = {
+    db,
+    ...(options.files === undefined ? {} : { files: options.files }),
+    ...(options.keyring === undefined ? {} : { keyring: options.keyring }),
+    ...(admin === undefined ? {} : { adminOrigin: admin }),
+    ...(options.downloadQueue === undefined ? {} : { queue: options.downloadQueue }),
+    ...(options.kickDownloads === undefined ? {} : { kick: options.kickDownloads }),
+    ...(options.updates === undefined ? {} : { updates: options.updates }),
+  };
+  const tools: readonly AssistantTool[] = [...ASSISTANT_TOOLS, ...connectorUploadTools(uploadDeps)];
 
   /** The admin's origin, when the request came to it; a 404 otherwise. */
   function adminOnly(request: OculusRequest): string {
@@ -229,44 +265,37 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     };
   }
 
-  function contextFor(who: ConnectorCaller): ServiceContext {
-    return {
-      organizationId: who.organizationId,
-      actor: `user:${who.userId}`,
-      // Names no session: sites with a site password stay locked (D-128).
-      sessionId: who.grantId,
-      assistant: true,
-      assistantVia: "connector",
-    } as ServiceContext;
-  }
+  const contextFor = (who: ConnectorCaller): ServiceContext => connectorContext(who);
 
   function toolList(access: ConnectorAccess) {
-    return ASSISTANT_TOOLS.filter((t) => toolAllowed(t, access)).map((t) => {
-      const schema = t.input_schema as { properties?: Record<string, unknown> };
-      const risky = t.kind === "risky";
-      return {
-        name: t.name,
-        description: risky
-          ? `${t.description} Ask the person first: called without confirm it only says what it would do; call again with confirm: true once they agree.`
-          : t.description,
-        inputSchema: risky
-          ? {
-              ...t.input_schema,
-              properties: {
-                ...(schema.properties ?? {}),
-                confirm: {
-                  type: "boolean",
-                  description: "true once the person has agreed to this change.",
+    return tools
+      .filter((t) => toolAllowed(t, access))
+      .map((t) => {
+        const schema = t.input_schema as { properties?: Record<string, unknown> };
+        const risky = t.kind === "risky";
+        return {
+          name: t.name,
+          description: risky
+            ? `${t.description} Ask the person first: called without confirm it only says what it would do; call again with confirm: true once they agree.`
+            : t.description,
+          inputSchema: risky
+            ? {
+                ...t.input_schema,
+                properties: {
+                  ...(schema.properties ?? {}),
+                  confirm: {
+                    type: "boolean",
+                    description: "true once the person has agreed to this change.",
+                  },
                 },
-              },
-            }
-          : t.input_schema,
-        annotations: {
-          readOnlyHint: t.kind === "read",
-          destructiveHint: risky,
-        },
-      };
-    });
+              }
+            : t.input_schema,
+          annotations: {
+            readOnlyHint: t.kind === "read",
+            destructiveHint: risky,
+          },
+        };
+      });
   }
 
   function resultText(outcome: ToolOutcome): string {
@@ -283,7 +312,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     args: unknown,
   ): Promise<{ content: { type: "text"; text: string }[]; isError: boolean }> {
     const context = contextFor(who);
-    const tool = ASSISTANT_TOOLS.find((t) => t.name === name);
+    const tool = tools.find((t) => t.name === name);
     const input: Record<string, unknown> =
       typeof args === "object" && args !== null && !Array.isArray(args)
         ? { ...(args as Record<string, unknown>) }
@@ -733,6 +762,59 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
         return one;
       },
     },
+    // -- The upload address (T-128d) ------------------------------------------
+    {
+      // One file's bytes for the asset the address names, sent by a program
+      // (no Origin: a machine route). Anything wrong with the address is the
+      // same 404 as an address that never existed.
+      method: "POST",
+      path: `${UPLOAD_ADDRESS_PATH}/:grant/:token`,
+      machine: true,
+      upload: { maxBytes: options.files?.maxFileBytes ?? 1 },
+      handler: async (request, reply) => {
+        adminOnly(request);
+        // A site image's text description (D-027) rides in the query, as in the admin.
+        const description =
+          typeof request.query.description === "string" ? request.query.description : "";
+        const found = await uploadAddressCaller(
+          uploadDeps,
+          request.params.grant,
+          request.params.token,
+          description,
+        );
+        if (found === undefined) throw new Refusal(404, "not_found");
+        const { address, who } = found;
+        await limited("connectorMcp", who.grantId, MCP_CALLS_PER_MINUTE, 60_000);
+        const upload = request.upload;
+        if (upload === undefined) throw new Refusal(400, "bad_body");
+        if (upload.declaredBytes === 0) throw new Refusal(400, "empty_file");
+        const context = contextFor(who);
+        const result = await storeStream(service, uploadDeps, context, address.target, {
+          chunks: upload.chunks(),
+          name: address.target.kind === "record" ? uploadName(request) : undefined,
+          claimedType: claimedType(request, upload.contentType),
+          declaredBytes: upload.declaredBytes,
+          signal: request.signal,
+        });
+        await service.logAssistantAction(context, {
+          conversationId: null,
+          tool: "upload_address",
+          summary: {
+            target: address.target.kind,
+            id: address.target.kind === "record" ? address.target.recordId : address.target.siteId,
+          },
+          confirmed: null,
+          outcome: result.ok ? "ok" : result.code,
+        });
+        if (!result.ok) {
+          reply.status(UPLOAD_STATUS[result.code] ?? 422);
+          return { refused: result.code, issues: result.issues };
+        }
+        const value = result.value as { created?: boolean };
+        reply.status(value.created === false ? 200 : 201);
+        return result.value;
+      },
+    },
     {
       method: "GET",
       path: MCP_PATH,
@@ -745,6 +827,23 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     },
   ];
 }
+
+/** The upload address's replies for refusals (T-128d); anything else is 422. */
+const UPLOAD_STATUS: Readonly<Record<string, number>> = {
+  unknown_record: 404,
+  invalid_id: 404,
+  version_conflict: 409,
+  stale_version: 409,
+  connection_ended: 404,
+  empty_file: 400,
+  file_too_large: 413,
+  too_large_to_scan: 413,
+  quota_exceeded: 413,
+  disk_full: 507,
+  files_unavailable: 503,
+  forbidden: 403,
+  not_permitted: 403,
+};
 
 /** For tests: whether a value is a request ID the routes accept. */
 export const isRequestId = (value: unknown): boolean =>

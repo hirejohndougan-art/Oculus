@@ -1101,6 +1101,9 @@ export {
   endConnectorGrant,
   isConnectorAccess,
   listConnectorGrants,
+  liveConnectorGrant,
+  openForConnection,
+  sealForConnection,
   newConnectorToken,
   pkceMatches,
   readConnectorClient,
@@ -1119,6 +1122,7 @@ export type {
   ConnectorClient,
   ConnectorGrantView,
   ConnectorRequestView,
+  ConnectorSealPurpose,
   ConnectorTokens,
 } from "./connector.js";
 export {
