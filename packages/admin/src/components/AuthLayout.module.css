@@ -1,18 +1,21 @@
-/* The sign-in screens' layout (mockup Login): a charcoal panel beside the form. */
+/* The sign-in screens' layout (John, 2026-12-04): the falling icons fill the
+   whole screen, and the form sits in a rounded card in the middle of it. */
 .page {
+  position: relative;
   min-height: 100vh;
   display: flex;
-  flex-wrap: wrap;
-  background: var(--frame-charcoal);
-}
-.picture {
-  flex: 1 1 520px;
-  min-height: 240px;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  box-sizing: border-box;
   background: #f3f5f9;
   overflow: hidden;
-  position: relative;
-  display: flex;
-  align-items: flex-end;
+}
+.picture {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #f3f5f9;
 }
 .caption {
   padding: 32px;
@@ -35,12 +38,24 @@
 }
 .panel {
   outline: none;
-  flex: 1 1 480px;
-  background: var(--bg-admin);
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 460px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgb(15 23 42 / 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px 32px;
+  padding: 40px 36px;
+  box-sizing: border-box;
+}
+@media (max-width: 480px) {
+  .panel {
+    padding: 28px 20px;
+  }
 }
 .column {
   width: 100%;

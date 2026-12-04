@@ -1,6 +1,6 @@
 /**
  * The sign-in screens' artwork (T-124, John 2026-12-03): the artifact icons
- * tumbling down the panel beside the form, spread evenly across its width
+ * tumbling down the whole screen behind the form's card, spread evenly across its width
  * (the edge ones partly cut off) and over time, each falling, drifting and
  * turning at its own pace. A different set of drawings on every visit.
  *
@@ -17,7 +17,7 @@ import { ArtifactIcon } from "./ArtifactIcon";
 import styles from "./FallingIcons.module.css";
 
 /** How many icons are in the air at once. */
-export const FALLING_ICON_COUNT = 70;
+export const FALLING_ICON_COUNT = 90;
 const SIZES = [32, 40, 48, 56] as const;
 const DURATION_SECONDS = 16;
 
