@@ -56,6 +56,13 @@ export interface HostProbe {
   readonly detail: string;
   /** What to do about a fallback, warning or stop. */
   readonly fix?: string;
+  /**
+   * A warning the install was built to live with (no virus scanner set up:
+   * Oculus warns and keeps running, John's decision of Nov 30 2026). It
+   * stays on System settings › Health but isn't put on the Problems list,
+   * where it would stay open for good.
+   */
+  readonly accepted?: true;
 }
 
 /** How Oculus is being run. */
@@ -417,6 +424,7 @@ async function scanning(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
       using: "none",
       detail: "No virus scanner is set up, so uploads aren't scanned (S-040b).",
       fix: "Install ClamAV (clamd) and set OCULUS_CLAMD_SOCKET, or ask your host whether it offers one.",
+      accepted: true,
     };
   }
   const socket = "socket" in configured.clamd.address;

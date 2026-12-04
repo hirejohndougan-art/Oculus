@@ -40,7 +40,9 @@ beforeAll(async () => {
         recorder,
         checks: () =>
           Promise.resolve([
-            { check: "virus scanning", ok: false, detail: "No scanner." },
+            { check: "database role", ok: false, detail: "Wrong role." },
+            // Accepted (warn and keep running): shown, never put on the list.
+            { check: "virus scanning", ok: false, detail: "No scanner.", accepted: true },
             { check: "files folder", ok: true, detail: "Set." },
           ]),
         // T-111c, T-111d: the health screen's host check and saved results, made up here.
@@ -245,9 +247,9 @@ describe("problems over HTTP", () => {
     expect((await call("POST", "/api/system/problems/checks", "manager")).status).toBe(403);
     const r = await call("POST", "/api/system/problems/checks", "root");
     expect(r.status).toBe(200);
-    const rows = await w.db.rows<{ place: string }>(sql`
-      SELECT place FROM public.system_problems WHERE source = 'check'`);
-    expect(rows.map((x) => x.place)).toEqual(["virus scanning"]);
+    const rows = await w.db.rows<{ place: string; error_name: string }>(sql`
+      SELECT place, error_name FROM public.system_problems WHERE source = 'check'`);
+    expect(rows.map((x) => [x.place, x.error_name])).toEqual([["database role", "failed"]]);
   });
 });
 
@@ -290,7 +292,64 @@ describe("background jobs (S-145)", () => {
   });
 });
 
+describe("the recorder's version", () => {
+  it("is found once, when not given, and stamped on what it writes", async () => {
+    let asked = 0;
+    const found = createProblemRecorder({
+      db: w.db,
+      flushMs: 60_000,
+      version: () => {
+        asked += 1;
+        return Promise.resolve("2.0.1");
+      },
+    });
+    found.report({ source: "job", place: "versionFound" });
+    found.report({ source: "job", place: "versionFound2" });
+    await found.stop();
+    expect(asked).toBe(1);
+    const rows = await w.db.rows<{ oculus_version: string | null }>(sql`
+      SELECT oculus_version FROM public.system_problems WHERE place LIKE 'versionFound%'`);
+    expect(rows.map((r) => r.oculus_version)).toEqual(["2.0.1", "2.0.1"]);
+  });
+
+  it("still records when finding it fails", async () => {
+    const broken = createProblemRecorder({
+      db: w.db,
+      flushMs: 60_000,
+      version: () => Promise.reject(new Error("no package.json")),
+    });
+    broken.report({ source: "job", place: "versionMissing" });
+    await broken.stop();
+    const rows = await w.db.rows<{ oculus_version: string | null }>(sql`
+      SELECT oculus_version FROM public.system_problems WHERE place = 'versionMissing'`);
+    expect(rows).toEqual([{ oculus_version: null }]);
+  });
+});
+
 describe("bugReportLink", () => {
+  it("names a failed check's result and points to the Health screen", () => {
+    const link = bugReportLink({
+      id: "y",
+      source: "check",
+      place: "host: backups",
+      errorName: "warning",
+      errorCode: "backups",
+      frames: [],
+      oculusVersion: "1.0.0",
+      occurrences: 1,
+      firstSeen: "2026-12-01T00:00:00.000Z",
+      lastSeen: "2026-12-01T00:00:00.000Z",
+      state: "open",
+      note: null,
+      changedBy: null,
+      changedAt: null,
+      version: 1,
+    });
+    expect(link.title).toBe("Problem: host: backups (warning)");
+    expect(link.body).toContain("- Error: warning (backups)");
+    expect(link.body).toContain("System settings › Health");
+  });
+
   it("holds only the problem's facts", () => {
     const link = bugReportLink({
       id: "x",
