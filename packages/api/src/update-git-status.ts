@@ -12,7 +12,8 @@
  * write, shown to system managers): every field checked, anything else is
  * `unreadable`; at most 4 KiB. A missing file is `never_run`.
  */
-import { readFile, stat } from "node:fs/promises";
+import { readFile, rename, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 export const GIT_UPDATES_STATUS_ENV = "OCULUS_GIT_UPDATES_STATUS";
 
@@ -95,9 +96,50 @@ export async function readGitUpdateStatus(
   }
 }
 
+/**
+ * "Check for updates now" (T-129): a file the update script takes at its
+ * next run (`--when-due`, cron every 5 minutes), beside the status file.
+ * It holds only when it was asked for.
+ */
+export function gitUpdateRequestFile(statusFile: string): string {
+  return join(dirname(statusFile), "oculus-update-request");
+}
+
+/** A request older than this is shown as no longer waiting (the job has stopped). */
+const REQUEST_SHOWN_MS = 60 * 60 * 1000;
+
+/** Leaves the request (written whole: a new file, then renamed); answers when. */
+export async function requestGitUpdateCheck(
+  statusFile: string,
+  now: number = Date.now(),
+): Promise<string> {
+  const at = new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const file = gitUpdateRequestFile(statusFile);
+  await writeFile(`${file}.next`, `${at}\n`, { mode: 0o600 });
+  await rename(`${file}.next`, file);
+  return at;
+}
+
+/** When a check was asked for that the script hasn't run yet, or `null`. */
+export async function readGitUpdateRequest(
+  statusFile: string,
+  now: number = Date.now(),
+): Promise<string | null> {
+  try {
+    const file = gitUpdateRequestFile(statusFile);
+    const info = await stat(file);
+    if (!info.isFile() || info.size > 64) return null;
+    const at = (await readFile(file, "utf8")).trim();
+    if (!ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
+    return now - Date.parse(at) > REQUEST_SHOWN_MS ? null : at;
+  } catch {
+    return null;
+  }
+}
+
 /** Where to look when the update job has stopped (deploy/siteground/README.md). */
 const CRON_FIX =
-  "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh` every 30 minutes, and read ~/oculus-update.log.";
+  "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh --when-due` every 5 minutes, and read ~/oculus-update.log.";
 
 /**
  * The update job as one of Oculus's checks on itself (T-127, the Problems

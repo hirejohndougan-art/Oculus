@@ -119,6 +119,8 @@ export interface UpdateStatus {
   readonly automatic?: AutomaticStatus | null;
   /** Only when not configured, on a server told where the update script writes (D-229). */
   readonly gitUpdates?: GitUpdates | null;
+  /** "Check for updates now" pressed and not yet taken by the script (T-129). */
+  readonly gitCheckRequestedAt?: string | null;
 }
 
 /** The command that runs an update the script held for its database changes. */
@@ -129,8 +131,13 @@ export const HELD_UPDATE_COMMAND =
  * Shared hosting's updates from GitHub by git pull (D-227, D-229): the
  * version running, the last check, and what, if anything, needs a person.
  */
-function GitUpdatesPanel(props: { readonly running: string; readonly git: GitUpdates }) {
+function GitUpdatesPanel(props: {
+  readonly running: string;
+  readonly git: GitUpdates;
+  readonly requestedAt: string | null;
+}) {
   const { git } = props;
+  const check = <CheckNow requestedAt={props.requestedAt} />;
   const intro = (
     <div>
       <h2 className={styles.panelTitle}>Updates</h2>
@@ -142,7 +149,7 @@ function GitUpdatesPanel(props: { readonly running: string; readonly git: GitUpd
             (commit <code>{git.running.slice(0, 8)}</code>)
           </>
         ) : null}
-        . It updates itself from GitHub every 30 minutes
+        . It updates itself from GitHub about every 30 minutes
         {"branch" in git ? (
           <>
             , following <code>{git.branch}</code>
@@ -161,6 +168,7 @@ function GitUpdatesPanel(props: { readonly running: string; readonly git: GitUpd
             ? "The update job hasn't run yet. Add it to the host's scheduled jobs (cron), as deploy/siteground/README.md says, and this shows its first check within half an hour."
             : "The update job's status can't be read. Look at ~/oculus-update.log on the server."}
         </Note>
+        {check}
       </>
     );
   }
@@ -203,7 +211,52 @@ function GitUpdatesPanel(props: { readonly running: string; readonly git: GitUpd
           is updated until a person looks. See ~/oculus-update.log on the server.
         </Note>
       ) : null}
+      {check}
     </>
+  );
+}
+
+/**
+ * "Check for updates now" (T-129): asks the server's update job to check
+ * GitHub at its next run (cron, every 5 minutes), and installs what it
+ * finds unless the update changes the database (that one still waits for
+ * the command above). Polls until the job has run.
+ */
+function CheckNow(props: { readonly requestedAt: string | null }) {
+  const queries = useQueryClient();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  async function ask() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await api("/api/system/update/git-check", { method: "POST", body: {} });
+      await queries.invalidateQueries({ queryKey: UPDATE_KEY });
+    } catch (error) {
+      setProblem(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div>
+      {props.requestedAt === null ? (
+        <Button variant="secondary" isDisabled={busy} onPress={() => void ask()}>
+          Check for updates now
+        </Button>
+      ) : (
+        <Note tone="blue">
+          Checking for updates: you asked at {when(props.requestedAt)}. The server&apos;s update job
+          checks GitHub within 5 minutes and installs a newer version unless it changes the
+          database. This page updates by itself.
+        </Note>
+      )}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+    </div>
   );
 }
 
@@ -216,7 +269,13 @@ export function useUpdateStatus() {
   return useQuery({
     queryKey: UPDATE_KEY,
     queryFn: () => api<UpdateStatus>("/api/system/update", { background: true }),
-    refetchInterval: (query) => (query.state.data?.job?.state === "running" ? 1000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.job?.state === "running"
+        ? 1000
+        : // Waiting for the update job to take "Check for updates now" (T-129).
+          typeof query.state.data?.gitCheckRequestedAt === "string"
+          ? 15_000
+          : false,
   });
 }
 
@@ -311,7 +370,13 @@ export function Updates() {
   const running = s.runningVersion === null ? "a development build" : `Oculus ${s.runningVersion}`;
 
   if (!s.configured && s.gitUpdates !== undefined && s.gitUpdates !== null) {
-    return <GitUpdatesPanel running={running} git={s.gitUpdates} />;
+    return (
+      <GitUpdatesPanel
+        running={running}
+        git={s.gitUpdates}
+        requestedAt={s.gitCheckRequestedAt ?? null}
+      />
+    );
   }
 
   if (!s.configured) {

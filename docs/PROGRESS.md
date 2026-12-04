@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 20:55 CT — Claude chat with John — T-129: "Check for updates now"
+- Result: merged, not reviewed
+- What changed: a button on shared hosting's Updates tab asks the update job to check GitHub at its next run; `update.sh --when-due` (cron every 5 minutes) runs when asked or every ~30 minutes; the README's cron line and the Problems screen's fix say so. The live server's cron line needs changing by hand once.
+- Gate: update-git-status.test.ts, update-api.test.ts, Updates.test.tsx (63), the script's skip/run paths by hand, typecheck, ESLint, Prettier
+
 ## 2026-12-03 20:45 CT — Claude chat with John — D-241: password hashing on the main thread in one-request mode
 - Result: merged, not reviewed
 - What changed: the live server couldn't start the Argon2id worker thread (V8 refused virtual memory for its code range), so "Confirm it's you" failed. `cgi.ts` now computes Argon2id on the main thread (`argon2OnMainThread`); same bytes, no worker.

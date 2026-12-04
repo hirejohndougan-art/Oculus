@@ -376,6 +376,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0274, D-240, T-128 (parts a to d) | chat with John (2026-12-03 20:05 CT) | T-128: the Claude connector, Oculus as an MCP server with "Sign in with Oculus" (OAuth), no key in any address and no Anthropic API key |
 | D-241 | chat with John (2026-12-03 20:40 CT) | One-request mode computes password hashes on the main thread (the live server's worker threads were refused memory) |
 | migration 0275, D-242 | O10 (2026-12-04) | T-111e: each cron run recorded; the health screen and Problems list warn when cron hasn't run |
+| T-129 | chat with John (2026-12-03 20:40 CT) | "Check for updates now" on shared hosting's Updates tab |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 

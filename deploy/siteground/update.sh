@@ -1,7 +1,8 @@
 #!/bin/bash
 # Oculus on shared hosting: get the latest from GitHub (D-227).
 #
-#   bash ~/oculus-app/deploy/siteground/update.sh                 (cron, every 30 min)
+#   bash ~/oculus-app/deploy/siteground/update.sh --when-due      (cron, every 5 min)
+#   bash ~/oculus-app/deploy/siteground/update.sh                 (now, by hand)
 #   bash ~/oculus-app/deploy/siteground/update.sh --migrate FILE  (you, by hand)
 #
 # Two copies of Oculus take turns: ~/oculus-src and ~/oculus-b (change with
@@ -32,6 +33,8 @@ LOCK="$STATE/.oculus-update.lock"
 # What the last run did, for the admin's Updates tab (D-229): the server reads
 # it from the path in its OCULUS_GIT_UPDATES_STATUS.
 STATUS_FILE="${OCULUS_GIT_UPDATES_STATUS:-$STATE/oculus-update-status.json}"
+# "Check for updates now" in the admin leaves this file; the next run takes it.
+REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-request"
 NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
 BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build}"
 # SiteGround counts threads against about 80 processes per account: esbuild
@@ -51,8 +54,16 @@ if [ "${1:-}" = "--migrate" ]; then
     echo "Usage: update.sh --migrate <owner's settings file, e.g. ~/oculus-owner.env>" >&2
     exit 2
   fi
+elif [ "${1:-}" = "--when-due" ]; then
+  # Cron every 5 minutes: a real run only when someone pressed "Check for
+  # updates now", or when the last run is 25 minutes old (so still about
+  # every half hour otherwise). Nothing is written when it isn't due.
+  if [ ! -f "$REQUEST_FILE" ] && [ -f "$STATUS_FILE" ] \
+    && [ -z "$(find "$STATUS_FILE" -maxdepth 0 -mmin +25 2>/dev/null)" ]; then
+    exit 0
+  fi
 elif [ -n "${1:-}" ]; then
-  echo "Usage: update.sh [--migrate <owner's settings file>]" >&2
+  echo "Usage: update.sh [--migrate <owner's settings file> | --when-due]" >&2
   exit 2
 fi
 
@@ -65,6 +76,8 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     exit 0
   fi
 fi
+# This run answers any "Check for updates now" waiting.
+rm -f "$REQUEST_FILE"
 RESULT="" CUR="" NEW="" MIGRATIONS=0
 write_status() {
   [ -n "$RESULT" ] && [ -n "$CUR" ] || return 0

@@ -105,8 +105,9 @@ file. Create it only when you migrate or update, and delete it afterwards.
 5. In Site Tools > Devs > Cron Jobs (SiteGround has no `crontab` command), add two:
    - every 5 minutes, the background jobs:
      `cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
-   - every 30 minutes, updates from GitHub (below):
-     `bash ~/oculus-app/deploy/siteground/update.sh`
+   - every 5 minutes, updates from GitHub (below; it checks GitHub about
+     every half hour, or within 5 minutes of "Check for updates now"):
+     `bash ~/oculus-app/deploy/siteground/update.sh --when-due`
 6. **The page cache.** SiteGround's Dynamic Cache once served the same answer
    to two requests. `index.php` now marks every answer `Cache-Control:
    private, no-store` unless Oculus says it is public, but also turn the
@@ -174,7 +175,10 @@ more needs copying by hand.
 
 ## Updates
 
-`deploy/siteground/update.sh`, run by cron every 30 minutes, keeps the site on
+`deploy/siteground/update.sh --when-due`, run by cron every 5 minutes, checks
+GitHub about every half hour, or at its next run after a system manager
+presses **Check for updates now** (System settings > Updates, which leaves
+`oculus-update-request` beside the status file). It keeps the site on
 the latest `main` from GitHub (D-227; the desktop version does the same,
 D-221). It follows `main` as it is: what the nightly sessions merge there
 reaches the site within half an hour, without a review (D-003).
