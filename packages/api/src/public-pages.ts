@@ -896,12 +896,14 @@ export function layout(
           width="${look.logo.width}"
           height="${look.logo.height}"
         />`;
+  // The home page's title is the site's name: name it once (S-173).
+  const pageTitle = page.title === look.siteName ? page.title : `${page.title} · ${look.siteName}`;
   return html`<!doctype html>
     <html lang="${page.lang ?? "en"}">
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>${page.title} · ${look.siteName}</title>
+        <title>${pageTitle}</title>
         ${head}
         <link rel="stylesheet" href="/site.css" />
         ${ICON_LINKS}

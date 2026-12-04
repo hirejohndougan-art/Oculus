@@ -37,7 +37,9 @@ import { mailerFromEnv, type Mailer } from "./mail.js";
 import {
   pathSitesFromEnv,
   replaceStandIns,
+  isRootRobots,
   rewriteAnswer,
+  rootRobotsTxt,
   routePathSite,
   withPathSites,
   type PathRoute,
@@ -176,6 +178,36 @@ export async function answerCgiRequest(
     if (refusal.status === "rejected") throw refusal.reason;
     if (built.status === "rejected") throw built.reason;
     if (app === undefined) throw new Error("The server was not built.");
+    // The admin host's own robots.txt gathers the sites' (S-173): crawlers
+    // read only the root one, never /<name>/robots.txt.
+    if (
+      paths !== undefined &&
+      route.kind === "other" &&
+      (method === "GET" || method === "HEAD") &&
+      isRootRobots(request.url)
+    ) {
+      const perSite = [];
+      for (const site of paths.sites) {
+        const one = await app.inject({
+          method: "GET",
+          url: "/robots.txt",
+          headers: { host: new URL(site.standIn).host, "x-forwarded-proto": "https" },
+          remoteAddress: "127.0.0.1",
+        });
+        // A site that doesn't answer (locked, unknown) is left out, never guessed.
+        if (one.statusCode === 200) perSite.push({ site, text: one.body });
+      }
+      const text = rootRobotsTxt(paths, perSite);
+      return {
+        status: 200,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "cache-control": "public, max-age=3600",
+          "x-content-type-options": "nosniff",
+        },
+        body: method === "HEAD" ? "" : Buffer.from(text).toString("base64"),
+      };
+    }
     const headers: Record<string, string> =
       route.kind === "site" ? { ...route.headers } : { ...request.headers };
     if (request.remoteAddress !== undefined) headers["x-forwarded-for"] = request.remoteAddress;

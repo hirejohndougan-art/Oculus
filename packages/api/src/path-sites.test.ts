@@ -23,8 +23,10 @@ import {
   pathSitesFromEnv,
   prefixCss,
   prefixHtml,
+  isRootRobots,
   replaceStandIns,
   rewriteAnswer,
+  rootRobotsTxt,
   routePathSite,
   withPathSites,
   type PathSites,
@@ -233,6 +235,49 @@ describe("a site's address in an email", () => {
   });
 });
 
+describe("the root robots.txt (S-173)", () => {
+  it("disallows the admin, allows each site under its name with its rules, and lists its sitemap", () => {
+    const p = paths();
+    const [archives, walk] = p.sites;
+    if (archives === undefined || walk === undefined) throw new Error("sites");
+    const text = rootRobotsTxt(p, [
+      {
+        site: archives,
+        text: `User-agent: *\nAllow: /\n\nSitemap: ${archives.standIn}/sitemap.txt\n`,
+      },
+      {
+        site: walk,
+        text: "# asks not to index\nUser-agent: *\nDisallow: /records/*/files/\nDisallow: /iiif/\n",
+      },
+    ]);
+    expect(text).toBe(
+      [
+        "User-agent: *",
+        "Disallow: /",
+        "Allow: /archives/",
+        "Allow: /cemetery-walk/",
+        "Disallow: /cemetery-walk/records/*/files/",
+        "Disallow: /cemetery-walk/iiif/",
+        "",
+        "Sitemap: https://oculus.example.org/archives/sitemap.txt",
+        "",
+      ].join("\n"),
+    );
+    expect(text).not.toContain(".invalid");
+  });
+
+  it("disallows everything when no site answered", () => {
+    expect(rootRobotsTxt(paths(), [])).toBe("User-agent: *\nDisallow: /\n");
+  });
+
+  it("is only the root's /robots.txt", () => {
+    expect(isRootRobots("/robots.txt")).toBe(true);
+    expect(isRootRobots("/robots.txt?x=1")).toBe(true);
+    expect(isRootRobots("/archives/robots.txt")).toBe(false);
+    expect(isRootRobots("/robots.txt/")).toBe(false);
+  });
+});
+
 describe("a real site through /archives/ (D-230)", () => {
   let w: World;
   let reader: Database;
@@ -362,5 +407,21 @@ describe("a real site through /archives/ (D-230)", () => {
     expect((await get("/api/me")).status).toBe(401);
     // A public path on the admin's own host without the name is not a site's.
     expect((await get("/site.css")).status).toBe(404);
+  });
+
+  it("gathers a real site's robots.txt into the root one, its sitemap at its visitors' address (S-173)", async () => {
+    const [site] = p.sites;
+    if (site === undefined) throw new Error("site");
+    const own = await app.inject({
+      method: "GET",
+      url: "/robots.txt",
+      headers: { host: new URL(site.standIn).host, "x-forwarded-proto": "https" },
+      remoteAddress: "127.0.0.1",
+    });
+    expect(own.statusCode).toBe(200);
+    const text = rootRobotsTxt(p, [{ site, text: own.body }]);
+    expect(text).toContain("Disallow: /\nAllow: /archives/\n");
+    expect(text).toContain(`Sitemap: ${ADMIN}/archives/sitemap.txt`);
+    expect(text).not.toContain(".invalid");
   });
 });
