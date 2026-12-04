@@ -373,6 +373,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-233, T-114 to T-118 | chat with John (2026-12-03 04:10 CT) | Adding items in bulk: T-114 batch upload (D-233), T-115 photo metadata, T-116 spreadsheet import, T-117 OCR, T-118 newspapers |
 | D-235 | chat with John (2026-12-03 05:00 CT) | T-115: a photo's own details into a batch upload's new drafts |
 | S-169 to S-171 | R1 (2026-12-03 13:20 CT) | Follow-ups from the Stage 3 review of S-063: alert notices with email over HTTPS, batched cleanup deletes, hashing outside the file lock |
+| migration 0274, D-240, T-128 (parts a to d) | chat with John (2026-12-03 20:05 CT) | T-128: the Claude connector, Oculus as an MCP server with "Sign in with Oculus" (OAuth), no key in any address and no Anthropic API key |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
