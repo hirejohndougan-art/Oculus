@@ -111,6 +111,31 @@ describe("the Updates screen", () => {
       expect(screen.queryByText(/Updates aren't set up/)).toBeNull();
     });
 
+    it("asks the update job to check now, then says it is waiting (T-129)", async () => {
+      const user = userEvent.setup();
+      let asked = false;
+      const sent = fakeServer({
+        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+        "GET /api/people": [403, { error: "not_permitted" }],
+        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        "GET /api/system/update": () => [
+          200,
+          {
+            ...status({ ...checked, state: "up_to_date" }),
+            gitCheckRequestedAt: asked ? "2026-12-03T20:40:00Z" : null,
+          },
+        ],
+        "POST /api/system/update/git-check": () => {
+          asked = true;
+          return [200, { gitCheckRequestedAt: "2026-12-03T20:40:00Z" }];
+        },
+      });
+      renderAt("/settings/updates");
+      await user.click(await screen.findByRole("button", { name: "Check for updates now" }));
+      expect(await screen.findByText(/Checking for updates: you asked at/)).toBeTruthy();
+      expect(sent.some((s) => s.path === "/api/system/update/git-check")).toBe(true);
+    });
+
     it("says what to run when an update waits for its database changes", async () => {
       server(status({ ...checked, state: "held", latest: B, migrations: 2 }));
       renderAt("/settings/updates");

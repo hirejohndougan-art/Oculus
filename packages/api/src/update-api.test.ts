@@ -264,6 +264,28 @@ describe("the status", () => {
     // System managers only, like the rest of the status.
     const other = await call("GET", "/api/system/update", { as: "cataloger", server: offGit });
     expect(other.status).toBe(403);
+    // "Check for updates now" (T-129): a request the script takes next run.
+    expect(after.json.gitCheckRequestedAt).toBeNull();
+    const asked = await call("POST", "/api/system/update/git-check", {
+      as: "root",
+      server: offGit,
+      body: {},
+    });
+    expect(asked.status).toBe(200);
+    const waiting = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect(waiting.json.gitCheckRequestedAt).toBe(asked.json.gitCheckRequestedAt);
+    const notAllowed = await call("POST", "/api/system/update/git-check", {
+      as: "cataloger",
+      server: offGit,
+      body: {},
+    });
+    expect(notAllowed.status).toBe(403);
+    const noScript = await call("POST", "/api/system/update/git-check", {
+      as: "root",
+      server: off,
+      body: {},
+    });
+    expect(noScript.status).toBe(503);
   });
 
   it("says when updates aren't set up, and refuses every change", async () => {

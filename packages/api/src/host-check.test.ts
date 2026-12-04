@@ -324,7 +324,12 @@ describe("images, scanning, email, outgoing connections", () => {
   });
 
   it("warns with no scanner, or one that doesn't answer; ok when it answers", async () => {
-    expect(of(await check({}), "scanning")).toMatchObject({ status: "warning", using: "none" });
+    // No scanner at all is accepted (warn and keep running): off the Problems list.
+    expect(of(await check({}), "scanning")).toMatchObject({
+      status: "warning",
+      using: "none",
+      accepted: true,
+    });
     const env = { OCULUS_CLAMD_SOCKET: "/run/clamav/clamd.ctl" };
     expect(of(await check(env), "scanning")).toMatchObject({
       status: "ok",
@@ -335,6 +340,10 @@ describe("images, scanning, email, outgoing connections", () => {
     ).toMatchObject({
       status: "warning",
     });
+    // One set up that doesn't answer is a real problem, listed.
+    expect(
+      of(await check(env, { clamdAnswers: () => Promise.resolve(false) }), "scanning")?.accepted,
+    ).toBeUndefined();
     expect(
       of(await check({ OCULUS_CLAMD_PORT: "x", OCULUS_CLAMD_HOST: "127.0.0.1" }), "scanning")
         ?.status,

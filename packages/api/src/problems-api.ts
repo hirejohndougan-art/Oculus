@@ -53,6 +53,8 @@ export interface SelfCheck {
   readonly ok: boolean;
   /** Plain words: what is wrong and how to fix it, or that it is fine. */
   readonly detail: string;
+  /** A failure the install was built to live with: shown, but not put on the Problems list. */
+  readonly accepted?: boolean;
 }
 
 export interface ProblemsApiOptions {
@@ -151,7 +153,9 @@ export function problemsApiRoutes(options: ProblemsApiOptions, shared: Shared): 
         if (!allowed.ok) return refused(allowed, reply, log);
         const results = options.checks === undefined ? [] : await options.checks();
         for (const r of results) {
-          if (!r.ok) options.recorder?.report({ source: "check", place: r.check });
+          if (!r.ok && r.accepted !== true) {
+            options.recorder?.report({ source: "check", place: r.check, errorName: "failed" });
+          }
         }
         await options.recorder?.flush();
         return { checks: results };

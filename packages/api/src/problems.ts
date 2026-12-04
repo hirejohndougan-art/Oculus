@@ -81,20 +81,39 @@ export interface ProblemRecorder {
 
 export function createProblemRecorder(options: {
   readonly db: Queryable;
-  /** The running Oculus version, stamped on each problem. */
-  readonly version?: string;
+  /**
+   * The running Oculus version, stamped on each problem: the version itself,
+   * or a function that finds it (asked once, at the first write, so a
+   * server started without `version` still names the release it runs).
+   */
+  readonly version?: string | (() => Promise<string | null | undefined>);
   readonly flushMs?: number;
 }): ProblemRecorder {
   const pending = new Map<string, { report: ProblemReport; times: number }>();
   let flushing: Promise<void> | undefined;
   const flushMs = options.flushMs ?? PROBLEM_FLUSH_MS;
+  let version: Promise<string | undefined> | undefined;
+  const versionNow = (): Promise<string | undefined> => {
+    const given = options.version;
+    if (typeof given !== "function") return Promise.resolve(given);
+    version ??= given().then(
+      (found) => found ?? undefined,
+      () => undefined,
+    );
+    return version;
+  };
 
   async function write(): Promise<void> {
     const batch = [...pending.values()];
     pending.clear();
+    const running = await versionNow();
     for (const { report, times } of batch) {
       try {
-        await recordProblem(options.db, report, times);
+        const stamped =
+          report.version === undefined && running !== undefined
+            ? { ...report, version: running }
+            : report;
+        await recordProblem(options.db, stamped, times);
       } catch {
         // Recording a problem must never cause one.
       }
@@ -116,8 +135,7 @@ export function createProblemRecorder(options: {
   return {
     report(report) {
       try {
-        const stamped: ProblemReport =
-          options.version === undefined ? report : { ...report, version: options.version };
+        const stamped: ProblemReport = report;
         const key = JSON.stringify([
           stamped.source,
           stamped.place,
@@ -155,6 +173,12 @@ export function bugReportLink(problem: Problem): {
     `- Where: ${problem.source} / ${problem.place}`,
     `- Error: ${problem.errorName ?? "-"}${problem.errorCode === null ? "" : ` (${problem.errorCode})`}`,
     `- Happened: ${String(problem.occurrences)} times, first ${problem.firstSeen}, last ${problem.lastSeen}`,
+    ...(problem.source === "check"
+      ? [
+          "",
+          "A failed check: what Oculus found and how to fix it are on System settings › Health (not copied here, since they can name the host).",
+        ]
+      : []),
     "",
     "Code locations:",
     ...(problem.frames.length === 0

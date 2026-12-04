@@ -8,8 +8,11 @@ import {
   GIT_UPDATES_STALE_MS,
   GIT_UPDATES_STATUS_ENV,
   gitUpdateSelfCheck,
+  gitUpdateRequestFile,
   gitUpdateStatusFrom,
+  readGitUpdateRequest,
   readGitUpdateStatus,
+  requestGitUpdateCheck,
 } from "./update-git-status.js";
 
 const A = "a".repeat(40);
@@ -80,6 +83,22 @@ describe("the update script's status (D-229)", () => {
     writeFileSync(file, JSON.stringify({ ...GOOD, pad: "x".repeat(5000) }));
     expect(await readGitUpdateStatus(file, AT)).toEqual({ state: "unreadable" });
     expect(await readGitUpdateStatus(dir, AT)).toEqual({ state: "unreadable" });
+  });
+});
+
+describe("Check for updates now (T-129)", () => {
+  it("leaves a request beside the status file, read back until the script takes it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "oculus-git-request-"));
+    const file = join(dir, "oculus-update-status.json");
+    expect(gitUpdateRequestFile(file)).toBe(join(dir, "oculus-update-request"));
+    expect(await readGitUpdateRequest(file, AT)).toBeNull();
+    const at = await requestGitUpdateCheck(file, AT);
+    expect(at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(await readGitUpdateRequest(file, AT)).toBe(at);
+    // An hour on, the job has clearly not taken it: no longer shown as waiting.
+    expect(await readGitUpdateRequest(file, AT + 61 * 60 * 1000)).toBeNull();
+    writeFileSync(gitUpdateRequestFile(file), "not a time");
+    expect(await readGitUpdateRequest(file, AT)).toBeNull();
   });
 });
 

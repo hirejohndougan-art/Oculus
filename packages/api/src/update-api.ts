@@ -28,6 +28,9 @@
  * - the status's `github`: the last check (`update-github.ts` `CheckState`),
  *   or `null` when checking is off or no update keys are set.
  * - `POST /api/system/update/check`: checks now (at most once a minute).
+ * - `POST /api/system/update/git-check` (shared hosting's git pull, T-129):
+ *   asks the update script to check at its next run; the status's
+ *   `gitCheckRequestedAt` says when, until it has.
  * - `POST /api/system/update/download` `{ version }`: 202; the available
  *   release is downloaded and checked as an upload is (poll the status).
  * - `GET /api/system/update/notice`: `{ notice }`, the newer signed release
@@ -59,7 +62,11 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import { runningVersionOf, type UpdateChecker } from "./update-github.js";
-import { readGitUpdateStatus } from "./update-git-status.js";
+import {
+  readGitUpdateRequest,
+  readGitUpdateStatus,
+  requestGitUpdateCheck,
+} from "./update-git-status.js";
 import type { AutomaticUpdates } from "./update-automatic.js";
 
 export interface UpdateApiOptions {
@@ -186,6 +193,10 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
               options.gitStatusFile === undefined
                 ? null
                 : await readGitUpdateStatus(options.gitStatusFile),
+            gitCheckRequestedAt:
+              options.gitStatusFile === undefined
+                ? null
+                : await readGitUpdateRequest(options.gitStatusFile),
           };
         }
         return answer(reply, async () => ({
@@ -205,6 +216,21 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         if ("refusal" in read) return read.refusal;
         if (checker === undefined) throw new Refusal(503, "update_check_off");
         return answer(reply, async () => ({ github: await checker.checkNow() }));
+      }),
+    },
+    {
+      // "Check for updates now" on shared hosting (T-129): leaves a request
+      // the update script takes at its next run (cron, every 5 minutes).
+      method: "POST",
+      path: "/api/system/update/git-check",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        const file = options.gitStatusFile;
+        if (file === undefined) throw new Refusal(503, "update_check_off");
+        return { gitCheckRequestedAt: await requestGitUpdateCheck(file) };
       }),
     },
     {

@@ -737,15 +737,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const iiifRenderer = thumbnailsOn ? createThumbnailRenderer({ maxQueued: 8 }) : undefined;
   // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
   // private data, written in batches; stopped with the server.
-  const problems = createProblemRecorder({
-    db: options.db,
-    ...(options.version === undefined ? {} : { version: options.version }),
-  });
+  // The version: the one given, or the installed release's (a server
+  // started from the release folder isn't given one; without this every
+  // problem said "unknown").
+  const versionForChecks = async (): Promise<string> =>
+    options.version ?? (await runningVersionOf(RUNNING_ROOT).catch(() => null)) ?? "development";
+  const problems = createProblemRecorder({ db: options.db, version: versionForChecks });
   // The host check (T-111d, D-239): run, saved with what changed, and its
   // warnings and stops on the Problems list; at start when one is due (none
   // in a day, or another version's: after an update), and when asked.
-  const versionForChecks = async (): Promise<string> =>
-    options.version ?? (await runningVersionOf(RUNNING_ROOT).catch(() => null)) ?? "development";
   const checkHost = async (by: "asked" | "timer"): Promise<readonly HostProbe[]> => {
     const probes = await runHostCheck({
       env,
@@ -758,8 +758,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log({ event: "host_check_changed", code: `${c.feature}:${c.from}>${c.to}`, operation: by });
     }
     for (const p of probes) {
-      if (p.status === "warning" || p.status === "stop") {
-        problems.report({ source: "check", place: `host: ${p.label.toLowerCase()}` });
+      // Its result and feature go with it, so the list and a bug report say
+      // what failed ("host: backups (warning)", code `backups`); what was
+      // found and the fix stay on the Health screen. An accepted warning
+      // (no virus scanner) stays off the list.
+      if ((p.status === "warning" || p.status === "stop") && p.accepted !== true) {
+        problems.report({
+          source: "check",
+          place: `host: ${p.label.toLowerCase()}`,
+          errorName: p.status,
+          errorCode: p.feature,
+        });
       }
     }
     return probes;
@@ -906,6 +915,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             {
               check: "virus scanning",
               ok: scanning !== undefined,
+              // Warns and keeps running: shown, not put on the Problems list.
+              accepted: true,
               detail:
                 scanning === undefined
                   ? "No virus scanner is set up, so uploads aren't scanned. Oculus keeps running (John's decision); set up ClamAV when you can."
