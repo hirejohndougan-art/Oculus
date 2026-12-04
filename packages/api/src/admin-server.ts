@@ -95,7 +95,11 @@ import {
   AUTOMATIC_PURGE_EVERY_MS,
   clamdScanner,
   createService,
+  createChosenRenderer,
+  createInProcessRenderer,
   createThumbnailRenderer,
+  type ImageWork,
+  type ThumbnailRenderer,
   FILE_LEASE_RENEW_MS,
   pingClamd,
   openFileStore,
@@ -165,6 +169,8 @@ import {
   hostSelfCheck,
   jobsProbe,
   liveJobsOver,
+  IMAGES_IN_PROCESS,
+  imageWorkFromEnv,
   runHostCheck,
   type HostProbe,
   type ServingMode,
@@ -702,8 +708,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           db: options.countsDb,
           sites: publicSites,
           log,
-          // OAI-PMH's lists read the datestamps this pass stores (S-041, D-108).
-          oaiStamps: oaiEmail !== undefined,
+          // The datestamps this pass stores (S-041, D-108) are what OAI-PMH's
+          // lists read, and also what the public browse page, the "recent
+          // additions" block and the sitemap list (T-080d1): always stored,
+          // OAI-PMH on or not (S-178). Before, with OAI-PMH off, browse stayed
+          // empty however much was published.
+          oaiStamps: true,
           // The public search page's index (T-080d2, D-153): sites are
           // public here, so their pages are served.
           searchIndex: true,
@@ -736,10 +746,39 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Thumbnails (M-003, T-072, D-097): one renderer (a decoder child
   // process at a time), stopped with the server. Turned off, none is made.
   const thumbnailsOn = options.thumbnails !== false;
-  const thumbnails = thumbnailsOn ? createThumbnailRenderer() : undefined;
+  // Where images are made (T-111f, D-243): a decoder process, or, where the
+  // host refuses child processes, in this process with smaller limits.
+  // `auto` follows the host check's saved result for image work (D-239).
+  const imageWorkSetting = imageWorkFromEnv(env);
+  const chooseImageWork = async (): Promise<ImageWork> => {
+    // Only the probe's own finding (a child process refused twice) moves
+    // images in process: not a check that itself failed, nor one saved
+    // while OCULUS_IMAGE_WORK chose (second review of T-111f).
+    const images = (await readHostChecks(options.db)).find((c) => c.feature === "images");
+    return images?.status === "warning" && images.using === IMAGES_IN_PROCESS
+      ? "in-process"
+      : "process";
+  };
+  const imageRenderer = (options: {
+    readonly maxQueued?: number;
+    readonly regions: boolean;
+  }): ThumbnailRenderer => {
+    const queued = options.maxQueued === undefined ? {} : { maxQueued: options.maxQueued };
+    // In process, zoom regions aren't made for visitors: each would hold the
+    // event loop with no time limit, and repeatable by anyone (review).
+    const here = () => createInProcessRenderer({ ...queued, regions: options.regions });
+    if (imageWorkSetting === "process") return createThumbnailRenderer(queued);
+    if (imageWorkSetting === "in-process") return here();
+    return createChosenRenderer({
+      choose: chooseImageWork,
+      process: () => createThumbnailRenderer(queued),
+      inProcess: here,
+    });
+  };
+  const thumbnails = thumbnailsOn ? imageRenderer({ regions: true }) : undefined;
   // Its own decoder process and queue (8 waiting): a viewer asks for many
   // tiles at once, and visitors must never hold up staff thumbnails.
-  const iiifRenderer = thumbnailsOn ? createThumbnailRenderer({ maxQueued: 8 }) : undefined;
+  const iiifRenderer = thumbnailsOn ? imageRenderer({ maxQueued: 8, regions: false }) : undefined;
   // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
   // private data, written in batches; stopped with the server.
   // The version: the one given, or the installed release's (a server
@@ -1194,6 +1233,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         // The cron run stays until every queued download has run (D-246).
         await downloadWorker?.stop({ drain: cronRun });
         await problems.stop();
+        // The cron run lets a count in progress finish first (S-178): on
+        // shared hosting it is the only place the public browse list and
+        // search index are brought up to date.
+        if (cronRun) await publicSubjects?.settled();
         await publicSubjects?.stop();
         await automaticUpdates?.stop();
         await updateChecker?.stop();

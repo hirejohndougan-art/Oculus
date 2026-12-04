@@ -668,6 +668,8 @@ export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   // Larger than the scanner takes: it could never be scanned, so never kept.
   if (codes.has("too_large_to_scan")) return new Refusal(413, "too_large_to_scan");
   if (codes.has("no_thumbnail")) return new Refusal(422, "no_thumbnail");
+  // Too large to make in process on this host (T-111f): the admin says so.
+  if (codes.has("thumbnail_not_here")) return new Refusal(422, "thumbnail_not_here");
   if (codes.has("busy")) return new Refusal(503, "busy");
   if (codes.has("not_cached")) return new Refusal(405, "method_not_allowed");
   if (codes.has("files_unavailable")) return new Refusal(503, "files_unavailable");

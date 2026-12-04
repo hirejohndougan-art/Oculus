@@ -103,9 +103,12 @@ export type RenderResult =
        * killer, say), so remembered only for a while, like `timeout`, too
        * slow; `failed`: the process crashed or couldn't start, or an
        * allocation failed (says nothing about the image: never
-       * remembered); `busy`: the queue is full.
+       * remembered); `busy`: the queue is full; `not_here`: made in
+       * process (T-111f), it is too large for the smaller limits there, or
+       * a WebP, so it may be made where a decoder process can start
+       * (remembered only for a while: the host may change).
        */
-      readonly code: "refused" | "killed" | "lost" | "failed" | "busy" | "timeout";
+      readonly code: "refused" | "killed" | "lost" | "failed" | "busy" | "timeout" | "not_here";
       readonly peakBytes?: number;
     };
 
@@ -128,6 +131,11 @@ export interface ThumbnailRenderer {
   ): Promise<RenderResult>;
   /** How many decoder processes it has started (one a job, two for a job killed once). */
   processesStarted(): number;
+  /**
+   * Where it makes images now (T-111f): `in-process` when it makes them in
+   * Oculus's own process, with smaller limits. Absent: a decoder process.
+   */
+  readonly where?: () => Promise<"process" | "in-process">;
   /** Kills the decoder process; jobs still waiting are answered `busy`. */
   close(): Promise<void>;
 }

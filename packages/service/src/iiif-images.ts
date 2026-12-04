@@ -242,12 +242,16 @@ export async function iiifImage(
   }
   if (!result.ok) {
     const forGood = result.code === "refused" || result.code === "killed";
+    // Too large to make in process (T-111f): no rendering of this region
+    // here, and not remembered, since it says nothing about the image's
+    // other regions (a deep-zoom tile mustn't stop its smaller ones).
+    const notHere = result.code === "not_here";
     if (forGood || result.code === "timeout" || result.code === "lost") {
       remember(failures, memoKey(source), {
         until: forGood ? Infinity : Date.now() + RETRY_FAILED_MS,
       });
     }
-    return { ok: false, problem: forGood ? "unrenderable" : "busy" };
+    return { ok: false, problem: forGood || notHere ? "unrenderable" : "busy" };
   }
   // Kept only while the disk has room above the uploads' reserve (S-079b):
   // a rendering is never worth an upload refused for space.

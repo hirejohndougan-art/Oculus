@@ -516,10 +516,54 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
   return out;
 }
 
-async function imageWork(deps: HostCheckDeps): Promise<HostProbe> {
+/** How images are made, as set (`OCULUS_IMAGE_WORK`): `process`, `in-process`, or `auto` (unset). */
+export type ImageWorkSetting = "process" | "in-process" | "auto";
+
+/** `OCULUS_IMAGE_WORK`, read; anything else is an error naming the variable, never its value. */
+export function imageWorkFromEnv(env: Env): ImageWorkSetting {
+  const text = (env.OCULUS_IMAGE_WORK ?? "").trim();
+  if (text === "" || text === "auto") return "auto";
+  if (text === "process" || text === "in-process") return text;
+  throw new Error('OCULUS_IMAGE_WORK must be "process", "in-process" or "auto".');
+}
+
+/**
+ * The way in use when the host refused a child process twice (T-111f): the
+ * one saved result that moves image work in process when it is `auto`.
+ */
+export const IMAGES_IN_PROCESS = "in Oculus's own process, with smaller limits (T-111f)";
+
+/** In plain words, what is made in process (T-111f; IN_PROCESS_LIMITS in @oculus/service). */
+const IN_PROCESS_WORDS =
+  "thumbnails and zoom images are made inside Oculus's own process, from JPEG, PNG and GIF files up to 12 MiB and 16 megapixels; larger images and WebP files show a placeholder saying they are too large to preview on this host, and zoom images (IIIF) aren't made";
+
+async function imageWork(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
   const base = { feature: "images", label: "Image work" };
+  let setting: ImageWorkSetting;
   try {
-    await withTimeout(deps.tryChild());
+    setting = imageWorkFromEnv(input.env);
+  } catch (error) {
+    return {
+      ...base,
+      status: "stop",
+      using: "none",
+      detail: error instanceof Error ? error.message : "OCULUS_IMAGE_WORK can't be read.",
+      fix: "Correct OCULUS_IMAGE_WORK, or remove it so Oculus chooses.",
+    };
+  }
+  if (setting === "in-process") {
+    return {
+      ...base,
+      status: "fallback",
+      using: "in Oculus's own process (OCULUS_IMAGE_WORK), with smaller limits",
+      detail: `As set, ${IN_PROCESS_WORDS}.`,
+      fix: "Where the host lets Oculus start a child process, remove OCULUS_IMAGE_WORK so every image gets a thumbnail.",
+    };
+  }
+  try {
+    // Tried twice: one refusal under a passing load (EAGAIN, a busy
+    // moment) mustn't move image work into the server's own process.
+    await withTimeout(deps.tryChild()).catch(() => withTimeout(deps.tryChild()));
     return {
       ...base,
       status: "ok",
@@ -527,12 +571,25 @@ async function imageWork(deps: HostCheckDeps): Promise<HostProbe> {
       detail: "Thumbnails and zoom images are made in a separate process with its own limits.",
     };
   } catch (error) {
+    const code = codeOf(error);
+    if (setting === "process") {
+      return {
+        ...base,
+        status: "stop",
+        using: "none",
+        detail: `This host won't start a child process (${code}), and OCULUS_IMAGE_WORK=process asks for one, so thumbnails and zoom images can't be made.`,
+        fix: "Ask your host to allow Node.js to start child processes, or remove OCULUS_IMAGE_WORK so Oculus makes smaller ones in its own process.",
+      };
+    }
+    // T-111f: the strict plan holds the memory there, within smaller
+    // limits. A warning, so the Problems list says images are made without
+    // the decoder process's hard cap and larger ones get no preview.
     return {
       ...base,
-      status: "stop",
-      using: "none",
-      detail: `This host won't start a child process (${codeOf(error)}), so thumbnails and zoom images can't be made.`,
-      fix: "Ask your host to allow Node.js to start child processes. Uploads are kept either way; images show without thumbnails until then.",
+      status: "warning",
+      using: IMAGES_IN_PROCESS,
+      detail: `This host won't start a child process (${code}), so ${IN_PROCESS_WORDS}.`,
+      fix: "Ask your host to allow Node.js to start child processes, so every image gets a thumbnail.",
     };
   }
 }
@@ -819,7 +876,7 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
   const results = await Promise.all([
     safe("jobs", "Background jobs", () => jobsProbe(input, first, deps)),
     safe("database", "Database", () => database(input, deps)),
-    safe("images", "Image work", () => imageWork(deps)),
+    safe("images", "Image work", () => imageWork(input, deps)),
     safe("scanning", "Virus scanning", () => scanning(input, deps)),
     safe("email", "Email", () => email(input, deps)),
     safe("files", "Files folder", () => filesFolder(input, deps)),

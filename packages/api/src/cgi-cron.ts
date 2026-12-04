@@ -10,6 +10,15 @@
  * leaves to it. Each run's start and end are recorded (T-111e, D-242), so
  * the health screen and the Problems list can say when cron has stopped.
  *
+ * It also runs the public sites' background pass (S-178): the counts, the
+ * stored datestamps the browse page, "recent additions" and the sitemap
+ * list, and the public search index. A request's own process can't: it
+ * closes as soon as it has answered, before a pass ends. So this run opens
+ * the public reader's pool (`OCULUS_PUBLIC_DATABASE_URL`) and sees the
+ * public sites the same way `cgi.js` does, path sites included (D-230), and
+ * lets a pass in progress finish before it closes. Without the public pool
+ * (no public sites) it does what it did before.
+ *
  * BUILT, NOT REVIEWED (John, 2026-12-01).
  */
 import { realpathSync } from "node:fs";
@@ -18,6 +27,9 @@ import { openDatabase, recordCronEnd, recordCronStart, type DatabaseOptions } fr
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
+import { pathSitesFromEnv, replaceStandIns, withPathSites, type PathSites } from "./path-sites.js";
+import { publicPoolOptions } from "./public-api.js";
+import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
 
 /**
@@ -51,11 +63,25 @@ export async function runCgiCron(
   }
   const seconds = Number(env.OCULUS_CRON_SECONDS ?? "50");
   const holdMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 50_000;
+  // The public sites as cgi.js sees them, path sites included (D-230), so
+  // the pass counts the same sites at the same origins the pages are read at.
+  let paths: PathSites | undefined;
+  try {
+    paths = pathSitesFromEnv(env);
+  } catch (error) {
+    err(`Oculus cron did not run: ${error instanceof Error ? error.message : "bad settings"}`);
+    return 1;
+  }
   const serverEnv: Record<string, string | undefined> = {
     OCULUS_TRUSTED_PROXY: "loopback",
-    ...env,
+    ...(paths === undefined ? env : withPathSites(env, paths)),
   };
   const db = openDatabase(url, cronPoolOptions());
+  const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
+  const publicDb =
+    publicUrl !== undefined && publicUrl.trim() !== ""
+      ? openDatabase(publicUrl, publicPoolOptions())
+      : undefined;
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   let started = false;
@@ -80,6 +106,11 @@ export async function runCgiCron(
         // A host check when one is due (T-111d): daily, and after an update.
         hostCheckFirstAfterMs: 10,
       },
+      ...(paths === undefined
+        ? {}
+        : { publicAddress: (origin: string) => replaceStandIns(paths, origin) }),
+      // The public pass (S-178) on the writer's pool, as cgi.js gives it.
+      ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
     });
     await new Promise((resolve) => setTimeout(resolve, holdMs));
     await recordCronEnd(db, "ok").catch(() => undefined);
@@ -91,6 +122,7 @@ export async function runCgiCron(
   } finally {
     await app?.close().catch(() => undefined);
     await mailer?.close().catch(() => undefined);
+    await publicDb?.close().catch(() => undefined);
     await db.close().catch(() => undefined);
   }
 }

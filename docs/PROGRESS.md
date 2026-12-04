@@ -2,6 +2,19 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-04 CT — O10 — T-111f Image work without child processes (risky)
+- Result: merged, not reviewed (Stage 3 review later)
+- What changed: createInProcessRenderer and createChosenRenderer (thumbnails-in-process.ts); planDecode's budget from the limits (never above the process's); 422 thumbnail_not_here and the admin's note; OCULUS_IMAGE_WORK; the host check's image work a warning when in process. Branch autopilot/T-111f.
+- Decisions: D-243
+- Review: two independent security reviews (subagents); fixed: region plan miss, a failed region stopping a whole image's zoom, the note before the first render, a single failed probe moving images in process, a 0 budget widening, work after close, visitors repeating slow decodes (no regions in process for the public image service), the choice following a failed check. Filed S-172.
+- Gate: PASS · tests_passing 8085 (floor 8018) · npm audit clean
+- Next: T-111e and T-111g merges (O10)
+
+## 2026-12-03 21:55 CT — Claude chat with John — S-178: the public browse list and search index filled on shared hosting
+- Result: merged, not reviewed (risky: the cron run's work and pool)
+- What changed: found on the live install, where ten records copied from Omeka and published never showed on Browse or in search. The background pass stored the datestamps that browse, "recent additions" and the sitemap read only with `OCULUS_OAI_ADMIN_EMAIL` set; it now always does. In one-request mode nothing ran the pass to its end: `cgi-cron.js` now opens the public pool (`OCULUS_PUBLIC_DATABASE_URL`), sees path sites as `cgi.js` does (D-230), and waits for a pass in progress before closing (`PublicSubjects.settled`, which starts one if none has). Each cron run counts afresh, since it keeps nothing between runs. No migration.
+- Gate: admin-server.public-pass.test.ts (2, both fail without the fix), admin-server, cgi-pools, oai-pmh, browse, home, search and subjects tests (2255), typecheck, ESLint, Prettier
+
 ## 2026-12-04 CT — O10 — T-111e Warn when cron hasn't run
 - Result: built, not reviewed
 - What changed: cron_runs (migration 0275); cgi-cron records each run; the background-jobs probe warns when cron never ran, stopped, is cut off or failed; the health screen reads it live in one-request mode; Problems list. Branch autopilot/T-111e.

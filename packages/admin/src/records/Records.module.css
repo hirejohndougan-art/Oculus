@@ -396,6 +396,10 @@
   font: 600 var(--size-caption) var(--font-body);
   color: var(--placeholder-text);
 }
+.thumbNote {
+  display: block;
+  font-weight: 400;
+}
 .fileActions {
   display: flex;
   flex-wrap: wrap;

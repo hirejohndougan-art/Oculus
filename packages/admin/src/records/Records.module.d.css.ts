@@ -50,6 +50,7 @@ declare const styles: {
   readonly textarea: string;
   readonly thumb: string;
   readonly thumbButton: string;
+  readonly thumbNote: string;
   readonly thumbPlaceholder: string;
   readonly upload: string;
   readonly uploadName: string;
