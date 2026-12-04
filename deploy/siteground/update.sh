@@ -154,9 +154,25 @@ if ! { git fetch -q origin "$BRANCH" && git checkout -q --force --detach "$NEW";
   say "update: couldn't check out ${NEW:0:8} in $NEXT; nothing changed."
   exit 1
 fi
-if ! bash -c "$BUILD" >>"$LOG" 2>&1; then
+# The admin's build is the heaviest step (Vite; it has run out of memory
+# under cron, 2026-12-04). When nothing it is built from changed and the
+# running copy has a whole build, that build is copied instead (S-184).
+RUN_BUILD="$BUILD"
+if [ "${OCULUS_UPDATE_ALWAYS_BUILD_ADMIN:-}" != "on" ] &&
+  [ -f "$ACTIVE/packages/admin/dist/index.html" ] &&
+  git -C "$NEXT" diff --quiet "$CUR" "$NEW" -- packages/admin packages/core package.json package-lock.json 2>>"$LOG"; then
+  RUN_BUILD="${OCULUS_UPDATE_SERVER_BUILD:-npm ci --no-audit --no-fund && npm run build:server}"
+  log "update: the admin is unchanged since ${CUR:0:8}; its build is copied, not made again."
+fi
+if ! bash -c "$RUN_BUILD" >>"$LOG" 2>&1; then
   say "update: the build of ${NEW:0:8} failed (details above in $LOG); the site stays on ${CUR:0:8}."
   exit 1
+fi
+if [ "$RUN_BUILD" != "$BUILD" ]; then
+  if ! { rm -rf "$NEXT/packages/admin/dist" && cp -a "$ACTIVE/packages/admin/dist" "$NEXT/packages/admin/dist"; } >>"$LOG" 2>&1; then
+    say "update: couldn't copy the admin's build to $NEXT; the site stays on ${CUR:0:8}."
+    exit 1
+  fi
 fi
 if [ ! -f "$NEXT/packages/api/dist/cgi.js" ] || [ ! -f "$NEXT/packages/admin/dist/index.html" ]; then
   say "update: the build of ${NEW:0:8} is incomplete; the site stays on ${CUR:0:8}."
