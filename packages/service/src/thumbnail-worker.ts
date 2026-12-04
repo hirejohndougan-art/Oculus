@@ -2152,9 +2152,9 @@ export function precheckThumbnail(format: string, head: Uint8Array, limits: Imag
 /** A decode's budget under `limits`: theirs, never above `DECODE_BUDGET_BYTES`. */
 function budgetOf(limits: ImageLimits): number {
   const own = limits.budgetBytes;
-  return own !== undefined && Number.isFinite(own) && own > 0
-    ? Math.min(own, DECODE_BUDGET_BYTES)
-    : DECODE_BUDGET_BYTES;
+  if (own === undefined) return DECODE_BUDGET_BYTES;
+  // A budget given but not a positive number allows nothing, never more.
+  return Number.isFinite(own) && own > 0 ? Math.min(own, DECODE_BUDGET_BYTES) : 0;
 }
 
 export function planDecode(
@@ -2238,8 +2238,11 @@ export function planDecode(
     perPixel = 1 + 4 + SCALE_BYTES_PER_PIXEL;
   }
   if (!withinLimits({ width, height }, limits)) throw new ImageRefused("too_large");
+  // With a budget of its own (in process, T-111f), a region's output and
+  // its encoding count on a whole decode too: no hard cap catches them there.
+  const regionExtra = limits.budgetBytes === undefined ? 0 : extraBytes;
   const plan = (): number =>
-    Math.ceil((width * height * perPixel + extra + bytes.length) * PLAN_MARGIN);
+    Math.ceil((width * height * perPixel + extra + regionExtra + bytes.length) * PLAN_MARGIN);
   // The cheap estimate first: past the budget, nothing more is read.
   if (plan() > budget) {
     // A JPEG too large to decode whole is decoded at a scale (T-074a: its

@@ -2096,7 +2096,8 @@ export function fileOperations(
       if (cached === "none") return noThumbnail();
       if (cached !== undefined && clock().getTime() - cached.timedOutAt < THUMBNAIL_RETRY_MS) {
         // Made in process (T-111f), the wait is for a host that can do more.
-        return renderer?.where?.() === "in-process" ? notHere() : noThumbnail();
+        const where = await renderer?.where?.().catch(() => undefined);
+        return where === "in-process" ? notHere() : noThumbnail();
       }
       if (options.cacheOnly === true) {
         return refusal(["fileId"], "not_cached", "No thumbnail is cached for this file.");

@@ -421,7 +421,9 @@ async function imageWork(input: HostCheckInput, deps: HostCheckDeps): Promise<Ho
     };
   }
   try {
-    await withTimeout(deps.tryChild());
+    // Tried twice: one refusal under a passing load (EAGAIN, a busy
+    // moment) mustn't move image work into the server's own process.
+    await withTimeout(deps.tryChild()).catch(() => withTimeout(deps.tryChild()));
     return {
       ...base,
       status: "ok",
@@ -439,10 +441,12 @@ async function imageWork(input: HostCheckInput, deps: HostCheckDeps): Promise<Ho
         fix: "Ask your host to allow Node.js to start child processes, or remove OCULUS_IMAGE_WORK so Oculus makes smaller ones in its own process.",
       };
     }
-    // T-111f: the strict plan holds the memory there, within smaller limits.
+    // T-111f: the strict plan holds the memory there, within smaller
+    // limits. A warning, so the Problems list says images are made without
+    // the decoder process's hard cap and larger ones get no preview.
     return {
       ...base,
-      status: "fallback",
+      status: "warning",
       using: "in Oculus's own process, with smaller limits (T-111f)",
       detail: `This host won't start a child process (${code}), so ${IN_PROCESS_WORDS}.`,
       fix: "Ask your host to allow Node.js to start child processes, so every image gets a thumbnail.",

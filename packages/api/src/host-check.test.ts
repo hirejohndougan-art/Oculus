@@ -151,14 +151,32 @@ describe("images, scanning, email, outgoing connections", () => {
   it("falls back to image work in process when the host refuses child processes (T-111f)", async () => {
     const r = await check({}, { tryChild: fail("EAGAIN") });
     expect(of(r, "images")).toMatchObject({
-      status: "fallback",
+      status: "warning",
       using: "in Oculus's own process, with smaller limits (T-111f)",
     });
     expect(of(r, "images")?.detail).toContain("EAGAIN");
     expect(of(r, "images")?.detail).toContain("12 MiB and 16 megapixels");
     expect(of(r, "images")?.detail).not.toContain("/secret/path");
+    // On the Problems list: made without the decoder process's hard cap.
     const images = of(r, "images");
-    if (images !== undefined) expect(hostSelfCheck(images).ok).toBe(true);
+    if (images !== undefined) expect(hostSelfCheck(images).ok).toBe(false);
+  });
+
+  it("tries a child process twice before falling back (one refusal under load isn't enough)", async () => {
+    let tries = 0;
+    const r = await check(
+      {},
+      {
+        tryChild: () => {
+          tries++;
+          return tries === 1
+            ? Promise.reject(Object.assign(new Error("busy"), { code: "EAGAIN" }))
+            : Promise.resolve();
+        },
+      },
+    );
+    expect(tries).toBe(2);
+    expect(of(r, "images")).toMatchObject({ status: "ok" });
   });
 
   it("follows OCULUS_IMAGE_WORK: in process without asking, a stop when a process is required and refused", async () => {

@@ -242,10 +242,11 @@ export async function iiifImage(
   }
   if (!result.ok) {
     const forGood = result.code === "refused" || result.code === "killed";
-    // Too large to make in process (T-111f): no rendering here, tried again
-    // after a while, as the host may change.
+    // Too large to make in process (T-111f): no rendering of this region
+    // here, and not remembered, since it says nothing about the image's
+    // other regions (a deep-zoom tile mustn't stop its smaller ones).
     const notHere = result.code === "not_here";
-    if (forGood || notHere || result.code === "timeout" || result.code === "lost") {
+    if (forGood || result.code === "timeout" || result.code === "lost") {
       remember(failures, memoKey(source), {
         until: forGood ? Infinity : Date.now() + RETRY_FAILED_MS,
       });

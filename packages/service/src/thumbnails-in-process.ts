@@ -49,6 +49,13 @@ export const IN_PROCESS_LIMITS: Required<ImageLimits> = Object.freeze({
 /** The largest file an image is made from in process (12 MiB): it is read whole. */
 export const IN_PROCESS_SOURCE_MAX_BYTES = 12 * 1024 * 1024;
 
+/**
+ * The largest zoom region made in process (1 megapixel, as 1,024 × 1,024
+ * tiles): a viewer asks for tiles, and a larger output would add its own
+ * scaling and encoding on top of the decode.
+ */
+export const IN_PROCESS_REGION_MAX_PIXELS = 1_048_576;
+
 /** The formats made in process: not WebP (see above). */
 export const IN_PROCESS_TYPES: ReadonlySet<string> = new Set([
   "image/jpeg",
@@ -86,7 +93,13 @@ function narrower(a: Required<ImageLimits>, b: ImageLimits | undefined): Require
   return Object.freeze({
     maxPixels: Math.min(a.maxPixels, b.maxPixels, THUMBNAIL_LIMITS.maxPixels),
     maxSide: Math.min(a.maxSide, b.maxSide, THUMBNAIL_LIMITS.maxSide),
-    budgetBytes: Math.min(a.budgetBytes, b.budgetBytes ?? a.budgetBytes),
+    // Not a positive number: nothing is allowed, never the default budget.
+    budgetBytes:
+      b.budgetBytes === undefined
+        ? a.budgetBytes
+        : Number.isFinite(b.budgetBytes) && b.budgetBytes > 0
+          ? Math.min(a.budgetBytes, b.budgetBytes)
+          : 0,
   });
 }
 
@@ -112,6 +125,12 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
 
   async function run(job: Pending): Promise<RenderResult> {
     if (!IN_PROCESS_TYPES.has(job.format)) return { ok: false, code: "not_here" };
+    if (
+      job.region !== undefined &&
+      !(job.region.width * job.region.height <= IN_PROCESS_REGION_MAX_PIXELS)
+    ) {
+      return { ok: false, code: "not_here" };
+    }
     let bytes: Uint8Array | undefined;
     try {
       bytes = job.source instanceof Uint8Array ? job.source : readWhole(job.source.fd, sourceMax);
@@ -147,7 +166,11 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
     working = true;
     // A later turn of the event loop, so what waits in between is answered.
     setImmediate(() => {
-      void run(job)
+      // Closed meanwhile: nothing more is decoded.
+      const work: Promise<RenderResult> = closed
+        ? Promise.resolve({ ok: false, code: "busy" })
+        : run(job);
+      void work
         .catch((): RenderResult => ({ ok: false, code: "failed" }))
         .then((result) => {
           working = false;
@@ -191,7 +214,7 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
       signal?: AbortSignal,
     ) => enqueue({ format, source, box: 0, region: Object.freeze({ ...region }) }, signal),
     processesStarted: () => 0,
-    where: () => "in-process" as const,
+    where: () => Promise.resolve("in-process" as const),
     close(): Promise<void> {
       closed = true;
       for (const pending of queue.splice(0)) pending.done({ ok: false, code: "busy" });
@@ -273,7 +296,11 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
       return renderer.renderRegion(format, source, region, signal);
     },
     processesStarted: () => processRenderer?.processesStarted() ?? 0,
-    where: () => chosen,
+    // Chosen first if it hasn't been (a cached answer comes before any render).
+    where: async () => {
+      await current();
+      return chosen;
+    },
     async close(): Promise<void> {
       closed = true;
       await Promise.all([processRenderer?.close(), inProcessRenderer?.close()]);

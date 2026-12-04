@@ -135,7 +135,7 @@ export interface ThumbnailRenderer {
    * Where it makes images now (T-111f): `in-process` when it makes them in
    * Oculus's own process, with smaller limits. Absent: a decoder process.
    */
-  readonly where?: () => "process" | "in-process";
+  readonly where?: () => Promise<"process" | "in-process">;
   /** Kills the decoder process; jobs still waiting are answered `busy`. */
   close(): Promise<void>;
 }

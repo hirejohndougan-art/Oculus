@@ -112,6 +112,14 @@ describe("the smaller limits (T-111f)", () => {
     expect(() =>
       planDecode("image/png", makePng(8, 8), { ...THUMBNAIL_LIMITS, budgetBytes: 1e15 }),
     ).not.toThrow();
+    // A budget of 0, below zero or not a number allows nothing, never the default.
+    for (const budgetBytes of [0, -1, Number.NaN]) {
+      const none = fresh({ limits: { ...IN_PROCESS_LIMITS, budgetBytes } });
+      expect(codeOf(await none.render("image/jpeg", makeJpeg(16, 16), 8))).toBe("not_here");
+      expect(() =>
+        planDecode("image/png", makePng(8, 8), { ...THUMBNAIL_LIMITS, budgetBytes }),
+      ).toThrow("too_large");
+    }
     // A budget above the process's is cut to it.
     const bombish = { ...THUMBNAIL_LIMITS, budgetBytes: Number.POSITIVE_INFINITY };
     const big = await zeroPng(6000, 6000);
@@ -139,7 +147,7 @@ describe("the smaller limits (T-111f)", () => {
     }
     expect(planDecode("image/jpeg", flatJpeg(4000, 3000), IN_PROCESS_LIMITS).scale).toBeDefined();
     expect(r.processesStarted()).toBe(0);
-    expect(r.where?.()).toBe("in-process");
+    expect(await r.where?.()).toBe("in-process");
   });
 });
 
@@ -235,6 +243,42 @@ describe("hostile and oversized images, made in process (T-111f)", () => {
       height: 1500,
     });
     expect(big === undefined ? "" : codeOf(big)).toBe("not_here");
+    // An output over a megapixel isn't made here, whatever the image.
+    const wide = await r.renderRegion?.("image/jpeg", jpeg, {
+      x: 0,
+      y: 0,
+      w: 400,
+      h: 300,
+      width: 1200,
+      height: 900,
+    });
+    expect(wide === undefined ? "" : codeOf(wide)).toBe("not_here");
+  });
+
+  it("counts a region's output in the plan of a whole decode here (review: twice the plan)", async () => {
+    // 2,000 × 2,000 grey: its decode fits the budget here; a full-size
+    // region's scaling and encoding on top don't.
+    const png = await zeroPng(2000, 2000, 8, 0);
+    const extra = 16 * 512 * 512;
+    const alone = planDecode("image/png", png, IN_PROCESS_LIMITS);
+    expect(alone.bytes).toBeLessThanOrEqual(IN_PROCESS_LIMITS.budgetBytes);
+    const withRegion = planDecode("image/png", png, IN_PROCESS_LIMITS, undefined, extra);
+    expect(withRegion.bytes - alone.bytes).toBeGreaterThanOrEqual(extra);
+    // A full-size 2,000² region on top is over the budget here.
+    expect(() =>
+      planDecode("image/png", png, IN_PROCESS_LIMITS, undefined, 16 * 1000 * 1000),
+    ).toThrow("too_large");
+    // The decoder process's plan is unchanged (its hard cap holds the rest).
+    expect(planDecode("image/png", png, THUMBNAIL_LIMITS, undefined, extra).bytes).toBe(
+      planDecode("image/png", png, THUMBNAIL_LIMITS).bytes,
+    );
+  });
+
+  it("decodes nothing more once closed, even a job already started on its way", async () => {
+    const r = createInProcessRenderer({ maxQueued: 1 });
+    const job = r.render("image/jpeg", makeJpeg(64, 64), 32);
+    await r.close();
+    expect(codeOf(await job)).toBe("busy");
   });
 });
 
@@ -311,13 +355,13 @@ describe("choosing where images are made (T-111f)", () => {
     });
     const jpeg = makeJpeg(8, 8);
     expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("not_here");
-    expect(r.where?.()).toBe("in-process");
+    expect(await r.where?.()).toBe("in-process");
     await r.render("image/jpeg", jpeg, 32);
     expect(asked).toBe(1);
     clock = 1000;
     answer = "process";
     expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("refused");
-    expect(r.where?.()).toBe("process");
+    expect(await r.where?.()).toBe("process");
     expect(r.processesStarted()).toBe(1);
     clock = 2000;
     answer = new Error("database down");
