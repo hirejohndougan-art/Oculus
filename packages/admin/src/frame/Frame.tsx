@@ -121,6 +121,26 @@ export function Frame() {
     retry?: () => void;
   }>();
   const [switching, setSwitching] = useState(false);
+  // On a narrow screen the sidebar is a drawer, opened from the top bar's
+  // Menu button and closed by choosing a place, Escape or the backdrop
+  // (John, 2026-12-04: on a phone it showed first, the page far below).
+  const [navOpen, setNavOpen] = useState(false);
+  // Choosing a place closes it (set during render, as React advises).
+  const [navPath, setNavPath] = useState(location.pathname);
+  if (navPath !== location.pathname) {
+    setNavPath(location.pathname);
+    setNavOpen(false);
+  }
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [navOpen]);
   const ended = me.error instanceof ApiError && me.error.status === 401;
   useEffect(() => {
     // The session ended on the server: forget everything of it before the
@@ -262,7 +282,25 @@ export function Frame() {
       <a className={styles.skip} href="#main">
         Skip to main content
       </a>
-      <nav className={styles.sidebar} aria-label="Oculus">
+      {navOpen ? (
+        <div
+          className={styles.backdrop}
+          aria-hidden="true"
+          onClick={() => {
+            setNavOpen(false);
+          }}
+        />
+      ) : null}
+      <nav
+        id="oculus-nav"
+        className={styles.sidebar}
+        aria-label="Oculus"
+        data-open={navOpen ? "true" : "false"}
+        onClick={(e) => {
+          // Any link chosen, even the page already shown, closes the drawer.
+          if (e.target instanceof Element && e.target.closest("a") !== null) setNavOpen(false);
+        }}
+      >
         <div className={styles.brand}>
           <span className={styles.wordmark}>
             <span className={styles.icon} aria-hidden="true" />
@@ -367,6 +405,22 @@ export function Frame() {
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>
+          <button
+            type="button"
+            className={styles.menuButton}
+            aria-expanded={navOpen}
+            aria-controls="oculus-nav"
+            onClick={() => {
+              setNavOpen((open) => !open);
+            }}
+          >
+            <span className={styles.menuBars} aria-hidden="true" />
+            Menu
+          </button>
+          <span className={styles.topbarBrand} aria-hidden="true">
+            <span className={styles.icon} />
+            Oculus
+          </span>
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
           <MenuTrigger>

@@ -59,6 +59,28 @@ describe("the frame", () => {
     );
   });
 
+  it("opens and closes the sidebar as a drawer from the Menu button (narrow screens)", async () => {
+    fakeServer({ "GET /api/me": [200, me([A1])] });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    const menu = screen.getByRole("button", { name: "Menu" });
+    const nav = screen.getByRole("navigation", { name: "Oculus" });
+    expect(menu.getAttribute("aria-controls")).toBe(nav.id);
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(nav.getAttribute("data-open")).toBe("false");
+    await userEvent.click(menu);
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    expect(nav.getAttribute("data-open")).toBe("true");
+    await userEvent.keyboard("{Escape}");
+    expect(nav.getAttribute("data-open")).toBe("false");
+    // Choosing a place closes it too.
+    await userEvent.click(menu);
+    await userEvent.click(within(nav).getByRole("link", { name: /Item records/ }));
+    await waitFor(() => {
+      expect(nav.getAttribute("data-open")).toBe("false");
+    });
+  });
+
   it("opens the site's public home in a new tab, with nothing of the session (T-070)", async () => {
     fakeServer({
       "GET /api/me": [200, me([{ ...A1, publicOrigin: "http://localhost:4781" } as typeof A1])],

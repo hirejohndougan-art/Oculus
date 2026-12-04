@@ -2,6 +2,7 @@
 declare const styles: {
   readonly account: string;
   readonly accountName: string;
+  readonly backdrop: string;
   readonly body: string;
   readonly brand: string;
   readonly card: string;
@@ -16,6 +17,8 @@ declare const styles: {
   readonly listbox: string;
   readonly loading: string;
   readonly menu: string;
+  readonly menuBars: string;
+  readonly menuButton: string;
   readonly menuInfo: string;
   readonly menuItem: string;
   readonly navGroup: string;
@@ -42,6 +45,7 @@ declare const styles: {
   readonly sidebar: string;
   readonly skip: string;
   readonly topbar: string;
+  readonly topbarBrand: string;
   readonly updateActions: string;
   readonly updateNotes: string;
   readonly updateNotice: string;

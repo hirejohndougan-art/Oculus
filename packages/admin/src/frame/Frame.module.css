@@ -365,6 +365,108 @@
 }
 
 /* Printing (T-073c3a): only the page itself, without the sidebar and top bar. */
+/* The Menu button and the small wordmark show only on narrow screens. */
+.menuButton,
+.topbarBrand {
+  display: none;
+}
+.menuButton {
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-height);
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  font: 600 var(--size-small) var(--font-body);
+  cursor: pointer;
+}
+.menuButton:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+/* Three bars, drawn with borders and a shadow: no icon file or font. */
+.menuBars {
+  display: block;
+  width: 18px;
+  height: 2px;
+  background: currentColor;
+  box-shadow:
+    0 -6px 0 currentColor,
+    0 6px 0 currentColor;
+}
+.topbarBrand {
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font: 700 18px var(--font-heading);
+  color: var(--ink);
+}
+.topbarBrand .icon {
+  width: 24px;
+  height: 24px;
+}
+.backdrop {
+  display: none;
+}
+/* Phones and narrow tablets (John, 2026-12-04): the page first, the
+   sidebar a drawer from the left. */
+@media (max-width: 860px) {
+  .frame {
+    display: block;
+  }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: min(300px, 86vw);
+    overflow-y: auto;
+    box-sizing: border-box;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+  .sidebar[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+  }
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(15, 23, 42, 0.45);
+  }
+  .menuButton,
+  .topbarBrand {
+    display: inline-flex;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    justify-content: flex-start;
+    padding: 8px 12px;
+    min-height: 56px;
+  }
+  .content {
+    padding: 16px 12px;
+  }
+  .accountName {
+    display: none;
+  }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar[data-open="true"] {
+    transition: none;
+  }
+}
 @media print {
   .skip,
   .sidebar,
