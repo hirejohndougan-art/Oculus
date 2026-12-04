@@ -3187,6 +3187,17 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **Not done here** (T-128d and later): an upload link for files (Blueprint's pattern) so Claude can attach files over the connector; client ID metadata documents (the 2025-11-25 alternative to registration).
 - **Tests:** `connector-api.test.ts` (16: discovery, registration, PKCE and single-use codes, the page's routes, the MCP methods, the level and access cuts, risky asking first, rotation and reuse, the switch, disconnecting, a password change), `Connections.test.tsx`, plus the existing assistant, route and origin tests.
 
+## D-246 — Connector downloads in the background; site images, the logo and updates over the connector (2026-12-03, chat with John)
+
+- **Status:** accepted (built, T-128d). Amends D-244.
+- **Why.** John asked to close D-244's open items: site images and the logo, and long downloads on SiteGround (each web request there is one process under the host's time limit; Claude's own call to the connector has a limit too). He also asked that Claude be able to start an update.
+- **Decision.**
+  - **Downloads never run inside a web request.** `upload_from_url` and `site_image_from_url` check the address and the target, then queue a job: a file in `OCULUS_DOWNLOAD_QUEUE` (default `~/.oculus-downloads`, 0700), sealed with the server's key and bound to the connection and its purpose (db `sealForConnection`), claimed by an atomic rename, put back after 30 minutes if its worker died, its sealed result kept a day for `download_status`. A server on a port runs the queue at once (the tool waits up to 20 seconds and answers the result if it is done) and every 10 seconds; on shared hosting a request only queues, and the cron run (cgi-cron.ts, every 5 minutes) runs the queue and stays until it is empty (taking new jobs for at most 25 minutes). At most 20 waiting per connection. No table, so no migration (a migration would also need the database owner's password to install).
+  - **Site images and the logo** by address (`site_image_from_url`) or upload address (`make_site_upload_address`, the description in `?description=`), through the service's own `mayAddSiteMedia`/`addSiteMedia` and `maySetSiteLogo`/`setSiteLogo`. These are `risky` tools (full access, asking the person first), since the logo shows on the public site at once.
+  - **Updates:** `update_status` (read) and `check_for_updates` (risky). Both are for system managers only (the same check as the Problems list). On shared hosting the second leaves the update script's request (T-129); elsewhere it runs the GitHub check. An update that changes the database still waits for the owner's password, which Claude never handles.
+  - **The "files" ability.** A connector upload to a record needs "Upload and attach files" in the person's Claude level (or a system-wide level), not only "catalog". The admin's own attach rule accepts records.edit, so "catalog" alone would otherwise allow it.
+- **Still open.** The Claude panel's own upload tools still follow the admin's attach rule ("catalog" suffices); whether they should need "files" too is for John.
+
 ## D-244 — The connector uploads files with nothing done in a browser (2026-12-03, chat with John)
 
 - **Status:** accepted (built, T-128d). Amends D-240 (the connector offered no uploads) and T-128d's plan (a browser page the person drops files on).

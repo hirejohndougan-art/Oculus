@@ -461,33 +461,36 @@ export async function liveConnectorGrant(
   });
 }
 
-const UPLOAD_ADDRESS_CONTEXT = "oculus/connector-upload-address/v1";
+/** What a sealed connector item is for: each has its own seal context. */
+export type ConnectorSealPurpose = "upload-address" | "download-job" | "download-result";
+
+const sealContext = (purpose: ConnectorSealPurpose, grantId: string): string =>
+  `oculus/connector-${purpose}/v1/${grantId}`;
 
 /**
- * Seals what a connector upload address holds (T-128d) under the server's
- * key, bound to the connection (`grantId`, as the seal's additional data):
- * it can't be read, changed, made without the key or used with another
- * connection. Base64url.
+ * Seals something the connector hands out or keeps outside the database
+ * (T-128d: an upload address, a queued download and its result) under the
+ * server's key, bound to its purpose and to the connection (`grantId`, as
+ * the seal's additional data): it can't be read, changed, made without the
+ * key, used for another purpose or with another connection. Base64url.
  */
-export function sealConnectorUploadAddress(
+export function sealForConnection(
   keyring: SecretKeyring,
+  purpose: ConnectorSealPurpose,
   grantId: string,
   body: Uint8Array,
 ): string {
-  return sealSecret(keyring, body, `${UPLOAD_ADDRESS_CONTEXT}/${grantId}`).toString("base64url");
+  return sealSecret(keyring, body, sealContext(purpose, grantId)).toString("base64url");
 }
 
-/** What a sealed upload address holds, or `undefined` for anything not sealed by us for this connection. */
-export function openConnectorUploadAddress(
+/** What `sealForConnection` sealed, or `undefined` for anything not sealed by us for this purpose and connection. */
+export function openForConnection(
   keyring: SecretKeyring,
+  purpose: ConnectorSealPurpose,
   grantId: string,
-  token: string,
+  sealed: string,
 ): Buffer | undefined {
-  return openSecret(
-    keyring,
-    Buffer.from(token, "base64url"),
-    `${UPLOAD_ADDRESS_CONTEXT}/${grantId}`,
-  );
+  return openSecret(keyring, Buffer.from(sealed, "base64url"), sealContext(purpose, grantId));
 }
 
 /** Ends the grant a token belongs to (RFC 7009 revocation), for the app it was given to. */

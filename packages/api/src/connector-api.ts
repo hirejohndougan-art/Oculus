@@ -78,11 +78,14 @@ import type { SecretKeyring } from "@oculus/db";
 import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
 import { ASSISTANT_TOOLS, type AssistantTool, type ToolOutcome } from "./assistant-tools.js";
 import {
-  attachStream,
+  connectorContext,
   connectorUploadTools,
+  storeStream,
   UPLOAD_ADDRESS_PATH,
   uploadAddressCaller,
 } from "./connector-uploads.js";
+import type { DownloadQueue } from "./download-queue.js";
+import type { UpdateChecker } from "./update-github.js";
 import { claimedType, uploadName } from "./staff-api.js";
 import { Refusal } from "./errors.js";
 import { databaseCounts } from "./rate-limit.js";
@@ -117,6 +120,12 @@ export interface ConnectorOptions {
   readonly files?: FileStore;
   /** The server's keys, which seal upload addresses: without them none are made (T-128d). */
   readonly keyring?: SecretKeyring;
+  /** The background downloads' queue (T-128d, D-246); without it the download tools refuse. */
+  readonly downloadQueue?: DownloadQueue;
+  /** Runs the queue now, where this server runs it itself (a port); left out where cron does. */
+  readonly kickDownloads?: () => void;
+  /** Updates, for `update_status` and `check_for_updates` (D-246). */
+  readonly updates?: { readonly gitStatusFile?: string; readonly checker?: UpdateChecker };
 }
 
 /** The database, with transactions (a code is redeemed in one). */
@@ -175,6 +184,9 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     ...(options.files === undefined ? {} : { files: options.files }),
     ...(options.keyring === undefined ? {} : { keyring: options.keyring }),
     ...(admin === undefined ? {} : { adminOrigin: admin }),
+    ...(options.downloadQueue === undefined ? {} : { queue: options.downloadQueue }),
+    ...(options.kickDownloads === undefined ? {} : { kick: options.kickDownloads }),
+    ...(options.updates === undefined ? {} : { updates: options.updates }),
   };
   const tools: readonly AssistantTool[] = [...ASSISTANT_TOOLS, ...connectorUploadTools(uploadDeps)];
 
@@ -253,16 +265,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     };
   }
 
-  function contextFor(who: ConnectorCaller): ServiceContext {
-    return {
-      organizationId: who.organizationId,
-      actor: `user:${who.userId}`,
-      // Names no session: sites with a site password stay locked (D-128).
-      sessionId: who.grantId,
-      assistant: true,
-      assistantVia: "connector",
-    } as ServiceContext;
-  }
+  const contextFor = (who: ConnectorCaller): ServiceContext => connectorContext(who);
 
   function toolList(access: ConnectorAccess) {
     return tools
@@ -770,10 +773,14 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       upload: { maxBytes: options.files?.maxFileBytes ?? 1 },
       handler: async (request, reply) => {
         adminOnly(request);
+        // A site image's text description (D-027) rides in the query, as in the admin.
+        const description =
+          typeof request.query.description === "string" ? request.query.description : "";
         const found = await uploadAddressCaller(
           uploadDeps,
           request.params.grant,
           request.params.token,
+          description,
         );
         if (found === undefined) throw new Refusal(404, "not_found");
         const { address, who } = found;
@@ -782,11 +789,9 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
         if (upload === undefined) throw new Refusal(400, "bad_body");
         if (upload.declaredBytes === 0) throw new Refusal(400, "empty_file");
         const context = contextFor(who);
-        const result = await attachStream(service, uploadDeps, context, {
-          recordId: address.recordId,
-          expectedVersion: address.version,
+        const result = await storeStream(service, uploadDeps, context, address.target, {
           chunks: upload.chunks(),
-          name: uploadName(request),
+          name: address.target.kind === "record" ? uploadName(request) : undefined,
           claimedType: claimedType(request, upload.contentType),
           declaredBytes: upload.declaredBytes,
           signal: request.signal,
@@ -794,7 +799,10 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
         await service.logAssistantAction(context, {
           conversationId: null,
           tool: "upload_address",
-          summary: { recordId: address.recordId },
+          summary: {
+            target: address.target.kind,
+            id: address.target.kind === "record" ? address.target.recordId : address.target.siteId,
+          },
           confirmed: null,
           outcome: result.ok ? "ok" : result.code,
         });
@@ -802,8 +810,8 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
           reply.status(UPLOAD_STATUS[result.code] ?? 422);
           return { refused: result.code, issues: result.issues };
         }
-        const value = result.value as { created: boolean };
-        reply.status(value.created ? 201 : 200);
+        const value = result.value as { created?: boolean };
+        reply.status(value.created === false ? 200 : 201);
         return result.value;
       },
     },
