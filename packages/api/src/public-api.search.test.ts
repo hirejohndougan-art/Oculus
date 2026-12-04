@@ -227,7 +227,7 @@ describe("the search page (T-080d2)", () => {
 
   it("has an advanced search that searches the same index (S-193)", async () => {
     const form = await get("/search", BROWSER);
-    expect(form.body).toContain('<details class="advanced-search"');
+    expect(form.body).toContain('<details id="advanced-search" class="advanced-search"');
     for (const name of ["all", "phrase", "any", "none"]) {
       expect(form.body).toContain(`name="${name}"`);
     }
@@ -240,7 +240,7 @@ describe("the search page (T-080d2)", () => {
     const typed = await get(`/search?all=${encodeURIComponent('"><script>x</script>')}`, BROWSER);
     expect(typed.statusCode).toBe(200);
     expect(typed.body).not.toMatch(/<script/i);
-    expect(typed.body).toContain('<details class="advanced-search" open>');
+    expect(typed.body).toContain('<details id="advanced-search" class="advanced-search" open>');
     expect((await get("/search?all=a&all=b", BROWSER)).statusCode).toBe(404);
     expect((await get("/search?none=%01", BROWSER)).statusCode).toBe(404);
   });

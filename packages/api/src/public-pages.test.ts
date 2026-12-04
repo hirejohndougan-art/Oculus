@@ -22,6 +22,7 @@ import {
   newsAddressOf,
   newsDay,
   lookOf,
+  searchPage,
   notFoundPage,
   siteCss,
   type Look,
@@ -681,5 +682,16 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
       'src="/site/images/00000000-0000-4000-8000-000000000004/00000000-0000-4000-8000-0000000000f3"',
     );
     expect(page.body).toContain("July 14, 1949");
+  });
+
+  it("links to the advanced search from the home page's search, and opens it when asked", () => {
+    const look = lookOf(stored({ siteName: "DHS Archives" }), false);
+    expect(defaultHomePage(look).body).toContain(
+      '<a href="/search?advanced=1#advanced-search">Advanced search</a>',
+    );
+    const closed = searchPage(look, { kind: "form" }).body;
+    expect(closed).toContain('<details id="advanced-search" class="advanced-search" >');
+    const opened = searchPage(look, { kind: "form" }, undefined, {}, true).body;
+    expect(opened).toContain('<details id="advanced-search" class="advanced-search" open>');
   });
 });

@@ -689,6 +689,7 @@ export function siteCss(look: Look): string {
     `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};max-width:48rem;margin:${unit(1.25)} auto}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
     `.site-search input,.page-search input{flex:1 1 26rem;min-width:0;box-sizing:border-box;font:inherit;font-size:1.1rem;padding:${unit(0.7)} ${unit(1)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
     `.site-search button,.page-search button,.adv-go button{font:inherit;font-weight:700;padding:${unit(0.7)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
+    `.search-advanced-link{text-align:center;margin:${unit(0.5)} 0 0;font-size:0.95rem}`,
     `.advanced-search{max-width:48rem;margin:0 auto ${unit(1.5)};text-align:left}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
     `.adv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:${unit(0.25)} ${unit(1)};margin-top:${unit(0.75)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.adv-field{margin:0}.adv-field label{display:block;font-weight:600;margin-bottom:${unit(0.25)}}.adv-field input,.adv-field select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.5)} ${unit(0.6)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}.adv-go{grid-column:1/-1;text-align:center;margin:${unit(0.5)} 0 0}`,
@@ -1234,10 +1235,13 @@ export function sitePage(
         // A search box (T-085a): to the site's own search page, no script.
         const id = `page-search-${String(index + 1)}`;
         return html`<form class="page-search" action="/search" method="get" role="search">
-          <label for="${id}">${block.label ?? "Search the collection"}</label>
-          <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
-          <button type="submit">Search</button>
-        </form>`;
+            <label for="${id}">${block.label ?? "Search the collection"}</label>
+            <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
+            <button type="submit">Search</button>
+          </form>
+          <p class="search-advanced-link">
+            <a href="/search?advanced=1#advanced-search">Advanced search</a>
+          </p>`;
       }
       case "featured": {
         // Shown only while the record is public on the site (D-080).
@@ -1824,6 +1828,9 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       }
       <button type="submit">Search</button>
     </form>
+    <p class="search-advanced-link">
+      <a href="/search?advanced=1#advanced-search">Advanced search</a>
+    </p>
     ${
       tries.length === 0
         ? ""
@@ -2552,6 +2559,8 @@ export function searchPage(
   outcome: SearchOutcome,
   siteFacets?: SearchFacets,
   advanced: AdvancedSearch = {},
+  /** Asked for from a page's "Advanced search" link (`?advanced=1`): shown open. */
+  openAdvanced = false,
 ): PageReply {
   const query = outcome.kind === "form" ? "" : outcome.query;
   const filters = outcome.kind === "hits" ? outcome.filters : {};
@@ -2572,7 +2581,7 @@ export function searchPage(
       ${kept}
       <button type="submit">Search</button>
     </form>
-    ${advancedPanel(filters, siteFacets, advanced)}`;
+    ${advancedPanel(filters, siteFacets, advanced, openAdvanced)}`;
   let results: SafeHtml | string = "";
   if (outcome.kind === "too_long") {
     results = html`<p role="status">
@@ -2685,6 +2694,8 @@ function advancedPanel(
   filters: PublicSearchFilters,
   facets: SearchFacets | undefined,
   advanced: AdvancedSearch,
+
+  openAsked = false,
 ): SafeHtml {
   const select = (
     name: "type" | "subject" | "decade",
@@ -2709,8 +2720,8 @@ function advancedPanel(
             )}
           </select>
         </p>`;
-  const open = Object.keys(advanced).length > 0;
-  return html`<details class="advanced-search" ${open ? html`open` : ""}>
+  const open = openAsked || Object.keys(advanced).length > 0;
+  return html`<details id="advanced-search" class="advanced-search" ${open ? html`open` : ""}>
     <summary>Advanced search</summary>
     <form action="/search" method="get" class="adv-form">
       ${ADVANCED_FIELDS.map(
@@ -4822,6 +4833,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           const advanced = parseAdvancedSearch(request.query);
           if (advanced === "bad") throw new Refusal(404, "not_found");
+          const openAdvanced = request.query.advanced === "1";
           // An advanced search (S-193) is one search of the same index.
           const typed = typeof rawQuery === "string" ? rawQuery.trim() : "";
           const query =
@@ -4852,10 +4864,16 @@ export function publicPages(options: PublicPageOptions): {
             }
           }
           if (query === "" && !narrowed) {
-            return searchPage(look, { kind: "form" }, siteFacets, advanced);
+            return searchPage(look, { kind: "form" }, siteFacets, advanced, openAdvanced);
           }
           if (query.length > MAX_PUBLIC_SEARCH_QUERY) {
-            return searchPage(look, { kind: "too_long", query }, siteFacets, advanced);
+            return searchPage(
+              look,
+              { kind: "too_long", query },
+              siteFacets,
+              advanced,
+              openAdvanced,
+            );
           }
           if (!slots.take()) throw new Refusal(503, "busy");
           const entries: BrowseEntry[] = [];
@@ -4900,6 +4918,7 @@ export function publicPages(options: PublicPageOptions): {
             },
             siteFacets,
             advanced,
+            openAdvanced,
           );
         },
       },
