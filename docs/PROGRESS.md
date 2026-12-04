@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 18:45 CT — R1 (Stage 3 review) — T-066c reviewed (deed signed: date and who in the change log)
+- Result: reviewed, full; one finding fixed and merged
+- What changed: T-066c's log (migration 0146), trigger, history route and deed panel checked: `donors.view` plus the site rule, same answer as missing for out-of-sight accessions; no public reader; the writer can't write the log; the actor is the signed-in person. Fixed: the panel's "marked signed by" vanished after more than 200 later day-only corrections (it searched only `readDeedEvents`' newest 200); new `readDeedSigning` (packages/db/src/accession-files.ts) reads the whole log. Test in staff-api.deed-files.test.ts (fails on the old code). Branch review/T-066c.
+- Decisions: none
+- Review: independent subagent review: safe; its low notes are the 200-change gap (fixed) and two display-only ones recorded on the REVIEW-LATER line
+- Gate: PASS · tests_passing 8018 (was 8017) · npm audit clean. A first run failed once in DeedTemplates.test.tsx (admin, untouched here); it passed 3 of 3 alone and in the rerun, so it's a timing flake under load
+- Next: the next unticked risky line in REVIEW-LATER.md (T-073a)
+
 ## 2026-12-03 14:35 CT — R1 (Stage 3 review) — S-063 reviewed (cleanup and alert notices on the desktop; staff time limits)
 - Result: reviewed, full; one finding fixed and merged
 - What changed: S-063's own diff is sound (503 `timeout` mapping for 57014, 55P03 and the pool wait, never error text; the cleanup runner never overlaps and stops cleanly; long work such as migrations, backups and restores uses other connections). Fixed: cgi.ts and cgi-cron.ts (shared hosting, D-230, added after S-063) opened the writer pool with no wait, lock, statement or idle-transaction limit; both now use `staffPoolOptions` with `CGI_POOL_SIZE` 2. The cron run's alert notices ran only because one timer was made before another (interval equal to the hold); now `cronNoticesEveryMs`, half the hold, at most a minute. Test: packages/api/src/cgi-pools.test.ts (fails on the old code). Branch review/S-063.
