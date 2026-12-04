@@ -60,7 +60,9 @@ def design_card():
     """A. The sign-in screen itself: falling icons behind a white card with the padlock."""
     body = f'<rect width="{W}" height="{H}" fill="{SKY}"/>' + scatter(11, 70)
     inner = icon("padlock", W / 2 - 80, 430, 160) + title(W / 2, 700, 64, MID)
-    inner += f'<rect x="{W/2 - 48}" y="736" width="96" height="8" rx="4" fill="{ORANGE}"/>'
+    # The orange rule runs under the whole sentence (John, 2026-12-04 02:52 CT): Roboto 700 at 64px measures 766px.
+    tw = 768
+    inner += f'<rect x="{W/2 - tw/2}" y="732" width="{tw}" height="8" rx="4" fill="{ORANGE}"/>'
     return wrap(body + card(W / 2, 600, 1000, 440, inner))
 
 def design_object():
