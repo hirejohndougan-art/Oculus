@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| T-197 to T-198 | Claude chat with John (2026-12-04) | Track record and support (T-197), reading-room researchers and checkouts (T-198) (used, on main) |
 | T-196 | Claude chat with John (2026-12-04) | Messages from the public: more information and problem reports (used, on main) |
 | T-195 | Claude chat with John (2026-12-04) | Tag people in a photo (used, on main) |
 | T-192 to T-194 | Claude chat with John (2026-12-04) | More field kinds (T-192), custom workflow stages (T-193), smart forms (T-194) (used, on main) |
