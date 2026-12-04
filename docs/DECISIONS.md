@@ -164,6 +164,7 @@ Two levels of management, refining D-019's system admins and site roles:
 - **Site managers can change anything on their sites (John, same day):** every part of the site's design, including the installed theme they picked (colours, fonts, layouts, headers, footers, templates). Theme updates must not overwrite a site's own changes, so a site's changes are stored separately from the theme.
 - Site roles below a site manager (cataloger, reviewer, read-only, Scanner, Donor relations, and custom roles made by system managers, D-036) are granted per site, as T-041 defines them.
 - **Plugins** are new to the plan. What a plugin may do and how it is checked before install (it runs code on the server) is undecided and gets its own decision task before any plugin system is built (P-001).
+  - **Amended (John, 2026-12-04 08:10 CT): no plugins.** Oculus will not have a plugin system, and nothing installed after release may run code. System managers install themes and data-only widget and section packs (T-123); site managers choose among them. P-001 is dropped.
 
 ## D-026 — Show or hide each field on a site's record pages (2026-11-21, John)
 System managers and site managers decide which record fields a site's record pages show, with a show/hide toggle for each field of each template.
