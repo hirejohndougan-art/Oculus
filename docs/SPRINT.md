@@ -213,6 +213,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| T-146 to T-165 | Claude chat with John (2026-12-04) | Gaps from the comparison report: deaccessioning to public submissions as drafts (T-146 to T-163, T-165; T-164 unused, released) (used, on main) |
 | T-140 to T-145 | Claude chat with John (2026-12-04) | Volunteer transcription (T-140), audio and video player (T-141), members and fundraising (T-142), custom reports (T-143), digital preservation (T-144, Phase 8), phone web app (T-145) (used, on main) |
 | T-138 (T-138a to T-138g), T-139 (T-139a to T-139d) | Claude chat with John (2026-12-04) | Authorities screen (T-138) and other languages, Spanish first (T-139) (used, on main) |
 | T-133 to T-137 | Claude chat with John (2026-12-04) | Archival standards: container management (T-133), collection assessments (T-134), MARC export (T-135), EAC-CPF (T-136), ISAD(G) and RAD presets (T-137) (used, on main) |
