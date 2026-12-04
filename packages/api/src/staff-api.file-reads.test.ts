@@ -30,6 +30,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oculus/core";
 import { endSession, rotateSession, sql } from "@oculus/db";
 import {
+  createInProcessRenderer,
   createService,
   createThumbnailRenderer,
   openFileStore,
@@ -61,6 +62,7 @@ import { RENDERING_VERSION } from "../../service/src/thumbnail-worker.js";
 import {
   alphBigTables,
   decodeJpeg,
+  flatJpeg,
   hugeGif,
   hugeJpeg,
   makeGif,
@@ -879,6 +881,41 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     expect(existsSync(thumbPath(body, "timeout"))).toBe(true);
     expect(existsSync(thumbPath(body, "none"))).toBe(false);
   });
+
+  it("makes thumbnails in process where child processes are refused, with a placeholder past its limits (T-111f)", async () => {
+    const here = createInProcessRenderer();
+    const to = await serveAlso({ thumbnails: here, thumbnailLimits: { perMinute: 1000 } });
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented in-process photograph"));
+    // Small enough: made here, no decoder process started.
+    const small = makeJpeg(320, 200);
+    const okId = await add(asset, small, "here.jpg");
+    const made = await send(fileUrl(asset, okId, "thumbnail"), { as: "cataloger", to });
+    expect(made.status).toBe(200);
+    expect(here.processesStarted()).toBe(0);
+    // 18 megapixels: within the decoder process's limits, too large here.
+    const big = flatJpeg(6000, 3000);
+    const bigId = await add(asset, big, "large.jpg");
+    const first = await send(fileUrl(asset, bigId, "thumbnail"), { as: "cataloger", to });
+    expect(first.status).toBe(422);
+    expect(first.json.error).toBe("thumbnail_not_here");
+    // Remembered only for a while (the host may change), and said again from the cache.
+    expect(existsSync(thumbPath(big, "timeout"))).toBe(true);
+    expect(existsSync(thumbPath(big, "none"))).toBe(false);
+    const again = await send(fileUrl(asset, bigId, "thumbnail"), { as: "cataloger", to });
+    expect(again.json.error).toBe("thumbnail_not_here");
+    // A WebP: never decoded here.
+    const webp = await makeWebp(24, 24);
+    const webpId = await add(asset, webp, "here.webp");
+    const w1 = await send(fileUrl(asset, webpId, "thumbnail"), { as: "cataloger", to });
+    expect(w1.json.error).toBe("thumbnail_not_here");
+    // A hostile file is the image's own fault: remembered as none, as before.
+    const bombs = await pngBombs(16);
+    const bombId = await add(asset, bombs.small, "bomb.png");
+    const b1 = await send(fileUrl(asset, bombId, "thumbnail"), { as: "cataloger", to });
+    expect(b1.json.error).toBe("no_thumbnail");
+    expect(existsSync(thumbPath(bombs.small, "none"))).toBe(true);
+    await here.close();
+  }, 60_000);
 
   it("frees its slot and closes the copy when the renderer throws (review 2, B1)", async () => {
     let calls = 0;

@@ -240,20 +240,32 @@ const FORMAT_LABELS: Readonly<Record<string, string>> = {
  * A thumbnail, loaded lazily (only when it scrolls into view). When it
  * fails, a HEAD request asks why: 422 means the server makes none (it
  * refused the image, or its decode passed the memory cap: a placeholder
- * naming the format from then on); anything else (busy, a fault) is tried
- * again a little later, twice at most.
+ * naming the format from then on; when the host can only make images in
+ * Oculus's own process and this one is too large for that, T-111f, the
+ * placeholder says so); anything else (busy, a fault) is tried again a
+ * little later, twice at most.
  */
 export function Thumbnail(props: { readonly url: string; readonly label: string }) {
   const [attempt, setAttempt] = useState(0);
-  const [none, setNone] = useState(false);
+  const [none, setNone] = useState<false | "none" | "not_here">(false);
   const live = useRef(true);
+  const stillShown = () => live.current;
   useEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
     };
   }, []);
-  if (none) return <span className={styles.thumbPlaceholder}>{props.label}</span>;
+  if (none !== false) {
+    return (
+      <span className={styles.thumbPlaceholder}>
+        {props.label}
+        {none === "not_here" ? (
+          <span className={styles.thumbNote}>Too large to preview on this host</span>
+        ) : null}
+      </span>
+    );
+  }
   return (
     <img
       className={styles.thumb}
@@ -269,8 +281,22 @@ export function Thumbnail(props: { readonly url: string; readonly label: string 
             // Offline: tried again below.
           }
           if (!live.current) return;
-          if (status === 422 || status === 404 || attempt >= 2) {
-            setNone(true);
+          if (status === 422) {
+            // Which kind of "none" (a HEAD answer has no body).
+            let code = "";
+            try {
+              const body: unknown = await (await fetch(props.url)).json();
+              const error = (body as { error?: unknown } | null)?.error;
+              if (typeof error === "string") code = error;
+            } catch {
+              // A plain placeholder.
+            }
+            // Read again: the component may have gone while the body came.
+            if (stillShown()) setNone(code === "thumbnail_not_here" ? "not_here" : "none");
+            return;
+          }
+          if (status === 404 || attempt >= 2) {
+            setNone("none");
             return;
           }
           setTimeout(

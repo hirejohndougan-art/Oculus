@@ -618,7 +618,7 @@ function optionalBody(
  * `cleanFileName`: metadata only, never part of a path. `400 bad_file_name`
  * when it can't be decoded or kept.
  */
-function uploadName(request: OculusRequest): string {
+export function uploadName(request: OculusRequest): string {
   const raw = request.headers[FILE_NAME_HEADER];
   if (raw === undefined) return UNNAMED_FILE;
   let decoded: string;
@@ -638,7 +638,7 @@ function uploadName(request: OculusRequest): string {
  * request's own type unless it is `application/octet-stream`. A hint, kept
  * beside the type sniffed from the bytes; `400 bad_file_type` when malformed.
  */
-function claimedType(request: OculusRequest, contentType: string): string | undefined {
+export function claimedType(request: OculusRequest, contentType: string): string | undefined {
   const raw = request.headers[FILE_TYPE_HEADER];
   if (raw === undefined) {
     return contentType === "application/octet-stream" ? undefined : contentType;
@@ -668,6 +668,8 @@ export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   // Larger than the scanner takes: it could never be scanned, so never kept.
   if (codes.has("too_large_to_scan")) return new Refusal(413, "too_large_to_scan");
   if (codes.has("no_thumbnail")) return new Refusal(422, "no_thumbnail");
+  // Too large to make in process on this host (T-111f): the admin says so.
+  if (codes.has("thumbnail_not_here")) return new Refusal(422, "thumbnail_not_here");
   if (codes.has("busy")) return new Refusal(503, "busy");
   if (codes.has("not_cached")) return new Refusal(405, "method_not_allowed");
   if (codes.has("files_unavailable")) return new Refusal(503, "files_unavailable");
@@ -2650,7 +2652,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // The Claude connector: Oculus as an MCP server, "Sign in with Oculus" (T-128, D-240).
     ...("transaction" in db
       ? connectorRoutes(
-          { ...(options.connector ?? {}), mailAvailable: options.mailAvailable === true },
+          {
+            ...(options.connector ?? {}),
+            mailAvailable: options.mailAvailable === true,
+            // The connector's upload tools (T-128d).
+            ...(options.files === undefined ? {} : { files: options.files }),
+          },
           { service, db: db as TransactionalDb, log, signedIn },
         )
       : []),

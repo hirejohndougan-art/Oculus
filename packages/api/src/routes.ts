@@ -188,8 +188,8 @@ export interface OculusRoute {
    * carries no `Origin` and no `Sec-Fetch-Site` at all, so no web page can
    * send one; the handler gets no cookies (it can't act on a staff
    * session) and is the only kind that sees `Authorization`. Not a form
-   * route's HTML posts (a token request's form body is allowed), and not
-   * an upload, credentials or any-origin route.
+   * route's HTML posts (a token request's form body is allowed), and not a
+   * credentials or any-origin route; it may be an upload route (T-128d).
    */
   readonly machine?: boolean;
   /**
@@ -290,11 +290,11 @@ export function checkRoute(route: unknown): OculusRoute {
       "only a GET route that isn't a form, credentials or upload route is an image service",
     );
   }
-  if (
-    machine === true &&
-    (credentials === true || upload !== undefined || anyOrigin === true || imageService === true)
-  ) {
-    throw new Error("a machine route isn't a credentials, upload, any-origin or image route");
+  // A machine upload route (T-128d: the connector's upload address) is allowed:
+  // its POST passes only with no Origin and no Sec-Fetch-Site, so no page
+  // can send it, and its body is streamed like any upload's.
+  if (machine === true && (credentials === true || anyOrigin === true || imageService === true)) {
+    throw new Error("a machine route isn't a credentials, any-origin or image route");
   }
   return Object.freeze({
     method: method as RouteMethod,

@@ -63,6 +63,12 @@ export interface ImageLimits {
   readonly maxPixels: number;
   /** The longest side, in pixels. */
   readonly maxSide: number;
+  /**
+   * What a decode may cost, in bytes (default `DECODE_BUDGET_BYTES`). Only
+   * smaller: in-process decoding has a budget of its own (T-111f,
+   * `IN_PROCESS_LIMITS`).
+   */
+  readonly budgetBytes?: number;
 }
 
 /** What a thumbnail may be made from: 50 megapixels, 20,000 pixels a side. */
@@ -2143,6 +2149,14 @@ export function precheckThumbnail(format: string, head: Uint8Array, limits: Imag
  * first (a region's: `regionScales`), instead of the thumbnail's choice;
  * `extraBytes` is what the caller needs beyond the decode.
  */
+/** A decode's budget under `limits`: theirs, never above `DECODE_BUDGET_BYTES`. */
+function budgetOf(limits: ImageLimits): number {
+  const own = limits.budgetBytes;
+  if (own === undefined) return DECODE_BUDGET_BYTES;
+  // A budget given but not a positive number allows nothing, never more.
+  return Number.isFinite(own) && own > 0 ? Math.min(own, DECODE_BUDGET_BYTES) : 0;
+}
+
 export function planDecode(
   format: string,
   bytes: Uint8Array,
@@ -2151,6 +2165,8 @@ export function planDecode(
   extraBytes = 0,
 ): DecodePlan {
   if (!THUMBNAIL_TYPES.has(format)) throw new ImageRefused("format");
+  // Never above the decoder process's own budget (its hard cap is set for it).
+  const budget = budgetOf(limits);
   let width: number;
   let height: number;
   let perPixel: number;
@@ -2197,7 +2213,7 @@ export function planDecode(
         const tables = vp8lTableBytes(cost);
         if (
           Math.ceil((width * height * perPixel + extra + tables + bytes.length) * PLAN_MARGIN) <=
-          DECODE_BUDGET_BYTES
+          budget
         ) {
           cost.checkGroups();
         }
@@ -2222,10 +2238,13 @@ export function planDecode(
     perPixel = 1 + 4 + SCALE_BYTES_PER_PIXEL;
   }
   if (!withinLimits({ width, height }, limits)) throw new ImageRefused("too_large");
+  // With a budget of its own (in process, T-111f), a region's output and
+  // its encoding count on a whole decode too: no hard cap catches them there.
+  const regionExtra = limits.budgetBytes === undefined ? 0 : extraBytes;
   const plan = (): number =>
-    Math.ceil((width * height * perPixel + extra + bytes.length) * PLAN_MARGIN);
+    Math.ceil((width * height * perPixel + extra + regionExtra + bytes.length) * PLAN_MARGIN);
   // The cheap estimate first: past the budget, nothing more is read.
-  if (plan() > DECODE_BUDGET_BYTES) {
+  if (plan() > budget) {
     // A JPEG too large to decode whole is decoded at a scale (T-074a: its
     // DC terms at 1/8; T-074b1: a baseline file's lowest terms at 1/4 or
     // 1/2): the input, its rebuilt copy and the scaled decode.
@@ -2235,14 +2254,14 @@ export function planDecode(
         const scaled = Math.ceil(
           (3 * bytes.length + jpegDcBytes(jpegLayout, scale) + extraBytes) * PLAN_MARGIN,
         );
-        if (scaled <= DECODE_BUDGET_BYTES) return { width, height, bytes: scaled, scale };
+        if (scaled <= budget) return { width, height, bytes: scaled, scale };
       }
     }
     throw new ImageRefused("too_large");
   }
   if (check !== undefined) extra += check();
   const cost = plan();
-  if (cost > DECODE_BUDGET_BYTES) throw new ImageRefused("too_large");
+  if (cost > budget) throw new ImageRefused("too_large");
   return { width, height, bytes: cost };
 }
 
@@ -2571,7 +2590,7 @@ export function decodeImage(
         formatAsRGBA: true,
         tolerantDecoding: false,
         maxResolutionInMP: limits.maxPixels / 1_000_000,
-        maxMemoryUsageInMB: Math.ceil(DECODE_BUDGET_BYTES / (1024 * 1024)),
+        maxMemoryUsageInMB: Math.ceil(budgetOf(limits) / (1024 * 1024)),
       });
       // The size decoded must be the size planned (review B2a).
       if (!same(image.width, image.height)) throw new ImageRefused("jpeg_header");
@@ -2708,8 +2727,9 @@ export async function renderThumbnail(
   bytes: Uint8Array,
   box: number,
   check: DecodeCheck = "planned",
+  limits: ImageLimits = THUMBNAIL_LIMITS,
 ): Promise<Uint8Array> {
-  const image = flatten(await decodeAny(format, bytes, THUMBNAIL_LIMITS, check));
+  const image = flatten(await decodeAny(format, bytes, limits, check));
   const small = scaleDown(image, box);
   return jpeg.encode(small, QUALITY).data;
 }
@@ -2871,6 +2891,7 @@ export async function renderRegion(
   bytes: Uint8Array,
   job: RegionJob,
   check: DecodeCheck = "planned",
+  limits: ImageLimits = THUMBNAIL_LIMITS,
 ): Promise<Uint8Array> {
   if (
     !wholeNumber(job.width, 1, REGION_OUTPUT_LIMITS.maxSide) ||
@@ -2883,7 +2904,7 @@ export async function renderRegion(
     await decodeAny(
       format,
       bytes,
-      THUMBNAIL_LIMITS,
+      limits,
       check,
       regionScales(job),
       REGION_OUTPUT_BYTES_PER_PIXEL * job.width * job.height,
