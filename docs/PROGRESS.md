@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 22:35 CT — Claude chat with John — S-179: the update's build out of memory on SiteGround
+- Result: merged, not reviewed
+- What changed: the live update to 392839af failed in `vite build` with "Cannot allocate Wasm memory" (Node's fetch loads WebAssembly; V8's trap handler reserves ~10 GB of address space). Node now starts with `--disable-wasm-trap-handler` in update.sh, index.php, the README's cron line and the host check's fix text. Live cron (set in Site Tools with John's approval): the update line passes NODE_OPTIONS itself, every 5 minutes with `--when-due`.
+- Gate: host-check tests, php -l, bash -n, Prettier
+
 ## 2026-12-04 CT — O10 — T-111f Image work without child processes (risky)
 - Result: merged, not reviewed (Stage 3 review later)
 - What changed: createInProcessRenderer and createChosenRenderer (thumbnails-in-process.ts); planDecode's budget from the limits (never above the process's); 422 thumbnail_not_here and the admin's note; OCULUS_IMAGE_WORK; the host check's image work a warning when in process. Branch autopilot/T-111f.

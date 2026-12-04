@@ -273,7 +273,7 @@ function jobs(input: HostCheckInput, servingProbe: HostProbe): HostProbe {
       using: "the host's cron",
       detail:
         "In one-request mode nothing runs between requests, so the cleanup, alert emails and automatic updates run from the host's cron.",
-      fix: "In the host's cron settings, every 5 minutes: cd <oculus folder> && UV_THREADPOOL_SIZE=1 node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- node --v8-pool-size=1 packages/api/dist/cgi-cron.js (deploy/siteground's README has the exact line).",
+      fix: "In the host's cron settings, every 5 minutes: cd <oculus folder> && UV_THREADPOOL_SIZE=1 node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/with-env.js ~/oculus.env -- node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/cgi-cron.js (deploy/siteground's README has the exact line).",
     };
   }
   return {
