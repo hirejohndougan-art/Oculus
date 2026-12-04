@@ -323,7 +323,15 @@ export async function listShownOnSite(
   db: Queryable,
   organizationId: string,
   siteId: string,
-  options: { readonly before?: ShownRecord; readonly limit: number },
+  options: {
+    readonly before?: ShownRecord;
+    readonly limit: number;
+    /**
+     * Leave out a scan whose item is published on the site (S-182): it is
+     * shown on its item's page, not as an entry of its own (browse, home).
+     */
+    readonly skipScans?: boolean;
+  },
 ): Promise<ShownRecord[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   const { before, limit } = options;
@@ -335,6 +343,16 @@ export async function listShownOnSite(
     FROM public.oai_datestamps d
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
       AND NOT d.deleted
+      ${
+        options.skipScans === true
+          ? sql`AND NOT EXISTS (
+              SELECT 1 FROM public.records a
+              JOIN public.records p ON p.organization_id = a.organization_id AND p.id = a.represents_id
+              WHERE a.organization_id = d.organization_id AND a.id = d.record_id
+                AND a.kind = 'digital_asset'
+                AND p.workflow_state = 'published' AND p.site_id = d.site_id)`
+          : sql``
+      }
       ${
         before === undefined
           ? sql``

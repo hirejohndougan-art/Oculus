@@ -2138,6 +2138,13 @@ export function itemPage(
                 Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
               </p>`
         }
+        ${
+          view.partOf === undefined
+            ? ""
+            : html`<p class="part-of">
+                Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
+              </p>`
+        }
         ${pictures}
         <div class="item-body">
           <section class="panel" aria-labelledby="item-about">
@@ -3308,6 +3315,7 @@ export function publicPages(options: PublicPageOptions): {
         // A few extra, for those no longer public since the last pass.
         const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
           limit: Math.min(recentCount * 2, BROWSE_PAGE_SIZE + 1),
+          skipScans: true,
         });
         for (const candidate of shown) {
           if (recent.length >= recentCount) break;
@@ -4478,6 +4486,7 @@ export function publicPages(options: PublicPageOptions): {
             const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
               ...(before === undefined ? {} : { before }),
               limit: BROWSE_PAGE_SIZE + 1,
+              skipScans: true,
             });
             more = shown.length > BROWSE_PAGE_SIZE;
             for (const candidate of shown.slice(0, BROWSE_PAGE_SIZE)) {

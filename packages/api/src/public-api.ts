@@ -113,7 +113,9 @@ import {
   PUBLIC_READ_TIME_LIMIT_MS,
   TimeLimitError,
   readPublicRecord,
+  listScanCandidates,
   readPublicRecordFiles,
+  representedCandidate,
   readSharedPublicRecord,
   type Database,
   type PublicFile,
@@ -200,6 +202,8 @@ export interface PublicItemView {
     readonly image?: PublicImageService;
   }[];
   readonly sharedFrom?: { readonly site: string; readonly organization: string };
+  /** For a scan, the published item it belongs to on this site (S-182), linked from its page. */
+  readonly partOf?: { readonly url: string; readonly title: string };
   /** The page of its contents asked for (`?page=`, from 1), for an archival unit (T-080c). */
   readonly contentsPage?: number;
 }
@@ -1463,12 +1467,73 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(image === undefined ? {} : { image }),
               });
             }
+            // The item's own scans (S-182, T-119): an object's or unit's page
+            // shows its published scans' pictures and files. The staff
+            // connection only lists candidates; each scan's files are read
+            // through the public reader, which answers none for a scan that
+            // isn't public on this site. And a scan's page names its item.
+            let partOf: PublicItemView["partOf"];
+            if (staffDb !== undefined) {
+              try {
+                const scanIds = await listScanCandidates(
+                  staffDb,
+                  site.organizationId,
+                  site.siteId,
+                  id,
+                );
+                for (const scanId of scanIds) {
+                  for (const f of await servedFiles(site, scanId)) {
+                    let image: PublicImageService | undefined;
+                    if (images < MAX_PAGE_IMAGES) {
+                      image = await imageServiceOf(site, scanId, f).catch(() => undefined);
+                      if (image !== undefined) images++;
+                    }
+                    shownFiles.push({
+                      id: f.id,
+                      url: `${site.origin}/records/${scanId}/files/${f.id}`,
+                      size: f.size,
+                      mediaType: f.mediaType,
+                      ...(image === undefined ? {} : { image }),
+                    });
+                  }
+                }
+                const itemId = await representedCandidate(
+                  staffDb,
+                  site.organizationId,
+                  site.siteId,
+                  id,
+                );
+                if (itemId !== undefined) {
+                  const item = await readPublicRecord(
+                    options.db,
+                    site.organizationId,
+                    site.siteId,
+                    itemId,
+                    { baseUrl: `${site.origin}/records/`, ...limit },
+                  );
+                  if (item.ok) {
+                    partOf = {
+                      url: `${site.origin}/records/${itemId}`,
+                      title: item.value.dublinCore.title?.[0] ?? "Untitled",
+                    };
+                  }
+                }
+              } catch (error) {
+                // The page still shows the record itself.
+                log({
+                  event: "service_error",
+                  operation: "itemScans",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
+              }
+            }
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
               contentsPage: contentsPageOf(request),
               dublinCore: out.dublinCore,
               files: shownFiles,
+              ...(partOf === undefined ? {} : { partOf }),
             });
             if (shown !== undefined) return shown;
           }
