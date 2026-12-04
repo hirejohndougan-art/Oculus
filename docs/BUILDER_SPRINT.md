@@ -1,6 +1,8 @@
 # Page builder sprint (John, 2026-12-04)
 
-John's instructions (2026-12-04 01:02 CT): build the Blueprint-style page builder (roadmap section "Page builder", T-131) **in several parallel chats, starting Monday 2026-12-07 at 4:00 AM Central, and just get it built.** Scheduled workers B1 to B5 start at 4:01, 4:05, 4:09, 4:13 and 4:17 AM and run again every six hours until the builder is done.
+John's instructions (2026-12-04 01:02 CT): build the Blueprint-style page builder (roadmap section "Page builder", T-131) **in several parallel chats, starting Monday 2026-12-07 at 4:00 AM Central, and just get it built.** Scheduled workers B1 to B5 start at 4:10, 4:12, 4:14, 4:16 and 4:18 AM (moved by John, 2026-12-04 07:37 CT) and run again every six hours (10 AM, 4 PM, 10 PM) until the builder is done.
+
+**S-186 goes first (John, 2026-12-04 07:37 CT).** On Monday 2026-12-07 the S-186 run (always-running app on SiteGround) starts alone at 3:08 AM CT and has full priority. Every other builder starts an hour later (L2 4:06, L1 4:07, page builder workers B1 to B5 4:10 to 4:18, then every six hours). Until S-186's first merge is on main, or until 6:08 AM CT if it hasn't merged by then, no other builder takes the merge lock or pushes to main except its claim commit; build and push your own branch meanwhile. If the S-186 run holds the lock, wait for it as the lock rules say.
 
 While this file says IN FORCE, its rules override AUTOPILOT.md and SPRINT.md where they differ, for T-131 tasks only. AUTOPILOT.md's "Rules that never change" still apply: never force-push or rewrite `main`, never weaken the gate, no secrets or private data (the repo is public), no copyleft code, never touch a live site or server, never deploy, never decide a `(needs John)` item.
 

@@ -6,6 +6,8 @@ While this file says the sprint is in force, its rules **override** AUTOPILOT.md
 
 **Status: Stage 3 (review later), started 2026-12-01 05:02 CT (MT1).** Stage 2b's merge trains are done: no built branch was left unmerged and no Building claim was live (MT1 merged 120 items in 14 batches, MT2 76; S-090 was claimed by S5 but never marked built and its branch had no push for over six hours, so it is a stale claim and was not merged). Work through [REVIEW-LATER.md](REVIEW-LATER.md) as "Stage 3" below says, risky and security-sensitive items first. Stage 2b's text below is kept for the record.
 
+**S-186 goes first (John, 2026-12-04 07:37 CT).** On Monday 2026-12-07 the S-186 run (always-running app on SiteGround) starts alone at 3:08 AM CT and has full priority. Every other builder starts an hour later (L2 4:06, L1 4:07, page builder workers B1 to B5 4:10 to 4:18, then every six hours). Until S-186's first merge is on main, or until 6:08 AM CT if it hasn't merged by then, no other builder takes the merge lock or pushes to main except its claim commit; build and push your own branch meanwhile. If the S-186 run holds the lock, wait for it as the lock rules say.
+
 ## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
 
 John's decision (17:16 CT): **stop reviewing task by task. Merge every built branch into main now, in batches, as long as the gate passes. One chat reviews the whole list later.** Nothing is deployed, so unreviewed code on main reaches no live site. The gate is the one check that is **not** skipped: every batch passes the full `npm run gate` before it reaches main.
