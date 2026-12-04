@@ -154,10 +154,32 @@ describe("the deep-zoom viewer (T-058d)", () => {
       `//elsewhere.invalid${SERVICE}`,
       `${SERVICE}/../../admin`,
       "javascript:alert(1)",
+      `/Archives${SERVICE}`,
+      `/a/b${SERVICE}`,
+      `/-x${SERVICE}`,
     ]) {
       load(pageOf({ ...serviceOf(WIDTH, HEIGHT), service }));
       expect([service, document.querySelector(".zoom-view")]).toEqual([service, null]);
       expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
     }
+  });
+
+  it("works for a site at a path on the admin's host, with the name in front (S-181)", () => {
+    const service = `/archives${SERVICE}`;
+    load(pageOf({ ...serviceOf(WIDTH, HEIGHT), service }));
+    expect(document.querySelector(".zoom-view")).not.toBeNull();
+    const srcs = [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile")].map(
+      (img) => img.getAttribute("src") ?? "",
+    );
+    expect(srcs.length).toBeGreaterThan(0);
+    for (const src of srcs) expect(src.startsWith(`${service}/`)).toBe(true);
+  });
+
+  it("hides a tile the server can't make, never showing it broken (S-181)", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    const tile = document.querySelector<HTMLImageElement>("img.zoom-tile");
+    expect(tile).not.toBeNull();
+    tile?.dispatchEvent(new Event("error"));
+    expect(tile?.style.visibility).toBe("hidden");
   });
 });

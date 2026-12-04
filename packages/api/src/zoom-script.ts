@@ -23,7 +23,7 @@
  */
 export const ZOOM_SCRIPT = `"use strict";
 (function () {
-  var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
+  var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
   function whole(value) {
     return /^[1-9][0-9]{0,5}$/.test(value || "") ? Number(value) : 0;
   }
@@ -120,6 +120,10 @@ export const ZOOM_SCRIPT = `"use strict";
             tile.className = "zoom-tile";
             tile.alt = "";
             tile.draggable = false;
+            // A tile the server can't make (S-181: a host where images are
+            // made in process makes no zoom tiles) is hidden, never shown
+            // broken: the picture underneath stays in view, only less sharp.
+            tile.onerror = function () { this.style.visibility = "hidden"; };
             tile.src = url;
             tiles[url] = tile;
           }

@@ -235,6 +235,19 @@ describe("a site's address in an email", () => {
   });
 });
 
+describe("the deep-zoom service address under the name (S-181)", () => {
+  it("puts the name in front of data-zoom, as of src", () => {
+    const [site] = paths().sites;
+    if (site === undefined) throw new Error("site");
+    const out = prefixHtml(
+      site,
+      '<figure class="zoom" data-zoom="/records/r/files/f/iiif"><img src="/records/r/files/f/iiif/full/1,1/0/default.jpg"></figure>',
+    );
+    expect(out).toContain('data-zoom="/archives/records/r/files/f/iiif"');
+    expect(out).toContain('src="/archives/records/r/files/f/iiif/full/1,1/0/default.jpg"');
+  });
+});
+
 describe("the root robots.txt (S-173)", () => {
   it("disallows the admin, allows each site under its name with its rules, and lists its sitemap", () => {
     const p = paths();

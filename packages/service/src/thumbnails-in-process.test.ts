@@ -288,6 +288,23 @@ describe("hostile and oversized images, made in process (T-111f)", () => {
     expect((await r.render("image/jpeg", makeJpeg(64, 64), 32)).ok).toBe(true);
   });
 
+  it("still makes the whole image at a listed size with regions off (S-181)", async () => {
+    const r = fresh({ regions: false });
+    const whole = { x: 0, y: 0, w: 64, h: 64, width: 32, height: 32 };
+    const fd = onDisk(makeJpeg(64, 64));
+    try {
+      const answer = await r.renderRegion?.("image/jpeg", { fd }, whole, undefined, {
+        whole: true,
+      });
+      expect(answer?.ok).toBe(true);
+      // Not marked whole (a zoom tile): still refused.
+      const tile = await r.renderRegion?.("image/jpeg", { fd }, whole, undefined, {});
+      expect(tile === undefined ? "" : codeOf(tile)).toBe("not_here");
+    } finally {
+      closeSync(fd);
+    }
+  });
+
   it("decodes nothing more once closed, even a job already started on its way", async () => {
     const r = createInProcessRenderer({ maxQueued: 1 });
     const job = r.render("image/jpeg", makeJpeg(64, 64), 32);
