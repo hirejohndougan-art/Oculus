@@ -36,13 +36,27 @@ STATUS_FILE="${OCULUS_GIT_UPDATES_STATUS:-$STATE/oculus-update-status.json}"
 # "Check for updates now" in the admin leaves this file; the next run takes it.
 REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-request"
 NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
-BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build}"
+# The admin's Vite build is run by node itself, not through npm, so it can
+# take V8 flags NODE_OPTIONS refuses (S-180): --wasm-max-mem-pages caps what
+# each WebAssembly memory reserves (es-module-lexer's and fetch's; 4 GB each
+# without it). With the settings below its address space falls from about
+# 11 GB to about 4 GB; the account's limit had refused it ("memory
+# allocation of 224 bytes failed", "Cannot allocate Wasm memory").
+ADMIN_BUILD="(cd packages/admin && \"$NODE\" --disable-wasm-trap-handler --wasm-max-mem-pages=16384 ../../node_modules/vite/bin/vite.js build)"
+BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build:server && $ADMIN_BUILD}"
 # SiteGround counts threads against about 80 processes per account: esbuild
 # (Vite's bundler) starts one per CPU core and dies ("newosproc") unless held
 # to one; libuv's pool is kept small too.
 export GOMAXPROCS="${GOMAXPROCS:-1}" UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
+# Rollup's native parser (Rust): one thread, and glibc held to two malloc
+# arenas, each of which otherwise reserves 64 MB or more per thread (S-180).
+export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-1}" MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 # V8's own worker threads too (4 by default): npm and the build need few.
-export NODE_OPTIONS="${NODE_OPTIONS:---v8-pool-size=1}"
+# --disable-wasm-trap-handler (S-179): WebAssembly otherwise reserves about
+# 10 GB of address space per instance, which SiteGround's memory limit
+# refuses; Node's own fetch (undici) loads WebAssembly, and the admin's
+# build died there ("Cannot allocate Wasm memory", 2026-12-03).
+export NODE_OPTIONS="${NODE_OPTIONS:---v8-pool-size=1 --disable-wasm-trap-handler}"
 
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }

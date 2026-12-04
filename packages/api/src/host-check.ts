@@ -301,7 +301,7 @@ export function ago(seconds: number): string {
 }
 
 const CRON_LINE =
-  "cd <oculus folder> && UV_THREADPOOL_SIZE=1 node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- node --v8-pool-size=1 packages/api/dist/cgi-cron.js";
+  "cd <oculus folder> && UV_THREADPOOL_SIZE=1 node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/with-env.js ~/oculus.env -- node --v8-pool-size=1 --disable-wasm-trap-handler --wasm-max-mem-pages=16384 packages/api/dist/cgi-cron.js";
 
 /**
  * Background jobs (T-111a; T-111e): timers on a port; in one-request mode

@@ -139,7 +139,7 @@ while ($slot === null) {
 }
 
 $proc = proc_open(
-    [$node, '--v8-pool-size=1', $app . '/packages/api/dist/cgi.js'],
+    [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', $app . '/packages/api/dist/cgi.js'],
     [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $home . '/oculus-cgi.log', 'a']],
     $pipes,
     $app,
