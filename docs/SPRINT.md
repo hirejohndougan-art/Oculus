@@ -380,6 +380,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-245 | O10 (2026-12-04) | T-111g: PHP's upload and time limits found by index.php and shown to staff as the real limit |
 | D-246 | chat with John (2026-12-03 21:35 CT) | T-128d: connector downloads in the background, site images and the logo, update status and checks over the connector (used, on main) |
 | T-129 | chat with John (2026-12-03 20:40 CT) | "Check for updates now" on shared hosting's Updates tab |
+| S-180 | chat with John (2026-12-03 23:20 CT) | The update's admin build within SiteGround's address-space limit (used, on main) |
 | S-179 | chat with John (2026-12-03 22:35 CT) | Node started with `--disable-wasm-trap-handler` on SiteGround (the update's build ran out of memory loading WebAssembly) (used, on main) |
 | S-178 | chat with John (2026-12-03 21:50 CT) | The public browse list and search index filled on shared hosting and with OAI-PMH off (used, on main) |
 | D-244 | chat with John (2026-12-03 21:10 CT) | T-128d: the connector uploads files with nothing done in a browser (`upload_from_url`, `make_upload_address`; used, on main) |

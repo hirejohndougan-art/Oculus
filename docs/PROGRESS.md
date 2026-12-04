@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 23:20 CT — Claude chat with John — S-180: the update's admin build within SiteGround's address-space limit
+- Result: merged, not reviewed
+- What changed: the live update still failed after S-179, now with "memory allocation of 224 bytes failed" in `vite build`. The build used ~560 MB but reserved ~11 GB of address space (two 4 GB WebAssembly reservations and per-thread malloc arenas). update.sh now runs Vite with node directly so it can pass `--wasm-max-mem-pages=16384` (not allowed in NODE_OPTIONS), with `RAYON_NUM_THREADS=1` and `MALLOC_ARENA_MAX=2`: ~4.3 GB, and the full build passes under `prlimit --as=6G` (the old one failed at 8 GB with the live error). index.php and the cron line pass the flag too. The live cron line sets `OCULUS_UPDATE_BUILD` until this release's update.sh is the one running.
+- Gate: build under prlimit, host-check tests (32), php -l, bash -n, Prettier
+
 ## 2026-12-04 CT — O10 — T-111e merged
 - Result: merged, not reviewed (Stage 3 review later)
 - What changed: autopilot/T-111e merged (cron_runs, migration 0275; the background-jobs warnings). Main's S-179 cron flag kept in the probe's cron line.
