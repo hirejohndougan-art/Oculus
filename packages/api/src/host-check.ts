@@ -33,7 +33,16 @@ import { createServer } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
 import nodemailer from "nodemailer";
-import { executable, findTools, toolMajor, sql, type Queryable } from "@oculus/db";
+import {
+  executable,
+  findTools,
+  readCronRuns,
+  toolMajor,
+  sql,
+  type CronRuns,
+  type Queryable,
+  type SavedHostCheck,
+} from "@oculus/db";
 import { pingClamd } from "@oculus/service";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { scannerFromEnv } from "./file-scanning.js";
@@ -77,6 +86,8 @@ export interface HostCheckDeps {
   readonly reach: (host: string) => Promise<void>;
   /** Free bytes where `dir` is. */
   readonly freeBytes: (dir: string) => Promise<number>;
+  /** When the host's cron last ran (T-111e); never: undefined. */
+  readonly cronRuns: (db: Queryable) => Promise<CronRuns | undefined>;
 }
 
 export interface HostCheckInput {
@@ -204,6 +215,7 @@ export const defaultHostCheckDeps: HostCheckDeps = {
     const s = await statfs(dir);
     return s.bavail * s.bsize;
   },
+  cronRuns: (db) => readCronRuns(db),
 };
 
 // ---------------------------------------------------------------- probes
@@ -257,27 +269,149 @@ async function serving(input: HostCheckInput, deps: HostCheckDeps): Promise<Host
   }
 }
 
-function jobs(input: HostCheckInput, servingProbe: HostProbe): HostProbe {
+/** How often the host's cron is expected to start Oculus (`OCULUS_CRON_EVERY_MINUTES`, 1 to 60; default 5). */
+export function cronEveryMinutes(env: Env): number {
+  const text = (env.OCULUS_CRON_EVERY_MINUTES ?? "").trim();
+  const n = /^\d{1,2}$/.test(text) ? Number(text) : 5;
+  return n >= 1 && n <= 60 ? n : 5;
+}
+
+/** After how long without a run cron counts as stopped (T-111e): three missed runs, at least 15 minutes. */
+export function cronOverdueSeconds(env: Env): number {
+  return Math.max(15 * 60, 3 * cronEveryMinutes(env) * 60);
+}
+
+/** A span of seconds in plain words ("12 minutes", "3 hours", "2 days"). */
+export function ago(seconds: number): string {
+  const unit = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? "" : "s"}`;
+  if (seconds < 120) return unit(Math.max(0, Math.round(seconds)), "second");
+  if (seconds < 2 * 3600) return unit(Math.round(seconds / 60), "minute");
+  if (seconds < 2 * 86_400) return unit(Math.round(seconds / 3600), "hour");
+  return unit(Math.round(seconds / 86_400), "day");
+}
+
+const CRON_LINE =
+  "cd <oculus folder> && UV_THREADPOOL_SIZE=1 node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- node --v8-pool-size=1 packages/api/dist/cgi-cron.js";
+
+/**
+ * Background jobs (T-111a; T-111e): timers on a port; in one-request mode
+ * the host's cron, with a warning when it hasn't run for longer than it
+ * should, its runs are cut off before they end, or its last run failed.
+ */
+export async function jobsProbe(
+  input: Pick<HostCheckInput, "env" | "db">,
+  servingProbe: Pick<HostProbe, "using">,
+  deps: Pick<HostCheckDeps, "cronRuns"> = defaultHostCheckDeps,
+): Promise<HostProbe> {
   const base = { feature: "jobs", label: "Background jobs" };
-  if (servingProbe.using.startsWith("one-request")) {
+  if (!servingProbe.using.startsWith("one-request")) {
     return {
       ...base,
-      status: "fallback",
+      status: "ok",
+      using: "timers inside the server",
+      detail: "The running server runs them.",
+    };
+  }
+  const every = cronEveryMinutes(input.env);
+  const fallback = {
+    ...base,
+    status: "fallback" as const,
+    using: "the host's cron",
+    fix: `Nothing to do while it runs. The cron line, every ${String(every)} minutes: ${CRON_LINE} (deploy/siteground's README has it).`,
+  };
+  const about =
+    "In one-request mode nothing runs between requests, so the cleanup, alert emails, automatic updates and the daily host check run from the host's cron.";
+  if (input.db === undefined) return { ...fallback, detail: about };
+  let runs: CronRuns | undefined;
+  try {
+    runs = await withTimeout(deps.cronRuns(input.db));
+  } catch (error) {
+    return {
+      ...base,
+      status: "warning",
       using: "the host's cron",
+      detail: `${about} When it last ran couldn't be read (${codeOf(error)}).`,
+      fix: "Check again in a few minutes. If this stays, check that the database is up to date (npm run db:migrate).",
+    };
+  }
+  const overdue = cronOverdueSeconds(input.env);
+  const cronFix = (why: string) =>
+    `${why} In the host's cron settings (on SiteGround: Site Tools › Devs › Cron Jobs), run every ${String(every)} minutes: ${CRON_LINE}. If the host runs cron less often, set OCULUS_CRON_EVERY_MINUTES to match. The cron job's output (~/oculus-cron.log with the README's line) says why a run failed.`;
+  if (runs === undefined) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none yet",
       detail:
-        "In one-request mode nothing runs between requests, so the cleanup, alert emails and automatic updates run from the host's cron.",
-      fix: "In the host's cron settings, every 5 minutes: cd <oculus folder> && UV_THREADPOOL_SIZE=1 node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- node --v8-pool-size=1 packages/api/dist/cgi-cron.js (deploy/siteground's README has the exact line).",
+        "The host's cron hasn't run Oculus's background jobs yet, so old sign-ins aren't cleaned up, alert emails aren't sent and automatic updates don't happen.",
+      fix: cronFix("Add the cron job."),
+    };
+  }
+  if (runs.sinceStartSeconds > overdue) {
+    return {
+      ...base,
+      status: "warning",
+      using: "the host's cron (stopped)",
+      detail: `The host's cron last ran Oculus ${ago(runs.sinceStartSeconds)} ago; it should run every ${String(every)} minutes. Until it runs again, old sign-ins aren't cleaned up, alert emails aren't sent and automatic updates don't happen.`,
+      fix: cronFix("Check that the cron job is still there and turned on."),
+    };
+  }
+  if (
+    runs.runs >= 2 &&
+    (runs.sinceFinishSeconds === undefined || runs.sinceFinishSeconds > overdue)
+  ) {
+    return {
+      ...base,
+      status: "warning",
+      using: "the host's cron (cut off)",
+      detail: `The host's cron starts Oculus (last ${ago(runs.sinceStartSeconds)} ago), but ${runs.sinceFinishSeconds === undefined ? "no run has" : `no run has for ${ago(runs.sinceFinishSeconds)}`} reached its end: the host may stop it early.`,
+      fix: "Lower OCULUS_CRON_SECONDS (default 50) so a run ends before the host's time limit, and check the cron job's output for the reason.",
+    };
+  }
+  if (runs.outcome === "failed") {
+    return {
+      ...base,
+      status: "warning",
+      using: "the host's cron",
+      detail: `The host's cron last ran Oculus ${ago(runs.sinceStartSeconds)} ago, but the last run that finished failed.`,
+      fix: "Read the cron job's output (~/oculus-cron.log with the README's line) for \"Oculus cron did not run\" and its reason.",
     };
   }
   return {
-    ...base,
-    status: "ok",
-    using: "timers inside the server",
-    detail:
-      input.mode === "port"
-        ? "The running server runs them."
-        : "They run inside the server while it runs.",
+    ...fallback,
+    detail: `${about} It last ran ${ago(runs.sinceStartSeconds)} ago.`,
   };
+}
+
+/**
+ * The saved check with its background jobs result replaced by one read now
+ * (T-111e): the saved check is made during cron's own run, so it can't say
+ * that cron stopped. A change from the saved result is shown as one.
+ */
+export function liveJobsOver(
+  saved: readonly SavedHostCheck[],
+  live: HostProbe,
+  now: string,
+): readonly SavedHostCheck[] {
+  return saved.map((old) => {
+    if (old.feature !== live.feature) return old;
+    const changed = live.status !== old.status || live.using !== old.using;
+    return {
+      feature: live.feature,
+      label: live.label,
+      status: live.status,
+      using: live.using,
+      detail: live.detail,
+      ...(live.fix === undefined ? {} : { fix: live.fix }),
+      ...(changed
+        ? { previous: { status: old.status, using: old.using, at: old.checkedAt } }
+        : old.previous === undefined
+          ? {}
+          : { previous: old.previous }),
+      checkedAt: now,
+      version: old.version,
+    };
+  });
 }
 
 async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe[]> {
@@ -675,6 +809,7 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     detail: "",
   };
   const results = await Promise.all([
+    safe("jobs", "Background jobs", () => jobsProbe(input, first, deps)),
     safe("database", "Database", () => database(input, deps)),
     safe("images", "Image work", () => imageWork(deps)),
     safe("scanning", "Virus scanning", () => scanning(input, deps)),
@@ -683,8 +818,8 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
   ]);
   return Object.freeze(
-    [first, jobs(input, first), ...results.flat(), restart(input, first), adminBuild(input)].map(
-      (p) => Object.freeze(p),
+    [first, ...results.flat(), restart(input, first), adminBuild(input)].map((p) =>
+      Object.freeze(p),
     ),
   );
 }

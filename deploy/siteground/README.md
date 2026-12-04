@@ -107,6 +107,13 @@ file. Create it only when you migrate or update, and delete it afterwards.
      `cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
    - every 30 minutes, updates from GitHub (below):
      `bash ~/oculus-app/deploy/siteground/update.sh`
+
+   Each run of the first is recorded (T-111e). System settings › Health and
+   the Problems list warn when it hasn't run for three of its turns (at
+   least 15 minutes), when its runs are cut off before they end, or when
+   the last one failed. If your host only allows cron every 15 minutes (or
+   another interval), set `OCULUS_CRON_EVERY_MINUTES` to it in
+   `~/oculus.env`, so the warning waits for three of those.
 6. **The page cache.** SiteGround's Dynamic Cache once served the same answer
    to two requests. `index.php` now marks every answer `Cache-Control:
    private, no-store` unless Oculus says it is public, but also turn the

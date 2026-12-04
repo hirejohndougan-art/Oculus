@@ -6,8 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  ago,
+  cronOverdueSeconds,
   hostReportLines,
   hostSelfCheck,
+  jobsProbe,
+  liveJobsOver,
   runHostCheck,
   type HostCheckDeps,
   type HostProbe,
@@ -37,6 +41,8 @@ const good: HostCheckDeps = {
   verifySmtp: () => Promise.resolve(),
   reach: () => Promise.resolve(),
   freeBytes: () => Promise.resolve(50 * 1024 ** 3),
+  cronRuns: () =>
+    Promise.resolve({ sinceStartSeconds: 60, sinceFinishSeconds: 10, outcome: "ok", runs: 9 }),
 };
 
 /** A database that answers the version (and fails the writer check, as no real writer). */
@@ -105,6 +111,172 @@ describe("serving and background jobs", () => {
     );
     expect(tried).toBe(false);
     expect(of(r, "serving")?.status).toBe("fallback");
+  });
+});
+
+describe("when cron hasn't run (T-111e)", () => {
+  const oneRequest = { using: "one-request mode (SH-1)" };
+  const db = {} as never;
+  const runs = (r: Awaited<ReturnType<HostCheckDeps["cronRuns"]>>) => ({
+    cronRuns: () => Promise.resolve(r),
+  });
+
+  it("is fine on a port, whatever cron did", async () => {
+    const p = await jobsProbe({ env: {}, db }, { using: "a port of its own" }, runs(undefined));
+    expect(p).toMatchObject({ status: "ok", using: "timers inside the server" });
+  });
+
+  it("is a fallback while cron runs on time, saying when it last ran", async () => {
+    const p = await jobsProbe(
+      { env: {}, db },
+      oneRequest,
+      runs({ sinceStartSeconds: 240, sinceFinishSeconds: 190, outcome: "ok", runs: 40 }),
+    );
+    expect(p).toMatchObject({ status: "fallback", using: "the host's cron" });
+    expect(p.detail).toContain("last ran 4 minutes ago");
+    // A run in progress (its end not yet recorded) is fine too.
+    const first = await jobsProbe(
+      { env: {}, db },
+      oneRequest,
+      runs({ sinceStartSeconds: 2, runs: 1 }),
+    );
+    expect(first.status).toBe("fallback");
+  });
+
+  it("warns when cron has never run, with the cron line", async () => {
+    const p = await jobsProbe({ env: {}, db }, oneRequest, runs(undefined));
+    expect(p).toMatchObject({ status: "warning", using: "none yet" });
+    expect(p.fix).toContain("cgi-cron.js");
+    expect(p.fix).toContain("Cron Jobs");
+  });
+
+  it("warns when the last run is older than three missed runs (at least 15 minutes)", async () => {
+    expect(cronOverdueSeconds({})).toBe(900);
+    expect(cronOverdueSeconds({ OCULUS_CRON_EVERY_MINUTES: "15" })).toBe(2700);
+    expect(cronOverdueSeconds({ OCULUS_CRON_EVERY_MINUTES: "0" })).toBe(900);
+    expect(cronOverdueSeconds({ OCULUS_CRON_EVERY_MINUTES: "nonsense" })).toBe(900);
+    const late = {
+      sinceStartSeconds: 901,
+      sinceFinishSeconds: 850,
+      outcome: "ok" as const,
+      runs: 5,
+    };
+    const p = await jobsProbe({ env: {}, db }, oneRequest, runs(late));
+    expect(p).toMatchObject({ status: "warning", using: "the host's cron (stopped)" });
+    expect(p.detail).toContain("15 minutes ago");
+    expect(p.detail).toContain("every 5 minutes");
+    // A host that runs cron every 15 minutes, as set, isn't late yet.
+    const slow = await jobsProbe(
+      { env: { OCULUS_CRON_EVERY_MINUTES: "15" }, db },
+      oneRequest,
+      runs(late),
+    );
+    expect(slow.status).toBe("fallback");
+    // Days late says days.
+    const days = await jobsProbe(
+      { env: {}, db },
+      oneRequest,
+      runs({ ...late, sinceStartSeconds: 3 * 86_400 }),
+    );
+    expect(days.detail).toContain("3 days ago");
+  });
+
+  it("warns when runs start but are cut off before their end", async () => {
+    const never = await jobsProbe(
+      { env: {}, db },
+      oneRequest,
+      runs({ sinceStartSeconds: 30, runs: 12 }),
+    );
+    expect(never).toMatchObject({ status: "warning", using: "the host's cron (cut off)" });
+    expect(never.fix).toContain("OCULUS_CRON_SECONDS");
+    const long = await jobsProbe(
+      { env: {}, db },
+      oneRequest,
+      runs({ sinceStartSeconds: 30, sinceFinishSeconds: 7200, outcome: "ok", runs: 12 }),
+    );
+    expect(long.status).toBe("warning");
+    expect(long.detail).toContain("2 hours");
+  });
+
+  it("warns when the last run that finished failed", async () => {
+    const p = await jobsProbe(
+      { env: {}, db },
+      oneRequest,
+      runs({ sinceStartSeconds: 30, sinceFinishSeconds: 25, outcome: "failed", runs: 3 }),
+    );
+    expect(p.status).toBe("warning");
+    expect(p.detail).toContain("failed");
+  });
+
+  it("warns, naming only the error's code, when the runs can't be read", async () => {
+    const p = await jobsProbe({ env: {}, db }, oneRequest, { cronRuns: fail("42P01") });
+    expect(p.status).toBe("warning");
+    expect(p.detail).toContain("42P01");
+    expect(p.detail).not.toContain("/secret/path");
+  });
+
+  it("is part of the whole check, and fails on the Problems list when late", async () => {
+    const r = await check(
+      {},
+      { cronRuns: () => Promise.resolve({ sinceStartSeconds: 4000, runs: 2 }) },
+      { mode: "one-request", db: fakeDb("170000") },
+    );
+    const jobs = of(r, "jobs");
+    expect(jobs?.status).toBe("warning");
+    expect(r[1]?.feature).toBe("jobs");
+    if (jobs !== undefined) expect(hostSelfCheck(jobs).ok).toBe(false);
+  });
+
+  it("puts the jobs result read now over the saved check, as a change when it differs", () => {
+    const saved = [
+      {
+        feature: "serving",
+        label: "Serving pages",
+        status: "fallback" as const,
+        using: "one-request mode (SH-1)",
+        detail: "d",
+        checkedAt: "2026-12-03T10:00:00.000Z",
+        version: "1.4.0",
+      },
+      {
+        feature: "jobs",
+        label: "Background jobs",
+        status: "fallback" as const,
+        using: "the host's cron",
+        detail: "It last ran 2 minutes ago.",
+        checkedAt: "2026-12-03T10:00:00.000Z",
+        version: "1.4.0",
+      },
+    ];
+    const late: HostProbe = {
+      feature: "jobs",
+      label: "Background jobs",
+      status: "warning",
+      using: "the host's cron (stopped)",
+      detail: "Late.",
+      fix: "Add it.",
+    };
+    const now = "2026-12-04T10:00:00.000Z";
+    const out = liveJobsOver(saved, late, now);
+    expect(out[0]).toBe(saved[0]);
+    expect(out[1]).toEqual({
+      ...late,
+      checkedAt: now,
+      version: "1.4.0",
+      previous: { status: "fallback", using: "the host's cron", at: "2026-12-03T10:00:00.000Z" },
+    });
+    // The same result again keeps the saved change, if any, and no new one.
+    const same = liveJobsOver(saved, { ...late, ...saved[1], detail: "Now." }, now);
+    expect(same[1]?.previous).toBeUndefined();
+    expect(same[1]?.detail).toBe("Now.");
+  });
+
+  it("says spans in plain words", () => {
+    expect(ago(1)).toBe("1 second");
+    expect(ago(90)).toBe("90 seconds");
+    expect(ago(600)).toBe("10 minutes");
+    expect(ago(3 * 3600)).toBe("3 hours");
+    expect(ago(86_400 * 2)).toBe("2 days");
   });
 });
 

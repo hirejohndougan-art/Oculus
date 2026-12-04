@@ -146,6 +146,7 @@ const COVERED = [
   // saved row (an organization's Claude panel settings are unchanged), and
   // the connector's three new tables (connector-api.test.ts covers them).
   "0274_claude_connector.sql",
+  // 0275 (T-111e) adds cron_runs, a new table; nothing older changes.
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

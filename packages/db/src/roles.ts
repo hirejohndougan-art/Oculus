@@ -59,6 +59,7 @@ import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { REQUEST_COUNT_TABLE_PRIVILEGES } from "./request-counts.js";
 import { CONNECTOR_TABLE_PRIVILEGES } from "./connector.js";
 import { HOST_CHECK_TABLE_PRIVILEGES } from "./host-checks.js";
+import { CRON_RUN_TABLE_PRIVILEGES } from "./cron-runs.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
@@ -145,6 +146,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...REQUEST_COUNT_TABLE_PRIVILEGES,
   ...CONNECTOR_TABLE_PRIVILEGES,
   ...HOST_CHECK_TABLE_PRIVILEGES,
+  // When the host's cron last ran (T-111e, D-242): one row, never deleted.
+  ...CRON_RUN_TABLE_PRIVILEGES,
   // Loans and condition checks (T-018b, D-118): loans made and changed,
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.

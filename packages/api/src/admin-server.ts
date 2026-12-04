@@ -89,6 +89,7 @@ import {
   type EnrolmentDelivery,
   type InvitationDelivery,
   type PasswordResetDelivery,
+  type SavedHostCheck,
 } from "@oculus/db";
 import {
   AUTOMATIC_PURGE_EVERY_MS,
@@ -158,7 +159,14 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
-import { hostSelfCheck, runHostCheck, type HostProbe, type ServingMode } from "./host-check.js";
+import {
+  hostSelfCheck,
+  jobsProbe,
+  liveJobsOver,
+  runHostCheck,
+  type HostProbe,
+  type ServingMode,
+} from "./host-check.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export { isProduction };
@@ -756,6 +764,20 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     }
     return probes;
   };
+  // The saved check, with background jobs read again now in one-request
+  // mode (T-111e, D-242): the saved check is made by cron's own run, so it
+  // can't say that cron stopped. A late cron goes on the Problems list too.
+  const savedHostChecks = async (): Promise<readonly SavedHostCheck[]> => {
+    const saved = await readHostChecks(options.db);
+    if (options.servingMode !== "one-request") return saved;
+    if (!saved.some((c) => c.feature === "jobs")) return saved;
+    const live = await jobsProbe({ env, db: options.db }, { using: "one-request" });
+    if (live.status === "warning" || live.status === "stop") {
+      problems.report({ source: "check", place: `host: ${live.label.toLowerCase()}` });
+      await problems.flush();
+    }
+    return liveJobsOver(saved, live, new Date().toISOString());
+  };
   const logServiceError = serviceErrorLogger(log);
   const service = createService(options.db, {
     onError: (error, operation) => {
@@ -868,7 +890,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         // System settings › Health (T-111c, D-238): checked now and saved
         // (T-111d, D-239); the saved results.
         hostCheck: () => checkHost("asked"),
-        savedHostChecks: () => readHostChecks(options.db),
+        savedHostChecks,
         // Oculus's checks on itself (T-107d, D-212), in plain words.
         checks: async () => {
           const role = await service.checkConnection();

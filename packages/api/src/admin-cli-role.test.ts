@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { runAdminCli, writerConnectionRefusal } from "./admin-cli.js";
 import { answerCgiRequest } from "./cgi.js";
+import { runCgiCron } from "./cgi-cron.js";
 import { runHoldsCli } from "./holds-cli.js";
 
 let testDb: TestDatabase;
@@ -186,6 +187,41 @@ describe("the admin server's database role at start (S-062)", () => {
     expect(said.join(" ")).toMatch(/must connect as the plain writer role.*superuser/);
     expect(said).toHaveLength(1);
   });
+
+  it("records each cron run as the writer, and none it refused (T-111e, D-242)", async () => {
+    const env = {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: "http://localhost",
+      OCULUS_ADMIN_ORIGIN: "http://localhost",
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_FILES_DIR: mkdtempSync(join(tmpdir(), "oculus-cron-files-")),
+      OCULUS_UPDATE_SOURCE: "off",
+      OCULUS_CRON_SECONDS: "4",
+    };
+    const said: string[] = [];
+    // The test server's own superuser connection: refused, and not recorded.
+    expect(await runCgiCron({ ...env, OCULUS_DATABASE_URL: testDb.url }, (l) => said.push(l))).toBe(
+      1,
+    );
+    expect(await db.rows(sql`SELECT 1 FROM public.cron_runs`)).toEqual([]);
+    said.length = 0;
+    const ran = await runCgiCron(
+      { ...env, OCULUS_DATABASE_URL: urlAs(writer) },
+      (l) => said.push(l),
+      { adminFiles: new Map() },
+    );
+    expect(said).toEqual([]);
+    expect(ran).toBe(0);
+    const rows = await db.rows<{ runs: string; outcome: string | null; ended: boolean }>(sql`
+      SELECT runs::text AS runs, outcome, finished_at >= started_at AS ended FROM public.cron_runs`);
+    expect(rows).toEqual([{ runs: "1", outcome: "ok", ended: true }]);
+    // The run's own host check, saved, sees this run.
+    const jobs = await db.rows<{ status: string; detail: string }>(sql`
+      SELECT status, detail FROM public.host_checks WHERE feature = 'jobs'`);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.status).toBe("fallback");
+    expect(jobs[0]?.detail).toContain("It last ran");
+  }, 60_000);
 
   it("makes npm run admin exit 1 before listening, never showing the URL", async () => {
     const lines: string[] = [];

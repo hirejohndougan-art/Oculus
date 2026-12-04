@@ -7,15 +7,16 @@
  * by the same rule as `index.php` (D-225):
  * `node packages/api/dist/with-env.js ~/oculus.env -- node packages/api/dist/cgi-cron.js`.
  * With no virus scanner set up it says so once per run, which `cgi.js`
- * leaves to it.
+ * leaves to it. Each run's start and end are recorded (T-111e, D-242), so
+ * the health screen and the Problems list can say when cron has stopped.
  *
  * BUILT, NOT REVIEWED (John, 2026-12-01).
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { openDatabase, type DatabaseOptions } from "@oculus/db";
+import { openDatabase, recordCronEnd, recordCronStart, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
-import { buildAdminServer, defaultLog } from "./admin-server.js";
+import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
 
@@ -40,6 +41,8 @@ export function cronNoticesEveryMs(holdMs: number): number {
 export async function runCgiCron(
   env: Readonly<Record<string, string | undefined>>,
   err: (line: string) => void,
+  /** Already-loaded admin files (tests: the gate's tests run before the build). */
+  server: Pick<AdminServerOptions, "adminFiles"> = {},
 ): Promise<number> {
   const url = env.OCULUS_DATABASE_URL;
   if (url === undefined || url.trim() === "") {
@@ -55,9 +58,13 @@ export async function runCgiCron(
   const db = openDatabase(url, cronPoolOptions());
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
+  let started = false;
   try {
     const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
+    // Before the server starts, so this run's own host check sees it (T-111e).
+    await recordCronStart(db);
+    started = true;
     mailer = mailerFromEnv(serverEnv, { log: defaultLog });
     app = await buildAdminServer({
       db,
@@ -66,6 +73,7 @@ export async function runCgiCron(
       mailer,
       log: defaultLog,
       servingMode: "one-request",
+      ...server,
       housekeeping: {
         cleanupFirstAfterMs: 10,
         noticesEveryMs: cronNoticesEveryMs(holdMs),
@@ -74,9 +82,11 @@ export async function runCgiCron(
       },
     });
     await new Promise((resolve) => setTimeout(resolve, holdMs));
+    await recordCronEnd(db, "ok").catch(() => undefined);
     return 0;
   } catch (error) {
     err(`Oculus cron did not run: ${error instanceof Error ? error.message : "unknown error"}`);
+    if (started) await recordCronEnd(db, "failed").catch(() => undefined);
     return 1;
   } finally {
     await app?.close().catch(() => undefined);
