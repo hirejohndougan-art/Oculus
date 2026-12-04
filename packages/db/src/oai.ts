@@ -327,6 +327,11 @@ export async function listShownOnSite(
     readonly before?: ShownRecord;
     readonly limit: number;
     /**
+     * How many to skip first, 0 to `MAX_SHOWN_OFFSET` (S-193: the browse
+     * page's numbered pages). Not with `before`.
+     */
+    readonly offset?: number;
+    /**
      * Leave out a scan whose item is published on the site (S-182): it is
      * shown on its item's page, not as an entry of its own (browse, home).
      */
@@ -337,6 +342,9 @@ export async function listShownOnSite(
   const { before, limit } = options;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
   if (before !== undefined && (!isRecordId(before.id) || !isStamp(before.stamp))) bad();
+  const offset = options.offset ?? 0;
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_SHOWN_OFFSET) bad();
+  if (offset > 0 && before !== undefined) bad();
   const rows = await db.rows<{ id: string; stamp: string }>(sql`
     SELECT d.record_id::text AS id,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
@@ -359,8 +367,43 @@ export async function listShownOnSite(
           : sql`AND (d.stamp, d.record_id) < (${before.stamp}::timestamptz, ${before.id}::uuid)`
       }
     ORDER BY d.stamp DESC, d.record_id DESC
-    LIMIT ${limit}`);
+    LIMIT ${limit} OFFSET ${offset}`);
   return rows.map((row) => Object.freeze({ id: row.id, stamp: row.stamp }));
+}
+
+/** The furthest `listShownOnSite` skips (S-193): 10,000 records in. */
+export const MAX_SHOWN_OFFSET = 10_000;
+
+/**
+ * How many records the site shows now, as `listShownOnSite` lists them
+ * (S-193: the browse page's page count), counting no further than
+ * `MAX_SHOWN_OFFSET` + 1. A candidate count: a record that stopped being
+ * public since the last pass still counts until the next pass.
+ */
+export async function countShownOnSite(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  options: { readonly skipScans?: boolean } = {},
+): Promise<number> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const rows = await db.rows<{ n: string }>(sql`
+    SELECT count(*)::text AS n FROM (
+      SELECT 1 FROM public.oai_datestamps d
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted
+        ${
+          options.skipScans === true
+            ? sql`AND NOT EXISTS (
+                SELECT 1 FROM public.records a
+                JOIN public.records p ON p.organization_id = a.organization_id AND p.id = a.represents_id
+                WHERE a.organization_id = d.organization_id AND a.id = d.record_id
+                  AND a.kind = 'digital_asset'
+                  AND p.workflow_state = 'published' AND p.site_id = d.site_id)`
+            : sql``
+        }
+      LIMIT ${MAX_SHOWN_OFFSET + 1}) t`);
+  return Number(rows[0]?.n ?? "0");
 }
 
 /**

@@ -151,6 +151,8 @@ import {
   listRandomShownOnSite,
   listScanCandidates,
   listShownOnSite,
+  countShownOnSite,
+  MAX_SHOWN_OFFSET,
   readPublicAccess,
   unlockSiteForVisitor,
   visitorUnlocked,
@@ -683,9 +685,19 @@ export function siteCss(look: Look): string {
     `.home-tiles a:hover,.home-cards a:hover{border-color:${color(c.link)}}.home-tile-name,.home-card-title{color:${color(c.link)};font-weight:700;text-decoration:underline}.home-tile-icon{display:block;width:3rem;height:3rem}`,
     `.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
     `.home-card-picture{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
+    // Search: centered, a wide box, and the advanced search (S-193).
+    `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};max-width:48rem;margin:${unit(1.25)} auto}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
+    `.site-search input,.page-search input{flex:1 1 26rem;min-width:0;box-sizing:border-box;font:inherit;font-size:1.1rem;padding:${unit(0.7)} ${unit(1)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.site-search button,.page-search button,.adv-go button{font:inherit;font-weight:700;padding:${unit(0.7)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
+    `.advanced-search{max-width:48rem;margin:0 auto ${unit(1.5)};text-align:left}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
+    `.adv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:${unit(0.25)} ${unit(1)};margin-top:${unit(0.75)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
+    `.adv-field{margin:0}.adv-field label{display:block;font-weight:600;margin-bottom:${unit(0.25)}}.adv-field input,.adv-field select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.5)} ${unit(0.6)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}.adv-go{grid-column:1/-1;text-align:center;margin:${unit(0.5)} 0 0}`,
+    // The browse page's page numbers (S-193).
+    `.page-numbers{margin:${unit(2)} 0 ${unit(1)}}.page-numbers ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:${unit(0.5)}}`,
+    `.page-numbers a,.page-numbers span{display:inline-block;min-width:2.5rem;box-sizing:border-box;text-align:center;padding:${unit(0.4)} ${unit(0.75)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.surface)}}`,
+    `.page-numbers a{color:${color(c.link)};text-decoration:none;font-weight:600}.page-numbers a:hover{border-color:${color(c.link)}}.page-numbers .pn-here{background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)};font-weight:700}.page-numbers .pn-off{color:${color(c.muted)}}.page-numbers .pn-gap{border-color:transparent;background:transparent}`,
     `.home-card-type{font-size:0.8rem;text-transform:uppercase;letter-spacing:0.04em;color:${color(c.muted)}}`,
     // The collection blocks (T-085a).
-    `.page-search{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)};margin:${unit(1)} 0}.page-search label{flex-basis:100%;font-weight:700}`,
     `.page-feature{margin:${unit(1.25)} 0}.page-feature img{display:block;max-width:100%;height:auto}.page-feature figcaption{margin-top:${unit(0.5)}}`,
     `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
     `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
@@ -966,8 +978,8 @@ export interface PageMedia {
  */
 export interface PageCollections {
   readonly featured: ReadonlyMap<string, BrowseEntry>;
-  /** Newest first; as many as the largest recent block asks for. */
-  readonly recent: readonly BrowseEntry[];
+  /** Newest first; as many as the largest recent block asks for, each with its main photo (S-193). */
+  readonly recent: readonly HomeCard[];
   /** The whole site's facet counts, for a facets block (T-085b). */
   readonly facets?: SearchFacets;
   /** Each item grid's or finding-aid tree's unit, by the block's place on the page (T-085b). */
@@ -1256,7 +1268,7 @@ export function sitePage(
         if (entries.length === 0) return "";
         return html`<section class="page-recent">
           <h2>${block.heading ?? "Recent additions"}</h2>
-          ${entryList(entries, "browse")}
+          ${homeCards(entries)}
           <p><a href="/browse">Browse the whole collection</a></p>
         </section>`;
       }
@@ -2316,41 +2328,84 @@ export interface BrowseEntry {
   readonly date?: string;
 }
 
-/** How many records a browse page lists. */
-export const BROWSE_PAGE_SIZE = 20;
+/** How many records a browse page lists (S-193: cards, so a multiple of 2, 3 and 4). */
+export const BROWSE_PAGE_SIZE = 24;
+/** The last browse page there is: no further than `MAX_SHOWN_OFFSET` records in. */
+export const MAX_BROWSE_PAGE = Math.floor(MAX_SHOWN_OFFSET / BROWSE_PAGE_SIZE) + 1;
 
 /**
- * The site's browse page (T-080d1): the records it shows, most recently
- * changed first, each linking to its page, and a link to the next page.
- * Every title is the record's public title, escaped.
+ * The site's browse page (T-080d1; cards and numbered pages, S-193, John
+ * 2026-12-04): every record the site shows, most recently changed first,
+ * as picture cards like the home page's (each with its main photo, when it
+ * has one) and page numbers at the bottom. Every title is the record's
+ * public title, escaped.
  */
 export function browsePage(
   look: Look,
-  entries: readonly BrowseEntry[],
-  next: string | undefined,
-  first: boolean,
+  cards: readonly HomeCard[],
+  page: number,
+  pages: number,
 ): PageReply {
   const list =
-    entries.length === 0
+    cards.length === 0
       ? html`<p class="muted">
-          ${first ? "Nothing has been published here yet." : "There are no more records."}
+          ${page === 1 ? "Nothing has been published here yet." : "There are no more records."}
         </p>`
-      : entryList(entries, "browse");
+      : homeCards(cards);
   return pageReply(
     200,
     layout(look, {
-      title: first ? "Browse" : "Browse, more",
+      title: page === 1 ? "Browse" : `Browse, page ${String(page)}`,
       main: html`<h1>Browse the collection</h1>
         <p class="muted">Recently added and changed records first.</p>
         <nav aria-label="Records">${list}</nav>
-        ${
-          next === undefined
-            ? ""
-            : html`<p><a href="/browse?before=${next}" rel="next">More records</a></p>`
-        }
-        ${first ? "" : html`<p><a href="/browse">Back to the start</a></p>`}`,
+        ${pageNumbers(page, pages)}`,
     }),
   );
+}
+
+/**
+ * Numbered pages under a list (S-193): Previous, the first and last pages,
+ * two either side of this one (gaps shown as an ellipsis), and Next. Nothing
+ * for a single page.
+ */
+export function pageNumbers(page: number, pages: number): SafeHtml {
+  if (pages <= 1) return html``;
+  const href = (n: number) => (n === 1 ? "/browse" : `/browse?page=${String(n)}`);
+  const shown: (number | "gap")[] = [];
+  for (let n = 1; n <= pages; n++) {
+    if (n === 1 || n === pages || Math.abs(n - page) <= 2) shown.push(n);
+    else if (shown[shown.length - 1] !== "gap") shown.push("gap");
+  }
+  return html`<nav class="page-numbers" aria-label="Pages">
+    <ul>
+      ${
+        page > 1
+          ? html`<li><a href="${href(page - 1)}" rel="prev">Previous</a></li>`
+          : html`<li><span class="pn-off" aria-hidden="true">Previous</span></li>`
+      }
+      ${shown.map((n) =>
+        n === "gap"
+          ? html`<li><span class="pn-gap" aria-hidden="true">…</span></li>`
+          : n === page
+            ? html`<li><span class="pn-here" aria-current="page">${String(n)}</span></li>`
+            : html`<li><a href="${href(n)}" aria-label="Page ${String(n)}">${String(n)}</a></li>`,
+      )}
+      ${
+        page < pages
+          ? html`<li><a href="${href(page + 1)}" rel="next">Next</a></li>`
+          : html`<li><span class="pn-off" aria-hidden="true">Next</span></li>`
+      }
+    </ul>
+  </nav>`;
+}
+
+/** A browse page number in a URL: 1 to `MAX_BROWSE_PAGE`, no leading zero. */
+export function parseBrowsePage(value: string | undefined): number | "bad" {
+  if (value === undefined) return 1;
+  if (!/^[1-9][0-9]{0,3}$/.test(value)) return "bad";
+  const page = Number(value);
+  return page > MAX_BROWSE_PAGE ? "bad" : page;
 }
 
 /** How many hits a search page lists. */
@@ -2492,19 +2547,32 @@ function entryList(entries: readonly BrowseEntry[], className: string): SafeHtml
  * linking to its page, with a link to the next page. What the visitor typed
  * comes back only escaped, in the form and the heading.
  */
-export function searchPage(look: Look, outcome: SearchOutcome): PageReply {
+export function searchPage(
+  look: Look,
+  outcome: SearchOutcome,
+  siteFacets?: SearchFacets,
+  advanced: AdvancedSearch = {},
+): PageReply {
   const query = outcome.kind === "form" ? "" : outcome.query;
   const filters = outcome.kind === "hits" ? outcome.filters : {};
   // The chosen facets go with the next search, so typing new words keeps them.
   const kept = chosenOf(filters).map(
     ([facet, value]) => html`<input type="hidden" name="${facet}" value="${String(value)}" />`,
   );
-  const form = html`<form action="/search" method="get" role="search">
-    <label for="q">Search the collection</label>
-    <input id="q" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" value="${query}" />
-    ${kept}
-    <button type="submit">Search</button>
-  </form>`;
+  // Centered, with a wide box (S-193, John 2026-12-04), and advanced search under it.
+  const form = html`<form class="site-search" action="/search" method="get" role="search">
+      <label for="q">Search the collection</label>
+      <input
+        id="q"
+        name="q"
+        type="search"
+        maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+        value="${Object.keys(advanced).length > 0 ? "" : query}"
+      />
+      ${kept}
+      <button type="submit">Search</button>
+    </form>
+    ${advancedPanel(filters, siteFacets, advanced)}`;
   let results: SafeHtml | string = "";
   if (outcome.kind === "too_long") {
     results = html`<p role="status">
@@ -2547,6 +2615,128 @@ export function searchPage(look: Look, outcome: SearchOutcome): PageReply {
         <p><a href="/browse">Browse every record</a></p>`,
     }),
   );
+}
+
+/** What an advanced search was given (S-193): each part's words, as typed. */
+export interface AdvancedSearch {
+  readonly all?: string;
+  readonly phrase?: string;
+  readonly any?: string;
+  readonly none?: string;
+}
+
+/** The advanced search's word boxes, in order. */
+const ADVANCED_FIELDS = [
+  ["all", "All of these words"],
+  ["phrase", "This exact phrase"],
+  ["any", "Any of these words"],
+  ["none", "None of these words"],
+] as const;
+
+/**
+ * An advanced search's parts from a search address (S-193), or "bad" for
+ * one given twice or holding a control character. Empty parts are left out.
+ */
+export function parseAdvancedSearch(
+  query: Readonly<Record<string, unknown>>,
+): AdvancedSearch | "bad" {
+  const out: Record<string, string> = {};
+  for (const [name] of ADVANCED_FIELDS) {
+    const raw = query[name];
+    if (raw === undefined) continue;
+    if (typeof raw !== "string") return "bad";
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(raw)) return "bad";
+    const words = raw.trim().replace(/\s+/g, " ");
+    if (words !== "") out[name] = words;
+  }
+  return out;
+}
+
+/**
+ * An advanced search as one search the index understands (S-193): web
+ * search syntax, where words are all required, a quoted phrase is exact,
+ * `or` joins alternatives and a leading `-` leaves a word out. Quotes and
+ * dashes the visitor typed are dropped from each part, so a part can't
+ * change another's meaning.
+ */
+export function advancedQueryText(parts: AdvancedSearch): string {
+  const words = (text: string | undefined) =>
+    (text ?? "")
+      .replace(/["-]/g, " ")
+      .split(" ")
+      .filter((w) => w !== "" && w.toLowerCase() !== "or");
+  const out: string[] = [];
+  out.push(...words(parts.all));
+  const phrase = words(parts.phrase);
+  if (phrase.length > 0) out.push(`"${phrase.join(" ")}"`);
+  const any = words(parts.any);
+  if (any.length > 0) out.push(any.join(" or "));
+  out.push(...words(parts.none).map((w) => `-${w}`));
+  return out.join(" ");
+}
+
+/**
+ * The advanced search (S-193): word boxes and the site's own types,
+ * subjects and decades to narrow by, in a panel that opens without a
+ * script. It searches the same index as the box above it.
+ */
+function advancedPanel(
+  filters: PublicSearchFilters,
+  facets: SearchFacets | undefined,
+  advanced: AdvancedSearch,
+): SafeHtml {
+  const select = (
+    name: "type" | "subject" | "decade",
+    label: string,
+    values: readonly FacetCount[],
+    words: (v: string) => string,
+  ) =>
+    values.length === 0
+      ? ""
+      : html`<p class="adv-field">
+          <label for="adv-${name}">${label}</label>
+          <select id="adv-${name}" name="${name}">
+            <option value="">Any</option>
+            ${values.map(
+              (v) =>
+                html`<option
+                  value="${v.value}"
+                  ${String(filters[name] ?? "") === v.value ? html`selected` : ""}
+                >
+                  ${words(v.value)}
+                </option>`,
+            )}
+          </select>
+        </p>`;
+  const open = Object.keys(advanced).length > 0;
+  return html`<details class="advanced-search" ${open ? html`open` : ""}>
+    <summary>Advanced search</summary>
+    <form action="/search" method="get" class="adv-form">
+      ${ADVANCED_FIELDS.map(
+        ([name, label]) =>
+          html`<p class="adv-field">
+            <label for="adv-${name}">${label}</label>
+            <input
+              id="adv-${name}"
+              name="${name}"
+              type="text"
+              maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+              value="${advanced[name] ?? ""}"
+            />
+          </p>`,
+      )}
+      ${select("type", "Type", facets?.types ?? [], (v) => typeWords(v))}
+      ${select("subject", "Subject", facets?.subjects ?? [], (v) => v)}
+      ${select(
+        "decade",
+        "Decade",
+        [...(facets?.decades ?? [])].sort((a, b) => Number(a.value) - Number(b.value)),
+        (v) => `${v}s`,
+      )}
+      <p class="adv-go"><button type="submit">Search</button></p>
+    </form>
+  </details>`;
 }
 
 /**
@@ -3320,7 +3510,7 @@ export function publicPages(options: PublicPageOptions): {
       return NO_COLLECTIONS;
     }
     const featured = new Map<string, BrowseEntry>();
-    const recent: BrowseEntry[] = [];
+    const recent: HomeCard[] = [];
     let facets: SearchFacets | undefined;
     let decades: readonly FacetCount[] | undefined;
     const units = new Map<number, PageUnit>();
@@ -3378,7 +3568,8 @@ export function publicPages(options: PublicPageOptions): {
         for (const candidate of shown) {
           if (recent.length >= recentCount) break;
           const entry = await entryOf(site, candidate.id);
-          if (entry !== undefined) recent.push(entry);
+          // A card with the record's main photo, as on Browse (S-193).
+          if (entry !== undefined) recent.push(await cardOf(site, entry));
         }
       }
       if (wantsFacets && listDb !== undefined) {
@@ -4569,42 +4760,49 @@ export function publicPages(options: PublicPageOptions): {
           if (listDb === undefined || !wantsPage(request.headers.accept)) {
             throw new Refusal(404, "not_found");
           }
+          // Old "More records" links (before S-193) go back to the first page.
           const raw = request.query.before;
-          const before = parseBrowsePoint(typeof raw === "string" ? raw : undefined);
-          if (before === "bad" || Array.isArray(raw)) throw new Refusal(404, "not_found");
+          const rawPage = request.query.page;
+          if (Array.isArray(raw) || Array.isArray(rawPage)) throw new Refusal(404, "not_found");
+          if (raw !== undefined) {
+            if (parseBrowsePoint(typeof raw === "string" ? raw : undefined) === "bad") {
+              throw new Refusal(404, "not_found");
+            }
+            return redirectReply("/browse");
+          }
+          const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
+          if (page === "bad") throw new Refusal(404, "not_found");
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           if (!slots.take()) throw new Refusal(503, "busy");
-          const entries: BrowseEntry[] = [];
-          let last: ShownRecord | undefined;
-          let more: boolean | undefined;
+          const cards: HomeCard[] = [];
+          let pages: number;
           try {
-            // Listed a page and one at a time, then each read as its own
-            // page reads it: a record that stopped being public since the
-            // last pass is left out.
-            const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
-              ...(before === undefined ? {} : { before }),
-              limit: BROWSE_PAGE_SIZE + 1,
+            const total = await countShownOnSite(listDb, site.organizationId, site.siteId, {
               skipScans: true,
             });
-            more = shown.length > BROWSE_PAGE_SIZE;
-            for (const candidate of shown.slice(0, BROWSE_PAGE_SIZE)) {
-              last = candidate;
-              const entry = await entryOf(site, candidate.id);
-              if (entry !== undefined) entries.push(entry);
+            pages = Math.min(MAX_BROWSE_PAGE, Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)));
+            if (page <= pages) {
+              // Listed a page at a time, then each read as its own page reads
+              // it: a record that stopped being public since the last pass is
+              // left out. Each card gets the record's main photo (S-193).
+              const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
+                offset: (page - 1) * BROWSE_PAGE_SIZE,
+                limit: BROWSE_PAGE_SIZE,
+                skipScans: true,
+              });
+              for (const candidate of shown) {
+                const entry = await entryOf(site, candidate.id);
+                if (entry !== undefined) cards.push(await cardOf(site, entry));
+              }
             }
           } catch (error) {
             throw failed("browse", error);
           } finally {
             slots.give();
           }
-          const next = more && last !== undefined ? `${last.stamp}_${last.id}` : undefined;
-          return browsePage(
-            lookOf(stored, logoServed(stored), now()),
-            entries,
-            next,
-            before === undefined,
-          );
+          if (page > pages) throw new Refusal(404, "not_found");
+          return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages);
         },
       },
       {
@@ -4622,7 +4820,12 @@ export function publicPages(options: PublicPageOptions): {
           if (Array.isArray(rawQuery) || Array.isArray(rawPage)) {
             throw new Refusal(404, "not_found");
           }
-          const query = typeof rawQuery === "string" ? rawQuery.trim() : "";
+          const advanced = parseAdvancedSearch(request.query);
+          if (advanced === "bad") throw new Refusal(404, "not_found");
+          // An advanced search (S-193) is one search of the same index.
+          const typed = typeof rawQuery === "string" ? rawQuery.trim() : "";
+          const query =
+            typed === "" && Object.keys(advanced).length > 0 ? advancedQueryText(advanced) : typed;
           // eslint-disable-next-line no-control-regex
           if (/[\u0000-\u001f\u007f]/.test(query)) throw new Refusal(404, "not_found");
           const page = parseSearchPage(typeof rawPage === "string" ? rawPage : undefined);
@@ -4636,9 +4839,23 @@ export function publicPages(options: PublicPageOptions): {
             filters.type !== undefined ||
             filters.subject !== undefined ||
             filters.decade !== undefined;
-          if (query === "" && !narrowed) return searchPage(look, { kind: "form" });
+          // The site's own types, subjects and decades, for the advanced
+          // search's lists (S-193); none when they can't be read.
+          let siteFacets: SearchFacets | undefined;
+          if (page === 1 && slots.take()) {
+            try {
+              siteFacets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+            } catch {
+              siteFacets = undefined;
+            } finally {
+              slots.give();
+            }
+          }
+          if (query === "" && !narrowed) {
+            return searchPage(look, { kind: "form" }, siteFacets, advanced);
+          }
           if (query.length > MAX_PUBLIC_SEARCH_QUERY) {
-            return searchPage(look, { kind: "too_long", query });
+            return searchPage(look, { kind: "too_long", query }, siteFacets, advanced);
           }
           if (!slots.take()) throw new Refusal(503, "busy");
           const entries: BrowseEntry[] = [];
@@ -4670,15 +4887,20 @@ export function publicPages(options: PublicPageOptions): {
           } finally {
             slots.give();
           }
-          return searchPage(look, {
-            kind: "hits",
-            query,
-            filters,
-            entries,
-            page,
-            more,
-            ...(facets === undefined ? {} : { facets }),
-          });
+          return searchPage(
+            look,
+            {
+              kind: "hits",
+              query,
+              filters,
+              entries,
+              page,
+              more,
+              ...(facets === undefined ? {} : { facets }),
+            },
+            siteFacets,
+            advanced,
+          );
         },
       },
       {

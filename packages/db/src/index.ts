@@ -95,6 +95,8 @@ export {
   listPublishedForOai,
   listRandomShownOnSite,
   listShownOnSite,
+  countShownOnSite,
+  MAX_SHOWN_OFFSET,
   oaiRepository,
   oaiStoredStamp,
   writeOaiStamps,

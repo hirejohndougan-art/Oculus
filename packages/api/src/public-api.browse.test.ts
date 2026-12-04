@@ -153,11 +153,12 @@ describe("the browse page (T-080d1)", () => {
     expect(r.body).not.toContain("withdrawn chair");
     expect(r.body).not.toMatch(/<script/i);
     expect(r.body).not.toContain('rel="next"');
+    expect(r.body).not.toContain('class="page-numbers"');
   });
 
-  it("pages by a point built from a listed record, twenty at a time", async () => {
+  it("shows cards and numbered pages, twenty-four a page (S-193)", async () => {
     let n = 100;
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 25; i++) {
       const id = (await makeObject(w, w.a, w.a1, `An invented object ${String(i)}`)).id;
       await publishAs(w, w.a, id);
       stamps.set(id, fingerprint(n++));
@@ -165,20 +166,27 @@ describe("the browse page (T-080d1)", () => {
     await stampAll();
     const first = await get("/browse", BROWSER);
     expect(first.statusCode).toBe(200);
-    const more = /href="\/browse\?before=([^"]+)" rel="next"/.exec(first.body);
-    expect(more).not.toBeNull();
-    const point = more?.[1] ?? "";
-    // The point names a record the first page listed (never a hidden one).
-    expect(first.body).toContain(`href="/records/${point.split("_")[1] ?? ""}"`);
-    const second = await get(`/browse?before=${point}`, BROWSER);
+    expect(first.body).toContain('class="home-cards"');
+    expect(first.body).toContain('<nav class="page-numbers" aria-label="Pages">');
+    expect(first.body).toContain('aria-current="page">1<');
+    expect(first.body).toContain('href="/browse?page=2" rel="next"');
+    const second = await get("/browse?page=2", BROWSER);
     expect(second.statusCode).toBe(200);
-    expect(second.body).toContain("Back to the start");
+    expect(second.body).toContain('aria-current="page">2<');
+    expect(second.body).toContain('href="/browse" rel="prev"');
+    expect(second.body).not.toContain('rel="next"');
     const links = (body: string) =>
       [...body.matchAll(/href="\/records\/([^"]+)"/g)].map((m) => m[1]);
     const one = links(first.body);
     const two = links(second.body);
-    expect(one).toHaveLength(20);
+    expect(one).toHaveLength(24);
+    expect(two.length).toBeGreaterThan(0);
     expect(two.some((id) => one.includes(id))).toBe(false);
+    // Past the last page, and old "More records" links.
+    expect((await get("/browse?page=3", BROWSER)).statusCode).toBe(404);
+    const old = await get(`/browse?before=2026-11-30T00:00:00.000Z_${ids.shown ?? ""}`, BROWSER);
+    expect(old.statusCode).toBe(301);
+    expect(old.headers.location).toBe("/browse");
   }, 120_000);
 
   it("is a page only, on a public host only, and refuses a malformed paging point", async () => {
@@ -187,6 +195,9 @@ describe("the browse page (T-080d1)", () => {
     expect((await get("/browse", BROWSER, "localhost")).statusCode).toBe(404);
     for (const bad of ["x", "2026-11-30T00:00:00.000Z_not-an-id", "%27%3Cscript%3E"]) {
       expect((await get(`/browse?before=${bad}`, BROWSER)).statusCode).toBe(404);
+    }
+    for (const bad of ["0", "01", "-1", "x", "99999", "%27"]) {
+      expect((await get(`/browse?page=${bad}`, BROWSER)).statusCode).toBe(404);
     }
   });
 });
