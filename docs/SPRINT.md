@@ -213,6 +213,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| T-133 to T-137 | Claude chat with John (2026-12-04) | Archival standards: container management (T-133), collection assessments (T-134), MARC export (T-135), EAC-CPF (T-136), ISAD(G) and RAD presets (T-137) (used, on main) |
 | S-203 | Claude chat with John (2026-12-04) | Public search: Browse and Research views, narrowing after the search, "?" help buttons (used, on main) |
 | D-252, D-253, S-200 to S-202 | H2 (2026-12-04) | S-174 (D-252 EAD read on the calling thread in one-request mode, and the worker's own heap limit) and S-175 (D-253 backups when pg_dump is missing or too old); S-200 to S-202 follow-ups or (needs John) questions, released if unused |
 | D-248 to D-251, S-197 to S-199, Q-34 | H1 (2026-12-04) | S-188 (D-248 prebuilt updates for servers that follow main, D-249 the gate's size and start-up budget), S-191 (D-250 if needed), S-172 (D-251 if needed); S-197 to S-199 follow-ups, Q-34 a question for John (released if unused) |
