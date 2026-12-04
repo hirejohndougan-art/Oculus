@@ -674,9 +674,9 @@ export function siteCss(look: Look): string {
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
     // The default home page (D-222, T-113): search hero, type tiles, picture cards.
     `.home-hero{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(2)} ${unit(1.5)};margin:0 0 ${unit(2)}}`,
-    `.home-hero h1{margin:0 0 ${unit(0.5)};font-size:clamp(1.8rem,4vw,2.6rem)}.home-lead{font-size:1.15rem;max-width:44rem;margin:0 0 ${unit(1.25)}}`,
-    `.home-search{display:flex;flex-wrap:wrap;align-items:flex-end;gap:${unit(0.75)}}.home-search label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
-    `.home-search-q{flex:1 1 18rem}.home-search input,.home-search select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.6)} ${unit(0.75)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.home-hero{text-align:center}.home-hero .home-lead{margin-left:auto;margin-right:auto}.home-search label{text-align:left}.home-hero h1{margin:0 0 ${unit(0.5)};font-size:clamp(1.8rem,4vw,2.6rem)}.home-lead{font-size:1.15rem;max-width:44rem;margin:0 0 ${unit(1.25)}}`,
+    `.home-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:${unit(0.75)};max-width:48rem;margin:0 auto}.home-search label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
+    `.home-search-q{flex:1 1 26rem}.home-search input,.home-search select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.6)} ${unit(0.75)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
     `.home-search-type{flex:0 1 12rem}.home-search button{font:inherit;font-weight:700;padding:${unit(0.6)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     `.home-tries{display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1)};margin:${unit(1)} 0 0}.home-tries span{color:${color(c.muted)}}`,
     `.home-section{margin:${unit(2)} 0}.home-section-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:${unit(0.5)}}.home-section-head h2{margin:0 0 ${unit(0.75)}}`,
