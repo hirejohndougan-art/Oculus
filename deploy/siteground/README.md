@@ -104,7 +104,7 @@ file. Create it only when you migrate or update, and delete it afterwards.
    Oculus.
 5. In Site Tools > Devs > Cron Jobs (SiteGround has no `crontab` command), add two:
    - every 5 minutes, the background jobs:
-     `cd ~/oculus-app && /usr/local/bin/node packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
+     `cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
    - every 30 minutes, updates from GitHub (below):
      `bash ~/oculus-app/deploy/siteground/update.sh`
 6. **The page cache.** SiteGround's Dynamic Cache once served the same answer
@@ -214,6 +214,23 @@ is in use (OK, FALLBACK, WARNING or STOP) and a plain fix:
 
 It never prints a setting's value and changes nothing. System managers see
 the same results under System settings › Problems › Run the checks.
+
+## Threads: about 80 per account
+
+SiteGround caps the threads an account runs at about 80, and Node starts
+about 11 by default, so a page that fires several requests at once, plus the
+cron job, ran the account out (Dec 3: "fork: Resource temporarily
+unavailable", and "Something went wrong" in the admin). So:
+
+- `index.php` starts each request's Node with `--v8-pool-size=1` and
+  `UV_THREADPOOL_SIZE=1` (about 5 threads), and lets at most
+  `OCULUS_MAX_PROCESSES` (default 6) run at once; the rest wait their turn
+  (up to 25 seconds, then "Oculus is busy").
+- The cron lines above pass the same settings; `update.sh` holds npm and the
+  build to few threads.
+- If the account runs out anyway, `kill -TERM -1` over SSH (a shell builtin,
+  so it works when nothing else can start) stops everything the account runs;
+  the site starts again with the next request.
 
 ## Known gaps and limits
 

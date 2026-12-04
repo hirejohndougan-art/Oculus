@@ -33,6 +33,11 @@ $node = $env['OCULUS_NODE_BIN'] ?? 'node';
 $app = $env['OCULUS_APP_DIR'] ?? ($home . '/oculus-src');
 $env['PATH'] = $env['PATH'] ?? '/usr/local/bin:/usr/bin:/bin';
 $env['HOME'] = $env['HOME'] ?? $home;
+// Shared hosting caps the threads an account may run (fork/pthread_create
+// fail past it, and Oculus answers "Something went wrong"). Node starts about
+// ten threads by default; one request needs few: one in libuv's pool, one for
+// V8's (with --v8-pool-size=1 below). Set to more in oculus.env if needed.
+$env['UV_THREADPOOL_SIZE'] = $env['UV_THREADPOOL_SIZE'] ?? '1';
 
 // The host's page cache (SiteGround's Dynamic Cache) must never keep an
 // answer for the next visitor: everything is private and unstored unless
@@ -67,8 +72,29 @@ $request = json_encode([
     'https' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
 ]);
 
+// At most OCULUS_MAX_PROCESSES (default 6) copies of Oculus at once, each
+// holding a lock on one slot file; others wait their turn (up to 25 s), so a
+// page firing many requests can't run the account out of threads. A lock is
+// let go when this script ends, however it ends.
+$slots = max(1, min(20, (int) ($env['OCULUS_MAX_PROCESSES'] ?? '6')));
+$slotDir = $home . '/.oculus-slots';
+if (!is_dir($slotDir)) @mkdir($slotDir, 0700);
+$slot = null;
+$deadline = microtime(true) + 25;
+while ($slot === null) {
+    for ($i = 0; $i < $slots && $slot === null; $i++) {
+        $handle = @fopen($slotDir . '/' . $i, 'c');
+        if ($handle !== false && flock($handle, LOCK_EX | LOCK_NB)) $slot = $handle;
+        elseif ($handle !== false) fclose($handle);
+    }
+    if ($slot === null) {
+        if (microtime(true) > $deadline) fail(503, 'Oculus is busy. Try again in a moment.');
+        usleep(100000);
+    }
+}
+
 $proc = proc_open(
-    [$node, $app . '/packages/api/dist/cgi.js'],
+    [$node, '--v8-pool-size=1', $app . '/packages/api/dist/cgi.js'],
     [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $home . '/oculus-cgi.log', 'a']],
     $pipes,
     $app,

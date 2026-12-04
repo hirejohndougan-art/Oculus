@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 19:30 CT — Claude chat with John — SiteGround: fewer threads per request
+- Result: merged, not reviewed
+- What changed: the live SiteGround install ran out of threads (about 80 per account; Node starts about 11) once the 5-minute cron job ran beside a page's parallel requests: "fork: Resource temporarily unavailable", and "Something went wrong" in the admin. `index.php` now starts Node with `--v8-pool-size=1` and `UV_THREADPOOL_SIZE=1` (5 threads) and lets at most 6 run at once (`OCULUS_MAX_PROCESSES`); the README's cron line and `update.sh` use the same settings. The cron job was taken off the server until this is installed.
+- Gate: PHP syntax check; host check tests
+
 ## 2026-12-03 18:45 CT — R1 (Stage 3 review) — T-066c reviewed (deed signed: date and who in the change log)
 - Result: reviewed, full; one finding fixed and merged
 - What changed: T-066c's log (migration 0146), trigger, history route and deed panel checked: `donors.view` plus the site rule, same answer as missing for out-of-sight accessions; no public reader; the writer can't write the log; the actor is the signed-in person. Fixed: the panel's "marked signed by" vanished after more than 200 later day-only corrections (it searched only `readDeedEvents`' newest 200); new `readDeedSigning` (packages/db/src/accession-files.ts) reads the whole log. Test in staff-api.deed-files.test.ts (fails on the old code). Branch review/T-066c.

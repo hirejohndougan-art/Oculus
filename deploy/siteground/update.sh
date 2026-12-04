@@ -38,6 +38,8 @@ BUILD="${OCULUS_UPDATE_BUILD:-npm ci --no-audit --no-fund && npm run build}"
 # (Vite's bundler) starts one per CPU core and dies ("newosproc") unless held
 # to one; libuv's pool is kept small too.
 export GOMAXPROCS="${GOMAXPROCS:-1}" UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
+# V8's own worker threads too (4 by default): npm and the build need few.
+export NODE_OPTIONS="${NODE_OPTIONS:---v8-pool-size=1}"
 
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }
