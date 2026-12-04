@@ -159,6 +159,8 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import { runDownloadJob } from "./connector-uploads.js";
+import { DownloadQueue, downloadQueueDir, startDownloadWorker } from "./download-queue.js";
 import {
   hostSelfCheck,
   jobsProbe,
@@ -244,6 +246,9 @@ async function serverKey(db: Database): Promise<string> {
 
 /** How often the scan queue looks for due scans (and once at startup; uploads kick it too). */
 export const FILE_SCAN_EVERY_MS = 60_000;
+
+/** How often a server on a port looks for queued connector downloads (it is also kicked). */
+export const DOWNLOADS_EVERY_MS = 10_000;
 
 /** How often the file sweep runs (and once at startup). */
 export const FILE_SWEEP_EVERY_MS = 15 * 60_000;
@@ -812,6 +817,26 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           scanQueue: { concurrency: scanning.concurrency },
         }),
   });
+  // The connector's background downloads (T-128d, D-246): a folder of sealed
+  // jobs. A server on a port runs them itself (at once, and every few
+  // seconds); on shared hosting the cron run does, staying until the queue
+  // is empty, and a request's own process only queues them.
+  const downloadQueue = new DownloadQueue(downloadQueueDir(env), keys);
+  const cronRun = options.servingMode === "one-request" && options.housekeeping !== false;
+  const runsDownloads =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun);
+  const downloadWorker = runsDownloads
+    ? startDownloadWorker({
+        queue: downloadQueue,
+        run: (job, signal) =>
+          runDownloadJob(service, { db: options.db, files, keyring: keys }, job, signal),
+        ...(cronRun ? {} : { everyMs: DOWNLOADS_EVERY_MS }),
+        onError: (error) => {
+          log({ event: "service_error", operation: "connectorDownloads", ...redactedError(error) });
+        },
+      })
+    : undefined;
+  if (cronRun) downloadWorker?.kick();
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
   const pages =
@@ -874,6 +899,25 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         : {
             connector: {
               adminOrigin,
+              // Seals the connector's upload addresses and downloads (T-128d).
+              keyring: keys,
+              downloadQueue,
+              ...(downloadWorker === undefined || cronRun
+                ? {}
+                : {
+                    kickDownloads: () => {
+                      downloadWorker.kick();
+                    },
+                  }),
+              // update_status and check_for_updates (D-246).
+              ...(updates === null
+                ? {}
+                : {
+                    updates: {
+                      ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
+                      ...(updateChecker === undefined ? {} : { checker: updateChecker }),
+                    },
+                  }),
               ...(options.version === undefined ? {} : { version: options.version }),
             },
           }),
@@ -1147,6 +1191,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         });
       },
       onClose: async () => {
+        // The cron run stays until every queued download has run (D-246).
+        await downloadWorker?.stop({ drain: cronRun });
         await problems.stop();
         await publicSubjects?.stop();
         await automaticUpdates?.stop();

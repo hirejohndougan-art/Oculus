@@ -2,6 +2,24 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-04 CT — O10 — T-111e Warn when cron hasn't run
+- Result: built, not reviewed
+- What changed: cron_runs (migration 0275); cgi-cron records each run; the background-jobs probe warns when cron never ran, stopped, is cut off or failed; the health screen reads it live in one-request mode; Problems list. Branch autopilot/T-111e.
+- Decisions: D-242
+- Review: n/a (not risky)
+- Gate: PASS · tests_passing 8060 (floor 8018) · npm audit clean
+- Next: T-111f, T-111g (O10)
+
+## 2026-12-03 21:40 CT — Claude chat with John — T-128d: background downloads, site images and the logo, updates over the connector
+- Result: merged, not reviewed (risky: server-side downloads, uploads, update requests)
+- What changed: connector downloads never run inside a web request. They are queued as sealed job files (download-queue.ts), run at once by a server on a port and by the cron run on shared hosting, with `download_status`. New tools: `site_image_from_url` and `make_site_upload_address` (site images and the logo, risky), and `update_status` and `check_for_updates` (system managers, the second risky). Record uploads need the "files" ability. db: `sealForConnection`/`openForConnection` replace the upload address's own helpers. No migration. D-246.
+- Gate: connector-uploads.test.ts (12), download-queue.test.ts (6), connector-api, admin-server, cgi, files, site media and logo, routes, attack, assistant, update and problems tests (938), typecheck, ESLint, Prettier
+
+## 2026-12-03 21:20 CT — Claude chat with John — T-128d: files over the connector, with nothing done in a browser
+- Result: merged, not reviewed (risky: a server-side download and a new upload route)
+- What changed: two connector tools. `upload_from_url` makes Oculus download a file from a public address itself (public-download.ts: public addresses only, checked at every redirect) and attach it. `make_upload_address` gives a 30-minute address for one asset (`POST /api/mcp/uploads/<grant>/<token>`, sealed and bound to the connection, no table) to which curl on the person's computer sends files. Both at build and full access, every attach rule, the connection checked again before attaching, in the Claude action log. routes.ts allows a machine upload route. No migration. D-244.
+- Gate: connector-uploads.test.ts (9: addresses take a file, refused beyond the Claude level or version, 404 when changed, run out, moved to another connection, sealed by another key or the connection ended, 403 with an Origin; private addresses and redirects to them refused; a download attached with the server's name), connector-api.test.ts, routes and attack tests (602), typecheck, ESLint, Prettier
+
 ## 2026-12-03 21:05 CT — Claude chat with John — Problems list: host checks say what failed, the version is known, no scanner is accepted
 - Result: merged, not reviewed
 - What changed: found through the new connector on the live install. (1) The host check put warnings on the Problems list with no result or feature, so "host: backups" said nothing about what failed; it now saves the result (`warning`/`stop`) and the feature's code, and a check's bug report points to System settings › Health for what was found and the fix. Oculus's own checks save `failed`. (2) Every problem said "Oculus version: unknown" because the server wasn't given a version; the recorder now asks for the installed release's version once (`runningVersionOf`), as the host check already did. (3) No virus scanner set up is accepted (John, Nov 30: warn and keep running): it stays on Health but no longer sits on the Problems list for good (`HostProbe.accepted`, `SelfCheck.accepted`); a scanner that is set up but doesn't answer is still listed. The two old rows on the live install (no result, no version) were marked by hand.

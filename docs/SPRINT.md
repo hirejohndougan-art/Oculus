@@ -376,8 +376,11 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0274, D-240, T-128 (parts a to d) | chat with John (2026-12-03 20:05 CT) | T-128: the Claude connector, Oculus as an MCP server with "Sign in with Oculus" (OAuth), no key in any address and no Anthropic API key |
 | D-241 | chat with John (2026-12-03 20:40 CT) | One-request mode computes password hashes on the main thread (the live server's worker threads were refused memory) |
 | migration 0275, D-242 | O10 (2026-12-04) | T-111e: each cron run recorded; the health screen and Problems list warn when cron hasn't run |
-| D-243 | O10 (2026-12-04) | T-111f: thumbnails and zoom images made in Oculus's own process, with smaller limits, when the host refuses child processes |
+| D-243, S-172 | O10 (2026-12-04) | T-111f: thumbnails and zoom images made in Oculus's own process, with smaller limits, when the host refuses child processes; S-172 its follow-ups |
+| D-245 | O10 (2026-12-04) | T-111g: PHP's upload and time limits found by index.php and shown to staff as the real limit |
+| D-246 | chat with John (2026-12-03 21:35 CT) | T-128d: connector downloads in the background, site images and the logo, update status and checks over the connector (used, on main) |
 | T-129 | chat with John (2026-12-03 20:40 CT) | "Check for updates now" on shared hosting's Updates tab |
+| D-244 | chat with John (2026-12-03 21:10 CT) | T-128d: the connector uploads files with nothing done in a browser (`upload_from_url`, `make_upload_address`; used, on main) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
