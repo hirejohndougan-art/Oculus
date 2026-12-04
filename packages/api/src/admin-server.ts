@@ -782,7 +782,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     if (!saved.some((c) => c.feature === "jobs")) return saved;
     const live = await jobsProbe({ env, db: options.db }, { using: "one-request" });
     if (live.status === "warning" || live.status === "stop") {
-      problems.report({ source: "check", place: `host: ${live.label.toLowerCase()}` });
+      problems.report({
+        source: "check",
+        place: `host: ${live.label.toLowerCase()}`,
+        errorName: live.status,
+        errorCode: live.feature,
+      });
       await problems.flush();
     }
     return liveJobsOver(saved, live, new Date().toISOString());
