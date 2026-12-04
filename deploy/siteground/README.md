@@ -115,6 +115,12 @@ file. Create it only when you migrate or update, and delete it afterwards.
    the last one failed. If your host only allows cron every 15 minutes (or
    another interval), set `OCULUS_CRON_EVERY_MINUTES` to it in
    `~/oculus.env`, so the warning waits for three of those.
+
+   PHP's own limits apply to every request first (T-111g): uploads can be no
+   larger than `post_max_size`, nor than about a quarter of `memory_limit`.
+   Oculus reads them with each request and shows staff the smaller limit;
+   System settings › Health shows them. To allow larger files, raise both in
+   Site Tools › Devs › PHP Manager › PHP Variables.
 6. **The page cache.** SiteGround's Dynamic Cache once served the same answer
    to two requests. `index.php` now marks every answer `Cache-Control:
    private, no-store` unless Oculus says it is public, but also turn the

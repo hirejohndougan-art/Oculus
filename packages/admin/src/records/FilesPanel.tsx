@@ -604,6 +604,10 @@ export function FilesPanel(props: Props) {
               Cancel uploads
             </Button>
           ) : null}
+          {/* The real limit (T-111g): on shared hosting, PHP's when it is smaller. */}
+          {list.data?.maxFileBytes == null ? null : (
+            <span className={styles.meta}>Files up to {sizeText(list.data.maxFileBytes)} each</span>
+          )}
         </div>
       ) : null}
       {uploads.length === 0 ? null : (

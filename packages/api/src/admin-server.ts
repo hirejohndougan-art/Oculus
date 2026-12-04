@@ -94,6 +94,7 @@ import {
 import {
   AUTOMATIC_PURGE_EVERY_MS,
   clamdScanner,
+  DEFAULT_MAX_FILE_BYTES,
   createService,
   createThumbnailRenderer,
   FILE_LEASE_RENEW_MS,
@@ -159,10 +160,12 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import { phpUploadBytes, type PhpLimits } from "./php-limits.js";
 import {
   hostSelfCheck,
   jobsProbe,
   liveJobsOver,
+  uploadsProbe,
   runHostCheck,
   type HostProbe,
   type ServingMode,
@@ -271,12 +274,18 @@ function mibFromEnv(
  */
 export async function fileStoreFromEnv(
   env: Readonly<Record<string, string | undefined>>,
+  /** A smaller cap the host sets (PHP's, in one-request mode, T-111g); never a larger one. */
+  hostMaxFileBytes?: number,
 ): Promise<FileStore> {
   const dir = env[FILES_DIR_ENV];
   if (dir === undefined || dir.trim() === "") {
     throw new Error(`refusing to start: ${FILES_DIR_ENV} must name the folder files are kept in.`);
   }
-  const maxFileBytes = mibFromEnv(env, FILE_MAX_ENV);
+  const ownMaxFileBytes = mibFromEnv(env, FILE_MAX_ENV);
+  const maxFileBytes =
+    hostMaxFileBytes === undefined
+      ? ownMaxFileBytes
+      : Math.max(1, Math.min(ownMaxFileBytes ?? DEFAULT_MAX_FILE_BYTES, hostMaxFileBytes));
   const maxOrganizationBytes = mibFromEnv(env, FILES_TOTAL_MAX_ENV);
   const minFree = env[FILES_MIN_FREE_ENV];
   let minFreeBytes: number | undefined;
@@ -379,6 +388,12 @@ export interface AdminServerOptions {
    * or `one-request` from cgi.ts and cgi-cron.ts.
    */
   readonly servingMode?: ServingMode;
+  /**
+   * PHP's limits as index.php read them for this request (one-request mode,
+   * T-111g, D-245): the largest body PHP lets through becomes the files cap,
+   * so staff see the real limit.
+   */
+  readonly phpLimits?: PhpLimits;
   /** Already-loaded admin files (tests). */
   readonly adminFiles?: AdminFiles;
   /** Fixed-shape log records; default: one JSON line on standard error. */
@@ -710,7 +725,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const publicDownloads = publicDownloadsFromEnv(env);
   // And for every address together (S-101b).
   const publicDownloadsTotal = publicDownloadsTotalFromEnv(env);
-  const files = await fileStoreFromEnv(env);
+  // In one-request mode, PHP's limits cap uploads first (T-111g, D-245).
+  const files = await fileStoreFromEnv(env, phpUploadBytes(options.phpLimits));
   // Virus scanning (S-040, D-113): only with clamd set up.
   const scanning = scannerFromEnv(env);
   if (scanning === undefined && production) {
@@ -752,6 +768,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       db: options.db,
       mode: options.servingMode ?? "port",
       adminDir: options.adminDir ?? DEFAULT_ADMIN_DIR,
+      ...(options.phpLimits === undefined ? {} : { phpLimits: options.phpLimits }),
     });
     const changes = await saveHostChecks(options.db, probes, await versionForChecks());
     for (const c of changes) {
@@ -790,7 +807,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       });
       await problems.flush();
     }
-    return liveJobsOver(saved, live, new Date().toISOString());
+    const now = new Date().toISOString();
+    // PHP's limits are known only in a web request (T-111g): read now.
+    const uploads = uploadsProbe(
+      { env, ...(options.phpLimits === undefined ? {} : { phpLimits: options.phpLimits }) },
+      { using: "one-request" },
+    );
+    return liveJobsOver(liveJobsOver(saved, live, now), uploads, now);
   };
   const logServiceError = serviceErrorLogger(log);
   const service = createService(options.db, {
@@ -946,6 +969,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 db: options.db,
                 mode: options.servingMode ?? "port",
                 adminDir: options.adminDir ?? DEFAULT_ADMIN_DIR,
+                ...(options.phpLimits === undefined ? {} : { phpLimits: options.phpLimits }),
               })
             ).map(hostSelfCheck),
           ];

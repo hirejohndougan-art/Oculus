@@ -11,6 +11,7 @@ import {
   hostReportLines,
   hostSelfCheck,
   jobsProbe,
+  uploadsProbe,
   liveJobsOver,
   runHostCheck,
   type HostCheckDeps,
@@ -277,6 +278,63 @@ describe("when cron hasn't run (T-111e)", () => {
     expect(ago(600)).toBe("10 minutes");
     expect(ago(3 * 3600)).toBe("3 hours");
     expect(ago(86_400 * 2)).toBe("2 days");
+  });
+});
+
+describe("the upload size in one-request mode (T-111g)", () => {
+  const MIB = 1024 * 1024;
+  const oneRequest = { using: "one-request mode (SH-1)" };
+
+  it("is Oculus's own on a port, whatever PHP says", () => {
+    const p = uploadsProbe(
+      { env: { OCULUS_FILE_MAX_MIB: "200" }, phpLimits: { postMaxBytes: MIB } },
+      { using: "a port of its own" },
+    );
+    expect(p).toMatchObject({ status: "ok", using: "Oculus's own limit, 200 MiB a file" });
+  });
+
+  it("says PHP's limits are read with web requests when cron runs the check", () => {
+    const p = uploadsProbe({ env: {} }, oneRequest);
+    expect(p.status).toBe("ok");
+    expect(p.using).toContain("read with each web request");
+  });
+
+  it("names PHP's smaller limit as the real one, with the fix", () => {
+    const p = uploadsProbe(
+      {
+        env: {},
+        phpLimits: {
+          postMaxBytes: 64 * MIB,
+          uploadMaxBytes: 2 * MIB,
+          memoryLimitBytes: 256 * MIB,
+          maxExecutionSeconds: 120,
+        },
+      },
+      oneRequest,
+    );
+    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 62 MiB a file" });
+    expect(p.detail).toContain("post_max_size 64 MiB");
+    expect(p.detail).toContain("upload_max_filesize 2 MiB (not used");
+    expect(p.detail).toContain("max_execution_time 120 s");
+    expect(p.detail).toContain("Oculus's own limit is 500 MiB");
+    expect(p.fix).toContain("PHP Manager");
+    // Small enough to matter: a warning, on the Problems list.
+    const tiny = uploadsProbe({ env: {}, phpLimits: { postMaxBytes: 2 * MIB } }, oneRequest);
+    expect(tiny.status).toBe("warning");
+    expect(hostSelfCheck(tiny).ok).toBe(false);
+    // Larger than Oculus's own: Oculus's own, and fine.
+    const big = uploadsProbe(
+      { env: { OCULUS_FILE_MAX_MIB: "100" }, phpLimits: { postMaxBytes: 0, memoryLimitBytes: -1 } },
+      oneRequest,
+    );
+    expect(big).toMatchObject({ status: "ok", using: "Oculus's own limit, 100 MiB a file" });
+    expect(big.detail).toContain("post_max_size none");
+  });
+
+  it("is in the whole check, after the files folder", async () => {
+    const r = await check({}, {}, { mode: "one-request" });
+    const at = r.findIndex((p) => p.feature === "uploads");
+    expect(at).toBeGreaterThan(r.findIndex((p) => p.feature === "files"));
   });
 });
 

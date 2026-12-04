@@ -7,7 +7,7 @@
  * The server is built, answers through Fastify's `inject` (no port), and is
  * closed again.
  *
- * Request (stdin):  { method, url, headers, body (base64), remoteAddress, https }
+ * Request (stdin):  { method, url, headers, body (base64), remoteAddress, https, phpLimits }
  * Answer (stdout):  { status, headers, body (base64) }
  *
  * The background jobs (cleanup, two-step alert notices) are off here; the
@@ -44,6 +44,7 @@ import {
   type PathSites,
 } from "./path-sites.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
+import { phpLimitsFrom } from "./php-limits.js";
 import { publicPoolOptions } from "./public-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
@@ -68,6 +69,8 @@ export interface CgiRequest {
   readonly remoteAddress?: string;
   /** Whether the client used HTTPS. */
   readonly https?: boolean;
+  /** PHP's limits, as index.php read them (T-111g); checked before use. */
+  readonly phpLimits?: unknown;
 }
 
 export interface CgiAnswer {
@@ -138,6 +141,7 @@ export async function answerCgiRequest(
     OCULUS_TRUSTED_PROXY: "loopback",
     ...(paths === undefined ? env : withPathSites(env, paths)),
   };
+  const phpLimits = phpLimitsFrom(request.phpLimits);
   const db = openDatabase(url, cgiPoolOptions());
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
   const publicDb =
@@ -160,6 +164,8 @@ export async function answerCgiRequest(
         warn: () => undefined,
         servingMode: "one-request",
         housekeeping: false,
+        // PHP's limits cap uploads first here (T-111g, D-245).
+        ...(phpLimits === undefined ? {} : { phpLimits }),
         ...(paths === undefined
           ? {}
           : { publicAddress: (origin: string) => replaceStandIns(paths, origin) }),

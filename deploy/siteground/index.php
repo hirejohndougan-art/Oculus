@@ -52,6 +52,46 @@ function fail($status, $text) {
 
 if (!is_readable($envFile)) fail(503, 'Oculus is not configured yet (oculus.env is missing).');
 
+// PHP's own limits (T-111g, D-245), passed to Oculus with each request: the
+// largest upload that can really arrive becomes the files cap staff see.
+// A shorthand like "64M" in bytes; -1 stays -1 (no limit), null if unreadable.
+function iniBytes($name) {
+    $text = trim((string) ini_get($name));
+    if ($text === '-1') return -1;
+    if (!preg_match('/^(\d{1,13})\s*([KMG]?)$/i', $text, $m)) return null;
+    $n = (int) $m[1];
+    switch (strtoupper($m[2])) {
+        case 'G': $n *= 1024;
+        // fall through
+        case 'M': $n *= 1024;
+        // fall through
+        case 'K': $n *= 1024;
+    }
+    return $n;
+}
+$phpLimits = [];
+foreach ([
+    'postMaxBytes' => 'post_max_size',
+    'uploadMaxBytes' => 'upload_max_filesize',
+    'memoryLimitBytes' => 'memory_limit',
+] as $key => $name) {
+    $bytes = iniBytes($name);
+    if ($bytes !== null) $phpLimits[$key] = $bytes;
+}
+$seconds = trim((string) ini_get('max_execution_time'));
+if (preg_match('/^\d{1,9}$/', $seconds)) $phpLimits['maxExecutionSeconds'] = (int) $seconds;
+
+// A body over post_max_size is thrown away by PHP before this script runs:
+// say so plainly, as Oculus would, instead of handing Oculus an empty body.
+$postMax = $phpLimits['postMaxBytes'] ?? 0;
+if ($postMax > 0 && isset($_SERVER['CONTENT_LENGTH']) && (int) $_SERVER['CONTENT_LENGTH'] > $postMax) {
+    http_response_code(413);
+    header('Cache-Control: private, no-store');
+    header('Content-Type: application/json; charset=utf-8');
+    echo '{"error":"payload_too_large"}';
+    exit;
+}
+
 $headers = [];
 foreach ($_SERVER as $key => $value) {
     if (strpos($key, 'HTTP_') === 0) {
@@ -74,6 +114,7 @@ $request = json_encode([
     'body' => base64_encode(file_get_contents('php://input')),
     'remoteAddress' => $_SERVER['REMOTE_ADDR'] ?? '',
     'https' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+    'phpLimits' => (object) $phpLimits,
 ]);
 
 // At most OCULUS_MAX_PROCESSES (default 6) copies of Oculus at once, each

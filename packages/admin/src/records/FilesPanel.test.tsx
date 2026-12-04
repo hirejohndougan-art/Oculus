@@ -157,6 +157,13 @@ describe("viewing and downloading (M-003)", () => {
     }
   });
 
+  it("shows the real upload limit beside Add files (T-111g)", async () => {
+    fakeServer({ [LIST]: [200, { files: [], maxFileBytes: 8 * 1024 * 1024 }] });
+    show(true);
+    await screen.findByRole("button", { name: "Add files" });
+    expect(await screen.findByText(/Files up to 8(\.0)? MB each/)).toBeTruthy();
+  });
+
   it("says why an image can't be shown, by its status", async () => {
     fakeServer({
       [LIST]: [200, { files: [PHOTO], maxFileBytes: 1000 }],

@@ -47,6 +47,7 @@ import { pingClamd } from "@oculus/service";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { MailConfigError, smtpConfigFromEnv, type SmtpConfig } from "./mail.js";
+import { bytesText, phpUploadBytes, type PhpLimits } from "./php-limits.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -107,6 +108,8 @@ export interface HostCheckInput {
   readonly mode: ServingMode;
   /** The admin build's folder. */
   readonly adminDir: string;
+  /** PHP's limits, in one-request mode when the check runs in a web request (T-111g). */
+  readonly phpLimits?: PhpLimits;
   readonly deps?: Partial<HostCheckDeps>;
 }
 
@@ -716,6 +719,80 @@ async function filesFolder(input: HostCheckInput, deps: HostCheckDeps): Promise<
   }
 }
 
+/** The files cap as set (`OCULUS_FILE_MAX_MIB`), or the file store's default (500 MiB). */
+function configuredFileBytes(env: Env): number {
+  const text = (env.OCULUS_FILE_MAX_MIB ?? "").trim();
+  return /^[1-9]\d{0,6}$/.test(text) ? Number(text) * 1024 * 1024 : 500 * 1024 * 1024;
+}
+
+/** Below this, uploads are too small to be much use (a scan, a photograph): a warning. */
+export const SMALL_UPLOAD_BYTES = 8 * 1024 * 1024;
+
+const PHP_FIX =
+  "Raise post_max_size, and memory_limit to about four times that, in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
+
+/**
+ * The upload size limit (T-111g): on a port, Oculus's own; in one-request
+ * mode, PHP's limits as index.php passed them with this request, which then
+ * are the files cap staff see.
+ */
+export function uploadsProbe(
+  input: Pick<HostCheckInput, "env" | "phpLimits">,
+  servingProbe: Pick<HostProbe, "using">,
+): HostProbe {
+  const base = { feature: "uploads", label: "Upload size" };
+  const own = configuredFileBytes(input.env);
+  if (!servingProbe.using.startsWith("one-request")) {
+    return {
+      ...base,
+      status: "ok",
+      using: `Oculus's own limit, ${bytesText(own)} a file`,
+      detail: "Files up to this size can be uploaded (OCULUS_FILE_MAX_MIB).",
+    };
+  }
+  const limits = input.phpLimits;
+  if (limits === undefined) {
+    return {
+      ...base,
+      status: "ok",
+      using: "PHP's limits, read with each web request",
+      detail:
+        "In one-request mode PHP's limits apply first. They are read with each web request (not by cron), and the smaller of them and Oculus's own is the limit staff see.",
+    };
+  }
+  const php = phpUploadBytes(limits);
+  const parts = [
+    limits.postMaxBytes === undefined
+      ? undefined
+      : `post_max_size ${limits.postMaxBytes === 0 ? "none" : bytesText(limits.postMaxBytes)}`,
+    limits.memoryLimitBytes === undefined
+      ? undefined
+      : `memory_limit ${limits.memoryLimitBytes < 0 ? "none" : bytesText(limits.memoryLimitBytes)}`,
+    limits.uploadMaxBytes === undefined
+      ? undefined
+      : `upload_max_filesize ${bytesText(limits.uploadMaxBytes)} (not used: Oculus sends files as the request's body)`,
+    limits.maxExecutionSeconds === undefined
+      ? undefined
+      : `max_execution_time ${limits.maxExecutionSeconds === 0 ? "none" : `${String(limits.maxExecutionSeconds)} s`}`,
+  ].filter((p): p is string => p !== undefined);
+  const found = `PHP here: ${parts.join(", ")}.`;
+  if (php === undefined || php >= own) {
+    return {
+      ...base,
+      status: "ok",
+      using: `Oculus's own limit, ${bytesText(own)} a file`,
+      detail: `${found} PHP lets files of Oculus's own limit through.`,
+    };
+  }
+  return {
+    ...base,
+    status: php < SMALL_UPLOAD_BYTES ? "warning" : "fallback",
+    using: `PHP's limit, ${bytesText(php)} a file`,
+    detail: `${found} So the largest file that can be uploaded here is ${bytesText(php)} (Oculus's own limit is ${bytesText(own)}); staff are shown that limit, and a larger file is refused before it is sent.`,
+    fix: PHP_FIX,
+  };
+}
+
 function restart(input: HostCheckInput, servingProbe: HostProbe): HostProbe {
   const base = { feature: "restart", label: "Restart after an update" };
   if (servingProbe.using.startsWith("one-request")) {
@@ -826,9 +903,13 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
   ]);
   return Object.freeze(
-    [first, ...results.flat(), restart(input, first), adminBuild(input)].map((p) =>
-      Object.freeze(p),
-    ),
+    [
+      first,
+      ...results.flat(),
+      uploadsProbe(input, first),
+      restart(input, first),
+      adminBuild(input),
+    ].map((p) => Object.freeze(p)),
   );
 }
 
