@@ -140,7 +140,8 @@ describe("the deep-zoom viewer (T-058d)", () => {
   });
 
   it("uses coarser tiles for a large image seen whole, and never too many at once", () => {
-    load(pageOf(serviceOf(6000, 4000)));
+    // A small picture underneath (200 across), so even the whole image needs tiles.
+    load(pageOf(serviceOf(6000, 4000)).replace('width="650"', 'width="200"'));
     const shown = document.querySelectorAll("img.zoom-tile");
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.length).toBeLessThanOrEqual(96);
@@ -215,6 +216,51 @@ describe("the deep-zoom viewer (T-058d)", () => {
       const before = under?.getAttribute("src");
       under?.dispatchEvent(new Event("error"));
       expect([original, under?.getAttribute("src")]).toEqual([original, before]);
+    }
+  });
+
+  it("asks for no tiles while the picture underneath is sharp enough (S-181)", () => {
+    // 6,000 across seen whole at 800 by 400 is 600 pixels: the 650 picture is enough.
+    load(pageOf(serviceOf(6000, 4000)));
+    expect(document.querySelector(".zoom-view")).not.toBeNull();
+    expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
+  });
+
+  it("asks for no more tiles once one fails (S-181)", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    const first = document.querySelector<HTMLImageElement>("img.zoom-tile");
+    expect(first).not.toBeNull();
+    first?.dispatchEvent(new Event("error"));
+    button("Zoom in")?.click();
+    expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
+    // Zooming still works on the picture underneath.
+    expect(document.querySelector(".zoom-status")?.textContent).toMatch(/^Zoomed to \d+%$/);
+  });
+
+  it("asks for the original again, twice at most, when it fails too (S-181)", () => {
+    vi.useFakeTimers();
+    try {
+      const original = `/records/${RECORD}/files/${FILE}`;
+      load(
+        pageOf(serviceOf(WIDTH, HEIGHT)).replace(
+          "<figure ",
+          `<figure data-original="${original}" `,
+        ),
+      );
+      const under = document.querySelector<HTMLImageElement>("img.zoom-under");
+      under?.dispatchEvent(new Event("error"));
+      expect(under?.getAttribute("src")).toBe(original);
+      under?.dispatchEvent(new Event("error"));
+      vi.advanceTimersByTime(1600);
+      expect(under?.getAttribute("src")).toBe(`${original}?try=1`);
+      under?.dispatchEvent(new Event("error"));
+      vi.advanceTimersByTime(3100);
+      expect(under?.getAttribute("src")).toBe(`${original}?try=2`);
+      under?.dispatchEvent(new Event("error"));
+      vi.advanceTimersByTime(10_000);
+      expect(under?.getAttribute("src")).toBe(`${original}?try=2`);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

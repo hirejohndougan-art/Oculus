@@ -2238,6 +2238,7 @@ function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
       >
         <img
           src="${image.service}/full/${size.width},${size.height}/0/default.jpg"
+          ${n === 0 ? "" : html`loading="lazy"`}
           alt="${alt}"
           width="${size.width}"
           height="${size.height}"

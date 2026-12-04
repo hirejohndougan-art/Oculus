@@ -24,6 +24,11 @@
 export const ZOOM_SCRIPT = `"use strict";
 (function () {
   var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
+  // Once a tile fails, no viewer on the page asks for more (S-181): on a host
+  // where each request is a process of its own and images are made in
+  // process (no tiles), a page of scans would otherwise send a hundred
+  // requests the host refuses, taking the pictures down with them.
+  var tilesOff = false;
   var FILE = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}$/;
   function whole(value) {
     return /^[1-9][0-9]{0,5}$/.test(value || "") ? Number(value) : 0;
@@ -47,9 +52,18 @@ export const ZOOM_SCRIPT = `"use strict";
       original = "";
     }
     function fallBack(img) {
-      if (!original || img.getAttribute("data-fell-back")) return;
-      img.setAttribute("data-fell-back", "1");
-      img.src = original;
+      if (!original) return;
+      if (!img.getAttribute("data-fell-back")) {
+        img.setAttribute("data-fell-back", "1");
+        img.src = original;
+        return;
+      }
+      // The original failed too: a busy shared host refuses requests past
+      // its limit, so it is asked again twice, a few seconds apart, then left.
+      var tries = whole(img.getAttribute("data-tries")) + 1;
+      if (tries > 2) return;
+      img.setAttribute("data-tries", String(tries));
+      setTimeout(function () { img.src = original + "?try=" + tries; }, 1500 * tries);
     }
     if (picture) {
       picture.addEventListener("error", function () { fallBack(picture); });
@@ -128,9 +142,16 @@ export const ZOOM_SCRIPT = `"use strict";
       clamp();
       var b = box();
       place(under, -x * scale, -y * scale, W * scale, H * scale);
+      // Tiles only once the picture underneath is no longer sharp enough:
+      // never at the whole-image view, never once it is the original file.
+      var onScreen = W * scale * (window.devicePixelRatio || 1);
+      var sharp = under.getAttribute("data-fell-back") ? W : whole(picture.getAttribute("width"));
+      var noTiles = tilesOff || onScreen <= sharp * 1.05;
       var f = factorFor(), R = T * f, wanted = {}, count = 0;
       var i0 = Math.max(0, Math.floor(x / R)), i1 = Math.min(Math.ceil(W / R) - 1, Math.floor((x + b.w / scale) / R));
       var j0 = Math.max(0, Math.floor(y / R)), j1 = Math.min(Math.ceil(H / R) - 1, Math.floor((y + b.h / scale) / R));
+      // None asked for (the cleanup below removes any shown): see noTiles.
+      if (noTiles) j1 = j0 - 1;
       for (var j = j0; j <= j1; j++) {
         for (var i = i0; i <= i1 && count < MAX_TILES; i++) {
           var rx = i * R, ry = j * R, rw = Math.min(R, W - rx), rh = Math.min(R, H - ry);
@@ -144,7 +165,7 @@ export const ZOOM_SCRIPT = `"use strict";
             // A tile the server can't make (S-181: a host where images are
             // made in process makes no zoom tiles) is hidden, never shown
             // broken: the picture underneath stays in view, only less sharp.
-            tile.onerror = function () { this.style.visibility = "hidden"; };
+            tile.onerror = function () { this.style.visibility = "hidden"; tilesOff = true; };
             tile.src = url;
             tiles[url] = tile;
           }
