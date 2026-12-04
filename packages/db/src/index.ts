@@ -93,6 +93,7 @@ export type { RecordCheckOptions } from "./record-checks.js";
 export { deleteRecord } from "./record-delete.js";
 export {
   listPublishedForOai,
+  listRandomShownOnSite,
   listShownOnSite,
   oaiRepository,
   oaiStoredStamp,

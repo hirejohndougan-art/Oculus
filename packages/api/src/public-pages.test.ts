@@ -659,4 +659,27 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
     const text = await readFile(new URL("public-pages.ts", dir), "utf8");
     expect(text.match(/class="site-footer"/g)).toHaveLength(1);
   });
+
+  it("shows a few records at random, an item with its scan's picture (S-189)", () => {
+    const look = lookOf(stored({ siteName: "DHS Archives" }), false);
+    expect(defaultHomePage(look).body).not.toContain("From the collection");
+    const page = defaultHomePage(look, {
+      recent: [],
+      random: [
+        {
+          id: "00000000-0000-4000-8000-000000000003",
+          title: "An invented early history",
+          date: "1949-07-14",
+          fileId: "00000000-0000-4000-8000-0000000000f3",
+          pictureOf: "00000000-0000-4000-8000-000000000004",
+        },
+      ],
+    });
+    expect(page.body).toContain('<h2 id="home-random">From the collection</h2>');
+    expect(page.body).toContain('href="/records/00000000-0000-4000-8000-000000000003"');
+    expect(page.body).toContain(
+      'src="/site/images/00000000-0000-4000-8000-000000000004/00000000-0000-4000-8000-0000000000f3"',
+    );
+    expect(page.body).toContain("July 14, 1949");
+  });
 });

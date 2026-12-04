@@ -362,3 +362,33 @@ export async function listShownOnSite(
     LIMIT ${limit}`);
   return rows.map((row) => Object.freeze({ id: row.id, stamp: row.stamp }));
 }
+
+/**
+ * A few records the site shows, picked at random (S-189: the home page's
+ * "From the collection"), leaving out scans whose item is published on the
+ * site. Candidates only, as `listShownOnSite`: each is read again through
+ * the public reader before anything of it is shown.
+ */
+export async function listRandomShownOnSite(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  limit: number,
+): Promise<string[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  if (!Number.isInteger(limit) || limit < 1 || limit > 24) bad();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT d.record_id::text AS id
+    FROM public.oai_datestamps d
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted
+      AND NOT EXISTS (
+        SELECT 1 FROM public.records a
+        JOIN public.records p ON p.organization_id = a.organization_id AND p.id = a.represents_id
+        WHERE a.organization_id = d.organization_id AND a.id = d.record_id
+          AND a.kind = 'digital_asset'
+          AND p.workflow_state = 'published' AND p.site_id = d.site_id)
+    ORDER BY random()
+    LIMIT ${limit}`);
+  return rows.map((row) => row.id);
+}

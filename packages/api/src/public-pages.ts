@@ -148,6 +148,8 @@ import {
   readPublicRecordFiles,
   readPublicSiteLook,
   isDatabaseTimeout,
+  listRandomShownOnSite,
+  listScanCandidates,
   listShownOnSite,
   readPublicAccess,
   unlockSiteForVisitor,
@@ -1734,12 +1736,27 @@ export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageR
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
 /** What the default home page shows from the collection (D-222, T-113). */
+/**
+ * A home page card: a record, and the picture shown for it when it has one:
+ * its own first image, or for an item its first scan's (S-182, S-189).
+ */
+export type HomeCard = BrowseEntry & {
+  readonly fileId?: string;
+  /** The record the picture belongs to, when it isn't the card's own (a scan). */
+  readonly pictureOf?: string;
+};
+
 export interface HomeContent {
   /** The newest public records, each with its first served image when it has one. */
-  readonly recent: readonly (BrowseEntry & { readonly fileId?: string })[];
+  readonly recent: readonly HomeCard[];
+  /** A few records picked at random on each visit (S-189), shown as the same cards. */
+  readonly random?: readonly HomeCard[];
   /** The site's public types, subjects and decades, with counts. */
   readonly facets?: SearchFacets;
 }
+
+/** How many records the home page's "From the collection" shows (S-189). */
+export const HOME_RANDOM_COUNT = 4;
 
 /** How many of the newest records the default home page shows (T-113). */
 export const HOME_RECENT_COUNT = 8;
@@ -1850,40 +1867,52 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
             <h2 id="home-recent">Recent additions</h2>
             <a href="/browse">Browse everything</a>
           </div>
-          <ul class="home-cards">
-            ${home.recent.map(
-              (e) =>
-                html`<li>
-                  <a href="/records/${e.id}">
-                    ${
-                      e.fileId === undefined
-                        ? html`<span
-                            class="home-card-picture home-card-empty"
-                            aria-hidden="true"
-                          ></span>`
-                        : html`<img
-                            class="home-card-picture"
-                            src="/site/images/${e.id}/${e.fileId}"
-                            alt=""
-                            loading="lazy"
-                          />`
-                    }
-                    ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type)}</span>`}
-                    <span class="home-card-title">${e.title}</span>
-                    ${e.date === undefined ? "" : html`<span class="muted">${dateWords(e.date)}</span>`}
-                  </a>
-                </li>`,
-            )}
-          </ul>
+          ${homeCards(home.recent)}
+        </section>`;
+  const random =
+    home.random === undefined || home.random.length === 0
+      ? ""
+      : html`<section class="home-section" aria-labelledby="home-random">
+          <div class="home-section-head">
+            <h2 id="home-random">From the collection</h2>
+            <a href="/browse">Browse everything</a>
+          </div>
+          ${homeCards(home.random)}
         </section>`;
   const decades = decadesBlockHtml("Browse by decade", home.facets?.decades);
   return pageReply(
     200,
     layout(look, {
       title: look.siteName,
-      main: html`${hero}${typeTiles}${recent}${decades}`,
+      main: html`${hero}${typeTiles}${random}${recent}${decades}`,
     }),
   );
+}
+
+/** The home page's picture cards (T-113, S-189). */
+function homeCards(cards: readonly HomeCard[]): SafeHtml {
+  return html`<ul class="home-cards">
+    ${cards.map(
+      (e) =>
+        html`<li>
+          <a href="/records/${e.id}">
+            ${
+              e.fileId === undefined
+                ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"></span>`
+                : html`<img
+                    class="home-card-picture"
+                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}"
+                    alt=""
+                    loading="lazy"
+                  />`
+            }
+            ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type)}</span>`}
+            <span class="home-card-title">${e.title}</span>
+            ${e.date === undefined ? "" : html`<span class="muted">${dateWords(e.date)}</span>`}
+          </a>
+        </li>`,
+    )}
+  </ul>`;
 }
 
 export function notFoundPage(look: Look): PageReply {
@@ -3587,6 +3616,35 @@ export function publicPages(options: PublicPageOptions): {
    * them. A failure leaves the page with nothing from the collection,
    * never an error page.
    */
+  /**
+   * A home card's picture: the record's own first image, or for an item with
+   * none, its first published scan's (S-189). Scans are staff-listed
+   * candidates only (S-182); each is read through the public reader.
+   */
+  const cardOf = async (site: PublicSite, entry: BrowseEntry): Promise<HomeCard> => {
+    const files = options.files;
+    if (files === undefined) return { ...entry };
+    try {
+      const own = (await publicImages(site, entry.id, files.scanLimitBytes))[0];
+      if (own !== undefined) return { ...entry, fileId: own.id };
+      const listDb = options.listDb;
+      if (listDb === undefined || !isRecordId(entry.id)) return { ...entry };
+      for (const scanId of await listScanCandidates(
+        listDb,
+        site.organizationId,
+        site.siteId,
+        entry.id,
+        3,
+      )) {
+        const picture = (await publicImages(site, scanId, files.scanLimitBytes))[0];
+        if (picture !== undefined) return { ...entry, fileId: picture.id, pictureOf: scanId };
+      }
+    } catch {
+      // No picture: the card still shows.
+    }
+    return { ...entry };
+  };
+
   const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
     const page: SitePage = {
       id: "default-home",
@@ -3601,22 +3659,34 @@ export function publicPages(options: PublicPageOptions): {
     const found: PublicSitePage = { page, globals: {}, pageAddresses: {}, publicRecords: [] };
     try {
       const got = await pageCollections(site, page, found, look);
-      const files = options.files;
-      const recent: (BrowseEntry & { fileId?: string })[] = [];
+      const recent: HomeCard[] = [];
       for (const entry of got.recent.slice(0, HOME_RECENT_COUNT)) {
-        let fileId: string | undefined;
-        if (files !== undefined) {
-          try {
-            fileId = (await publicImages(site, entry.id, files.scanLimitBytes))[0]?.id;
-          } catch {
-            fileId = undefined;
-          }
-        }
-        recent.push(fileId === undefined ? { ...entry } : { ...entry, fileId });
+        recent.push(await cardOf(site, entry));
       }
+      // A few at random on each visit (S-189), read like the rest; a failure
+      // leaves the section out, never the page.
+      const random: HomeCard[] = [];
+      const listDb = options.listDb;
+      if (listDb !== undefined) {
+        try {
+          const ids = await listRandomShownOnSite(
+            listDb,
+            site.organizationId,
+            site.siteId,
+            HOME_RANDOM_COUNT,
+          );
+          for (const id of ids) {
+            const entry = await entryOf(site, id);
+            if (entry !== undefined) random.push(await cardOf(site, entry));
+          }
+        } catch {
+          random.length = 0;
+        }
+      }
+      const base = random.length === 0 ? { recent } : { recent, random };
       return got.facets === undefined
-        ? { recent }
-        : { recent, facets: { ...got.facets, decades: got.decades ?? got.facets.decades } };
+        ? base
+        : { ...base, facets: { ...got.facets, decades: got.decades ?? got.facets.decades } };
     } catch (error) {
       log({
         event: "service_error",

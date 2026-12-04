@@ -4,7 +4,7 @@
 // published on the same site. The public routes read each candidate again
 // through the public reader. Records are invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { listScanCandidates, representedCandidate } from "@oculus/db";
+import { listRandomShownOnSite, listScanCandidates, representedCandidate } from "@oculus/db";
 import {
   INC,
   actorOf,
@@ -74,5 +74,11 @@ describe("an item's scans (S-182)", () => {
   it("refuses IDs that aren't IDs", async () => {
     await expect(listScanCandidates(w.db, w.a, w.a1, "x")).rejects.toThrow(RangeError);
     await expect(listScanCandidates(w.db, w.a, w.a1, item, 0)).rejects.toThrow(RangeError);
+  });
+
+  it("picks random records only of the site's own, at most the number asked (S-189)", async () => {
+    expect((await listRandomShownOnSite(w.db, w.a, w.a1, 3)).length).toBeLessThanOrEqual(3);
+    expect(await listRandomShownOnSite(w.db, w.a, w.a2, 3)).not.toContain(item);
+    await expect(listRandomShownOnSite(w.db, w.a, w.a1, 0)).rejects.toThrow(TypeError);
   });
 });
