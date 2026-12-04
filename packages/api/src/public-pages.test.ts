@@ -434,7 +434,10 @@ describe("the layout", () => {
     expect(page.body).toContain('role="banner"');
     expect(page.body).toContain('href="/site.css');
     expect(page.body).not.toContain("being built");
-    expect(page.body).not.toContain("<script");
+    // Only the advanced search's own script (S-196).
+    expect(page.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toContain(
+      "<script",
+    );
   });
 
   it("lays the home page out like the mockup from what is public: hero, types, picture cards, decades (T-113)", () => {
@@ -471,7 +474,10 @@ describe("the layout", () => {
     expect(page.body).toContain("Browse by decade");
     // With no menu of its own, the header offers Home, Browse and Search.
     expect(page.body).toContain('<a href="/browse">Browse</a>');
-    expect(page.body).not.toContain("<script");
+    // Only the advanced search's own script (S-196).
+    expect(page.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toContain(
+      "<script",
+    );
   });
 });
 
@@ -684,14 +690,38 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
     expect(page.body).toContain("July 14, 1949");
   });
 
-  it("links to the advanced search from the home page's search, and opens it when asked", () => {
+  it("folds the advanced search under the home page's search, and opens it on the search page", () => {
     const look = lookOf(stored({ siteName: "DHS Archives" }), false);
-    expect(defaultHomePage(look).body).toContain(
-      '<a href="/search?advanced=1#advanced-search">Advanced search</a>',
-    );
-    const closed = searchPage(look, { kind: "form" }).body;
-    expect(closed).toContain('<details id="advanced-search" class="advanced-search" >');
-    const opened = searchPage(look, { kind: "form" }, undefined, {}, true).body;
-    expect(opened).toContain('<details id="advanced-search" class="advanced-search" open>');
+    const home = defaultHomePage(look);
+    expect(home.body).toContain('<details id="advanced-search" class="advanced-search" >');
+    expect(home.body).toContain('<script src="/site/search.js"></script>');
+    expect(home.script).toBe(true);
+    const search = searchPage(look, { kind: "form" });
+    expect(search.body).toContain('<details id="advanced-search" class="advanced-search" open>');
+    expect(search.script).toBe(true);
+  });
+
+  it("asks for a subject by typing, with the site's subjects suggested (S-196)", () => {
+    const look = lookOf(stored({ siteName: "DHS Archives" }), false);
+    const body = searchPage(
+      look,
+      { kind: "form" },
+      {
+        types: [{ value: "http://purl.org/dc/dcmitype/StillImage", count: 3 }],
+        subjects: [{ value: "Railroads", count: 2 }],
+        decades: [],
+      },
+      {},
+      [
+        { value: "1950", count: 1 },
+        { value: "1900", count: 4 },
+      ],
+    ).body;
+    expect(body).toContain('list="adv-subject-list"');
+    expect(body).toContain('<option value="Railroads"></option>');
+    expect(body).toContain('data-choices="/search/choices"');
+    // Decades earliest first.
+    expect(body.indexOf("1900s")).toBeLessThan(body.indexOf("1950s"));
+    expect(body).toContain("Still image");
   });
 });

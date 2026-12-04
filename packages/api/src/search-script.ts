@@ -1,0 +1,98 @@
+/**
+ * The advanced search's script (S-196), `/site/search.js`, loaded only by a
+ * page with an advanced search panel. It adds to what works without it:
+ *
+ * - The subject box suggests the site's subjects as the visitor types, from
+ *   `/search/choices` (a native `<datalist>`, so the browser draws the list
+ *   and keyboard use is the browser's own).
+ * - A type or decade list the page left empty (the home page doesn't read
+ *   them, to stay light on shared hosting) is filled when the panel opens.
+ *
+ * Only its own origin is asked (`connect-src 'self'`); answers are kept per
+ * page, so typing back and forth asks once per word. Without the script the
+ * panel still searches: a typed subject is matched by the server.
+ */
+export const SEARCH_SCRIPT = `"use strict";
+(function () {
+  var CHOICES = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/search\\/choices$/;
+  var FACETS = { types: 1, subjects: 1, decades: 1 };
+  function wire(panel) {
+    var form = panel.querySelector("form[data-choices]");
+    if (!form) return;
+    var base = form.getAttribute("data-choices") || "";
+    if (!CHOICES.test(base)) return;
+    var cache = {};
+    function get(facet, typed, done) {
+      if (!FACETS[facet]) return;
+      var key = facet + "\\n" + typed;
+      if (cache[key]) { done(cache[key]); return; }
+      var x = new XMLHttpRequest();
+      x.open("GET", base + "?facet=" + encodeURIComponent(facet) + "&q=" + encodeURIComponent(typed));
+      x.setRequestHeader("Accept", "application/json");
+      x.onload = function () {
+        if (x.status !== 200) return;
+        var answer;
+        try { answer = JSON.parse(x.responseText); } catch (e) { return; }
+        if (!answer || !Array.isArray(answer.choices)) return;
+        cache[key] = answer.choices;
+        done(answer.choices);
+      };
+      x.send();
+    }
+    function fillLists() {
+      var lists = form.querySelectorAll("select[data-facet]");
+      for (var i = 0; i < lists.length; i++) {
+        (function (list) {
+          if (list.options.length > 1 || list.getAttribute("data-filled")) return;
+          list.setAttribute("data-filled", "1");
+          get(list.getAttribute("data-facet"), "", function (choices) {
+            for (var j = 0; j < choices.length; j++) {
+              var c = choices[j];
+              if (!c || typeof c.value !== "string") continue;
+              var o = document.createElement("option");
+              o.value = c.value;
+              o.textContent = typeof c.label === "string" ? c.label : c.value;
+              list.appendChild(o);
+            }
+          });
+        })(lists[i]);
+      }
+    }
+    if (panel.open) fillLists();
+    panel.addEventListener("toggle", function () { if (panel.open) fillLists(); });
+    var boxes = form.querySelectorAll("input[data-facet]");
+    for (var i = 0; i < boxes.length; i++) {
+      (function (box) {
+        var list = document.getElementById(box.getAttribute("list") || "");
+        if (!list) return;
+        var facet = box.getAttribute("data-facet");
+        var timer = 0;
+        function suggest() {
+          var typed = box.value.trim();
+          if (typed.length === 1) return;
+          get(facet, typed, function (choices) {
+            if (box.value.trim() !== typed) return;
+            while (list.firstChild) list.removeChild(list.firstChild);
+            for (var j = 0; j < choices.length; j++) {
+              var c = choices[j];
+              if (!c || typeof c.value !== "string") continue;
+              var o = document.createElement("option");
+              o.value = c.value;
+              list.appendChild(o);
+            }
+          });
+        }
+        box.addEventListener("input", function () {
+          clearTimeout(timer);
+          timer = setTimeout(suggest, 250);
+        });
+        box.addEventListener("focus", function () {
+          if (list.options.length === 0) suggest();
+        });
+      })(boxes[i]);
+    }
+  }
+  var panels = document.querySelectorAll("details.advanced-search");
+  for (var i = 0; i < panels.length; i++) wire(panels[i]);
+})();
+`;

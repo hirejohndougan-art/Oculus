@@ -375,6 +375,66 @@ export async function decadesOfSite(
   });
 }
 
+/** The facets `facetChoices` can list. */
+export type ChoiceFacet = "types" | "subjects" | "decades";
+
+/** The most values `facetChoices` gives. */
+export const MAX_FACET_CHOICES = 60;
+
+/**
+ * Values of one facet among what the site showed at the last pass (at most
+ * `MAX_FACET_HITS` records), for the advanced search's type-ahead (S-196):
+ * those holding `typed` (any case; every value when it is empty), the ones
+ * starting with it first, then the commonest, then by value. Decades come
+ * earliest first. Public values only, as the facets (D-155).
+ */
+export async function facetChoices(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  facet: ChoiceFacet,
+  typed: string,
+  options: { readonly limit?: number; readonly timeLimitMs?: number } = {},
+): Promise<readonly FacetCount[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  if (!["types", "subjects", "decades"].includes(facet)) bad();
+  if (typeof typed !== "string" || typed.length > MAX_FACET_VALUE || CONTROL.test(typed)) bad();
+  const limit = options.limit ?? 20;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_FACET_CHOICES) bad();
+  const limitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
+  const column =
+    facet === "types" ? sql`d.types` : facet === "subjects" ? sql`d.subjects` : sql`d.decades`;
+  const words = typed.trim().toLowerCase();
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ value: string; count: string }>(sql`
+      WITH hits AS (
+        SELECT ${column} AS vs FROM public.public_search_documents d
+        WHERE ${hitsWhere(organizationId, siteId, "", {})}
+        LIMIT ${MAX_FACET_HITS}
+      ),
+      counted AS (
+        SELECT v::text AS value, count(*) AS n FROM hits, unnest(hits.vs) AS v GROUP BY v
+      )
+      SELECT value, n::text AS count FROM counted
+      ${words === "" ? sql`` : sql`WHERE pg_catalog.strpos(pg_catalog.lower(value), ${words}) > 0`}
+      ORDER BY ${
+        facet === "decades"
+          ? sql`value::integer`
+          : words === ""
+            ? sql`n DESC, value`
+            : sql`(pg_catalog.strpos(pg_catalog.lower(value), ${words}) = 1) DESC, n DESC, value`
+      }
+      LIMIT ${limit}`);
+    return Object.freeze(
+      rows.map((r) => Object.freeze({ value: r.value, count: Number(r.count) })),
+    );
+  });
+}
+
 async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<SearchFacets> {
   return db.transaction(async (tx) => {
     await tx.execute(

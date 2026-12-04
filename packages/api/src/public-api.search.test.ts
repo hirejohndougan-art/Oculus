@@ -16,6 +16,7 @@ import {
   sql,
   type Database,
   facetsOfSearch,
+  facetChoices,
   facetsOfSite,
   decadesOfSite,
   publicSearchDocument,
@@ -180,7 +181,10 @@ describe("the search page (T-080d2)", () => {
     expect(r.body).not.toContain("<b>bold</b>");
     expect(r.body).not.toContain("brass draft");
     expect(r.body).not.toContain("brass chair");
-    expect(r.body).not.toMatch(/<script/i);
+    // Only the advanced search's own script (S-196); the page works without it.
+    expect(r.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toMatch(
+      /<script/i,
+    );
     expect(r.body).not.toContain('rel="next"');
     // A public field's words (the note, shown as the description) are found.
     expect(links((await get("/search?q=HARBOUR", BROWSER)).body)).toEqual([ids.shown]);
@@ -212,7 +216,10 @@ describe("the search page (T-080d2)", () => {
   it("gives back what was typed only escaped, and needs no script", async () => {
     const r = await get(`/search?q=${encodeURIComponent('"><script>x</script>')}`, BROWSER);
     expect(r.statusCode).toBe(200);
-    expect(r.body).not.toMatch(/<script/i);
+    // Only the advanced search's own script (S-196); the page works without it.
+    expect(r.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toMatch(
+      /<script/i,
+    );
     expect(r.body).toContain("&quot;&gt;&lt;script&gt;");
     const form = await get("/search", BROWSER);
     expect(form.statusCode).toBe(200);
@@ -239,7 +246,7 @@ describe("the search page (T-080d2)", () => {
     // Typed back only escaped, and the panel stays open with it.
     const typed = await get(`/search?all=${encodeURIComponent('"><script>x</script>')}`, BROWSER);
     expect(typed.statusCode).toBe(200);
-    expect(typed.body).not.toMatch(/<script/i);
+    expect(typed.body).not.toContain("<script>x");
     expect(typed.body).toContain('<details id="advanced-search" class="advanced-search" open>');
     expect((await get("/search?all=a&all=b", BROWSER)).statusCode).toBe(404);
     expect((await get("/search?none=%01", BROWSER)).statusCode).toBe(404);
@@ -313,6 +320,30 @@ describe("the search page (T-080d2)", () => {
     expect(await decadesOfSite(w.db, w.a, w.a1)).toEqual([{ value: "1950", count: 1 }]);
     expect(await decadesOfSite(w.db, w.a, w.a2)).toEqual([]);
     await expect(decadesOfSite(w.db, w.a, "not-a-site")).rejects.toThrow(TypeError);
+    // The advanced search's type-ahead (S-196): typed in any case, matched.
+    const lower = await get(`/search?subject=${encodeURIComponent("lanterns & <LAMPS>")}`, BROWSER);
+    expect(links(lower.body)).toEqual([ids.shown]);
+    expect(lower.body).toContain("Subject: Lanterns &amp; &lt;lamps&gt;");
+    // A subject the site doesn't have is searched for as words.
+    expect(links((await get("/search?subject=brass", BROWSER)).body)).toEqual([ids.shown]);
+    const choices = await get("/search/choices?facet=subjects&q=lant", "application/json");
+    expect(choices.statusCode, choices.body).toBe(200);
+    expect(JSON.parse(choices.body)).toEqual({
+      choices: [{ value: "Lanterns & <lamps>", label: "Lanterns & <lamps>" }],
+    });
+    const none = await get("/search/choices?facet=subjects&q=quokka", "application/json");
+    expect(JSON.parse(none.body)).toEqual({ choices: [] });
+    const decadeChoices = await get("/search/choices?facet=decades", "application/json");
+    expect(JSON.parse(decadeChoices.body)).toEqual({
+      choices: [{ value: "1950", label: "1950s" }],
+    });
+    for (const bad of ["facet=places", "facet=subjects&q=a%00", "facet=subjects&q=a&q=b"]) {
+      expect((await get(`/search/choices?${bad}`, "application/json")).statusCode).toBe(404);
+    }
+    expect(await facetChoices(w.db, w.a, w.a2, "subjects", "")).toEqual([]);
+    await expect(facetChoices(w.db, w.a, w.a1, "subjects", "", { limit: 0 })).rejects.toThrow(
+      TypeError,
+    );
     // Another site's are its own (none here).
     expect(await facetsOfSite(w.db, w.a, w.a2)).toEqual({ types: [], subjects: [], decades: [] });
     await expect(facetsOfSite(w.db, w.a, "not-a-site")).rejects.toThrow(TypeError);

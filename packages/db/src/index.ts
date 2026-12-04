@@ -107,6 +107,7 @@ export {
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
   facetsOfSearch,
+  facetChoices,
   facetsOfSite,
   decadesOfSite,
   MAX_DECADES_SHOWN,
@@ -119,6 +120,8 @@ export {
   MAX_FACET_HITS,
   MAX_FACET_VALUE,
   MAX_FACET_VALUES,
+  MAX_FACET_CHOICES,
+  type ChoiceFacet,
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_PUBLIC_SEARCH_QUERY,
   MAX_PUBLIC_SEARCH_TEXT,

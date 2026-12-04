@@ -252,7 +252,7 @@ function prefixed(site: PathSite, address: string): string {
 export function prefixHtml(site: PathSite, html: string): string {
   const name = escapeRegExp(site.name);
   const attribute = new RegExp(
-    `(\\s(?:href|src|action|formaction|poster|data|cite|background|data-zoom|data-original)\\s*=\\s*)(["'])\\/(?!\\/|${name}(?:[/"'?#]))`,
+    `(\\s(?:href|src|action|formaction|poster|data|cite|background|data-zoom|data-original|data-choices)\\s*=\\s*)(["'])\\/(?!\\/|${name}(?:[/"'?#]))`,
     "gi",
   );
   let out = html.replace(attribute, `$1$2/${site.name}/`);

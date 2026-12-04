@@ -135,8 +135,11 @@ import {
 import {
   DEED_FORM_FILE_MAX_BYTES,
   MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_FACET_CHOICES,
+  MAX_FACET_VALUE,
   MAX_PUBLIC_SEARCH_QUERY,
   facetsOfSearch,
+  facetChoices,
   facetsOfSite,
   decadesOfSite,
   isDecade,
@@ -204,6 +207,7 @@ import {
   type DeedFormWords,
 } from "./deed-form-words.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
+import { SEARCH_SCRIPT } from "./search-script.js";
 import { ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
@@ -269,6 +273,7 @@ const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Ob
 );
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
+const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
 
 /** A link as a public page draws it: its label and where it goes on (or off) the site. */
 export interface DrawnLink {
@@ -1239,9 +1244,7 @@ export function sitePage(
             <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
             <button type="submit">Search</button>
           </form>
-          <p class="search-advanced-link">
-            <a href="/search?advanced=1#advanced-search">Advanced search</a>
-          </p>`;
+          ${advancedPanel({}, undefined, {})}`;
       }
       case "featured": {
         // Shown only while the record is public on the site (D-080).
@@ -1420,7 +1423,14 @@ export function sitePage(
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
     }),
-    { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
+    {
+      editPageId: page.id,
+      ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
+      // A search box's advanced panel (S-196) loads /site/search.js.
+      ...(blocks.some((b) => b.toString().includes('class="advanced-search"'))
+        ? { script: true }
+        : {}),
+    },
   );
 }
 
@@ -1828,9 +1838,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       }
       <button type="submit">Search</button>
     </form>
-    <p class="search-advanced-link">
-      <a href="/search?advanced=1#advanced-search">Advanced search</a>
-    </p>
+    ${advancedPanel({}, home.facets, {}, false, home.facets?.decades)}
     ${
       tries.length === 0
         ? ""
@@ -1905,6 +1913,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       title: look.siteName,
       main: html`${hero}${typeTiles}${random}${recent}${decades}`,
     }),
+    { script: true },
   );
 }
 
@@ -2559,8 +2568,8 @@ export function searchPage(
   outcome: SearchOutcome,
   siteFacets?: SearchFacets,
   advanced: AdvancedSearch = {},
-  /** Asked for from a page's "Advanced search" link (`?advanced=1`): shown open. */
-  openAdvanced = false,
+  /** Every decade on the site, for the advanced search's list (S-196). */
+  siteDecades?: readonly FacetCount[],
 ): PageReply {
   const query = outcome.kind === "form" ? "" : outcome.query;
   const filters = outcome.kind === "hits" ? outcome.filters : {};
@@ -2581,7 +2590,7 @@ export function searchPage(
       ${kept}
       <button type="submit">Search</button>
     </form>
-    ${advancedPanel(filters, siteFacets, advanced, openAdvanced)}`;
+    ${advancedPanel(filters, siteFacets, advanced, true, siteDecades)}`;
   let results: SafeHtml | string = "";
   if (outcome.kind === "too_long") {
     results = html`<p role="status">
@@ -2623,6 +2632,7 @@ export function searchPage(
         ${form} ${results}
         <p><a href="/browse">Browse every record</a></p>`,
     }),
+    { script: true },
   );
 }
 
@@ -2694,60 +2704,77 @@ function advancedPanel(
   filters: PublicSearchFilters,
   facets: SearchFacets | undefined,
   advanced: AdvancedSearch,
-
-  openAsked = false,
+  open = false,
+  decades?: readonly FacetCount[],
 ): SafeHtml {
+  // Short lists (types, decades) stay lists; one the page didn't read is
+  // filled by /site/search.js when the panel opens (S-196).
   const select = (
-    name: "type" | "subject" | "decade",
+    name: "type" | "decade",
+    facet: "types" | "decades",
     label: string,
     values: readonly FacetCount[],
     words: (v: string) => string,
   ) =>
-    values.length === 0
-      ? ""
-      : html`<p class="adv-field">
-          <label for="adv-${name}">${label}</label>
-          <select id="adv-${name}" name="${name}">
-            <option value="">Any</option>
-            ${values.map(
-              (v) =>
-                html`<option
-                  value="${v.value}"
-                  ${String(filters[name] ?? "") === v.value ? html`selected` : ""}
-                >
-                  ${words(v.value)}
-                </option>`,
-            )}
-          </select>
-        </p>`;
-  const open = openAsked || Object.keys(advanced).length > 0;
-  return html`<details id="advanced-search" class="advanced-search" ${open ? html`open` : ""}>
-    <summary>Advanced search</summary>
-    <form action="/search" method="get" class="adv-form">
-      ${ADVANCED_FIELDS.map(
-        ([name, label]) =>
-          html`<p class="adv-field">
-            <label for="adv-${name}">${label}</label>
-            <input
-              id="adv-${name}"
-              name="${name}"
-              type="text"
-              maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
-              value="${advanced[name] ?? ""}"
-            />
-          </p>`,
-      )}
-      ${select("type", "Type", facets?.types ?? [], (v) => typeWords(v))}
-      ${select("subject", "Subject", facets?.subjects ?? [], (v) => v)}
-      ${select(
-        "decade",
-        "Decade",
-        [...(facets?.decades ?? [])].sort((a, b) => Number(a.value) - Number(b.value)),
-        (v) => `${v}s`,
-      )}
-      <p class="adv-go"><button type="submit">Search</button></p>
-    </form>
-  </details>`;
+    html`<p class="adv-field">
+      <label for="adv-${name}">${label}</label>
+      <select id="adv-${name}" name="${name}" data-facet="${facet}">
+        <option value="">Any</option>
+        ${values.map(
+          (v) =>
+            html`<option
+              value="${v.value}"
+              ${String(filters[name] ?? "") === v.value ? html`selected` : ""}
+            >
+              ${words(v.value)}
+            </option>`,
+        )}
+      </select>
+    </p>`;
+  // Subjects can run to hundreds: typed, with suggestions as you type (S-196).
+  const subject = html`<p class="adv-field">
+    <label for="adv-subject">Subject</label>
+    <input
+      id="adv-subject"
+      name="subject"
+      type="text"
+      list="adv-subject-list"
+      data-facet="subjects"
+      autocomplete="off"
+      maxlength="${MAX_FACET_VALUE}"
+      placeholder="Start typing a subject"
+      value="${filters.subject ?? ""}"
+    />
+    <datalist id="adv-subject-list">
+      ${(facets?.subjects ?? []).map((v) => html`<option value="${v.value}"></option>`)}
+    </datalist>
+  </p>`;
+  const decadeValues = [...(decades ?? facets?.decades ?? [])].sort(
+    (a, b) => Number(a.value) - Number(b.value),
+  );
+  const isOpen = open || Object.keys(advanced).length > 0;
+  return html`<details id="advanced-search" class="advanced-search" ${isOpen ? html`open` : ""}>
+      <summary>Advanced search</summary>
+      <form action="/search" method="get" class="adv-form" data-choices="/search/choices">
+        ${ADVANCED_FIELDS.map(
+          ([name, label]) =>
+            html`<p class="adv-field">
+              <label for="adv-${name}">${label}</label>
+              <input
+                id="adv-${name}"
+                name="${name}"
+                type="text"
+                maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+                value="${advanced[name] ?? ""}"
+              />
+            </p>`,
+        )}
+        ${select("type", "types", "Type", facets?.types ?? [], (v) => typeWords(v))} ${subject}
+        ${select("decade", "decades", "Decade", decadeValues, (v) => `${v}s`)}
+        <p class="adv-go"><button type="submit">Search</button></p>
+      </form>
+    </details>
+    <script src="/site/search.js"></script>`;
 }
 
 /**
@@ -4833,17 +4860,17 @@ export function publicPages(options: PublicPageOptions): {
           }
           const advanced = parseAdvancedSearch(request.query);
           if (advanced === "bad") throw new Refusal(404, "not_found");
-          const openAdvanced = request.query.advanced === "1";
           // An advanced search (S-193) is one search of the same index.
           const typed = typeof rawQuery === "string" ? rawQuery.trim() : "";
-          const query =
+          const baseQuery =
             typed === "" && Object.keys(advanced).length > 0 ? advancedQueryText(advanced) : typed;
           // eslint-disable-next-line no-control-regex
-          if (/[\u0000-\u001f\u007f]/.test(query)) throw new Refusal(404, "not_found");
+          if (/[\u0000-\u001f\u007f]/.test(baseQuery)) throw new Refusal(404, "not_found");
           const page = parseSearchPage(typeof rawPage === "string" ? rawPage : undefined);
           if (page === "bad") throw new Refusal(404, "not_found");
-          const filters = parseSearchFilters(request.query);
-          if (filters === "bad") throw new Refusal(404, "not_found");
+          const asked = parseSearchFilters(request.query);
+          if (asked === "bad") throw new Refusal(404, "not_found");
+          let filters: PublicSearchFilters = asked;
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           const look = lookOf(stored, logoServed(stored), now());
@@ -4854,26 +4881,65 @@ export function publicPages(options: PublicPageOptions): {
           // The site's own types, subjects and decades, for the advanced
           // search's lists (S-193); none when they can't be read.
           let siteFacets: SearchFacets | undefined;
+          let siteDecades: readonly FacetCount[] | undefined;
           if (page === 1 && slots.take()) {
             try {
               siteFacets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+              siteDecades = await decadesOfSite(
+                listDb,
+                site.organizationId,
+                site.siteId,
+                timeLimit,
+              );
             } catch {
               siteFacets = undefined;
             } finally {
               slots.give();
             }
           }
+          // A subject typed into the advanced search (S-196): matched to the
+          // site's own whatever its case, or searched for as words.
+          let query = baseQuery;
+          const typedSubject = filters.subject;
+          if (
+            typedSubject !== undefined &&
+            !(siteFacets?.subjects ?? []).some((v) => v.value === typedSubject)
+          ) {
+            let found: string | undefined;
+            if (slots.take()) {
+              try {
+                const choices = await facetChoices(
+                  listDb,
+                  site.organizationId,
+                  site.siteId,
+                  "subjects",
+                  typedSubject,
+                  { limit: MAX_FACET_CHOICES, ...timeLimit },
+                );
+                const wanted = typedSubject.trim().toLowerCase();
+                found = choices.find((c) => c.value.toLowerCase() === wanted)?.value;
+              } catch {
+                found = undefined;
+              } finally {
+                slots.give();
+              }
+            }
+            if (found === undefined || found !== typedSubject) {
+              const rest: PublicSearchFilters = {
+                ...(filters.type === undefined ? {} : { type: filters.type }),
+                ...(filters.decade === undefined ? {} : { decade: filters.decade }),
+              };
+              filters = found === undefined ? rest : { ...rest, subject: found };
+              if (found === undefined) {
+                query = `${query} ${typedSubject.replace(/["-]/g, " ")}`.trim();
+              }
+            }
+          }
           if (query === "" && !narrowed) {
-            return searchPage(look, { kind: "form" }, siteFacets, advanced, openAdvanced);
+            return searchPage(look, { kind: "form" }, siteFacets, advanced, siteDecades);
           }
           if (query.length > MAX_PUBLIC_SEARCH_QUERY) {
-            return searchPage(
-              look,
-              { kind: "too_long", query },
-              siteFacets,
-              advanced,
-              openAdvanced,
-            );
+            return searchPage(look, { kind: "too_long", query }, siteFacets, advanced, siteDecades);
           }
           if (!slots.take()) throw new Refusal(503, "busy");
           const entries: BrowseEntry[] = [];
@@ -4918,7 +4984,7 @@ export function publicPages(options: PublicPageOptions): {
             },
             siteFacets,
             advanced,
-            openAdvanced,
+            siteDecades,
           );
         },
       },
@@ -5179,6 +5245,63 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request) => {
           siteOf(request);
           return ZOOM_ASSET;
+        },
+      },
+      // The advanced search's type-ahead (S-196), loaded only by a page with the panel.
+      {
+        method: "GET",
+        path: "/site/search.js",
+        handler: (request) => {
+          siteOf(request);
+          return SEARCH_ASSET;
+        },
+      },
+      // The site's subjects, types or decades holding what was typed, for
+      // the advanced search (S-196): public values only, a few at a time.
+      {
+        method: "GET",
+        path: "/search/choices",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined) throw new Refusal(404, "not_found");
+          const facet = request.query.facet;
+          const typed = request.query.q ?? "";
+          if (
+            (facet !== "types" && facet !== "subjects" && facet !== "decades") ||
+            typeof typed !== "string" ||
+            typed.length > MAX_FACET_VALUE ||
+            // eslint-disable-next-line no-control-regex
+            /[\u0000-\u001f\u007f]/.test(typed)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          if (!slots.take()) throw new Refusal(503, "busy");
+          try {
+            const found = await facetChoices(
+              listDb,
+              site.organizationId,
+              site.siteId,
+              facet,
+              typed,
+              { limit: facet === "subjects" ? 20 : MAX_FACET_CHOICES, ...timeLimit },
+            );
+            return {
+              choices: found.map((c) => ({
+                value: c.value,
+                label:
+                  facet === "types"
+                    ? typeWords(c.value)
+                    : facet === "decades"
+                      ? `${c.value}s`
+                      : c.value,
+              })),
+            };
+          } catch (error) {
+            throw failed("search", error);
+          } finally {
+            slots.give();
+          }
         },
       },
       // The online deed of gift form (T-067c1, D-150): shown, then taken.
