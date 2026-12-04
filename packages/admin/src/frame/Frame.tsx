@@ -38,6 +38,7 @@ import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
 import { NavIcon } from "../icons/NavIcon";
+import { rememberConnectReturn } from "../assistant/Connections";
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -128,6 +129,8 @@ export function Frame() {
   }, [ended, me.error, queries]);
 
   if (ended) {
+    // "Connect Claude" opened before signing in (T-128): come back to it.
+    rememberConnectReturn(location.pathname);
     return <Navigate to="/sign-in" replace />;
   }
   if (me.data === undefined) {
@@ -380,6 +383,7 @@ export function Frame() {
                   if (key === "sign-out") void signOut();
                   if (key === "sign-out-others") void signOutOthers();
                   if (key === "two-step") void navigate("/two-step");
+                  if (key === "claude-connections") void navigate("/claude-connections");
                 }}
               >
                 <MenuItem id="who" className={styles.menuInfo} isDisabled textValue={person.email}>
@@ -392,6 +396,9 @@ export function Frame() {
                     Use an authenticator app
                   </MenuItem>
                 ) : null}
+                <MenuItem id="claude-connections" className={styles.menuItem}>
+                  Claude connections
+                </MenuItem>
                 <MenuItem id="sign-out" className={styles.menuItem}>
                   Sign out
                 </MenuItem>

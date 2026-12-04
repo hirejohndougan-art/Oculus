@@ -27,6 +27,20 @@ Nobody can use Claude until you give them a level, under **Who can use Claude, a
 
 **What Claude has done** lists the latest actions: whose request, what kind, whether the person confirmed it, and the result. It keeps record IDs and field names, never what was written in the fields. Each change also shows in the record's own history as the person's.
 
+## The Claude connector (Claude's own apps)
+
+Besides the Claude panel inside Oculus, staff can connect **Claude's own apps** (claude.ai, the Claude desktop and phone apps, Claude Code) to Oculus. Claude then works in Oculus from there, on the person's own Claude plan: it needs **no Anthropic API key** in Oculus.
+
+**To turn it on:** System settings › Claude, tick **Staff can connect Claude's apps to Oculus**, and save. Give each person a level under *Who can use Claude* (nobody can connect without one).
+
+**To connect (each person):** in Claude, open **Settings › Connectors › Add custom connector**, name it Oculus and enter the address shown in System settings (for the Society: `https://oculus.dickinsonhistoricalsociety.org/api/mcp`). Leave the advanced settings empty and press **Connect**. An Oculus page opens ("Connect Claude to Oculus"): sign in if asked, choose what Claude may do, and press **Allow**. You go back to Claude, connected.
+
+- **Read only**: search and read. **Read and make changes**: also create and edit records and drafts. **Everything my Claude level allows**: also publish, withdraw, delete and change site settings; Claude asks you before each of these.
+- Claude never does more than you can, nor more than your level. Sites with a site password stay locked to it.
+- No key or password is ever pasted into Claude. Oculus gives Claude a pass that lasts an hour and renews itself; it stops when you disconnect, change your password, or lose your membership.
+- **Your connections:** account menu › **Claude connections**, with **Disconnect**. System managers see everyone's under System settings › Claude.
+- Everything Claude does through the connector is in **What Claude has done**, like the panel's.
+
 ## The Problems list
 
 **System settings › Problems** lists what Oculus noticed wrong with itself:

@@ -203,12 +203,19 @@ export interface AssistantSettings {
   readonly enabled: boolean;
   readonly model: AssistantModel;
   readonly confirm: AssistantConfirmMode;
+  /**
+   * The Claude connector (T-128, D-240): Claude's own apps connect to
+   * Oculus over MCP, each person signing in with "Sign in with Oculus".
+   * Needs no API key. Left out when saved: off.
+   */
+  readonly connector: boolean;
 }
 
 export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = Object.freeze({
   enabled: false,
   model: DEFAULT_ASSISTANT_MODEL,
   confirm: "every_change",
+  connector: false,
 });
 
 export function validateAssistantSettings(input: unknown): Validated<AssistantSettings> {
@@ -217,7 +224,7 @@ export function validateAssistantSettings(input: unknown): Validated<AssistantSe
   }
   const issues: Issue[] = [];
   for (const key of Object.keys(input)) {
-    if (key !== "enabled" && key !== "model" && key !== "confirm") {
+    if (key !== "enabled" && key !== "model" && key !== "confirm" && key !== "connector") {
       issues.push(issue([key], "unknown_setting", "Not a Claude setting."));
     }
   }
@@ -240,6 +247,9 @@ export function validateAssistantSettings(input: unknown): Validated<AssistantSe
       issue(["confirm"], "invalid_confirm", 'Confirmation is "every_change" or "risky_only".'),
     );
   }
+  if (input.connector !== undefined && typeof input.connector !== "boolean") {
+    issues.push(issue(["connector"], "invalid_connector", "On or off: true or false."));
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
@@ -247,6 +257,7 @@ export function validateAssistantSettings(input: unknown): Validated<AssistantSe
       enabled: input.enabled as boolean,
       model: input.model as AssistantModel,
       confirm: input.confirm as AssistantConfirmMode,
+      connector: input.connector === true,
     }),
   };
 }

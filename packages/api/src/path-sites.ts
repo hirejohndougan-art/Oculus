@@ -44,6 +44,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   ...RESERVED_PAGE_SEGMENTS,
   "accessions",
   "audit",
+  "claude-connections",
+  "connect-claude",
   "deed-templates",
   "deeds",
   "donor-links",

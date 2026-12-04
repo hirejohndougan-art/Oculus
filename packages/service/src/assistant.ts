@@ -32,6 +32,9 @@ import {
   ASSISTANT_SETTING,
   listAssistantActions,
   listAssistantLevels,
+  listConnectorGrants,
+  endConnectorGrant,
+  type ConnectorGrantView,
   logAssistantAction,
   readAssistantLevel,
   readAssistantSettings,
@@ -63,6 +66,8 @@ export interface MyAssistant {
   readonly level: AssistantLevel;
   readonly model: AssistantSettings["model"];
   readonly confirm: AssistantSettings["confirm"];
+  /** The organization's connector switch (T-128, D-240). */
+  readonly connector: boolean;
 }
 
 export interface AssistantOperations {
@@ -91,6 +96,17 @@ export interface AssistantOperations {
     userId: unknown,
     level: unknown,
   ): Promise<ServiceResult<AssistantLevel>>;
+  /**
+   * The Claude connector's connections (T-128, D-240): the person's own,
+   * or with `{ everyone: true }` everyone's (system managers). Never
+   * through Claude.
+   */
+  listConnections(
+    context: ServiceContext,
+    options?: unknown,
+  ): Promise<ServiceResult<readonly ConnectorGrantView[]>>;
+  /** Disconnects one: the person's own, or anyone's for a system manager. Never through Claude. */
+  endConnection(context: ServiceContext, grantId: unknown): Promise<ServiceResult<null>>;
   /** The person's own Claude: the switch, their level, the model and when it asks first. */
   myAssistant(context: ServiceContext): Promise<ServiceResult<MyAssistant>>;
   /**
@@ -392,9 +408,10 @@ export function assistantOperations(run: Runner): AssistantOperations {
         const access = await readAccess(tx, who.organizationId, who.actor);
         if (!access.ok) return access;
         const stored = await readAssistantSettings(tx, who.organizationId);
-        const level = stored.settings.enabled
-          ? await readAssistantLevel(tx, who.organizationId, userId)
-          : ({ reach: "none" } as const);
+        const level =
+          stored.settings.enabled || stored.settings.connector
+            ? await readAssistantLevel(tx, who.organizationId, userId)
+            : ({ reach: "none" } as const);
         return {
           ok: true,
           value: Object.freeze({
@@ -402,6 +419,7 @@ export function assistantOperations(run: Runner): AssistantOperations {
             level,
             model: stored.settings.model,
             confirm: stored.settings.confirm,
+            connector: stored.settings.connector,
           }),
         };
       });
@@ -432,6 +450,55 @@ export function assistantOperations(run: Runner): AssistantOperations {
             ...(before === undefined ? {} : { before }),
           }),
         };
+      });
+    },
+
+    async listConnections(context, options = {}) {
+      return run("listConnections", context, async (tx, who) => {
+        if (await isAssistantRequest(tx)) {
+          return refusal([], "not_through_assistant", NOT_THROUGH_CLAUDE);
+        }
+        if (!hasOnly(options, ["everyone"])) {
+          return refusal(["options"], "invalid_request", "The only option is everyone.");
+        }
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const everyone = own(options, "everyone") === true;
+        if (everyone && !permits(access.value, "system.settings", { on: "organization" })) {
+          return notPermitted();
+        }
+        return {
+          ok: true,
+          value: await listConnectorGrants(
+            tx,
+            who.organizationId,
+            everyone ? undefined : access.userId,
+          ),
+        };
+      });
+    },
+
+    async endConnection(context, grantId) {
+      return run("endConnection", context, async (tx, who) => {
+        if (await isAssistantRequest(tx)) {
+          return refusal([], "not_through_assistant", NOT_THROUGH_CLAUDE);
+        }
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const userId = actorUser(who.actor);
+        if (userId === undefined) return notPermitted();
+        const manager = permits(access.value, "system.settings", { on: "organization" });
+        const ended = await endConnectorGrant(
+          tx,
+          who.organizationId,
+          grantId,
+          userId,
+          manager ? undefined : userId,
+        );
+        if (!ended) {
+          return refusal(["grantId"], "not_found", "No such connection, or it already ended.");
+        }
+        return { ok: true, value: null };
       });
     },
 

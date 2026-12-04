@@ -99,6 +99,7 @@ import {
   type SecondStepProof,
 } from "./second-step.js";
 import { deleteOldRequestCounts } from "./request-counts.js";
+import { deleteOldConnectorRows } from "./connector.js";
 import { sql } from "./sql.js";
 
 /**
@@ -1312,6 +1313,8 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
   const signInThrottles = await deleteExpiredSignInThrottles(db);
   // T-111b: request counts whose window ended long ago.
   await deleteOldRequestCounts(db);
+  // T-128: the connector's expired requests, old grants and unused apps.
+  await deleteOldConnectorRows(db);
   // core's SECOND_STEP_THROTTLE forgets a counter after a day without a
   // failure; a waiting session's counter is useless once the session is gone.
   // A person's unexplained wrong codes (`wrong:`, S-045) an hour old can't

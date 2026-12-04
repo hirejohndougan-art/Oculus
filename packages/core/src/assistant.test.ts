@@ -106,13 +106,29 @@ describe("validateAssistantLevel", () => {
 });
 
 describe("validateAssistantSettings and the key", () => {
-  it("takes the three settings and nothing else", () => {
+  it("takes the four settings and nothing else (the connector off when left out)", () => {
     expect(
       validateAssistantSettings({ enabled: true, model: "claude-opus-5-5", confirm: "risky_only" }),
     ).toEqual({
       ok: true,
-      value: { enabled: true, model: "claude-opus-5-5", confirm: "risky_only" },
+      value: { enabled: true, model: "claude-opus-5-5", confirm: "risky_only", connector: false },
     });
+    expect(
+      validateAssistantSettings({
+        enabled: false,
+        model: "claude-opus-5-5",
+        confirm: "risky_only",
+        connector: true,
+      }),
+    ).toMatchObject({ ok: true, value: { enabled: false, connector: true } });
+    expect(
+      validateAssistantSettings({
+        enabled: false,
+        model: "claude-opus-5-5",
+        confirm: "risky_only",
+        connector: "yes",
+      }).ok,
+    ).toBe(false);
     const bad = validateAssistantSettings({
       enabled: "yes",
       model: "gpt",

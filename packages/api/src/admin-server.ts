@@ -832,6 +832,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log,
       files,
       mailAvailable: realMail,
+      // The Claude connector (T-128, D-240): on the admin's origin only.
+      ...(adminOrigin === undefined || adminOrigin === ""
+        ? {}
+        : {
+            connector: {
+              adminOrigin,
+              ...(options.version === undefined ? {} : { version: options.version }),
+            },
+          }),
       people: {
         keys,
         deliverReset,

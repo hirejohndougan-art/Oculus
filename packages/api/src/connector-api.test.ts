@@ -1,0 +1,492 @@
+// The Claude connector over HTTP (T-128, D-240): discovery, registration,
+// "Sign in with Oculus" with PKCE, tokens and their rotation, the MCP
+// endpoint with the person's Claude level and the access they chose, and
+// disconnecting. Every person, app and address here is invented.
+import { createHash, randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor } from "@oculus/core";
+import { loadSecretKeyring, sql } from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
+import {
+  actorOf,
+  ageSession,
+  fullSession,
+  makeWorld,
+  ok,
+  type World,
+} from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+import { redirectAllowed } from "./connector-api.js";
+
+const ADMIN = "http://localhost";
+const CALLBACK = "https://claude.example/api/mcp/auth_callback";
+let w: World;
+let app: FastifyInstance;
+const sessions: Record<string, string> = {};
+const keyring = loadSecretKeyring({ OCULUS_SECRET_KEY: randomBytes(32).toString("base64url") });
+
+beforeAll(async () => {
+  w = await makeWorld();
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: () => undefined,
+      connector: { adminOrigin: ADMIN, version: "9.9.9" },
+    }),
+  });
+  sessions.cataloger = (await fullSession(w.db, w.cataloger, w.a)).token;
+  sessions.reader = (await fullSession(w.db, w.reader, w.a)).token;
+  sessions.root = (await fullSession(w.db, w.root, w.a)).token;
+  const stale = await fullSession(w.db, w.cataloger, w.a);
+  await ageSession(w.db, stale.sessionId, 11 * 60);
+  sessions.stale = stale.token;
+  await connectorSwitch(true);
+  ok(
+    await w.service.setAssistantLevel(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      w.cataloger,
+      { reach: "sites", sites: [w.a1], abilities: ["read", "catalog"] },
+    ),
+  );
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+async function connectorSwitch(on: boolean) {
+  const ctx = { organizationId: w.a, actor: actorOf(w.root) };
+  const current = ok(await w.service.readAssistantSettings(ctx));
+  ok(
+    await w.service.changeAssistantSettings(
+      ctx,
+      {
+        settings: {
+          enabled: false,
+          model: "claude-opus-5-5",
+          confirm: "every_change",
+          connector: on,
+        },
+      },
+      { expectedVersion: current.version },
+      keyring,
+    ),
+  );
+}
+
+/** A program's request: no Origin, no cookies. */
+async function machine(
+  url: string,
+  body: unknown,
+  options: { form?: boolean; token?: string | undefined; headers?: Record<string, string> } = {},
+) {
+  const res = await app.inject({
+    method: "POST",
+    url,
+    headers: {
+      "content-type":
+        options.form === true ? "application/x-www-form-urlencoded" : "application/json",
+      ...(options.token === undefined ? {} : { authorization: `Bearer ${options.token}` }),
+      ...options.headers,
+    },
+    payload:
+      options.form === true
+        ? new URLSearchParams(body as Record<string, string>).toString()
+        : JSON.stringify(body),
+  });
+  return {
+    status: res.statusCode,
+    json: res.body === "" ? {} : res.json<Record<string, unknown>>(),
+    res,
+  };
+}
+
+/** A staff request from the admin, signed in as `as`. */
+async function staff(method: "GET" | "POST" | "DELETE", url: string, as: string, body?: unknown) {
+  const token = sessions[as] ?? "";
+  const res = await app.inject({
+    method,
+    url,
+    headers: {
+      origin: SAME_ORIGIN.origin,
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      ...(method === "GET" ? {} : { [CSRF_HEADER]: csrfTokenFor(token) ?? "" }),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+  });
+  return {
+    status: res.statusCode,
+    json: res.body === "" ? {} : res.json<Record<string, unknown>>(),
+  };
+}
+
+function pkce() {
+  const verifier = randomBytes(40).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  return { verifier, challenge };
+}
+
+async function register(): Promise<string> {
+  const made = await machine("/api/oauth/register", {
+    client_name: "Invented Claude",
+    redirect_uris: [CALLBACK],
+    token_endpoint_auth_method: "none",
+  });
+  expect(made.status).toBe(201);
+  return made.json.client_id as string;
+}
+
+/** Runs the whole sign-in as `as` at `access`; answers the tokens. */
+async function connect(as: string, access: "read" | "build" | "full", clientId?: string) {
+  const client = clientId ?? (await register());
+  const { verifier, challenge } = pkce();
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: client,
+    redirect_uri: CALLBACK,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: "invented-state",
+    resource: `${ADMIN}/api/mcp`,
+  });
+  const started = await app.inject({ method: "GET", url: `/api/oauth/authorize?${query}` });
+  expect(started.statusCode).toBe(302);
+  const location = String(started.headers.location);
+  expect(location).toMatch(/^\/connect-claude\/[0-9a-f-]{36}$/);
+  const requestId = lastPart(location);
+  const allowed = await staff("POST", `/api/connector/requests/${requestId}/allow`, as, { access });
+  expect(allowed.status).toBe(200);
+  const back = new URL(allowed.json.redirect as string);
+  expect(back.origin + back.pathname).toBe(CALLBACK);
+  expect(back.searchParams.get("state")).toBe("invented-state");
+  expect(back.searchParams.get("iss")).toBe(ADMIN);
+  const tokens = await machine(
+    "/api/oauth/token",
+    {
+      grant_type: "authorization_code",
+      code: back.searchParams.get("code") ?? "",
+      redirect_uri: CALLBACK,
+      client_id: client,
+      code_verifier: verifier,
+      resource: `${ADMIN}/api/mcp`,
+    },
+    { form: true },
+  );
+  expect(tokens.status).toBe(200);
+  return {
+    client,
+    access: tokens.json.access_token as string,
+    refresh: tokens.json.refresh_token as string,
+    scope: tokens.json.scope,
+  };
+}
+
+/** The last segment of a path. */
+function lastPart(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+let nextId = 1;
+const mcp = (token: string | undefined, method: string, params: unknown = {}) =>
+  machine("/api/mcp", { jsonrpc: "2.0", id: nextId++, method, params }, { token });
+
+describe("discovery", () => {
+  it("names the MCP endpoint and Oculus as its authorization server", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/.well-known/oauth-protected-resource/api/mcp",
+    });
+    expect(res.json()).toMatchObject({
+      resource: `${ADMIN}/api/mcp`,
+      authorization_servers: [ADMIN],
+    });
+    const as = (
+      await app.inject({ method: "GET", url: "/.well-known/oauth-authorization-server" })
+    ).json<Record<string, unknown>>();
+    expect(as).toMatchObject({
+      issuer: ADMIN,
+      code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: ["none"],
+      registration_endpoint: `${ADMIN}/api/oauth/register`,
+    });
+  });
+
+  it("answers on the admin's origin only", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/.well-known/oauth-authorization-server",
+      headers: { host: "elsewhere.example" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("registration", () => {
+  it("takes https addresses and localhost, nothing else", () => {
+    expect(redirectAllowed(CALLBACK)).toBe(true);
+    expect(redirectAllowed("http://localhost:3456/callback")).toBe(true);
+    expect(redirectAllowed("http://127.0.0.1:9/cb")).toBe(true);
+    expect(redirectAllowed("http://claude.example/cb")).toBe(false);
+    expect(redirectAllowed("https://claude.example/cb#frag")).toBe(false);
+    expect(redirectAllowed("javascript:alert(1)")).toBe(false);
+  });
+
+  it("refuses a request a web page sent (with an Origin)", async () => {
+    const res = await machine(
+      "/api/oauth/register",
+      { redirect_uris: [CALLBACK] },
+      { headers: { origin: SAME_ORIGIN.origin } },
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("refuses bad addresses and confidential clients", async () => {
+    expect(
+      (await machine("/api/oauth/register", { redirect_uris: ["http://evil.example/"] })).status,
+    ).toBe(400);
+    expect(
+      (
+        await machine("/api/oauth/register", {
+          redirect_uris: [CALLBACK],
+          token_endpoint_auth_method: "client_secret_basic",
+        })
+      ).status,
+    ).toBe(400);
+  });
+});
+
+describe("signing in", () => {
+  it("sends an unknown app or address to the page's problem, never back", async () => {
+    const client = await register();
+    const bad = await app.inject({
+      method: "GET",
+      url: `/api/oauth/authorize?client_id=${client}&redirect_uri=https://evil.example/cb&response_type=code`,
+    });
+    expect(bad.headers.location).toBe("/connect-claude?problem=wrong_address");
+    const noPkce = await app.inject({
+      method: "GET",
+      url: `/api/oauth/authorize?client_id=${client}&redirect_uri=${encodeURIComponent(CALLBACK)}&response_type=code`,
+    });
+    expect(noPkce.headers.location).toBe("/connect-claude?problem=bad_request");
+  });
+
+  it("shows the request, asks for a recent sign-in, and refuses someone with no Claude level", async () => {
+    const client = await register();
+    const { challenge } = pkce();
+    const started = await app.inject({
+      method: "GET",
+      url: `/api/oauth/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: client,
+        redirect_uri: CALLBACK,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+      })}`,
+    });
+    const requestId = lastPart(String(started.headers.location));
+    const shown = await staff("GET", `/api/connector/requests/${requestId}`, "cataloger");
+    expect(shown.json).toMatchObject({
+      clientName: "Invented Claude",
+      returnsTo: "claude.example",
+      connector: true,
+    });
+    expect(
+      (
+        await staff("POST", `/api/connector/requests/${requestId}/allow`, "stale", {
+          access: "read",
+        })
+      ).json,
+    ).toEqual({ error: "reauthentication_required" });
+    expect(
+      (
+        await staff("POST", `/api/connector/requests/${requestId}/allow`, "reader", {
+          access: "read",
+        })
+      ).json,
+    ).toEqual({ error: "no_level" });
+    const refused = await staff("POST", `/api/connector/requests/${requestId}/refuse`, "cataloger");
+    expect(new URL(refused.json.redirect as string).searchParams.get("error")).toBe(
+      "access_denied",
+    );
+    expect((await staff("GET", `/api/connector/requests/${requestId}`, "cataloger")).status).toBe(
+      404,
+    );
+  });
+
+  it("refuses a wrong verifier, and a code used twice", async () => {
+    const client = await register();
+    const { challenge } = pkce();
+    const started = await app.inject({
+      method: "GET",
+      url: `/api/oauth/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: client,
+        redirect_uri: CALLBACK,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+      })}`,
+    });
+    const requestId = lastPart(String(started.headers.location));
+    const allowed = await staff("POST", `/api/connector/requests/${requestId}/allow`, "cataloger", {
+      access: "read",
+    });
+    const code = new URL(allowed.json.redirect as string).searchParams.get("code") ?? "";
+    const trade = (verifier: string) =>
+      machine(
+        "/api/oauth/token",
+        {
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: CALLBACK,
+          client_id: client,
+          code_verifier: verifier,
+        },
+        { form: true },
+      );
+    expect((await trade(randomBytes(40).toString("base64url"))).json).toEqual({
+      error: "invalid_grant",
+    });
+    // The code was spent by the wrong try: it never works again.
+    expect((await trade(randomBytes(40).toString("base64url"))).json).toEqual({
+      error: "invalid_grant",
+    });
+  });
+});
+
+describe("the MCP endpoint", () => {
+  it("asks for sign-in with the resource metadata", async () => {
+    const res = await mcp(undefined, "initialize");
+    expect(res.status).toBe(401);
+    expect(res.res.headers["www-authenticate"]).toBe(
+      `Bearer resource_metadata="${ADMIN}/.well-known/oauth-protected-resource/api/mcp"`,
+    );
+    const bad = await mcp(`oca_${"A".repeat(43)}`, "initialize");
+    expect(bad.status).toBe(401);
+    expect(bad.res.headers["www-authenticate"]).toContain('error="invalid_token"');
+  });
+
+  it("answers initialize, lists the tools the access allows, and runs them as the person", async () => {
+    const build = await connect("cataloger", "build");
+    expect(build.scope).toBe("build");
+    const init = await mcp(build.access, "initialize", { protocolVersion: "2025-06-18" });
+    expect(init.json).toMatchObject({
+      result: { protocolVersion: "2025-06-18", serverInfo: { name: "Oculus", version: "9.9.9" } },
+    });
+    const listed = await mcp(build.access, "tools/list");
+    const names = (listed.json.result as { tools: { name: string }[] }).tools.map((t) => t.name);
+    expect(names).toContain("create_record");
+    expect(names).not.toContain("publish_record");
+    expect(names).not.toContain("upload_file");
+    const access = await mcp(build.access, "tools/call", { name: "my_access", arguments: {} });
+    const result = access.json.result as { isError: boolean; content: { text: string }[] };
+    expect(result.isError).toBe(false);
+    // Cut to the person's Claude level: site A1 only.
+    expect(result.content[0]?.text).toContain(w.a1);
+    expect(result.content[0]?.text).not.toContain(w.a2);
+    const denied = await mcp(build.access, "tools/call", {
+      name: "delete_record",
+      arguments: { recordId: w.a1 },
+    });
+    expect((denied.json.result as { isError: boolean }).isError).toBe(true);
+    const actions = ok(
+      await w.service.listAssistantActions(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        { userId: w.cataloger },
+      ),
+    );
+    expect(actions.actions.map((a) => a.tool)).toEqual(
+      expect.arrayContaining(["my_access", "connector_connected"]),
+    );
+  });
+
+  it("asks first for a risky tool at full access", async () => {
+    const full = await connect("cataloger", "full");
+    const first = await mcp(full.access, "tools/call", {
+      name: "delete_record",
+      arguments: { recordId: "00000000-0000-4000-8000-000000000000", expectedVersion: 1 },
+    });
+    expect((first.json.result as { content: { text: string }[] }).content[0]?.text).toContain(
+      "notDone",
+    );
+  });
+
+  it("answers a notification with 202 and an unknown method with an error", async () => {
+    const t = await connect("cataloger", "read");
+    const note = await machine(
+      "/api/mcp",
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { token: t.access },
+    );
+    expect(note.status).toBe(202);
+    expect((await mcp(t.access, "resources/list")).json).toMatchObject({
+      error: { code: -32601 },
+    });
+  });
+});
+
+describe("tokens and connections", () => {
+  it("rotates on refresh, and a reused refresh token ends the connection", async () => {
+    const t = await connect("cataloger", "read");
+    const refresh = (token: string) =>
+      machine(
+        "/api/oauth/token",
+        { grant_type: "refresh_token", refresh_token: token, client_id: t.client },
+        { form: true },
+      );
+    const next = await refresh(t.refresh);
+    expect(next.status).toBe(200);
+    const newAccess = next.json.access_token as string;
+    expect((await mcp(newAccess, "ping")).status).toBe(200);
+    expect((await refresh(t.refresh)).json).toEqual({ error: "invalid_grant" });
+    expect((await mcp(newAccess, "ping")).status).toBe(401);
+  });
+
+  it("stops working when the switch is off", async () => {
+    const t = await connect("cataloger", "read");
+    await connectorSwitch(false);
+    try {
+      expect((await mcp(t.access, "ping")).status).toBe(401);
+    } finally {
+      await connectorSwitch(true);
+    }
+    expect((await mcp(t.access, "ping")).status).toBe(200);
+  });
+
+  it("lists the person's connections and disconnects one", async () => {
+    const t = await connect("cataloger", "read");
+    const mine = await staff("GET", "/api/connector/connections", "cataloger");
+    const list = mine.json.connections as { id: string; endedAt: string | null }[];
+    const live = list.filter((c) => c.endedAt === null);
+    expect(live.length).toBeGreaterThan(0);
+    // Someone else can't see or end them.
+    expect((await staff("GET", "/api/connector/connections?everyone=1", "reader")).status).toBe(
+      403,
+    );
+    const everyone = await staff("GET", "/api/connector/connections?everyone=1", "root");
+    expect((everyone.json.connections as unknown[]).length).toBeGreaterThanOrEqual(list.length);
+    for (const c of live) {
+      expect(
+        (await staff("DELETE", `/api/connector/connections/${c.id}`, "cataloger")).status,
+      ).toBe(204);
+    }
+    expect((await mcp(t.access, "ping")).status).toBe(401);
+  });
+
+  it("ends with a password change (the person's sessions would end)", async () => {
+    const t = await connect("cataloger", "read");
+    await w.db.execute(
+      sql`
+        UPDATE public.users SET sessions_valid_after = clock_timestamp()
+        WHERE id = ${w.cataloger}::uuid`,
+    );
+    expect((await mcp(t.access, "ping")).status).toBe(401);
+  });
+});

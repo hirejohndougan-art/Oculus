@@ -58,6 +58,10 @@ foreach ($_SERVER as $key => $value) {
         $headers[strtolower(str_replace('_', '-', substr($key, 5)))] = $value;
     }
 }
+// The Claude connector's token (T-128): where .htaccess passed it on.
+if (!isset($headers['authorization']) && isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+    $headers['authorization'] = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+}
 if (isset($_SERVER['CONTENT_TYPE'])) $headers['content-type'] = $_SERVER['CONTENT_TYPE'];
 if (isset($_SERVER['CONTENT_LENGTH'])) $headers['content-length'] = $_SERVER['CONTENT_LENGTH'];
 // Headers the web server's own proxying may have added are not the client's.

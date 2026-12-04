@@ -46,6 +46,12 @@ export const ASSISTANT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string
  * else's rights in the same request is not cut).
  */
 export const ASSISTANT_SETTING = "oculus.assistant";
+/**
+ * How Claude's request came (T-128, D-240): `connector` for the Claude
+ * connector (MCP), empty for the Claude panel. Decides which switch
+ * `readAssistantCap` reads.
+ */
+export const ASSISTANT_VIA_SETTING = "oculus.assistant_via";
 
 /** The settings as stored, without the key. */
 export interface StoredAssistantSettings {
@@ -59,7 +65,12 @@ export interface StoredAssistantSettings {
 }
 
 const NEVER_SAVED: StoredAssistantSettings = Object.freeze({
-  settings: Object.freeze({ enabled: false, model: "claude-opus-5-5", confirm: "every_change" }),
+  settings: Object.freeze({
+    enabled: false,
+    model: "claude-opus-5-5",
+    confirm: "every_change",
+    connector: false,
+  }),
   key: null,
   version: 0,
   changedBy: null,
@@ -70,6 +81,7 @@ interface SettingsRow {
   enabled: boolean;
   model: AssistantSettings["model"];
   confirm: AssistantSettings["confirm"];
+  connector: boolean;
   api_key_hint: string | null;
   api_key_set_at: string | null;
   version: number;
@@ -92,13 +104,13 @@ export async function readAssistantSettings(
   const rows = await db.rows<SettingsRow>(
     options.lock === true
       ? sql`
-          SELECT enabled, model, confirm, api_key_hint,
+          SELECT enabled, model, confirm, connector, api_key_hint,
                  ${KEY_SET_AT} AS api_key_set_at, version,
                  changed_by::text AS changed_by, ${CHANGED_AT} AS changed_at
           FROM public.assistant_settings WHERE organization_id = ${organizationId}::uuid
           FOR UPDATE`
       : sql`
-          SELECT enabled, model, confirm, api_key_hint,
+          SELECT enabled, model, confirm, connector, api_key_hint,
                  ${KEY_SET_AT} AS api_key_set_at, version,
                  changed_by::text AS changed_by, ${CHANGED_AT} AS changed_at
           FROM public.assistant_settings WHERE organization_id = ${organizationId}::uuid`,
@@ -106,7 +118,12 @@ export async function readAssistantSettings(
   const row = rows[0];
   if (row === undefined) return NEVER_SAVED;
   return Object.freeze({
-    settings: Object.freeze({ enabled: row.enabled, model: row.model, confirm: row.confirm }),
+    settings: Object.freeze({
+      enabled: row.enabled,
+      model: row.model,
+      confirm: row.confirm,
+      connector: row.connector,
+    }),
     key:
       row.api_key_hint === null || row.api_key_set_at === null
         ? null
@@ -160,33 +177,40 @@ export async function writeAssistantSettings(
   if (current.version === 0) {
     await db.execute(sql`
       INSERT INTO public.assistant_settings
-        (organization_id, enabled, model, confirm, api_key_sealed, api_key_hint, api_key_set_at,
-         version, changed_by)
+        (organization_id, enabled, model, confirm, connector, api_key_sealed, api_key_hint,
+         api_key_set_at, version, changed_by)
       VALUES (${organizationId}::uuid, ${enabled}, ${settings.model}, ${settings.confirm},
+              ${settings.connector},
               ${sealed ?? null}, ${key?.hint ?? null},
               CASE WHEN ${sealed !== undefined} THEN clock_timestamp() END, 1, ${changedBy}::uuid)`);
   } else if (key === undefined) {
     await db.execute(sql`
       UPDATE public.assistant_settings
       SET enabled = ${enabled}, model = ${settings.model}, confirm = ${settings.confirm},
-          version = version + 1, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
+          connector = ${settings.connector}, version = version + 1, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
       WHERE organization_id = ${organizationId}::uuid`);
   } else {
     await db.execute(sql`
       UPDATE public.assistant_settings
       SET enabled = ${enabled}, model = ${settings.model}, confirm = ${settings.confirm},
-          api_key_sealed = ${sealed ?? null}, api_key_hint = ${key?.hint ?? null},
+          connector = ${settings.connector}, api_key_sealed = ${sealed ?? null}, api_key_hint = ${key?.hint ?? null},
           api_key_set_at = CASE WHEN ${sealed !== undefined} THEN clock_timestamp() END,
           version = version + 1, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
       WHERE organization_id = ${organizationId}::uuid`);
   }
-  const after = { enabled, model: settings.model, confirm: settings.confirm };
+  const after = {
+    enabled,
+    model: settings.model,
+    confirm: settings.confirm,
+    connector: settings.connector,
+  };
   const before = current.settings;
   if (
     current.version === 0 ||
     before.enabled !== after.enabled ||
     before.model !== after.model ||
-    before.confirm !== after.confirm
+    before.confirm !== after.confirm ||
+    before.connector !== after.connector
   ) {
     await logEvent(db, organizationId, "settings", null, after, changedBy);
   }
@@ -406,10 +430,14 @@ export async function readAssistantCap(
   // A mark that isn't a user ID cuts to nothing, never to more.
   if (isUserId(who) && who !== userId) return undefined;
   if (!isUserId(who)) return { level: { reach: "none" }, sites: new Set() };
-  const [on] = await db.rows<{ enabled: boolean }>(sql`
-    SELECT enabled FROM public.assistant_settings
+  // Which way Claude came (T-128, D-240): the connector has its own switch.
+  const [via] = await db.rows<{ via: string | null }>(sql`
+    SELECT nullif(pg_catalog.current_setting(${ASSISTANT_VIA_SETTING}, true), '') AS via`);
+  const [on] = await db.rows<{ enabled: boolean; connector: boolean }>(sql`
+    SELECT enabled, connector FROM public.assistant_settings
     WHERE organization_id = ${organizationId}::uuid`);
-  if (on?.enabled !== true) return { level: { reach: "none" }, sites: new Set() };
+  const open = via?.via === "connector" ? on?.connector === true : on?.enabled === true;
+  if (!open) return { level: { reach: "none" }, sites: new Set() };
   return {
     level: await readAssistantLevel(db, organizationId, userId),
     sites: await organizationSites(db, organizationId),

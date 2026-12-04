@@ -55,6 +55,9 @@ const LANGUAGES =
 const MEDIA_TYPE =
   /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+\/[!#$%&'*+\-.^_`|~0-9A-Za-z]+(?:[ \t]*;[ \t]*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=[!#$%&'*+\-.^_`|~0-9A-Za-z]+)*$/;
 
+const BEARER_CHALLENGE =
+  /^Bearer(?: [a-z_]+="[\x20\x21\x23-\x5b\x5d-\x7e]*"(?:, [a-z_]+="[\x20\x21\x23-\x5b\x5d-\x7e]*")*)?$/;
+
 /** True for a same-origin path that is safe as a `Location`. */
 function isLocalPath(value: string): boolean {
   if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return false;
@@ -96,6 +99,9 @@ const HANDLER_HEADERS: ReadonlyMap<string, (value: string) => boolean> = new Map
   ["vary", isVary],
   ["location", isLocalPath],
   ["retry-after", isRetryAfter],
+  // The Claude connector's 401 (T-128, D-240; RFC 6750 §3, RFC 9728 §5.1):
+  // `Bearer` and quoted parameters without quotes or backslashes inside.
+  ["www-authenticate", (v: string) => BEARER_CHALLENGE.test(v)],
 ]);
 
 /** The header names `header()` accepts, lowercase. */

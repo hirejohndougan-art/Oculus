@@ -2,10 +2,11 @@
  * After sign-in (D-019): with exactly one site the person goes straight to
  * it; with several, they choose; with none, they are told whom to ask.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useOutletContext } from "react-router";
 import { Button as AriaButton } from "react-aria-components";
 import { Note } from "../components/ui";
+import { connectReturn } from "../assistant/Connections";
 import type { FrameContext } from "./Frame";
 import styles from "./Frame.module.css";
 
@@ -14,17 +15,20 @@ export function Home() {
   const only = me.sites.length === 1 ? me.sites[0] : undefined;
   const elsewhere = only !== undefined && only.organizationId !== me.organizationId;
 
+  // Back to "Connect Claude" after signing in for it (T-128).
+  const [back] = useState(connectReturn);
   const tried = useRef(false);
   useEffect(() => {
     // The only site is in another organization (a system manager signed in
     // to an organization with no sites): switch there, once; if that fails
     // the frame says why and the choice below stays.
-    if (only !== undefined && elsewhere && !switching && !tried.current) {
+    if (back === undefined && only !== undefined && elsewhere && !switching && !tried.current) {
       tried.current = true;
       chooseSite(only);
     }
-  }, [only, elsewhere, switching, chooseSite]);
+  }, [back, only, elsewhere, switching, chooseSite]);
 
+  if (back !== undefined) return <Navigate to={back} replace />;
   if (only !== undefined && !elsewhere) return <Navigate to={`/sites/${only.siteId}`} replace />;
 
   return (

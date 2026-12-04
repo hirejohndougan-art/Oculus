@@ -75,7 +75,7 @@ describe("System settings › Claude", () => {
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
     expect(put?.body).toEqual({
-      settings: { enabled: true, model: "claude-opus-5-5", confirm: "every_change" },
+      settings: { enabled: true, model: "claude-opus-5-5", confirm: "every_change", connector: false },
       apiKey: "sk-ant-invented-key-1234",
     });
     expect(screen.queryByDisplayValue(/sk-ant/)).toBeNull();

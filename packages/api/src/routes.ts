@@ -92,6 +92,9 @@ export const REQUEST_HEADERS = [
   "x-oculus-form-seal",
   "x-oculus-file-block",
   "sec-fetch-site",
+  // The Claude connector's bearer token (T-128, D-240): handed to machine
+  // routes only (`OculusRoute.machine`), never to any other handler.
+  "authorization",
 ] as const;
 export type RequestHeaderName = (typeof REQUEST_HEADERS)[number];
 
@@ -178,6 +181,18 @@ export interface OculusRoute {
    */
   readonly imageService?: boolean;
   /**
+   * A route for programs, not browsers (T-128, D-240): the Claude
+   * connector's MCP endpoint and its OAuth token, registration and
+   * revocation endpoints, which Anthropic's servers and Claude's apps call
+   * with no `Origin`. A POST here passes the change check only when it
+   * carries no `Origin` and no `Sec-Fetch-Site` at all, so no web page can
+   * send one; the handler gets no cookies (it can't act on a staff
+   * session) and is the only kind that sees `Authorization`. Not a form
+   * route's HTML posts (a token request's form body is allowed), and not
+   * an upload, credentials or any-origin route.
+   */
+  readonly machine?: boolean;
+  /**
    * Returns the body to send: plain data is sent as JSON, a string as it is,
    * `undefined` sends nothing. Anything else is a 500.
    */
@@ -192,6 +207,7 @@ const ROUTE_KEYS: ReadonlySet<string> = new Set([
   "upload",
   "anyOrigin",
   "imageService",
+  "machine",
   "handler",
 ]);
 
@@ -215,6 +231,7 @@ export function checkRoute(route: unknown): OculusRoute {
   const upload = r.upload;
   const anyOrigin = r.anyOrigin;
   const imageService = r.imageService;
+  const machine = r.machine;
   const handler = r.handler;
   if (typeof method !== "string" || !ROUTE_METHODS.includes(method as RouteMethod)) {
     throw new Error(`route method not allowed: ${String(method)}`);
@@ -225,6 +242,7 @@ export function checkRoute(route: unknown): OculusRoute {
     ["credentials", credentials],
     ["anyOrigin", anyOrigin],
     ["imageService", imageService],
+    ["machine", machine],
   ] as const) {
     if (value !== undefined && typeof value !== "boolean") {
       throw new Error(`route ${flag} must be true or false`);
@@ -272,6 +290,12 @@ export function checkRoute(route: unknown): OculusRoute {
       "only a GET route that isn't a form, credentials or upload route is an image service",
     );
   }
+  if (
+    machine === true &&
+    (credentials === true || upload !== undefined || anyOrigin === true || imageService === true)
+  ) {
+    throw new Error("a machine route isn't a credentials, upload, any-origin or image route");
+  }
   return Object.freeze({
     method: method as RouteMethod,
     path,
@@ -280,6 +304,7 @@ export function checkRoute(route: unknown): OculusRoute {
     ...(maxBytes === undefined ? {} : { upload: Object.freeze({ maxBytes }) }),
     ...(anyOrigin === true ? { anyOrigin: true } : {}),
     ...(imageService === true ? { imageService: true } : {}),
+    ...(machine === true ? { machine: true } : {}),
     handler: handler as OculusRoute["handler"],
   });
 }
@@ -310,13 +335,17 @@ export function oculusRequest(
   signal: AbortSignal,
   upload?: OculusUpload,
 ): OculusRequest {
+  const machine = request.routeOptions.config.oculus?.machine === true;
   const headers: Partial<Record<RequestHeaderName, string>> = {};
   for (const name of REQUEST_HEADERS) {
+    // `Authorization` reaches machine routes only (T-128).
+    if (name === "authorization" && !machine) continue;
     const value: unknown = request.headers[name];
     if (typeof value === "string") headers[name] = value;
   }
+  // A machine route never sees cookies: it can't act on a staff session.
   const cookies: Partial<Record<OculusCookieName, string>> = {};
-  for (const name of Object.values(OCULUS_COOKIES)) {
+  for (const name of machine ? [] : Object.values(OCULUS_COOKIES)) {
     const value = readOculusCookie(request.headers.cookie, name);
     if (value !== undefined) cookies[name] = value;
   }
@@ -510,6 +539,7 @@ export function routeConfig(route: OculusRoute): { readonly oculus: OculusRouteC
       ...(route.upload === undefined ? {} : { upload: true }),
       ...(route.anyOrigin === true ? { anyOrigin: true } : {}),
       ...(route.imageService === true ? { imageService: true } : {}),
+      ...(route.machine === true ? { machine: true } : {}),
     }),
   });
 }

@@ -69,6 +69,12 @@ function requestHost(request: FastifyRequest, protocol: string): string | undefi
 /** True when a request that changes something fails the same-origin check. */
 export function failsOriginCheck(request: FastifyRequest, origins: ReadonlySet<string>): boolean {
   if (SAFE_METHODS.has(request.method)) return false;
+  // A route for programs (T-128, D-240: the Claude connector): only a
+  // request no browser sent, with neither header. A web page's request
+  // always carries one, so no page can make it.
+  if (request.routeOptions.config.oculus?.machine === true) {
+    return request.headers.origin !== undefined || request.headers["sec-fetch-site"] !== undefined;
+  }
   const origin = request.headers.origin;
   const fetchSite = request.headers["sec-fetch-site"];
   if (fetchSite !== undefined && fetchSite !== "same-origin") return true;

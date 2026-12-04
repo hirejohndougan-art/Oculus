@@ -1031,6 +1031,7 @@ export {
 } from "./public-news.js";
 export {
   ASSISTANT_SETTING,
+  ASSISTANT_VIA_SETTING,
   ASSISTANT_TABLE_PRIVILEGES,
   createConversation,
   deleteConversation,
@@ -1088,6 +1089,38 @@ export {
   requestCountAtLimit,
   takeRequestCount,
 } from "./request-counts.js";
+export {
+  CONNECTOR_ACCESS,
+  CONNECTOR_ACCESS_SECONDS,
+  CONNECTOR_REFRESH_SECONDS,
+  CONNECTOR_REQUEST_SECONDS,
+  CONNECTOR_TABLE_PRIVILEGES,
+  allowConnectorRequest,
+  connectorTokenHash,
+  deleteOldConnectorRows,
+  endConnectorGrant,
+  isConnectorAccess,
+  listConnectorGrants,
+  newConnectorToken,
+  pkceMatches,
+  readConnectorClient,
+  readConnectorRequest,
+  redeemConnectorCode,
+  refreshConnectorGrant,
+  refuseConnectorRequest,
+  registerConnectorClient,
+  resolveConnectorToken,
+  revokeConnectorToken,
+  startConnectorRequest,
+} from "./connector.js";
+export type {
+  ConnectorAccess,
+  ConnectorCaller,
+  ConnectorClient,
+  ConnectorGrantView,
+  ConnectorRequestView,
+  ConnectorTokens,
+} from "./connector.js";
 export {
   HOST_CHECK_TABLE_PRIVILEGES,
   hostCheckDue,

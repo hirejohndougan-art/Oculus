@@ -9,6 +9,12 @@ DirectoryIndex index.php
 # .php request in this subdomain to that app's missing index.php (a 404).
 RewriteEngine On
 
+# The Claude connector's sign-in token (T-128, D-240): Apache doesn't hand
+# the Authorization header to PHP on its own; this passes it on, so
+# index.php gives it to Oculus.
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # The admin's built files (scripts, styles, fonts, icons) are copied here
 # by update.sh (OCULUS_WEB_DIR, README.md) and served as they are. Each
 # request through index.php starts a Node process, and SiteGround allows

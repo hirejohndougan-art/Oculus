@@ -72,6 +72,8 @@ export interface OculusRouteConfig {
   readonly anyOrigin?: boolean;
   /** A IIIF Image API route: its 303, 400 and 501 replies get CORS too (S-089b2). */
   readonly imageService?: boolean;
+  /** A route for programs (T-128): no Origin allowed, no cookies, `Authorization` passed. */
+  readonly machine?: boolean;
 }
 
 declare module "fastify" {

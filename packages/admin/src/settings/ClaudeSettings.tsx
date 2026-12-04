@@ -17,6 +17,7 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
+import { ConnectionsList } from "../assistant/Connections";
 import styles from "./Settings.module.css";
 
 type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
@@ -27,6 +28,7 @@ interface StoredClaude {
     readonly enabled: boolean;
     readonly model: Model;
     readonly confirm: Confirm;
+    readonly connector?: boolean;
   };
   readonly key: { readonly hint: string; readonly setAt: string } | null;
   readonly version: number;
@@ -108,7 +110,8 @@ export function ClaudeSettings() {
   return (
     <>
       <SwitchForm key={read.data.version} stored={read.data} />
-      {read.data.settings.enabled ? <Levels /> : null}
+      {read.data.settings.enabled || read.data.settings.connector === true ? <Levels /> : null}
+      {read.data.settings.connector === true ? <AllConnections /> : null}
       <Activity />
     </>
   );
@@ -120,12 +123,13 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
   const [enabled, setEnabled] = useState(stored.settings.enabled);
   const [model, setModel] = useState<Model>(stored.settings.model);
   const [confirm, setConfirm] = useState<Confirm>(stored.settings.confirm);
+  const [connector, setConnector] = useState(stored.settings.connector === true);
   const [apiKey, setApiKey] = useState("");
   const [removeKey, setRemoveKey] = useState(false);
   const save = useMutation({
     mutationFn: () => {
       const body = {
-        settings: { enabled: removeKey ? false : enabled, model, confirm },
+        settings: { enabled: removeKey ? false : enabled, model, confirm, connector },
         ...(removeKey ? { apiKey: null } : apiKey.trim() === "" ? {} : { apiKey: apiKey.trim() }),
       };
       return stored.version === 0
@@ -217,6 +221,27 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
             onChange={setRemoveKey}
           />
         )}
+        <h3 className={records.sectionTitle}>Claude connector</h3>
+        <p className={records.lead}>
+          Lets staff connect Claude&apos;s own apps (claude.ai, the desktop and phone apps, Claude
+          Code) to Oculus, each signing in with their Oculus account (&quot;Sign in with
+          Oculus&quot;). It needs no API key: Claude works on each person&apos;s own Claude plan.
+          The same levels below decide what it may do, and each person chooses read-only, changes,
+          or everything when they connect.
+        </p>
+        <Check
+          label="Staff can connect Claude's apps to Oculus"
+          isSelected={connector}
+          onChange={setConnector}
+        />
+        {connector ? (
+          <Note tone="blue">
+            In Claude, open Settings › Connectors › Add custom connector and enter{" "}
+            <strong>{`${window.location.origin}/api/mcp`}</strong>. Leave the advanced settings
+            empty. What Claude reads to help someone is sent to Anthropic under that person&apos;s
+            own Claude account.
+          </Note>
+        ) : null}
         {needsKey ? null : <Problems error={save.error} />}
         <div aria-live="polite">{save.isSuccess ? <Note tone="green">Saved.</Note> : null}</div>
         <div className={records.actions}>
@@ -227,6 +252,21 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
       </form>
       {reauth.form}
     </>
+  );
+}
+
+function AllConnections() {
+  return (
+    <section className={records.panel} aria-labelledby="claude-connections">
+      <h2 id="claude-connections" className={records.sectionTitle}>
+        Connected Claude apps
+      </h2>
+      <p className={records.meta}>
+        Everyone&apos;s connections. Disconnect one and it stops at once. A password change, a
+        disabled account or a removed membership also ends a person&apos;s connections.
+      </p>
+      <ConnectionsList everyone />
+    </section>
   );
 }
 

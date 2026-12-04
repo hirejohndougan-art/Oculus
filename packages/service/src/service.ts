@@ -346,6 +346,12 @@ export interface ServiceContext {
    * it. Left out: a person's own request.
    */
   readonly assistant?: boolean;
+  /**
+   * With `assistant`: Claude came through the Claude connector (MCP,
+   * T-128, D-240), whose own switch then decides (db `readAssistantCap`).
+   * Left out: the Claude panel.
+   */
+  readonly assistantVia?: "connector";
 }
 
 /** The context as read: the organization, the actor, the working site and the session. */
@@ -356,6 +362,8 @@ interface Who {
   readonly sessionId: SessionId | null;
   /** Claude's request for the actor (D-210); left out for one built here for someone else. */
   readonly assistant?: boolean;
+  /** Which way Claude came (T-128): the connector, or left out for the panel. */
+  readonly assistantVia?: "connector";
 }
 
 /** A refusal: what is wrong, and for an edit conflict what changed since (names only, T-031). */
@@ -1166,13 +1174,13 @@ const WRONG_ORGANIZATION = "This names another organization than the one you are
 function readContext(context: unknown): ServiceResult<Who> {
   const extra = keyBeyond(
     context,
-    new Set(["organizationId", "actor", "siteId", "sessionId", "assistant"]),
+    new Set(["organizationId", "actor", "siteId", "sessionId", "assistant", "assistantVia"]),
   );
   if (extra !== undefined) {
     return refusal(
       ["context", extra],
       "unknown_property",
-      "The context is organizationId, actor, siteId, sessionId and assistant.",
+      "The context is organizationId, actor, siteId, sessionId, assistant and assistantVia.",
     );
   }
   const organizationId = ownValue(context, "organizationId");
@@ -1215,9 +1223,24 @@ function readContext(context: unknown): ServiceResult<Who> {
       "assistant is true, for a person's request only, or left out.",
     );
   }
+  const assistantVia = ownValue(context, "assistantVia");
+  if (assistantVia !== undefined && (assistantVia !== "connector" || assistant !== true)) {
+    return refusal(
+      ["context", "assistantVia"],
+      "invalid_assistant",
+      'assistantVia is "connector", with assistant, or left out.',
+    );
+  }
   return {
     ok: true,
-    value: { organizationId, actor, siteId, sessionId, ...(assistant ? { assistant } : {}) },
+    value: {
+      organizationId,
+      actor,
+      siteId,
+      sessionId,
+      ...(assistant ? { assistant } : {}),
+      ...(assistantVia === "connector" ? { assistantVia } : {}),
+    },
   };
 }
 
@@ -2292,6 +2315,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           await tx.rows(
             sql`SELECT pg_catalog.set_config('oculus.assistant', ${
               who.value.assistant === true ? who.value.actor.slice("user:".length) : ""
+            }, true)`,
+          );
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.assistant_via', ${
+              who.value.assistant === true && who.value.assistantVia === "connector"
+                ? "connector"
+                : ""
             }, true)`,
           );
           const result = await work(tx, who.value);

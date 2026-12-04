@@ -179,6 +179,23 @@ if [ -n "$WEB" ]; then
     say "update: copying the admin's files into $WEB failed; the site stays on ${CUR:0:8}."
     exit 1
   fi
+  # The web folder's own index.php and .htaccess come from this folder too
+  # (they were copied by hand once): a new version of either is put in place
+  # whole (copy, then rename), and only over Oculus's own, never over a file
+  # someone wrote themselves.
+  for pair in "index.php:index.php" "htaccess.txt:.htaccess"; do
+    from="$NEXT/deploy/siteground/${pair%%:*}"
+    to="$WEB/${pair##*:}"
+    if [ -f "$from" ] && ! cmp -s "$from" "$to"; then
+      if [ ! -f "$to" ] || grep -qi 'oculus' "$to"; then
+        cp "$from" "$to.oculus-new" && mv -f "$to.oculus-new" "$to" \
+          && say "update: ${pair##*:} in $WEB replaced with ${NEW:0:8}'s." \
+          || say "update: couldn't replace ${pair##*:} in $WEB (kept the old one)."
+      else
+        say "update: ${pair##*:} in $WEB isn't Oculus's; left as it is."
+      fi
+    fi
+  done
 fi
 
 # Switch the link in one step (rename over the old link).

@@ -142,6 +142,10 @@ const COVERED = [
   "0271_move_follow_ups.sql",
   // 0272 (T-111b) adds request_counts and 0273 (T-111d) host_checks, new
   // tables; nothing older changes.
+  // 0274 (T-128) adds assistant_settings.connector, off by default for every
+  // saved row (an organization's Claude panel settings are unchanged), and
+  // the connector's three new tables (connector-api.test.ts covers them).
+  "0274_claude_connector.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

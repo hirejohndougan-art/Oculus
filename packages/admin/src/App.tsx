@@ -71,6 +71,7 @@ import { EadSettings } from "./settings/EadSettings";
 import { ClaudeSettings } from "./settings/ClaudeSettings";
 import { SystemProblems } from "./settings/SystemProblems";
 import { SystemHealth } from "./settings/SystemHealth";
+import { ConnectClaude, MyConnections } from "./assistant/Connections";
 import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
@@ -222,6 +223,10 @@ export const ROUTES: RouteObject[] = [
           { path: "audit", element: <Audit /> },
           // The person's own two-step sign-in: moving to an authenticator (T-104d).
           { path: "two-step", element: <TwoStep /> },
+          // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).
+          { path: "connect-claude", element: <ConnectClaude /> },
+          { path: "connect-claude/:requestId", element: <ConnectClaude /> },
+          { path: "claude-connections", element: <MyConnections /> },
           // Deed of gift templates (T-069e).
           { path: "deed-templates", element: <DeedTemplateList /> },
           { path: "deed-templates/:id", element: <DeedTemplateScreen /> },

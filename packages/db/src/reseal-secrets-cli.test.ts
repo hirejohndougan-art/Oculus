@@ -222,7 +222,7 @@ describe("npm run reseal-secrets", () => {
     const saved = await writeAssistantSettings(
       db,
       organization,
-      { enabled: true, model: "claude-opus-5-5", confirm: "every_change" },
+      { enabled: true, model: "claude-opus-5-5", confirm: "every_change", connector: false },
       {
         value: claude,
         hint: "WxYz",
@@ -259,7 +259,7 @@ describe("npm run reseal-secrets", () => {
     await writeAssistantSettings(
       db,
       organization,
-      { enabled: true, model: "claude-opus-5-5", confirm: "every_change" },
+      { enabled: true, model: "claude-opus-5-5", confirm: "every_change", connector: false },
       {
         value: claude,
         hint: "WxYz",

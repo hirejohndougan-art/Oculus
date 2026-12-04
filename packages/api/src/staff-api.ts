@@ -236,6 +236,7 @@ import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
+import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
 import type { DeedFormLinkMailInput } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -258,6 +259,8 @@ export interface ApiLogRecord {
     | "startup_warning"
     // A host check result that changed (T-111d): `code` feature:from>to.
     | "host_check_changed"
+    | "connector_client_registered"
+    | "connector_connected"
     // The mail outbox and senders (mail-outbox.ts, mail.ts, D-085): the
     // message kind as `operation`, an error class or reason as `code`.
     | "mail_sent"
@@ -329,6 +332,8 @@ export interface StaffApiOptions {
   readonly assistant?: AssistantApiOptions;
   /** Problems Oculus finds in itself (T-107d, D-212). */
   readonly problems?: ProblemsApiOptions;
+  /** The Claude connector (T-128, D-240): the admin's origin and Oculus's version. */
+  readonly connector?: ConnectorOptions;
   /**
    * Whether email really goes out (SMTP set up). The two-step rule "emailed
    * code only" is refused without it (T-104b, D-215: the rule never leaves
@@ -2642,6 +2647,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),
     // Problems Oculus finds in itself, and the admin's own error reports (T-107d, D-212).
     ...problemsApiRoutes(options.problems ?? {}, { service, log, signedIn }),
+    // The Claude connector: Oculus as an MCP server, "Sign in with Oculus" (T-128, D-240).
+    ...("transaction" in db
+      ? connectorRoutes(
+          { ...(options.connector ?? {}), mailAvailable: options.mailAvailable === true },
+          { service, db: db as TransactionalDb, log, signedIn },
+        )
+      : []),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
     // Signed deed forms for staff (T-067f2, D-157).

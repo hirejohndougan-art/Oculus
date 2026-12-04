@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-03 21:00 CT — Claude chat with John — T-128: the Claude connector (MCP, "Sign in with Oculus")
+- Result: merged, not reviewed (risky: sign-in, tokens, a new route kind)
+- What changed: Oculus is now an MCP server Claude's own apps can add as a custom connector at `<admin>/api/mcp`. Each person signs in with their Oculus account and chooses read, build or full; no key anywhere and no Anthropic API key. OAuth 2.1 (registration, PKCE S256, rotating refresh tokens, revocation), the panel's tools cut to the person's Claude level and the chosen access, risky tools asking first, everything in the Claude action log. A switch in System settings › Claude (off by default); connections listed and disconnectable by the person and by system managers. Machine routes (no Origin, no cookies, the only ones to see Authorization). Shared hosting: `.htaccess` passes Authorization; `update.sh` keeps the web folder's `index.php` and `.htaccess` current. Migration 0274, D-240.
+- Gate: connector-api.test.ts (16), Connections.test.tsx (5), ClaudeSettings, assistant (core, service, api), migrate, migrate-upgrade, catalog fingerprints, sessions, body/origin/routes/server attack tests; typecheck, ESLint, Prettier
+
 ## 2026-12-03 19:30 CT — Claude chat with John — SiteGround: fewer threads per request
 - Result: merged, not reviewed
 - What changed: the live SiteGround install ran out of threads (about 80 per account; Node starts about 11) once the 5-minute cron job ran beside a page's parallel requests: "fork: Resource temporarily unavailable", and "Something went wrong" in the admin. `index.php` now starts Node with `--v8-pool-size=1` and `UV_THREADPOOL_SIZE=1` (5 threads) and lets at most 6 run at once (`OCULUS_MAX_PROCESSES`); the README's cron line and `update.sh` use the same settings. The cron job was taken off the server until this is installed.

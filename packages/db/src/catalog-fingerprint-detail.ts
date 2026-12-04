@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0273_host_checks.sql";
+export const CATALOG_DETAIL_MIGRATION = "0274_claude_connector.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -22,6 +22,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_levels: "a198706904083e51",
     assistant_settings: "7a78a1467e3c25d5",
     condition_checks: "39230d24af15afea",
+    connector_clients: "d14fb0c73f7fc1d7",
+    connector_grants: "10db1e1d4487f4bb",
+    connector_requests: "0a783cf77f6f74f3",
     custom_role_events: "d32949d854c7c6a8",
     custom_roles: "4a70e0eb6b271eff",
     deed_form_file_events: "5c359462aff96822",
@@ -145,8 +148,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_conversations: "0b472aebdeea223a",
     assistant_events: "53eb5b6c210951ef",
     assistant_levels: "3c5973dbee4e514c",
-    assistant_settings: "d2bb52b07cc53d75",
+    assistant_settings: "3e0db7c43c3cdf01",
     condition_checks: "bbd9e16cede1e3fd",
+    connector_clients: "4d639664aa734161",
+    connector_grants: "2f6c26d6809db623",
+    connector_requests: "1e3b85ce8f9ccdbb",
     custom_role_events: "e8d53aaed7cbfab6",
     custom_roles: "be88074a32e0629f",
     deed_form_file_events: "85e2b2633e6a6ea0",
@@ -270,6 +276,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_levels: "741c8a2a6ea03e15",
     assistant_settings: "24bb51ef923685c6",
     condition_checks: "087d1d9df350391b",
+    connector_clients: "40dd6a15f8c87d34",
+    connector_grants: "12308e2a2d5e55c2",
+    connector_requests: "cab83ed9fa9cf4dd",
     custom_role_events: "e52e05d6bffd3504",
     custom_roles: "4199a5042b69f735",
     deed_form_file_events: "5a716e9644a9b9be",
@@ -391,6 +400,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_levels: "99a7eb24e09c58e9",
     assistant_settings: "c811ce1c405d4d2e",
     condition_checks: "cee4ad2c16789d5c",
+    connector_clients: "086efed1c911b085",
+    connector_grants: "57e6336c2b081e68",
+    connector_requests: "1e32094b5e693641",
     custom_role_events: "1847e31ce97bff3a",
     custom_roles: "ef3eec18368ca2c5",
     deed_form_file_events: "356bf09aa73b751b",

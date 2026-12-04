@@ -162,6 +162,16 @@ sign-in cookie travels with them. Oculus keeps public pages free of inline
 script and needs its anti-forgery header for every staff change, but separate
 hosts are safer; D-230 says what remains.
 
+## The Claude connector (T-128, D-240)
+
+Claude's apps reach Oculus at `https://oculus.example.org/api/mcp` and sign
+in with "Sign in with Oculus". Apache doesn't hand the `Authorization`
+header to PHP by itself: the `.htaccess` here passes it on (the
+`RewriteRule … E=HTTP_AUTHORIZATION` lines). `update.sh` keeps the web
+folder's `index.php` and `.htaccess` up to date with each release (only
+when they are Oculus's own), so once this version is installed nothing
+more needs copying by hand.
+
 ## Updates
 
 `deploy/siteground/update.sh`, run by cron every 30 minutes, keeps the site on
