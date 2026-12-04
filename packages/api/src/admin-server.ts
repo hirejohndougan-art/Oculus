@@ -164,6 +164,7 @@ import {
 import { runningVersionOf, updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
 import {
   hostSelfCheck,
+  IMAGES_IN_PROCESS,
   imageWorkFromEnv,
   runHostCheck,
   type HostProbe,
@@ -738,23 +739,34 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // `auto` follows the host check's saved result for image work (D-239).
   const imageWorkSetting = imageWorkFromEnv(env);
   const chooseImageWork = async (): Promise<ImageWork> => {
+    // Only the probe's own finding (a child process refused twice) moves
+    // images in process: not a check that itself failed, nor one saved
+    // while OCULUS_IMAGE_WORK chose (second review of T-111f).
     const images = (await readHostChecks(options.db)).find((c) => c.feature === "images");
-    return images === undefined || images.status === "ok" ? "process" : "in-process";
+    return images?.status === "warning" && images.using === IMAGES_IN_PROCESS
+      ? "in-process"
+      : "process";
   };
-  const imageRenderer = (maxQueued?: number): ThumbnailRenderer => {
-    const queued = maxQueued === undefined ? {} : { maxQueued };
+  const imageRenderer = (options: {
+    readonly maxQueued?: number;
+    readonly regions: boolean;
+  }): ThumbnailRenderer => {
+    const queued = options.maxQueued === undefined ? {} : { maxQueued: options.maxQueued };
+    // In process, zoom regions aren't made for visitors: each would hold the
+    // event loop with no time limit, and repeatable by anyone (review).
+    const here = () => createInProcessRenderer({ ...queued, regions: options.regions });
     if (imageWorkSetting === "process") return createThumbnailRenderer(queued);
-    if (imageWorkSetting === "in-process") return createInProcessRenderer(queued);
+    if (imageWorkSetting === "in-process") return here();
     return createChosenRenderer({
       choose: chooseImageWork,
       process: () => createThumbnailRenderer(queued),
-      inProcess: () => createInProcessRenderer(queued),
+      inProcess: here,
     });
   };
-  const thumbnails = thumbnailsOn ? imageRenderer() : undefined;
+  const thumbnails = thumbnailsOn ? imageRenderer({ regions: true }) : undefined;
   // Its own decoder process and queue (8 waiting): a viewer asks for many
   // tiles at once, and visitors must never hold up staff thumbnails.
-  const iiifRenderer = thumbnailsOn ? imageRenderer(8) : undefined;
+  const iiifRenderer = thumbnailsOn ? imageRenderer({ maxQueued: 8, regions: false }) : undefined;
   // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
   // private data, written in batches; stopped with the server.
   // The version: the one given, or the installed release's (a server

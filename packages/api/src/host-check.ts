@@ -393,9 +393,15 @@ export function imageWorkFromEnv(env: Env): ImageWorkSetting {
   throw new Error('OCULUS_IMAGE_WORK must be "process", "in-process" or "auto".');
 }
 
+/**
+ * The way in use when the host refused a child process twice (T-111f): the
+ * one saved result that moves image work in process when it is `auto`.
+ */
+export const IMAGES_IN_PROCESS = "in Oculus's own process, with smaller limits (T-111f)";
+
 /** In plain words, what is made in process (T-111f; IN_PROCESS_LIMITS in @oculus/service). */
 const IN_PROCESS_WORDS =
-  "thumbnails and zoom images are made inside Oculus's own process, from JPEG, PNG and GIF files up to 12 MiB and 16 megapixels; larger images and WebP files show a placeholder saying they are too large to preview on this host";
+  "thumbnails and zoom images are made inside Oculus's own process, from JPEG, PNG and GIF files up to 12 MiB and 16 megapixels; larger images and WebP files show a placeholder saying they are too large to preview on this host, and zoom images (IIIF) aren't made";
 
 async function imageWork(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
   const base = { feature: "images", label: "Image work" };
@@ -447,7 +453,7 @@ async function imageWork(input: HostCheckInput, deps: HostCheckDeps): Promise<Ho
     return {
       ...base,
       status: "warning",
-      using: "in Oculus's own process, with smaller limits (T-111f)",
+      using: IMAGES_IN_PROCESS,
       detail: `This host won't start a child process (${code}), so ${IN_PROCESS_WORDS}.`,
       fix: "Ask your host to allow Node.js to start child processes, so every image gets a thumbnail.",
     };

@@ -70,6 +70,12 @@ export interface InProcessRendererOptions {
   readonly limits?: ImageLimits;
   /** Tests only: a smaller largest file. */
   readonly sourceMaxBytes?: number;
+  /**
+   * Whether zoom regions (IIIF) are made (default true). The public image
+   * service's renderer turns them off: a visitor could otherwise hold the
+   * event loop again and again, and in process nothing can stop a decode.
+   */
+  readonly regions?: boolean;
 }
 
 /** Reads the whole file on `fd` by position, or undefined when it is over `max` or changes. */
@@ -125,6 +131,9 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
 
   async function run(job: Pending): Promise<RenderResult> {
     if (!IN_PROCESS_TYPES.has(job.format)) return { ok: false, code: "not_here" };
+    if (job.region !== undefined && options.regions === false) {
+      return { ok: false, code: "not_here" };
+    }
     if (
       job.region !== undefined &&
       !(job.region.width * job.region.height <= IN_PROCESS_REGION_MAX_PIXELS)
@@ -212,7 +221,10 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
-    ) => enqueue({ format, source, box: 0, region: Object.freeze({ ...region }) }, signal),
+    ) =>
+      options.regions === false
+        ? Promise.resolve<RenderResult>({ ok: false, code: "not_here" })
+        : enqueue({ format, source, box: 0, region: Object.freeze({ ...region }) }, signal),
     processesStarted: () => 0,
     where: () => Promise.resolve("in-process" as const),
     close(): Promise<void> {

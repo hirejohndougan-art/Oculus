@@ -274,6 +274,20 @@ describe("hostile and oversized images, made in process (T-111f)", () => {
     );
   });
 
+  it("makes no zoom regions at all when they are turned off (the public image service)", async () => {
+    const r = fresh({ regions: false });
+    const region = { x: 0, y: 0, w: 64, h: 64, width: 32, height: 32 };
+    const fd = onDisk(makeJpeg(64, 64));
+    try {
+      const answer = await r.renderRegion?.("image/jpeg", { fd }, region);
+      expect(answer === undefined ? "" : codeOf(answer)).toBe("not_here");
+    } finally {
+      closeSync(fd);
+    }
+    // Thumbnails are still made.
+    expect((await r.render("image/jpeg", makeJpeg(64, 64), 32)).ok).toBe(true);
+  });
+
   it("decodes nothing more once closed, even a job already started on its way", async () => {
     const r = createInProcessRenderer({ maxQueued: 1 });
     const job = r.render("image/jpeg", makeJpeg(64, 64), 32);
