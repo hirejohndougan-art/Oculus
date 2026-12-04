@@ -51,6 +51,8 @@ describe("the item page's pictures (T-058d)", () => {
     expect(page.body).toContain(`data-zoom="${SERVICE}"`);
     expect(page.body).toContain('data-width="1300"');
     expect(page.body).toContain('data-factors="1,2,4"');
+    // The original file, for when the picture can't be made (S-181).
+    expect(page.body).toContain(`data-original="http://127.0.0.1/records/${RECORD}/files/${FILE}"`);
     expect(page.body).toContain("Download the full-size image");
     expect(page.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/site/zoom.js">']);
   });

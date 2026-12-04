@@ -2227,6 +2227,7 @@ function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
         data-height="${image.height}"
         data-tile="${image.tileWidth}"
         data-factors="${image.scaleFactors.join(",")}"
+        data-original="${file.url}"
       >
         <img
           src="${image.service}/full/${size.width},${size.height}/0/default.jpg"

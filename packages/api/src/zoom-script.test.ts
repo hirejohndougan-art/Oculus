@@ -182,4 +182,39 @@ describe("the deep-zoom viewer (T-058d)", () => {
     tile?.dispatchEvent(new Event("error"));
     expect(tile?.style.visibility).toBe("hidden");
   });
+
+  it("falls back to the original file when the picture can't be made (S-181)", () => {
+    const original = `${location.origin}/archives/records/${RECORD}/files/${FILE}`;
+    const page = pageOf(serviceOf(WIDTH, HEIGHT)).replace(
+      "<figure ",
+      `<figure data-original="${original}" `,
+    );
+    load(page);
+    const under = document.querySelector<HTMLImageElement>("img.zoom-under");
+    under?.dispatchEvent(new Event("error"));
+    expect(under?.getAttribute("src")).toBe(`/archives/records/${RECORD}/files/${FILE}`);
+    // Once only: a second failure doesn't loop.
+    under?.dispatchEvent(new Event("error"));
+    expect(under?.getAttribute("src")).toBe(`/archives/records/${RECORD}/files/${FILE}`);
+  });
+
+  it("never falls back to another host's file or a path that isn't a file (S-181)", () => {
+    for (const original of [
+      `https://elsewhere.invalid/records/${RECORD}/files/${FILE}`,
+      `/records/${RECORD}/files/${FILE}/../../../admin`,
+      `/records/${RECORD}/files/${FILE}?x=1`,
+      "javascript:alert(1)",
+    ]) {
+      load(
+        pageOf(serviceOf(WIDTH, HEIGHT)).replace(
+          "<figure ",
+          `<figure data-original="${original}" `,
+        ),
+      );
+      const under = document.querySelector<HTMLImageElement>("img.zoom-under");
+      const before = under?.getAttribute("src");
+      under?.dispatchEvent(new Event("error"));
+      expect([original, under?.getAttribute("src")]).toEqual([original, before]);
+    }
+  });
 });

@@ -241,9 +241,10 @@ describe("the deep-zoom service address under the name (S-181)", () => {
     if (site === undefined) throw new Error("site");
     const out = prefixHtml(
       site,
-      '<figure class="zoom" data-zoom="/records/r/files/f/iiif"><img src="/records/r/files/f/iiif/full/1,1/0/default.jpg"></figure>',
+      '<figure class="zoom" data-zoom="/records/r/files/f/iiif" data-original="/records/r/files/f"><img src="/records/r/files/f/iiif/full/1,1/0/default.jpg"></figure>',
     );
     expect(out).toContain('data-zoom="/archives/records/r/files/f/iiif"');
+    expect(out).toContain('data-original="/archives/records/r/files/f"');
     expect(out).toContain('src="/archives/records/r/files/f/iiif/full/1,1/0/default.jpg"');
   });
 });

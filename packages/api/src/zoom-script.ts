@@ -24,6 +24,7 @@
 export const ZOOM_SCRIPT = `"use strict";
 (function () {
   var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
+  var FILE = /^(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}$/;
   function whole(value) {
     return /^[1-9][0-9]{0,5}$/.test(value || "") ? Number(value) : 0;
   }
@@ -35,6 +36,25 @@ export const ZOOM_SCRIPT = `"use strict";
     var factors = (figure.getAttribute("data-factors") || "").split(",").map(whole).filter(function (f) { return f > 0; });
     factors.sort(function (a, b) { return a - b; });
     var picture = figure.querySelector("img");
+    // The original file (S-181), for when the image service can't make the
+    // picture (a host where images are made in process refuses large ones):
+    // only a file of a record on this same host, never another address.
+    var original = "";
+    try {
+      var o = new URL(figure.getAttribute("data-original") || "", location.href);
+      if (o.origin === location.origin && FILE.test(o.pathname) && !o.search && !o.hash) original = o.pathname;
+    } catch (e) {
+      original = "";
+    }
+    function fallBack(img) {
+      if (!original || img.getAttribute("data-fell-back")) return;
+      img.setAttribute("data-fell-back", "1");
+      img.src = original;
+    }
+    if (picture) {
+      picture.addEventListener("error", function () { fallBack(picture); });
+      if (picture.complete && picture.naturalWidth === 0 && picture.getAttribute("src")) fallBack(picture);
+    }
     if (!SERVICE.test(service) || !W || !H || !T || factors.length === 0 || !picture) return;
 
     var view = document.createElement("div");
@@ -47,6 +67,7 @@ export const ZOOM_SCRIPT = `"use strict";
     under.className = "zoom-under";
     under.alt = "";
     under.draggable = false;
+    under.addEventListener("error", function () { fallBack(under); });
     under.src = picture.getAttribute("src");
     var layer = document.createElement("div");
     layer.className = "zoom-layer";
