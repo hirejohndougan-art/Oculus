@@ -166,6 +166,11 @@ const COVERED = [
   // passes) and rewrites people_events' kind check with one more kind (the
   // seed's events, which must still pass).
   "0321_system_managers.sql",
+  // 0329 (T-150b, E3) adds triggers on users that act only on a change of
+  // system_admin or disabled_at (the upgrade makes none), and rewrites
+  // people_events' kind check with three more kinds (the seed's events,
+  // which must still pass).
+  "0329_system_manager_removals.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
