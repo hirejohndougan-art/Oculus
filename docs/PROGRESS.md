@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 14:50 CT — E4 — T-138e2, T-154a, T-154b, T-154c Link typed names; physical exhibitions
+- Result: done (merged, not reviewed in Stage 3; T-138e2, T-154a and T-154c risky)
+- What changed: T-138e2 "Link typed names" (server groups names typed in a text field; the admin saves each record through the record routes). T-154a to c: exhibitions (core, migration 0328, service, routes, admin list/form/record history, installing and closing as storage moves). The batch also loads those screens' code on demand (one-request start-up 337 → 324 modules, S-188's budget), adds the admin typecheck path for @oculus/db/owner-check (main's clean checkout failed without a built dist), and keeps "exhibitions" from site path names
+- Decisions: D-319 (renumbered from D-303, which G4 had taken), D-316; S-274, S-275, S-276 filed
+- Review: independent subagents: T-138e2 twice, T-154a, T-154c: every finding fixed (see each decision); T-154b light
+- Gate: PASS (npm run gate on batch-E4 with main as of 13:50 CT): tests_passing 8903
+- Next: T-159a (built on autopilot/T-159a-2), then T-159b
+
 ## 2026-12-07 15:20 CT — E2 — T-136c2 The public EAC-CPF file of a published agent
 - Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
 - What changed: `GET /records/:id/eac-cpf?version=2|1` on a public site; `readPublicAgent` in db finding-aids.ts (kept in an existing module so one-request start-up doesn't grow); `publicRecordIn` gives the agent type
