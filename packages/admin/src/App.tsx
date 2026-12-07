@@ -56,6 +56,7 @@ import { DonorLinks } from "./accessions/DonorLinks";
 import { SignedForm, SignedForms } from "./accessions/SignedForms";
 import { DonorScreen, Donors } from "./accessions/Donors";
 import { GivingSetup } from "./accessions/GivingSetup";
+import { GiftLetter } from "./accessions/GiftLetter";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
@@ -233,6 +234,8 @@ export const ROUTES: RouteObject[] = [
           // Levels, funds, campaigns and hours by year (T-142f2).
           { path: "donors/giving", element: <GivingSetup /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
+          // A thank-you and receipt letter for one gift (T-142g1).
+          { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },
           // Loans in and out (T-076b2).
           { path: "loans", element: <LoanBook /> },
           { path: "loans/overdue", element: <OverdueLoans /> },
