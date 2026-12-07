@@ -168,7 +168,8 @@ const COVERED = [
   "0321_system_managers.sql",
   // 0331 (T-155b1, E1) adds the subject `relationship_type` to
   // definition_events' subject check: the 0128 test above covers it.
-  "0331_relationship_types.sql", // 0332 (T-142a, E1) lets a custom role hold the Finances permissions:
+  "0331_relationship_types.sql",
+  // 0332 (T-142a, E1) lets a custom role hold the Finances permissions:
   // custom_roles' permissions check is dropped and added again, wider. Its
   // rows are written and upgraded by a test of their own below.
   "0332_finances_permission.sql",
