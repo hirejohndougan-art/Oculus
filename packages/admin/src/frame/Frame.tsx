@@ -354,6 +354,12 @@ export function Frame() {
                     Reports
                   </NavLink>
                 </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
+                    <NavIcon id="photograph" />
+                    Quick capture
+                  </NavLink>
+                </li>
               </>
             )}
             {abilities.data?.createKinds.includes("archival_unit") === true ? (

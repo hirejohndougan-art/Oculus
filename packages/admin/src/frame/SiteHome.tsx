@@ -15,6 +15,7 @@ import { Authorities } from "../authorities/Authorities";
 import { AuthorityScreen } from "../authorities/AuthorityScreen";
 import { DataCleaning } from "../authorities/DataCleaning";
 import { Reports } from "../reports/Reports";
+import { QuickCapture } from "../records/QuickCapture";
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
 import { NewRecordScreen, RecordScreen } from "../records/RecordEditor";
@@ -126,6 +127,17 @@ export function SiteReports() {
   return (
     <SiteGuard
       render={(site) => <Reports key={site.siteId} siteId={site.siteId} siteName={site.siteName} />}
+    />
+  );
+}
+
+/** `/sites/:siteId/capture`: photos and quick fields from a phone (T-145b). */
+export function SiteQuickCapture() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <QuickCapture key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
     />
   );
 }
