@@ -205,12 +205,25 @@ if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ] && [ -f "$DB_REQUEST_FILE" ]
   else
     log "update: ${WANT:0:8}'s database changes were asked for in the admin; waiting up to 15 minutes for the owner's password."
     OWNER_ENV="$("$NODE" "$HANDOFF" receive --status "$STATUS_FILE" --env "$ENV_FILE" 2>>"$LOG")"
-    if [ $? -eq 0 ] && [ -n "$OWNER_ENV" ]; then
+    RECEIVED=$?
+    # The request the password came with may have replaced the one read
+    # above: its own commit and backup choice count, and only if it is the
+    # same commit.
+    case "$OWNER_ENV" in
+      *"OCULUS_UPDATE_COMMIT='$WANT'"*) SAME=yes ;;
+      *) SAME="" ;;
+    esac
+    if [ "$RECEIVED" -eq 0 ] && [ -n "$OWNER_ENV" ] && [ -n "$SAME" ]; then
       FROM_ADMIN=yes
       NEW="$WANT"
       MIGRATIONS="$(git diff --name-only --diff-filter=A "$CUR" "$NEW" -- packages/db/migrations | wc -l)"
-      [ "${ASKED##* }" = yes ] && HOST_BACKUP_CONFIRMED=yes
+      case "$OWNER_ENV" in
+        *"OCULUS_UPDATE_HOST_BACKUP_CONFIRMED='yes'"*) HOST_BACKUP_CONFIRMED=yes ;;
+      esac
       say "update: the owner's password arrived from the admin; installing ${NEW:0:8}."
+    elif [ "$RECEIVED" -eq 0 ] && [ -n "$OWNER_ENV" ]; then
+      log "update: the password arrived with a request for another commit; nothing installed. Ask again in the admin."
+      OWNER_ENV=""
     else
       OWNER_ENV=""
     fi
@@ -354,8 +367,12 @@ fi
 
 # Switch the link in one step (rename over the old link).
 STEP=switching
-ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP" && RESULT=updated
-[ "$RESULT" = updated ] && db_progress updated
+if ! { ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"; }; then
+  say "update: couldn't switch $APP to $NEXT; the site stays on ${CUR:0:8}."
+  exit 1
+fi
+RESULT=updated
+db_progress updated
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
 

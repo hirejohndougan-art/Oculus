@@ -214,4 +214,48 @@ describe("installing a held database update from the tab (T-126)", () => {
       await screen.findByText(/The database update \(commit .*\) was installed at/),
     ).toBeTruthy();
   });
+
+  it("offers the install again after one from the tab failed, or a run died", async () => {
+    server({
+      "GET /api/system/update": [
+        200,
+        status(
+          {
+            request: null,
+            progress: {
+              at: "2026-12-07T05:10:00Z",
+              state: "failed",
+              commit: B,
+              step: "building",
+              backup: null,
+            },
+          },
+          { ...held, state: "failed" },
+        ),
+      ],
+    });
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/stopped at .* while building the new version/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Install the database update…" })).toBeTruthy();
+    cleanup();
+    server({
+      "GET /api/system/update": [
+        200,
+        status({
+          request: null,
+          progress: {
+            at: "2026-12-07T01:10:00Z",
+            state: "migrating",
+            commit: B,
+            step: null,
+            backup: null,
+            stale: true,
+          },
+        }),
+      ],
+    });
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/stopped without finishing/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Install the database update…" })).toBeTruthy();
+  });
 });

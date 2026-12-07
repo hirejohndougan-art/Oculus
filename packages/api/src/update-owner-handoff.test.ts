@@ -162,6 +162,7 @@ describe("the owner's settings", () => {
         OCULUS_SECRET_KEY: "k",
       },
       hostBackupConfirmed: true,
+      commit: COMMIT,
     });
     const values = parseEnvFile(text);
     expect(decodeURIComponent(new URL(values.OCULUS_DATABASE_URL ?? "").password)).toBe(PASSWORD);
@@ -169,6 +170,7 @@ describe("the owner's settings", () => {
       OCULUS_WRITER_ROLE: "oculus_writer",
       PG_BIN: "/usr/lib/postgresql/18/bin",
       OCULUS_UPDATE_HOST_BACKUP_CONFIRMED: "yes",
+      OCULUS_UPDATE_COMMIT: COMMIT,
     });
     // A value with a quote isn't carried; the site's secrets aren't either.
     expect(values.OCULUS_HOST_MANAGED_SCHEMA).toBeUndefined();
@@ -329,6 +331,31 @@ describe("the hand-over", () => {
   });
 });
 
+describe("a run that fails inside", () => {
+  it("answers and keeps listening when the owner check throws", async () => {
+    const { ticket } = await writeDbUpdateRequest(statusFile, {
+      by: BY,
+      commit: COMMIT,
+      hostBackupConfirmed: false,
+    });
+    let calls = 0;
+    const run = receive({
+      checkOwner: () => {
+        calls += 1;
+        return calls === 1 ? Promise.reject(new Error("invented")) : Promise.resolve("ok");
+      },
+    });
+    await socketReady();
+    const message = { ticket, by: BY, owner: "oculus_owner", password: PASSWORD };
+    expect(await deliverOwnerPassword(statusFile, message)).toEqual({
+      ok: false,
+      reason: "unreachable",
+    });
+    expect(await deliverOwnerPassword(statusFile, message)).toEqual({ ok: true });
+    expect((await run).ok).toBe(true);
+  });
+});
+
 describe("the progress file", () => {
   it("is read strictly: a backup path of plain characters only", () => {
     const base = { version: 1, at: "2026-12-07T12:00:00Z", state: "failed", commit: COMMIT };
@@ -339,6 +366,9 @@ describe("the progress file", () => {
         backup: "/home/u1/oculus-backups/before-aaaaaaaa-20261207T120000Z.oculus-backup",
       }),
     ).toMatchObject({ state: "failed", step: "migrating" });
+    expect(dbUpdateProgressFrom({ ...base, step: "switching", backup: "" })).toMatchObject({
+      step: "switching",
+    });
     expect(dbUpdateProgressFrom({ ...base, step: "", backup: "" })).toMatchObject({
       step: null,
       backup: null,

@@ -207,7 +207,7 @@ const STATES = [
   "cancelled",
 ] as const;
 export type DbProgressState = (typeof STATES)[number];
-const STEPS = ["building", "backing_up", "migrating", "granting", "placing"] as const;
+const STEPS = ["building", "backing_up", "migrating", "granting", "placing", "switching"] as const;
 export type DbFailedStep = (typeof STEPS)[number];
 const BACKUP_PATH = /^[A-Za-z0-9._/~-]{1,512}$/;
 
@@ -313,7 +313,10 @@ export function ownerEnvText(options: {
   readonly writerRole: string;
   readonly siteEnv: Readonly<Record<string, string>>;
   readonly hostBackupConfirmed: boolean;
+  /** The request's commit (40 hex characters). */
+  readonly commit: string;
 }): string {
+  if (!COMMIT.test(options.commit)) throw new TypeError("bad commit");
   const lines = [
     `OCULUS_DATABASE_URL='${options.ownerUrl}'`,
     `OCULUS_WRITER_ROLE='${options.writerRole}'`,
@@ -322,6 +325,8 @@ export function ownerEnvText(options: {
     const value = options.siteEnv[name];
     if (value !== undefined && !/['\r\n\0]/.test(value)) lines.push(`${name}='${value}'`);
   }
+  // Which request this is, so update.sh installs that one's commit with that one's backup choice.
+  lines.push(`OCULUS_UPDATE_COMMIT='${options.commit}'`);
   if (options.hostBackupConfirmed) lines.push("OCULUS_UPDATE_HOST_BACKUP_CONFIRMED='yes'");
   return `${lines.join("\n")}\n`;
 }
@@ -591,9 +596,23 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
           return;
         }
         busy = true;
-        const ownerUrl = ownerUrlFrom(writerUrl, message.owner, message.password);
-        const checked = await options.checkOwner(ownerUrl);
+        let ownerUrl: string;
+        let checked: Awaited<ReturnType<ReceiveOptions["checkOwner"]>>;
+        try {
+          ownerUrl = ownerUrlFrom(writerUrl, message.owner, message.password);
+          checked = await options.checkOwner(ownerUrl);
+        } catch {
+          // Never let a throw end the run with the socket left behind.
+          busy = false;
+          answer({ ok: false, reason: "unreachable" });
+          return;
+        }
         busy = false;
+        if (finished) {
+          // The wait ended meanwhile (time up, or withdrawn): not taken.
+          socket.destroy();
+          return;
+        }
         if (checked === "ok") {
           answer({ ok: true });
           finish({
@@ -604,6 +623,7 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
               writerRole,
               siteEnv: options.siteEnv,
               hostBackupConfirmed: request.hostBackupConfirmed,
+              commit: request.commit,
             }),
           });
           return;

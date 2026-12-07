@@ -191,6 +191,12 @@ function GitUpdatesPanel(props: {
       (lastInstall.state === "failed" &&
         git.state === "failed" &&
         lastInstall.commit === git.latest));
+  // An install from the tab failed: it may be asked for again at once.
+  const retry =
+    git.state === "failed" &&
+    git.migrations > 0 &&
+    lastInstall?.state === "failed" &&
+    lastInstall.commit === git.latest;
   return (
     <>
       {intro}
@@ -204,8 +210,8 @@ function GitUpdatesPanel(props: {
       {git.state === "updated" ? (
         <Note tone="green">Updated to the latest version from GitHub at the last check.</Note>
       ) : null}
-      {showLast ? <ProgressNote progress={lastInstall} /> : null}
-      {git.state === "held" ? (
+      {showLast && !retry ? <ProgressNote progress={lastInstall} /> : null}
+      {git.state === "held" || retry ? (
         <DatabaseUpdateInstall
           commit={git.latest}
           migrations={git.migrations}
@@ -213,7 +219,7 @@ function GitUpdatesPanel(props: {
           command={HELD_UPDATE_COMMAND}
         />
       ) : null}
-      {git.state === "failed" ? (
+      {git.state === "failed" && !retry ? (
         <Note tone="amber">
           The last update (commit <code>{latest}</code>) failed, so the site stays on its version.
           The details are in ~/oculus-update.log on the server.
@@ -293,7 +299,8 @@ export function useUpdateStatus() {
         ? 1000
         : // Installing a database update from the tab (T-126).
           query.state.data?.dbUpdate?.request != null ||
-            DB_UPDATE_BUSY.has(query.state.data?.dbUpdate?.progress?.state ?? "")
+            (DB_UPDATE_BUSY.has(query.state.data?.dbUpdate?.progress?.state ?? "") &&
+              query.state.data?.dbUpdate?.progress?.stale !== true)
           ? 5000
           : // Waiting for the update job to take "Check for updates now" (T-129).
             typeof query.state.data?.gitCheckRequestedAt === "string"

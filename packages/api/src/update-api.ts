@@ -212,7 +212,22 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
               hostBackupConfirmed: waiting.hostBackupConfirmed,
               mine: waiting.by === userId,
             },
-      progress: await readDbUpdateProgress(file),
+      progress: await shownProgress(file),
+    };
+  }
+
+  /**
+   * The progress, with `stale` when a run says it is still working but is
+   * older than the update lock's two hours: it died without saying so (killed,
+   * or the host stopped it), so the tab offers the install again.
+   */
+  async function shownProgress(file: string) {
+    const p = await readDbUpdateProgress(file);
+    if (p === null) return null;
+    const working = ["waiting_for_password", "building", "backing_up", "migrating", "switching"];
+    return {
+      ...p,
+      stale: working.includes(p.state) && Date.now() - Date.parse(p.at) > 2 * 60 * 60 * 1000,
     };
   }
 
@@ -313,7 +328,9 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           throw new Refusal(400, "bad_body");
         }
         const git = await readGitUpdateStatus(file);
-        if (git.state !== "held" || git.latest !== commit) {
+        // Held, or an install of it failed (the person may ask again at once).
+        const waiting = git.state === "held" || (git.state === "failed" && git.migrations > 0);
+        if (!waiting || git.latest !== commit) {
           throw new Refusal(409, "no_database_update_waiting");
         }
         const asked = await writeDbUpdateRequest(file, {

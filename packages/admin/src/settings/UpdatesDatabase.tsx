@@ -40,8 +40,11 @@ export interface DbUpdateProgress {
     | "refused"
     | "cancelled";
   readonly commit: string;
-  readonly step: "building" | "backing_up" | "migrating" | "granting" | "placing" | null;
+  readonly step:
+    "building" | "backing_up" | "migrating" | "granting" | "placing" | "switching" | null;
   readonly backup: string | null;
+  /** A run that says it is working but died long ago (the server decides). */
+  readonly stale?: boolean;
 }
 
 export interface DbUpdate {
@@ -70,6 +73,7 @@ const STEP_TEXT: Readonly<Record<string, string>> = {
   migrating: "applying the database changes",
   granting: "giving the site's database user its rights on the new tables",
   placing: "copying the admin's files into the web folder",
+  switching: "switching to the new version",
 };
 
 const BUSY_TEXT: Readonly<Record<string, string>> = {
@@ -109,7 +113,10 @@ export function ProgressNote(props: { readonly progress: DbUpdateProgress }) {
             The database was backed up first, in <code>{p.backup}</code>.
           </>
         )}{" "}
-        {p.step === "migrating" || p.step === "granting"
+        {p.step === "migrating" ||
+        p.step === "granting" ||
+        p.step === "placing" ||
+        p.step === "switching"
           ? "Some of the changes may already be in the database: before trying again, ask for help or restore that backup. "
           : ""}
         The details are in ~/oculus-update.log on the server.
@@ -134,6 +141,15 @@ export function ProgressNote(props: { readonly progress: DbUpdateProgress }) {
   }
   if (p.state === "cancelled") {
     return <Note tone="blue">The install was withdrawn at {when(p.at)}. Nothing changed.</Note>;
+  }
+  if (p.stale === true) {
+    return (
+      <Note tone="amber">
+        The install of commit {commit} stopped without finishing (last heard from at {when(p.at)}
+        {p.backup === null ? "" : `; the database was backed up first, in ${p.backup}`}). The
+        details are in ~/oculus-update.log on the server.
+      </Note>
+    );
   }
   return (
     <Note tone="blue">{BUSY_TEXT[p.state] ?? "Installing…"} This page updates by itself.</Note>
@@ -190,6 +206,7 @@ export function DatabaseUpdateInstall(props: {
   const ticket = useRef<string | null>(null);
   const secret = useRef<string | null>(null);
   const ownerName = useRef("");
+  const inFlight = useRef(false);
 
   const refresh = useCallback(
     () => queries.invalidateQueries({ queryKey: ["system", "update"] }),
@@ -211,6 +228,10 @@ export function DatabaseUpdateInstall(props: {
     const stopped = (): boolean => run.stopped;
     async function offer(): Promise<void> {
       if (stopped() || ticket.current === null || secret.current === null) return;
+      // One offer at a time: a slow answer must not let the same wrong
+      // password be tried twice (the job allows 5 tries).
+      if (inFlight.current) return;
+      inFlight.current = true;
       try {
         await api("/api/system/update/git-database/password", {
           body: { ticket: ticket.current, owner: ownerName.current, password: secret.current },
@@ -244,6 +265,8 @@ export function DatabaseUpdateInstall(props: {
           error instanceof ApiError && error.code === "not_database_owner" ? "form" : "idle",
         );
         setProblem(handoffProblem(error));
+      } finally {
+        inFlight.current = false;
       }
     }
     void offer();
@@ -319,10 +342,15 @@ export function DatabaseUpdateInstall(props: {
   const progress = props.dbUpdate?.progress ?? null;
   const request = props.dbUpdate?.request ?? null;
   const shownProgress =
-    progress !== null && (progress.commit === props.commit || DB_UPDATE_BUSY.has(progress.state))
+    progress !== null &&
+    (progress.commit === props.commit ||
+      (DB_UPDATE_BUSY.has(progress.state) && progress.stale !== true))
       ? progress
       : null;
-  const working = shownProgress !== null && DB_UPDATE_BUSY.has(shownProgress.state);
+  const working =
+    shownProgress !== null &&
+    DB_UPDATE_BUSY.has(shownProgress.state) &&
+    shownProgress.stale !== true;
   const changes = props.migrations === 1 ? "1 change" : `${String(props.migrations)} changes`;
 
   return (
@@ -378,7 +406,7 @@ export function DatabaseUpdateInstall(props: {
             label="The database owner's password"
             name="db-owner-password"
             type="password"
-            autoComplete="off"
+            autoComplete="new-password"
             value={password}
             onChange={setPassword}
             isRequired
@@ -436,7 +464,7 @@ export function DatabaseUpdateInstall(props: {
                 label="The database owner's password"
                 name="db-owner-password-again"
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
                 value={password}
                 onChange={setPassword}
                 isRequired

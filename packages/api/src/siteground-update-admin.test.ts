@@ -166,7 +166,7 @@ describe.skipIf(!has("git") || !has("bash"))(
       writeFileSync(join(home, "fake-request"), `${second} no\n`);
       writeFileSync(
         join(home, "fake-owner-env"),
-        `OCULUS_DATABASE_URL='postgresql://oculus_owner:${SECRET}@localhost/oculus'\nOCULUS_WRITER_ROLE='oculus_writer'\nOCULUS_OWNER_LABEL='the-owner'\n`,
+        `OCULUS_DATABASE_URL='postgresql://oculus_owner:${SECRET}@localhost/oculus'\nOCULUS_WRITER_ROLE='oculus_writer'\nOCULUS_OWNER_LABEL='the-owner'\nOCULUS_UPDATE_COMMIT='${second}'\n`,
       );
     });
 
@@ -226,16 +226,30 @@ describe.skipIf(!has("git") || !has("bash"))(
       expect(progress()).toMatchObject({ state: "failed", step: "backing_up", backup: null });
 
       writeFileSync(join(home, "oculus-update-db-request"), "{}\n");
-      writeFileSync(join(home, "fake-request"), `${second} yes\n`);
+      writeFileSync(join(home, "fake-request"), `${second} no\n`);
       writeFileSync(
         join(home, "fake-owner-env"),
-        `OCULUS_DATABASE_URL='postgresql://oculus_owner:${SECRET}@localhost/oculus'\nOCULUS_WRITER_ROLE='oculus_writer'\nOCULUS_OWNER_LABEL='the-owner'\n`,
+        `OCULUS_DATABASE_URL='postgresql://oculus_owner:${SECRET}@localhost/oculus'\nOCULUS_WRITER_ROLE='oculus_writer'\nOCULUS_OWNER_LABEL='the-owner'\nOCULUS_UPDATE_COMMIT='${second}'\nOCULUS_UPDATE_HOST_BACKUP_CONFIRMED='yes'\n`,
       );
       const again = runUpdate(["--when-due"]);
       expect(again.status).toBe(0);
       expect(again.stdout).toContain("you confirmed your host's own backup");
       expect(running()).toBe(join(home, "oculus-b"));
       expect(progress()).toMatchObject({ state: "updated" });
+    });
+
+    it("installs nothing when the password came with a request for another commit", () => {
+      writeFileSync(
+        join(home, "fake-owner-env"),
+        `OCULUS_DATABASE_URL='postgresql://oculus_owner:${SECRET}@localhost/oculus'\nOCULUS_WRITER_ROLE='oculus_writer'\nOCULUS_UPDATE_COMMIT='${"c".repeat(40)}'\nOCULUS_UPDATE_HOST_BACKUP_CONFIRMED='yes'\n`,
+      );
+      const r = runUpdate(["--when-due"], { FAKE_BACKUP: "ok" });
+      expect(r.status).toBe(0);
+      expect(running()).toBe(join(home, "oculus-src"));
+      expect(existsSync(join(home, "migrated"))).toBe(false);
+      expect(readFileSync(join(home, "oculus-update.log"), "utf8")).toContain(
+        "a request for another commit",
+      );
     });
 
     it("withdraws a request for a commit that isn't waiting here", () => {

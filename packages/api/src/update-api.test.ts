@@ -384,6 +384,37 @@ describe("the status", () => {
     expect(withdrawn.status).toBe(200);
     const after = await call("GET", "/api/system/update", { as: "root", server: offGit });
     expect((after.json.dbUpdate as { request: unknown }).request).toBeNull();
+    // After an install from the tab failed, it may be asked for again at once.
+    await writeFile(
+      gitStatusFile,
+      JSON.stringify({
+        version: 1,
+        checkedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+        state: "failed",
+        branch: "main",
+        running: "c".repeat(40),
+        latest: commit,
+        migrations: 5,
+      }),
+    );
+    expect((await ask("root", { commit, hostBackupConfirmed: false })).status).toBe(200);
+    // A run that said it was working three hours ago died: shown as stale.
+    await writeFile(
+      join(scratch, "oculus-update-db-progress.json"),
+      JSON.stringify({
+        version: 1,
+        at: "2026-01-01T00:00:00Z",
+        state: "migrating",
+        commit,
+        step: "",
+        backup: "",
+      }),
+    );
+    const died = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect((died.json.dbUpdate as { progress: unknown }).progress).toMatchObject({
+      state: "migrating",
+      stale: true,
+    });
     // Not on a server that installs signed packages.
     expect(
       (
