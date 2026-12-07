@@ -1007,7 +1007,7 @@ function groupNarrowed(was: FieldDefinition, now: FieldDefinition): boolean {
   const after = new Map((now.subfields ?? []).map((sub) => [sub.key, sub]));
   for (const before of was.subfields ?? []) {
     const sub = after.get(before.key);
-    if (sub === undefined || sub.kind !== before.kind) return true;
+    if (sub?.kind !== before.kind) return true;
     if (sub.required === true && before.required !== true) return true;
     if (
       sub.maxLength !== undefined &&

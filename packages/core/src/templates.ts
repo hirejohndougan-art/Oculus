@@ -805,7 +805,7 @@ export function subfieldDefinition(group: FieldDefinition, sub: GroupSubfield): 
     inherited: false,
     ...(sub.options === undefined ? {} : { options: sub.options }),
     ...(sub.maxLength === undefined ? {} : { maxLength: sub.maxLength }),
-  }) as FieldDefinition;
+  });
 }
 
 /**
