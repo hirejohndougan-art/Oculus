@@ -29,6 +29,8 @@ export {
   dropDatabase,
 } from "./client.js";
 export type { Database, DatabaseOptions, Queryable, Row } from "./client.js";
+export { checkOwnerConnection } from "./owner-check.js";
+export type { OwnerCheck } from "./owner-check.js";
 export {
   migrate,
   checkServerVersion,

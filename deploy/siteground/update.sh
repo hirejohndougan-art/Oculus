@@ -6,6 +6,15 @@
 #   bash ~/oculus-app/deploy/siteground/update.sh --migrate FILE  (you, by hand)
 #   ... --migrate FILE --host-backup-confirmed  (when Oculus can't back up)
 #
+# Or from the admin (T-126, D-308): a system manager asks in System settings
+# > Updates and types the owner's password there. The next cron run sees the
+# request, waits (up to 15 minutes) for the password over a private socket
+# (update-owner-handoff.js, from the running copy), holds the owner's
+# settings in a shell variable only, pipes them to each owner step
+# (with-env.js -), and installs the commit the person saw, as --migrate does.
+# Its progress goes to oculus-update-db-progress.json for the tab, naming the
+# backup if anything fails. The password is never written to a file or log.
+#
 # Two copies of Oculus take turns: ~/oculus-src and ~/oculus-b (change with
 # OCULUS_SLOT_A / OCULUS_SLOT_B). ~/oculus-app is a link to the one in use;
 # index.php (OCULUS_APP_DIR) and cron go through the link. An update is
@@ -40,6 +49,11 @@ LOCK="$STATE/.oculus-update.lock"
 STATUS_FILE="${OCULUS_GIT_UPDATES_STATUS:-$STATE/oculus-update-status.json}"
 # "Check for updates now" in the admin leaves this file; the next run takes it.
 REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-request"
+# "Install the database update" in the admin (T-126): the request (no
+# password in it) and what this script tells the tab while installing it.
+DB_REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-db-request"
+DB_PROGRESS_FILE="$(dirname "$STATUS_FILE")/oculus-update-db-progress.json"
+ENV_FILE="${OCULUS_ENV_FILE:-$HOME/oculus.env}"
 NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
 # The admin's Vite build is run by node itself, not through npm, so it can
 # take V8 flags NODE_OPTIONS refuses (S-180): --wasm-max-mem-pages caps what
@@ -84,7 +98,7 @@ elif [ "${1:-}" = "--when-due" ]; then
   # Cron every 5 minutes: a real run only when someone pressed "Check for
   # updates now", or when the last run is 25 minutes old (so still about
   # every half hour otherwise). Nothing is written when it isn't due.
-  if [ ! -f "$REQUEST_FILE" ] && [ -f "$STATUS_FILE" ] \
+  if [ ! -f "$REQUEST_FILE" ] && [ ! -f "$DB_REQUEST_FILE" ] && [ -f "$STATUS_FILE" ] \
     && [ -z "$(find "$STATUS_FILE" -maxdepth 0 -mmin +25 2>/dev/null)" ]; then
     exit 0
   fi
@@ -105,6 +119,32 @@ fi
 # This run answers any "Check for updates now" waiting.
 rm -f "$REQUEST_FILE"
 RESULT="" CUR="" NEW="" MIGRATIONS=0
+# From the admin (T-126): the owner's settings, in memory only.
+FROM_ADMIN="" OWNER_ENV="" STEP="" BACKUP_SHOWN=""
+db_progress() {
+  [ -n "$FROM_ADMIN" ] || return 0
+  printf '{"version":1,"at":"%s","state":"%s","commit":"%s","step":"%s","backup":"%s"}\n' \
+    "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$NEW" "${2:-}" "$BACKUP_SHOWN" \
+    > "$DB_PROGRESS_FILE.next" 2>/dev/null && chmod 600 "$DB_PROGRESS_FILE.next" \
+    && mv -f "$DB_PROGRESS_FILE.next" "$DB_PROGRESS_FILE"
+}
+# The owner's settings to with-env.js: the file given with --migrate, or the
+# ones the admin sent, piped (never a file).
+owner_run() {
+  if [ -n "$FROM_ADMIN" ]; then
+    printf '%s' "$OWNER_ENV" | "$NODE" "$NEXT/packages/api/dist/with-env.js" - -- "$@"
+  else
+    "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$@"
+  fi
+}
+owner_text() {
+  if [ -n "$FROM_ADMIN" ]; then printf '%s' "$OWNER_ENV"; else cat "$MIGRATE_ENV"; fi
+}
+finish_db() {
+  [ -n "$FROM_ADMIN" ] || return 0
+  [ "$RESULT" = updated ] || db_progress failed "$STEP"
+  OWNER_ENV=""
+}
 write_status() {
   [ -n "$RESULT" ] && [ -n "$CUR" ] || return 0
   local running="$CUR"
@@ -113,7 +153,7 @@ write_status() {
     "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$RESULT" "$BRANCH" "$running" "${NEW:-$CUR}" "$MIGRATIONS" \
     > "$STATUS_FILE.next" 2>/dev/null && mv -f "$STATUS_FILE.next" "$STATUS_FILE"
 }
-trap 'write_status; rmdir "$LOCK" 2>/dev/null' EXIT
+trap 'write_status; finish_db; rmdir "$LOCK" 2>/dev/null' EXIT
 
 ACTIVE="$(readlink -f "$APP" 2>/dev/null || true)"
 if [ -z "$ACTIVE" ] || [ ! -d "$ACTIVE/.git" ]; then
@@ -139,7 +179,7 @@ NEW="$(git rev-parse "origin/$BRANCH")"
 if [ "$CUR" = "$NEW" ]; then
   RESULT=up_to_date
   [ -n "$MIGRATE_ENV" ] && echo "Already up to date (${CUR:0:8})."
-  rm -f "$HELD"
+  rm -f "$HELD" "$DB_REQUEST_FILE"
   exit 0
 fi
 if ! git merge-base --is-ancestor "$CUR" "$NEW"; then
@@ -149,10 +189,37 @@ if ! git merge-base --is-ancestor "$CUR" "$NEW"; then
 fi
 
 MIGRATIONS="$(git diff --name-only --diff-filter=A "$CUR" "$NEW" -- packages/db/migrations | wc -l)"
-if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ]; then
+if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ] && [ -f "$DB_REQUEST_FILE" ]; then
+  # Asked for in the admin (T-126): the commit the person saw, if it is still
+  # between this version and the branch, once the password arrives.
+  HANDOFF="$ACTIVE/packages/api/dist/update-owner-handoff.js"
+  ASKED="$("$NODE" "$HANDOFF" request --status "$STATUS_FILE" 2>>"$LOG")"
+  WANT="${ASKED%% *}"
+  if [ -z "$ASKED" ]; then
+    rm -f "$DB_REQUEST_FILE"
+  elif ! [[ "$WANT" =~ ^[0-9a-f]{40}$ ]] || [ "$WANT" = "$CUR" ] ||
+    ! git merge-base --is-ancestor "$CUR" "$WANT" 2>/dev/null ||
+    ! git merge-base --is-ancestor "$WANT" "$NEW" 2>/dev/null; then
+    log "update: the install asked for in the admin (${WANT:0:8}) isn't waiting here any more; withdrawn."
+    rm -f "$DB_REQUEST_FILE"
+  else
+    log "update: ${WANT:0:8}'s database changes were asked for in the admin; waiting up to 15 minutes for the owner's password."
+    OWNER_ENV="$("$NODE" "$HANDOFF" receive --status "$STATUS_FILE" --env "$ENV_FILE" 2>>"$LOG")"
+    if [ $? -eq 0 ] && [ -n "$OWNER_ENV" ]; then
+      FROM_ADMIN=yes
+      NEW="$WANT"
+      MIGRATIONS="$(git diff --name-only --diff-filter=A "$CUR" "$NEW" -- packages/db/migrations | wc -l)"
+      [ "${ASKED##* }" = yes ] && HOST_BACKUP_CONFIRMED=yes
+      say "update: the owner's password arrived from the admin; installing ${NEW:0:8}."
+    else
+      OWNER_ENV=""
+    fi
+  fi
+fi
+if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ]; then
   RESULT=held
   if [ "$(cat "$HELD" 2>/dev/null)" != "$NEW" ]; then
-    log "update: ${NEW:0:8} brings $MIGRATIONS database change(s), so it waits for you. Run: bash $APP/deploy/siteground/update.sh --migrate ~/oculus-owner.env"
+    log "update: ${NEW:0:8} brings $MIGRATIONS database change(s), so it waits for you. Install it in the admin (System settings > Updates) or run: bash $APP/deploy/siteground/update.sh --migrate ~/oculus-owner.env"
     printf '%s' "$NEW" > "$HELD"
   fi
   exit 0
@@ -160,6 +227,10 @@ fi
 
 # From here, any exit before the switch is a failure.
 RESULT=failed
+# An admin request for an update with no database changes is moot.
+[ -z "$FROM_ADMIN" ] && [ "$MIGRATIONS" -eq 0 ] && rm -f "$DB_REQUEST_FILE"
+STEP=building
+db_progress building
 say "update: building ${NEW:0:8} in $NEXT (now ${CUR:0:8})."
 cd "$NEXT" || exit 1
 if ! { git fetch -q origin "$BRANCH" && git checkout -q --force --detach "$NEW"; } >>"$LOG" 2>&1; then
@@ -191,11 +262,11 @@ if [ ! -f "$NEXT/packages/api/dist/cgi.js" ] || [ ! -f "$NEXT/packages/admin/dis
   exit 1
 fi
 
-if [ -n "$MIGRATE_ENV" ]; then
-  # The settings file first: with-env.js must not see itself as the command run.
-  WRITER="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$MIGRATE_ENV" "$NEXT/packages/api/dist/with-env.js")"
+if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
+  # Read from standard input: with-env.js must not see itself as the command run.
+  WRITER="$(owner_text | "$NODE" -e 'import(process.argv[1]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(0,"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$NEXT/packages/api/dist/with-env.js")"
   if [ -z "$WRITER" ]; then
-    say "update: $MIGRATE_ENV doesn't name OCULUS_WRITER_ROLE; nothing changed."
+    say "update: the owner's settings don't name OCULUS_WRITER_ROLE; nothing changed."
     exit 1
   fi
   # A backup first (D-271), made by the new copy's tools as the owner, into
@@ -203,18 +274,28 @@ if [ -n "$MIGRATE_ENV" ]; then
   # they made one with their host.
   BACKUP_DIR="${OCULUS_BACKUP_DIR:-$HOME/oculus-backups}"
   BACKUP_FILE="$BACKUP_DIR/before-${NEW:0:8}-$(date -u '+%Y%m%dT%H%M%SZ').oculus-backup"
+  STEP=backing_up
+  db_progress backing_up
   if (umask 077 && mkdir -p "$BACKUP_DIR") && chmod 700 "$BACKUP_DIR" &&
-    "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/backup-cli.js" backup "$BACKUP_FILE" >>"$LOG" 2>&1 &&
+    owner_run "$NODE" "$NEXT/packages/db/dist/backup-cli.js" backup "$BACKUP_FILE" >>"$LOG" 2>&1 &&
     [ -s "$BACKUP_FILE" ]; then
+    # The tab names it (only plain path characters; otherwise its name).
+    if [[ "$BACKUP_FILE" =~ ^[A-Za-z0-9._/~-]+$ ]] && [[ "$BACKUP_FILE" != *..* ]]; then
+      BACKUP_SHOWN="$BACKUP_FILE"
+    else
+      BACKUP_SHOWN="$(basename "$BACKUP_FILE")"
+    fi
     say "update: the database is backed up in $BACKUP_FILE."
   elif [ -n "$HOST_BACKUP_CONFIRMED" ]; then
     say "update: Oculus couldn't back up the database (details in $LOG); going on because you confirmed your host's own backup (--host-backup-confirmed)."
   else
-    say "update: Oculus couldn't back up the database (details in $LOG), so the database changes didn't run and the site stays on ${CUR:0:8}. Make a backup with your host (SiteGround: Site Tools > Security > Backups > Create), then run this again with --host-backup-confirmed added at the end; or install PostgreSQL client tools as new as the database and set PG_BIN in the owner's settings file."
+    say "update: Oculus couldn't back up the database (details in $LOG), so the database changes didn't run and the site stays on ${CUR:0:8}. Make a backup with your host (SiteGround: Site Tools > Security > Backups > Create), then ask again in the admin and tick that you made one, or run this again with --host-backup-confirmed added at the end; or install PostgreSQL client tools as new as the database and set PG_BIN in the owner's settings file."
     exit 1
   fi
   say "update: running ${NEW:0:8}'s database changes as the owner."
-  MIGRATED="$("$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1)"
+  STEP=migrating
+  db_progress migrating
+  MIGRATED="$(owner_run "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1)"
   STATUS=$?
   printf '%s\n' "$MIGRATED" | tee -a "$LOG"
   # Exit 0 alone isn't enough: a command that never ran also exits 0.
@@ -222,7 +303,8 @@ if [ -n "$MIGRATE_ENV" ]; then
     say "update: the database changes failed (above); the site stays on ${CUR:0:8}. Some changes may already be in the database."
     exit 1
   fi
-  if ! "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/grant-cli.js" "$WRITER" 2>&1 | tee -a "$LOG"; then
+  STEP=granting
+  if ! owner_run "$NODE" "$NEXT/packages/db/dist/grant-cli.js" "$WRITER" 2>&1 | tee -a "$LOG"; then
     say "update: granting the writer failed (above); the site stays on ${CUR:0:8}."
     exit 1
   fi
@@ -236,8 +318,9 @@ fi
 # rest are named by content (assets/) or never change, and index.html links
 # react-aria.css, whose name doesn't change, at its content's version
 # (?v=…, S-186a, D-254), so it is copied too.
+OWNER_ENV=""
+STEP=placing
 WEB="${OCULUS_WEB_DIR:-}"
-ENV_FILE="${OCULUS_ENV_FILE:-$HOME/oculus.env}"
 if [ -z "$WEB" ] && [ -r "$ENV_FILE" ]; then
   WEB="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WEB_DIR??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js")"
 fi
@@ -270,7 +353,9 @@ if [ -n "$WEB" ]; then
 fi
 
 # Switch the link in one step (rename over the old link).
+STEP=switching
 ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP" && RESULT=updated
+[ "$RESULT" = updated ] && db_progress updated
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
 
