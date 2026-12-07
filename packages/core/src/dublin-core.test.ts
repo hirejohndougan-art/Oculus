@@ -334,3 +334,19 @@ describe("mappingForTemplate", () => {
     }
   });
 });
+
+describe("preset mappings and rights (T-137b)", () => {
+  // Making a template from a preset saves its mapping without the manual
+  // save's rights_not_mapped check: every built-in mapping must map rights.
+  it.each(PAIRS.map(([m]) => [m.template, m] as const))(
+    "%s maps the rights field to rights",
+    (_k, m) => {
+      expect(m.entries.some((e) => e.field === RIGHTS_FIELD_KEY && e.term === "rights")).toBe(true);
+    },
+  );
+  it("every built-in preset has a mapping", () => {
+    for (const preset of STANDARD_PRESETS) {
+      expect(presetDublinCoreMapping(preset.key), preset.key).toBeDefined();
+    }
+  });
+});

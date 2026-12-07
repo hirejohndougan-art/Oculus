@@ -130,6 +130,11 @@ describe("template presets", () => {
       label: 5,
     });
     expect(codes(label)).toEqual(["invalid_label"]);
+    const long = await call("POST", "/api/template-presets/dacs-archival-unit", "root", {
+      key: "dacs-two",
+      label: "x".repeat(5000),
+    });
+    expect(long.status).toBe(422);
     const extra = await call("POST", "/api/template-presets/dacs-archival-unit", "root", {
       key: "dacs-two",
       organizationId: w.b,
