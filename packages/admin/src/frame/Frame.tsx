@@ -22,6 +22,7 @@ import { Button, Note } from "../components/ui";
 import { AdminNav } from "../people/AdminNav";
 import { DonorNav } from "../accessions/DonorNav";
 import { LoanNav } from "../loans/LoanNav";
+import { ExhibitionNav } from "../exhibitions/Exhibitions";
 import { StorageNav } from "../storage/StorageNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
@@ -411,6 +412,7 @@ export function Frame() {
         )}
         <DonorNav />
         <LoanNav />
+        <ExhibitionNav />
         <StorageNav />
         <AdminNav />
         {person.systemAdmin ? (

@@ -38,7 +38,9 @@
  *   it, and put private rights notes in a separate staff field.
  * - `place`: `{ label, uri?, recordId? }`, a place by name, with a gazetteer
  *   URI (GNIS) or the ID of a place record if known.
- * - `record_link`: `{ recordId, label }`, a link to another record of the
+ * - `record_link`: `{ recordId, label, relation?, role?, date?, note? }`
+ *   (relation: a relationship type's key, T-155b1; role, an EDTF date and a
+ *   staff note on the link, T-155c), a link to another record of the
  *   same organization, such as a creator on the Authorities list (an agent
  *   record) or a related record (T-015, D-039). `label` is the name this
  *   record shows staff for it; publicly a link shows only when the linked
@@ -1608,8 +1610,46 @@ function checkShape(
       return;
     }
     case "record_link": {
-      const v = objectValue(value, ["recordId", "label"], path, label, issues);
+      const v = objectValue(
+        value,
+        ["recordId", "label", "relation", "role", "date", "note"],
+        path,
+        label,
+        issues,
+      );
       if (v === undefined) return;
+      // Details on the link (T-155c, D-318): a role, a date, a note. Public
+      // output writes none of them; the note is staff-only wherever it goes.
+      if (v.role !== undefined) requiredLine(v.role, [...path, "role"], "The link's role", issues);
+      if (v.date !== undefined && !parseEdtf(v.date).ok) {
+        issues.add(
+          [...path, "date"],
+          "invalid_date",
+          "The link's date is an EDTF date, such as 1921 or 1921-05.",
+        );
+      }
+      if (
+        v.note !== undefined &&
+        (typeof v.note !== "string" || v.note.trim() === "" || v.note.length > 2000)
+      ) {
+        issues.add(
+          [...path, "note"],
+          "invalid_text",
+          "The link's note is text of at most 2,000 characters; leave it out when there is none.",
+        );
+      }
+      // T-155b1 (D-318): the relationship type, checked against the
+      // organization's types by the record link checker.
+      if (
+        v.relation !== undefined &&
+        (typeof v.relation !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(v.relation))
+      ) {
+        issues.add(
+          [...path, "relation"],
+          "invalid_relation",
+          "relation is a relationship type's key.",
+        );
+      }
       if (v.recordId === undefined) {
         issues.add(
           [...path, "recordId"],

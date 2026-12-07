@@ -7,6 +7,7 @@
  * under the field while the record has none of its own; the server's
  * problems show beside the field.
  */
+import { useRelationshipTypes } from "../settings/RelationshipTypes";
 import type { ReactNode } from "react";
 import { Button, TextLink } from "../components/ui";
 import { Choice, TextInput } from "./controls";
@@ -175,6 +176,20 @@ function OneValue(props: {
                 value={value[part] ?? ""}
                 isReadOnly={props.isReadOnly}
                 isRequired={field.required}
+                onChange={(v) => {
+                  set(part, v);
+                  props.onBlur();
+                }}
+              />
+            );
+          }
+          if (field.kind === "record_link" && part === "relation") {
+            // The organization's relationship types by name (T-155b3a), not a key to remember.
+            return (
+              <RelationPicker
+                key={part}
+                value={value[part] ?? ""}
+                isReadOnly={props.isReadOnly}
                 onChange={(v) => {
                   set(part, v);
                   props.onBlur();
@@ -367,5 +382,31 @@ export function FieldInput(props: FieldInputProps) {
       )}
       {inherited}
     </fieldset>
+  );
+}
+
+/** A record link's relationship type, picked from the organization's types (T-155b3a, D-318). */
+function RelationPicker(props: {
+  readonly value: string;
+  readonly isReadOnly: boolean;
+  readonly onChange: (value: string) => void;
+}) {
+  const types = useRelationshipTypes();
+  const list = types.data ?? [];
+  if (list.length === 0 && props.value === "") return null;
+  const known = list.some((t) => t.type.key === props.value);
+  return (
+    <Choice
+      label="Relationship"
+      value={props.value}
+      isDisabled={props.isReadOnly}
+      onChange={props.onChange}
+      help="How this record relates to the one it links to."
+      options={[
+        { id: "", label: "None" },
+        ...list.map((t) => ({ id: t.type.key, label: `${t.type.label} (${t.type.key})` })),
+        ...(known || props.value === "" ? [] : [{ id: props.value, label: props.value }]),
+      ]}
+    />
   );
 }

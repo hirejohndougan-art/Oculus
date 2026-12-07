@@ -56,6 +56,7 @@ import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
+import { RELATIONSHIP_TYPE_TABLE_PRIVILEGES } from "./record-checks.js";
 import { ASSISTANT_TABLE_PRIVILEGES } from "./assistant.js";
 import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { REQUEST_COUNT_TABLE_PRIVILEGES } from "./request-counts.js";
@@ -152,6 +153,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,
+  // Relationship types (T-155b1, D-318): made and changed, never deleted.
+  ...RELATIONSHIP_TYPE_TABLE_PRIVILEGES,
   // The Claude connection (T-107a, D-210): settings saved and changed,
   // levels set and removed; the change log and the action log only grow.
   ...ASSISTANT_TABLE_PRIVILEGES,
@@ -174,6 +177,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.
   ...LOAN_TABLE_PRIVILEGES,
+  // Exhibitions (T-154a, D-316): made and changed, never deleted. The records
+  // they name and their history are the migration's trigger's.
+  exhibitions: ["INSERT", "UPDATE"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while

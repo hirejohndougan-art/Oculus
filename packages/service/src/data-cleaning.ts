@@ -12,14 +12,8 @@
  * STAFF ONLY.
  */
 import { issue } from "@oculus/core";
-import {
-  lcTermsWithoutUri,
-  sql,
-  staleLinkLabels,
-  type CleaningPage,
-  type StaleLinkRow,
-  type TermWithoutUriRow,
-} from "@oculus/db";
+import { sql, type CleaningPage, type StaleLinkRow, type TermWithoutUriRow } from "@oculus/db";
+import { lcTermsWithoutUri, staleLinkLabels } from "@oculus/db/on-demand";
 import { own } from "./admin.js";
 import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
