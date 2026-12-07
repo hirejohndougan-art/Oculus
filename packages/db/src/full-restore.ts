@@ -216,6 +216,17 @@ export async function checkFullBackup(
     for (const path of FIXED) {
       if (!listed.some((e) => e.path === path)) throw bad(`${path} is missing`);
     }
+    // A name that is also another's folder could only fail halfway through
+    // writing the files: refused here, before anything changes.
+    const names = new Set(listed.map((e) => e.path));
+    for (const e of listed) {
+      const parts = e.path.split("/");
+      for (let i = 1; i < parts.length; i++) {
+        if (names.has(parts.slice(0, i).join("/"))) {
+          throw bad(`${e.path} is inside a name that is a file in the backup`);
+        }
+      }
+    }
     for (const [i, e] of listed.entries()) {
       const sha = await hashEntry(handle, e, signal);
       if (sha !== manifest.entries[i]?.sha256) {

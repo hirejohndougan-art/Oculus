@@ -5,7 +5,7 @@ For system managers. A backup is a copy of everything Oculus holds, so that a br
 ## What a backup holds
 
 - **A database backup** holds every record, every version of it, people's accounts, roles, donors, deeds' details and the settings you made in Oculus. It doesn't hold the files themselves (photos, scans, PDFs).
-- **A full backup** holds the database and every stored file: originals, deed scans, logos, thumbnails and zoom images, and the server's settings with every password and secret key left out. Once the collection's files are in, it can be many gigabytes.
+- **A full backup** holds the database and every stored file: originals, deed scans, logos, thumbnails and zoom images, and the server's settings with every password and secret key left out. Once the collection's files are in, it can be many gigabytes. It leaves out files removed from records and waiting in the trash for the clean-up: after a restore, those can't be put back.
 
 Every backup holds every private record, donor detail and person's account. Treat a downloaded backup like the donor files in a locked cabinet: keep it private, and never email it or put it in a shared folder.
 
@@ -14,8 +14,8 @@ Every backup holds every private record, donor detail and person's account. Trea
 In **System settings › Backups**:
 
 1. Tick **Make backups on a schedule**, and choose every day or every week, the time and your time zone (such as `America/Chicago`).
-2. Choose **What to back up**. A full backup is refused when the server's disk would run short; **Work out its size now** says how big one would be and whether it fits.
-3. Choose how many backups to keep. When a new one is made, the oldest beyond that number is deleted from the server.
+2. Choose **What to back up**. A full backup is refused when the server's disk would run short; **Work out its size now** says how big one would be and whether it fits. On shared hosting your account's storage quota may be smaller than the disk's free space: check your plan's quota too (on SiteGround, Site Tools › Statistics).
+3. Choose how many backups to keep. When a new one is made, the oldest of the same kind beyond that number is deleted from the server (database backups and full backups are counted separately).
 4. **Save the schedule**. Oculus asks for your password and a two-step code first.
 
 The server's background job makes each backup (on shared hosting, the cron job your host runs every few minutes), so it may start a few minutes after the time you chose. **Back up now** asks for one at the next run. **Latest backups** shows each one and how it ended; a backup that failed, or one that started more than two hours late because the background job didn't run, also appears on the **Problems** list.
@@ -26,8 +26,9 @@ If the tab says no connection for backups is set, or the server's PostgreSQL too
 
 Next to each backup in **Latest backups**, **Download** asks for your password and a two-step code, then gives a link that:
 
-- works for 15 minutes, in your browser only (it is useless to anyone you might pass it to);
-- downloads the backup in parts of up to 128 MB, so a slow connection or a host's time limit doesn't cut off a large one. Download every part into the same folder. A part that stops halfway can be downloaded again; a part that finished can't, and once every part is downloaded the link is used up.
+- works in your browser only (it is useless to anyone you might pass it to);
+- must be started within 15 minutes, and then works for 6 hours, long enough for a large backup over a slow connection;
+- downloads the backup in parts (smaller on shared hosting, up to 128 MB elsewhere), so a host's memory and time limits don't cut off a large one. Download every part into the same folder. A part that stops halfway can be downloaded again, up to three times; after that, make a new link.
 
 Every link made and every download is in the change log (People › Audit trail).
 

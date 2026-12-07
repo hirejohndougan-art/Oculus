@@ -11,6 +11,7 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -217,6 +218,32 @@ describe("the background job", () => {
     expect(tick).toMatchObject({ ran: true, outcome: "ok" });
     expect(problems()).toEqual(["backup_missed"]);
     expect((await readBackupSettings(db)).enabled).toBe(true);
+  });
+
+  it("reports a run whose process died, and removes its day-old temporary files", async () => {
+    await ask();
+    await w.db.execute(sql`INSERT INTO public.backup_runs (id, kind, heartbeat_at)
+      VALUES (gen_random_uuid(), 'full', clock_timestamp() - interval '1 hour')`);
+    const dir = join(home, "backups");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const old = ".oculus-full-20261201T083000Z-0a1b2c3d.oculus-full.tar.0123456789ab.partial";
+    const fresh = ".oculus-full-20261207T083000Z-0a1b2c3d.oculus-full.tar.0123456789ab.database";
+    const other = "notes.txt";
+    for (const n of [old, fresh, other]) writeFileSync(join(dir, n), "x");
+    utimesSync(join(dir, old), new Date("2026-12-01"), new Date("2026-12-01"));
+    const tick = await runDueBackup({
+      db,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: fake,
+      appDir: appDir(),
+    });
+    expect(tick).toMatchObject({ ran: true, outcome: "ok" });
+    expect(problems()).toEqual(["interrupted"]);
+    const left = readdirSync(dir);
+    expect(left).not.toContain(old);
+    expect(left).toContain(fresh);
+    expect(left).toContain(other);
   });
 
   it("records a backup ended by the server stopping as interrupted", async () => {

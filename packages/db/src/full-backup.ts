@@ -88,8 +88,11 @@ interface StoredFile {
 export async function storedFiles(
   filesDir: string,
   signal?: AbortSignal,
-): Promise<{ files: StoredFile[]; skipped: number }> {
+  /** Stop listing after this many (an estimate in a web request); then `partial`. */
+  limit = MAX_FULL_FILES,
+): Promise<{ files: StoredFile[]; skipped: number; partial?: true }> {
   const files: StoredFile[] = [];
+  const state = { partial: false };
   let skipped = 0;
   const walk = async (abs: string, rel: string, depth: number): Promise<void> => {
     signal?.throwIfAborted();
@@ -110,7 +113,11 @@ export async function storedFiles(
           continue;
         }
         files.push({ rel: childRel, abs: childAbs, bytes: stat.size });
-        if (files.length > MAX_FULL_FILES) throw new BackupError("write_failed", "too many files");
+        if (files.length >= limit) {
+          if (limit === MAX_FULL_FILES) throw new BackupError("write_failed", "too many files");
+          state.partial = true;
+          return;
+        }
       } else {
         skipped++;
       }
@@ -137,11 +144,12 @@ export async function storedFiles(
         skipped++;
         continue;
       }
+      if (state.partial) break;
       await walk(abs, `${org.name}/${area}`, 0);
     }
   }
   files.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
-  return { files, skipped };
+  return state.partial ? { files, skipped, partial: true } : { files, skipped };
 }
 
 /** Names of settings whose value may be a password, a key or a connection with one. */
@@ -209,7 +217,9 @@ export async function estimateFullBackup(
   connectionString: string | undefined,
   filesDir: string | undefined,
   databaseBytes?: number,
-): Promise<{ bytes: number; files: number; databaseBytes: number }> {
+  /** The most files to list (a web request's estimate); beyond it the estimate is `partial`. */
+  limit?: number,
+): Promise<{ bytes: number; files: number; databaseBytes: number; partial?: true }> {
   let dbBytes = databaseBytes ?? 0;
   if (databaseBytes === undefined && connectionString !== undefined) {
     const db = openDatabase(connectionString, { max: 1 });
@@ -222,9 +232,17 @@ export async function estimateFullBackup(
       await db.close();
     }
   }
-  const { files } = filesDir === undefined ? { files: [] } : await storedFiles(filesDir);
-  const fileBytes = files.reduce((sum, f) => sum + f.bytes + 3 * 512, 0);
-  return { bytes: dbBytes + fileBytes + 64 * 1024, files: files.length, databaseBytes: dbBytes };
+  const listed: { files: StoredFile[]; partial?: true } =
+    filesDir === undefined ? { files: [] } : await storedFiles(filesDir, undefined, limit);
+  const fileBytes = listed.files.reduce((sum, f) => sum + f.bytes + 3 * 512, 0);
+  // The database's dump is on the disk twice while the archive is written
+  // (its temporary file, and its copy in the archive).
+  return {
+    bytes: 2 * dbBytes + fileBytes + 64 * 1024,
+    files: listed.files.length,
+    databaseBytes: dbBytes,
+    ...(listed.partial ? { partial: true as const } : {}),
+  };
 }
 
 /** Writes all of `data` at the handle's position, tracking the hash and the count. */
@@ -356,15 +374,23 @@ export async function fullBackup(
       Buffer.from(settingsText(options.env ?? {}), "utf8"),
       entries,
     );
+    let gone = 0;
     for (const f of files) {
-      await addFile(out, `${FULL_ROOT}/files/${f.rel}`, f.abs, entries, signal);
+      try {
+        await addFile(out, `${FULL_ROOT}/files/${f.rel}`, f.abs, entries, signal);
+      } catch (error) {
+        // Removed since it was listed (the purge, a thumbnail made again):
+        // nothing of it was written yet, so it is left out, as the purge would.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        gone++;
+      }
     }
     const manifest: FullManifest = {
       format: FULL_FORMAT,
       formatVersion: FULL_FORMAT_VERSION,
       createdAt: new Date().toISOString(),
       entries,
-      skipped,
+      skipped: skipped + gone,
     };
     const manifestBytes = Buffer.from(JSON.stringify(manifest), "utf8");
     await out.write(entryHeader(`${FULL_ROOT}/MANIFEST.json`, manifestBytes.length));

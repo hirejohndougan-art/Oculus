@@ -10,6 +10,7 @@ import {
   backupFileName,
   backupSettingsProblem,
   backupsBeyond,
+  beatBackupRun,
   claimBackupRun,
   DEFAULT_BACKUP_SETTINGS,
   finishBackupRun,
@@ -235,17 +236,30 @@ describe("claiming runs", () => {
     ).rejects.toMatchObject({ code: "23505" });
   });
 
-  it("closes a run left unfinished for half a day as interrupted", async () => {
+  it("closes a run whose heartbeat stopped as interrupted, and says so", async () => {
     await requestBackup(db, "database", ROOT);
     const claim = await claimBackupRun(db, now);
     expect(claim.claimed).toBe(true);
+    if (!claim.claimed) throw new Error("unreachable");
+    // A long run that still beats is left alone.
     await owner.execute(
       sql`UPDATE public.backup_runs SET started_at = clock_timestamp() - interval '13 hours'`,
     );
+    await beatBackupRun(db, claim.run.id);
     await requestBackup(db, "database", ROOT);
-    expect((await claimBackupRun(db, now)).claimed).toBe(true);
+    expect(await claimBackupRun(db, now)).toEqual({ claimed: false, reason: "busy" });
+    await owner.execute(
+      sql`UPDATE public.backup_runs SET heartbeat_at = clock_timestamp() - interval '11 minutes'`,
+    );
+    expect(await claimBackupRun(db, now)).toMatchObject({ claimed: true, closedStale: 1 });
+    // The slow process's good file still finishes its run.
+    await finishBackupRun(db, claim.run.id, {
+      outcome: "ok",
+      fileName: backupFileName("database", now, "000000aa"),
+      bytes: 5,
+    });
     const runs = await listBackupRuns(db);
-    expect(runs.map((r) => r.outcome)).toEqual([undefined, "interrupted"]);
+    expect(runs.map((r) => r.outcome)).toEqual([undefined, "ok"]);
   });
 
   it("lists the backups beyond the newest kept, and marks them removed", async () => {
@@ -259,10 +273,12 @@ describe("claiming runs", () => {
         bytes: i,
       });
     }
-    const beyond = await backupsBeyond(db, 2);
+    const beyond = await backupsBeyond(db, 2, "database");
     expect(beyond.map((r) => r.bytes)).toEqual([1, 0]);
+    // Full backups are counted on their own: none to remove there.
+    expect(await backupsBeyond(db, 1, "full")).toEqual([]);
     for (const r of beyond) await markBackupRemoved(db, r.id);
-    expect(await backupsBeyond(db, 2)).toEqual([]);
+    expect(await backupsBeyond(db, 2, "database")).toEqual([]);
     // The writer can't delete a run's row.
     await expect(db.execute(sql`DELETE FROM public.backup_runs`)).rejects.toMatchObject({
       code: "42501",

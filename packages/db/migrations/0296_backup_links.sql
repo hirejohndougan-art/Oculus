@@ -2,14 +2,16 @@
 --
 -- A system manager who signed in again with their two-step code in the last
 -- 10 minutes gets a link for one backup: a random token (only its SHA-256
--- is stored), bound to them and to the session that made it, for at most
--- 15 minutes. A backup downloads in parts (each a request of its own, so
--- shared hosts' request and time limits don't cut it off); a part that was
--- sent whole is in `parts_sent` and is never sent again, and once every
--- part has been sent the link is `finished_at` and refused from then on. A
--- part cut off in the middle can be asked for again while the link lasts.
--- `first_used_at` is when the first part started (the change log's
--- `backup_downloaded`). Rows are never deleted by the writer.
+-- is stored), bound to them and to the session that made it. It must be
+-- first used within 15 minutes (`expires_at`); once used it lasts until
+-- `used_until` (6 hours after the first use, for a large backup over a slow
+-- line). A backup downloads in parts (each a request of its own, so shared
+-- hosts' request and time limits don't cut it off); each start of a part is
+-- appended to `part_tries`, and a part may be started at most 3 times (a
+-- part cut off can be asked for again, but the link can't be used to hand
+-- the backup out again and again). `first_used_at` is when the first part
+-- was sent (the change log's `backup_downloaded`). Rows are never deleted
+-- by the writer.
 
 CREATE TABLE public.backup_links (
   id uuid PRIMARY KEY,
@@ -25,11 +27,14 @@ CREATE TABLE public.backup_links (
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
   first_used_at timestamptz,
-  parts_sent integer[] NOT NULL DEFAULT '{}',
-  finished_at timestamptz,
+  used_until timestamptz,
+  part_tries integer[] NOT NULL DEFAULT '{}',
   CONSTRAINT backup_links_lifetime CHECK (
     expires_at > created_at AND expires_at <= created_at + interval '15 minutes'),
-  CONSTRAINT backup_links_finished_shape CHECK (finished_at IS NULL OR first_used_at IS NOT NULL)
+  CONSTRAINT backup_links_use_shape CHECK (
+    (first_used_at IS NULL) = (used_until IS NULL)
+    AND (used_until IS NULL OR used_until <= first_used_at + interval '6 hours')),
+  CONSTRAINT backup_links_tries_size CHECK (cardinality(part_tries) <= 3 * part_count)
 );
 
 CREATE INDEX backup_links_run ON public.backup_links (run_id);

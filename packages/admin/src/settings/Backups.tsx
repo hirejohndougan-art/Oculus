@@ -62,6 +62,8 @@ export interface FullEstimate {
   readonly bytes: number;
   readonly files: number;
   readonly freeBytes: number | null;
+  /** 1 when there were too many files to list them all: the size is "at least". */
+  readonly partial?: number;
 }
 
 /** What `POST /api/system/backups/:id/link` answers (T-130b). */
@@ -264,7 +266,7 @@ export function Backups() {
         },
       );
       setDownload({ ...link, runId });
-      return "Download link made. It works for 15 minutes, in this browser only, and each part downloads once.";
+      return "Download link made. Start it within 15 minutes; it then works for 6 hours, in this browser only. A part that stops halfway can be downloaded again (each part up to three times).";
     });
   }
 
@@ -403,8 +405,9 @@ export function Backups() {
                   : "blue"
               }
             >
-              A full backup now would be about {size(estimate.bytes)} ({String(estimate.files)}{" "}
-              stored file{estimate.files === 1 ? "" : "s"}).
+              A full backup now would be {estimate.partial === 1 ? "at least" : "about"}{" "}
+              {size(estimate.bytes)} ({String(estimate.files)} stored file
+              {estimate.files === 1 ? "" : "s"}).
               {estimate.freeBytes === null
                 ? ""
                 : ` The backup folder's disk has ${size(estimate.freeBytes)} free${estimate.freeBytes < estimate.bytes * 1.1 ? ": not enough, so it would be refused." : "."}`}

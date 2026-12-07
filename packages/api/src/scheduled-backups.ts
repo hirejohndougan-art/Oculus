@@ -32,7 +32,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, realpathSync } from "node:fs";
-import { lstat, unlink } from "node:fs/promises";
+import { lstat, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
@@ -42,6 +42,7 @@ import {
   FullBackupError,
   backupFileName,
   backupsBeyond,
+  beatBackupRun,
   claimBackupRun,
   finishBackupRun,
   isBackupFileName,
@@ -290,6 +291,8 @@ export async function runDueBackup(
     report("claim_failed");
     return { ran: false, reason: "busy" };
   }
+  // A run whose process died (killed by the host, say) was closed by this claim.
+  for (let i = 0; i < (claim.closedStale ?? 0); i++) report("interrupted");
   if (!claim.claimed) return { ran: false, reason: claim.reason };
   const { run, settings } = claim;
   if (claim.lateMs > LATE_MS) report("backup_missed");
@@ -309,7 +312,17 @@ export async function runDueBackup(
   const make = options.make ?? makeBackupFor(env);
   let bytes: number;
   try {
-    bytes = (await make({ kind: run.kind, file, connectionString, signal })).bytes;
+    await removeLeftovers(place.dir);
+    // The heartbeat: a run whose process dies is closed within minutes, not hours.
+    const beat = setInterval(() => {
+      void beatBackupRun(db, run.id).catch(() => undefined);
+    }, HEARTBEAT_MS);
+    beat.unref();
+    try {
+      bytes = (await make({ kind: run.kind, file, connectionString, signal })).bytes;
+    } finally {
+      clearInterval(beat);
+    }
   } catch (error) {
     const code = signal.aborted ? "interrupted" : codeOf(error);
     if (code === "interrupted") {
@@ -327,8 +340,45 @@ export async function runDueBackup(
     report("record_failed");
     return { ran: true, run, outcome: "failed" };
   }
-  await removeOld(db, place.dir, settings.keep, report);
+  await removeOld(db, place.dir, settings.keep, run.kind, report);
   return { ran: true, run, outcome: "ok" };
+}
+
+/** How often a run being made stamps its heartbeat. */
+export const HEARTBEAT_MS = 60_000;
+
+/** Temporary files a backup leaves only when its process is killed: `.oculus-….partial` or `.database`. */
+const LEFTOVER =
+  /^\.{1,2}oculus-(database|full)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.[a-z0-9.-]+\.(partial|database)$/;
+const LEFTOVER_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Removes the temporary files of a backup whose process was killed (they
+ * can be gigabytes on a host's disk quota): only names a backup makes,
+ * plain files directly in the folder, older than a day (one run at a time,
+ * so none of them is being written).
+ */
+export async function removeLeftovers(dir: string, now = Date.now()): Promise<number> {
+  let removed = 0;
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return 0;
+  }
+  for (const name of names) {
+    if (!LEFTOVER.test(name)) continue;
+    const path = join(dir, name);
+    try {
+      const stat = await lstat(path);
+      if (!stat.isFile() || now - stat.mtimeMs < LEFTOVER_AGE_MS) continue;
+      await unlink(path);
+      removed++;
+    } catch {
+      // Gone already, or not ours to remove.
+    }
+  }
+  return removed;
 }
 
 /** Deletes the backups beyond the newest `keep`, only files Oculus made in the folder. */
@@ -336,11 +386,12 @@ async function removeOld(
   db: Database,
   dir: string,
   keep: number,
+  kind: BackupKind,
   report: (code: string) => void,
 ): Promise<void> {
   let beyond: readonly BackupRun[];
   try {
-    beyond = await backupsBeyond(db, keep);
+    beyond = await backupsBeyond(db, keep, kind);
   } catch {
     report("cleanup_failed");
     return;

@@ -440,8 +440,19 @@ export async function readBackupRun(db: Queryable, id: string): Promise<BackupRu
   return r === undefined ? undefined : runOf(r);
 }
 
-/** A run left unfinished this long is taken to have died with its process. */
-export const STALE_RUN_HOURS = 12;
+/**
+ * A run whose heartbeat (stamped every minute by the process making it,
+ * `beatBackupRun`) is this old is taken to have died with its process.
+ */
+export const STALE_RUN_MINUTES = 10;
+
+/** The process making a run is still at it. */
+export async function beatBackupRun(db: Queryable, id: string): Promise<void> {
+  if (!isUserId(id)) throw new TypeError("a malformed run");
+  await db.execute(sql`
+    UPDATE public.backup_runs SET heartbeat_at = clock_timestamp()
+    WHERE id = ${id}::uuid AND finished_at IS NULL`);
+}
 
 export type BackupClaim =
   | {
@@ -450,14 +461,20 @@ export type BackupClaim =
       readonly settings: SavedBackupSettings;
       /** How late a scheduled run starts, in milliseconds (0 for "Back up now"). */
       readonly lateMs: number;
+      /** Runs found dead (no heartbeat) and closed as interrupted by this claim. */
+      readonly closedStale: number;
     }
-  | { readonly claimed: false; readonly reason: "off" | "not_due" | "busy" };
+  | {
+      readonly claimed: false;
+      readonly reason: "off" | "not_due" | "busy";
+      readonly closedStale?: number;
+    };
 
 /**
  * Claims the one run allowed at a time, when one is due at `now`: a "Back
  * up now" waiting, or the latest scheduled time after the schedule was last
- * saved that has no run yet. A run unfinished for `STALE_RUN_HOURS` is
- * closed as interrupted first. Everything happens in one transaction under
+ * saved that has no run yet. A run whose heartbeat is
+ * `STALE_RUN_MINUTES` old is closed as interrupted first. Everything happens in one transaction under
  * the settings row's lock, so two background jobs can't both claim.
  */
 export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<BackupClaim> {
@@ -467,36 +484,37 @@ export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<Ba
     const r = rows[0];
     if (r === undefined) return { claimed: false, reason: "off" } as const;
     const settings = settingsOf(r);
-    await tx.execute(sql`
+    const closedStale = await tx.execute(sql`
       UPDATE public.backup_runs
         SET finished_at = clock_timestamp(), outcome = 'interrupted', error_code = 'interrupted'
       WHERE finished_at IS NULL
-        AND started_at < clock_timestamp() - make_interval(hours => ${STALE_RUN_HOURS}::integer)`);
+        AND heartbeat_at < clock_timestamp() - make_interval(mins => ${STALE_RUN_MINUTES}::integer)`);
+    const stale = closedStale > 0 ? { closedStale } : {};
     const busy = await tx.rows(sql`SELECT 1 FROM public.backup_runs WHERE finished_at IS NULL`);
     let kind: BackupKind;
     let scheduledFor: Date | undefined;
     if (settings.requestedAt !== undefined) {
-      if (busy.length > 0) return { claimed: false, reason: "busy" } as const;
+      if (busy.length > 0) return { claimed: false, reason: "busy", ...stale } as const;
       kind = settings.requestedKind ?? settings.kind;
       await tx.execute(sql`
         UPDATE public.backup_settings SET requested_at = NULL, requested_kind = NULL WHERE id = 1`);
     } else {
-      if (!settings.enabled) return { claimed: false, reason: "off" } as const;
+      if (!settings.enabled) return { claimed: false, reason: "off", ...stale } as const;
       const due = lastScheduledAt(settings, now);
       if (due === undefined || due.getTime() <= settings.changedAt.getTime()) {
-        return { claimed: false, reason: "not_due" } as const;
+        return { claimed: false, reason: "not_due", ...stale } as const;
       }
       const done = await tx.rows(sql`
         SELECT 1 FROM public.backup_runs WHERE scheduled_for >= ${due.toISOString()}::timestamptz`);
-      if (done.length > 0) return { claimed: false, reason: "not_due" } as const;
-      if (busy.length > 0) return { claimed: false, reason: "busy" } as const;
+      if (done.length > 0) return { claimed: false, reason: "not_due", ...stale } as const;
+      if (busy.length > 0) return { claimed: false, reason: "busy", ...stale } as const;
       kind = settings.kind;
       scheduledFor = due;
     }
     const inserted = await tx.rows<RunRow>(sql`
-      INSERT INTO public.backup_runs (id, kind, scheduled_for, started_at)
+      INSERT INTO public.backup_runs (id, kind, scheduled_for, started_at, heartbeat_at)
       VALUES (${randomUUID()}::uuid, ${kind}, ${scheduledFor?.toISOString() ?? null}::timestamptz,
-              clock_timestamp())
+              clock_timestamp(), clock_timestamp())
       RETURNING ${RUN_COLUMNS}`);
     const run = inserted[0];
     if (run === undefined) throw new Error("the backup run was not recorded");
@@ -505,13 +523,18 @@ export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<Ba
       run: runOf(run),
       settings,
       lateMs: scheduledFor === undefined ? 0 : Math.max(0, now.getTime() - scheduledFor.getTime()),
+      closedStale,
     } as const;
   });
 }
 
 const ERROR_CODE = /^[a-z_]{1,40}$/;
 
-/** Records how a claimed run ended. A finished run is never changed again. */
+/**
+ * Records how a claimed run ended. A finished run is never changed again,
+ * except that a good file still finishes a run closed as interrupted for a
+ * missed heartbeat (its process was only slow), so the file is kept track of.
+ */
 export async function finishBackupRun(
   db: Queryable,
   id: string,
@@ -527,8 +550,9 @@ export async function finishBackupRun(
     await db.execute(sql`
       UPDATE public.backup_runs
         SET finished_at = clock_timestamp(), outcome = 'ok', file_name = ${result.fileName},
-          byte_count = ${result.bytes}::bigint
-      WHERE id = ${id}::uuid AND finished_at IS NULL`);
+          byte_count = ${result.bytes}::bigint, error_code = NULL
+      WHERE id = ${id}::uuid
+        AND (finished_at IS NULL OR (outcome = 'interrupted' AND file_name IS NULL))`);
     return;
   }
   const code = ERROR_CODE.test(result.errorCode) ? result.errorCode : "failed";
@@ -538,12 +562,21 @@ export async function finishBackupRun(
     WHERE id = ${id}::uuid AND finished_at IS NULL`);
 }
 
-/** The backups kept beyond the newest `keep` good ones, oldest last: to delete. */
-export async function backupsBeyond(db: Queryable, keep: number): Promise<readonly BackupRun[]> {
+/**
+ * The backups of `kind` kept beyond the newest `keep` good ones of that
+ * kind, oldest last: to delete. Each kind is counted on its own, so a
+ * database backup asked for never pushes out the only full one.
+ */
+export async function backupsBeyond(
+  db: Queryable,
+  keep: number,
+  kind: BackupKind,
+): Promise<readonly BackupRun[]> {
+  if (!(BACKUP_KINDS as readonly string[]).includes(kind)) throw new TypeError("a malformed kind");
   const n = Math.max(1, Math.min(MAX_KEPT_BACKUPS, Math.floor(keep)));
   const rows = await db.rows<RunRow>(sql`
     SELECT ${RUN_COLUMNS} FROM public.backup_runs
-    WHERE outcome = 'ok' AND removed_at IS NULL
+    WHERE outcome = 'ok' AND removed_at IS NULL AND kind = ${kind}
     ORDER BY started_at DESC, id OFFSET ${n}::integer`);
   return rows.map(runOf);
 }

@@ -177,6 +177,15 @@ describe("putting a full backup back", () => {
     }
   });
 
+  it("refuses a name that is both a file and another's folder, before anything changes", async () => {
+    const path = archive("clash.tar", [
+      ...fixed,
+      [`oculus-full/files/${ORG}/thumbnails/a`, "x"],
+      [`oculus-full/files/${ORG}/thumbnails/a/b`, "y"],
+    ]);
+    await expect(checkFullBackup(path)).rejects.toThrow(/inside a name that is a file/);
+  });
+
   it("refuses a manifest that doesn't list exactly what is there", async () => {
     const path = archive("short.tar", fixed.slice(0, 2));
     await expect(checkFullBackup(path)).rejects.toThrow(/missing/);

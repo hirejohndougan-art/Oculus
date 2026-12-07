@@ -22,10 +22,11 @@
  *   in use is refused, `two_step_required`). The link lasts 15 minutes and
  *   works only in the session that made it; it lists the backup's parts.
  * - `GET /api/system/backups/download/:token/:part`: one part of that
- *   backup, as a download. Each part is sent whole once; a part cut off can
- *   be asked for again while the link lasts; a link whose parts have all
- *   been sent, or that has expired, is `410 Gone`. Another person or session
- *   finds nothing (`404`).
+ *   backup, as a download. The link must be first used within 15 minutes
+ *   and then lasts 6 hours; each part may be started 3 times (a part cut
+ *   off is asked for again); past that it is `410 Gone`. Another person or
+ *   session finds nothing (`404`). In one-request mode a part is small
+ *   enough for PHP's memory (`partBytesFor`).
  */
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
@@ -39,7 +40,7 @@ import {
   sql,
   createBackupLink,
   hasActiveSecondFactor,
-  markBackupPartSent,
+  recordBackupDownload,
   readBackupRun,
   useBackupLink,
   listBackupRuns,
@@ -87,9 +88,34 @@ export interface BackupsApiOptions {
  */
 export const BACKUP_PART_BYTES = 128 * 1024 * 1024;
 
+/**
+ * The most stored files the size estimate lists inside a web request; past
+ * it, the estimate says "at least" (`partial`).
+ */
+export const ESTIMATE_MAX_FILES = 200_000;
+
 /** A link's token: 32 random bytes, base64url. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const PART = /^[1-9][0-9]{0,5}$/;
+
+/**
+ * The size of a download's parts for this server: in one-request mode
+ * index.php holds a reply several times over in memory (the base64 text,
+ * its JSON, the decoded bytes: about five copies), so a part is what fits
+ * in `memory_limit` that way, between 1 MiB and `BACKUP_PART_BYTES`; 16 MiB
+ * when PHP's limit isn't known, 64 MiB when PHP sets none.
+ */
+export function partBytesFor(
+  servingMode: string | undefined,
+  memoryLimitBytes: number | undefined,
+): number {
+  if (servingMode !== "one-request") return BACKUP_PART_BYTES;
+  if (memoryLimitBytes === undefined) return 16 * 1024 * 1024;
+  if (memoryLimitBytes < 0) return 64 * 1024 * 1024;
+  const fits = Math.floor((memoryLimitBytes - 8 * 1024 * 1024) / 5);
+  const mib = 1024 * 1024;
+  return Math.max(mib, Math.min(BACKUP_PART_BYTES, Math.floor(fits / mib) * mib));
+}
 
 /** The name a part downloads as: the backup's own name, with the part for one of several. */
 export function partFileName(fileName: string, part: number, count: number): string {
@@ -224,13 +250,19 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
             undefined,
             filesDir === "" ? undefined : filesDir,
             Number(sizes[0]?.n ?? "0"),
+            ESTIMATE_MAX_FILES,
           );
           let free: number | null = null;
           if (!("problem" in config.place)) {
             const disk = await statfs(config.place.dir).catch(() => undefined);
             if (disk !== undefined) free = disk.bavail * disk.bsize;
           }
-          estimate = { bytes: full.bytes, files: full.files, freeBytes: free };
+          estimate = {
+            bytes: full.bytes,
+            files: full.files,
+            freeBytes: free,
+            partial: full.partial === true ? 1 : 0,
+          };
         }
         reply.header("etag", `"v${String(settings.version)}"`);
         return {
@@ -372,6 +404,8 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
           await kept.handle.close();
           throw new Refusal(409, "changed");
         }
+        // The change log's download: when the file is found and starts going out.
+        if (use.firstUse) await recordBackupDownload(db, use.linkId, who.userId);
         sending.add(key);
         let opened = false;
         return fileReply({
@@ -381,17 +415,11 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
           size: use.length,
           body: (): Readable => {
             opened = true;
-            const stream = kept.handle.createReadStream({
+            return kept.handle.createReadStream({
               start: use.from,
-              end: use.from + use.length - 1,
+              end: use.from + Math.max(0, use.length - 1),
               autoClose: true,
             });
-            stream.once("end", () => {
-              void markBackupPartSent(db, use.linkId, part).catch(() => {
-                log({ event: "service_error", operation: "backupDownload", code: "record_failed" });
-              });
-            });
-            return stream;
           },
           ended: () => {
             sending.delete(key);

@@ -1,10 +1,10 @@
 /**
  * Download links for backups (T-130b, D-285; migration 0296). A link is
- * for one backup, one system manager and the session that made it, for at
- * most 15 minutes; only the SHA-256 of its random token is stored. The
- * backup is sent in parts; a part sent whole is never sent again, and once
- * every part is sent the link is finished. Making a link writes
- * `backup_link_made` to the change log, its first use `backup_downloaded`.
+ * for one backup, one system manager and the session that made it; it must
+ * be first used within 15 minutes and lasts 6 hours from then. Only the
+ * SHA-256 of its random token is stored. The backup is sent in parts, each
+ * started at most 3 times. Making a link writes `backup_link_made` to the
+ * change log, its first use `backup_downloaded`.
  */
 import { randomUUID } from "node:crypto";
 import { isUserId, type UserId } from "@oculus/core";
@@ -115,13 +115,12 @@ export async function createBackupLink(
   });
 }
 
-export type BackupLinkRefusal =
-  | "not_found"
-  | "expired"
-  | "finished"
-  | "part_sent"
-  | "bad_part"
-  | "removed";
+export type BackupLinkRefusal = "not_found" | "expired" | "too_many_tries" | "bad_part" | "removed";
+
+/** How many times one part may be started: a part cut off can be asked for again. */
+export const BACKUP_PART_TRIES = 3;
+/** How long a link lasts after its first use, in hours (the database allows at most 6). */
+export const BACKUP_LINK_USE_HOURS = 6;
 
 export type BackupLinkUse =
   | {
@@ -134,13 +133,16 @@ export type BackupLinkUse =
       /** The byte range of the part asked for: from, and the number of bytes. */
       readonly from: number;
       readonly length: number;
+      /** Whether no part of this link was sent before (then `recordBackupDownload`). */
+      readonly firstUse: boolean;
     }
   | { readonly ok: false; readonly code: BackupLinkRefusal };
 
 /**
  * Checks a link for one part, for the person and session that made it, and
- * records its first use (`backup_downloaded`). Another person or session
- * finds no link at all.
+ * counts the start of that part. Another person or session finds no link at
+ * all. A link not used within 15 minutes, or used more than 6 hours ago,
+ * has expired; a part already started 3 times is refused.
  */
 export async function useBackupLink(
   db: TransactionalDb,
@@ -153,19 +155,20 @@ export async function useBackupLink(
   return db.transaction(async (tx) => {
     const rows = await tx.rows<{
       id: string;
-      expired: boolean;
-      finished: boolean;
+      usable: boolean;
       first_used: boolean;
-      parts_sent: number[];
+      part_tries: number[];
       byte_count: string;
       part_bytes: string;
       part_count: number;
       file_name: string | null;
       removed: boolean;
     }>(sql`
-      SELECT l.id::text AS id, l.expires_at <= clock_timestamp() AS expired,
-             l.finished_at IS NOT NULL AS finished, l.first_used_at IS NOT NULL AS first_used,
-             l.parts_sent, l.byte_count::text AS byte_count, l.part_bytes::text AS part_bytes,
+      SELECT l.id::text AS id,
+             CASE WHEN l.first_used_at IS NULL THEN l.expires_at > clock_timestamp()
+                  ELSE l.used_until > clock_timestamp() END AS usable,
+             l.first_used_at IS NOT NULL AS first_used,
+             l.part_tries, l.byte_count::text AS byte_count, l.part_bytes::text AS part_bytes,
              l.part_count, r.file_name, r.removed_at IS NOT NULL AS removed
       FROM public.backup_links l JOIN public.backup_runs r ON r.id = l.run_id
       WHERE l.token_hash = ${hash} AND l.user_id = ${who.userId}::uuid
@@ -175,20 +178,19 @@ export async function useBackupLink(
     if (link === undefined || link.file_name === null || !isBackupFileName(link.file_name)) {
       return { ok: false, code: "not_found" } as const;
     }
-    if (link.finished) return { ok: false, code: "finished" } as const;
-    if (link.expired) return { ok: false, code: "expired" } as const;
+    if (!link.usable) return { ok: false, code: "expired" } as const;
     if (link.removed) return { ok: false, code: "removed" } as const;
     if (!Number.isSafeInteger(part) || part < 1 || part > link.part_count) {
       return { ok: false, code: "bad_part" } as const;
     }
-    if (link.parts_sent.includes(part)) return { ok: false, code: "part_sent" } as const;
+    if (link.part_tries.filter((p) => p === part).length >= BACKUP_PART_TRIES) {
+      return { ok: false, code: "too_many_tries" } as const;
+    }
+    await tx.execute(sql`
+      UPDATE public.backup_links SET part_tries = part_tries || ${part}::integer
+      WHERE id = ${link.id}::uuid`);
     const bytes = Number(link.byte_count);
     const partBytes = Number(link.part_bytes);
-    if (!link.first_used) {
-      await tx.execute(sql`
-        UPDATE public.backup_links SET first_used_at = clock_timestamp() WHERE id = ${link.id}::uuid`);
-      await insertBackupEvent(tx, { kind: "backup_downloaded", actorId: who.userId, bytes });
-    }
     const from = (part - 1) * partBytes;
     return {
       ok: true,
@@ -199,26 +201,34 @@ export async function useBackupLink(
       partCount: link.part_count,
       from,
       length: Math.max(0, Math.min(partBytes, bytes - from)),
+      firstUse: !link.first_used,
     } as const;
   });
 }
 
-/** Records a part sent whole; the link is finished once every part has been. */
-export async function markBackupPartSent(
-  db: Queryable,
+/**
+ * Records a link's first use, once its file was found and is being sent:
+ * from now it lasts 6 hours, and `backup_downloaded` is in the change log.
+ */
+export async function recordBackupDownload(
+  db: TransactionalDb,
   linkId: string,
-  part: number,
+  userId: UserId,
 ): Promise<void> {
-  if (!isUserId(linkId) || !Number.isSafeInteger(part) || part < 1) {
-    throw new TypeError("a malformed part");
-  }
-  await db.execute(sql`
-    UPDATE public.backup_links
-      SET parts_sent = CASE WHEN ${part}::integer = ANY (parts_sent) THEN parts_sent
-                            ELSE parts_sent || ${part}::integer END,
-        finished_at = CASE
-          WHEN cardinality(array(SELECT DISTINCT unnest(parts_sent || ${part}::integer)))
-               >= part_count
-          THEN clock_timestamp() END
-    WHERE id = ${linkId}::uuid AND finished_at IS NULL AND ${part}::integer <= part_count`);
+  if (!isUserId(linkId) || !isUserId(userId)) throw new TypeError("a malformed link");
+  await db.transaction(async (tx) => {
+    const rows = await tx.rows<{ byte_count: string }>(sql`
+      UPDATE public.backup_links
+        SET first_used_at = clock_timestamp(),
+          used_until = clock_timestamp() + make_interval(hours => ${BACKUP_LINK_USE_HOURS}::integer)
+      WHERE id = ${linkId}::uuid AND user_id = ${userId}::uuid AND first_used_at IS NULL
+      RETURNING byte_count::text AS byte_count`);
+    const row = rows[0];
+    if (row === undefined) return;
+    await insertBackupEvent(tx, {
+      kind: "backup_downloaded",
+      actorId: userId,
+      bytes: Number(row.byte_count),
+    });
+  });
 }

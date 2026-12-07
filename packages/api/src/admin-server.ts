@@ -113,6 +113,7 @@ import { EditorPasses } from "./editor-bar.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
+import { partBytesFor } from "./backups-api.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { originsFromEnv } from "./origin.js";
 import { isProduction } from "./environment.js";
@@ -960,8 +961,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log,
       files,
       mailAvailable: realMail,
-      // Scheduled backups (T-130): the folder and connection from the settings.
-      backups: { env },
+      // Scheduled backups (T-130): the folder and connection from the settings;
+      // download parts sized for PHP's memory in one-request mode.
+      backups: {
+        env,
+        partBytes: partBytesFor(options.servingMode, options.phpLimits?.memoryLimitBytes),
+      },
       // The Claude connector (T-128, D-240): on the admin's origin only.
       ...(adminOrigin === undefined || adminOrigin === ""
         ? {}

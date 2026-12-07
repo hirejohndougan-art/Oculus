@@ -51,6 +51,7 @@ CREATE TABLE public.backup_runs (
   kind text NOT NULL CONSTRAINT backup_runs_kind_known CHECK (kind IN ('database', 'full')),
   scheduled_for timestamptz,
   started_at timestamptz NOT NULL DEFAULT now(),
+  heartbeat_at timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz,
   outcome text CONSTRAINT backup_runs_outcome_known
     CHECK (outcome IN ('ok', 'failed', 'interrupted')),

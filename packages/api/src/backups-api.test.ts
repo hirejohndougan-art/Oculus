@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import { sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
+import { partBytesFor } from "./backups-api.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
@@ -261,9 +262,12 @@ describe("downloading a backup (T-130b)", () => {
     expect(Buffer.concat(got).equals(content)).toBe(true);
     expect(await events("backup_downloaded")).toBe(1);
 
-    // Every part sent: the link is used up.
+    // A part cut off can be asked for again, but each only three times in all.
+    expect((await call("GET", parts[0]?.url ?? "", { as: "root" })).status).toBe(200);
+    expect((await call("GET", parts[0]?.url ?? "", { as: "root" })).status).toBe(200);
     const again = await call("GET", parts[0]?.url ?? "", { as: "root" });
-    expect([again.status, again.json.error]).toEqual([410, "finished"]);
+    expect([again.status, again.json.error]).toEqual([410, "too_many_tries"]);
+    expect(await events("backup_downloaded")).toBe(1);
   });
 
   it("works only for the session that made it, and refuses a made-up token", async () => {
@@ -278,10 +282,10 @@ describe("downloading a backup (T-130b)", () => {
     expect((await call("GET", forged, { as: "root" })).status).toBe(404);
     const badPart = url.replace(/\/1$/, "/9");
     expect((await call("GET", badPart, { as: "root" })).status).toBe(404);
-    // A part sent whole isn't sent again.
-    expect((await call("GET", url, { as: "root" })).status).toBe(200);
-    const twice = await call("GET", url, { as: "root" });
-    expect([twice.status, twice.json.error]).toEqual([410, "part_sent"]);
+    // The refused tries above counted nothing: all three are still there.
+    for (let i = 0; i < 3; i++) expect((await call("GET", url, { as: "root" })).status).toBe(200);
+    const fourth = await call("GET", url, { as: "root" });
+    expect([fourth.status, fourth.json.error]).toEqual([410, "too_many_tries"]);
   });
 
   it("refuses an expired link", async () => {
@@ -292,6 +296,32 @@ describe("downloading a backup (T-130b)", () => {
       WHERE first_used_at IS NULL`);
     const res = await call("GET", url, { as: "root" });
     expect([res.status, res.json.error]).toEqual([410, "expired"]);
+  });
+
+  it("lasts six hours once used, for a large backup over a slow line, and no longer", async () => {
+    const made = await link("root");
+    const urls = (made.json.parts as { url: string }[]).map((p) => p.url);
+    expect((await call("GET", urls[0] ?? "", { as: "root" })).status).toBe(200);
+    // Twenty minutes later: past the 15 minutes to start, within the six hours.
+    await w.db.execute(sql`UPDATE public.backup_links
+      SET created_at = created_at - interval '20 minutes', expires_at = expires_at - interval '20 minutes',
+        first_used_at = first_used_at - interval '20 minutes', used_until = used_until - interval '20 minutes'
+      WHERE first_used_at IS NOT NULL AND used_until > now()`);
+    expect((await call("GET", urls[1] ?? "", { as: "root" })).status).toBe(200);
+    await w.db.execute(sql`UPDATE public.backup_links
+      SET created_at = created_at - interval '6 hours', expires_at = expires_at - interval '6 hours',
+        first_used_at = first_used_at - interval '6 hours', used_until = used_until - interval '6 hours'
+      WHERE first_used_at IS NOT NULL AND used_until > now()`);
+    const late = await call("GET", urls[2] ?? "", { as: "root" });
+    expect([late.status, late.json.error]).toEqual([410, "expired"]);
+  });
+
+  it("sizes parts for PHP's memory in one-request mode", () => {
+    expect(partBytesFor("port", 64 * 1024 * 1024)).toBe(128 * 1024 * 1024);
+    expect(partBytesFor("one-request", 256 * 1024 * 1024)).toBe(49 * 1024 * 1024);
+    expect(partBytesFor("one-request", 4 * 1024 * 1024)).toBe(1024 * 1024);
+    expect(partBytesFor("one-request", undefined)).toBe(16 * 1024 * 1024);
+    expect(partBytesFor("one-request", -1)).toBe(64 * 1024 * 1024);
   });
 
   it("never serves a file outside the backup folder or through a link", async () => {
