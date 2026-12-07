@@ -491,3 +491,35 @@ export async function lockPledge(
     WHERE organization_id = ${organizationId}::uuid AND id = ${pledgeId}::uuid
     FOR SHARE`);
 }
+
+/**
+ * The organization's gifts (not voided) by year and currency, newest year
+ * first, summed exactly in the database (T-142h): the year, the currency,
+ * the total and how many gifts.
+ */
+export async function giftsByYear(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly { readonly year: string; readonly total: Money; readonly gifts: number }[]> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<{ year: string; currency: string; total: string; n: number }>(sql`
+    SELECT left(definition ->> 'receivedOn', 4) AS year,
+           definition #>> '{amount,currency}' AS currency,
+           to_char(sum((definition #>> '{amount,amount}')::numeric), 'FM999999999999999990.00') AS total,
+           count(*)::integer AS n
+    FROM public.gifts
+    WHERE organization_id = ${organizationId}::uuid
+      AND NOT coalesce((definition ->> 'voided')::boolean, false)
+    GROUP BY 1, 2
+    ORDER BY 1 DESC, 2
+    LIMIT 1000`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        year: r.year,
+        total: Object.freeze({ amount: r.total, currency: r.currency }),
+        gifts: r.n,
+      }),
+    ),
+  );
+}

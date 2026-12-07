@@ -55,6 +55,7 @@ import {
   countMemberships,
   MAX_DUE_MEMBERSHIPS,
   insertMembership,
+  mailingListRows,
   membershipsDue,
   lockAgentMemberships,
   lockMembershipLevels,
@@ -84,6 +85,15 @@ export interface MembershipView {
   readonly version: number;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+/** One person on a mailing list. */
+export interface MailingListRow {
+  readonly name: string;
+  readonly level: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly address: string;
 }
 
 /** A membership due to renew, as the reminders list shows it. */
@@ -170,6 +180,13 @@ export interface MembershipOperations {
       readonly recipients: readonly ReminderRecipient[];
     }>
   >;
+  /**
+   * A mailing list (T-142h): `members` (active memberships) or `contacts`
+   * (saved contact details), each person the person reaches with
+   * `donors.view` once, with their saved email, phone and address. Oculus
+   * sends nothing: the admin turns it into a CSV.
+   */
+  mailingList(context: unknown, who: unknown): Promise<ServiceResult<readonly MailingListRow[]>>;
   /** A membership's saved versions, oldest first. */
   membershipHistory(
     context: unknown,
@@ -588,6 +605,48 @@ export function membershipOperations(run: Runner): MembershipOperations {
             recipients: Object.freeze(out),
           }),
         };
+      });
+    },
+
+    async mailingList(context, who) {
+      return run("mailingList", context, async (tx, actor) => {
+        const may = await accessOf(tx, actor, "donors.view");
+        if (!may.ok) return may;
+        if (who !== "members" && who !== "contacts") {
+          return refusal(["who"], "invalid_list", 'who is "members" or "contacts".');
+        }
+        const levels = new Map(
+          (await readMembershipLevels(tx, actor.organizationId)).map((l) => {
+            const level = l.definition as MembershipLevel;
+            return [level.key, level.label] as const;
+          }),
+        );
+        const everyone = donorSites(may.access, "donors.view") === "all";
+        const out: MailingListRow[] = [];
+        for (const row of await mailingListRows(tx, actor.organizationId, who)) {
+          if (
+            !everyone &&
+            !(await reaches(tx, actor.organizationId, may.access, "donors.view", row.agentId))
+          ) {
+            continue;
+          }
+          const contact = (row.contact ?? {}) as {
+            email?: unknown;
+            phone?: unknown;
+            address?: unknown;
+          };
+          const text = (v: unknown) => (typeof v === "string" ? v : "");
+          out.push(
+            Object.freeze({
+              name: row.title,
+              level: row.levelKey === "" ? "" : (levels.get(row.levelKey) ?? row.levelKey),
+              email: text(contact.email),
+              phone: text(contact.phone),
+              address: text(contact.address),
+            }),
+          );
+        }
+        return { ok: true, value: Object.freeze(out) };
       });
     },
   };
