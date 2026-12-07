@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-325, S-280 to S-281 | E2 (2026-12-07) | T-135b (D-325: MARC import through the EAD import); S-280 to S-281 follow-ups or questions for John |
 | migration 0320 | E1 (2026-12-07) | T-155b (relationship types) |
 | D-318 | E1 (2026-12-07) | T-155a (the flexible data model's shapes) |
 | D-317 | E1 (2026-12-07) | T-153a (duplicate a record: what is copied) |
