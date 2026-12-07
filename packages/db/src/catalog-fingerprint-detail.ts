@@ -706,7 +706,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_factor_key_loss_here: "220c7da033e4b81a",
     second_factor_key_losses_check_change: "87c37d426139fc4c",
     second_factor_key_losses_check_new: "c02cc463e1bd2fd0",
-    second_factors_check_change: "2114a2f00bea92ac",
+    second_factors_check_change: "0547f95e9b205d39",
     second_factors_check_new: "4bf785be6bb1e196",
     second_factors_reset_ends_sessions: "3c1f1187776b9175",
     second_step_alert_notices_check_new: "124ba0da43390360",

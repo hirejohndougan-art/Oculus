@@ -233,3 +233,113 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+-- 0268's factor guard, with (S-309, from the independent review) the password
+-- alone beside an emailed code: neither revokes an authenticator in use.
+CREATE OR REPLACE FUNCTION public.second_factors_check_change() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  moved boolean := NEW.ratchet_anchor IS DISTINCT FROM OLD.ratchet_anchor
+    OR NEW.ratchet_generation IS DISTINCT FROM OLD.ratchet_generation
+    OR NEW.last_step IS DISTINCT FROM OLD.last_step;
+  now_step bigint := public.totp_step_now();
+BEGIN
+  IF OLD.state = 'revoked' THEN
+    RAISE EXCEPTION 'A revoked second factor never changes.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_revoked';
+  END IF;
+  IF NEW.confirmed_at IS DISTINCT FROM OLD.confirmed_at
+     OR NEW.confirmed_xact IS DISTINCT FROM OLD.confirmed_xact
+     OR NEW.confirmed_order IS DISTINCT FROM OLD.confirmed_order
+     OR NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
+    RAISE EXCEPTION 'A second factor''s confirmation and revocation are stamped by the database.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_stamps';
+  END IF;
+  IF moved THEN
+    IF OLD.kind <> 'totp'
+       OR NOT (sha256(NEW.ratchet_anchor) = OLD.ratchet_anchor) IS TRUE
+       OR NEW.ratchet_generation IS DISTINCT FROM OLD.ratchet_generation + 1
+       OR NEW.chain_length IS DISTINCT FROM OLD.chain_length
+       OR NEW.state = 'revoked' THEN
+      RAISE EXCEPTION 'The second step''s ratchet moves only with its next link.'
+        USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_ratchet';
+    END IF;
+    IF NOT (NEW.last_step > OLD.last_step
+            AND NEW.last_step BETWEEN now_step - 2 AND now_step + 2) THEN
+      RAISE EXCEPTION 'That code was used already, or is not for now.'
+        USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_step';
+    END IF;
+  ELSIF NEW.chain_length IS DISTINCT FROM OLD.chain_length THEN
+    RAISE EXCEPTION 'The second step''s ratchet moves only with its next link.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_ratchet';
+  END IF;
+  IF NEW.state IS DISTINCT FROM OLD.state THEN
+    IF OLD.state = 'pending' AND NEW.state = 'active' AND OLD.kind = 'totp' AND moved THEN
+      IF OLD.replaces IS NOT NULL
+         AND NOT public.second_step_move_code_here(OLD.user_id, OLD.replaces,
+                                                    OLD.enrol_session_id) THEN
+        -- T-104d: the person's emailed (or recovery) code too, not only
+        -- the new app's.
+        RAISE EXCEPTION 'Moving to an authenticator needs the emailed code too.'
+          USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_move';
+      END IF;
+      NEW.confirmed_at := clock_timestamp();
+      NEW.confirmed_xact := pg_current_xact_id();
+      NEW.confirmed_order := public.second_step_next_order();
+    ELSIF OLD.state = 'pending' AND NEW.state = 'active' AND OLD.kind = 'email' AND NOT moved
+          AND public.second_step_email_code_here(OLD.id, OLD.enrol_session_id) THEN
+      NEW.confirmed_at := clock_timestamp();
+      NEW.confirmed_xact := pg_current_xact_id();
+      NEW.confirmed_order := public.second_step_next_order();
+    ELSIF OLD.state = 'active' AND NEW.state = 'revoked' AND OLD.kind = 'email'
+          AND NEW.revoked_by_pass IS NULL AND NOT moved
+          AND EXISTS (
+            SELECT 1 FROM public.second_factors g
+            WHERE g.replaces = OLD.id AND g.user_id = OLD.user_id
+              AND g.kind = 'totp' AND g.state = 'active'
+              AND g.confirmed_xact = pg_current_xact_id() AND g.confirmed_at >= now()
+              AND public.second_step_move_code_here(OLD.user_id, OLD.id, g.enrol_session_id)) THEN
+      -- T-104d: revoked by its replacement's confirmation, never on its
+      -- own: only once the authenticator replacing it has been confirmed in
+      -- this transaction (which needs the app's next link and the emailed
+      -- code's pass).
+      NEW.revoked_at := clock_timestamp();
+    ELSIF OLD.state = 'pending' AND NEW.state = 'revoked' AND NEW.revoked_by_pass IS NULL
+          AND NOT moved
+          AND (NOT public.second_step_token_required(OLD.user_id)
+               OR public.second_step_token_here(OLD.user_id)
+               OR EXISTS (
+                 SELECT 1 FROM public.second_step_passes p
+                 WHERE p.purpose = 'admin_reset' AND p.target_user_id = OLD.user_id
+                   AND public.second_step_pass_here(p))) THEN
+      -- A set-up replaced: freely before any reset; after one only by a
+      -- start presenting the token, or by another reset.
+      NEW.revoked_at := clock_timestamp();
+    ELSIF OLD.state = 'active' AND NEW.state = 'revoked' AND NOT moved AND EXISTS (
+        SELECT 1 FROM public.second_step_passes p JOIN public.users a ON a.id = p.user_id
+        WHERE p.id = NEW.revoked_by_pass AND p.purpose = 'admin_reset'
+          AND p.target_user_id = OLD.user_id AND public.second_step_pass_here(p)
+          AND a.system_admin AND a.disabled_at IS NULL
+          -- T-104d's review: an emailed code never resets an authenticator;
+          -- S-309: nor does the password alone (0337's pass guard checks it
+          -- first; this holds if a move confirms one meanwhile).
+          AND NOT (OLD.kind = 'totp' AND p.method IN ('email', 'password'))) THEN
+      NEW.revoked_at := clock_timestamp();
+    ELSIF NEW.state = 'revoked' AND NEW.revoked_by_pass IS NULL AND NOT moved
+          AND public.second_factor_key_loss_here() THEN
+      -- The secret key is lost (S-034g): the owner's key-loss row, made in
+      -- this transaction, lets every set-up be revoked.
+      NEW.revoked_at := clock_timestamp();
+    ELSE
+      RAISE EXCEPTION 'A second factor is confirmed with a code, and reset only by a system admin''s second step.'
+        USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_state';
+    END IF;
+  ELSIF NEW.revoked_by_pass IS DISTINCT FROM OLD.revoked_by_pass THEN
+    RAISE EXCEPTION 'A second factor is confirmed with a code, and reset only by a system admin''s second step.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_state';
+  END IF;
+  RETURN NEW;
+END
+$$;

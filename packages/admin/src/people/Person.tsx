@@ -57,6 +57,10 @@ export function Person() {
   }
   if (detail.data === undefined) return <p role="status">Loading…</p>;
   const { person, rights, sessions, secondStep } = detail.data;
+  // S-309 (D-342): the password alone resets neither an authenticator nor a
+  // system manager; said before the confirmation rather than after.
+  const passwordCantReset =
+    passwordOnly && (secondStep?.method === "authenticator" || person.systemAdmin === true);
 
   /** Runs a change, says what happened, reloads the person; asks for re-entry when needed. */
   async function act(change: () => Promise<string>) {
@@ -297,7 +301,7 @@ export function Person() {
               id="two-step"
               title="Reset their two-step sign-in?"
               confirmLabel="Reset two-step sign-in"
-              isDisabled={busy || (!passwordOnly && adminCode.trim() === "")}
+              isDisabled={busy || passwordCantReset || (!passwordOnly && adminCode.trim() === "")}
               onCancel={() => {
                 setOpen(undefined);
               }}
@@ -324,8 +328,19 @@ export function Person() {
             >
               <p>
                 Their authenticator and recovery codes stop working and they are signed out
-                everywhere. They set it up again with a one-time code sent to their email.
+                everywhere. They set it up again with a one-time code sent to their email
+                {passwordOnly
+                  ? ", or, while the sign-in rules allow password only, sign in with their password alone"
+                  : ""}
+                .
               </p>
+              {passwordCantReset ? (
+                <Note tone="amber">
+                  You sign in with your password only, so you can&apos;t reset someone&apos;s
+                  authenticator app or a system manager&apos;s two-step sign-in. A system manager
+                  with two-step sign-in set up must do this.
+                </Note>
+              ) : null}
               {passwordOnly ? null : (
                 <Field
                   label="Your own code (from your app), or one of your recovery codes"

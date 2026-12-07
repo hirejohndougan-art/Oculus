@@ -641,7 +641,12 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       // code), then setting up an authenticator, as the rule no longer
       // allows emailed codes.
       moveToAuthenticator:
-        state.next === "code" && state.method === "email" && !methods.includes("email"),
+        state.next === "code" &&
+        state.method === "email" &&
+        !methods.includes("email") &&
+        // S-309: under a rule with no authenticator (password only, say)
+        // nobody is moved to one.
+        methods.includes("authenticator"),
       // S-163 (John, 2026-12-01 14:15 CT): a system manager choosing how to
       // sign in is warned that emailed codes are weaker. Said only at
       // set-up, when email is offered, and never while a reset's emailed
@@ -1230,7 +1235,9 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         // S-309 (D-342): someone who signs in with the password alone just
         // now re-enters only the password for a sensitive change.
         const passwordOnly = await redacted("passwordOnlyFor", () =>
-          passwordOnlyFor(db, session.userId, options.desktop === true),
+          // Never from the desktop mark: the people routes don't skip a
+          // code for it (the re-entry form still leaves the code optional).
+          passwordOnlyFor(db, session.userId),
         );
         return {
           ...sessionView(session, token),
