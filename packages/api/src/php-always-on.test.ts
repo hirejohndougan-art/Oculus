@@ -171,6 +171,25 @@ describe.skipIf(!hasPhpCurl())("index.php and the always-running app (S-186b)", 
     expect(existsSync(down())).toBe(false);
   });
 
+  it("leaves a body file the app can't take to one-request mode, without skipping the app (S-199)", async () => {
+    clearDown();
+    seen.length = 0;
+    behave = (_req, res) => {
+      res.writeHead(409, { "content-type": "application/json" });
+      res.end('{"error":"body_file_unusable"}');
+    };
+    const before = nodeCalls();
+    expect(await run("POST", "/api/x")).toBe("from one-request mode");
+    expect(nodeCalls()).toBe(before + 1);
+    expect(existsSync(down())).toBe(false);
+    expect(seen[0]?.body).toMatchObject({
+      answerToFile: join(home, ".oculus-bodies"),
+      bodyFile: null,
+    });
+    behave = answer("from the always-running app");
+    expect(await run("GET", "/")).toBe("from the always-running app");
+  });
+
   it("answers in one-request mode when the app isn't running", async () => {
     clearDown();
     const env = readFileSync(join(home, "oculus.env"), "utf8");

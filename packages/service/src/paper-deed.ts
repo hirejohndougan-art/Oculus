@@ -38,7 +38,12 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import { own, type Runner } from "./admin.js";
-import { MAX_VALUE_LENGTH, blankDeedPdf, type DeedPdf, type DeedPdfValues } from "./deed-pdf.js";
+import {
+  MAX_VALUE_LENGTH,
+  blankDeedPdf,
+  type DeedPdf,
+  type DeedPdfValues,
+} from "./deed-pdf-load.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A paper form, ready to send as a file. */

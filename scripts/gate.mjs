@@ -30,6 +30,9 @@ const steps = [
     ],
   ],
   ["Build", "npm", ["run", "build"]],
+  // What Oculus costs a shared host: the admin's bundle and what one-request
+  // mode loads for every request (S-188b, D-273).
+  ["Shared-hosting budgets", "npm", ["run", "budgets"]],
   // The built admin served by Fastify against its own throwaway database, in
   // a browser, with Siteimprove Alfa's accessibility rules (D-073, D-081).
   ["End-to-end (Playwright, Alfa)", "npm", ["run", "e2e", "-w", "@oculus/admin"]],

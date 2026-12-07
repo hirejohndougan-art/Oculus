@@ -431,6 +431,20 @@ describe("the upload size in one-request mode (T-111g)", () => {
     expect(big.detail).toContain("post_max_size none");
   });
 
+  it("counts only post_max_size when index.php spools bodies (S-199), and says so", () => {
+    const p = uploadsProbe(
+      {
+        env: {},
+        phpLimits: { postMaxBytes: 64 * MIB, memoryLimitBytes: 128 * MIB, spoolsBodies: true },
+      },
+      oneRequest,
+    );
+    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 64 MiB a file" });
+    expect(p.detail).toContain("memory_limit 128 MiB (not used for uploads");
+    expect(p.fix).toContain("post_max_size");
+    expect(p.fix).not.toContain("memory_limit");
+  });
+
   it("is in the whole check, after the files folder", async () => {
     const r = await check({}, {}, { mode: "one-request" });
     const at = r.findIndex((p) => p.feature === "uploads");
