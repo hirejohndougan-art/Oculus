@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 10:36 CT — E1 — T-133a to T-133f3 Container management (all but labels and EAD import)
+- Result: done (merged, not reviewed in Stage 3; T-133a, T-133b, T-133f1 and T-133f3 risky)
+- What changed: containers on storage locations (type, indicator, barcode, profile), container profiles (migration 0306), a record's folder in its box, barcode look-up and box contents; staff API routes; the Storage screen, a container's page, the shelf report, All containers (bulk change, merge, CSV); calculate extent and a Storage panel on the record page
+- Decisions: D-290
+- Review: independent subagents on T-133a, T-133b and T-133f1: all findings fixed with tests (see REVIEW-LATER.md)
+- Gate: PASS (npm run gate on autopilot/T-133f3 at af824862, 2026-12-07 10:30 CT): tests_passing 8509 (main's floor 8492); main then gained the Authorities work and icons: merged in under the lock (staff-api.ts routes side by side), typecheck, Prettier, lint and targeted tests (81) passed
+- Next: T-133e1 (built, on its way); T-133d needs Code 128's symbol table read from a source this run couldn't fetch; T-133e2, T-133e3
+
 ## 2026-12-07 10:13 CT — I1 — T-124a to T-124h Artifact icons: the 779 colour variations replaced by drawings
 - Result: merged, not reviewed (REVIEW-LATER.md; none risky)
 - What changed: eight batches of new drawings (tools/artifact-icons/batch1.py to batch8.py, 779 in all, real objects a museum, archive or historical society holds, none repeating another), so all 1,100 icons are drawings of their own; every old variation id answers as an alias of the drawing that replaced it (aliases.py, checked on every build); the admin loads the drawings as a file of their own after the first screen, with their own budget (admin JavaScript 458 KB to 419 KB; drawings 103 KB of 112 KB)
