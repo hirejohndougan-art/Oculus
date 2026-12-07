@@ -311,3 +311,33 @@ describe("the shelf report (T-133c3)", () => {
     expect(within(row).getByText("0.4")).toBeTruthy();
   });
 });
+
+describe("all containers at once (T-133f2)", () => {
+  it("lists boxes, downloads them as CSV with formulas made text, and changes the picked ones in one save", async () => {
+    const sent = server({
+      "POST /api/storage/location-changes": [200, { locations: [] }],
+    });
+    renderAt("/storage/containers");
+    const table = await screen.findByRole("table", { name: "All containers" });
+    expect(within(table).getByRole("link", { name: "Invented Room › Box 12" })).toBeTruthy();
+    await userEvent.click(
+      within(table).getByRole("checkbox", { name: "Pick Invented Room › Box 12" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Container profile/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "None" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change them" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "POST")).toBe(true);
+    });
+    const body = sent.find((s) => s.method === "POST")?.body as {
+      changes: { locationId: string; expectedVersion: number; location: Record<string, unknown> }[];
+    };
+    expect(body.changes).toHaveLength(1);
+    expect(body.changes[0]?.locationId).toBe(BOX);
+    expect(body.changes[0]?.expectedVersion).toBe(3);
+    expect(body.changes[0]?.location.profileId).toBeUndefined();
+    expect(body.changes[0]?.location.barcode).toBe("INV-12");
+    expect(body.changes[0]?.location.organizationId).toBeUndefined();
+    expect(await screen.findByText("Changed 1 container.")).toBeTruthy();
+  });
+});

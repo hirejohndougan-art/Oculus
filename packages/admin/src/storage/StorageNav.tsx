@@ -27,6 +27,12 @@ export function StorageNav() {
             Shelf report
           </NavLink>
         </li>
+        <li>
+          <NavLink className={styles.navLink} to="/storage/containers">
+            <NavIcon id="archive-box-teal" />
+            All containers
+          </NavLink>
+        </li>
       </ul>
     </div>
   );

@@ -158,3 +158,19 @@ export function useRecordHeads(
   });
   return heads;
 }
+
+/** Many locations in one save (T-133f1): all or none. */
+export function saveLocations(
+  changes: readonly { locationId: string; expectedVersion: number; location: LocationFields }[],
+): Promise<{ locations: { location: StorageLocation; version: number }[] }> {
+  return api("/api/storage/location-changes", { method: "POST", body: { changes } });
+}
+
+/** Empty one container into another (T-133f1). */
+export function mergeContainers(merge: {
+  from: string;
+  into: string;
+  movedOn: string;
+}): Promise<{ moved: number; rehoused: number }> {
+  return api("/api/storage/merges", { method: "POST", body: { merge } });
+}
