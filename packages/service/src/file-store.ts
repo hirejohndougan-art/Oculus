@@ -366,6 +366,34 @@ export interface FileStore {
     jpeg: Uint8Array | "none" | "timeout" | "not_here",
   ): Promise<void>;
   /**
+   * Notes that a thumbnail of `size` is wanted for a content (S-194): a
+   * public card asked for one that isn't cached. Never decodes anything:
+   * the background job makes it (`wantedThumbnails`). A small file beside
+   * the thumbnails (`thumbnails/wanted/<2 hex>/<sha256>.<size>.want`,
+   * holding the stored copy's media type and size), written once, kept
+   * only while the copy is, and trashed with it.
+   */
+  wantThumbnail(
+    organizationId: OrganizationId,
+    sha256: string,
+    size: string,
+    copy: { readonly mediaType: string; readonly bytes: number },
+  ): Promise<void>;
+  /** Up to `max` wanted thumbnails of an organization (S-194), oldest folder first. */
+  wantedThumbnails(
+    organizationId: OrganizationId,
+    max: number,
+  ): Promise<
+    readonly {
+      readonly sha256: string;
+      readonly size: string;
+      readonly mediaType: string;
+      readonly bytes: number;
+    }[]
+  >;
+  /** Removes a note `wantThumbnail` left (S-194); gone already is fine. */
+  dropWantedThumbnail(organizationId: OrganizationId, sha256: string, size: string): Promise<void>;
+  /**
    * A cached IIIF rendering (T-058c2): the JPEG of one listed tile or size
    * of a content, by `key` (32 hex digits, made by the caller from the
    * request's canonical form), or `undefined`. Kept per organization beside
@@ -621,6 +649,14 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
 
   /** The sizes thumbnails are cached for: a fixed word each, never a client's text. */
   const THUMBNAIL_SIZE = /^[a-z]{1,16}$/;
+  /** The folder beside the sizes that holds wanted thumbnails' notes (S-194). */
+  const WANTED = "wanted";
+  /** A wanted note's name: the content, the size, `.want`. */
+  const WANTED_NAME = /^([0-9a-f]{64})\.([a-z]{1,16})\.want$/;
+  /** A wanted note's media type: an image type's plain form. */
+  const WANTED_TYPE = /^image\/[a-z0-9.+-]{1,40}$/;
+  /** A wanted note's largest size: a media type and a size, a line each. */
+  const WANTED_MAX_BYTES = 64;
 
   function thumbnailParts(organizationId: OrganizationId, sha256: string, size: string): string[] {
     organizationDir(organizationId);
@@ -1184,6 +1220,100 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         return { timedOutAt: info.mtimeMs };
       }
       return undefined;
+    },
+
+    async wantThumbnail(organizationId, sha256, size, copy) {
+      const parts = thumbnailParts(organizationId, sha256, size);
+      if (!WANTED_TYPE.test(copy.mediaType)) throw new TypeError("Not a media type.");
+      if (!Number.isSafeInteger(copy.bytes) || copy.bytes < 0) throw new TypeError("Not a size.");
+      // Only for a copy that is here, and once.
+      if ((await checkedContent(organizationId, sha256, copy.bytes)) === undefined) return;
+      const wanted = [organizationId, "thumbnails", WANTED, sha256.slice(0, 2)];
+      const name = `${sha256}.${parts[2] ?? ""}.want`;
+      const existing = await existingFolder(...wanted);
+      if (existing !== undefined && (await plainFile(join(existing, name)))) return;
+      // Not when the disk is down to the uploads' reserve (S-079b).
+      if (await lowOnSpace(WANTED_MAX_BYTES).catch(() => true)) return;
+      const folder = await safeFolder(...wanted);
+      const incoming = await safeFolder(organizationId, "incoming");
+      const temporaryPath = join(incoming, `${randomBytes(16).toString("hex")}.part`);
+      const handle = await open(
+        temporaryPath,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        0o600,
+      );
+      let placed = false;
+      try {
+        try {
+          await writeAll(
+            handle,
+            Buffer.from(`${copy.mediaType}\n${String(copy.bytes)}\n`, "latin1"),
+          );
+        } finally {
+          await handle.close();
+        }
+        await rename(temporaryPath, join(folder, name));
+        placed = true;
+        // A copy trashed meanwhile: the note goes too, as a thumbnail does.
+        if (await copyGone(organizationId, sha256)) await rm(join(folder, name), { force: true });
+      } finally {
+        if (!placed) await rm(temporaryPath, { force: true });
+      }
+    },
+
+    async wantedThumbnails(organizationId, max) {
+      organizationDir(organizationId);
+      const out: {
+        readonly sha256: string;
+        readonly size: string;
+        readonly mediaType: string;
+        readonly bytes: number;
+      }[] = [];
+      if (!(max > 0)) return out;
+      const top = await existingFolder(organizationId, "thumbnails", WANTED);
+      if (top === undefined) return out;
+      const prefixes = (await readdir(top, { withFileTypes: true }))
+        .filter((e) => e.isDirectory() && /^[0-9a-f]{2}$/.test(e.name))
+        .map((e) => e.name)
+        .sort();
+      for (const prefix of prefixes) {
+        const folder = await existingFolder(organizationId, "thumbnails", WANTED, prefix);
+        if (folder === undefined) continue;
+        for (const entry of await readdir(folder, { withFileTypes: true })) {
+          const match = WANTED_NAME.exec(entry.name);
+          if (!entry.isFile() || match === null) continue;
+          const sha256 = match[1] ?? "";
+          const size = match[2] ?? "";
+          if (!sha256.startsWith(prefix) || !THUMBNAIL_SIZE.test(size)) continue;
+          const path = join(folder, entry.name);
+          if (!(await plainFile(path))) continue;
+          const text = Buffer.from(
+            await readStart(path, WANTED_MAX_BYTES + 1).catch(() => new Uint8Array()),
+          ).toString("latin1");
+          const [mediaType = "", bytesText = ""] = text.split("\n");
+          const bytes = Number(bytesText);
+          if (
+            text.length > WANTED_MAX_BYTES ||
+            !WANTED_TYPE.test(mediaType) ||
+            !/^[0-9]{1,15}$/.test(bytesText) ||
+            !Number.isSafeInteger(bytes)
+          ) {
+            // Not one of ours: taken out, never read again.
+            await rm(path, { force: true });
+            continue;
+          }
+          out.push({ sha256, size, mediaType, bytes });
+          if (out.length >= max) return out;
+        }
+      }
+      return out;
+    },
+
+    async dropWantedThumbnail(organizationId, sha256, size) {
+      const parts = thumbnailParts(organizationId, sha256, size);
+      const folder = await existingFolder(organizationId, "thumbnails", WANTED, sha256.slice(0, 2));
+      if (folder === undefined) return;
+      await rm(join(folder, `${sha256}.${parts[2] ?? ""}.want`), { force: true });
     },
 
     async readIiifImage(organizationId, sha256, key) {
