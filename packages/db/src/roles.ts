@@ -193,6 +193,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   gifts: ["INSERT", "UPDATE"],
   // Pledges (T-142d): made and changed, never deleted.
   pledges: ["INSERT", "UPDATE"],
+  // Volunteers and their hours (T-142e): made and changed, never deleted.
+  volunteers: ["INSERT", "UPDATE"],
+  volunteer_hours: ["INSERT", "UPDATE"],
   // Collection management events (T-159a, D-331): only ever added.
   collection_events: ["INSERT"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

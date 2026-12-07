@@ -179,6 +179,9 @@ const ALL_TABLES = [
   "terms",
   "themes",
   "users",
+  "volunteer_hours",
+  "volunteer_hours_versions",
+  "volunteers",
 ];
 
 const FIRST = readFileSync(join(defaultMigrationsDir(), "0001_migrations_table.sql"));

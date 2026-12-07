@@ -329,7 +329,7 @@ export async function deleteRecord(
         issue(
           ["recordId"],
           "has_memberships",
-          "This agent has memberships, gifts or pledges recorded. They are kept for good, so the agent is kept too.",
+          "Memberships, gifts, pledges or volunteer hours name this record. They are kept for good, so the record is kept too.",
         ),
       );
     }
@@ -453,6 +453,13 @@ async function hasMemberships(
     UNION ALL
     SELECT 1 FROM public.pledges
     WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.volunteers
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.volunteer_hours
+    WHERE organization_id = ${organizationId}::uuid
+      AND (agent_id = ${recordId}::uuid OR event_id = ${recordId}::uuid)
     LIMIT 1`);
   return rows.length > 0;
 }

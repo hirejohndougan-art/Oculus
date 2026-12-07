@@ -1497,3 +1497,15 @@ export type {
   PledgeStanding,
   PledgeStatus,
 } from "./gifts.js";
+export {
+  MAX_SKILL_LENGTH,
+  MAX_VOLUNTEER_ENTRIES,
+  MAX_VOLUNTEER_SKILLS,
+  VOLUNTEER_STATUSES,
+  isVolunteerHoursId,
+  newVolunteerHoursId,
+  totalHours,
+  validateVolunteer,
+  validateVolunteerHours,
+} from "./volunteers.js";
+export type { Volunteer, VolunteerHours, VolunteerHoursId, VolunteerStatus } from "./volunteers.js";

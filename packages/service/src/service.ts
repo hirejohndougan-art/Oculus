@@ -197,6 +197,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
+import type { VolunteerOperations } from "./volunteers.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
@@ -838,6 +839,7 @@ export interface RecordService
     ExhibitionOperations,
     MembershipOperations,
     GiftOperations,
+    VolunteerOperations,
     CollectionEventOperations,
     ResearcherOperations,
     EadImportOperations,
@@ -6015,6 +6017,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "savePledge",
         "pledgeHistory",
       ],
+    ),
+    // Volunteers and their hours (T-142e, D-338).
+    ...onDemand<VolunteerOperations>(
+      async () => (await import("./volunteers.js")).volunteerOperations(run),
+      ["readVolunteer", "saveVolunteer", "saveVolunteerHours", "volunteerTotals"],
     ),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).

@@ -1,13 +1,13 @@
 -- Reading-room researchers and their visits (T-198a, D-344; core:
 -- researchers.ts; db: researchers.ts; service: researchers.ts).
--- Numbered 0350 (built as 0343): above main's highest and every number reserved in
+-- Numbered 0355 (built as 0343): above main's highest and every number reserved in
 -- SPRINT.md when it merged.
 --
 -- STAFF ONLY: private data about real people. The public reader (D-080)
 -- has no privilege here and nothing public reads these tables. Who may
 -- read or change a researcher is the service's check (researchers.view
 -- and researchers.edit for the whole catalog of the researcher's site,
--- 0349); the database holds what is always true.
+-- 0354); the database holds what is always true.
 --
 -- researchers: one row per researcher, the core Researcher as
 -- `definition`, checked by core before it is written. Its site is

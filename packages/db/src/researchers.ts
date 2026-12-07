@@ -1,6 +1,6 @@
 /**
  * Stored reading-room researchers, their visits and the change log (T-198a,
- * D-344): the rows of `0350_researchers.sql`. Core checks every researcher
+ * D-344): the rows of `0355_researchers.sql`. Core checks every researcher
  * and visit (`@oculus/core/researchers`); who may do what is the service's
  * (packages/service `researchers.ts`). Every read and write names one
  * organization. Its own entry point (`@oculus/db/researchers`), loaded only

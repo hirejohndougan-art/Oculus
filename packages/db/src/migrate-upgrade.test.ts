@@ -180,7 +180,7 @@ const COVERED = [
   "0340_finances_permission.sql",
   // custom_roles' permission check with the researcher permissions (T-198a);
   // the rows are untouched.
-  "0349_researcher_permissions.sql",
+  "0354_researcher_permissions.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -757,8 +757,8 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
   });
 
-  it("keeps custom roles through 0349, which then may hold the researcher permissions", async () => {
-    const { db, url } = await migratedTo("0349");
+  it("keeps custom roles through 0354, which then may hold the researcher permissions", async () => {
+    const { db, url } = await migratedTo("0354");
     const org = randomUUID();
     const user = randomUUID();
     await db.transaction(async (q) => {
@@ -783,7 +783,7 @@ describe("upgrading a database that holds data", () => {
               ${permissions}::text[], ${user}::uuid)`;
     await expect(db.execute(reading("{researchers.view,researchers.edit}"))).rejects.toThrow();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0349_researcher_permissions.sql");
+    expect(result.applied).toContain("0354_researcher_permissions.sql");
     expect(await rows()).toEqual(before);
     await db.execute(reading("{researchers.view,researchers.edit}"));
     // Editing comes with seeing.
