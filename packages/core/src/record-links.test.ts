@@ -420,7 +420,7 @@ describe("publicOutput: record links", () => {
   });
 
   it("keeps a link that names a relationship type public, as saved (T-155b1)", () => {
-    const { agent, event, place, item, all } = sample();
+    const { agent, event, place, item } = sample();
     const withRelation = {
       ...item,
       fields: {

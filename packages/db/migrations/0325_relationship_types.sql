@@ -1,4 +1,5 @@
--- Relationship types between records (T-155b1, D-318).
+-- Relationship types between records (T-155b1, D-318). Built as 0320; main
+-- reached 0321 first, so it is 0325.
 --
 -- relationship_types: the organization's two-way kinds of link ("photographed"
 -- and "photographed by"), each the core RelationshipType as `definition`.

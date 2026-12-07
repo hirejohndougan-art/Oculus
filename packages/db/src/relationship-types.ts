@@ -1,6 +1,6 @@
 /**
  * Stored relationship types (T-155b1, D-318): the rows of
- * `0320_relationship_types.sql`. Core checks each type and the whole list
+ * `0325_relationship_types.sql`. Core checks each type and the whole list
  * (`validateRelationshipType`, `indexRelationshipTypes`); who may change
  * them is the service's. These functions only read and write, in the
  * caller's transaction, within one organization.

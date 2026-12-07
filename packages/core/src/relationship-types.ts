@@ -17,9 +17,31 @@ import {
   oneOrganization,
   type OrganizationId,
 } from "./organizations.js";
-import { IssueList, shown, type JsonValue } from "./plain-data.js";
+import { types } from "node:util";
+import { isPlainObject } from "./issues.js";
+import { IssueList, readPlainData, shown, type JsonValue } from "./plain-data.js";
 import { RECORD_KINDS, type RecordKind } from "./records.js";
-import { guarded, readList, readTop, unknownKeys } from "./storage.js";
+
+/**
+ * Untrusted input read once into plain data (no Proxies, getters or
+ * prototypes), and its own keys as a null-prototype view. (Kept here, not
+ * taken from storage.ts: storage is staff-only, D-040.)
+ */
+function readInput(
+  input: unknown,
+  issues: IssueList,
+): { copy: JsonValue; data: Readonly<Record<string, JsonValue | undefined>> } | undefined {
+  if (types.isProxy(input) || !isPlainObject(input)) {
+    issues.add([], "not_an_object", "A relationship type must be a plain object.");
+    return undefined;
+  }
+  const read = readPlainData(input, [], LIMITS, issues);
+  if (read === undefined || !isPlainObject(read)) return undefined;
+  const copy = JSON.parse(JSON.stringify(read)) as Record<string, JsonValue>;
+  const data = Object.create(null) as Record<string, JsonValue | undefined>;
+  for (const key of Object.keys(copy)) data[key] = copy[key];
+  return { copy: Object.freeze(copy), data };
+}
 
 export interface RelationshipType {
   readonly organizationId: OrganizationId;
@@ -82,12 +104,20 @@ function kinds(value: JsonValue | undefined, path: string, issues: IssueList): v
 
 /** Check one relationship type from untrusted input. Never throws. */
 export function validateRelationshipType(input: unknown): Validated<RelationshipType> {
-  return guarded(() => {
+  try {
     const issues = new IssueList();
-    const view = readTop(input, "A relationship type must be a plain object.", LIMITS, issues);
+    const view = readInput(input, issues);
     if (view === undefined) return { ok: false, issues: issues.items };
     const d = view.data;
-    unknownKeys(d, KEYS, "a relationship type", issues);
+    for (const key of Object.keys(d)) {
+      if (!KEYS.includes(key)) {
+        issues.add(
+          [key],
+          "unknown_property",
+          `${shown(key)} is not a property of a relationship type.`,
+        );
+      }
+    }
     if (!isOrganizationId(d.organizationId)) {
       issues.add(["organizationId"], "invalid_organization", "Give the organization's ID.");
     }
@@ -107,19 +137,35 @@ export function validateRelationshipType(input: unknown): Validated<Relationship
     }
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: view.copy as unknown as RelationshipType };
-  }, "This relationship type could not be read as plain data.");
+  } catch {
+    return unreadable("This relationship type could not be read as plain data.");
+  }
+}
+
+function unreadable(message: string): { ok: false; issues: readonly Issue[] } {
+  return { ok: false, issues: [issue([], "unreadable", message)] };
 }
 
 /** The organization's types by key, checked whole. Never throws. */
 export function indexRelationshipTypes(
   input: unknown,
 ): Validated<ReadonlyMap<string, RelationshipType>> {
-  return guarded(() => {
-    const list = readList(input, MAX_RELATIONSHIP_TYPES, "relationship types");
-    if (!list.ok) return list;
+  try {
+    if (types.isProxy(input) || !Array.isArray(input)) {
+      return { ok: false, issues: [issue([], "not_a_list", "Give the types as a list.")] };
+    }
+    if (input.length > MAX_RELATIONSHIP_TYPES) {
+      return {
+        ok: false,
+        issues: [
+          issue([], "too_many", `At most ${String(MAX_RELATIONSHIP_TYPES)} relationship types.`),
+        ],
+      };
+    }
+    const list = [...(input as unknown[])];
     const byKey = new Map<string, RelationshipType>();
     const issues: Issue[] = [];
-    list.value.forEach((given, i) => {
+    list.forEach((given, i) => {
       const checked = validateRelationshipType(given);
       if (!checked.ok) {
         for (const f of checked.issues) issues.push(issue([i, ...f.path], f.code, f.message));
@@ -142,7 +188,9 @@ export function indexRelationshipTypes(
       return { ok: false, issues: [mixedOrganizationsIssue([], "These relationship types")] };
     }
     return { ok: true, value: byKey };
-  }, "These relationship types could not be read as plain data.");
+  } catch {
+    return unreadable("These relationship types could not be read as plain data.");
+  }
 }
 
 /** True for a value that could be a relationship type's key. */
