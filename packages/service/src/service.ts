@@ -196,6 +196,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { CollectionEventOperations } from "./collection-events.js";
+import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
 import type { NameOperations } from "./free-text-names.js";
@@ -834,6 +835,7 @@ export interface RecordService
     LoanOperations,
     ExhibitionOperations,
     CollectionEventOperations,
+    ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -5993,6 +5995,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<CollectionEventOperations>(
       async () => (await import("./collection-events.js")).collectionEventOperations(run),
       ["collectionEvents", "addCollectionEvent"],
+    ),
+    // Reading-room researchers and their visits (T-198a, D-344).
+    ...onDemand<ResearcherOperations>(
+      async () => (await import("./researchers.js")).researcherOperations(run),
+      [
+        "researchers",
+        "researcher",
+        "addResearcher",
+        "updateResearcher",
+        "deleteResearcher",
+        "addResearcherVisit",
+        "removeResearcherVisit",
+        "researcherHistory",
+      ],
     ),
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),

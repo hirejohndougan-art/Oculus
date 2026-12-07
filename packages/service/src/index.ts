@@ -265,6 +265,12 @@ export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export type { ExhibitionOperations, ExhibitionVersion, ExhibitionView } from "./exhibitions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type {
+  ResearcherOperations,
+  ResearcherView,
+  ResearcherVisitView,
+  ResearcherHistoryEntry,
+} from "./researchers.js";
+export type {
   AuthorityList,
   AuthorityOperations,
   AuthorityUses,

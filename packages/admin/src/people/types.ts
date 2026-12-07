@@ -323,6 +323,8 @@ export const PERMISSION_NAMES: Readonly<Record<string, string>> = {
   "media.attach": "Attach scans",
   "donors.view": "See donor details",
   "donors.edit": "Edit donor details",
+  "researchers.view": "See reading-room researchers",
+  "researchers.edit": "Register researchers and their visits",
   "site.settings": "Site settings",
   "site.people": "Manage the site's people",
 };

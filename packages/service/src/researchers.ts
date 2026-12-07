@@ -1,0 +1,488 @@
+/**
+ * Reading-room researchers and their visits through the service (T-198a,
+ * D-344; core: `@oculus/core/researchers`; db: `@oculus/db/researchers`).
+ *
+ * **Who.** A researcher belongs to a site (the reading room where they
+ * registered). Reading them takes `researchers.view`, changing them
+ * `researchers.edit`, each held for the whole catalog of that site (a grant
+ * on the site or on every site); system managers may do everything. A
+ * researcher out of the person's sites, another organization's and a
+ * missing one answer alike (`unknown_researcher`). Moving a researcher to
+ * another site takes `researchers.edit` on both. A visit is to one of the
+ * sites where the person holds `researchers.edit`.
+ *
+ * **Deleting on request** removes the researcher and every visit at once.
+ * The change log (`researcher_events`) keeps what happened, when and by
+ * which staff member, never the researcher's name or details.
+ *
+ * STAFF ONLY: private data about real people. Nothing here reaches public
+ * output, exports or Claude (no assistant ability holds these permissions).
+ */
+import {
+  grantPermissions,
+  issue,
+  type Access,
+  type OrganizationId,
+  type RolePermission,
+} from "@oculus/core";
+import {
+  MAX_RESEARCHERS_LISTED,
+  MAX_VISITS_LISTED,
+  RESEARCHER_INPUT_KEYS,
+  VISIT_INPUT_KEYS,
+  isResearcherId,
+  newResearcherId,
+  newResearcherVisitId,
+  validateResearcher,
+  validateResearcherVisit,
+  type Researcher,
+  type ResearcherVisit,
+} from "@oculus/core/researchers";
+import { sql, type Queryable } from "@oculus/db";
+import {
+  deleteResearcher,
+  deleteResearcherVisit,
+  insertResearcher,
+  insertResearcherEvent,
+  insertResearcherVisit,
+  listResearcherEvents,
+  listResearcherVisits,
+  listResearchers,
+  readResearcher,
+  readResearcherVisit,
+  updateResearcher,
+  type ResearcherEventKind,
+  type StoredResearcher,
+} from "@oculus/db/researchers";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { hasOnly, own, type Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** The most change-log entries one researcher's history reads. */
+const MAX_EVENTS_LISTED = 1000;
+
+export interface ResearcherView {
+  readonly researcher: Researcher;
+  readonly version: number;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+}
+
+export interface ResearcherVisitView {
+  readonly visit: ResearcherVisit;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+}
+
+export interface ResearcherHistoryEntry {
+  readonly kind: ResearcherEventKind;
+  readonly siteId: string;
+  readonly actor: string;
+  readonly at: string;
+}
+
+export interface ResearcherOperations {
+  /** The researchers the person may see, by name; `siteId` narrows to one site. */
+  researchers(
+    context: unknown,
+    filter: { readonly siteId?: unknown },
+  ): Promise<
+    ServiceResult<{ readonly researchers: readonly ResearcherView[]; readonly more: boolean }>
+  >;
+  /** One researcher with their visits, the latest first. */
+  researcher(
+    context: unknown,
+    researcherId: unknown,
+  ): Promise<
+    ServiceResult<{
+      readonly researcher: ResearcherView;
+      readonly visits: readonly ResearcherVisitView[];
+    }>
+  >;
+  addResearcher(context: unknown, input: unknown): Promise<ServiceResult<ResearcherView>>;
+  updateResearcher(
+    context: unknown,
+    researcherId: unknown,
+    input: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<ResearcherView>>;
+  /** Deletes a researcher and their visits (on request, D-344). */
+  deleteResearcher(context: unknown, researcherId: unknown): Promise<ServiceResult<null>>;
+  addResearcherVisit(
+    context: unknown,
+    researcherId: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<ResearcherVisitView>>;
+  removeResearcherVisit(
+    context: unknown,
+    researcherId: unknown,
+    visitId: unknown,
+  ): Promise<ServiceResult<null>>;
+  /** What happened to a researcher's entry, oldest first (no names). */
+  researcherHistory(
+    context: unknown,
+    researcherId: unknown,
+  ): Promise<ServiceResult<readonly ResearcherHistoryEntry[]>>;
+}
+
+function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): ServiceRefusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN_RESEARCHER = (): ServiceRefusal =>
+  refusal(["researcherId"], "unknown_researcher", "There is no such researcher here.");
+const UNKNOWN_VISIT = (): ServiceRefusal =>
+  refusal(["visitId"], "unknown_visit", "There is no such visit here.");
+const UNKNOWN_SITE = (path: string[]): ServiceRefusal =>
+  refusal(path, "unknown_site", "There is no such site here, or you can't add researchers to it.");
+const VERSION_CONFLICT = (): ServiceRefusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "version_conflict",
+    "Someone changed this researcher since you opened it. Load it again.",
+  );
+const BAD_VERSION = (): ServiceRefusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "invalid_version",
+    "Give the version you edited (a whole number) as expectedVersion.",
+  );
+
+/**
+ * Where `access` holds `permission` for the whole catalog: `"all"` (a
+ * system manager, or a grant on every site), or those sites.
+ */
+export function researcherSites(
+  access: Access,
+  permission: RolePermission,
+): "all" | ReadonlySet<string> {
+  if (access.systemManager) return "all";
+  const sites = new Set<string>();
+  for (const g of access.grants) {
+    if (g.scope !== null || !grantPermissions(g).includes(permission)) continue;
+    if (g.siteId === null) return "all";
+    sites.add(g.siteId);
+  }
+  return sites;
+}
+
+const reaches = (sites: "all" | ReadonlySet<string>, siteId: string): boolean =>
+  sites === "all" || sites.has(siteId);
+
+function view(stored: StoredResearcher): ResearcherView | undefined {
+  const valid = validateResearcher(stored.definition);
+  if (!valid.ok) return undefined;
+  return Object.freeze({
+    researcher: valid.value,
+    version: stored.version,
+    createdBy: stored.createdBy,
+    createdAt: stored.createdAt,
+    updatedBy: stored.updatedBy,
+    updatedAt: stored.updatedAt,
+  });
+}
+
+/** The researcher fields given, as an object of only the known keys; undefined when others are given. */
+function fieldsOf(input: unknown, keys: readonly string[]): Record<string, unknown> | undefined {
+  if (!hasOnly(input, keys)) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    const value = own(input, key);
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+export function researcherOperations(run: Runner): ResearcherOperations {
+  async function accessFor(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+  ): Promise<{ ok: true; userId: string; access: Access } | ServiceRefusal> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    return { ok: true, userId: access.userId, access: access.value };
+  }
+
+  async function today(tx: Queryable, org: OrganizationId): Promise<string> {
+    const [row] = await tx.rows<{ today: string | null }>(
+      sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+    );
+    return row?.today ?? new Date().toISOString().slice(0, 10);
+  }
+
+  /** Whether the site is the organization's. */
+  async function siteExists(tx: Queryable, org: OrganizationId, siteId: unknown): Promise<boolean> {
+    if (!isResearcherId(siteId)) return false;
+    const rows = await tx.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.sites
+      WHERE organization_id = ${org}::uuid AND id = ${siteId}::uuid`);
+    return rows.length > 0;
+  }
+
+  /** The researcher if the person holds `permission` on its site (locked FOR UPDATE for a change). */
+  async function reachable(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    researcherId: unknown,
+    permission: "researchers.view" | "researchers.edit",
+  ): Promise<{ ok: true; stored: StoredResearcher } | ServiceRefusal> {
+    if (!isResearcherId(researcherId)) return UNKNOWN_RESEARCHER();
+    const stored = await readResearcher(tx, org, researcherId, permission === "researchers.edit");
+    if (stored === undefined) return UNKNOWN_RESEARCHER();
+    if (!reaches(researcherSites(access, "researchers.view"), stored.siteId)) {
+      return UNKNOWN_RESEARCHER();
+    }
+    if (!reaches(researcherSites(access, permission), stored.siteId)) return NOT_PERMITTED();
+    return { ok: true, stored };
+  }
+
+  async function log(
+    tx: Queryable,
+    org: OrganizationId,
+    researcherId: string,
+    siteId: string,
+    kind: ResearcherEventKind,
+    actor: string,
+  ): Promise<void> {
+    await insertResearcherEvent(tx, { organizationId: org, researcherId, siteId, kind, actor });
+  }
+
+  return {
+    researchers(context, filter) {
+      return run("researchers", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const sites = researcherSites(a.access, "researchers.view");
+        const siteId = filter.siteId;
+        let wanted: "all" | readonly string[];
+        if (siteId !== undefined) {
+          if (typeof siteId !== "string" || !isResearcherId(siteId) || !reaches(sites, siteId)) {
+            return UNKNOWN_SITE(["siteId"]);
+          }
+          wanted = [siteId];
+        } else {
+          wanted = sites === "all" ? "all" : [...sites];
+          if (wanted !== "all" && wanted.length === 0) return NOT_PERMITTED();
+        }
+        const rows = await listResearchers(tx, org, wanted, MAX_RESEARCHERS_LISTED + 1);
+        const views = rows
+          .slice(0, MAX_RESEARCHERS_LISTED)
+          .map(view)
+          .filter((v): v is ResearcherView => v !== undefined);
+        return {
+          ok: true,
+          value: Object.freeze({
+            researchers: Object.freeze(views),
+            more: rows.length > MAX_RESEARCHERS_LISTED,
+          }),
+        };
+      });
+    },
+
+    researcher(context, researcherId) {
+      return run("researcher", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.view");
+        if (!found.ok) return found;
+        const shown = view(found.stored);
+        if (shown === undefined) throw new Error("A stored researcher doesn't read back.");
+        const visits: ResearcherVisitView[] = [];
+        for (const v of await listResearcherVisits(
+          tx,
+          org,
+          shown.researcher.id,
+          MAX_VISITS_LISTED,
+        )) {
+          const valid = validateResearcherVisit(v.definition, "9999-12-31");
+          if (valid.ok) {
+            visits.push(
+              Object.freeze({
+                visit: valid.value,
+                recordedBy: v.recordedBy,
+                recordedAt: v.recordedAt,
+              }),
+            );
+          }
+        }
+        return {
+          ok: true,
+          value: Object.freeze({ researcher: shown, visits: Object.freeze(visits) }),
+        };
+      });
+    },
+
+    addResearcher(context, input) {
+      return run("addResearcher", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const fields = fieldsOf(input, RESEARCHER_INPUT_KEYS);
+        if (fields === undefined) {
+          return refusal(
+            ["researcher"],
+            "invalid_request",
+            `A researcher is given as ${RESEARCHER_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        const editSites = researcherSites(a.access, "researchers.edit");
+        if (editSites !== "all" && editSites.size === 0) return NOT_PERMITTED();
+        const siteId = fields.siteId;
+        if (
+          typeof siteId !== "string" ||
+          !reaches(editSites, siteId) ||
+          !(await siteExists(tx, org, siteId))
+        ) {
+          return UNKNOWN_SITE(["siteId"]);
+        }
+        const checked = validateResearcher({
+          id: newResearcherId(),
+          organizationId: org,
+          ...fields,
+        });
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const stored = await insertResearcher(tx, checked.value, a.userId);
+        await log(tx, org, checked.value.id, stored.siteId, "created", a.userId);
+        const shown = view(stored);
+        if (shown === undefined) throw new Error("A saved researcher doesn't read back.");
+        return { ok: true, value: shown };
+      });
+    },
+
+    updateResearcher(context, researcherId, input, options) {
+      return run("updateResearcher", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const expected = options.expectedVersion;
+        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
+          return BAD_VERSION();
+        }
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.edit");
+        if (!found.ok) return found;
+        const fields = fieldsOf(input, RESEARCHER_INPUT_KEYS);
+        if (fields === undefined) {
+          return refusal(
+            ["researcher"],
+            "invalid_request",
+            `A researcher is given as ${RESEARCHER_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        const siteId = fields.siteId;
+        if (
+          siteId !== found.stored.siteId &&
+          (typeof siteId !== "string" ||
+            !reaches(researcherSites(a.access, "researchers.edit"), siteId) ||
+            !(await siteExists(tx, org, siteId)))
+        ) {
+          return UNKNOWN_SITE(["siteId"]);
+        }
+        if (found.stored.version !== expected) return VERSION_CONFLICT();
+        const id = (found.stored.definition as { id: string }).id;
+        const checked = validateResearcher({ id, organizationId: org, ...fields });
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const stored = await updateResearcher(tx, checked.value, expected, a.userId);
+        if (stored === undefined) return VERSION_CONFLICT();
+        await log(tx, org, id, stored.siteId, "changed", a.userId);
+        const shown = view(stored);
+        if (shown === undefined) throw new Error("A saved researcher doesn't read back.");
+        return { ok: true, value: shown };
+      });
+    },
+
+    deleteResearcher(context, researcherId) {
+      return run("deleteResearcher", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.edit");
+        if (!found.ok) return found;
+        const id = (found.stored.definition as { id: string }).id;
+        if (!(await deleteResearcher(tx, org, id))) return UNKNOWN_RESEARCHER();
+        await log(tx, org, id, found.stored.siteId, "deleted", a.userId);
+        return { ok: true, value: null };
+      });
+    },
+
+    addResearcherVisit(context, researcherId, input) {
+      return run("addResearcherVisit", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.edit");
+        if (!found.ok) return found;
+        const fields = fieldsOf(input, VISIT_INPUT_KEYS);
+        if (fields === undefined) {
+          return refusal(
+            ["visit"],
+            "invalid_request",
+            `A visit is given as ${VISIT_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        // The researcher's own reading room unless another is named.
+        const siteId = fields.siteId ?? found.stored.siteId;
+        if (
+          typeof siteId !== "string" ||
+          !reaches(researcherSites(a.access, "researchers.edit"), siteId) ||
+          !(await siteExists(tx, org, siteId))
+        ) {
+          return UNKNOWN_SITE(["siteId"]);
+        }
+        const id = (found.stored.definition as { id: string }).id;
+        const checked = validateResearcherVisit(
+          { id: newResearcherVisitId(), organizationId: org, researcherId: id, ...fields, siteId },
+          await today(tx, org),
+        );
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const stored = await insertResearcherVisit(tx, checked.value, a.userId);
+        await log(tx, org, id, siteId, "visit_added", a.userId);
+        return {
+          ok: true,
+          value: Object.freeze({
+            visit: checked.value,
+            recordedBy: stored.recordedBy,
+            recordedAt: stored.recordedAt,
+          }),
+        };
+      });
+    },
+
+    removeResearcherVisit(context, researcherId, visitId) {
+      return run("removeResearcherVisit", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.edit");
+        if (!found.ok) return found;
+        const id = (found.stored.definition as { id: string }).id;
+        if (!isResearcherId(visitId)) return UNKNOWN_VISIT();
+        const visit = await readResearcherVisit(tx, org, visitId);
+        const def = visit?.definition as { researcherId?: unknown; siteId?: unknown } | undefined;
+        if (def?.researcherId !== id) return UNKNOWN_VISIT();
+        const siteId = typeof def.siteId === "string" ? def.siteId : found.stored.siteId;
+        if (!(await deleteResearcherVisit(tx, org, visitId))) return UNKNOWN_VISIT();
+        await log(tx, org, id, siteId, "visit_removed", a.userId);
+        return { ok: true, value: null };
+      });
+    },
+
+    researcherHistory(context, researcherId) {
+      return run("researcherHistory", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.view");
+        if (!found.ok) return found;
+        const id = (found.stored.definition as { id: string }).id;
+        const events = await listResearcherEvents(tx, org, id, MAX_EVENTS_LISTED);
+        return { ok: true, value: Object.freeze(events.map((e) => Object.freeze({ ...e }))) };
+      });
+    },
+  };
+}
