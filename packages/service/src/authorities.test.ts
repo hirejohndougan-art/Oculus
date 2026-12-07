@@ -516,6 +516,19 @@ describe("nameGroups (T-138e2)", () => {
       ["john smith", ["Dr. John Smith"], 1],
     ]);
     expect(listed.groups[0]?.records[0]?.recordId).toBe(b);
+    // A list link field: a name is done once a link's label has its name key,
+    // and the record's other names still show.
+    const f = await make(w.s1, "Invented letter F", {
+      names_text: ["Doe, Jane", "John Smith"],
+      subjects: [{ recordId: w.smith, label: "Smith, John" }],
+    });
+    const inList = ok(
+      await service.nameGroups(c1, { ...opts, textField: "names_text", linkField: "subjects" }),
+    );
+    const doe = inList.groups.find((g) => g.key === "doe jane");
+    const smithInList = inList.groups.find((g) => g.key === "john smith");
+    expect(doe?.records.map((r) => r.recordId)).toEqual([b, f]);
+    expect(smithInList?.records.map((r) => r.recordId)).toEqual([b]);
   });
 
   it("refuses a template, field or option it can't use", async () => {

@@ -109,7 +109,7 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
         const fields = template.value.template.fields;
         const text = fields.find((f) => f.key === textField);
         const link = fields.find((f) => f.key === linkField);
-        if (text === undefined || (text.kind !== "text" && text.kind !== "long_text")) {
+        if (text?.kind !== "text") {
           return refusal(
             ["textField"],
             "invalid_field",
@@ -128,6 +128,8 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
           sql`SELECT set_config('statement_timeout', ${String(searchTimeoutMs)}, true)`,
         );
         try {
+          // A single link field that links anywhere is done; in a list, a
+          // name is done once a link's label has its name key.
           const read = await recordsWithNames(
             tx,
             who.organizationId,
@@ -135,15 +137,17 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
             templateKey,
             textField,
             linkField,
+            onlyUnlinked && !link.repeatable,
           );
           const groups = new Map<string, Building>();
           for (const record of read.records) {
-            if (onlyUnlinked && record.linked.length > 0) continue;
+            const linkedKeys = new Set(record.linkedLabels.map((l) => authorityNameKey(l)));
             const seen = new Set<string>();
             for (const raw of record.names) {
               const name = raw.trim();
               const key = authorityNameKey(name);
               if (key === "" || seen.has(key)) continue;
+              if (onlyUnlinked && linkedKeys.has(key)) continue;
               seen.add(key);
               let group = groups.get(key);
               if (group === undefined) {
@@ -159,6 +163,7 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
                   state: record.state,
                   version: record.version,
                   linked: record.linked,
+                  linkedLabels: record.linkedLabels,
                   name,
                 });
               }

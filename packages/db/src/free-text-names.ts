@@ -39,6 +39,8 @@ export interface NamedRecord {
   readonly names: readonly string[];
   /** The record IDs already in the link field. */
   readonly linked: readonly string[];
+  /** The labels of those links, as stored. */
+  readonly linkedLabels: readonly string[];
 }
 
 export interface NamedRecords {
@@ -58,6 +60,8 @@ export async function recordsWithNames(
   templateKey: string,
   textField: string,
   linkField: string,
+  /** Leave out records whose link field already links somewhere (in the query, before the limit). */
+  excludeLinked = false,
 ): Promise<NamedRecords> {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
   if (sites !== "all" && (!Array.isArray(sites) || !sites.every((s) => isSiteId(s)))) {
@@ -74,17 +78,22 @@ export async function recordsWithNames(
     version: number;
     names: string[] | null;
     linked: string[] | null;
+    linked_labels: string[] | null;
   }>(sql`
     SELECT r.id::text AS id, r.title, r.workflow_state, r.version,
            ARRAY(SELECT jsonb_path_query(r.fields -> ${textField}::text,
                                          'lax $[*] ? (@.type() == "string")') #>> '{}') AS names,
            ARRAY(SELECT jsonb_path_query(r.fields -> ${linkField}::text,
-                                         'lax $[*].recordId ? (@.type() == "string")') #>> '{}') AS linked
+                                         'lax $[*].recordId ? (@.type() == "string")') #>> '{}') AS linked,
+           ARRAY(SELECT jsonb_path_query(r.fields -> ${linkField}::text,
+                                         'lax $[*].label ? (@.type() == "string")') #>> '{}') AS linked_labels
     FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid
       AND r.template_key = ${templateKey}::text
       AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
       AND jsonb_path_exists(r.fields -> ${textField}::text, 'lax $[*] ? (@.type() == "string")')
+      AND NOT (${excludeLinked}::boolean AND coalesce(jsonb_path_exists(
+        r.fields -> ${linkField}::text, 'lax $[*] ? (@.recordId.type() == "string")'), false))
     ORDER BY lower(r.title), r.title, r.id
     LIMIT ${MAX_NAME_RECORDS + 1}::integer`);
   const records = rows.slice(0, MAX_NAME_RECORDS).map((row): NamedRecord => {
@@ -98,6 +107,7 @@ export async function recordsWithNames(
       version: row.version,
       names: Object.freeze([...(row.names ?? [])]),
       linked: Object.freeze([...(row.linked ?? [])]),
+      linkedLabels: Object.freeze([...(row.linked_labels ?? [])]),
     });
   });
   return Object.freeze({

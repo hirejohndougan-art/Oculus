@@ -23,6 +23,7 @@ const R1 = "55555555-5555-4555-8555-555555555555";
 const R2 = "66666666-6666-4666-8666-666666666666";
 const R3 = "77777777-7777-4777-8777-777777777777";
 const R4 = "88888888-8888-4888-8888-888888888888";
+const R5 = "99999999-9999-4999-8999-999999999999";
 
 const field = (repeatable: boolean): FieldDefinition => ({
   key: "creator",
@@ -87,9 +88,15 @@ describe("linkGroup", () => {
       [`GET /api/records/${R2}`]: read(R2, { creator_text: "Teller, Ada" }, 5),
       [`PUT /api/records/${R2}`]: [409, { error: "review_required" }],
       [`POST /api/records/${R2}/proposals`]: [201, { change: {} }],
-      [`GET /api/records/${R3}`]: read(R3, { creator: { recordId: OTHER, label: "Other" } }, 1),
+      [`GET /api/records/${R3}`]: read(
+        R3,
+        { creator_text: "Ada", creator: { recordId: OTHER, label: "Other" } },
+        1,
+      ),
       [`GET /api/records/${R4}`]: read(R4, { creator_text: "A. Teller" }, 2),
       [`PUT /api/records/${R4}`]: [412, { error: "version_conflict" }],
+      // Its name was changed since the list was read: left alone.
+      [`GET /api/records/${R5}`]: read(R5, { creator_text: "Doe, Jane" }, 4),
     });
     const group = (id: string, name: string) => ({
       recordId: id,
@@ -101,20 +108,32 @@ describe("linkGroup", () => {
     });
     const outcome = await linkGroup(
       SITE_1,
-      [group(R1, "Ada Teller"), group(R2, "Teller, Ada"), group(R3, "Ada"), group(R4, "A. Teller")],
+      [
+        group(R1, "Ada Teller"),
+        group(R2, "Teller, Ada"),
+        group(R3, "Ada"),
+        group(R4, "A. Teller"),
+        group(R5, "Ada Teller"),
+      ],
       field(false),
-      AGENT,
+      "creator_text",
+      { recordId: AGENT, title: "Invented Ada Teller" },
     );
     expect(outcome.saved).toBe(1);
     expect(outcome.proposed).toBe(1);
     expect(outcome.skipped).toBe(1);
+    expect(outcome.changedSince).toBe(1);
+    expect(sent.some((x) => x.method === "PUT" && x.path === `/api/records/${R5}`)).toBe(false);
     expect(outcome.failed.map((f) => f.title)).toEqual(["Invented record 88"]);
     const put = sent.find((s) => s.method === "PUT" && s.path === `/api/records/${R1}`);
     expect(put?.headers["if-match"]).toBe('"v3"');
     expect(put?.headers["x-oculus-site"]).toBe(SITE_1);
     expect(put?.body).toMatchObject({
       record: {
-        fields: { creator_text: "Ada Teller", creator: { recordId: AGENT, label: "Ada Teller" } },
+        fields: {
+          creator_text: "Ada Teller",
+          creator: { recordId: AGENT, label: "Invented Ada Teller" },
+        },
       },
     });
     const proposal = sent.find((s) => s.path === `/api/records/${R2}/proposals`);

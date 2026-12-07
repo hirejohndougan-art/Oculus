@@ -55,6 +55,8 @@ export interface LinkOutcome {
   readonly proposed: number;
   /** Records whose single link field already links to another record. */
   readonly skipped: number;
+  /** Records whose text changed since the list was read: left as they are. */
+  readonly changedSince: number;
   readonly failed: readonly { readonly title: string; readonly problem: string }[];
 }
 
@@ -86,22 +88,46 @@ export function withLink(
   return { ...record, fields: { ...fields, [field.key]: next } };
 }
 
-/** Links each record of the group, one at a time, through the record routes. */
+/** Whether the record's text field still holds the name (one value, or an entry of a list). */
+export function stillNamed(
+  record: ReadRecordReply["record"],
+  textField: string,
+  name: string,
+): boolean {
+  const fields = record.fields;
+  if (!Object.hasOwn(fields, textField)) return false;
+  const value = fields[textField];
+  const values = Array.isArray(value) ? (value as unknown[]) : [value];
+  return values.some((v) => typeof v === "string" && v.trim() === name);
+}
+
+/**
+ * Links each record of the group, one at a time, through the record routes.
+ * The link's label is the authority's own name (never the typed text,
+ * which may sit in a staff-only field while the link is public). A record
+ * whose text no longer holds the name it was grouped by is left as it is.
+ */
 export async function linkGroup(
   siteId: string,
   records: readonly GroupRecord[],
   field: FieldDefinition,
-  authorityId: string,
+  textField: string,
+  authority: { readonly recordId: string; readonly title: string },
 ): Promise<LinkOutcome> {
   let saved = 0;
   let proposed = 0;
   let skipped = 0;
+  let changedSince = 0;
   const failed: { title: string; problem: string }[] = [];
   for (const r of records) {
     const base = `/api/records/${encodeURIComponent(r.recordId)}`;
     try {
       const reply = await api<ReadRecordReply>(base, { site: siteId });
-      const changed = withLink(reply.record, field, authorityId, r.name);
+      if (!stillNamed(reply.record, textField, r.name)) {
+        changedSince += 1;
+        continue;
+      }
+      const changed = withLink(reply.record, field, authority.recordId, authority.title);
       if (changed === "same") continue;
       if (changed === "elsewhere") {
         skipped += 1;
@@ -123,7 +149,7 @@ export async function linkGroup(
             r.recordId,
             changed,
             reply.version,
-            `Linked "${r.name}" to an authority.`,
+            "Linked a name typed as text to its authority (Link typed names).",
           );
           proposed += 1;
         } else {
@@ -134,7 +160,7 @@ export async function linkGroup(
       failed.push({ title: r.title, problem: problemText(error) });
     }
   }
-  return { saved, proposed, skipped, failed };
+  return { saved, proposed, skipped, changedSince, failed };
 }
 
 function outcomeText(o: LinkOutcome): string {
@@ -143,6 +169,11 @@ function outcomeText(o: LinkOutcome): string {
   if (o.proposed > 0) parts.push(`${String(o.proposed)} sent for review`);
   if (o.skipped > 0)
     parts.push(`${String(o.skipped)} left as they were (they already link to another record)`);
+  if (o.changedSince > 0) {
+    parts.push(
+      `${String(o.changedSince)} left as they were (their name was changed since the list was read)`,
+    );
+  }
   if (o.failed.length > 0) parts.push(`${String(o.failed.length)} not saved`);
   return parts.length === 0 ? "Nothing needed changing." : `${parts.join(", ")}.`;
 }
@@ -151,6 +182,7 @@ function GroupCard(props: {
   readonly siteId: string;
   readonly group: NameGroup;
   readonly field: FieldDefinition;
+  readonly textField: string;
   readonly onDone: () => void;
 }) {
   const { group } = props;
@@ -207,11 +239,31 @@ function GroupCard(props: {
           onPress={() => {
             setBusy(true);
             setOutcome(undefined);
-            void linkGroup(props.siteId, group.records, props.field, target)
-              .then((o) => {
-                setOutcome(o);
-                props.onDone();
-              })
+            const suggested = group.suggestions.find((x) => x.recordId === target);
+            // A pasted ID: its own name, as the record routes give it to this person.
+            const authority =
+              suggested === undefined
+                ? api<ReadRecordReply>(`/api/records/${encodeURIComponent(target)}`, {
+                    site: props.siteId,
+                  }).then((reply) => ({ recordId: target, title: reply.record.title }))
+                : Promise.resolve(suggested);
+            void authority
+              .then((a) => linkGroup(props.siteId, group.records, props.field, props.textField, a))
+              .then(
+                (o) => {
+                  setOutcome(o);
+                  props.onDone();
+                },
+                (error: unknown) => {
+                  setOutcome({
+                    saved: 0,
+                    proposed: 0,
+                    skipped: 0,
+                    changedSince: 0,
+                    failed: [{ title: "The record to link to", problem: problemText(error) }],
+                  });
+                },
+              )
               .finally(() => {
                 setBusy(false);
               });
@@ -261,7 +313,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
   const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
   const template = templates.data?.find((t) => t.key === templateKey);
   const fields = template?.template.fields ?? [];
-  const textFields = fields.filter((f) => f.kind === "text" || f.kind === "long_text");
+  const textFields = fields.filter((f) => f.kind === "text");
   const linkFields = fields.filter((f) => f.kind === "record_link");
   const linkDef = linkFields.find((f) => f.key === linkField);
   const ready =
@@ -289,7 +341,8 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
             Names typed as plain text on {props.siteName}&apos;s records, grouped when they are
             likely one person, family, organization, place or event. Link each group to its
             authority: every record is saved as an ordinary edit, with its history, and sent for
-            review where your organization asks for it.
+            review where your organization asks for it. The link shows the authority&apos;s own
+            name; the typed text stays as it is.
           </p>
         </div>
         <div className={styles.actions}>
@@ -370,8 +423,10 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
               siteId={siteId}
               group={g}
               field={linkDef}
+              textField={textField}
               onDone={() => {
                 void queries.invalidateQueries({ queryKey: ["authorities", siteId] });
+                void queries.invalidateQueries({ queryKey: ["name-groups", siteId] });
               }}
             />
           ))}
