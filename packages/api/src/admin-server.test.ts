@@ -568,8 +568,11 @@ describe("the background jobs (S-063)", () => {
     await db.execute(sql`DELETE FROM public.host_checks`);
   }, 40_000);
 
-  /** A mailer whose notice lane counts the notice runs (each run asks its room first). */
-  function countingMailer(): { mailer: Mailer; runs: () => number } {
+  /**
+   * A mailer whose notice lane counts the notice runs (each run asks its room
+   * first). `realSender` is what the transport declared (S-169, D-280).
+   */
+  function countingMailer(realSender: boolean): { mailer: Mailer; runs: () => number } {
     let runs = 0;
     const nothing = (): Promise<void> => Promise.resolve();
     const mailer = {
@@ -584,13 +587,14 @@ describe("the background jobs (S-063)", () => {
           return 0;
         },
       },
+      realSender,
       close: nothing,
     } as unknown as Mailer;
     return { mailer, runs: () => runs };
   }
 
   it("runs the two-step alert notices with SMTP set up, and stops them when it closes", async () => {
-    const { mailer, runs } = countingMailer();
+    const { mailer, runs } = countingMailer(true);
     const app = await buildAdminServer({
       db,
       env: { ...DEV, OCULUS_SMTP_HOST: "smtp.invalid" },
@@ -611,10 +615,47 @@ describe("the background jobs (S-063)", () => {
   }, 30_000);
 
   it("doesn't run them without SMTP: the development sender tells no one", async () => {
-    const { mailer, runs } = countingMailer();
+    const { mailer, runs } = countingMailer(false);
     const app = await buildAdminServer({
       db,
       env: DEV,
+      adminFiles: files,
+      mailer,
+      housekeeping: { cleanupFirstAfterMs: 60_000, noticesEveryMs: 10 },
+    });
+    try {
+      await sleep(200);
+    } finally {
+      await app.close();
+    }
+    expect(runs()).toBe(0);
+  }, 30_000);
+
+  // S-169 (D-280): the mailer's transport decides, not OCULUS_SMTP_HOST.
+  it("runs them with an email service over HTTPS and no SMTP host", async () => {
+    // A mailer whose transport declared `https` (mail.test.ts checks createMailer's side).
+    const { mailer, runs } = countingMailer(true);
+    const app = await buildAdminServer({
+      db,
+      env: DEV,
+      adminFiles: files,
+      mailer,
+      housekeeping: { cleanupFirstAfterMs: 60_000, noticesEveryMs: 10 },
+    });
+    try {
+      const deadline = Date.now() + 15_000;
+      while (runs() < 2 && Date.now() < deadline) await sleep(20);
+      expect(runs()).toBeGreaterThanOrEqual(2);
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
+
+  it("doesn't run them with the development sender even when OCULUS_SMTP_HOST is set", async () => {
+    const { mailer, runs } = countingMailer(false);
+    const app = await buildAdminServer({
+      db,
+      env: { ...DEV, OCULUS_SMTP_HOST: "smtp.invalid" },
       adminFiles: files,
       mailer,
       housekeeping: { cleanupFirstAfterMs: 60_000, noticesEveryMs: 10 },

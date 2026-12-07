@@ -33,7 +33,13 @@ import {
   renderUpdateRolledBack,
   renderTwoStepCode,
 } from "./mail-messages.js";
-import { classifyMailError, createOutbox, laneOf, MailRefusedError } from "./mail-outbox.js";
+import {
+  classifyMailError,
+  createOutbox,
+  isRealSender,
+  laneOf,
+  MailRefusedError,
+} from "./mail-outbox.js";
 import { parseMail, startFakeSmtp, type FakeSmtp } from "./smtp-server.fixtures.js";
 import type { ApiLogRecord } from "./staff-api.js";
 
@@ -1066,5 +1072,50 @@ describe("the donor's copy of a signed deed (T-067f4a)", () => {
       `[attached: signed-deed-2026-11-29-0123abcd.pdf, ${String(PDF.length)} bytes]`,
     );
     expect(written.join("")).not.toContain("%PDF-");
+  });
+});
+
+// S-169 (D-280): "a real sender" is decided in one place, by the transport.
+describe("which senders really reach people", () => {
+  const closing: Mailer[] = [];
+  afterAll(async () => {
+    for (const m of closing) await m.close();
+  });
+  const nothing = (): Promise<void> => Promise.resolve();
+  const made = (transport: Parameters<typeof createMailer>[0]["transport"]): Mailer => {
+    const m = createMailer({ transport, adminOrigin: ORIGIN, production: false, log });
+    closing.push(m);
+    return m;
+  };
+
+  it("decides each kind in isRealSender", () => {
+    expect(isRealSender("smtp")).toBe(true);
+    expect(isRealSender("https")).toBe(true);
+    expect(isRealSender("development")).toBe(false);
+    expect(isRealSender(undefined)).toBe(false);
+  });
+
+  it("counts SMTP", () => {
+    const config = smtpConfigFromEnv({ ...ENV, OCULUS_SMTP_PORT: "2525" });
+    expect(made(smtpTransport(config)).realSender).toBe(true);
+    const fromEnv = mailerFromEnv(ENV, { log });
+    closing.push(fromEnv);
+    expect(fromEnv.realSender).toBe(true);
+  });
+
+  it("counts an email service over HTTPS", () => {
+    expect(made({ sender: "https", send: nothing }).realSender).toBe(true);
+  });
+
+  it("doesn't count the development sender, even with OCULUS_SMTP_HOST in its environment", () => {
+    const dev = { NODE_ENV: "development", OCULUS_SMTP_HOST: "smtp.invented.example" };
+    expect(made(devTransport({ env: dev, log })).realSender).toBe(false);
+    const fromEnv = mailerFromEnv({ NODE_ENV: "development" }, { log, write: () => undefined });
+    closing.push(fromEnv);
+    expect(fromEnv.realSender).toBe(false);
+  });
+
+  it("doesn't count a transport that declares no kind", () => {
+    expect(made({ send: nothing }).realSender).toBe(false);
   });
 });

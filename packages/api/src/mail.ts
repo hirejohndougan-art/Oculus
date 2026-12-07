@@ -80,6 +80,7 @@ import {
 } from "./mail-messages.js";
 import {
   createOutbox,
+  isRealSender,
   MailRefusedError,
   type MailOutbox,
   type MailTransport,
@@ -241,6 +242,7 @@ export function smtpTransport(config: SmtpConfig, testing: SmtpTestingOptions = 
     disableUrlAccess: true,
   });
   return {
+    sender: "smtp",
     async send(mail: RenderedMail, signal: AbortSignal): Promise<void> {
       await transporter.sendMail({
         from: { name: config.from.name, address: config.from.address },
@@ -303,6 +305,7 @@ export function devTransport(options: DevTransportOptions): MailTransport {
       process.stderr.write(text);
     });
   return {
+    sender: "development",
     send(mail: RenderedMail): Promise<void> {
       if (isProduction(env)) {
         return Promise.reject(
@@ -356,6 +359,14 @@ export interface Mailer {
     message: DeedFormLinkMailInput,
     signal?: AbortSignal,
   ) => Promise<void>;
+  /**
+   * Whether mail really reaches people (S-169, D-280): `isRealSender` of the
+   * transport's declared kind (SMTP or an email service over HTTPS, never
+   * the development sender). The two-step alert notices run only with one,
+   * and only then is email "set up" for emailed codes and for sending
+   * invitation and reset links instead of showing them.
+   */
+  readonly realSender: boolean;
   readonly outbox: MailOutbox;
   /** Stops the outbox (drops what is waiting, aborts sends in progress). */
   close(): Promise<void>;
@@ -419,6 +430,7 @@ export function createMailer(options: MailerOptions): Mailer {
     deliverDeedCopy: (message) => hand("deed_copy", undefined, () => renderDeedCopy(message)),
     deliverUpdateRolledBack: (message) =>
       hand("update_rolled_back", undefined, () => renderUpdateRolledBack(message, origin)),
+    realSender: isRealSender(options.transport.sender),
     outbox,
     close: () => outbox.close(),
   } satisfies Mailer);

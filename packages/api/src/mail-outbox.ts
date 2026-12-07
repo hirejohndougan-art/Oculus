@@ -44,6 +44,35 @@ import type { MailKind, RenderedMail } from "./mail-messages.js";
 /** Sends one message. Rejects on failure; `classifyMailError` reads what it rejects with. */
 export interface MailTransport {
   send(mail: RenderedMail, signal: AbortSignal): Promise<void>;
+  /**
+   * How this transport delivers (S-169, D-280). Only `smtp` and `https` (an
+   * email service over HTTPS, Q-32) reach anyone; `development` only logs.
+   * Left out, the transport counts as not reaching anyone (`isRealSender`),
+   * so a sender nobody declared never turns on the two-step alerts or hides
+   * an invitation or reset link that a system manager would otherwise pass on.
+   */
+  readonly sender?: MailSenderKind;
+}
+
+/** The kinds of mail transport (S-169, D-280). */
+export type MailSenderKind = "smtp" | "https" | "development";
+
+/**
+ * Whether mail through a transport of this kind really reaches people
+ * (S-169, D-280): the one place that decides it. The two-step alert notices
+ * and "email is set up" (emailed two-step codes, invitation and reset links
+ * sent rather than shown) both read it through `Mailer.realSender`. A new
+ * kind of sender is added here, with a test.
+ */
+export function isRealSender(kind: MailSenderKind | undefined): boolean {
+  switch (kind) {
+    case "smtp":
+    case "https":
+      return true;
+    case "development":
+    case undefined:
+      return false;
+  }
 }
 
 /** The kind of failure, for the log and the retry decision. */
