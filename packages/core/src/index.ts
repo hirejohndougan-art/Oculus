@@ -180,6 +180,17 @@ export type {
   TemplateRegistry,
   LegacyTemplateProblem,
 } from "./templates.js";
+export {
+  NEW_FIELD_KINDS,
+  MEASUREMENT_UNITS,
+  MAX_FIELD_NUMBER,
+  durationParts,
+  isNewFieldKind,
+  newKindText,
+  checkedKindText,
+  type NewFieldKind,
+  type MeasurementUnit,
+} from "./field-kinds.js";
 
 export {
   MAX_RECORD_TYPES,
@@ -364,6 +375,17 @@ export type {
   ExhibitedObject,
 } from "./exhibitions.js";
 
+export {
+  COLLECTION_EVENT_TYPES,
+  isCollectionEventId,
+  newCollectionEventId,
+  validateCollectionEvent,
+} from "./collection-events.js";
+export type {
+  CollectionEvent,
+  CollectionEventId,
+  CollectionEventType,
+} from "./collection-events.js";
 export {
   AUTHORITY_ATTENTION,
   AUTHORITY_KINDS,
@@ -799,6 +821,7 @@ export {
 export type { OtpauthLabel } from "./totp.js";
 export {
   CATALOG_PERMISSIONS,
+  FINANCE_PERMISSIONS,
   ORGANIZATION_PERMISSIONS,
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,

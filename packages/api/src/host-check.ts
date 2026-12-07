@@ -1139,12 +1139,16 @@ export function hostReportLines(probes: readonly HostProbe[]): string[] {
 export function hostSelfCheck(p: HostProbe): {
   readonly check: string;
   readonly ok: boolean;
+  /** An accepted warning (no virus scanner) is shown but kept off the Problems list. */
+  readonly accepted?: boolean;
   readonly detail: string;
 } {
   const ok = p.status === "ok" || p.status === "fallback";
   return {
     check: `host: ${p.label.toLowerCase()}`,
     ok,
+    // Carried, so "Run the checks" doesn't list it (S-308, found on the live site).
+    ...(p.accepted === true ? { accepted: true } : {}),
     detail:
       `${p.using === "none" ? "" : `Using ${p.using}. `}${p.detail}` +
       (p.fix !== undefined && p.status !== "ok" ? ` ${p.fix}` : ""),

@@ -1,6 +1,6 @@
 /**
  * Deaccessioning through the service (T-146a, D-339; core:
- * deaccessions.ts; db: deaccessions.ts, 0333).
+ * deaccessions.ts; db: deaccessions.ts, 0344).
  *
  * **Who.** Reading deaccessions takes `records.view` from a whole-catalog
  * grant on any site, and shows only deaccessions whose every record the
@@ -13,7 +13,7 @@
  * person's approval is never by the one who proposed it; a board decision
  * may be recorded by anyone who may decide, the proposer included, with its
  * date and minute. System managers may do everything but approve their own
- * proposal as the second person. The database checks the steps again (0333).
+ * proposal as the second person. The database checks the steps again (0344).
  *
  * **Before approval** (Spectrum's research step): no record may be on an
  * agreed loan or in a planned or installed exhibition; when an accession

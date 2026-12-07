@@ -417,6 +417,22 @@ describe("the writer role", () => {
     expect(await service.checkConnection()).toEqual([]);
   });
 
+  it("allows a shared host's own CREATE when asked, as at startup (D-226, S-308)", async () => {
+    await ready();
+    const writerRole = s.roles[0] ?? "";
+    await s.owner.transaction((q) =>
+      withRole(q, "GRANT CREATE ON SCHEMA public TO %I", writerRole),
+    );
+    try {
+      expect((await service.checkConnection()).map((p) => p.code)).toEqual(["schema_create"]);
+      expect(await service.checkConnection({ allowHostCreate: true })).toEqual([]);
+    } finally {
+      await s.owner.transaction((q) =>
+        withRole(q, "REVOKE CREATE ON SCHEMA public FROM %I", writerRole),
+      );
+    }
+  });
+
   it("grants only to a plainly named role", async () => {
     await ready();
     for (const name of ["Bad-Name", "x; DROP TABLE records", "", "a".repeat(64)]) {

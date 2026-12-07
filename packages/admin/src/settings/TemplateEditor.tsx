@@ -22,7 +22,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
-import { FIELD_KINDS, KIND_LABELS, RECORD_KINDS } from "../records/model";
+import { FIELD_KINDS, KIND_LABELS, OFFERED_FIELD_KINDS, RECORD_KINDS } from "../records/model";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
@@ -761,7 +761,9 @@ function FieldCard(props: {
         <Choice
           label="Kind"
           value={field.kind}
-          options={FIELD_KINDS.map((k) => ({ id: k, label: KIND_NAMES[k] }))}
+          options={FIELD_KINDS.filter(
+            (k) => k === field.kind || (OFFERED_FIELD_KINDS as readonly string[]).includes(k),
+          ).map((k) => ({ id: k, label: KIND_NAMES[k] }))}
           onChange={(v) => {
             const kind = FIELD_KINDS.find((k) => k === v);
             if (kind !== undefined) onChange({ kind });

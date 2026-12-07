@@ -87,6 +87,15 @@ export interface OaiListOptions {
   readonly from?: string;
   /** Datestamps before this instant (exclusive; the caller widens `until`). */
   readonly before?: string;
+  /**
+   * Only the records of this collection's set (S-281, D-336): the top-level
+   * archival unit itself and every record below it (parts through
+   * `parent_id`, scans through `represents_id`), each reached through
+   * records the site shows, at most `MAX_OAI_SET_DEPTH`
+   * steps down. Records that stopped being shown aren't listed in a set.
+   * Nothing when the ID isn't a set's top on the site.
+   */
+  readonly collection?: string;
   readonly limit: number;
   /**
    * The statement time limit, lock waits included (default 30 000 ms, at
@@ -122,6 +131,7 @@ export async function listPublishedForOai(
   if (after !== undefined && (!isRecordId(after.id) || !isStamp(after.stamp))) bad();
   if (from !== undefined && !isStamp(from)) bad();
   if (before !== undefined && !isStamp(before)) bad();
+  if (options.collection !== undefined && !isRecordId(options.collection)) bad();
   const limitMs = options.timeLimitMs ?? 30_000;
   if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > MAX_OAI_READ_TIME_LIMIT_MS) bad();
   return db.transaction(async (tx) => {
@@ -143,9 +153,10 @@ async function listIn(
   tx: Queryable,
   organizationId: string,
   siteId: string,
-  { after, from, before, limit }: OaiListOptions,
+  { after, from, before, collection, limit }: OaiListOptions,
 ): Promise<OaiCandidate[]> {
   const rows = await tx.rows<{ id: string; stamp: string; deleted: boolean }>(sql`
+    ${collection === undefined ? sql`` : setMembers(organizationId, siteId, collection)}
     SELECT d.record_id::text AS id, d.deleted,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
     FROM public.oai_datestamps d
@@ -157,11 +168,110 @@ async function listIn(
           ? sql``
           : sql`AND (d.stamp, d.record_id) > (${after.stamp}::timestamptz, ${after.id}::uuid)`
       }
+      ${collection === undefined ? sql`` : sql`AND d.record_id IN (SELECT id FROM members)`}
     ORDER BY d.stamp, d.record_id
     LIMIT ${limit}`);
   return rows.map((row) =>
     Object.freeze({ id: row.id, stamp: row.stamp, ...(row.deleted ? { deleted: true } : {}) }),
   );
+}
+
+/** The most steps below a collection a set reaches (S-281): the arrangement's own depth limit. */
+export const MAX_OAI_SET_DEPTH = 64;
+
+/**
+ * `r` (an archival unit) is a set's top on the site: it has no parent, or
+ * its parent isn't a record the site shows (review of S-281). A unit under a
+ * hidden or another site's unit looks top-level on the site's pages, so it
+ * is a set of its own, or the sets would tell a harvester that it sits
+ * under something hidden.
+ */
+function parentNotShown(siteId: string) {
+  return sql`(r.parent_id IS NULL OR NOT EXISTS (
+      SELECT 1 FROM public.oai_datestamps ps
+      WHERE ps.organization_id = r.organization_id AND ps.site_id = ${siteId}::uuid
+        AND ps.record_id = r.parent_id AND NOT ps.deleted))`;
+}
+
+/**
+ * `WITH RECURSIVE members(id)`: a collection's set on the site (S-281,
+ * D-336). It starts from the collection only while the site shows it as a
+ * set's top (`parentNotShown`), and goes down only through records the site
+ * shows now (rows not deleted), so a part under a unit the site doesn't show
+ * isn't in the set (it is a set's top itself), and a withdrawn record, which
+ * staff may since have filed anywhere, never names a set (review of S-281):
+ * the set says no more of where a record sits than the site's own pages do.
+ */
+function setMembers(organizationId: string, siteId: string, collection: string) {
+  return sql`WITH RECURSIVE members(id, deleted, depth) AS (
+      SELECT c.record_id, false, 0
+      FROM public.oai_datestamps c
+      JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.record_id
+      WHERE c.organization_id = ${organizationId}::uuid AND c.site_id = ${siteId}::uuid
+        AND c.record_id = ${collection}::uuid AND NOT c.deleted
+        AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}
+      UNION ALL
+      SELECT r.id, s.deleted, m.depth + 1
+      FROM members m
+      JOIN public.records r ON r.organization_id = ${organizationId}::uuid
+        AND (r.parent_id = m.id OR r.represents_id = m.id)
+      JOIN public.oai_datestamps s ON s.organization_id = r.organization_id
+        AND s.site_id = ${siteId}::uuid AND s.record_id = r.id AND NOT s.deleted
+      WHERE m.depth < ${MAX_OAI_SET_DEPTH}
+    )`;
+}
+
+/**
+ * Up to `limit` (1 to 100) of the archival units the site shows whose parent it doesn't show
+ * (S-281, D-336: OAI-PMH's sets), by ID, after `after`. Candidates only: the
+ * routes read each one through the public reader before naming it, as the
+ * lists do.
+ */
+export async function listOaiCollections(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly after?: string; readonly limit: number } & OaiReadOptions,
+): Promise<string[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const { after, limit } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  if (after !== undefined && !isRecordId(after)) bad();
+  const rows = await bounded(db, options, (tx) =>
+    tx.rows<{ id: string }>(sql`
+    SELECT d.record_id::text AS id
+    FROM public.oai_datestamps d
+    JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}
+      ${after === undefined ? sql`` : sql`AND d.record_id > ${after}::uuid`}
+    ORDER BY d.record_id
+    LIMIT ${limit}`),
+  );
+  return rows.map((row) => row.id);
+}
+
+/** Whether the site shows `recordId` as an archival unit whose parent it doesn't show: a set (S-281). */
+export async function isOaiCollection(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  recordId: string,
+  options: OaiReadOptions = {},
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    return false;
+  }
+  const rows = await bounded(db, options, (tx) =>
+    tx.rows<{ one: number }>(sql`
+    SELECT 1 AS one
+    FROM public.oai_datestamps d
+    JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND d.record_id = ${recordId}::uuid
+      AND NOT d.deleted AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}`),
+  );
+  return rows.length > 0;
 }
 
 /**
