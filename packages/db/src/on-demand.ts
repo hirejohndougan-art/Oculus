@@ -33,3 +33,20 @@ export {
   recordTitles,
   updateExhibition,
 } from "./exhibitions.js";
+export {
+  MAX_DEACCESSIONS,
+  MAX_DEACCESSION_VERSIONS,
+  deaccessionChecks,
+  deaccessionsOfRecord,
+  insertDeaccession,
+  readDeaccession,
+  readDeaccessionHistory,
+  readDeaccessions,
+  updateDeaccession,
+} from "./deaccessions.js";
+export type {
+  DeaccessionCheckRow,
+  DeaccessionSaveOutcome,
+  StoredDeaccession,
+  StoredDeaccessionVersion,
+} from "./deaccessions.js";
