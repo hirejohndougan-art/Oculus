@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 12:10 CT — G2 — S-233 and S-234 Path sites' fixed-file copies and the always-running app's stored addresses
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: cgi.ts's `answerWithServer` marks every answer under a path site `x-oculus-path-site: <name> <owner>` (only when index.php asks, `pathSiteMarks`; `none` when routed to no site); index.php keeps fixed-file copies for that name (stored names included), marks each folder's owner in `.htowner` and clears it when another site or none holds the name; always-on.ts re-reads `site_public_paths` at most every 5 s and at once after a non-GET, rebuilding its server (old one closed when idle). README updated.
+- Decisions: D-310
+- Review: two independent subagents. The first found a refused method (405) clearing any site's copies, an owner-file race, and the header reaching browsers through an older index.php: all fixed and tested. The second found a failed names read not remembered and a stale in-flight read cancelling "read again now": fixed; the rest accepted (D-310).
+- Gate: PASS (`npm run gate` on autopilot/S-234 over main as of 11:15 CT: 8564 tests); main then gained E2's, E3's, G5's and G6's merges, merged in with typecheck, lint, format and the affected tests (always-on, path sites, index.php's copies, site path names) passing. Baseline left at main's 8676 (not re-measured after the merge).
+- For John: copy the new `deploy/siteground/index.php` into public_html (as S-199 asked); the library site's fonts and icons are then served by Apache. With the always-running app set up, an address given in Settings › Sites works within 5 s, no restart.
+- Next: nothing for G2.
+
 ## 2026-12-07 12:05 CT — G5 — S-190 A shared item's scans on the receiving site
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: migration 0322 (`shared_scan_home`, built as 0310, renumbered above E2's 0321), `readSharedScanFiles` (db), a third branch in the public file check (download and IIIF) and the shared item page's scans (api); 9 attack tests in public-api.shared-scans.test.ts
