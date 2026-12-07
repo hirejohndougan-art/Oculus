@@ -124,6 +124,10 @@ export {
   SEARCH_PARTS,
   SEARCH_SORTS,
   MAX_SORT_KEY,
+  MAX_SORT_FIELDS,
+  MAX_SORT_CHOICES,
+  isSortFieldKey,
+  sortableFieldsOf,
   publicSearchDocument,
   searchShownOnSite,
   writePublicSearchDocuments,
@@ -144,6 +148,8 @@ export type {
   SearchFacets,
   SearchPart,
   SearchSort,
+  FieldSort,
+  SortableField,
   SearchCondition,
   SearchQuery,
   SearchWords,
@@ -286,18 +292,30 @@ export type {
 export {
   MAX_AUTHORITIES,
   MAX_LINKING_PAGE,
+  MAX_RELATED_AGENTS,
+  agentsRelatedTo,
   countAuthorities,
   readAuthorities,
   recordsLinkingTo,
 } from "./authorities.js";
 export type {
+  RelatedAgentRow,
+  RelatedAgentRows,
   AuthorityRow,
   AuthorityRows,
   AuthoritySites,
   LinkingRecord,
   LinkingRecords,
 } from "./authorities.js";
-export { listRecords, listRecordTypes, MAX_LIST_LIMIT, MAX_LIST_OFFSET } from "./record-list.js";
+export {
+  listRecords,
+  listRecordTypes,
+  MAX_LIST_LIMIT,
+  MAX_LIST_OFFSET,
+  MAX_REPORT_SCAN,
+  readReportRecords,
+} from "./record-list.js";
+export type { ReportRecordRow } from "./record-list.js";
 export type {
   ListedRecord,
   RecordList,
@@ -433,6 +451,8 @@ export {
   regenerateRecoveryCodes,
   secondFactorStatus,
   resetSecondFactor,
+  makeSystemManagerWithSecondStep,
+  emailManagerMayNot,
   resealSecondFactorSecrets,
   sendSecondStepCode,
   startEmailEnrolment,
