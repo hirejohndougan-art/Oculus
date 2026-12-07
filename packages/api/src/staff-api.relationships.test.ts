@@ -14,18 +14,9 @@ import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
-import {
-  actorOf,
-  field,
-  fullSession,
-  makeObject,
-  makeWorld,
-  ok,
-  type World,
-} from "./staff-api.fixtures.js";
+import { field, fullSession, makeObject, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 
 const ORIGIN = "http://localhost";
-const MISSING = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 
 let w: World;
 let app: FastifyInstance;
