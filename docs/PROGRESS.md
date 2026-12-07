@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 05:35 CT — C3 — S-198 Say when a site has no public address, instead of a 404
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `NoPublicAddressNote` on Site settings and Site Design; View public site's reason says how; the admin's catch-all `NotFound` (S-198 (3)); `addressFor` in assistant-tools.ts for `list_sites`, `create_site`, `set_site_public_path`; one `ToolSetting` (path sites and each site's public origin) passed to the in-admin assistant and the connector. Branch autopilot/S-198.
+- Decisions: none (follows D-289)
+- Review: not risky; no independent review
+- Gate: PASS on the branch · tests_passing 8250 (was 8219) · npm audit clean; after merging main: typecheck, Prettier, targeted tests
+- Next: S-233, S-234 (follow-ups of S-197)
+
 ## 2026-12-07 05:30 CT — J1 chat — S-188a, S-188b and S-188e's first fix: what Oculus costs a shared host
 - Result: done (S-188a, S-188b merged, not reviewed; S-188e partly: its first fix)
 - What changed: docs/SHARED-HOSTING.md (measured in the sandbox: one-request start-up, server-side builds, the admin's bundle, requests per public page); a gate step after the build, `npm run budgets` (admin JS ≤ 480 KB and CSS ≤ 12 KB gzipped; ≤ 330 of Oculus's modules at one-request start-up; no pdf-lib at start-up); deed PDFs loaded with import() (one request 0.9 s/155 MB → 0.75 s/130 MB). Branch autopilot/S-188.
