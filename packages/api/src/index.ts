@@ -91,8 +91,14 @@ export type {
   SmtpConfig,
   DevTransportOptions,
 } from "./mail.js";
-export { createOutbox, classifyMailError, MailRefusedError } from "./mail-outbox.js";
-export type { MailOutbox, MailTransport, MailErrorClass, OutboxOptions } from "./mail-outbox.js";
+export { createOutbox, classifyMailError, isRealSender, MailRefusedError } from "./mail-outbox.js";
+export type {
+  MailOutbox,
+  MailTransport,
+  MailErrorClass,
+  MailSenderKind,
+  OutboxOptions,
+} from "./mail-outbox.js";
 export {
   renderPasswordReset,
   renderTwoStepSetup,

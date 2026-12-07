@@ -335,7 +335,7 @@ export interface StaffApiOptions {
   /** The Claude connector (T-128, D-240): the admin's origin and Oculus's version. */
   readonly connector?: ConnectorOptions;
   /**
-   * Whether email really goes out (SMTP set up). The two-step rule "emailed
+   * Whether email really goes out (`Mailer.realSender`, D-280). The two-step rule "emailed
    * code only" is refused without it (T-104b, D-215: the rule never leaves
    * nobody a way to set up).
    */
