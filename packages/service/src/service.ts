@@ -194,9 +194,11 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
-import { authorityOperations, type AuthorityOperations } from "./authorities.js";
+import type { ExhibitionOperations } from "./exhibitions.js";
+import type { AuthorityOperations } from "./authorities.js";
+import type { DataCleaningOperations } from "./data-cleaning.js";
+import type { NameOperations } from "./free-text-names.js";
 import type { SavedReportOperations } from "./saved-reports.js";
-import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import type { RelationshipTypeOperations } from "./relationship-types.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
@@ -287,6 +289,7 @@ import {
   grantsScopedTo,
   hasRecordsBelow,
   onAgreedLoan,
+  onOpenExhibition,
   accessionUses,
   childrenOffSite,
   readWorkflowState,
@@ -828,12 +831,14 @@ export interface RecordService
     SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
+    ExhibitionOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
     AuthorityOperations,
     SavedReportOperations,
     DataCleaningOperations,
+    NameOperations,
     DeedTemplateOperations,
     PaperDeedOperations,
     DeedSubmissionOperations,
@@ -1793,6 +1798,16 @@ async function moveIssues(
         "An agreed loan names this record, so it stays on its site until the loan is closed.",
       );
     }
+    // A record a planned or installed exhibition names keeps its site too
+    // (D-316): an exhibition shows only to people who may view every record
+    // it names, so moving one would take it off its own site's lists.
+    if (await onOpenExhibition(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "in_open_exhibition",
+        "A planned or installed exhibition names this record, so it stays on its site until the exhibition closes.",
+      );
+    }
     // A record an accession names (as produced, or as its source) or an
     // agent with contact details carries that accession or contact into the
     // other site's donor register (S-059a, D-148): moving it takes
@@ -1850,6 +1865,29 @@ function withoutHiddenUses<T extends { readonly ok: false; readonly issues: read
       ...refused.issues.filter((i) => !HIDDEN_USES.has(i.code)),
     ],
   };
+}
+
+/**
+ * Operations only some staff screens use, loaded with `import()` on their
+ * first call, never at one-request start-up (S-188's budget, D-273): each
+ * named method loads the module once and calls through. `names` must list
+ * every method of `T` (the service's own tests call each one).
+ */
+function onDemand<T extends object>(
+  load: () => Promise<T>,
+  names: readonly (keyof T & string)[],
+): T {
+  let loaded: Promise<T> | undefined;
+  const out: Record<string, unknown> = {};
+  for (const name of names) {
+    out[name] = async (...args: unknown[]): Promise<unknown> => {
+      loaded ??= load();
+      const operations = await loaded;
+      const method = operations[name] as (...a: unknown[]) => Promise<unknown>;
+      return method.apply(operations, args);
+    };
+  }
+  return out as T;
 }
 
 /** A site the person has no role on, answered as one that doesn't exist. */
@@ -5926,15 +5964,39 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
     ...loanOperations(run),
+    // Physical exhibitions (T-154a, D-316).
+    ...onDemand<ExhibitionOperations>(
+      async () => (await import("./exhibitions.js")).exhibitionOperations(run),
+      [
+        "listExhibitions",
+        "readExhibition",
+        "saveExhibition",
+        "exhibitionHistory",
+        "recordExhibitions",
+        "installExhibition",
+        "closeExhibition",
+      ],
+    ),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
-    ...authorityOperations(run, searchTimeoutMs),
+    ...onDemand<AuthorityOperations>(
+      async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
+      ["listAuthorities", "authorityUses"],
+    ),
     // Saved reports (T-143b) load their module on first use.
     ...lazySavedReports(run),
     // The Data Cleaning screen (T-138e1, D-298).
-    ...dataCleaningOperations(run, searchTimeoutMs),
+    ...onDemand<DataCleaningOperations>(
+      async () => (await import("./data-cleaning.js")).dataCleaningOperations(run, searchTimeoutMs),
+      ["dataCleaning"],
+    ),
+    // Reconciling free-text names (T-138e2, D-319).
+    ...onDemand<NameOperations>(
+      async () => (await import("./free-text-names.js")).nameOperations(run, searchTimeoutMs),
+      ["nameGroups"],
+    ),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

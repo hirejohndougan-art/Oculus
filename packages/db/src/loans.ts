@@ -304,3 +304,24 @@ export async function onAgreedLoan(
                           AND r.record_id = ${recordId}::uuid))) AS named`);
   return row?.named === true;
 }
+
+/**
+ * Whether a planned or installed exhibition names the record (an object or
+ * a curator): such a record keeps its home site (D-316, as loans' S-020
+ * rule), since an exhibition shows only to people who may view every
+ * record it names.
+ */
+export async function onOpenExhibition(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const [row] = await db.rows<{ open: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM public.exhibition_records x
+      JOIN public.exhibitions e ON e.organization_id = x.organization_id AND e.id = x.exhibition_id
+      WHERE x.organization_id = ${organizationId}::uuid AND x.record_id = ${recordId}::uuid
+        AND e.definition ->> 'status' IN ('planned', 'installed')) AS open`);
+  return row?.open === true;
+}

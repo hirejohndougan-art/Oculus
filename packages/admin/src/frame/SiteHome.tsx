@@ -15,6 +15,7 @@ import { BatchUpload } from "../records/BatchUpload";
 import { Authorities } from "../authorities/Authorities";
 import { AuthorityScreen } from "../authorities/AuthorityScreen";
 import { DataCleaning } from "../authorities/DataCleaning";
+import { LinkNames } from "../authorities/LinkNames";
 import { Reports } from "../reports/Reports";
 import { QuickCapture } from "../records/QuickCapture";
 import { ItemList } from "../records/ItemList";
@@ -149,6 +150,17 @@ export function SiteDataCleaning() {
     <SiteGuard
       render={(site) => (
         <DataCleaning key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/link-names`: link names typed as text to authorities (T-138e2). */
+export function SiteLinkNames() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <LinkNames key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
       )}
     />
   );

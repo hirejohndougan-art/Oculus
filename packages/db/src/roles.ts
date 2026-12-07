@@ -177,6 +177,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.
   ...LOAN_TABLE_PRIVILEGES,
+  // Exhibitions (T-154a, D-316): made and changed, never deleted. The records
+  // they name and their history are the migration's trigger's.
+  exhibitions: ["INSERT", "UPDATE"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while
