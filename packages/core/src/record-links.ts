@@ -72,6 +72,7 @@
  * Checkers never throw, and return frozen lists of problems whose paths are
  * relative to the value (`["recordId"]`).
  */
+import type { RelationshipType } from "./relationship-types.js";
 import { type Validated } from "./issues.js";
 import { RECORD_KINDS, type RecordKind } from "./records.js";
 import { isRecordId, type RecordId } from "./record-id.js";
@@ -131,6 +132,7 @@ function allowedKinds(field: unknown): readonly RecordKind[] | undefined {
 export function makeRecordLinkChecker(
   records: unknown,
   organizationId?: unknown,
+  relations?: ReadonlyMap<string, RelationshipType>,
 ): Validated<FieldValueChecker> {
   if (organizationId !== undefined && !isOrganizationId(organizationId)) {
     return {
@@ -227,6 +229,35 @@ export function makeRecordLinkChecker(
           `This field links to ${allowed.join(" or ")} records, not ${kind} records.`,
           ["recordId"],
         );
+      }
+      // The relationship type (T-155b1, D-318): one of the organization's,
+      // and allowed between these two kinds of record.
+      const relation = own(value, "relation");
+      if (relation !== undefined) {
+        if (relations === undefined) {
+          return problem(
+            "relation_unchecked",
+            "This checker wasn't given the organization's relationship types, so it can't check this link's relation.",
+            ["relation"],
+          );
+        }
+        const type = typeof relation === "string" ? relations.get(relation) : undefined;
+        if (type === undefined) {
+          return problem("unknown_relation", "There is no such relationship type here.", [
+            "relation",
+          ]);
+        }
+        const from = own(record, "kind");
+        if (
+          (type.fromKinds !== undefined && !type.fromKinds.includes(from as RecordKind)) ||
+          (type.toKinds !== undefined && !type.toKinds.includes(kind))
+        ) {
+          return problem(
+            "wrong_relation_kinds",
+            `"${type.label}" doesn't link a ${String(from)} record to a ${kind} record.`,
+            ["relation"],
+          );
+        }
       }
       return NONE;
     } catch {

@@ -1278,3 +1278,12 @@ export type {
 } from "./omeka-details.js";
 export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
 export type { StarterPageKey, StarterSite } from "./starter-site.js";
+
+export {
+  validateRelationshipType,
+  indexRelationshipTypes,
+  isRelationshipKey,
+  RELATIONSHIP_KEY,
+  MAX_RELATIONSHIP_TYPES,
+} from "./relationship-types.js";
+export type { RelationshipType } from "./relationship-types.js";

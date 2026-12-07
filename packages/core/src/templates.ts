@@ -38,7 +38,8 @@
  *   it, and put private rights notes in a separate staff field.
  * - `place`: `{ label, uri?, recordId? }`, a place by name, with a gazetteer
  *   URI (GNIS) or the ID of a place record if known.
- * - `record_link`: `{ recordId, label }`, a link to another record of the
+ * - `record_link`: `{ recordId, label, relation? }` (relation: a relationship
+ *   type's key, T-155b1), a link to another record of the
  *   same organization, such as a creator on the Authorities list (an agent
  *   record) or a related record (T-015, D-039). `label` is the name this
  *   record shows staff for it; publicly a link shows only when the linked
@@ -85,6 +86,7 @@
  * organizations' templates (`mixed_organizations`). Presets (presets.ts)
  * have no organization; `templateFromPreset` makes an organization's copy.
  */
+import { isRelationshipKey } from "./relationship-types.js";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import {
   FORBIDDEN_KEYS,
@@ -1555,8 +1557,17 @@ function checkShape(
       return;
     }
     case "record_link": {
-      const v = objectValue(value, ["recordId", "label"], path, label, issues);
+      const v = objectValue(value, ["recordId", "label", "relation"], path, label, issues);
       if (v === undefined) return;
+      // T-155b1 (D-318): the relationship type, checked against the
+      // organization's types by the record link checker.
+      if (v.relation !== undefined && !isRelationshipKey(v.relation)) {
+        issues.add(
+          [...path, "relation"],
+          "invalid_relation",
+          "relation is a relationship type's key.",
+        );
+      }
       if (v.recordId === undefined) {
         issues.add(
           [...path, "recordId"],
