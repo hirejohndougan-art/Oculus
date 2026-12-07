@@ -379,3 +379,6 @@ export function levelWithoutDues(level: MembershipLevel): MembershipLevel {
   delete copy.dues;
   return Object.freeze(copy) as unknown as MembershipLevel;
 }
+
+/** The line, note and day checks, for the gift log (T-142c): one rule for both. */
+export { checkDay as checkDonorDay, checkLine as checkDonorLine, checkNote as checkDonorNote };
