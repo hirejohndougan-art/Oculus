@@ -498,8 +498,7 @@ export function giftOperations(run: Runner): GiftOperations {
           const row = await readPledge(tx, who.organizationId, pledgeId);
           const pledge = row?.definition as Pledge | undefined;
           if (
-            pledge === undefined ||
-            pledge.agentId !== checked.value.agentId ||
+            pledge?.agentId !== checked.value.agentId ||
             pledge.total.currency !== checked.value.amount.currency ||
             (pledge.status !== "open" && before?.pledgeId !== pledgeId)
           ) {
