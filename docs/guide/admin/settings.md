@@ -132,6 +132,17 @@ Leave these unset and updates are installed by hand. Set them to let a system ma
 | `OCULUS_UPDATE_MIGRATE_DATABASE_URL` and `OCULUS_UPDATE_WRITER_ROLE` | Set both or neither. The table owner's connection and the writer role's name, used only when an update changes the database. Without them such an update is refused in the admin and must be installed with the command. |
 | `OCULUS_UPDATE_BACKUP` | `skip` installs without taking a backup first. Leave it unset. |
 
+## Scheduled backups
+
+The background job makes the backups a system manager sets up in System settings › Backups (T-130, D-284 to D-287; the staff guide's [Backups](../staff/backups.md) page explains the tab, downloading and restoring).
+
+| Setting | What it is |
+|---|---|
+| `OCULUS_BACKUP_DATABASE_URL` | The table owner's connection, used only by the backup's own tools (pg_dump reads every table and sequence, which the writer role can't). Unset: `OCULUS_UPDATE_MIGRATE_DATABASE_URL` is used if set; with neither, backups don't run and the tab says so. Never the writer's URL. |
+| `OCULUS_BACKUP_DIR` | Where backups are kept; default `~/oculus-backups` (the folder `update.sh` uses). An absolute path, outside `public_html` and every web folder, outside the files folder and Oculus's own folder, private to the account (made `0700`; refused if others can read it, or if it is a link). |
+
+Backups need `pg_dump` as new as the database server (D-271). A full backup also needs free space for every stored file: the tab works out the size before it runs.
+
 ## The first setup command
 
 `npm run setup` asks its questions at the keyboard. Four answers can be given ahead instead: `OCULUS_SETUP_ORGANIZATION`, `OCULUS_SETUP_SITE`, `OCULUS_SETUP_NAME` and `OCULUS_SETUP_EMAIL`. The first person's password is always typed (or piped in), never taken from a setting.

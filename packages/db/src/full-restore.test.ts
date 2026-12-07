@@ -1,0 +1,281 @@
+// Restoring a downloaded backup (T-130d, D-287): a full backup made for
+// real (pg_dump) and put back into an empty database and an empty files
+// folder; parts joined; and every tampered or unexpected file refused
+// before anything changes.
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ARCHIVE_END, entryHeader, padding } from "./backup-archive.js";
+import { openDatabase } from "./client.js";
+import { fullBackup, type FullManifest } from "./full-backup.js";
+import { runFullRestoreCli } from "./full-restore-cli.js";
+import { checkFullBackup, joinParts, restoreFullBackup } from "./full-restore.js";
+import { migrate } from "./migrate.js";
+import { sql } from "./sql.js";
+import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
+
+let home: string;
+let source: TestDatabase;
+let made: string;
+const ORG = "0c0c0c0c-0000-4000-8000-000000000003";
+const ORIGINAL = "an invented original for the restore";
+const HASH = createHash("sha256").update(ORIGINAL).digest("hex");
+const databases: TestDatabase[] = [];
+
+beforeAll(async () => {
+  home = mkdtempSync(join(tmpdir(), "oculus-restore-"));
+  source = await freshDatabase();
+  await migrate({ connectionString: source.url });
+  const files = join(home, "files");
+  mkdirSync(join(files, ORG, "sha256", HASH.slice(0, 2)), { recursive: true });
+  writeFileSync(join(files, ORG, "sha256", HASH.slice(0, 2), HASH), ORIGINAL);
+  mkdirSync(join(files, ORG, "thumbnails", "400"), { recursive: true });
+  writeFileSync(join(files, ORG, "thumbnails", "400", `${HASH}.jpg`), "thumb");
+  mkdirSync(join(home, "backups"), { mode: 0o700 });
+  made = join(home, "backups", "oculus-full-20261207T083000Z-0a1b2c3d.oculus-full.tar");
+  await fullBackup({ connectionString: source.url, file: made, filesDir: files, env: {} });
+}, 180_000);
+
+afterAll(async () => {
+  for (const d of databases) await d.drop();
+  await source.drop();
+  rmSync(home, { recursive: true, force: true });
+});
+
+/** A copy of the backup with `change` applied to its bytes. */
+function tampered(name: string, change: (bytes: Buffer) => Buffer): string {
+  const path = join(home, name);
+  writeFileSync(path, change(Buffer.from(readFileSync(made))));
+  return path;
+}
+
+const neverRestore = vi.fn(() => Promise.reject(new Error("must not be reached")));
+
+describe("putting a full backup back", () => {
+  it("restores the database and every stored file into empty places", async () => {
+    const target = await freshDatabase();
+    databases.push(target);
+    const into = join(home, "restored-files");
+    const result = await restoreFullBackup({
+      connectionString: target.url,
+      file: made,
+      filesInto: into,
+      allowSuperuser: true,
+    });
+    expect(result.files).toBe(2);
+    expect(readFileSync(join(into, ORG, "sha256", HASH.slice(0, 2), HASH), "utf8")).toBe(ORIGINAL);
+    expect(readFileSync(join(into, ORG, "thumbnails", "400", `${HASH}.jpg`), "utf8")).toBe("thumb");
+    const db = openDatabase(target.url, { max: 1 });
+    try {
+      const rows = await db.rows<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM public.oculus_migrations`,
+      );
+      expect(rows[0]?.n).toBeGreaterThan(100);
+    } finally {
+      await db.close();
+    }
+  }, 120_000);
+
+  it("never writes over stored files: the folder must be empty", async () => {
+    const into = join(home, "not-empty");
+    mkdirSync(into);
+    writeFileSync(join(into, "something"), "x");
+    await expect(
+      restoreFullBackup({
+        connectionString: "postgresql://invented@localhost/none",
+        file: made,
+        filesInto: into,
+        restoreDatabase: neverRestore,
+      }),
+    ).rejects.toMatchObject({ code: "files_not_empty" });
+    expect(neverRestore).not.toHaveBeenCalled();
+  });
+
+  it("refuses a stored file changed inside the backup, before anything changes", async () => {
+    const at = readFileSync(made).indexOf(ORIGINAL);
+    expect(at).toBeGreaterThan(0);
+    const changed = tampered("changed.tar", (b) => {
+      b[at] = (b[at] ?? 0) ^ 1;
+      return b;
+    });
+    await expect(checkFullBackup(changed)).rejects.toThrow(/checksum differs/);
+    await expect(
+      restoreFullBackup({
+        connectionString: "postgresql://invented@localhost/none",
+        file: changed,
+        filesInto: join(home, "never"),
+        restoreDatabase: neverRestore,
+      }),
+    ).rejects.toMatchObject({ code: "bad_archive" });
+    expect(neverRestore).not.toHaveBeenCalled();
+    expect(() => readdirSync(join(home, "never"))).toThrow();
+  });
+
+  /** A hand-made archive: the given entries, then a manifest listing them truthfully. */
+  function archive(name: string, entries: [string, string][]): string {
+    const parts: Buffer[] = [];
+    const listed: FullManifest["entries"][number][] = [];
+    for (const [path, body] of entries) {
+      parts.push(
+        entryHeader(path, body.length),
+        Buffer.from(body),
+        Buffer.alloc(padding(body.length)),
+      );
+      listed.push({
+        path,
+        bytes: body.length,
+        sha256: createHash("sha256").update(body).digest("hex"),
+      });
+    }
+    const manifest = Buffer.from(
+      JSON.stringify({
+        format: "oculus-full-backup",
+        formatVersion: 1,
+        createdAt: "x",
+        entries: listed,
+        skipped: 0,
+      }),
+    );
+    parts.push(
+      entryHeader("oculus-full/MANIFEST.json", manifest.length),
+      manifest,
+      Buffer.alloc(padding(manifest.length)),
+      ARCHIVE_END,
+    );
+    const path = join(home, name);
+    writeFileSync(path, Buffer.concat(parts));
+    return path;
+  }
+  const fixed: [string, string][] = [
+    ["oculus-full/README.txt", "r"],
+    ["oculus-full/database.oculus-backup", "d"],
+    ["oculus-full/settings.txt", "s"],
+  ];
+
+  it("refuses an original whose content isn't what its name says, even with a matching manifest", async () => {
+    const wrong = "f".repeat(64);
+    const path = archive("renamed.tar", [
+      ...fixed,
+      [`oculus-full/files/${ORG}/sha256/ff/${wrong}`, "something else"],
+    ]);
+    await expect(checkFullBackup(path)).rejects.toThrow(/isn't the file its name says/);
+  });
+
+  it("refuses entries a full backup never has: outside the store's areas or the backup", async () => {
+    for (const odd of [
+      `oculus-full/files/${ORG}/trash/x`,
+      `oculus-full/files/${ORG}/sha256/ab/short`,
+      "oculus-full/files/not-an-org/sha256/x",
+      "oculus-full/extra.sh",
+      "elsewhere/file",
+    ]) {
+      const path = archive("odd.tar", [...fixed, [odd, "x"]]);
+      await expect(checkFullBackup(path)).rejects.toThrow(/never has/);
+      rmSync(path);
+    }
+  });
+
+  it("refuses a name that is both a file and another's folder, before anything changes", async () => {
+    const path = archive("clash.tar", [
+      ...fixed,
+      [`oculus-full/files/${ORG}/thumbnails/a`, "x"],
+      [`oculus-full/files/${ORG}/thumbnails/a/b`, "y"],
+    ]);
+    await expect(checkFullBackup(path)).rejects.toThrow(/inside a name that is a file/);
+  });
+
+  it("refuses a manifest that doesn't list exactly what is there", async () => {
+    const path = archive("short.tar", fixed.slice(0, 2));
+    await expect(checkFullBackup(path)).rejects.toThrow(/missing/);
+    const text = readFileSync(made);
+    const at = text.indexOf('"entries":[');
+    const dropped = tampered("dropped.tar", (b) => {
+      // Breaks the manifest's JSON: the reader can't take it.
+      b[at] = 0x20;
+      return b;
+    });
+    await expect(checkFullBackup(dropped)).rejects.toThrow(/manifest/);
+  });
+});
+
+describe("parts and the command", () => {
+  it("joins every part and refuses when one is missing", async () => {
+    const whole = readFileSync(made);
+    const dir = join(home, "parts");
+    mkdirSync(dir);
+    const third = Math.ceil(whole.length / 3);
+    const name = (i: number) =>
+      join(dir, `oculus-full-20261207T083000Z-0a1b2c3d.oculus-full.tar.part-00${String(i)}-of-003`);
+    for (let i = 0; i < 3; i++)
+      writeFileSync(name(i + 1), whole.subarray(i * third, (i + 1) * third));
+    await joinParts(name(2), join(dir, "joined"));
+    expect(readFileSync(join(dir, "joined")).equals(whole)).toBe(true);
+    rmSync(name(3));
+    await expect(joinParts(name(1), join(dir, "joined-again"))).rejects.toThrow(/part 3 of 3/);
+  });
+
+  it("restores from one part through npm run restore, joining them, and cleans up", async () => {
+    const whole = readFileSync(made);
+    const dir = join(home, "cli-parts");
+    mkdirSync(dir);
+    const half = Math.ceil(whole.length / 2);
+    const base = "oculus-full-20261207T083000Z-0a1b2c3d.oculus-full.tar";
+    writeFileSync(join(dir, `${base}.part-001-of-002`), whole.subarray(0, half));
+    writeFileSync(join(dir, `${base}.part-002-of-002`), whole.subarray(half));
+    const restoreDatabase = vi.fn((options: { file: string }) => {
+      expect(readFileSync(options.file, "utf8").length).toBeGreaterThan(0);
+      return Promise.resolve({
+        manifest: { tables: [], migrations: [] },
+        pending: [],
+        stoppedAfterCommit: false,
+        signedOut: {},
+      } as never);
+    });
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runFullRestoreCli(
+      ["--files-into", join(home, "cli-files"), `${base}.part-001-of-002`],
+      { OCULUS_DATABASE_URL: "postgresql://invented:secret-pw@localhost/none", INIT_CWD: dir },
+      (l) => out.push(l),
+      (l) => err.push(l),
+      { restoreDatabase },
+    );
+    expect([code, err]).toEqual([0, []]);
+    expect(restoreDatabase).toHaveBeenCalledOnce();
+    expect(out.join("\n")).toContain("Put back 2 stored files");
+    expect(out.join("\n")).not.toContain("secret-pw");
+    expect(readdirSync(dir).sort()).toEqual([`${base}.part-001-of-002`, `${base}.part-002-of-002`]);
+  });
+
+  it("asks where stored files go, and refuses unknown options", async () => {
+    const err: string[] = [];
+    const env = { OCULUS_DATABASE_URL: "postgresql://invented@localhost/none" };
+    expect(
+      await runFullRestoreCli(
+        [made],
+        env,
+        () => undefined,
+        (l) => err.push(l),
+      ),
+    ).toBe(1);
+    expect(err.join("\n")).toContain("--files-into");
+    expect(
+      await runFullRestoreCli(
+        ["--wipe", made],
+        env,
+        () => undefined,
+        () => undefined,
+      ),
+    ).toBe(2);
+    expect(
+      await runFullRestoreCli(
+        [],
+        env,
+        () => undefined,
+        () => undefined,
+      ),
+    ).toBe(2);
+  });
+});

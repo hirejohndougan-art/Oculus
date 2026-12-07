@@ -1,0 +1,613 @@
+/**
+ * Scheduled backups' settings and runs (T-130a, D-284; migration 0295).
+ *
+ * The schedule is one row, saved by a system manager from the Backups tab
+ * (`writeBackupSettings`, with the change log's `backups_changed`). The
+ * background job (the cron run on shared hosting, a timer in the
+ * always-running app; never a web request) asks `claimBackupRun` for the
+ * one run allowed at a time, makes the file, and records how it ended
+ * (`finishBackupRun`). Times are the database's own clock; the schedule's
+ * time of day is read in its own IANA time zone (`lastScheduledAt`).
+ */
+import { randomUUID } from "node:crypto";
+import { isUserId, type UserId } from "@oculus/core";
+import type { Database, Queryable } from "./client.js";
+
+/** A connection that can run a transaction. */
+export type TransactionalDb = Queryable & Pick<Database, "transaction">;
+import { sql } from "./sql.js";
+
+/** Exactly what the writer may do (roles.ts). */
+export const SCHEDULED_BACKUP_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    backup_settings: Object.freeze(["INSERT", "UPDATE"]),
+    backup_runs: Object.freeze(["INSERT", "UPDATE"]),
+  });
+
+export const BACKUP_KINDS = Object.freeze(["database", "full"] as const);
+export type BackupKind = (typeof BACKUP_KINDS)[number];
+
+export interface BackupSettings {
+  readonly enabled: boolean;
+  readonly frequency: "daily" | "weekly";
+  /** 0 = Sunday … 6 = Saturday; used when weekly. */
+  readonly weekday: number;
+  /** The time of day, in minutes after midnight in `timeZone`. */
+  readonly minuteOfDay: number;
+  /** An IANA time zone name. */
+  readonly timeZone: string;
+  /** How many backups to keep; older ones are deleted. */
+  readonly keep: number;
+  readonly kind: BackupKind;
+}
+
+export interface SavedBackupSettings extends BackupSettings {
+  /** A "Back up now" waiting for the background job, and its kind. */
+  readonly requestedAt?: Date;
+  readonly requestedKind?: BackupKind;
+  /** When the schedule was last saved. */
+  readonly changedAt: Date;
+  readonly version: number;
+}
+
+export const DEFAULT_BACKUP_SETTINGS: BackupSettings = Object.freeze({
+  enabled: false,
+  frequency: "daily",
+  weekday: 0,
+  minuteOfDay: 120,
+  timeZone: "UTC",
+  keep: 7,
+  kind: "database",
+});
+
+/** The most backups kept, and the fewest. */
+export const MAX_KEPT_BACKUPS = 60;
+
+const TIME_ZONE = /^[A-Za-z][A-Za-z0-9_+/-]{0,63}$/;
+
+/** Whether `name` is a time zone this server's Intl knows. */
+export function knownTimeZone(name: unknown): name is string {
+  if (typeof name !== "string" || !TIME_ZONE.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Why `input` is not a schedule (a fixed code), or undefined when it is. */
+export function backupSettingsProblem(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return "bad_settings";
+  const s = input as Record<string, unknown>;
+  const allowed = new Set(Object.keys(DEFAULT_BACKUP_SETTINGS));
+  if (Object.keys(s).some((k) => !allowed.has(k))) return "bad_settings";
+  if (typeof s.enabled !== "boolean") return "bad_enabled";
+  if (s.frequency !== "daily" && s.frequency !== "weekly") return "bad_frequency";
+  if (!Number.isInteger(s.weekday) || (s.weekday as number) < 0 || (s.weekday as number) > 6) {
+    return "bad_weekday";
+  }
+  if (
+    !Number.isInteger(s.minuteOfDay) ||
+    (s.minuteOfDay as number) < 0 ||
+    (s.minuteOfDay as number) > 1439
+  ) {
+    return "bad_time";
+  }
+  if (!knownTimeZone(s.timeZone)) return "bad_time_zone";
+  if (
+    !Number.isInteger(s.keep) ||
+    (s.keep as number) < 1 ||
+    (s.keep as number) > MAX_KEPT_BACKUPS
+  ) {
+    return "bad_keep";
+  }
+  if (!(BACKUP_KINDS as readonly unknown[]).includes(s.kind)) return "bad_kind";
+  return undefined;
+}
+
+interface SettingsRow {
+  enabled: boolean;
+  frequency: "daily" | "weekly";
+  weekday: number;
+  minute_of_day: number;
+  time_zone: string;
+  keep: number;
+  kind: BackupKind;
+  requested_ms: string | null;
+  requested_kind: BackupKind | null;
+  changed_ms: string;
+  version: number;
+}
+
+const SETTINGS_COLUMNS = sql`
+  enabled, frequency, weekday::integer AS weekday, minute_of_day::integer AS minute_of_day,
+  time_zone, keep::integer AS keep, kind,
+  (extract(epoch FROM requested_at) * 1000)::bigint::text AS requested_ms, requested_kind,
+  (extract(epoch FROM changed_at) * 1000)::bigint::text AS changed_ms, version`;
+
+function settingsOf(r: SettingsRow): SavedBackupSettings {
+  return Object.freeze({
+    enabled: r.enabled,
+    frequency: r.frequency,
+    weekday: r.weekday,
+    minuteOfDay: r.minute_of_day,
+    timeZone: r.time_zone,
+    keep: r.keep,
+    kind: r.kind,
+    ...(r.requested_ms === null ? {} : { requestedAt: new Date(Number(r.requested_ms)) }),
+    ...(r.requested_kind === null ? {} : { requestedKind: r.requested_kind }),
+    changedAt: new Date(Number(r.changed_ms)),
+    version: r.version,
+  });
+}
+
+/** The saved schedule, or the default (off) when none was ever saved (version 0). */
+export async function readBackupSettings(db: Queryable): Promise<SavedBackupSettings> {
+  const rows = await db.rows<SettingsRow>(sql`
+    SELECT ${SETTINGS_COLUMNS} FROM public.backup_settings WHERE id = 1`);
+  const r = rows[0];
+  if (r === undefined) {
+    return Object.freeze({ ...DEFAULT_BACKUP_SETTINGS, changedAt: new Date(0), version: 0 });
+  }
+  return settingsOf(r);
+}
+
+export type BackupSettingsWrite =
+  | { readonly ok: true; readonly settings: SavedBackupSettings }
+  | { readonly ok: false; readonly code: string };
+
+function assertActor(actorId: UserId): void {
+  if (!isUserId(actorId)) throw new TypeError("a malformed actor");
+}
+
+/**
+ * Saves the schedule when `expectedVersion` is the saved one (0 for none
+ * yet), and writes `backups_changed` to the change log in the same
+ * transaction. `version_conflict` when someone saved in between.
+ */
+export async function writeBackupSettings(
+  db: TransactionalDb,
+  input: BackupSettings,
+  expectedVersion: number,
+  actorId: UserId,
+): Promise<BackupSettingsWrite> {
+  assertActor(actorId);
+  const problem = backupSettingsProblem(input);
+  if (problem !== undefined) return { ok: false, code: problem };
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
+    return { ok: false, code: "version_conflict" };
+  }
+  return db.transaction(async (tx) => {
+    const values = sql`${input.enabled}::boolean, ${input.frequency}, ${input.weekday}::smallint,
+      ${input.minuteOfDay}::smallint, ${input.timeZone}, ${input.keep}::smallint, ${input.kind}`;
+    const rows =
+      expectedVersion === 0
+        ? await tx.rows<SettingsRow>(sql`
+            INSERT INTO public.backup_settings
+              (id, enabled, frequency, weekday, minute_of_day, time_zone, keep, kind, changed_at)
+            VALUES (1, ${values}, clock_timestamp())
+            ON CONFLICT (id) DO NOTHING
+            RETURNING ${SETTINGS_COLUMNS}`)
+        : await tx.rows<SettingsRow>(sql`
+            UPDATE public.backup_settings
+              SET (enabled, frequency, weekday, minute_of_day, time_zone, keep, kind) = (${values}),
+                changed_at = clock_timestamp(), version = version + 1
+            WHERE id = 1 AND version = ${expectedVersion}::integer
+            RETURNING ${SETTINGS_COLUMNS}`);
+    const r = rows[0];
+    if (r === undefined) return { ok: false, code: "version_conflict" } as const;
+    await insertBackupEvent(tx, { kind: "backups_changed", actorId });
+    return { ok: true, settings: settingsOf(r) } as const;
+  });
+}
+
+/**
+ * "Back up now": the background job makes one at its next run (within a
+ * few minutes). Saves the default schedule (off) first when none was ever
+ * saved. Written to the change log as `backups_changed`.
+ */
+export async function requestBackup(
+  db: TransactionalDb,
+  kind: BackupKind,
+  actorId: UserId,
+): Promise<SavedBackupSettings> {
+  assertActor(actorId);
+  if (!(BACKUP_KINDS as readonly string[]).includes(kind)) throw new TypeError("a malformed kind");
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`
+      INSERT INTO public.backup_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`);
+    const rows = await tx.rows<SettingsRow>(sql`
+      UPDATE public.backup_settings
+        SET requested_at = clock_timestamp(), requested_kind = ${kind}, version = version + 1
+      WHERE id = 1
+      RETURNING ${SETTINGS_COLUMNS}`);
+    await insertBackupEvent(tx, { kind: "backups_changed", actorId });
+    const r = rows[0];
+    if (r === undefined) throw new Error("the backup settings row is missing");
+    return settingsOf(r);
+  });
+}
+
+/** A backup event for the change log (migration 0295's kinds). */
+export type BackupEvent =
+  | { readonly kind: "backups_changed"; readonly actorId: UserId }
+  | {
+      readonly kind: "backup_link_made" | "backup_downloaded";
+      readonly actorId: UserId;
+      readonly bytes: number;
+    };
+
+/** Appends one backup event to the change log (system_events). */
+export async function insertBackupEvent(tx: Queryable, event: BackupEvent): Promise<void> {
+  assertActor(event.actorId);
+  if (event.kind === "backups_changed") {
+    await tx.execute(sql`
+      INSERT INTO public.system_events (id, actor_id, kind)
+      VALUES (${randomUUID()}::uuid, ${event.actorId}::uuid, 'backups_changed')`);
+    return;
+  }
+  if (
+    // Checked as data too: a caller in plain JavaScript could send anything.
+    !(["backup_link_made", "backup_downloaded"] as unknown[]).includes(event.kind) ||
+    !Number.isSafeInteger(event.bytes) ||
+    event.bytes < 0
+  ) {
+    throw new TypeError("insertBackupEvent: a malformed event.");
+  }
+  await tx.execute(sql`
+    INSERT INTO public.system_events (id, actor_id, kind, byte_count)
+    VALUES (${randomUUID()}::uuid, ${event.actorId}::uuid, ${event.kind}, ${event.bytes}::bigint)`);
+}
+
+// ---------------------------------------------------------------------------
+// When a backup is due.
+
+/** The offset of `timeZone` from UTC at `at`, in milliseconds. */
+function zoneOffsetMs(at: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(at));
+  const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? "0");
+  const asUtc = Date.UTC(
+    get("year"),
+    get("month") - 1,
+    get("day"),
+    get("hour"),
+    get("minute"),
+    get("second"),
+  );
+  return asUtc - Math.floor(at / 1000) * 1000;
+}
+
+/**
+ * The instant a local date and minute of the day name in `timeZone`. A
+ * time a clock change skips is taken an hour early; a time that comes
+ * twice is the first.
+ */
+export function zonedInstant(
+  year: number,
+  month: number,
+  day: number,
+  minuteOfDay: number,
+  timeZone: string,
+): Date {
+  const local = Date.UTC(year, month, day, Math.floor(minuteOfDay / 60), minuteOfDay % 60);
+  // Two passes settle every offset change; the earlier of two answers is the first.
+  const first = local - zoneOffsetMs(local, timeZone);
+  const second = local - zoneOffsetMs(first, timeZone);
+  return new Date(Math.min(first, second));
+}
+
+/** The local calendar date of `at` in `timeZone`, as year, month (0-11), day and weekday. */
+function localDate(
+  at: Date,
+  timeZone: string,
+): { year: number; month: number; day: number; weekday: number } {
+  const shifted = new Date(at.getTime() + zoneOffsetMs(at.getTime(), timeZone));
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth(),
+    day: shifted.getUTCDate(),
+    weekday: shifted.getUTCDay(),
+  };
+}
+
+/**
+ * The latest time a backup was due at or before `now` under `settings`
+ * (whether or not it is on), or undefined when none is within the last
+ * eight days.
+ */
+export function lastScheduledAt(settings: BackupSettings, now: Date): Date | undefined {
+  const today = localDate(now, settings.timeZone);
+  for (let back = 0; back <= 8; back++) {
+    const date = new Date(Date.UTC(today.year, today.month, today.day - back));
+    if (settings.frequency === "weekly" && date.getUTCDay() !== settings.weekday) continue;
+    const at = zonedInstant(
+      date.getUTCFullYear(),
+      date.getUTCMonth(),
+      date.getUTCDate(),
+      settings.minuteOfDay,
+      settings.timeZone,
+    );
+    if (at.getTime() <= now.getTime()) return at;
+  }
+  return undefined;
+}
+
+/** The next time a backup is due after `now`, for the Backups tab. */
+export function nextScheduledAt(settings: BackupSettings, now: Date): Date | undefined {
+  const today = localDate(now, settings.timeZone);
+  for (let ahead = 0; ahead <= 8; ahead++) {
+    const date = new Date(Date.UTC(today.year, today.month, today.day + ahead));
+    if (settings.frequency === "weekly" && date.getUTCDay() !== settings.weekday) continue;
+    const at = zonedInstant(
+      date.getUTCFullYear(),
+      date.getUTCMonth(),
+      date.getUTCDate(),
+      settings.minuteOfDay,
+      settings.timeZone,
+    );
+    if (at.getTime() > now.getTime()) return at;
+  }
+  return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Runs.
+
+export type BackupOutcome = "ok" | "failed" | "interrupted";
+
+export interface BackupRun {
+  readonly id: string;
+  readonly kind: BackupKind;
+  /** When it was due; undefined for one asked for with "Back up now". */
+  readonly scheduledFor?: Date;
+  readonly startedAt: Date;
+  readonly finishedAt?: Date;
+  readonly outcome?: BackupOutcome;
+  readonly fileName?: string;
+  readonly bytes?: number;
+  readonly errorCode?: string;
+  /** When the file was deleted because newer backups are kept. */
+  readonly removedAt?: Date;
+}
+
+interface RunRow {
+  id: string;
+  kind: BackupKind;
+  scheduled_ms: string | null;
+  started_ms: string;
+  finished_ms: string | null;
+  outcome: BackupOutcome | null;
+  file_name: string | null;
+  byte_count: string | null;
+  error_code: string | null;
+  removed_ms: string | null;
+}
+
+const RUN_COLUMNS = sql`
+  id::text AS id, kind,
+  (extract(epoch FROM scheduled_for) * 1000)::bigint::text AS scheduled_ms,
+  (extract(epoch FROM started_at) * 1000)::bigint::text AS started_ms,
+  (extract(epoch FROM finished_at) * 1000)::bigint::text AS finished_ms,
+  outcome, file_name, byte_count::text AS byte_count, error_code,
+  (extract(epoch FROM removed_at) * 1000)::bigint::text AS removed_ms`;
+
+const at = (ms: string | null): Date | undefined =>
+  ms === null ? undefined : new Date(Number(ms));
+
+function runOf(r: RunRow): BackupRun {
+  const scheduledFor = at(r.scheduled_ms);
+  const finishedAt = at(r.finished_ms);
+  const removedAt = at(r.removed_ms);
+  return Object.freeze({
+    id: r.id,
+    kind: r.kind,
+    ...(scheduledFor === undefined ? {} : { scheduledFor }),
+    startedAt: new Date(Number(r.started_ms)),
+    ...(finishedAt === undefined ? {} : { finishedAt }),
+    ...(r.outcome === null ? {} : { outcome: r.outcome }),
+    ...(r.file_name === null ? {} : { fileName: r.file_name }),
+    ...(r.byte_count === null ? {} : { bytes: Number(r.byte_count) }),
+    ...(r.error_code === null ? {} : { errorCode: r.error_code }),
+    ...(removedAt === undefined ? {} : { removedAt }),
+  });
+}
+
+/** The latest runs, newest first. */
+export async function listBackupRuns(db: Queryable, limit = 50): Promise<readonly BackupRun[]> {
+  const n = Math.max(1, Math.min(200, Math.floor(limit)));
+  const rows = await db.rows<RunRow>(sql`
+    SELECT ${RUN_COLUMNS} FROM public.backup_runs
+    ORDER BY started_at DESC, id LIMIT ${n}::integer`);
+  return rows.map(runOf);
+}
+
+/** One run by its ID, or undefined. */
+export async function readBackupRun(db: Queryable, id: string): Promise<BackupRun | undefined> {
+  if (!isUserId(id)) return undefined;
+  const rows = await db.rows<RunRow>(sql`
+    SELECT ${RUN_COLUMNS} FROM public.backup_runs WHERE id = ${id}::uuid`);
+  const r = rows[0];
+  return r === undefined ? undefined : runOf(r);
+}
+
+/**
+ * A run whose heartbeat (stamped every minute by the process making it,
+ * `beatBackupRun`) is this old is taken to have died with its process.
+ */
+export const STALE_RUN_MINUTES = 10;
+
+/** The process making a run is still at it. */
+export async function beatBackupRun(db: Queryable, id: string): Promise<void> {
+  if (!isUserId(id)) throw new TypeError("a malformed run");
+  await db.execute(sql`
+    UPDATE public.backup_runs SET heartbeat_at = clock_timestamp()
+    WHERE id = ${id}::uuid AND finished_at IS NULL`);
+}
+
+export type BackupClaim =
+  | {
+      readonly claimed: true;
+      readonly run: BackupRun;
+      readonly settings: SavedBackupSettings;
+      /** How late a scheduled run starts, in milliseconds (0 for "Back up now"). */
+      readonly lateMs: number;
+      /** Runs found dead (no heartbeat) and closed as interrupted by this claim. */
+      readonly closedStale: number;
+    }
+  | {
+      readonly claimed: false;
+      readonly reason: "off" | "not_due" | "busy";
+      readonly closedStale?: number;
+    };
+
+/**
+ * Claims the one run allowed at a time, when one is due at `now`: a "Back
+ * up now" waiting, or the latest scheduled time after the schedule was last
+ * saved that has no run yet. A run whose heartbeat is
+ * `STALE_RUN_MINUTES` old is closed as interrupted first. Everything happens in one transaction under
+ * the settings row's lock, so two background jobs can't both claim.
+ */
+export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<BackupClaim> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.rows<SettingsRow>(sql`
+      SELECT ${SETTINGS_COLUMNS} FROM public.backup_settings WHERE id = 1 FOR UPDATE`);
+    const r = rows[0];
+    if (r === undefined) return { claimed: false, reason: "off" } as const;
+    const settings = settingsOf(r);
+    const closedStale = await tx.execute(sql`
+      UPDATE public.backup_runs
+        SET finished_at = clock_timestamp(), outcome = 'interrupted', error_code = 'interrupted'
+      WHERE finished_at IS NULL
+        AND heartbeat_at < clock_timestamp() - make_interval(mins => ${STALE_RUN_MINUTES}::integer)`);
+    const stale = closedStale > 0 ? { closedStale } : {};
+    const busy = await tx.rows(sql`SELECT 1 FROM public.backup_runs WHERE finished_at IS NULL`);
+    let kind: BackupKind;
+    let scheduledFor: Date | undefined;
+    if (settings.requestedAt !== undefined) {
+      if (busy.length > 0) return { claimed: false, reason: "busy", ...stale } as const;
+      kind = settings.requestedKind ?? settings.kind;
+      await tx.execute(sql`
+        UPDATE public.backup_settings SET requested_at = NULL, requested_kind = NULL WHERE id = 1`);
+    } else {
+      if (!settings.enabled) return { claimed: false, reason: "off", ...stale } as const;
+      const due = lastScheduledAt(settings, now);
+      if (due === undefined || due.getTime() <= settings.changedAt.getTime()) {
+        return { claimed: false, reason: "not_due", ...stale } as const;
+      }
+      const done = await tx.rows(sql`
+        SELECT 1 FROM public.backup_runs WHERE scheduled_for >= ${due.toISOString()}::timestamptz`);
+      if (done.length > 0) return { claimed: false, reason: "not_due", ...stale } as const;
+      if (busy.length > 0) return { claimed: false, reason: "busy", ...stale } as const;
+      kind = settings.kind;
+      scheduledFor = due;
+    }
+    const inserted = await tx.rows<RunRow>(sql`
+      INSERT INTO public.backup_runs (id, kind, scheduled_for, started_at, heartbeat_at)
+      VALUES (${randomUUID()}::uuid, ${kind}, ${scheduledFor?.toISOString() ?? null}::timestamptz,
+              clock_timestamp(), clock_timestamp())
+      RETURNING ${RUN_COLUMNS}`);
+    const run = inserted[0];
+    if (run === undefined) throw new Error("the backup run was not recorded");
+    return {
+      claimed: true,
+      run: runOf(run),
+      settings,
+      lateMs: scheduledFor === undefined ? 0 : Math.max(0, now.getTime() - scheduledFor.getTime()),
+      closedStale,
+    } as const;
+  });
+}
+
+const ERROR_CODE = /^[a-z_]{1,40}$/;
+
+/**
+ * Records how a claimed run ended. A finished run is never changed again,
+ * except that a good file still finishes a run closed as interrupted for a
+ * missed heartbeat (its process was only slow), so the file is kept track of.
+ */
+export async function finishBackupRun(
+  db: Queryable,
+  id: string,
+  result:
+    | { readonly outcome: "ok"; readonly fileName: string; readonly bytes: number }
+    | { readonly outcome: "failed" | "interrupted"; readonly errorCode: string },
+): Promise<void> {
+  if (!isUserId(id)) throw new TypeError("a malformed run");
+  if (result.outcome === "ok") {
+    if (!isBackupFileName(result.fileName) || !Number.isSafeInteger(result.bytes)) {
+      throw new TypeError("a malformed run result");
+    }
+    await db.execute(sql`
+      UPDATE public.backup_runs
+        SET finished_at = clock_timestamp(), outcome = 'ok', file_name = ${result.fileName},
+          byte_count = ${result.bytes}::bigint, error_code = NULL
+      WHERE id = ${id}::uuid
+        AND (finished_at IS NULL OR (outcome = 'interrupted' AND file_name IS NULL))`);
+    return;
+  }
+  const code = ERROR_CODE.test(result.errorCode) ? result.errorCode : "failed";
+  await db.execute(sql`
+    UPDATE public.backup_runs
+      SET finished_at = clock_timestamp(), outcome = ${result.outcome}, error_code = ${code}
+    WHERE id = ${id}::uuid AND finished_at IS NULL`);
+}
+
+/**
+ * The backups of `kind` kept beyond the newest `keep` good ones of that
+ * kind, oldest last: to delete. Each kind is counted on its own, so a
+ * database backup asked for never pushes out the only full one.
+ */
+export async function backupsBeyond(
+  db: Queryable,
+  keep: number,
+  kind: BackupKind,
+): Promise<readonly BackupRun[]> {
+  if (!(BACKUP_KINDS as readonly string[]).includes(kind)) throw new TypeError("a malformed kind");
+  const n = Math.max(1, Math.min(MAX_KEPT_BACKUPS, Math.floor(keep)));
+  const rows = await db.rows<RunRow>(sql`
+    SELECT ${RUN_COLUMNS} FROM public.backup_runs
+    WHERE outcome = 'ok' AND removed_at IS NULL AND kind = ${kind}
+    ORDER BY started_at DESC, id OFFSET ${n}::integer`);
+  return rows.map(runOf);
+}
+
+/** Records that a run's file was deleted. */
+export async function markBackupRemoved(db: Queryable, id: string): Promise<void> {
+  if (!isUserId(id)) throw new TypeError("a malformed run");
+  await db.execute(sql`
+    UPDATE public.backup_runs SET removed_at = clock_timestamp()
+    WHERE id = ${id}::uuid AND outcome = 'ok' AND removed_at IS NULL`);
+}
+
+/**
+ * A backup file's name, as Oculus makes it: the kind, the time (UTC) and
+ * eight random hex digits. Never a path.
+ */
+export const BACKUP_FILE_NAME =
+  /^oculus-(database|full)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.(oculus-backup|oculus-full\.tar)$/;
+
+export function isBackupFileName(name: unknown): name is string {
+  if (typeof name !== "string" || !BACKUP_FILE_NAME.test(name)) return false;
+  const full = name.startsWith("oculus-full-");
+  return full === name.endsWith(".oculus-full.tar");
+}
+
+/** A new file name for a backup of `kind` made at `when`. */
+export function backupFileName(kind: BackupKind, when: Date, random: string): string {
+  if (!/^[0-9a-f]{8}$/.test(random)) throw new TypeError("a malformed random part");
+  const stamp = when
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "Z")
+    .replace(/[-:]/g, "");
+  return `oculus-${kind}-${stamp}-${random}.${kind === "full" ? "oculus-full.tar" : "oculus-backup"}`;
+}
