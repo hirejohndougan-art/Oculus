@@ -192,15 +192,14 @@ describe("the new kinds' inputs (T-192b)", () => {
     );
     return onChange;
   }
-  const of = (kind: FieldDefinition["kind"], extra: Partial<FieldDefinition> = {}) =>
-    ({
-      ...RIGHTS,
-      key: kind,
-      label: `Invented ${kind}`,
-      kind,
-      required: false,
-      ...extra,
-    }) as FieldDefinition;
+  const of = (kind: FieldDefinition["kind"], extra: Partial<FieldDefinition> = {}) => ({
+    ...RIGHTS,
+    key: kind,
+    label: `Invented ${kind}`,
+    kind,
+    required: false,
+    ...extra,
+  });
 
   it("offers yes or no as a choice", async () => {
     const onChange = renderKind(of("yes_no"), "");
