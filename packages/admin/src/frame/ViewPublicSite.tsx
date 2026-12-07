@@ -14,7 +14,9 @@
  * opened it a moment ago).
  */
 import type { MouseEvent } from "react";
+import { Link } from "react-router";
 import { ApiError, api } from "../api";
+import { Note } from "../components/ui";
 import styles from "./Frame.module.css";
 
 /**
@@ -42,6 +44,33 @@ export function publicHomeAddress(origin: string | null | undefined): string | u
 
 export const NO_PUBLIC_ADDRESS = "This site has no public address yet";
 
+/** How a site gets an address (S-198): its name under System settings › Sites (S-197). */
+export const SHORT_HOW =
+  "A system manager gives it one under System settings › Sites, or in the server's settings.";
+
+/**
+ * The note Site settings and Site Design show when the site has no public
+ * address (S-198), so a missing address isn't mistaken for a broken site.
+ */
+export function NoPublicAddressNote(props: {
+  readonly publicOrigin: string | null | undefined;
+  readonly systemManager: boolean;
+}) {
+  if (publicHomeAddress(props.publicOrigin) !== undefined) return null;
+  return (
+    <Note tone="amber">
+      <strong>{NO_PUBLIC_ADDRESS}.</strong> Visitors can&apos;t see its pages until it has one.{" "}
+      {props.systemManager ? (
+        <>
+          Give it one under <Link to="/settings/sites">System settings › Sites</Link>.
+        </>
+      ) : (
+        "Ask a system manager to give it one under System settings › Sites."
+      )}
+    </Note>
+  );
+}
+
 export function ViewPublicSite(props: {
   readonly siteId: string;
   readonly siteName: string;
@@ -50,6 +79,8 @@ export function ViewPublicSite(props: {
   readonly place: "sidebar" | "settings";
   /** The desktop launcher opens public sites in the default browser (T-071). */
   readonly desktopOpen?: boolean;
+  /** Whether to say how a site gets an address (S-198); default yes. */
+  readonly how?: boolean;
 }) {
   const address = publicHomeAddress(props.publicOrigin);
   const className = props.place === "sidebar" ? styles.publicLink : styles.publicLinkLight;
@@ -69,7 +100,8 @@ export function ViewPublicSite(props: {
           View public site
         </button>
         <span id={`no-public-${props.place}-${props.siteId}`} className={styles.publicReason}>
-          {NO_PUBLIC_ADDRESS}
+          <span>{NO_PUBLIC_ADDRESS}</span>
+          {props.how === false ? null : <span> {SHORT_HOW}</span>}
         </span>
       </span>
     );

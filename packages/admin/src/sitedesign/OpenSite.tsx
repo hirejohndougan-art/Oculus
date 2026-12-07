@@ -33,7 +33,7 @@ export function passLink(url: unknown): string | undefined {
 /** What the problem means here. */
 function openProblem(error: unknown): string {
   if (error instanceof ApiError && error.code === "no_public_host") {
-    return "This site has no public address yet, so it can't be opened. Ask whoever runs Oculus to give it one.";
+    return "This site has no public address yet, so it can't be opened. A system manager gives it one under System settings › Sites.";
   }
   return problemText(error);
 }

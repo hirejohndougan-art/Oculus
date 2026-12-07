@@ -352,6 +352,7 @@ function SiteRow(props: {
           publicOrigin={site.publicOrigin}
           place="settings"
           desktopOpen={props.desktopOpen}
+          how={props.paths?.base == null}
         />
       </td>
       <td>

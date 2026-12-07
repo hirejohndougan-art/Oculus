@@ -2095,9 +2095,11 @@ export function fileOperations(
       if (cached instanceof Uint8Array) return { ok: true, value: { jpeg: cached } };
       if (cached === "none") return noThumbnail();
       if (cached !== undefined && clock().getTime() - cached.timedOutAt < THUMBNAIL_RETRY_MS) {
-        // Made in process (T-111f), the wait is for a host that can do more.
-        const where = await renderer?.where?.().catch(() => undefined);
-        return where === "in-process" ? notHere() : noThumbnail();
+        // Too large to make in process (T-111f): the wait is for a host that
+        // can do more. Said only for that marker (S-172): a decoder
+        // process's real timeout, cached before a move in process, is not
+        // "too large to preview on this host".
+        return cached.notHere === true ? notHere() : noThumbnail();
       }
       if (options.cacheOnly === true) {
         return refusal(["fileId"], "not_cached", "No thumbnail is cached for this file.");
@@ -2133,7 +2135,9 @@ export function fileOperations(
       makingFor.add(organizationId);
       // Only while the copy is still there: the sweep removes a content's
       // thumbnails when it removes its copy, and never otherwise.
-      const remember = async (what: Uint8Array | "none" | "timeout"): Promise<void> => {
+      const remember = async (
+        what: Uint8Array | "none" | "timeout" | "not_here",
+      ): Promise<void> => {
         const still = await store.readContent(organizationId, file.sha256, file.size, 0);
         if (still === undefined) return;
         // Not when the disk is down to the uploads' reserve (S-079b): it is made again later.
@@ -2189,7 +2193,7 @@ export function fileOperations(
             // there, or a WebP: a placeholder saying so. Remembered for a
             // while only, so a host that allows a decoder process later
             // (a plan upgrade, a move) gets its thumbnail.
-            await remember("timeout");
+            await remember("not_here");
             return notHere();
           case "timeout":
           case "lost":
