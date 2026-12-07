@@ -62,7 +62,7 @@ import {
   type CgiRequest,
 } from "./cgi.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
-import { pathSitesFromEnv, routePathSite, type PathSites } from "./path-sites.js";
+import { loadPathSites, pathSitesFromEnv, routePathSite, type PathSites } from "./path-sites.js";
 import { phpLimitsFrom } from "./php-limits.js";
 import { publicPoolOptions } from "./public-api.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
@@ -104,10 +104,29 @@ export interface AlwaysOnEnvelope extends CgiRequest {
   readonly filesId?: unknown;
 }
 
-/** A built server, kept for requests with the same PHP limits. */
+/**
+ * A built server, kept for requests with the same PHP limits and the same
+ * path sites; one no longer current closes once its last request is done.
+ */
 interface Built {
   readonly key: string;
   readonly app: Promise<FastifyInstance>;
+  users: number;
+  retired: boolean;
+}
+
+/**
+ * How long the sites' stored public addresses (D-289) are trusted before
+ * they are read again (S-234, D-310): one small query at most this often,
+ * and at once after a change answered here.
+ */
+export const PATH_NAMES_TTL_MS = 5_000;
+
+/** The path sites in force, and the server settings made from them. */
+interface Names {
+  readonly paths: PathSites | undefined;
+  readonly serverEnv: Record<string, string | undefined>;
+  readonly key: string;
 }
 
 export interface AlwaysOnOptions {
@@ -121,6 +140,8 @@ export interface AlwaysOnOptions {
   readonly maxAtOnce?: number;
   /** The admin's build, already read (tests); otherwise read from its folder. */
   readonly adminFiles?: AdminFiles;
+  /** The clock, in milliseconds (tests). */
+  readonly now?: () => number;
 }
 
 export interface AlwaysOn {
@@ -163,8 +184,11 @@ async function readBody(request: IncomingMessage, max: number): Promise<Buffer |
 }
 
 /**
- * The always-running app's request handling. The settings are read once: a
- * change to them needs a restart (as `npm run admin`).
+ * The always-running app's request handling. The settings file is read
+ * once: a change to it needs a restart (as `npm run admin`). The sites'
+ * public addresses kept in Oculus (D-289) are read again every few seconds,
+ * and at once after a change answered here, and the server is built again
+ * when they differ (S-234, D-310).
  */
 export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
   const env = options.env;
@@ -181,39 +205,108 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
   // EAD files too, with smaller limits (S-174, D-272).
   eadOnCallingThread(true);
   const url = env.OCULUS_DATABASE_URL?.trim() ?? "";
-  const paths: PathSites | undefined = pathSitesFromEnv(env);
-  const serverEnv = frontServerEnv(env, paths);
+  const now = options.now ?? Date.now;
+  const envPaths: PathSites | undefined = pathSitesFromEnv(env);
+  const namesOf = (paths: PathSites | undefined): Names => ({
+    paths,
+    serverEnv: frontServerEnv(env, paths),
+    key: JSON.stringify(paths ?? null),
+  });
+  // The settings file's alone until the stored names are first read.
+  let names: Names = namesOf(envPaths);
+  let namesReadAt: number | undefined;
+  let reading: Promise<{ names: Names; unread: boolean }> | undefined;
   const db: Database | undefined =
     url === ""
       ? undefined
       : openDatabase(url, staffPoolOptions("oculus-always-on", ALWAYS_ON_POOL_SIZE));
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV]?.trim() ?? "";
   const publicDb = publicUrl === "" ? undefined : openDatabase(publicUrl, publicPoolOptions());
-  const mailer: Mailer = mailerFromEnv(serverEnv, { log: cgiLog });
+  // The mail settings don't depend on the path sites' stand-ins.
+  const mailer: Mailer = mailerFromEnv(names.serverEnv, { log: cgiLog });
   const ownFiles = (): string | null => filesIdOf(env.OCULUS_FILES_DIR);
   let built: Built | undefined;
-  const retired: Promise<FastifyInstance>[] = [];
   let inFlight = 0;
   const startedAt = new Date().toISOString();
 
-  const serverFor = (phpLimits: ReturnType<typeof phpLimitsFrom>): Promise<FastifyInstance> => {
-    const key = JSON.stringify(phpLimits ?? null);
-    if (built?.key === key) return built.app;
+  /**
+   * The path sites now: the stored names read again when older than
+   * `PATH_NAMES_TTL_MS` (one read at a time, shared by the requests that
+   * wait for it). `unread` when they couldn't be read: the last ones known
+   * are used, and the answer says nothing about who holds a name (S-233).
+   */
+  const currentNames = async (): Promise<{ names: Names; unread: boolean }> => {
+    if (db === undefined) return { names, unread: false };
+    if (namesReadAt !== undefined && now() - namesReadAt < PATH_NAMES_TTL_MS) {
+      return { names, unread: false };
+    }
+    reading ??= (async () => {
+      const failed = { unread: false };
+      try {
+        const paths = await loadPathSites(env, envPaths, db, (line) => {
+          failed.unread = true;
+          err(line);
+        });
+        if (!failed.unread) {
+          const next = namesOf(paths);
+          if (next.key !== names.key) names = next;
+        }
+        namesReadAt = now();
+        return { names, unread: failed.unread };
+      } finally {
+        reading = undefined;
+      }
+    })();
+    return reading;
+  };
+
+  /** Servers no longer current: each closes once its last request is done. */
+  const retired = new Set<Built>();
+  const closeOne = (one: Built): void => {
+    retired.delete(one);
+    void one.app.then((a) => a.close()).catch(() => undefined);
+  };
+  const retire = (old: Built): void => {
+    old.retired = true;
+    retired.add(old);
+    if (old.users === 0) closeOne(old);
+  };
+
+  /** The server for these PHP limits and path sites, held until `release`. */
+  const serverFor = (phpLimits: ReturnType<typeof phpLimitsFrom>, current: Names): Built => {
+    const key = `${JSON.stringify(phpLimits ?? null)}|${current.key}`;
+    if (built?.key === key) {
+      built.users++;
+      return built;
+    }
     if (db === undefined) throw new Error("no database");
-    // PHP's limits changed (its settings were edited): a new server for
-    // them; the old one closes when this app does.
-    if (built !== undefined) retired.push(built.app);
+    // PHP's limits or the path sites changed: a new server for them; the
+    // old one closes once the requests it is answering are done.
+    const old = built;
     const app = buildAdminServer({
-      ...frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb }),
+      ...frontServerOptions({
+        db,
+        serverEnv: current.serverEnv,
+        mailer,
+        phpLimits,
+        paths: current.paths,
+        publicDb,
+      }),
       ...(options.adminFiles === undefined ? {} : { adminFiles: options.adminFiles }),
     });
-    const next: Built = { key, app };
+    const next: Built = { key, app, users: 1, retired: false };
     built = next;
+    if (old !== undefined) retire(old);
     // A failed build is tried again on the next request, not kept.
     app.catch(() => {
       if (built === next) built = undefined;
     });
-    return app;
+    return next;
+  };
+
+  const release = (one: Built): void => {
+    one.users--;
+    if (one.retired && one.users === 0) closeOne(one);
   };
 
   const answer = async (
@@ -225,37 +318,49 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
     if (db === undefined) {
       return errorAnswer(503, "Oculus is not configured (OCULUS_DATABASE_URL is not set).");
     }
-    const route =
-      paths === undefined
-        ? ({ kind: "other" } as const)
-        : routePathSite(paths, envelope.url, envelope.headers);
-    if (route.kind === "redirect") {
-      return {
-        status: 308,
-        headers: { location: route.location, "cache-control": "no-store" },
-        body: "",
-      };
-    }
+    let held: Built | undefined;
     try {
+      // The sites' addresses as Oculus keeps them now (S-234, D-310).
+      const { unread } = await currentNames();
+      // The latest names (another request's read may have just finished):
+      // the route and the server below are always made from the same ones.
+      const current = names;
+      const paths = current.paths;
+      const route =
+        paths === undefined
+          ? ({ kind: "other" } as const)
+          : routePathSite(paths, envelope.url, envelope.headers);
+      if (route.kind === "redirect") {
+        return {
+          status: 308,
+          headers: { location: route.location, "cache-control": "no-store" },
+          body: "",
+        };
+      }
+      held = serverFor(phpLimitsFrom(envelope.phpLimits), current);
       // The writer check (S-062, D-067) before every request, as in
       // one-request mode: anything the writer created since stops the site.
-      const [refusal, app] = await Promise.all([
-        writerConnectionRefusal(db, env),
-        serverFor(phpLimitsFrom(envelope.phpLimits)),
-      ]);
+      const [refusal, app] = await Promise.all([writerConnectionRefusal(db, env), held.app]);
       if (refusal !== undefined) {
         err(`Oculus refused this request: ${refusal}`);
         return errorAnswer(503, "Oculus can't answer until its database account is fixed.");
       }
-      return await answerWithServer(
+      const answered = await answerWithServer(
         app,
         paths,
         route,
         method,
-        envelope,
+        // Names that couldn't be read say nothing about who holds a name (S-233).
+        unread ? { ...envelope, pathSiteMarks: false } : envelope,
         spooled,
         answerDirFor(envelope, env),
       );
+      // A change answered here (a site's address among them, D-289): the
+      // next request reads the names again, so the new address works at
+      // once. Any change, refused or not: one small query, no more than the
+      // writer check each request already runs.
+      if (method !== "GET" && method !== "HEAD") namesReadAt = undefined;
+      return answered;
     } catch (error) {
       defaultLog({
         event: "service_error",
@@ -263,6 +368,8 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
         name: error instanceof Error ? error.name : "unknown",
       } as never);
       return errorAnswer(503, "Oculus could not answer this request.");
+    } finally {
+      if (held !== undefined) release(held);
     }
   };
 
@@ -362,7 +469,8 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
     handle,
     busy: () => inFlight,
     close: async () => {
-      const apps = [...retired, ...(built === undefined ? [] : [built.app])];
+      const apps = [...[...retired].map((b) => b.app), ...(built === undefined ? [] : [built.app])];
+      retired.clear();
       built = undefined;
       for (const app of apps) {
         await app.then((a) => a.close()).catch(() => undefined);

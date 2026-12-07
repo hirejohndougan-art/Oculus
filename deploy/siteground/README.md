@@ -279,6 +279,12 @@ for 30 seconds whenever the app didn't take a request, saying why).
 requests are answered the old way. If the app runs somewhere update.sh can't
 reach, the log says to restart it in Site Tools.
 
+**A site's public address given in Oculus** (Settings › Sites, or the
+connector) works in the app without a restart: it reads the addresses again
+every few seconds, and at once after a change made through it (S-234,
+D-310). A change to `~/oculus.env` itself (`OCULUS_PATH_SITES` among others)
+still needs the app restarted in Site Tools.
+
 **To turn it off,** remove `OCULUS_ALWAYS_ON_URL` from `~/oculus.env` and stop
 the app.
 
