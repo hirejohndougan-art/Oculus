@@ -287,6 +287,8 @@ describe("storage stays staff-only", () => {
       "exhibitions.ts",
       "index.ts",
       "loans.ts",
+      // Staff-only too (T-142b, D-338): it reuses storage's day and note checks.
+      "memberships.ts",
     ]);
     expect(mentions.test('await import("./storage")')).toBe(true);
     expect(mentions.test('from "../core/storage.js"')).toBe(true);
