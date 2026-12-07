@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 16:07 CT — E1 — T-142b Membership levels and memberships
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validateMembershipLevel`, `validateMembership`, `termEnds`, `dueToRenew`, `levelWithoutDues`; migration 0342 (`membership_levels`, `memberships` and their versions; built as 0333, renumbered as main moved); the service's operations, loaded on demand; `GET/POST /api/membership-levels`, `PUT /api/membership-levels/:key`, `GET /api/records/:id/memberships`, `POST /api/memberships`, `PUT /api/memberships/:id`, `GET /api/memberships/:id/history`; record deletion refuses an agent with memberships
+- Decisions: D-338 amended
+- Review: an independent security subagent: no high or medium findings; fixed card numbers however separated, counts held by advisory locks, a level gone meanwhile named; accepted timing and the deletion message as the donor register already does
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (memberships core, service and API, migrations and the upgrade test, routes' attacks, lazy routes, record deletion's neighbours) passed after merging main. Budgets not measured
+- Next: T-142c (gifts, funds and campaigns)
+
+## 2026-12-07 15:58 CT — E1 — S-285, S-276, T-142a The deed templates test under load; Link typed names past 20,000; the Finances permission
+- Result: done (merged, not reviewed in Stage 3; T-142a risky)
+- What changed: the deed templates' starter choice waits for the starters and its test re-finds the button (14 of 14 runs passed under load, 3 of 6 failed before); Link typed names reads in chunks, pairs a link spelled otherwise with one name, leaves out and counts records whose change waits for review, checks a pasted ID's kind once; `finances.view` and `finances.edit` (migration 0340, built as 0332), no built-in role holding them, only system managers granting a role that does
+- Decisions: D-338 (new), D-319 (amended by S-276); S-302 (needs John: who holds Finances by default) filed
+- Review: an independent security subagent on T-142a: rules verified in core, the service and the trigger; low findings fixed (the confirmation's words)
+- Gate: the full gate didn't fit this 2-CPU session (its test step ran at about 3 files a minute of 507); case, Prettier, ESLint and the type check passed in `npm run gate` on batch-E1-4, then after each main merge: Prettier, the type check, fingerprints and targeted tests (400 tests in 31 files: permissions, custom roles, migrations and the upgrade test, deed templates, authorities, Link typed names). Budgets not measured
+- Next: T-142b (built, in review), then T-142c
+
+## 2026-12-07 16:05 CT — E3 — S-281 OAI-PMH sets, one per top-level collection
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: `ListSets` and `set=collection:<id>` in ListIdentifiers and ListRecords (packages/api/src/oai-pmh.ts); `listOaiCollections`, `isOaiCollection` and the set's members in `listPublishedForOai` (packages/db/src/oai.ts); no migration, no new module.
+- Decisions: D-336; filed S-298 (needs John: record-type sets would publish type labels) and S-299 (setSpec in every header; leaving a set seen by incremental harvests)
+- Review: independent subagent twice: a resumed page now re-checks the set, a unit under a hidden one is a set of its own, no deleted headers in a set, a slow collection skipped only with the lists' strikes, reads within the request budget
+- Gate: targeted only (oai-pmh, db oai, public pages, lazy routes: 78 passed), `npm run typecheck`, `npm run lint` and `npm run format:check` on the merge with main; the full gate was not run on this merge (an earlier full gate run with it was stopped when another E3 session merged T-150b and T-150d first). Baseline unchanged.
+- Next: T-146a (deaccessions, building on autopilot/T-146a)
+
 ## 2026-12-07 16:00 CT — E3 — T-150b, T-150d Removing a system manager needs a second one; system managers on the People screen
 - Result: done (merged, not reviewed in Stage 3; T-150b risky, see REVIEW-LATER)
 - What changed: migration 0339 (`system_manager_removals`; the flag turns off and a system manager is disabled only in the transaction that confirmed it; re-enabling guarded); `POST /api/people/:id/system-manager-removal`, `GET /api/system-manager-removals`, `POST /api/system-manager-removals/:id/confirm` and `/cancel`; one-step disabling of a system manager refused (`second_manager_required`); the People screen's System manager panel

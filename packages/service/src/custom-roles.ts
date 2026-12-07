@@ -11,7 +11,8 @@
  *   that manage no one and hold nothing beyond its holder's (core's
  *   `mayManageRole`, 0202's guard).
  * - **Sensitive permissions** (`records.publish`, `donors.view`,
- *   `donors.edit`, `researchers.view`, `researchers.edit`, `site.people`) added to a role, new or changed, are refused
+ *   `donors.edit`, `finances.view`, `finances.edit`, `researchers.view`,
+ *   `researchers.edit`, `site.people`) added to a role, new or changed, are refused
  *   (`needs_confirmation`, one issue per permission at `["confirm",
  *   permission]`) until `confirm` lists exactly them.
  * - **People affected:** changing the permissions of, or deleting, a role
@@ -152,6 +153,8 @@ const SENSITIVE_WORDS: Readonly<Record<string, string>> = Object.freeze({
   "records.publish": "publish and withdraw records",
   "donors.view": "see donors, accessions and deeds of gift",
   "donors.edit": "change donors, accessions and deeds of gift",
+  "finances.view": "see amounts of money: membership dues, gifts and pledges",
+  "finances.edit": "record and change membership dues, gifts and pledges",
   "researchers.view": "see the reading room's researchers and their visits",
   "researchers.edit": "register, change and delete researchers and their visits",
   "site.people": "grant and revoke roles on their sites (those within their own)",

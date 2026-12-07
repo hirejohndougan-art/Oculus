@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   BUILT_IN_ROLES,
   CATALOG_PERMISSIONS,
+  FINANCE_PERMISSIONS,
   ORGANIZATION_PERMISSIONS,
   ROLE_PERMISSIONS,
+  SENSITIVE_PERMISSIONS,
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,
   hasScopedGrants,
@@ -16,6 +18,7 @@ import {
   isPermission,
   mayManageRole,
   permits,
+  validateCustomRole,
   type Access,
   type BuiltInRole,
   type RoleGrant,
@@ -263,6 +266,64 @@ describe("who may grant a role (mayManageRole, S-067)", () => {
     // A permission held only below a unit isn't the manager's to hand out.
     const partly = access([coordinator(), g("cataloger", siteA, series)]);
     expect(mayManageRole(partly, "cataloger", ROLE_PERMISSIONS.cataloger, siteA)).toBe(false);
+  });
+
+  it("only a system manager grants a role holding a Finances permission (D-338)", () => {
+    const treasurer = ["donors.view", "finances.view", "finances.edit"];
+    expect(mayManageRole(access([], true), "treasurer", treasurer, siteA)).toBe(true);
+    expect(mayManageRole(access([g("site_manager")]), "treasurer", treasurer, siteA)).toBe(false);
+    expect(
+      mayManageRole(access([g("site_manager", null)]), "treasurer", ["finances.view"], siteA),
+    ).toBe(false);
+    // Even someone whose own custom role holds it, with managing people.
+    const holder = access([
+      {
+        role: "coordinator",
+        siteId: siteA,
+        scope: null,
+        permissions: ["records.view", "donors.view", "finances.view", "site.people"],
+      },
+    ]);
+    expect(mayManageRole(holder, "viewer", ["donors.view", "finances.view"], siteA)).toBe(false);
+    expect(mayManageRole(holder, "viewer", ["donors.view"], siteA)).toBe(true);
+  });
+
+  it("no built-in role holds a Finances permission, not even a site manager", () => {
+    for (const permissions of Object.values(ROLE_PERMISSIONS)) {
+      expect(permissions.some((p) => FINANCE_PERMISSIONS.has(p))).toBe(false);
+    }
+    expect(ROLE_PERMISSIONS.site_manager).toContain("donors.edit");
+    // A system manager holds them, as every permission.
+    expect(permits(access([], true), "finances.edit", { on: "catalog", site: siteA })).toBe(true);
+    expect(
+      permits(access([g("site_manager")]), "finances.view", { on: "catalog", site: siteA }),
+    ).toBe(false);
+  });
+});
+
+describe("a custom role with the Finances permissions (D-338)", () => {
+  const role = (permissions: string[]) =>
+    validateCustomRole({
+      organizationId: "11111111-1111-4111-8111-111111111111",
+      key: "treasurer",
+      label: "Treasurer",
+      permissions,
+    });
+  const issueCodes = (r: ReturnType<typeof role>) => (r.ok ? [] : r.issues.map((i) => i.code));
+
+  it("holds them with donors.view, and recording amounts only with seeing them", () => {
+    const ok = role(["finances.edit", "donors.view", "finances.view"]);
+    expect(ok.ok && ok.value.permissions).toEqual([
+      "donors.view",
+      "finances.view",
+      "finances.edit",
+    ]);
+    expect(issueCodes(role(["finances.view"]))).toEqual(["view_permission_required"]);
+    expect(issueCodes(role(["donors.view", "finances.edit"]))).toEqual([
+      "view_permission_required",
+    ]);
+    expect(SENSITIVE_PERMISSIONS.has("finances.view")).toBe(true);
+    expect(SENSITIVE_PERMISSIONS.has("finances.edit")).toBe(true);
   });
 });
 

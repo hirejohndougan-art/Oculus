@@ -215,18 +215,18 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0346 | E1 (2026-12-07) | T-142c (0346: gifts, funds and campaigns; D-338 amended, no new decision) |
+| migration 0345, D-345, S-323 to S-324 | E4 (2026-12-07) | S-299 (0345: each stored OAI datestamp row's collection; D-345: `setSpec` in every header and a set's deleted headers); S-323 to S-324 follow-ups or questions for John |
 | migrations 0341 and 0343, D-344, S-321 to S-322 | E2 (2026-12-07) | T-198a (0341: the researcher permissions in custom roles and the built-in roles; 0343: researchers and visits; D-344: the researcher register, who sees it and what it may hold); S-321 to S-322 follow-ups or questions for John |
 | D-343, S-319 to S-320 | E2 (2026-12-07) | T-192e (D-343: measurement conversion, which units convert and how the words are written); S-319 to S-320 follow-ups or questions for John |
 | migration 0337, D-342, S-317 to S-318 | S1 (2026-12-07) | S-309 (0337: the sign-in rule's allowed methods and the database's password-only check; D-342: password only, emailed code and authenticator app as the sign-in rule, amending D-052 and D-215); S-317 to S-318 follow-ups or questions for John |
 | migration 0336, D-341, S-315 to S-316 | S2 (2026-12-07) | S-310 (0336 if an index is needed for the collection tree; D-341 if needed: the Collections screen's reads and moves); S-315 to S-316 follow-ups or questions for John |
 | migration 0342 (0340 given to T-142a: main reached 0339 first) | E1 (2026-12-07) | T-142b (0342: membership levels and memberships; D-338 amended, no new decision) |
-| migration 0340 | E1 (2026-12-07) | T-142a (built as 0332, then 0335; main reached 0339 first) |
 | D-340, S-313 to S-314 | E2 (2026-12-07) | T-192b (D-340 if needed: the new kinds' inputs); S-313 to S-314 follow-ups or questions for John |
 | S-304 to S-310 | J1 chat (2026-12-07) | John's requests from the live site (themes Apply and pictures, centred menu and footer, item tabs, admin hover and settings button, live-site errors, sign-in rules, Collections screen) |
-| migration 0332, D-338, S-302 to S-303 | E1 (2026-12-07) | T-142a (0332: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
+| migration 0340 (built as 0332, then 0335), D-338, S-302 (S-303 released, unused) | E1 (2026-12-07; used, on main) | T-142a (0340: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
 | D-337, S-300 to S-301 | E2 (2026-12-07) | T-145c (D-337: the offline queue, what the browser keeps, for how long, and when it is cleared); S-300 to S-301 follow-ups or questions for John |
-| migration 0333, D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0333: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
-| migration 0338 | E3 (2026-12-07 15:55 CT) | T-150b's migration (built as 0329, then 0334, which E4's T-159a took on main first) |
+| migration 0344 (0333 released: main reached 0339 first), D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0344: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
 | D-336, S-298 to S-299 | E3 (2026-12-07) | S-281 (D-336: OAI-PMH sets, which sets and what they reveal); S-298 to S-299 follow-ups or questions for John |
 | D-335, S-296 to S-297 | E2 (2026-12-07) | T-192a (D-335: the new field kinds, their values and checks); S-296 to S-297 follow-ups or questions for John |
 | migration 0334 (built as 0330: main reached 0331, and 0332 and 0333 were reserved), D-331 (used, on main; S-292 to S-293 released, unused) | E4 (2026-12-07) | T-159a (0330: collection management events; D-331: what an event is, who adds and reads one); S-292 to S-293 follow-ups or questions for John |

@@ -322,6 +322,17 @@ export async function deleteRecord(
         ),
       );
     }
+    // Memberships (T-142b, D-338): the foreign key would refuse anyway; said
+    // first, naming nothing of them.
+    if (await hasMemberships(db, org, recordId)) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_memberships",
+          "This agent has memberships. They are kept for good, so the agent is kept too.",
+        ),
+      );
+    }
     // Collection management events (T-159a, D-331): kept for good, so the
     // record is too; said first, naming no event.
     const events = await collectionEventUses(db, org, recordId);
@@ -424,6 +435,20 @@ function ownValue(value: unknown, key: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** Whether the record is an agent with a membership (record deletion). */
+async function hasMemberships(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const rows = await db.rows(sql`
+    SELECT 1 FROM public.memberships
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    LIMIT 1`);
+  return rows.length > 0;
 }
 
 /** Whether an exhibition shows the record, or names it as a curator (record deletion). */

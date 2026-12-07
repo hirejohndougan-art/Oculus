@@ -250,6 +250,7 @@ import {
   loanApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
+import { membershipApiRoutes } from "./memberships-api.js";
 import { researcherApiRoutes } from "./researchers-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
@@ -830,6 +831,10 @@ export function refused(
         // Another organization's exhibition, one naming a record out of sight
         // and a missing one alike (T-154b).
         (i.code === "unknown_exhibition" && onPath(i, "exhibitionId")) ||
+        // Another organization's membership, one of an agent out of reach,
+        // and a missing one alike; and so for an agent's list (T-142b).
+        (i.code === "unknown_membership" && onPath(i, "membershipId")) ||
+        (i.code === "unknown_member" && onPath(i, "agentId")) ||
         // A researcher out of the person's sites, another organization's and
         // a missing one alike, and their visits (T-198a).
         (i.code === "unknown_researcher" && onPath(i, "researcherId")) ||
@@ -2944,6 +2949,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
+    ...membershipApiRoutes({ service, log, signedIn }),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...researcherApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
