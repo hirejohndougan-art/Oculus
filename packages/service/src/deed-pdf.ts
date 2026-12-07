@@ -94,7 +94,7 @@ export const BODY = 11;
 export const SMALL = 11;
 export const TITLE = 18;
 export const SECTION = 14;
-const LINE = 1.4;
+export const LINE = 1.4;
 export const INK = rgb(0.1, 0.1, 0.1);
 
 /** What a blank merge field prints as. */
@@ -264,7 +264,7 @@ async function notoSubsetFor(code: number): Promise<string | undefined> {
  * kerning, so its figure is too small ("P." pairs by about a fifth) and a
  * line that "fits" by it can run past the margin.
  */
-function widthOf(face: Face, text: string, size: number): number {
+export function widthOf(face: Face, text: string, size: number): number {
   let total = 0;
   for (const char of text) {
     const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
@@ -274,7 +274,7 @@ function widthOf(face: Face, text: string, size: number): number {
 }
 
 /** `text` split where the font changes (a line may mix scripts). */
-function runsOf(face: Face, text: string): { font: PDFFont; text: string }[] {
+export function runsOf(face: Face, text: string): { font: PDFFont; text: string }[] {
   const runs: { font: PDFFont; text: string }[] = [];
   for (const char of text) {
     const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
@@ -841,7 +841,7 @@ function charactersNeeded(template: DeedTemplate, values: DeedPdfValues): Set<nu
  * character is Windows-1252 (English and Spanish, as before), else the
  * bundled Noto Sans in the subsets the form's characters need.
  */
-async function facesFor(
+export async function facesFor(
   doc: PDFDocument,
   needed: ReadonlySet<number>,
 ): Promise<{ regular: Face; bold: Face; font: DeedPdf["font"] }> {

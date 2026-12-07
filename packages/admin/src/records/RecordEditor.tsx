@@ -28,6 +28,7 @@
  * the record's ID.
  */
 import { NameComposer } from "./NameComposer";
+import { useMe } from "../frame/useMe";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
@@ -156,6 +157,31 @@ export function RecordScreen(props: {
       status={status}
       setStatus={setStatus}
     />
+  );
+}
+
+/**
+ * A record that lives on another site than the working one (opened from a
+ * link, S-242): says so, with a link to open it there when the person works
+ * on that site.
+ */
+function ElsewhereNote(props: {
+  readonly siteId: string;
+  readonly recordId: string;
+  readonly recordSiteId: string | undefined;
+}) {
+  const me = useMe();
+  if (props.recordSiteId === undefined || props.recordSiteId === props.siteId) return null;
+  const home = me.data?.sites.find((s) => s.siteId === props.recordSiteId);
+  return (
+    <Note tone="blue">
+      This record lives on {home === undefined ? "another site" : home.siteName}.{" "}
+      {home === undefined ? null : (
+        <TextLink href={`/sites/${home.siteId}/records/${encodeURIComponent(props.recordId)}`}>
+          Open it there
+        </TextLink>
+      )}
+    </Note>
   );
 }
 
@@ -615,6 +641,34 @@ function Editor(props: EditorProps) {
     }
   }
 
+  /** "Duplicate this record" (T-153a): a new draft from the saved record, then open it. */
+  async function duplicate() {
+    if (reply === undefined) return;
+    setBusy(true);
+    try {
+      const made = await api<{ record: { id: string } }>(`${base}/duplicate`, {
+        method: "POST",
+        body: {},
+        site: siteId,
+      });
+      await queries.invalidateQueries({ queryKey: ["items", siteId] });
+      const path = recordPath(siteId, made.record.id);
+      if (path !== undefined) {
+        leaving.current = true;
+        await navigate(path, {
+          state: {
+            notice:
+              "This is a new draft copied from the saved record, without its identifiers or files.",
+          },
+        });
+      }
+    } catch (error) {
+      setStatus({ tone: "amber", text: problemText(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     if (reply === undefined) return;
     setBusy(true);
@@ -687,6 +741,13 @@ function Editor(props: EditorProps) {
       {moves.length > 0 && dirty ? (
         <p className={styles.meta}>Save or discard your changes before changing the status.</p>
       ) : null}
+      {reply === undefined ? null : (
+        <ElsewhereNote
+          siteId={props.siteId}
+          recordId={reply.record.id}
+          recordSiteId={reply.record.siteId}
+        />
+      )}
       {reply?.staffOnlyImport !== undefined && state !== "published" ? (
         <Note tone="amber">
           {reply.staffOnlyImport.above
@@ -1053,6 +1114,22 @@ function Editor(props: EditorProps) {
             </>
           )}
 
+          {reply !== undefined && can.edit && reply.record.kind !== "digital_asset" ? (
+            <div className={styles.actions}>
+              <Button
+                variant="secondary"
+                isDisabled={busy}
+                onPress={() => {
+                  void duplicate();
+                }}
+              >
+                Duplicate this record
+              </Button>
+              <span className={styles.meta}>
+                A new draft with the same fields, without identifiers or files.
+              </span>
+            </div>
+          ) : null}
           {reply !== undefined && can.delete ? (
             <div className={styles.actions}>
               <Button
