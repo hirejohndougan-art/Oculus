@@ -64,6 +64,7 @@ import {
   type PDFPage,
   PDFRef,
 } from "pdf-lib";
+import { MAX_VALUE_LENGTH } from "./deed-pdf-load.js";
 
 /** Values a caller knows for merge fields (a blank form knows the organization's). */
 export type DeedPdfValues = Readonly<Partial<Record<(typeof DEED_MERGE_FIELDS)[number], string>>>;
@@ -135,8 +136,8 @@ const COLUMNS: Readonly<Record<string, string>> = {
   notes: "Notes",
 };
 
-/** The longest merge value drawn (an organization's name or address, not a document). */
-export const MAX_VALUE_LENGTH = 500;
+/** The longest merge value drawn: kept in deed-pdf-load.ts, which every caller loads (S-188e). */
+export { MAX_VALUE_LENGTH } from "./deed-pdf-load.js";
 /** How much of an over-long word is measured at a time when it is cut to fit. */
 const CUT_WINDOW = 300;
 
