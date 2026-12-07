@@ -3195,6 +3195,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         recentSignIn(session);
         const result = await service.createSite(context, body, {
           fixed: options.pathSites?.fixed ?? [],
+          starter: true,
           suggest: options.pathSites !== undefined,
         });
         return answer(result, reply, (site) => {
