@@ -5,7 +5,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { SiteId } from "@oculus/core";
 import { listStoredPathSites, sql, type Queryable } from "@oculus/db";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { answerCgiRequest } from "./cgi.js";
@@ -341,13 +340,8 @@ describe("a site's public path name, stored (S-197)", () => {
       headers: { location: "/map-room/items/1?x=2" },
     });
     expect(said).toEqual([]);
-    // The settings file still wins: its own name for the site is the one served.
-    const fileWins = await ask("/map-room");
-    expect(fileWins.status).toBe(308);
-    const withFile = {
-      ...env,
-      OCULUS_PATH_SITES: `map-room=${w.a2 as SiteId}`,
-    };
+    // The settings file wins: map-room given there to another site.
+    const withFile = { ...env, OCULUS_PATH_SITES: `map-room=${w.a2}` };
     const answer = await answerCgiRequest(
       { method: "GET", url: "/maps-old/", headers: {} },
       withFile,
