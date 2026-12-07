@@ -215,6 +215,10 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0337, D-342, S-317 to S-318 | S1 (2026-12-07) | S-309 (0337: the sign-in rule's allowed methods and the database's password-only check; D-342: password only, emailed code and authenticator app as the sign-in rule, amending D-052 and D-215); S-317 to S-318 follow-ups or questions for John |
+| migration 0336, D-341, S-315 to S-316 | S2 (2026-12-07) | S-310 (0336 if an index is needed for the collection tree; D-341 if needed: the Collections screen's reads and moves); S-315 to S-316 follow-ups or questions for John |
+| migration 0335 | E1 (2026-12-07) | T-142b (0335: membership levels and memberships; D-338 amended, no new decision) |
+| D-340, S-313 to S-314 | E2 (2026-12-07) | T-192b (D-340 if needed: the new kinds' inputs); S-313 to S-314 follow-ups or questions for John |
 | S-304 to S-310 | J1 chat (2026-12-07) | John's requests from the live site (themes Apply and pictures, centred menu and footer, item tabs, admin hover and settings button, live-site errors, sign-in rules, Collections screen) |
 | migration 0332, D-338, S-302 to S-303 | E1 (2026-12-07) | T-142a (0332: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
 | D-337, S-300 to S-301 | E2 (2026-12-07) | T-145c (D-337: the offline queue, what the browser keeps, for how long, and when it is cleared); S-300 to S-301 follow-ups or questions for John |
