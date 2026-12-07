@@ -188,6 +188,7 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
+import { exhibitionOperations, type ExhibitionOperations } from "./exhibitions.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { nameOperations, type NameOperations } from "./free-text-names.js";
@@ -279,6 +280,7 @@ import {
   grantsScopedTo,
   hasRecordsBelow,
   onAgreedLoan,
+  onOpenExhibition,
   accessionUses,
   childrenOffSite,
   readWorkflowState,
@@ -755,6 +757,7 @@ export interface RecordService
     SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
+    ExhibitionOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -1621,6 +1624,16 @@ async function moveIssues(
         ["siteId"],
         "on_agreed_loan",
         "An agreed loan names this record, so it stays on its site until the loan is closed.",
+      );
+    }
+    // A record a planned or installed exhibition names keeps its site too
+    // (D-316): an exhibition shows only to people who may view every record
+    // it names, so moving one would take it off its own site's lists.
+    if (await onOpenExhibition(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "in_open_exhibition",
+        "A planned or installed exhibition names this record, so it stays on its site until the exhibition closes.",
       );
     }
     // A record an accession names (as produced, or as its source) or an
@@ -5216,6 +5229,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
     ...loanOperations(run),
+    // Physical exhibitions (T-154a, D-316).
+    ...exhibitionOperations(run),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
