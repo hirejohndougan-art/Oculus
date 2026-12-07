@@ -618,7 +618,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // per request for every visitor costs too much there): keys are ignored
   // and every request is counted by its address, as without one.
   const apiKeys =
-    options.servingMode === "one-request"
+    options.servingMode === "one-request" || publicDb === undefined || publicSites.length === 0
       ? undefined
       : new ApiKeyBook({ db: options.db, log, limits: { ...options.publicRateLimits } });
   apiKeys?.start();

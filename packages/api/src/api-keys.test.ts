@@ -167,7 +167,7 @@ describe("API keys (T-162b1)", () => {
     const sites = await checkPublicSites(w.db, reader, [
       { origin: "http://127.0.0.1", siteId: w.a1 },
     ]);
-    const now = 1_000_000;
+    let now = 1_000_000;
     const book = new ApiKeyBook({ db: w.db, limits: { public: 2 }, clock: () => now });
     // Before the keys are read, a key is ignored (counted by address).
     const app = await buildServer({
@@ -195,12 +195,17 @@ describe("API keys (T-162b1)", () => {
       const keyed: number[] = [];
       for (let i = 0; i < 5; i++) keyed.push((await get(secret)).statusCode);
       expect(keyed).toEqual([200, 200, 200, 200, 429]);
+      // A bad key is counted by its address first: once that is used up, 429.
+      expect((await get("nonsense")).statusCode).toBe(429);
+      now += 61_000;
+      expect(await book.refresh()).toBe(true);
       for (const bad of [
         "ok_" + "A".repeat(43),
         "nonsense",
         `Bearer ${secret}`,
         `${secret} extra`,
       ]) {
+        now += 61_000;
         const r = await get(bad);
         expect([bad, r.statusCode]).toEqual([bad, 401]);
         expect(r.body).not.toContain("lantern");
@@ -212,6 +217,8 @@ describe("API keys (T-162b1)", () => {
       });
       expect(other.status).toBe(201);
       await book.refresh();
+      now += 61_000;
+      await book.refresh();
       expect((await get(other.json.secret as string)).statusCode).toBe(401);
       // Revoked: 401 from the next read of the keys; revoking twice is 404.
       expect(
@@ -222,8 +229,13 @@ describe("API keys (T-162b1)", () => {
         (await call("POST", `/api/system/api-keys/${keyId}/revoke`, "root", { confirm: true }))
           .status,
       ).toBe(404);
+      now += 61_000;
       await book.refresh();
       expect((await get(secret)).statusCode).toBe(401);
+      // Not read for over five minutes: no key is trusted or refused, the
+      // address counts (a revoked key can't live on while reads fail).
+      now += 400_000;
+      expect((await get(secret)).statusCode).toBe(200);
     } finally {
       await app.close();
     }

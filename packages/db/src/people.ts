@@ -2003,6 +2003,7 @@ export async function readActiveApiKeys(db: Queryable): Promise<readonly ActiveA
     SELECT id::text AS id, organization_id::text AS "organizationId", key_hash AS "keyHash",
            rate_scale AS "rateScale"
     FROM public.api_keys WHERE revoked_at IS NULL
+    ORDER BY created_at DESC, id
     LIMIT 100000`);
   return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
 }
