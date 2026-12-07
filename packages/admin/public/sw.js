@@ -1,25 +1,30 @@
 // The admin installed as an app (T-145a, D-300): its service worker.
 //
 // It keeps only the built admin's own files, which are the same for
-// everyone: the hashed scripts, styles and fonts under /assets/ and /fonts/,
-// the icons and the manifest, and the app's start page (index.html, which
-// holds no data). It never keeps, and never answers, anything else: no
-// /api/ reply, no /health, nothing from another origin, nothing but GET.
+// everyone: the hashed scripts and styles under /assets/, the fonts, icons,
+// manifest and stylesheet, and the admin's start page, fetched by name
+// (/index.html, which holds no data). It never keeps a page the browser
+// opens (on shared hosting the public sites share this origin, D-289), any
+// /api/ reply, /health, anything from another origin, or anything but GET.
 // Every screen's data still comes from the server, signed in, each time.
 //
-// Pages: the network first; offline, the start page kept from the last
-// visit, so the app opens and says it can't reach the server. Built files:
-// the copy kept, else the network (their names change with their content).
-// A message "oculus-clear" (sent at sign-out) empties everything kept.
+// Pages: passed to the network as they are (streamed, never stored);
+// only when the network fails, the start page kept, so the app opens and
+// says it can't reach the server. /assets/ files: the copy kept, else the
+// network (their names change with their content). Other built files: the
+// network first, the copy kept when it fails. Any trouble with the cache
+// falls back to the network. A message "oculus-clear" (sent when a session
+// ends) empties everything kept, then fetches the start page again.
 /* global self, caches, fetch, Response, URL */
 "use strict";
 
 const CACHE = "oculus-admin-v1";
 /** The most files kept: old builds' files are dropped, oldest first. */
 const MAX_ENTRIES = 300;
-const SHELL = "/";
-const STATIC = /^\/(?:assets|fonts)\/[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-const ICONS = new Set([
+const SHELL = "/index.html";
+const HASHED = /^\/assets\/[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+const FONTS = /^\/fonts\/[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+const NAMED = new Set([
   "/favicon.ico",
   "/oculus-icon.svg",
   "/apple-touch-icon.png",
@@ -27,21 +32,21 @@ const ICONS = new Set([
   "/icon-512.png",
   "/icon-maskable-512.png",
   "/manifest.webmanifest",
-  "/react-aria.css",
 ]);
+/** The one built file asked for with a query: its version (vite.config.ts). */
+const VERSIONED = "/react-aria.css";
 
-/** What a request is to this worker: "page", "static", or null (left to the browser). */
+/** What a request is to this worker: "page", "hashed", "named", or null (left to the browser). */
 function kindOf(request) {
   if (request.method !== "GET") return null;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return null;
-  if (url.search !== "") return null;
   const path = url.pathname;
   if (path === "/api" || path.startsWith("/api/") || path === "/health") return null;
-  if (path === "/sw.js") return null;
-  if (STATIC.test(path) || ICONS.has(path)) return "static";
-  const last = path.slice(path.lastIndexOf("/") + 1);
-  if (request.mode === "navigate" && !last.includes(".")) return "page";
+  if (request.mode === "navigate") return "page";
+  if (url.search !== "" && path !== VERSIONED) return null;
+  if (HASHED.test(path)) return "hashed";
+  if (FONTS.test(path) || NAMED.has(path) || path === VERSIONED) return "named";
   return null;
 }
 
@@ -61,9 +66,47 @@ function keepable(response) {
   );
 }
 
+/** Keeps a reply without holding up the one being answered; a cache failure changes nothing. */
+function keep(request, response) {
+  if (!keepable(response)) return undefined;
+  const copy = response.clone();
+  return (async () => {
+    try {
+      const cache = await caches.open(CACHE);
+      await cache.put(request, copy);
+      await trim(cache);
+    } catch {
+      // Not kept: the network still answered.
+    }
+  })();
+}
+
+async function kept(request) {
+  try {
+    const cache = await caches.open(CACHE);
+    return await cache.match(request);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fetches the start page by name and keeps it. */
+async function keepShell() {
+  try {
+    const response = await fetch(SHELL, { credentials: "omit", cache: "no-store" });
+    if (keepable(response)) {
+      const cache = await caches.open(CACHE);
+      await cache.put(SHELL, response);
+    }
+  } catch {
+    // Offline or no room: the next install or session end tries again.
+  }
+}
+
 const OFFLINE_HEADERS = {
   "content-type": "text/html; charset=utf-8",
-  "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'",
+  "content-security-policy":
+    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "cache-control": "no-store",
 };
@@ -73,38 +116,50 @@ const OFFLINE_PAGE =
   "<p>Oculus can't reach the server. Check your connection and try again.</p></html>";
 
 async function page(request) {
-  const cache = await caches.open(CACHE);
   try {
-    const response = await fetch(request);
-    if (keepable(response)) await cache.put(SHELL, response.clone());
-    return response;
+    return await fetch(request);
   } catch {
-    const kept = await cache.match(SHELL);
-    return kept ?? new Response(OFFLINE_PAGE, { status: 503, headers: OFFLINE_HEADERS });
+    const shell = await kept(SHELL);
+    return shell ?? new Response(OFFLINE_PAGE, { status: 503, headers: OFFLINE_HEADERS });
   }
 }
 
-async function file(request) {
-  const cache = await caches.open(CACHE);
-  const kept = await cache.match(request);
-  if (kept !== undefined) return kept;
-  const response = await fetch(request);
-  if (keepable(response)) {
-    await cache.put(request, response.clone());
-    await trim(cache);
-  }
+async function hashed(event) {
+  const copy = await kept(event.request);
+  if (copy !== undefined) return copy;
+  const response = await fetch(event.request);
+  const keeping = keep(event.request, response);
+  if (keeping !== undefined) event.waitUntil(keeping);
   return response;
 }
 
-self.addEventListener("install", () => {
+async function named(event) {
+  try {
+    const response = await fetch(event.request);
+    const keeping = keep(event.request, response);
+    if (keeping !== undefined) event.waitUntil(keeping);
+    return response;
+  } catch (error) {
+    const copy = await kept(event.request);
+    if (copy !== undefined) return copy;
+    throw error;
+  }
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(keepShell());
   void self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) {
-        if (name !== CACHE) await caches.delete(name);
+      try {
+        for (const name of await caches.keys()) {
+          if (name !== CACHE) await caches.delete(name);
+        }
+      } catch {
+        // Old caches stay until the next version: they hold built files only.
       }
       await self.clients.claim();
     })(),
@@ -114,7 +169,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const kind = kindOf(event.request);
   if (kind === "page") event.respondWith(page(event.request));
-  else if (kind === "static") event.respondWith(file(event.request));
+  else if (kind === "hashed") event.respondWith(hashed(event));
+  else if (kind === "named") event.respondWith(named(event));
 });
 
 self.addEventListener("message", (event) => {
@@ -122,7 +178,12 @@ self.addEventListener("message", (event) => {
   if (event.data !== "oculus-clear") return;
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) await caches.delete(name);
+      try {
+        for (const name of await caches.keys()) await caches.delete(name);
+      } catch {
+        // Nothing more can be done from here.
+      }
+      await keepShell();
     })(),
   );
 });

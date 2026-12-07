@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { CLEAR_MESSAGE, clearAppCaches, registerServiceWorker } from "./serviceWorker";
 
 describe("registerServiceWorker and clearAppCaches (T-145a)", () => {
-  it("registers /sw.js for the whole admin in a secure context only", () => {
+  it("registers /sw.js for the whole admin over HTTPS only", () => {
     const register = vi.fn(() => Promise.resolve());
     const nav = { serviceWorker: { register } } as unknown as Navigator;
     const win = {
       isSecureContext: true,
+      location: { protocol: "https:" },
       document: { readyState: "complete" },
       addEventListener: vi.fn(),
     } as unknown as Window;
@@ -15,7 +16,8 @@ describe("registerServiceWorker and clearAppCaches (T-145a)", () => {
     expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/" });
     register.mockClear();
     const insecure = {
-      isSecureContext: false,
+      isSecureContext: true,
+      location: { protocol: "http:" },
       document: { readyState: "complete" },
       addEventListener: vi.fn(),
     } as unknown as Window;

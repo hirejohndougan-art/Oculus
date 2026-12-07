@@ -9,9 +9,16 @@
 /** The message `sw.js` empties its caches on. */
 export const CLEAR_MESSAGE = "oculus-clear";
 
-/** Registers the service worker once the page has loaded, where the browser allows one. */
+/**
+ * Registers the service worker once the page has loaded, over HTTPS only:
+ * never on `localhost` or `127.0.0.1` (the desktop version and development
+ * servers), where a worker would outlive Oculus on a port another program
+ * may use later.
+ */
 export function registerServiceWorker(nav: Navigator = navigator, win: Window = window): void {
-  if (!("serviceWorker" in nav) || !win.isSecureContext) return;
+  if (!("serviceWorker" in nav) || !win.isSecureContext || win.location.protocol !== "https:") {
+    return;
+  }
   const register = (): void => {
     nav.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
   };
