@@ -307,16 +307,26 @@ describe("the database's guards on removals (0329)", () => {
 });
 
 describe("confirming a removal (T-150b)", () => {
-  it("is never by the one who asked; another confirms with a code, and the person is disabled", async () => {
+  it("is never by the one who asked or someone made a system manager in the last week; then the person is disabled and demoted", async () => {
     await signIn("root", w.root);
     await signIn("deputy", deputy);
-    const id = await ask("root", third, "disable");
-    const own = await send("POST", `/api/system-manager-removals/${id}/confirm`, "root", {
-      recoveryCode: spareRecoveryCode(w.root),
+    await signIn("third", third);
+    const id = await ask("deputy", third, "disable");
+    // The person asked about can't cancel someone else's request.
+    const cancel = await send("POST", `/api/system-manager-removals/${id}/cancel`, "third");
+    expect(cancel.status).toBe(403);
+    const own = await send("POST", `/api/system-manager-removals/${id}/confirm`, "deputy", {
+      recoveryCode: spareRecoveryCode(deputy),
     });
     expect(own.status).toBe(403);
+    // Third was made a system manager minutes ago: too new to confirm.
+    const fresh = await send("POST", `/api/system-manager-removals/${id}/confirm`, "third", {
+      recoveryCode: spareRecoveryCode(third),
+    });
+    expect(fresh.status).toBe(403);
+    expect(fresh.body).toContain("not_permitted");
     expect(
-      (await send("POST", `/api/system-manager-removals/${id}/confirm`, "deputy", {})).status,
+      (await send("POST", `/api/system-manager-removals/${id}/confirm`, "root", {})).status,
     ).toBeGreaterThanOrEqual(400);
     expect(
       (
@@ -327,8 +337,8 @@ describe("confirming a removal (T-150b)", () => {
     ).toBe(403);
     const before = await resolveSession(w.db, tokens.third ?? "", { activity: false });
     expect(before.ok).toBe(true);
-    const done = await send("POST", `/api/system-manager-removals/${id}/confirm`, "deputy", {
-      recoveryCode: spareRecoveryCode(deputy),
+    const done = await send("POST", `/api/system-manager-removals/${id}/confirm`, "root", {
+      recoveryCode: spareRecoveryCode(w.root),
     });
     expect(done.status, done.body).toBe(200);
     expect(JSON.parse(done.body)).toMatchObject({
@@ -336,37 +346,36 @@ describe("confirming a removal (T-150b)", () => {
       userId: third,
       action: "disable",
     });
-    expect(await state(third)).toEqual({ admin: true, disabled: true });
+    expect(await state(third)).toEqual({ admin: false, disabled: true });
     const after = await resolveSession(w.db, tokens.third ?? "", { activity: false });
     expect(after.ok).toBe(false);
     const events = await w.db.rows<{ kind: string; actor: string }>(sql`
       SELECT kind, actor_id::text AS actor FROM public.people_events
-      WHERE subject_id = ${third}::uuid AND kind IN ('system_manager_removal_asked', 'account_disabled')
-      ORDER BY occurred_at, kind`);
-    expect(events.map((e) => [e.kind, e.actor])).toContainEqual(["account_disabled", deputy]);
+      WHERE subject_id = ${third}::uuid AND kind IN ('system_manager_removal_asked', 'account_disabled')`);
+    expect(events.map((e) => [e.kind, e.actor])).toContainEqual(["account_disabled", w.root]);
     expect(events.map((e) => [e.kind, e.actor])).toContainEqual([
       "system_manager_removal_asked",
-      w.root,
+      deputy,
     ]);
-    const twice = await send("POST", `/api/system-manager-removals/${id}/confirm`, "deputy", {
-      recoveryCode: spareRecoveryCode(deputy),
+    const twice = await send("POST", `/api/system-manager-removals/${id}/confirm`, "root", {
+      recoveryCode: spareRecoveryCode(w.root),
     });
     expect(twice.status).toBe(409);
   });
 
-  it("demotes with the person's own consent as the second system manager", async () => {
-    const id = await ask("root", deputy, "demote");
-    const done = await send("POST", `/api/system-manager-removals/${id}/confirm`, "deputy", {
-      recoveryCode: spareRecoveryCode(deputy),
+  it("demotes someone stepping down, when another confirms", async () => {
+    await signIn("root", w.root);
+    const id = await ask("deputy", deputy, "demote");
+    const done = await send("POST", `/api/system-manager-removals/${id}/confirm`, "root", {
+      recoveryCode: spareRecoveryCode(w.root),
     });
     expect(done.status, done.body).toBe(200);
     expect(await state(deputy)).toEqual({ admin: false, disabled: false });
     const events = await w.db.rows<{ actor: string }>(sql`
       SELECT actor_id::text AS actor FROM public.people_events
       WHERE subject_id = ${deputy}::uuid AND kind = 'system_manager_demoted'`);
-    expect(events).toEqual([{ actor: deputy }]);
-    // Now the first account is the only active one: nobody is left to confirm.
-    await signIn("root", w.root);
+    expect(events).toEqual([{ actor: w.root }]);
+    // Now the first account is the only active one: never disabled.
     const last = await w.db.transaction((q) => setAccountDisabled(q, w.root, true));
     expect(last.ok).toBe(false);
     if (!last.ok) expect(last.issues[0]?.code).toBe("last_system_manager");

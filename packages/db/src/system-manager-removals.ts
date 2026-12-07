@@ -90,6 +90,15 @@ export async function cancelRemovalRequest(
   cancelledBy: UserId,
 ): Promise<Validated<{ readonly userId: UserId; readonly action: RemovalAction }>> {
   if (!isUserId(removalId)) return refused("unknown_removal", "There is no such request.");
+  const own = await tx.rows<{ mine: boolean }>(sql`
+    SELECT user_id = ${cancelledBy}::uuid AND requested_by <> ${cancelledBy}::uuid AS mine
+    FROM public.system_manager_removals WHERE id = ${removalId}::uuid`);
+  if (own[0]?.mine === true) {
+    return refused(
+      "not_permitted",
+      "Another system manager asked for this about you, so another must cancel it.",
+    );
+  }
   const rows = await tx.rows<{ user_id: UserId; action: RemovalAction }>(sql`
     UPDATE public.system_manager_removals
     SET cancelled_by = ${cancelledBy}::uuid, cancelled_at = now()

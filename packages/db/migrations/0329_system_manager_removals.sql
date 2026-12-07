@@ -13,7 +13,9 @@
 --
 -- For every writer, in replica mode too:
 --   users.system_admin  turns off only in the transaction that confirmed a
---                       demotion of that person (users_system_admin_kept),
+--                       demotion or disabling of that person (a disabled
+--                       system manager is also demoted, but for the first
+--                       account) (users_system_admin_kept),
 --                       never for the last active system manager
 --                       (users_last_system_admin_demoted), and never for
 --                       the first account (0321's users_bootstrap_system_admin).
@@ -37,7 +39,10 @@ CREATE TABLE public.system_manager_removals (
   CHECK ((confirmed_by IS NULL) = (confirmed_at IS NULL)),
   CHECK ((cancelled_by IS NULL) = (cancelled_at IS NULL)),
   CHECK (confirmed_at IS NULL OR cancelled_at IS NULL),
-  CHECK (confirmed_by IS NULL OR confirmed_by <> requested_by)
+  CHECK (confirmed_by IS NULL OR confirmed_by <> requested_by),
+  -- The person asked about can't cancel a request someone else made (the
+  -- review: they could cancel every one, forever).
+  CHECK (cancelled_by IS NULL OR cancelled_by <> user_id OR cancelled_by = requested_by)
 );
 
 -- One open request per person and action.
@@ -56,9 +61,17 @@ BEGIN
       USING ERRCODE = 'integrity_constraint_violation',
             CONSTRAINT = 'system_manager_removals_new';
   END IF;
+  -- An active system manager with a full live session whose password was
+  -- given in the last ten minutes (the review: the database checked only
+  -- that the name was a system manager's).
   IF NOT EXISTS (
     SELECT 1 FROM public.users a
+    JOIN public.sessions s ON s.user_id = a.id
     WHERE a.id = NEW.requested_by AND a.system_admin AND a.disabled_at IS NULL
+      AND s.stage = 'full'
+      AND public.session_live(s)
+      AND public.session_access_ok(s.user_id, s.organization_id, s.signed_in_at)
+      AND s.password_at > clock_timestamp() - interval '10 minutes'
   ) THEN
     RAISE EXCEPTION 'Only an active system manager may ask to remove one.'
       USING ERRCODE = 'integrity_constraint_violation',
@@ -132,6 +145,12 @@ BEGIN
     JOIN public.sessions s ON s.id = p.session_id AND s.user_id = a.id
     WHERE a.id = NEW.confirmed_by AND a.id <> OLD.requested_by
       AND a.system_admin AND a.disabled_at IS NULL
+      -- A system manager for seven days before the request was made (or the
+      -- first account): one system manager can't make an account of their
+      -- own one and have it confirm (the review's first finding).
+      AND (a.bootstrap OR NOT EXISTS (
+        SELECT 1 FROM public.system_manager_grants g
+        WHERE g.user_id = a.id AND g.granted_at > OLD.requested_at - interval '7 days'))
       AND p.purpose = 'system_manager' AND p.target_user_id = OLD.user_id
       AND p.method IN ('totp', 'recovery')
       AND NOT public.system_manager_on_email(a.id)
@@ -146,6 +165,24 @@ BEGIN
     RAISE EXCEPTION 'Only another active system manager who passed a second step for this, in this transaction, may confirm a removal.'
       USING ERRCODE = 'integrity_constraint_violation',
             CONSTRAINT = 'system_manager_removals_confirmer';
+  END IF;
+  -- The one who asked is still an active system manager.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.users r
+    WHERE r.id = OLD.requested_by AND r.system_admin AND r.disabled_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'The system manager who asked no longer is one.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'system_manager_removals_asker_gone';
+  END IF;
+  -- One confirmation per person per transaction: a pass confirms one request.
+  IF EXISTS (
+    SELECT 1 FROM public.system_manager_removals o
+    WHERE o.user_id = OLD.user_id AND o.id <> OLD.id AND o.confirmed_at = now()
+  ) THEN
+    RAISE EXCEPTION 'One second step confirms one request.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'system_manager_removals_one_pass';
   END IF;
   RETURN NEW;
 END
@@ -193,7 +230,7 @@ BEGIN
   IF NOT NEW.system_admin THEN
     IF NOT EXISTS (
       SELECT 1 FROM public.system_manager_removals r
-      WHERE r.user_id = NEW.id AND r.action = 'demote' AND r.confirmed_at = now()
+      WHERE r.user_id = NEW.id AND r.confirmed_at = now()
     ) THEN
       RAISE EXCEPTION 'A system manager stays one unless another confirms the change.'
         USING ERRCODE = 'integrity_constraint_violation',
@@ -244,6 +281,19 @@ BEGIN
     RAISE EXCEPTION 'A system manager is disabled only when another confirms it.'
       USING ERRCODE = 'integrity_constraint_violation',
             CONSTRAINT = 'users_system_admin_disabled';
+  END IF;
+  -- Re-enabled only while no other system manager is active (recovering an
+  -- install whose only one was disabled outside the product): otherwise one
+  -- system manager, or the writer, could undo what two agreed to (the
+  -- review). A confirmed disabling also demotes everyone but the first
+  -- account, so this concerns the first account only.
+  IF OLD.system_admin AND NEW.system_admin AND OLD.disabled_at IS NOT NULL
+     AND NEW.disabled_at IS NULL
+     AND EXISTS (SELECT 1 FROM public.users o
+                 WHERE o.system_admin AND o.disabled_at IS NULL AND o.id <> NEW.id) THEN
+    RAISE EXCEPTION 'A disabled system manager is enabled again only when no other is active.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'users_system_admin_enabled';
   END IF;
   RETURN NEW;
 END

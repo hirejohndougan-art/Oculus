@@ -2892,6 +2892,18 @@ export async function confirmSystemManagerRemovalWithSecondStep(
         "This request was confirmed, cancelled or is more than seven days old.",
       );
     }
+    const settled = await db.rows<{ settled: boolean }>(sql`
+      SELECT u.bootstrap OR NOT EXISTS (
+        SELECT 1 FROM public.system_manager_grants g
+        WHERE g.user_id = u.id AND g.granted_at > r.requested_at - interval '7 days') AS settled
+      FROM public.users u, public.system_manager_removals r
+      WHERE u.id = ${admin.user_id}::uuid AND r.id = ${removalId}::uuid`);
+    if (settled[0]?.settled !== true) {
+      return refused(
+        "not_permitted",
+        "Only someone who was a system manager for a week before this was asked for may confirm it.",
+      );
+    }
     if (removal.requested_by === admin.user_id) {
       return refused("not_permitted", "Another system manager must confirm a request you made.");
     }
@@ -2934,7 +2946,11 @@ export async function confirmSystemManagerRemovalWithSecondStep(
           ? tx.execute(sql`
               UPDATE public.users SET system_admin = false WHERE id = ${target}::uuid`)
           : tx.execute(sql`
-              UPDATE public.users SET disabled_at = clock_timestamp()
+              UPDATE public.users
+              SET disabled_at = clock_timestamp(),
+                  -- Demoted too (0329), but for the first account: enabling
+                  -- them again later makes an ordinary account.
+                  system_admin = bootstrap
               WHERE id = ${target}::uuid AND disabled_at IS NULL`));
         return { confirmed: true as const };
       },
@@ -2977,6 +2993,12 @@ export async function confirmSystemManagerRemovalWithSecondStep(
       return refused(
         "removal_closed",
         "This request was confirmed, cancelled or is more than seven days old.",
+      );
+    }
+    if (lost === "system_manager_removals_asker_gone") {
+      return refused(
+        "removal_closed",
+        "The system manager who asked for this no longer is one, so it can't be confirmed.",
       );
     }
     if (lost === "system_manager_removals_confirmer") {

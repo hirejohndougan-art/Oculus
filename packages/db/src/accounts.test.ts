@@ -2129,6 +2129,7 @@ describe("the database's own guards", () => {
       // 0321 (T-150a): a system manager is made only through a recorded grant.
       "users.users_system_admin_at_birth",
       "users.users_system_admin_change",
+      "users.users_system_admin_disabled",
       "users.zzzz_users_keep_identity",
     ]);
     for (const r of rows) expect(r).toEqual({ name: r.name, enabled: "A" });
