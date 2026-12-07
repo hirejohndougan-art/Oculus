@@ -903,3 +903,55 @@ describe("many containers at once, and merging two (T-133f1)", () => {
     ).toEqual(["not_permitted"]);
   });
 });
+
+describe("calculate extent (T-133f3)", () => {
+  it("adds up the boxes a record sits in, for people who may see it", async () => {
+    await ready();
+    const w = await world();
+    const r = await room(w);
+    const profile = ok(
+      await service.saveContainerProfile(
+        ctx(w, w.cataloger),
+        null,
+        { name: "Invented cube", width: 12, height: 12, depth: 12, unit: "in" },
+        { expectedVersion: 0 },
+      ),
+    ).profile;
+    const box = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        {
+          kind: "storage",
+          name: "Invented Box",
+          level: 2,
+          parentId: r.id,
+          container: true,
+          profileId: profile.id,
+        },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    expect(ok(await service.calculateExtent(ctx(w, w.reader), w.vase.id)).draft).toBeNull();
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.vase.id,
+        locationId: box.id,
+        movedOn: "2026-01-02",
+        reason: "placement",
+      }),
+    );
+    const found = ok(await service.calculateExtent(ctx(w, w.reader), w.vase.id));
+    expect(found).toEqual({
+      containers: 1,
+      withoutProfile: 0,
+      cubicFeet: 1,
+      notInContainers: 0,
+      draft: "1 cubic foot (1 container)",
+    });
+    const other = await world();
+    expect(codes(await service.calculateExtent(ctx(other, other.reader), w.vase.id))).toEqual([
+      "unknown_record",
+    ]);
+  });
+});

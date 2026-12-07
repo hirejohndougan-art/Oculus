@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_STORAGE_LEVELS,
   barcodeKey,
+  calculateExtent,
   containerProfile,
   containerProfiles,
   createStorageMove,
@@ -270,5 +271,58 @@ describe("positions in a container", () => {
     expect(codes(indexMoves(index, [placed(letters), { ...out, position: "Shelf 2" }]))).toEqual([
       "position_outside",
     ]);
+  });
+});
+
+describe("calculate extent (T-133f3)", () => {
+  it("counts each outermost box once and adds up its profile's space", () => {
+    const metric = {
+      ...hollinger,
+      id: newContainerProfileId(),
+      name: "Metric cube",
+      width: 30.48,
+      height: 30.48,
+      depth: 30.48,
+      unit: "cm" as const,
+    };
+    const box13 = loc("Box 13", 2, {
+      parentId: shelf.id,
+      container: true,
+      profileId: metric.id,
+    });
+    const box14 = loc("Box 14", 2, { parentId: shelf.id, container: true });
+    const index = ok(indexLocations(LEVELS, [...ALL, box13, box14], [hollinger, metric]));
+    const [a, b, c, d, e] = [
+      newRecordId(),
+      newRecordId(),
+      newRecordId(),
+      newRecordId(),
+      newRecordId(),
+    ];
+    const at = (recordId: typeof a, locationId: typeof box12.id, minute: number) =>
+      ok(
+        createStorageMove(
+          { organizationId: ORG, recordId, locationId, movedOn: "2026-12-07", reason: "placement" },
+          new Date(`2026-12-07T14:${String(minute).padStart(2, "0")}:00.000Z`),
+        ),
+      );
+    const log = ok(
+      indexMoves(index, [
+        at(a, box12.id, 1),
+        at(b, folder3.id, 2),
+        at(c, box13.id, 3),
+        at(d, box14.id, 4),
+        at(e, shelf.id, 5),
+      ]),
+    );
+    const found = calculateExtent(log, [a, b, c, d, e, newRecordId()]);
+    // Box 12 (folder 3 inside it counts with it): 750 cubic inches; the cube: 1 cubic foot.
+    expect(found.containers).toBe(3);
+    expect(found.withoutProfile).toBe(1);
+    expect(found.cubicFeet).toBeCloseTo(1.43, 2);
+    expect(found.notInContainers).toBe(2);
+    expect(found.draft).toBe("1.4 cubic feet (3 containers, 1 of unknown size)");
+    expect(calculateExtent(log, [e]).draft).toBeNull();
+    expect(calculateExtent(log, [d]).draft).toBe("1 container");
   });
 });

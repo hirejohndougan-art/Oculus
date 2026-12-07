@@ -35,6 +35,9 @@
  * - `GET /api/storage/overdue`: `{ records }`, the whereabouts of what is
  *   past its expected return.
  * - `GET /api/records/:id/storage`: `{ whereabouts, history }`.
+ * - `GET /api/records/:id/extent`: calculate extent (T-133f3): `{ containers,
+ *   withoutProfile, cubicFeet, notInContainers, draft }` for the record and
+ *   everything filed under it.
  */
 import { issue } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
@@ -252,6 +255,14 @@ export function storageApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.overdueReturns(context);
         return result.ok ? { records: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/extent",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.calculateExtent(context, id(request));
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {

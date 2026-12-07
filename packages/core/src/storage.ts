@@ -991,6 +991,84 @@ export function containerProfiles(index: LocationIndex): readonly ContainerProfi
   );
 }
 
+/** A container profile's inside volume in cubic feet (T-133f3). */
+export function profileCubicFeet(
+  profile: Pick<ContainerProfile, "width" | "height" | "depth" | "unit">,
+): number {
+  const inch = profile.unit === "cm" ? 1 / 2.54 : 1;
+  return (profile.width * inch * (profile.height * inch) * (profile.depth * inch)) / 1728;
+}
+
+/** "1 cubic foot", "2.5 cubic feet". */
+function feetWords(value: number): string {
+  return `${String(value)} cubic ${value === 1 ? "foot" : "feet"}`;
+}
+
+/** What "calculate extent" found (T-133f3, D-290). */
+export interface ExtentFound {
+  /** The outermost containers the records sit in. */
+  readonly containers: number;
+  /** Of those, how many have no profile, so their space is unknown. */
+  readonly withoutProfile: number;
+  /** The space the profiled ones take, in cubic feet, rounded to 0.01. */
+  readonly cubicFeet: number;
+  /** How many of the records have no current location in a container. */
+  readonly notInContainers: number;
+  /** A draft for the extent field, e.g. "3.5 cubic feet (12 boxes)", or null when nothing was found. */
+  readonly draft: string | null;
+}
+
+/**
+ * Calculate extent (ArchivesSpace's name): the outermost containers the
+ * given records are in now (folders count with their box), and the space
+ * their profiles take. Records not in any container are counted apart.
+ * Never throws.
+ */
+export function calculateExtent(log: MoveLog, recordIds: readonly RecordId[]): ExtentFound {
+  const data = logData(log);
+  const empty = { containers: 0, withoutProfile: 0, cubicFeet: 0, notInContainers: 0, draft: null };
+  if (data === undefined) return Object.freeze(empty);
+  const outer = new Set<LocationId>();
+  let loose = 0;
+  for (const recordId of new Set(recordIds)) {
+    const history = data.byRecord.get(recordId);
+    const last = history?.[history.length - 1];
+    let at = last === undefined ? undefined : data.index.byId.get(last.locationId);
+    let box: StorageLocation | undefined;
+    for (let i = 0; at !== undefined && i <= MAX_STORAGE_LEVELS; i += 1) {
+      if (at.container === true) box = at;
+      at = at.parentId === undefined ? undefined : data.index.byId.get(at.parentId);
+    }
+    if (box === undefined) loose += 1;
+    else outer.add(box.id);
+  }
+  let feet = 0;
+  let unknown = 0;
+  for (const id of outer) {
+    const box = data.index.byId.get(id);
+    const profile =
+      box?.profileId === undefined ? undefined : data.index.profiles.get(box.profileId);
+    if (profile === undefined) unknown += 1;
+    else feet += profileCubicFeet(profile);
+  }
+  const cubicFeet = Math.round(feet * 100) / 100;
+  const count = outer.size;
+  const boxes = `${String(count)} ${count === 1 ? "container" : "containers"}`;
+  const draft =
+    count === 0
+      ? null
+      : unknown === count
+        ? boxes
+        : `${feetWords(Math.max(Math.round(feet * 10) / 10, 0.1))} (${boxes}${unknown > 0 ? `, ${String(unknown)} of unknown size` : ""})`;
+  return Object.freeze({
+    containers: count,
+    withoutProfile: unknown,
+    cubicFeet,
+    notInContainers: loose,
+    draft,
+  });
+}
+
 /** True if `value` is an index made by `indexLocations`. */
 export function isLocationIndex(value: unknown): value is LocationIndex {
   return typeof value === "object" && value !== null && LOCATION_INDEXES.has(value);

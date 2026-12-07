@@ -32,6 +32,7 @@
 import {
   DEFAULT_STORAGE_LEVELS,
   awayFromNormal,
+  calculateExtent,
   grantPermissions,
   createStorageMove,
   holdsForWholeCatalog,
@@ -59,6 +60,7 @@ import {
   withMove,
   type Access,
   type ContainerProfile,
+  type ExtentFound,
   type LocationId,
   type MoveLog,
   type OrganizationId,
@@ -177,6 +179,12 @@ export interface StorageOperations {
     context: unknown,
     input: unknown,
   ): Promise<ServiceResult<{ readonly moved: number; readonly rehoused: number }>>;
+  /**
+   * Calculate extent (T-133f3): the outermost containers a record and
+   * everything filed under it sit in, and the space their profiles take,
+   * with a draft for its extent field. Only records the person may see count.
+   */
+  calculateExtent(context: unknown, recordId: unknown): Promise<ServiceResult<ExtentFound>>;
   recordMove(context: unknown, move: unknown): Promise<ServiceResult<StorageMove>>;
   recordStorage(context: unknown, recordId: unknown): Promise<ServiceResult<RecordStorage>>;
   overdueReturns(context: unknown): Promise<ServiceResult<readonly Whereabouts[]>>;
@@ -996,6 +1004,37 @@ export function storageOperations(run: Runner): StorageOperations {
           if (!saved.ok) return UNKNOWN_RECORD();
         }
         return { ok: true, value: Object.freeze({ moved: made.length, rehoused: kids.length }) };
+      });
+    },
+
+    calculateExtent(context, recordId) {
+      return run("calculateExtent", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const target = await onRecord(tx, who.organizationId, may.access, recordId, "records.view");
+        if (!target.ok) return target;
+        // The record and everything filed under it (parts, not files that represent them).
+        const rows = await tx.rows<{ id: string; site_id: string | null }>(sql`
+          WITH RECURSIVE down(id) AS (
+            SELECT ${target.recordId}::uuid
+            UNION
+            SELECT r.id FROM public.records r JOIN down ON r.parent_id = down.id
+            WHERE r.organization_id = ${who.organizationId}::uuid
+          )
+          SELECT r.id::text AS id, r.site_id::text AS site_id
+          FROM public.records r JOIN down ON r.id = down.id
+          WHERE r.organization_id = ${who.organizationId}::uuid`);
+        const seen = rows
+          .filter(
+            (row) =>
+              may.access.systemManager ||
+              (row.site_id !== null &&
+                holdsForWholeCatalog(may.access, "records.view", row.site_id as SiteId)),
+          )
+          .map((row) => row.id as RecordId);
+        const log = logOf(who.organizationId, await readStorage(tx, who.organizationId));
+        if (!log.ok) return log;
+        return { ok: true, value: calculateExtent(log.log, seen) };
       });
     },
 
