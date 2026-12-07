@@ -264,6 +264,7 @@ export {
   DACS_ARCHIVAL_UNIT_PRESET,
   ISADG_ARCHIVAL_UNIT_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
+  ISAAR_CPF_AGENT_PRESET,
   SPECTRUM_OBJECT_PRESET,
   DIGITAL_ASSET_PRESET,
   STANDARD_PRESETS,
@@ -279,6 +280,7 @@ export {
   DACS_DUBLIN_CORE,
   ISADG_DUBLIN_CORE,
   RAD_DUBLIN_CORE,
+  AGENT_DUBLIN_CORE,
   SPECTRUM_DUBLIN_CORE,
   DIGITAL_ASSET_DUBLIN_CORE,
   isDublinCoreTerm,
@@ -1243,3 +1245,10 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+export { composeAuthorizedName, MAX_NAME_PART_LENGTH } from "./authority-names.js";
+export type {
+  AuthorityNameParts,
+  PersonNameParts,
+  FamilyNameParts,
+  OrganizationNameParts,
+} from "./authority-names.js";

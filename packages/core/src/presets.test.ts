@@ -5,6 +5,7 @@ import {
   DIGITAL_ASSET_PRESET,
   EAD_DACS_FIELDS,
   ISADG_ARCHIVAL_UNIT_PRESET,
+  ISAAR_CPF_AGENT_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
   RIGHTS_FIELD_KEY,
   SPECTRUM_OBJECT_PRESET,
@@ -67,11 +68,12 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  it("lists the five presets, DACS first", () => {
+  it("lists the six presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
       "rad-archival-unit",
+      "isaar-cpf-agent",
       "spectrum-object",
       "dublin-core-digital-asset",
     ]);
@@ -365,7 +367,10 @@ describe("visibility", () => {
     // Public on purpose: researchers need the access conditions (the help
     // text forbids personal reasons), the repository is the organization's
     // own name and address, and rights must be published (D-011).
-    const allowed = new Set(["access_conditions", "repository", RIGHTS_FIELD_KEY]);
+    // An organization's mandates or "sources of authority" (ISAAR 5.2.6,
+    // T-138b1) are the law or charter it acts under, not a source of
+    // information: public, as researchers need them.
+    const allowed = new Set(["access_conditions", "repository", RIGHTS_FIELD_KEY, "mandates"]);
     let checked = 0;
     for (const preset of STANDARD_PRESETS) {
       for (const f of preset.fields) {
@@ -634,5 +639,83 @@ describe("ISAD(G) and RAD presets (T-137a, D-292)", () => {
         "fields.reference_code",
       ]);
     }
+  });
+});
+
+describe("the ISAAR(CPF) agent preset (T-138b1, D-295)", () => {
+  it("is for agent records and cites ISAAR(CPF) 5.x.y elements and DACS Part II rules", () => {
+    expect(ISAAR_CPF_AGENT_PRESET.appliesTo).toEqual(["agent"]);
+    for (const f of ISAAR_CPF_AGENT_PRESET.fields) {
+      for (const s of f.standards ?? []) {
+        if (s.standard === "isaar-cpf") expect(s.element, f.key).toMatch(/^5\.[1-4]\.\d \S/);
+        else if (s.standard === "dacs") expect(s.element, f.key).toMatch(/^1[0-3]\.\d+ \S/);
+        else throw new Error(`${f.key} cites ${s.standard}`);
+      }
+    }
+  });
+
+  it("covers ISAAR's identity, description and control elements but the title, type and record ID", () => {
+    const cited = new Set(
+      ISAAR_CPF_AGENT_PRESET.fields
+        .flatMap((f) => f.standards ?? [])
+        .filter((s) => s.standard === "isaar-cpf")
+        .map((s) => s.element.split(" ")[0]),
+    );
+    const expected = [
+      ["5.1", 6],
+      ["5.2", 8],
+      ["5.4", 9],
+    ].flatMap(([area, n]) =>
+      Array.from({ length: n as number }, (_, i) => `${area as string}.${String(i + 1)}`),
+    );
+    // 5.1.1 type of entity: agentType; 5.1.2 authorized form: the title;
+    // 5.4.1 identifier: the record's ID; 5.4.2 institution: the organization.
+    expect(expected.filter((n) => !cited.has(n))).toEqual(["5.1.1", "5.1.2", "5.4.1", "5.4.2"]);
+  });
+
+  it("dates of existence are required (DACS 11.1), and private details start staff-only", () => {
+    expect(fieldOf(ISAAR_CPF_AGENT_PRESET, "dates_of_existence").required).toBe(true);
+    const staff = ISAAR_CPF_AGENT_PRESET.fields
+      .filter((f) => f.visibility === "staff")
+      .map((f) => f.key);
+    expect(staff).toEqual([
+      "places",
+      "internal_structure",
+      "description_rules",
+      "description_status",
+      "level_of_detail",
+      "description_dates",
+      "description_languages",
+      "sources",
+      "maintenance_notes",
+    ]);
+  });
+
+  it("an agent record passes it", () => {
+    const r = validateRecord({
+      kind: "agent",
+      agentType: "person",
+      id: ID,
+      title: "Example, Jane, 1880-1950",
+      organizationId: ORG,
+      templateKey: ISAAR_CPF_AGENT_PRESET.key,
+      createdAt: T,
+      updatedAt: T,
+      fields: {
+        dates_of_existence: "1880/1950",
+        variant_names: ["Jane Q. Example"],
+        description_status: "draft",
+      },
+    });
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    expect(checkRecordAgainstTemplate(r.value, own(ISAAR_CPF_AGENT_PRESET))).toEqual([]);
+    const bad = checkRecordAgainstTemplate(
+      { ...r.value, fields: { description_status: "done" } },
+      own(ISAAR_CPF_AGENT_PRESET),
+    );
+    expect(bad.map((i) => i.path.join(".")).sort()).toEqual([
+      "fields.dates_of_existence",
+      "fields.description_status",
+    ]);
   });
 });

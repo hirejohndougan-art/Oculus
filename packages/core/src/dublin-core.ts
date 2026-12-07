@@ -364,6 +364,18 @@ export const RAD_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
   DACS_DUBLIN_CORE.entries.map((e) => [e.field, e.term] as const),
 );
 
+/** Authority records (T-138b1, D-295): the public fields that have a DCMI term. */
+export const AGENT_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isaar-cpf-agent", [
+  ["variant_names", "alternative"],
+  ["parallel_names", "alternative"],
+  ["authority_uris", "identifier"],
+  ["corporate_identifiers", "identifier"],
+  ["dates_of_existence", "date"],
+  ["history", "description"],
+  ["functions", "subject"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 export const SPECTRUM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("spectrum-object", [
   ["object_number", "identifier"],
   ["object_name", "type"],
@@ -399,6 +411,7 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     DACS_DUBLIN_CORE,
     ISADG_DUBLIN_CORE,
     RAD_DUBLIN_CORE,
+    AGENT_DUBLIN_CORE,
     SPECTRUM_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
   ].map((m) => [m.template, m]),

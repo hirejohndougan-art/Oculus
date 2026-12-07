@@ -1,7 +1,7 @@
 /**
  * Standards presets: starting templates (PLATFORM_PLAN.md §1, decision D-012).
  *
- * Five field templates an organization can start from instead of a blank
+ * Six field templates an organization can start from instead of a blank
  * one, built with the T-005 template model (`templates.ts`, D-010):
  * - `dacs-archival-unit`: archival units described with DACS (the default
  *   for US organizations).
@@ -10,6 +10,8 @@
  *   equivalent keeps the DACS field's key, so EAD import and export (keyed by
  *   field, `EAD_DACS_FIELDS`) and a record's move between the three
  *   templates work unchanged; only the labels and citations differ.
+ * - `isaar-cpf-agent` (T-138b1, D-295): persons, families and organizations
+ *   (agent records), described with ISAAR(CPF) and DACS Part II.
  * - `spectrum-object`: museum objects described with Spectrum's units of
  *   information.
  * - `dublin-core-digital-asset`: digital assets (scans, recordings,
@@ -40,6 +42,17 @@
  *   (read 2026-12-07). RAD has no rule for a reference code, the repository
  *   or description control: those fields cite the ISAD(G) element RAD
  *   follows there.
+ * - ISAAR(CPF) and DACS Part II (T-138b1, D-295): the `isaar-cpf-agent`
+ *   preset for agent records cites the ICA's "ISAAR(CPF): International
+ *   Standard Archival Authority Record for Corporate Bodies, Persons and
+ *   Families", second edition (2004), by element number, and DACS's Part II
+ *   chapters 10, 11 and 13 (the 2022 text at
+ *   https://github.com/saa-ts-dacs/dacs, read 2026-12-07). The authorized
+ *   form of the name (DACS 10.1, ISAAR 5.1.2) is the record's title, made
+ *   with `composeAuthorizedName`; the type of entity (10.2, 5.1.1) is the
+ *   agent's `agentType`; the authority record identifier (13.2, 5.4.1) is
+ *   the record's ID. Relationships (DACS 12 and 14, ISAAR 5.3 and 6) are
+ *   links between records (T-015, T-138c), not fields.
  * - Spectrum: Collections Trust's Spectrum 5.1 unit of information names, as
  *   written in its Cataloguing and Acquisition and accessioning procedures
  *   (2022). Where only the information group could be confirmed (rights,
@@ -94,6 +107,9 @@ function isadg(element: string): StandardMapping {
 }
 function rad(element: string): StandardMapping {
   return { standard: "rad", element };
+}
+function isaar(element: string): StandardMapping {
+  return { standard: "isaar-cpf", element };
 }
 function dcterms(term: string): StandardMapping {
   return { standard: "dcterms", element: term, uri: `${DC}${term}` };
@@ -1024,6 +1040,255 @@ const RAD_FIELDS: readonly FieldDefinition[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Authority records for persons, families and organizations (T-138b1, D-295).
+
+const AGENT_FIELDS: readonly FieldDefinition[] = [
+  {
+    key: "variant_names",
+    label: "Variant forms of names",
+    help: "Other names the person, family or organization is known by: earlier names, other spellings, pen names. One per line.",
+    kind: "text",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    standards: [isaar("5.1.5 Other forms of name"), dacs("10.3 Variant Forms of Names")],
+  },
+  {
+    key: "parallel_names",
+    label: "Parallel forms of name",
+    help: "The name in another language, such as a Spanish form of an organization's name.",
+    kind: "text",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    standards: [isaar("5.1.3 Parallel forms of name")],
+  },
+  {
+    key: "authority_uris",
+    label: "Identifier URIs",
+    help: "The same entity in a shared authority file: LCNAF (id.loc.gov), VIAF, Wikidata or SNAC.",
+    kind: "link",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    standards: [isaar("5.1.4 Standardized forms of name according to other rules")],
+  },
+  {
+    key: "corporate_identifiers",
+    label: "Identifiers for corporate bodies",
+    help: "Official numbers an organization was registered under, such as a charter or tax-exempt number.",
+    kind: "text",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    standards: [
+      isaar("5.1.6 Identifiers for corporate bodies"),
+      dacs("10.4 Identifiers for Corporate Bodies"),
+    ],
+  },
+  {
+    key: "dates_of_existence",
+    label: "Dates of existence",
+    help: "Birth and death, or founding and ending, as EDTF (1880/1950, 1946/.., 18XX). Unknown: XXXX.",
+    kind: "date",
+    required: true,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [isaar("5.2.1 Dates of existence"), dacs("11.1 Dates of Existence")],
+  },
+  {
+    key: "history",
+    label: "History or biography",
+    help: "Published once the record is. Leave out private details of living people.",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [isaar("5.2.2 History"), dacs("11.2 Historical Summary")],
+  },
+  {
+    key: "places",
+    label: "Places",
+    help: "Staff only until the organization chooses to publish it: for a person this can be where a living person lives.",
+    kind: "place",
+    required: false,
+    repeatable: true,
+    visibility: "staff",
+    inherited: false,
+    standards: [isaar("5.2.3 Places"), dacs("11.3 Places")],
+  },
+  {
+    key: "legal_status",
+    label: "Legal status",
+    help: "For organizations: a corporation, a nonprofit, a government office.",
+    kind: "text",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [isaar("5.2.4 Legal status"), dacs("11.4 Legal Status")],
+  },
+  {
+    key: "functions",
+    label: "Functions, occupations and activities",
+    kind: "controlled_term",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    standards: [
+      isaar("5.2.5 Functions, occupations and activities"),
+      dacs("11.5 Functions, Occupations, and Activities"),
+    ],
+  },
+  {
+    key: "mandates",
+    label: "Mandates or source of authority",
+    help: "For organizations: the law, charter or by-laws it acts under.",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [
+      isaar("5.2.6 Mandates/sources of authority"),
+      dacs("11.6 Mandates/Source of Authority"),
+    ],
+  },
+  {
+    key: "internal_structure",
+    label: "Internal structure or genealogy",
+    help: "Staff only until the organization chooses to publish it: a genealogy can name living family members.",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    standards: [
+      isaar("5.2.7 Internal structures/genealogy"),
+      dacs("11.7 Internal Structure/Genealogy"),
+    ],
+  },
+  {
+    key: "general_context",
+    label: "General context",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [isaar("5.2.8 General context")],
+  },
+  {
+    key: RIGHTS_FIELD_KEY,
+    label: "Rights statement for the authority record",
+    help: "The license the description itself is shared under, such as CC0. A rightsstatements.org statement or Creative Commons license URI.",
+    kind: "rights",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [dacs("13.11 Rights Statement for Archival Authority Records")],
+  },
+  {
+    key: "description_rules",
+    label: "Rules or conventions",
+    help: "Staff only. Such as DACS, RDA or ISAAR(CPF).",
+    kind: "text",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    standards: [isaar("5.4.3 Rules and/or conventions"), dacs("13.3 Rules or Conventions")],
+  },
+  {
+    key: "description_status",
+    label: "Status",
+    help: "Staff only.",
+    kind: "list",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    options: [
+      { value: "draft", label: "Draft" },
+      { value: "revised", label: "Revised" },
+      { value: "final", label: "Final" },
+    ],
+    standards: [isaar("5.4.4 Status"), dacs("13.4 Status")],
+  },
+  {
+    key: "level_of_detail",
+    label: "Level of detail",
+    help: "Staff only.",
+    kind: "list",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    options: [
+      { value: "minimal", label: "Minimal" },
+      { value: "partial", label: "Partial" },
+      { value: "full", label: "Full" },
+    ],
+    standards: [isaar("5.4.5 Level of detail"), dacs("13.5 Level of Detail")],
+  },
+  {
+    key: "description_dates",
+    label: "Dates of creation and revision",
+    help: "Staff only. When the description was made and revised, and by whom.",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    standards: [
+      isaar("5.4.6 Dates of creation, revision or deletion"),
+      dacs("13.6 Date(s) of Authority Record Creation and Revision"),
+    ],
+  },
+  {
+    key: "description_languages",
+    label: "Languages or scripts of the description",
+    help: "Staff only.",
+    kind: "controlled_term",
+    required: false,
+    repeatable: true,
+    visibility: "staff",
+    inherited: false,
+    standards: [isaar("5.4.7 Language(s) and script(s)"), dacs("13.7 Languages or Scripts")],
+  },
+  {
+    key: "sources",
+    label: "Sources",
+    help: "Staff only until the organization chooses to publish it: sources can name private informants and family members.",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    standards: [isaar("5.4.8 Sources"), dacs("13.8 Sources")],
+  },
+  {
+    key: "maintenance_notes",
+    label: "Maintenance notes",
+    help: "Staff only.",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    standards: [isaar("5.4.9 Maintenance notes"), dacs("13.9 Maintenance Information")],
+  },
+];
+
+// ---------------------------------------------------------------------------
 // Spectrum museum objects.
 
 const SPECTRUM_FIELDS: readonly FieldDefinition[] = [
@@ -1494,6 +1759,15 @@ export const RAD_ARCHIVAL_UNIT_PRESET: TemplatePreset = deepFreeze({
   fields: RAD_FIELDS,
 });
 
+export const ISAAR_CPF_AGENT_PRESET: TemplatePreset = deepFreeze({
+  key: "isaar-cpf-agent",
+  label: "Person, family or organization (ISAAR(CPF) and DACS)",
+  description:
+    "Authority records, as ISAAR(CPF) (ICA, second edition) and DACS Part II describe them. The record's title is the authorized form of the name.",
+  appliesTo: ["agent"],
+  fields: AGENT_FIELDS,
+});
+
 export const SPECTRUM_OBJECT_PRESET: TemplatePreset = deepFreeze({
   key: "spectrum-object",
   label: "Museum object (Spectrum)",
@@ -1517,6 +1791,7 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   DACS_ARCHIVAL_UNIT_PRESET,
   ISADG_ARCHIVAL_UNIT_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
+  ISAAR_CPF_AGENT_PRESET,
   SPECTRUM_OBJECT_PRESET,
   DIGITAL_ASSET_PRESET,
 ]);
