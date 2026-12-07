@@ -68,6 +68,8 @@ export interface LinkingRecord {
   readonly state: string;
   readonly fields: readonly string[];
   readonly labels: readonly string[];
+  /** The relationship types its links name (T-155b3a); left out by older servers. */
+  readonly relations?: readonly string[];
 }
 
 /** One relationship of an agent, named from its side (T-138c2, D-297). */
