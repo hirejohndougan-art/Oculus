@@ -322,6 +322,17 @@ export async function deleteRecord(
         ),
       );
     }
+    // Memberships (T-142b, D-338): the foreign key would refuse anyway; said
+    // first, naming nothing of them.
+    if (await hasMemberships(db, org, recordId)) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_memberships",
+          "Memberships, gifts, pledges or volunteer hours name this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Collection management events (T-159a, D-331): kept for good, so the
     // record is too; said first, naming no event.
     const events = await collectionEventUses(db, org, recordId);
@@ -424,6 +435,33 @@ function ownValue(value: unknown, key: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** Whether the record is an agent with a membership or a gift (record deletion; T-142b, T-142c). */
+async function hasMemberships(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const rows = await db.rows(sql`
+    SELECT 1 FROM public.memberships
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.gifts
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.pledges
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.volunteers
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.volunteer_hours
+    WHERE organization_id = ${organizationId}::uuid
+      AND (agent_id = ${recordId}::uuid OR event_id = ${recordId}::uuid)
+    LIMIT 1`);
+  return rows.length > 0;
 }
 
 /** Whether an exhibition shows the record, or names it as a curator (record deletion). */

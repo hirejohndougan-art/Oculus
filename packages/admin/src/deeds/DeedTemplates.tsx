@@ -191,6 +191,9 @@ export function DeedTemplateList() {
           options={(starters.data ?? []).map((s) => ({ id: s.key, label: s.title }))}
           onChange={setStarter}
           help={starters.data?.find((s) => s.key === starter)?.purpose}
+          // An empty list can't open (React Aria), so a click before the starters
+          // arrive did nothing at all (S-285): the choice waits for them instead.
+          isDisabled={starters.data === undefined}
         />
         <div className={records.actions}>
           <Button

@@ -24,6 +24,12 @@
  *   `confirmation_required` with `confirm_mailbox_only` when the person
  *   has no second factor in use (D-078).
  * - `POST /api/people/:id/end-sessions`.
+ * - `POST /api/people/:id/system-manager-removal` `{ action: "demote" |
+ *   "disable", confirm: true }`: asks for a system manager to be removed
+ *   (T-150b, D-330); `GET /api/system-manager-removals` lists the open
+ *   requests; `POST /api/system-manager-removals/:id/confirm` `{ code |
+ *   recoveryCode }` (another system manager, their own code now) makes the
+ *   change; `POST /api/system-manager-removals/:id/cancel`.
  * - `GET /api/audit?person=&record=&from=&to=&after=&limit=`: the change
  *   log, newest first.
  *
@@ -87,6 +93,8 @@ interface Shared {
 const FIXED: Readonly<Record<string, readonly [number, string]>> = {
   unknown_person: [404, "not_found"],
   unknown_assignment: [404, "not_found"],
+  // T-150b (D-330): a request out of reach or gone is the same 404.
+  unknown_removal: [404, "not_found"],
   no_session: [401, "unauthenticated"],
   reauthentication_required: [403, "reauthentication_required"],
   too_many_attempts: [401, "too_many_attempts"],
@@ -103,6 +111,11 @@ const WITH_ISSUES: Readonly<Record<string, number>> = {
   // T-150a (D-301).
   already_system_manager: 409,
   cannot_make_system_manager: 409,
+  // T-150b (D-330).
+  already_asked: 409,
+  cannot_remove: 409,
+  removal_closed: 409,
+  second_manager_required: 409,
   already_member: 409,
   already_granted: 409,
   whole_catalog_only: 422,
@@ -284,6 +297,69 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
         return answer(result, reply, (value) => value);
       }),
     },
+    {
+      // Asks for a system manager to be demoted or disabled (T-150b, D-330).
+      method: "POST",
+      path: "/api/people/:id/system-manager-removal",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["action", "confirm"], reply);
+        if (extra) return extra;
+        const result = await service.askSystemManagerRemoval(
+          changeContext(request, context),
+          userId(request),
+          { action: body.action, confirm: body.confirm },
+        );
+        return answer(result, reply, (value) => {
+          reply.status(201);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system-manager-removals",
+      handler: signedIn("read", false, async (_request, reply, { context }) =>
+        answer(await service.listSystemManagerRemovals(context), reply, (removals) => ({
+          removals,
+        })),
+      ),
+    },
+    {
+      // Confirms another system manager's request (T-150b, D-330):
+      // `{ "code" | "recoveryCode" }` from the confirmer's own authenticator.
+      method: "POST",
+      path: "/api/system-manager-removals/:id/confirm",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["code", "recoveryCode"], reply);
+        if (extra) return extra;
+        const code = body.code;
+        const recoveryCode = body.recoveryCode;
+        if (
+          (code !== undefined && (typeof code !== "string" || code.length > 64)) ||
+          (recoveryCode !== undefined &&
+            (typeof recoveryCode !== "string" || recoveryCode.length > 64)) ||
+          (code !== undefined && recoveryCode !== undefined)
+        ) {
+          throw new Refusal(400, "bad_body");
+        }
+        const result = await service.confirmSystemManagerRemoval(
+          changeContext(request, context),
+          request.params.id ?? "",
+          {
+            ...(code === undefined ? {} : { code }),
+            ...(recoveryCode === undefined ? {} : { recoveryCode }),
+            source: sourceOf(request, log),
+          },
+          options.keys,
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    accountRoute("/api/system-manager-removals/:id/cancel", (request, context) =>
+      service.cancelSystemManagerRemoval(context, request.params.id ?? ""),
+    ),
     accountRoute("/api/people/:id/end-sessions", (request, context) =>
       service.endPersonSessions(context, userId(request)),
     ),

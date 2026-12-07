@@ -17,7 +17,34 @@ import { useReauthenticated } from "./Reauth";
 import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoles } from "./shared";
 import { when, type Grant, type PersonDetail } from "./types";
 
-type Open = "disable" | "enable" | "sessions" | "two-step" | "password" | `revoke:${string}`;
+type Open =
+  | "disable"
+  | "enable"
+  | "sessions"
+  | "two-step"
+  | "password"
+  | "make-manager"
+  | "remove-manager"
+  | `revoke:${string}`
+  | `confirm:${string}`
+  | `cancel:${string}`;
+
+/** An open request to demote or disable a system manager (T-150b, D-330). */
+interface Removal {
+  readonly id: string;
+  readonly userId: string;
+  readonly action: "demote" | "disable";
+  readonly requestedBy: string;
+  readonly requestedByName: string;
+  readonly requestedAt: string;
+  readonly expiresAt: string;
+}
+
+/** The body for a typed code: six digits from an app, else a recovery code. */
+function codeBody(typed: string): { code: string } | { recoveryCode: string } {
+  const t = typed.trim();
+  return /^\d{6}$/.test(t) ? { code: t } : { recoveryCode: t };
+}
 
 export function Person() {
   const { me } = useOutletContext<FrameContext>();
@@ -37,7 +64,15 @@ export function Person() {
   const [confirmedIdentity, setConfirmedIdentity] = useState(false);
   const [newRole, setNewRole] = useState("");
   const [newSite, setNewSite] = useState("");
+  const [removeAction, setRemoveAction] = useState<"demote" | "disable">("demote");
   const sites = siteNames(me);
+  // System managers in the People screen (T-150d): the open requests about this person.
+  const removals = useQuery({
+    queryKey: ["system-manager-removals"],
+    queryFn: async () =>
+      (await api<{ removals: Removal[] }>("/api/system-manager-removals")).removals,
+    enabled: me.systemAdmin,
+  });
 
   if (detail.error !== null) {
     const missing = detail.error instanceof ApiError && detail.error.status === 404;
@@ -442,21 +477,252 @@ export function Person() {
         </section>
       ) : null}
 
+      {me.systemAdmin && rights.manageAccounts && person.nameOnly !== true ? (
+        <section className={styles.panel} aria-labelledby="manager-title">
+          <h2 id="manager-title" className={styles.panelTitle}>
+            System manager
+          </h2>
+          <p>
+            {person.systemAdmin === true
+              ? "They manage every organization, person and setting on this server. Another system manager must confirm demoting or disabling them."
+              : "Not a system manager. A system manager manages every organization, person and setting on this server."}
+          </p>
+          {(removals.data ?? [])
+            .filter((r) => r.userId === person.userId)
+            .map((r) => {
+              const mine = r.requestedBy === me.userId;
+              const aboutMe = r.userId === me.userId;
+              return (
+                <div key={r.id}>
+                  <Note tone="amber">
+                    {r.requestedByName} asked {when(r.requestedAt)} to{" "}
+                    {r.action === "demote"
+                      ? "make them an ordinary account"
+                      : "disable their account"}
+                    . It waits for another system manager to confirm it, until {when(r.expiresAt)}.
+                  </Note>
+                  <div className={styles.actions}>
+                    {mine ? null : (
+                      <Button
+                        variant="secondary"
+                        onPress={() => {
+                          setAdminCode("");
+                          setOpen(`confirm:${r.id}`);
+                        }}
+                      >
+                        Confirm…
+                      </Button>
+                    )}
+                    {aboutMe && !mine ? null : (
+                      <Button
+                        variant="secondary"
+                        onPress={() => {
+                          setOpen(`cancel:${r.id}`);
+                        }}
+                      >
+                        Cancel the request…
+                      </Button>
+                    )}
+                  </div>
+                  {open === `confirm:${r.id}` ? (
+                    <Confirm
+                      id={`confirm-${r.id}`}
+                      title={
+                        r.action === "demote"
+                          ? "Confirm: they stop being a system manager?"
+                          : "Confirm: disable this system manager's account?"
+                      }
+                      confirmLabel="Confirm"
+                      isDisabled={busy || adminCode.trim() === ""}
+                      onCancel={() => {
+                        setOpen(undefined);
+                      }}
+                      onConfirm={() =>
+                        void act(async () => {
+                          await api(
+                            `/api/system-manager-removals/${encodeURIComponent(r.id)}/confirm`,
+                            {
+                              body: codeBody(adminCode),
+                            },
+                          );
+                          setAdminCode("");
+                          await queries.invalidateQueries({
+                            queryKey: ["system-manager-removals"],
+                          });
+                          return r.action === "demote"
+                            ? "Done: they are no longer a system manager, and they are signed out."
+                            : "Done: their account is disabled and signed out everywhere.";
+                        })
+                      }
+                    >
+                      <p>
+                        Only someone who has been a system manager for a week before this was asked
+                        for may confirm it.
+                      </p>
+                      <Field
+                        label="Your own code (from your app), or one of your recovery codes"
+                        name="confirm-code"
+                        autoComplete="one-time-code"
+                        value={adminCode}
+                        onChange={setAdminCode}
+                      />
+                    </Confirm>
+                  ) : null}
+                  {open === `cancel:${r.id}` ? (
+                    <Confirm
+                      id={`cancel-${r.id}`}
+                      title="Cancel this request?"
+                      confirmLabel="Cancel the request"
+                      isDisabled={busy}
+                      onCancel={() => {
+                        setOpen(undefined);
+                      }}
+                      onConfirm={() =>
+                        void act(async () => {
+                          await api(
+                            `/api/system-manager-removals/${encodeURIComponent(r.id)}/cancel`,
+                            {
+                              body: {},
+                            },
+                          );
+                          await queries.invalidateQueries({
+                            queryKey: ["system-manager-removals"],
+                          });
+                          return "The request is cancelled. Nothing changed.";
+                        })
+                      }
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          <div className={styles.actions}>
+            {person.systemAdmin === true ? (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setRemoveAction("demote");
+                  setOpen("remove-manager");
+                }}
+              >
+                Ask to demote or disable…
+              </Button>
+            ) : person.disabled === true ? null : (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setAdminCode("");
+                  setOpen("make-manager");
+                }}
+              >
+                Make a system manager…
+              </Button>
+            )}
+          </div>
+          {open === "make-manager" ? (
+            <Confirm
+              id="make-manager"
+              title="Make them a system manager?"
+              confirmLabel="Make a system manager"
+              isDisabled={busy || adminCode.trim() === ""}
+              onCancel={() => {
+                setOpen(undefined);
+              }}
+              onConfirm={() =>
+                void act(async () => {
+                  await api(`${path}/system-manager`, {
+                    body: { confirm: true, ...codeBody(adminCode) },
+                  });
+                  setAdminCode("");
+                  return "They are a system manager now. They are signed out, and sign in again as one.";
+                })
+              }
+            >
+              <p>
+                They will manage every organization, person and setting on this server. Removing
+                them later needs a second system manager.
+              </p>
+              <Field
+                label="Your own code (from your app), or one of your recovery codes"
+                name="make-code"
+                autoComplete="one-time-code"
+                value={adminCode}
+                onChange={setAdminCode}
+              />
+            </Confirm>
+          ) : null}
+          {open === "remove-manager" ? (
+            <Confirm
+              id="remove-manager"
+              title="Ask another system manager to confirm?"
+              confirmLabel="Ask"
+              isDisabled={busy}
+              onCancel={() => {
+                setOpen(undefined);
+              }}
+              onConfirm={() =>
+                void act(async () => {
+                  await api(`${path}/system-manager-removal`, {
+                    body: { action: removeAction, confirm: true },
+                  });
+                  await queries.invalidateQueries({ queryKey: ["system-manager-removals"] });
+                  return "Asked. Another system manager confirms it from this page within seven days.";
+                })
+              }
+            >
+              <fieldset>
+                <legend>What should happen?</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="remove-action"
+                    checked={removeAction === "demote"}
+                    onChange={() => {
+                      setRemoveAction("demote");
+                    }}
+                  />{" "}
+                  They stop being a system manager (their account and roles stay)
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="remove-action"
+                    checked={removeAction === "disable"}
+                    onChange={() => {
+                      setRemoveAction("disable");
+                    }}
+                  />{" "}
+                  Their account is disabled (and they stop being a system manager)
+                </label>
+              </fieldset>
+              <p>Nothing changes until another system manager confirms it with their own code.</p>
+            </Confirm>
+          ) : null}
+        </section>
+      ) : null}
+
       {rights.manageAccounts ? (
         <section className={styles.panel} aria-labelledby="account-title">
           <h2 id="account-title" className={styles.panelTitle}>
             Account
           </h2>
-          <div className={styles.actions}>
-            <Button
-              variant="secondary"
-              onPress={() => {
-                setOpen(person.disabled ? "enable" : "disable");
-              }}
-            >
-              {person.disabled ? "Enable the account…" : "Disable the account…"}
-            </Button>
-          </div>
+          {person.systemAdmin === true && person.disabled !== true ? (
+            <p className={styles.muted}>
+              A system manager&apos;s account is disabled only when another system manager confirms
+              it: ask under System manager above.
+            </p>
+          ) : (
+            <div className={styles.actions}>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setOpen(person.disabled ? "enable" : "disable");
+                }}
+              >
+                {person.disabled ? "Enable the account…" : "Disable the account…"}
+              </Button>
+            </div>
+          )}
           {open === "disable" || open === "enable" ? (
             <Confirm
               id="account"
@@ -500,6 +766,14 @@ function describe(error: unknown): string {
       return "That person or role isn't there any more. Reload the page.";
     case "last_system_manager":
       return "This is the last active system manager, so the account stays enabled.";
+    case "already_asked":
+      return "That has been asked for already: it waits for another system manager.";
+    case "removal_closed":
+      return "That request was confirmed, cancelled or is more than a week old. Reload the page.";
+    case "second_manager_required":
+      return "Another system manager must confirm disabling a system manager.";
+    case "cannot_remove":
+      return "The first account is always a system manager.";
     case "already_granted":
       return "They already have that role there.";
     case "invalid_code":

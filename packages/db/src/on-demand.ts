@@ -3,7 +3,7 @@
  * `import("@oculus/db/on-demand")` when used, never at one-request start-up
  * (S-188's budget, D-273): the Authorities and Data Cleaning screens
  * (T-138a, T-138e1), linking typed names (T-138e2) and exhibitions
- * (T-154a), collection management events (T-159a). The service's own modules for them are loaded the same way.
+ * (T-154a), collection management events (T-159a), members (T-142b) and gifts (T-142c). The service's own modules for them are loaded the same way.
  */
 export {
   MAX_AUTHORITIES,
@@ -20,7 +20,12 @@ export {
   lcTermsWithoutUri,
   staleLinkLabels,
 } from "./data-cleaning.js";
-export { MAX_NAME_RECORDS, recordsWithNames } from "./free-text-names.js";
+export {
+  MAX_NAME_RECORDS,
+  MAX_NAME_SCAN,
+  NAME_RECORDS_CHUNK,
+  recordsWithNames,
+} from "./free-text-names.js";
 export {
   MAX_EXHIBITIONS,
   MAX_EXHIBITION_VERSIONS,
@@ -34,8 +39,64 @@ export {
   updateExhibition,
 } from "./exhibitions.js";
 export {
+  MAX_MEMBERSHIP_VERSIONS,
+  countMembershipLevels,
+  countMemberships,
+  insertMembership,
+  lockAgentMemberships,
+  lockMembershipLevels,
+  readMembership,
+  readMembershipHistory,
+  readMembershipLevels,
+  readMemberships,
+  saveMembershipLevel,
+  updateMembership,
+} from "./memberships.js";
+export type {
+  MembershipSaveOutcome,
+  StoredMembership,
+  StoredMembershipLevel,
+  StoredMembershipVersion,
+} from "./memberships.js";
+export {
   MAX_RECORD_EVENTS,
   insertCollectionEvent,
   readCollectionEvent,
   readCollectionEvents,
 } from "./collection-events.js";
+export {
+  MAX_GIFT_VERSIONS,
+  countGiftDesignations,
+  designationTotals,
+  insertGift,
+  insertPledge,
+  lockPledge,
+  pledgePayments,
+  readPledge,
+  readPledgeHistory,
+  readPledges,
+  updatePledge,
+  lockGiftDesignations,
+  readGift,
+  readGiftDesignations,
+  readGiftHistory,
+  readGifts,
+  saveGiftDesignation,
+  updateGift,
+} from "./gifts.js";
+export type {
+  GiftSaveOutcome,
+  StoredGift,
+  StoredGiftDesignation,
+  StoredGiftVersion,
+} from "./gifts.js";
+export {
+  readVolunteer,
+  readVolunteerHours,
+  readVolunteerHoursEntry,
+  saveVolunteer,
+  saveVolunteerHoursEntry,
+  volunteerHoursByYear,
+  volunteerHoursTotal,
+} from "./volunteers.js";
+export type { StoredVolunteerRow, VolunteerSaveOutcome } from "./volunteers.js";

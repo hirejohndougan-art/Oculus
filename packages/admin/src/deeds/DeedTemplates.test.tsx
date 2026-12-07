@@ -120,19 +120,49 @@ describe("Deed of gift templates", () => {
     expect(body.template.format).toBe("oculus-deed-template");
     await router.navigate("/deed-templates");
     // Longer waits than the default second: under a loaded machine's full admin run the
-    // list came back after it (the starters' request, then the popover).
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Or copy a starter/ }, { timeout: 5000 }),
+    // list came back after it (the starters' request, then the popover). The choice
+    // stays disabled until the starters arrive (S-285), and the button is found afresh on
+    // every try: a page still settling could replace it, and a click on the old one
+    // opened nothing.
+    let option: HTMLElement | undefined;
+    await waitFor(
+      async () => {
+        const pick = screen.getByRole("button", { name: /Or copy a starter/ });
+        expect((pick as HTMLButtonElement).disabled).toBe(false);
+        if (pick.getAttribute("aria-expanded") !== "true") await userEvent.click(pick);
+        option = screen.getByRole("option", { name: "Standard deed of gift" });
+      },
+      { timeout: 10_000, interval: 250 },
     );
-    await userEvent.click(
-      await screen.findByRole("option", { name: "Standard deed of gift" }, { timeout: 5000 }),
-    );
+    if (option === undefined) throw new Error("The starter list never opened.");
+    await userEvent.click(option);
     await userEvent.click(screen.getByRole("button", { name: "Copy this starter" }));
     await waitFor(() => {
       expect(sent.filter((s) => s.method === "POST")).toHaveLength(2);
     });
     expect(sent.filter((s) => s.method === "POST")[1]?.body).toEqual({
       copyOf: { starter: "standard" },
+    });
+  });
+
+  it("keeps the starter choice disabled until the starters arrive", async () => {
+    server();
+    // Hold the starters' answer back until the test lets it go.
+    const answer = globalThis.fetch;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (input === "/api/deed-templates/starters") await held;
+      return answer(input, init);
+    });
+    renderAt("/deed-templates");
+    const pick = await screen.findByRole("button", { name: /Or copy a starter/ });
+    expect((pick as HTMLButtonElement).disabled).toBe(true);
+    release();
+    await waitFor(() => {
+      expect((pick as HTMLButtonElement).disabled).toBe(false);
     });
   });
 
