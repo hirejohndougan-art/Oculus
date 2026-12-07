@@ -239,9 +239,7 @@ describe("GET /records/:id/eac-cpf on a public host (T-136c2)", () => {
     const res = await get("127.0.0.1", `/records/${board}/eac-cpf`);
     expect(res.statusCode, res.body).toBe(200);
     const read = ok(readEacCpf(res.body));
-    expect(
-      [...read.record.relations].sort((a, b) => a.field.localeCompare(b.field)),
-    ).toEqual([
+    expect([...read.record.relations].sort((a, b) => a.field.localeCompare(b.field))).toEqual([
       expect.objectContaining({ name: "Invented Harbor Board", field: "predecessors" }),
       expect.objectContaining({ name: "Invented Port Authority", field: "successors" }),
     ]);
