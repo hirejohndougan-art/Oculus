@@ -1,0 +1,765 @@
+/**
+ * T-126 (D-308): install a waiting database update from the admin's Updates
+ * tab on shared hosting, with the database owner's password typed there and
+ * never stored.
+ *
+ * Shared hosting's update script (`deploy/siteground/update.sh`, D-227)
+ * holds an update that changes the database, because migrations need the
+ * owner's password and the server never keeps it. Until now the person ran
+ * `update.sh --migrate ~/oculus-owner.env` over SSH. Now:
+ *
+ * 1. A system manager who signed in again in the last 10 minutes (password
+ *    and two-step code) asks for the install in the Updates tab. The server
+ *    writes a request beside the script's status file: when, who, which
+ *    commit (the one the person saw), whether they confirmed their host's
+ *    own backup, and the SHA-256 of a one-time ticket it gives only to that
+ *    browser. No password is in it. It lapses after 30 minutes.
+ * 2. The script's next run (cron, every 5 minutes; never a web request)
+ *    sees the request and starts `receive` below from the running copy. It
+ *    listens on a Unix socket in a private folder (0700, the socket 0600)
+ *    for at most 15 minutes and says so in a progress file.
+ * 3. The browser, which kept the password in memory meanwhile, sends it
+ *    with the ticket. The web request hands it over the socket (memory to
+ *    memory: kernel buffers, no file) and answers what the run said.
+ * 4. The run checks the ticket and the person, makes the owner's
+ *    connection string from the writer's (only the user and password
+ *    change), and signs in as the owner once to say at once if the password
+ *    is wrong or the role isn't the owner (5 tries). Then it prints the
+ *    owner's settings on its standard output, which the script reads into a
+ *    shell variable and pipes to each owner step (`with-env.js -`): the
+ *    backup, the migrations, the writer's grants. Then the switch.
+ *
+ * The password is never written to a file, a log or the progress file, and
+ * goes nowhere but the database. On failure the site stays on its version
+ * and the progress file names the backup made before anything changed.
+ */
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync, realpathSync } from "node:fs";
+import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createConnection, createServer, type Socket } from "node:net";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseEnvFile } from "./with-env.js";
+
+/** The request, beside the status file. */
+export const DB_REQUEST_FILE = "oculus-update-db-request";
+/** What the run that installs it is doing, beside the status file. */
+export const DB_PROGRESS_FILE = "oculus-update-db-progress.json";
+/** The private folder holding the socket, beside the status file. */
+export const HANDOFF_DIR = ".oculus-update-handoff";
+/** A request lapses this long after it was made. */
+export const REQUEST_LIFETIME_MS = 30 * 60 * 1000;
+/** The longest a run waits for the password. */
+export const WAIT_FOR_PASSWORD_MS = 15 * 60 * 1000;
+/** Wrong passwords before the run gives up (the request is removed). */
+export const MAX_PASSWORD_TRIES = 5;
+/** The largest message either side reads. */
+const MAX_MESSAGE = 4096;
+/** Unix socket paths are limited to about 108 bytes; keep well under. */
+const MAX_SOCKET_PATH = 100;
+
+const COMMIT = /^[0-9a-f]{40}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const TICKET = /^[A-Za-z0-9_-]{43}$/;
+/** PostgreSQL role names the tab accepts for the owner. */
+export const OWNER_ROLE = /^[A-Za-z_][A-Za-z0-9_.-]{0,62}$/;
+export const MAX_PASSWORD_LENGTH = 1024;
+
+export interface HandoffPaths {
+  readonly request: string;
+  readonly progress: string;
+  readonly dir: string;
+  readonly socket: string;
+}
+
+/** Where everything is, beside `OCULUS_GIT_UPDATES_STATUS`. */
+export function handoffPaths(statusFile: string): HandoffPaths {
+  const base = dirname(statusFile);
+  const dir = join(base, HANDOFF_DIR);
+  return {
+    request: join(base, DB_REQUEST_FILE),
+    progress: join(base, DB_PROGRESS_FILE),
+    dir,
+    socket: join(dir, "socket"),
+  };
+}
+
+const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+/** Writes a small file whole (a new file, then renamed), readable by the account only. */
+async function writeWhole(file: string, text: string): Promise<void> {
+  await writeFile(`${file}.next`, text, { mode: 0o600 });
+  await rename(`${file}.next`, file);
+}
+
+/** A small file's text, or `null` when it is missing, not a plain file, or larger than `max`. */
+async function readSmall(file: string, max: number): Promise<string | null> {
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.size > max) return null;
+    return await readFile(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- the request
+
+export interface DbUpdateRequest {
+  readonly at: string;
+  readonly expiresAt: string;
+  /** The system manager who asked (their user ID). */
+  readonly by: string;
+  /** The commit they saw waiting, which is the one installed. */
+  readonly commit: string;
+  /** They confirmed a backup made with their host (D-271), for when Oculus can't make one. */
+  readonly hostBackupConfirmed: boolean;
+  /** SHA-256 of the ticket only their browser holds. */
+  readonly ticketHash: string;
+}
+
+/** Leaves the request for the script's next run; answers the ticket (shown once). */
+export async function writeDbUpdateRequest(
+  statusFile: string,
+  ask: { readonly by: string; readonly commit: string; readonly hostBackupConfirmed: boolean },
+  now: number = Date.now(),
+): Promise<{ readonly ticket: string; readonly at: string; readonly expiresAt: string }> {
+  if (!UUID.test(ask.by) || !COMMIT.test(ask.commit)) throw new TypeError("bad request");
+  const ticket = randomBytes(32).toString("base64url");
+  const request: DbUpdateRequest = {
+    at: iso(now),
+    expiresAt: iso(now + REQUEST_LIFETIME_MS),
+    by: ask.by,
+    commit: ask.commit,
+    hostBackupConfirmed: ask.hostBackupConfirmed,
+    ticketHash: sha256(ticket),
+  };
+  await writeWhole(
+    handoffPaths(statusFile).request,
+    `${JSON.stringify({ version: 1, ...request })}\n`,
+  );
+  return { ticket, at: request.at, expiresAt: request.expiresAt };
+}
+
+/** Checks a request file's parsed contents; `null` for anything off. */
+export function dbUpdateRequestFrom(value: unknown): DbUpdateRequest | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const keys = ["version", "at", "expiresAt", "by", "commit", "hostBackupConfirmed", "ticketHash"];
+  if (Object.keys(v).length !== keys.length || keys.some((k) => !(k in v))) return null;
+  const { version, at, expiresAt, by, commit, hostBackupConfirmed, ticketHash } = v;
+  if (version !== 1) return null;
+  if (typeof at !== "string" || !ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
+  if (typeof expiresAt !== "string" || !ISO.test(expiresAt) || Number.isNaN(Date.parse(expiresAt)))
+    return null;
+  if (typeof by !== "string" || !UUID.test(by)) return null;
+  if (typeof commit !== "string" || !COMMIT.test(commit)) return null;
+  if (typeof hostBackupConfirmed !== "boolean") return null;
+  if (typeof ticketHash !== "string" || !HEX64.test(ticketHash)) return null;
+  return { at, expiresAt, by, commit, hostBackupConfirmed, ticketHash };
+}
+
+/** The waiting request, or `null` (none, unreadable, or lapsed). */
+export async function readDbUpdateRequest(
+  statusFile: string,
+  now: number = Date.now(),
+): Promise<DbUpdateRequest | null> {
+  const text = await readSmall(handoffPaths(statusFile).request, 1024);
+  if (text === null) return null;
+  let request: DbUpdateRequest | null;
+  try {
+    request = dbUpdateRequestFrom(JSON.parse(text) as unknown);
+  } catch {
+    return null;
+  }
+  if (request === null || Date.parse(request.expiresAt) <= now) return null;
+  return request;
+}
+
+/** Withdraws the request (a run already waiting gives up at its next message or its time limit). */
+export async function cancelDbUpdateRequest(statusFile: string): Promise<void> {
+  await rm(handoffPaths(statusFile).request, { force: true });
+}
+
+/** Whether `ticket` is the request's and `by` the person who asked; in constant time. */
+export function ticketMatches(request: DbUpdateRequest, ticket: unknown, by: unknown): boolean {
+  if (typeof ticket !== "string" || !TICKET.test(ticket)) return false;
+  const a = Buffer.from(sha256(ticket), "hex");
+  const b = Buffer.from(request.ticketHash, "hex");
+  return timingSafeEqual(a, b) && by === request.by;
+}
+
+// ---------------------------------------------------------------- progress
+
+const STATES = [
+  "waiting_for_password",
+  "building",
+  "backing_up",
+  "migrating",
+  "switching",
+  "updated",
+  "failed",
+  "expired",
+  "refused",
+  "cancelled",
+] as const;
+export type DbProgressState = (typeof STATES)[number];
+const STEPS = ["building", "backing_up", "migrating", "granting", "placing", "switching"] as const;
+export type DbFailedStep = (typeof STEPS)[number];
+const BACKUP_PATH = /^[A-Za-z0-9._/~-]{1,512}$/;
+
+export interface DbUpdateProgress {
+  readonly at: string;
+  readonly state: DbProgressState;
+  readonly commit: string;
+  /** For `failed`: the step that failed. */
+  readonly step: DbFailedStep | null;
+  /** The backup made before any change, when one was. */
+  readonly backup: string | null;
+}
+
+/** Checks a progress file's parsed contents; `null` for anything off. */
+export function dbUpdateProgressFrom(value: unknown): DbUpdateProgress | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const keys = ["version", "at", "state", "commit", "step", "backup"];
+  if (Object.keys(v).some((k) => !keys.includes(k))) return null;
+  const { version, at, state, commit, step, backup } = v;
+  if (version !== 1) return null;
+  if (typeof at !== "string" || !ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
+  if (typeof state !== "string" || !(STATES as readonly string[]).includes(state)) return null;
+  if (typeof commit !== "string" || !COMMIT.test(commit)) return null;
+  const s = step === undefined || step === "" ? null : step;
+  if (s !== null && (typeof s !== "string" || !(STEPS as readonly string[]).includes(s)))
+    return null;
+  const b = backup === undefined || backup === "" ? null : backup;
+  if (b !== null && (typeof b !== "string" || !BACKUP_PATH.test(b) || b.includes("..")))
+    return null;
+  return {
+    at,
+    state: state as DbProgressState,
+    commit,
+    step: s as DbFailedStep | null,
+    backup: b,
+  };
+}
+
+/** The last install's progress, or `null` (none yet, or unreadable). */
+export async function readDbUpdateProgress(statusFile: string): Promise<DbUpdateProgress | null> {
+  const text = await readSmall(handoffPaths(statusFile).progress, 2048);
+  if (text === null) return null;
+  try {
+    return dbUpdateProgressFrom(JSON.parse(text) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+async function writeProgress(
+  statusFile: string,
+  state: DbProgressState,
+  commit: string,
+  now: number,
+): Promise<void> {
+  await writeWhole(
+    handoffPaths(statusFile).progress,
+    `${JSON.stringify({ version: 1, at: iso(now), state, commit, step: "", backup: "" })}\n`,
+  );
+}
+
+// ---------------------------------------------------------------- the owner's settings
+
+/** Percent-encodes everything outside `A-Za-z0-9-._~` (the README's rule for a URL's password). */
+export function percentEncode(text: string): string {
+  let out = "";
+  for (const byte of Buffer.from(text, "utf8")) {
+    const c = String.fromCharCode(byte);
+    out += /[A-Za-z0-9\-._~]/.test(c) ? c : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+  }
+  return out;
+}
+
+/**
+ * The owner's connection string: the writer's, with only the user and
+ * password changed (same host, port, database and options).
+ */
+export function ownerUrlFrom(writerUrl: string, owner: string, password: string): string {
+  const url = new URL(writerUrl);
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+    throw new TypeError("The database setting isn't a postgresql:// address.");
+  }
+  return `${url.protocol}//${percentEncode(owner)}:${percentEncode(password)}@${url.host}${url.pathname}${url.search}`;
+}
+
+/** The writer's role: the user in the site's own database setting. */
+export function writerRoleFrom(writerUrl: string): string | null {
+  try {
+    const name = decodeURIComponent(new URL(writerUrl).username);
+    return OWNER_ROLE.test(name) ? name : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Settings carried from `~/oculus.env` into the owner's (none of them secret). */
+const CARRIED = ["OCULUS_ALLOW_HOST_WRITER_CREATE", "OCULUS_HOST_MANAGED_SCHEMA", "PG_BIN"];
+
+/** The owner's settings, in with-env.js's format, for the script's owner steps. */
+export function ownerEnvText(options: {
+  readonly ownerUrl: string;
+  readonly writerRole: string;
+  readonly siteEnv: Readonly<Record<string, string>>;
+  readonly hostBackupConfirmed: boolean;
+  /** The request's commit (40 hex characters). */
+  readonly commit: string;
+}): string {
+  if (!COMMIT.test(options.commit)) throw new TypeError("bad commit");
+  const lines = [
+    `OCULUS_DATABASE_URL='${options.ownerUrl}'`,
+    `OCULUS_WRITER_ROLE='${options.writerRole}'`,
+  ];
+  for (const name of CARRIED) {
+    const value = options.siteEnv[name];
+    if (value !== undefined && !/['\r\n\0]/.test(value)) lines.push(`${name}='${value}'`);
+  }
+  // Which request this is, so update.sh installs that one's commit with that one's backup choice.
+  lines.push(`OCULUS_UPDATE_COMMIT='${options.commit}'`);
+  if (options.hostBackupConfirmed) lines.push("OCULUS_UPDATE_HOST_BACKUP_CONFIRMED='yes'");
+  return `${lines.join("\n")}\n`;
+}
+
+// ---------------------------------------------------------------- the hand-over
+
+export type HandoffReason =
+  | "ticket"
+  | "wrong_password"
+  | "not_owner"
+  | "unreachable"
+  | "bad_message"
+  | "busy"
+  | "too_many_tries";
+export type HandoffAnswer =
+  { readonly ok: true } | { readonly ok: false; readonly reason: HandoffReason };
+
+export interface HandoffMessage {
+  readonly ticket: string;
+  readonly by: string;
+  readonly owner: string;
+  readonly password: string;
+}
+
+/** Whether a password the tab accepts (no NUL; at most `MAX_PASSWORD_LENGTH`). */
+export function passwordAcceptable(password: unknown): password is string {
+  return (
+    typeof password === "string" &&
+    password.length > 0 &&
+    password.length <= MAX_PASSWORD_LENGTH &&
+    !password.includes("\0")
+  );
+}
+
+/** Reads one line (at most `MAX_MESSAGE` bytes) from a socket; `null` if it is longer or ends first. */
+function readLine(socket: Socket, timeoutMs: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let done = false;
+    const finish = (line: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      socket.removeAllListeners("data");
+      // Wipe what was read; the caller has its own copy.
+      for (const c of chunks) c.fill(0);
+      resolve(line);
+    };
+    const timer = setTimeout(() => {
+      finish(null);
+    }, timeoutMs);
+    socket.on("data", (chunk: Buffer) => {
+      const end = chunk.indexOf(10);
+      const part = end < 0 ? chunk : chunk.subarray(0, end);
+      size += part.length;
+      if (size > MAX_MESSAGE) {
+        chunk.fill(0);
+        finish(null);
+        return;
+      }
+      chunks.push(Buffer.from(part));
+      chunk.fill(0);
+      if (end >= 0) finish(Buffer.concat(chunks).toString("utf8"));
+    });
+    socket.on("end", () => {
+      finish(null);
+    });
+    socket.on("error", () => {
+      finish(null);
+    });
+  });
+}
+
+/**
+ * The web request's side: hands the password to the run waiting for it.
+ * `not_waiting` when no run is listening yet (the browser asks again).
+ */
+export async function deliverOwnerPassword(
+  statusFile: string,
+  message: HandoffMessage,
+  timeoutMs = 30_000,
+): Promise<HandoffAnswer | "not_waiting"> {
+  const { dir, socket: path } = handoffPaths(statusFile);
+  try {
+    const info = await lstat(dir);
+    if (!info.isDirectory() || (info.mode & 0o077) !== 0) return "not_waiting";
+    if (!(await lstat(path)).isSocket()) return "not_waiting";
+  } catch {
+    return "not_waiting";
+  }
+  return new Promise((resolve) => {
+    const socket = createConnection(path);
+    let settled = false;
+    const settle = (answer: HandoffAnswer | "not_waiting") => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(answer);
+    };
+    socket.on("error", () => {
+      settle("not_waiting");
+    });
+    socket.on("connect", () => {
+      const line = Buffer.from(`${JSON.stringify({ version: 1, ...message })}\n`, "utf8");
+      socket.write(line, () => {
+        line.fill(0);
+      });
+      void readLine(socket, timeoutMs).then((text) => {
+        settle(answerFrom(text));
+      });
+    });
+  });
+}
+
+function answerFrom(text: string | null): HandoffAnswer | "not_waiting" {
+  if (text === null) return "not_waiting";
+  try {
+    const v = JSON.parse(text) as { ok?: unknown; reason?: unknown };
+    if (v.ok === true) return { ok: true };
+    const reasons: readonly string[] = [
+      "ticket",
+      "wrong_password",
+      "not_owner",
+      "unreachable",
+      "bad_message",
+      "busy",
+      "too_many_tries",
+    ];
+    if (v.ok === false && typeof v.reason === "string" && reasons.includes(v.reason)) {
+      return { ok: false, reason: v.reason as HandoffReason };
+    }
+  } catch {
+    // fall through
+  }
+  return "not_waiting";
+}
+
+export type ReceiveResult =
+  | { readonly ok: true; readonly ownerEnv: string; readonly request: DbUpdateRequest }
+  | {
+      readonly ok: false;
+      readonly reason:
+        "no_request" | "no_settings" | "socket" | "expired" | "refused" | "cancelled";
+    };
+
+export interface ReceiveOptions {
+  readonly statusFile: string;
+  /** The site's settings (`~/oculus.env`): the writer's database setting. */
+  readonly siteEnv: Readonly<Record<string, string>>;
+  /** Signs in as the owner once (`checkOwnerConnection`). */
+  readonly checkOwner: (
+    ownerUrl: string,
+  ) => Promise<"ok" | "wrong_password" | "not_owner" | "unreachable">;
+  readonly log: (line: string) => void;
+  readonly now?: () => number;
+  readonly waitMs?: number;
+}
+
+/**
+ * The update run's side: waits for the password, checks it, and answers
+ * the owner's settings (memory only; the caller prints them to the script).
+ */
+export async function receiveOwnerPassword(options: ReceiveOptions): Promise<ReceiveResult> {
+  const now = options.now ?? Date.now;
+  const { statusFile, log } = options;
+  const request = await readDbUpdateRequest(statusFile, now());
+  if (request === null) return { ok: false, reason: "no_request" };
+  const writerUrl = options.siteEnv.OCULUS_DATABASE_URL;
+  const writerRole = writerUrl === undefined ? null : writerRoleFrom(writerUrl);
+  if (writerUrl === undefined || writerRole === null) {
+    log(
+      "update: the site's settings name no database writer (OCULUS_DATABASE_URL); the request is withdrawn.",
+    );
+    await cancelDbUpdateRequest(statusFile);
+    await writeProgress(statusFile, "refused", request.commit, now());
+    return { ok: false, reason: "no_settings" };
+  }
+  const paths = handoffPaths(statusFile);
+  if (paths.socket.length > MAX_SOCKET_PATH) {
+    log(
+      `update: the folder ${paths.dir} is too long a path for a socket; install over SSH instead.`,
+    );
+    await writeProgress(statusFile, "refused", request.commit, now());
+    await cancelDbUpdateRequest(statusFile);
+    return { ok: false, reason: "socket" };
+  }
+  try {
+    await mkdir(paths.dir, { mode: 0o700, recursive: true });
+    const info = await lstat(paths.dir);
+    if (!info.isDirectory() || (process.getuid !== undefined && info.uid !== process.getuid())) {
+      throw new Error("not our folder");
+    }
+    await chmod(paths.dir, 0o700);
+    await rm(paths.socket, { force: true });
+  } catch {
+    log(`update: couldn't make the private folder ${paths.dir}; install over SSH instead.`);
+    await writeProgress(statusFile, "refused", request.commit, now());
+    await cancelDbUpdateRequest(statusFile);
+    return { ok: false, reason: "socket" };
+  }
+
+  const deadline = Math.min(
+    Date.parse(request.expiresAt),
+    now() + (options.waitMs ?? WAIT_FOR_PASSWORD_MS),
+  );
+  let tries = 0;
+  let busy = false;
+  const server = createServer({ allowHalfOpen: false });
+  const outcome = await new Promise<ReceiveResult>((resolve) => {
+    let finished = false;
+    // Read afresh after each await (the wait may have ended meanwhile).
+    const over = (): boolean => finished;
+    const finish = (result: ReceiveResult) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(timer);
+      resolve(result);
+    };
+    // Every few seconds: the time limit, and a request withdrawn or replaced.
+    const timer = setInterval(() => {
+      void (async () => {
+        if (now() >= deadline) {
+          finish({ ok: false, reason: "expired" });
+          return;
+        }
+        const current = await readDbUpdateRequest(statusFile, now());
+        if (current?.ticketHash !== request.ticketHash) {
+          finish({ ok: false, reason: "cancelled" });
+        }
+      })();
+    }, 2000);
+    server.on("connection", (socket) => {
+      socket.on("error", () => undefined);
+      const answer = (a: HandoffAnswer) => {
+        socket.end(`${JSON.stringify(a)}\n`);
+      };
+      void (async () => {
+        const text = await readLine(socket, 10_000);
+        if (over()) {
+          socket.destroy();
+          return;
+        }
+        if (busy) {
+          answer({ ok: false, reason: "busy" });
+          return;
+        }
+        let message: Record<string, unknown> | null = null;
+        try {
+          const v = text === null ? null : (JSON.parse(text) as unknown);
+          if (typeof v === "object" && v !== null && !Array.isArray(v)) {
+            message = v as Record<string, unknown>;
+          }
+        } catch {
+          message = null;
+        }
+        if (
+          message?.version !== 1 ||
+          typeof message.owner !== "string" ||
+          !OWNER_ROLE.test(message.owner) ||
+          !passwordAcceptable(message.password)
+        ) {
+          answer({ ok: false, reason: "bad_message" });
+          return;
+        }
+        if (!ticketMatches(request, message.ticket, message.by)) {
+          log("update: a password arrived without this request's ticket; ignored.");
+          answer({ ok: false, reason: "ticket" });
+          return;
+        }
+        busy = true;
+        let ownerUrl: string;
+        let checked: Awaited<ReturnType<ReceiveOptions["checkOwner"]>>;
+        try {
+          ownerUrl = ownerUrlFrom(writerUrl, message.owner, message.password);
+          checked = await options.checkOwner(ownerUrl);
+        } catch {
+          // Never let a throw end the run with the socket left behind.
+          busy = false;
+          answer({ ok: false, reason: "unreachable" });
+          return;
+        }
+        busy = false;
+        if (over()) {
+          // The wait ended meanwhile (time up, or withdrawn): not taken.
+          socket.destroy();
+          return;
+        }
+        if (checked === "ok") {
+          answer({ ok: true });
+          finish({
+            ok: true,
+            request,
+            ownerEnv: ownerEnvText({
+              ownerUrl,
+              writerRole,
+              siteEnv: options.siteEnv,
+              hostBackupConfirmed: request.hostBackupConfirmed,
+              commit: request.commit,
+            }),
+          });
+          return;
+        }
+        if (checked === "unreachable") {
+          log(
+            "update: couldn't reach the database to check the owner's password; it can be sent again.",
+          );
+          answer({ ok: false, reason: "unreachable" });
+          return;
+        }
+        tries += 1;
+        log(
+          checked === "wrong_password"
+            ? `update: the owner's password was refused by the database (try ${String(tries)} of ${String(MAX_PASSWORD_TRIES)}).`
+            : `update: the role given isn't the owner of Oculus's tables (try ${String(tries)} of ${String(MAX_PASSWORD_TRIES)}).`,
+        );
+        if (tries >= MAX_PASSWORD_TRIES) {
+          answer({ ok: false, reason: "too_many_tries" });
+          finish({ ok: false, reason: "refused" });
+          return;
+        }
+        answer({ ok: false, reason: checked });
+      })();
+    });
+    server.on("error", () => {
+      finish({ ok: false, reason: "socket" });
+    });
+    server.listen(paths.socket, () => {
+      void chmod(paths.socket, 0o600)
+        .then(() => writeProgress(statusFile, "waiting_for_password", request.commit, now()))
+        .catch(() => {
+          finish({ ok: false, reason: "socket" });
+        });
+    });
+  });
+  await new Promise<void>((resolve) => {
+    server.close(() => {
+      resolve();
+    });
+  });
+  await rm(paths.socket, { force: true });
+  // Taken: the script installs it now, so the next run doesn't ask again.
+  if (outcome.ok) await cancelDbUpdateRequest(statusFile);
+  if (!outcome.ok) {
+    // A replaced request is the new one's to answer; anything else is over.
+    const current = await readDbUpdateRequest(statusFile, now());
+    if (current?.ticketHash === request.ticketHash) await cancelDbUpdateRequest(statusFile);
+    const state =
+      outcome.reason === "expired"
+        ? "expired"
+        : outcome.reason === "cancelled"
+          ? "cancelled"
+          : "refused";
+    if (current === null || current.ticketHash === request.ticketHash) {
+      await writeProgress(statusFile, state, request.commit, now());
+    }
+  }
+  return outcome;
+}
+
+// ---------------------------------------------------------------- the command
+
+function option(args: readonly string[], name: string): string | undefined {
+  const at = args.indexOf(name);
+  return at < 0 ? undefined : args[at + 1];
+}
+
+/**
+ * `node update-owner-handoff.js request --status FILE`: prints
+ * `<commit> <yes|no>` (the host's backup confirmed) when a request waits;
+ * exit 1 when none does.
+ *
+ * `node update-owner-handoff.js receive --status FILE --env FILE`: waits
+ * for the password and prints the owner's settings on standard output
+ * (read by update.sh into a variable, never a file); exit 1 otherwise.
+ * Messages go to standard error, never a password.
+ */
+export async function runHandoffCli(
+  args: readonly string[],
+  out: (text: string) => void,
+  err: (line: string) => void,
+  checkOwner?: ReceiveOptions["checkOwner"],
+): Promise<number> {
+  const [command] = args;
+  const statusFile = option(args, "--status");
+  if (statusFile === undefined || (command !== "request" && command !== "receive")) {
+    err("Usage: update-owner-handoff.js request|receive --status FILE [--env FILE]");
+    return 2;
+  }
+  if (command === "request") {
+    const request = await readDbUpdateRequest(statusFile);
+    if (request === null) return 1;
+    out(`${request.commit} ${request.hostBackupConfirmed ? "yes" : "no"}\n`);
+    return 0;
+  }
+  const envFile = option(args, "--env");
+  let siteEnv: Record<string, string> = {};
+  try {
+    if (envFile !== undefined) siteEnv = parseEnvFile(readFileSync(envFile, "utf8"));
+  } catch {
+    siteEnv = {};
+  }
+  const check =
+    checkOwner ??
+    (async (url: string) => {
+      // Its own entry point: not in what one-request mode loads (D-273).
+      const { checkOwnerConnection } = await import("@oculus/db/owner-check");
+      return checkOwnerConnection(url);
+    });
+  const result = await receiveOwnerPassword({ statusFile, siteEnv, checkOwner: check, log: err });
+  if (!result.ok) {
+    if (result.reason === "expired")
+      err("update: nobody sent the owner's password in time; the request is withdrawn.");
+    if (result.reason === "refused")
+      err("update: too many wrong passwords; the request is withdrawn.");
+    if (result.reason === "cancelled") err("update: the request was withdrawn in the admin.");
+    return 1;
+  }
+  out(result.ownerEnv);
+  return 0;
+}
+
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
+  process.exitCode = await runHandoffCli(
+    process.argv.slice(2),
+    (text) => {
+      process.stdout.write(text);
+    },
+    (line) => {
+      console.error(line);
+    },
+  );
+}

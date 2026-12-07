@@ -38,6 +38,21 @@
  * - `POST /api/system/update/notice/dismiss` `{ version }`: hides that
  *   version's notice for this person.
  *
+ * Installing a waiting database update from the tab on shared hosting
+ * (T-126, D-308; update-owner-handoff.ts), when the server is told where the
+ * update script writes:
+ * - the status's `dbUpdate`: `{ request, progress }`, the request waiting
+ *   for the script (`mine` when this person made it) and what the last
+ *   install from the tab did (with the backup's name).
+ * - `POST /api/system/update/git-database` `{ commit, hostBackupConfirmed }`
+ *   (fresh entry): asks for the install of the held commit; answers a
+ *   one-time `ticket` that only this browser gets.
+ * - `POST /api/system/update/git-database/password` `{ ticket, owner,
+ *   password }`: hands the owner's password to the update run waiting for
+ *   it (never stored, logged or answered); `409 update_job_not_waiting`
+ *   until the run is listening.
+ * - `DELETE /api/system/update/git-database`: withdraws the request.
+ *
  * Automatic updates (T-106b, D-208), when the updates folder and the check
  * are both set up: the status's `automatic` (settings and the last step),
  * the notice's `automatic` (the last automatic step for that version), and
@@ -68,6 +83,11 @@ import {
   requestGitUpdateCheck,
 } from "./update-git-status.js";
 import type { AutomaticUpdates } from "./update-automatic.js";
+/**
+ * T-126's hand-over, loaded when first used: one-request mode starts every
+ * request, and only the Updates tab needs it (D-273's start-up budget).
+ */
+const handoff = () => import("./update-owner-handoff.js");
 
 export interface UpdateApiOptions {
   /** `undefined` when updates aren't set up: the status says how, every change answers 503. */
@@ -173,6 +193,59 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
 
   const uploadId = (request: OculusRequest): string => request.params.id ?? "";
 
+  /** The tab's view of an install from the admin (T-126): never the ticket or its hash. */
+  async function dbUpdateStatus(file: string, userId: string) {
+    const h = await handoff();
+    const waiting = await h.readDbUpdateRequest(file);
+    return {
+      request:
+        waiting === null
+          ? null
+          : {
+              at: waiting.at,
+              expiresAt: waiting.expiresAt,
+              commit: waiting.commit,
+              hostBackupConfirmed: waiting.hostBackupConfirmed,
+              mine: waiting.by === userId,
+            },
+      progress: await shownProgress(file),
+    };
+  }
+
+  /**
+   * The progress, with `stale` when a run says it is still working but is
+   * older than the update lock's two hours: it died without saying so (killed,
+   * or the host stopped it), so the tab offers the install again.
+   */
+  async function shownProgress(file: string) {
+    const h = await handoff();
+    const p = await h.readDbUpdateProgress(file);
+    if (p === null) return null;
+    const working = ["waiting_for_password", "building", "backing_up", "migrating", "switching"];
+    return {
+      ...p,
+      stale: working.includes(p.state) && Date.now() - Date.parse(p.at) > 2 * 60 * 60 * 1000,
+    };
+  }
+
+  function gitFile(): string {
+    if (options.gitStatusFile === undefined || manager !== undefined) {
+      throw new Refusal(503, "update_check_off");
+    }
+    return options.gitStatusFile;
+  }
+
+  /** The handoff's refusals, as the tab shows them (never echoing the password). */
+  const HANDOFF_REFUSALS: Readonly<Record<string, readonly [number, string]>> = {
+    ticket: [403, "update_ticket_invalid"],
+    wrong_password: [422, "owner_password_wrong"],
+    not_owner: [422, "not_database_owner"],
+    unreachable: [503, "database_unreachable"],
+    bad_message: [400, "bad_body"],
+    busy: [409, "update_job_busy"],
+    too_many_tries: [409, "too_many_tries"],
+  };
+
   return [
     {
       method: "GET",
@@ -197,6 +270,10 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
               options.gitStatusFile === undefined
                 ? null
                 : await readGitUpdateRequest(options.gitStatusFile),
+            dbUpdate:
+              options.gitStatusFile === undefined
+                ? null
+                : await dbUpdateStatus(options.gitStatusFile, who.userId),
           };
         }
         return answer(reply, async () => ({
@@ -231,6 +308,79 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const file = options.gitStatusFile;
         if (file === undefined) throw new Refusal(503, "update_check_off");
         return { gitCheckRequestedAt: await requestGitUpdateCheck(file) };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/update/git-database",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        // Signed in again with the password and two-step code (T-126).
+        const who = await allowed(request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["commit", "hostBackupConfirmed"]);
+        if ("refusal" in read) return read.refusal;
+        const file = gitFile();
+        const h = await handoff();
+        const { commit, hostBackupConfirmed } = read.value;
+        if (typeof commit !== "string" || typeof hostBackupConfirmed !== "boolean") {
+          throw new Refusal(400, "bad_body");
+        }
+        const git = await readGitUpdateStatus(file);
+        // Held, or an install of it failed (the person may ask again at once).
+        const waiting = git.state === "held" || (git.state === "failed" && git.migrations > 0);
+        if (!waiting || git.latest !== commit) {
+          throw new Refusal(409, "no_database_update_waiting");
+        }
+        const asked = await h.writeDbUpdateRequest(file, {
+          by: who.userId,
+          commit,
+          hostBackupConfirmed,
+        });
+        return { ticket: asked.ticket, at: asked.at, expiresAt: asked.expiresAt };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/update/git-database/password",
+      handler: signedIn("credentials", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["ticket", "owner", "password"]);
+        if ("refusal" in read) return read.refusal;
+        const file = gitFile();
+        const h = await handoff();
+        const { ticket, owner, password } = read.value;
+        if (typeof owner !== "string" || !h.OWNER_ROLE.test(owner)) {
+          throw new Refusal(422, "owner_role_invalid");
+        }
+        if (!h.passwordAcceptable(password)) throw new Refusal(422, "owner_password_invalid");
+        const waiting = await h.readDbUpdateRequest(file);
+        if (waiting === null) throw new Refusal(409, "no_database_update_request");
+        if (!h.ticketMatches(waiting, ticket, who.userId)) {
+          throw new Refusal(403, "update_ticket_invalid");
+        }
+        const answered = await h.deliverOwnerPassword(file, {
+          ticket: ticket as string,
+          by: who.userId,
+          owner,
+          password,
+        });
+        if (answered === "not_waiting") throw new Refusal(409, "update_job_not_waiting");
+        if (answered.ok) return { accepted: true };
+        const [status, code] = HANDOFF_REFUSALS[answered.reason] ?? [500, "internal_error"];
+        throw new Refusal(status, code);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/system/update/git-database",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        await (await handoff()).cancelDbUpdateRequest(gitFile());
+        return { withdrawn: true };
       }),
     },
     {
