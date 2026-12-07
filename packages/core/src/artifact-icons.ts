@@ -78,6 +78,13 @@ const INK = "#1d3461";
 const MID = "#3b5a8f";
 const ACCENT = "#f28c28";
 
+// <drawings>
+/** A drawing's markup ("" for none). */
+function drawingOf(id: string): string {
+  return ARTIFACT_ICON_DRAWINGS[id] ?? "";
+}
+// </drawings>
+
 /** The drawing's markup with a variation's colours swapped in. */
 function paint(markup: string, palette: string): string {
   const swap = (
@@ -93,7 +100,7 @@ function paint(markup: string, palette: string): string {
  */
 export function artifactIconSvg(id: string, size = 48): string {
   const icon = artifactIcon(id);
-  const markup = paint(ARTIFACT_ICON_DRAWINGS[icon.drawing] ?? "", icon.palette);
+  const markup = paint(drawingOf(icon.drawing), icon.palette);
   const px = Number.isFinite(size) && size > 0 && size <= 512 ? Math.round(size) : 48;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${String(px)}" height="${String(px)}" ` +

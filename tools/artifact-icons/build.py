@@ -10,7 +10,9 @@ writes the same generated module to two places, because the admin (a Vite
 app) does not depend on @oculus/core:
 
   packages/core/src/artifact-icons-data.ts   (public sites, server side)
-  packages/admin/src/icons/artifact-icons-data.ts
+  packages/admin/src/icons/artifact-icons-data.ts and artifact-icon-drawings.ts
+  (the admin: the drawings in a file of their own, loaded after the first
+  screen, D-294)
 
 Each drawing is the inside of an <svg viewBox="0 0 64 64">. A variation is a
 drawing with its three main colours swapped (see PALETTES); variations are
@@ -171,15 +173,69 @@ for old, now in ALIASES:
     lines.append(f"  {json.dumps(old)}: {json.dumps(now)},")
 lines += ["});", ""]
 out = "\n".join(lines)
-for target in ("packages/core/src/artifact-icons-data.ts", "packages/admin/src/icons/artifact-icons-data.ts"):
-    path = os.path.join(ROOT, target)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    open(path, "w").write(out)
+open(os.path.join(ROOT, "packages/core/src/artifact-icons-data.ts"), "w").write(out)
+
+# The admin (D-294): the drawings go in a file of their own, loaded with
+# import() after the first screen, so they are not part of the admin's first
+# download and have their own size budget (scripts/check-budgets.mjs).
+start = lines.index("export const ARTIFACT_ICON_DRAWINGS: Readonly<Record<string, string>> = Object.freeze({") - 1
+end = lines.index("});", start) + 1
+drawing_lines = lines[start:end]
+admin_index = lines[:start] + lines[end + 1:]
+open(os.path.join(ROOT, "packages/admin/src/icons/artifact-icons-data.ts"), "w").write("\n".join(admin_index))
+open(os.path.join(ROOT, "packages/admin/src/icons/artifact-icon-drawings.ts"), "w").write(
+    "\n".join(lines[:3] + ["/** Loaded with import() by artifact-icons.ts (D-294). */"] + drawing_lines + [""]))
+
 helper = open(os.path.join(HERE, "artifact-icons.ts.tmpl")).read()
-for target in ("packages/core/src/artifact-icons.ts", "packages/admin/src/icons/artifact-icons.ts"):
-    open(os.path.join(ROOT, target), "w").write(helper)
+open(os.path.join(ROOT, "packages/core/src/artifact-icons.ts"), "w").write(helper)
+ADMIN_DRAWINGS = """// The drawings arrive in a file of their own (D-294): the first screen
+// doesn't wait for them, and an icon shows once they are in.
+let loaded: Readonly<Record<string, string>> | undefined;
+let loading: Promise<void> | undefined;
+const listeners = new Set<() => void>();
+
+/** Starts loading the drawings (once); resolves when they are in. */
+export function loadArtifactIconDrawings(): Promise<void> {
+  loading ??= import("./artifact-icon-drawings.js").then(
+    (module) => {
+      loaded = module.ARTIFACT_ICON_DRAWINGS;
+      for (const listener of listeners) listener();
+    },
+    () => {
+      // A failed download (offline, an update replaced the file): try again next time.
+      loading = undefined;
+    },
+  );
+  return loading;
+}
+
+/** True once the drawings are in. */
+export function artifactIconDrawingsLoaded(): boolean {
+  return loaded !== undefined;
+}
+
+/** Calls `listener` when the drawings arrive; returns the way to stop. */
+export function onArtifactIconDrawings(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** A drawing's markup ("" for none, or before the drawings are in). */
+function drawingOf(id: string): string {
+  return loaded?.[id] ?? "";
+}"""
+a, rest = helper.split("// <drawings>\n")
+_, b = rest.split("// </drawings>\n")
+admin_helper = a + ADMIN_DRAWINGS + "\n" + b
+admin_helper = admin_helper.replace("  ARTIFACT_ICON_DRAWINGS,\n", "", 1)
+if "ARTIFACT_ICON_DRAWINGS" in admin_helper.replace("ARTIFACT_ICON_DRAWINGS;", ""):
+    raise SystemExit("the admin helper still names the drawings directly")
+open(os.path.join(ROOT, "packages/admin/src/icons/artifact-icons.ts"), "w").write(admin_helper)
 import subprocess
 subprocess.run(["npx", "prettier", "--write", "packages/core/src/artifact-icons.ts", "packages/core/src/artifact-icons-data.ts",
-                "packages/admin/src/icons/artifact-icons.ts", "packages/admin/src/icons/artifact-icons-data.ts"], cwd=ROOT, check=True,
+                "packages/admin/src/icons/artifact-icons.ts", "packages/admin/src/icons/artifact-icons-data.ts",
+                "packages/admin/src/icons/artifact-icon-drawings.ts"], cwd=ROOT, check=True,
                stdout=subprocess.DEVNULL)
 print(f"{len(drawings)} drawings ({len(new)} from the nightly batches), {TOTAL} icons, {len(ALIASES)} aliases")

@@ -19,7 +19,6 @@
  */
 import {
   ARTIFACT_ICON_ALIASES,
-  ARTIFACT_ICON_DRAWINGS,
   ARTIFACT_ICON_LIST,
   ARTIFACT_ICON_PALETTES,
 } from "./artifact-icons-data.js";
@@ -78,6 +77,45 @@ const INK = "#1d3461";
 const MID = "#3b5a8f";
 const ACCENT = "#f28c28";
 
+// The drawings arrive in a file of their own (D-294): the first screen
+// doesn't wait for them, and an icon shows once they are in.
+let loaded: Readonly<Record<string, string>> | undefined;
+let loading: Promise<void> | undefined;
+const listeners = new Set<() => void>();
+
+/** Starts loading the drawings (once); resolves when they are in. */
+export function loadArtifactIconDrawings(): Promise<void> {
+  loading ??= import("./artifact-icon-drawings.js").then(
+    (module) => {
+      loaded = module.ARTIFACT_ICON_DRAWINGS;
+      for (const listener of listeners) listener();
+    },
+    () => {
+      // A failed download (offline, an update replaced the file): try again next time.
+      loading = undefined;
+    },
+  );
+  return loading;
+}
+
+/** True once the drawings are in. */
+export function artifactIconDrawingsLoaded(): boolean {
+  return loaded !== undefined;
+}
+
+/** Calls `listener` when the drawings arrive; returns the way to stop. */
+export function onArtifactIconDrawings(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** A drawing's markup ("" for none, or before the drawings are in). */
+function drawingOf(id: string): string {
+  return loaded?.[id] ?? "";
+}
+
 /** The drawing's markup with a variation's colours swapped in. */
 function paint(markup: string, palette: string): string {
   const swap = (
@@ -93,7 +131,7 @@ function paint(markup: string, palette: string): string {
  */
 export function artifactIconSvg(id: string, size = 48): string {
   const icon = artifactIcon(id);
-  const markup = paint(ARTIFACT_ICON_DRAWINGS[icon.drawing] ?? "", icon.palette);
+  const markup = paint(drawingOf(icon.drawing), icon.palette);
   const px = Number.isFinite(size) && size > 0 && size <= 512 ? Math.round(size) : 48;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${String(px)}" height="${String(px)}" ` +
