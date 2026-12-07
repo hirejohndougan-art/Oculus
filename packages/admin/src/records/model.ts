@@ -21,7 +21,20 @@ export const FIELD_KINDS = [
   "rights",
   "place",
   "record_link",
+  // T-192a (D-335): kept as stored; their inputs and the template editor's
+  // choice of them come with T-192b (until then a value is edited as text,
+  // which the server checks).
+  "number",
+  "measurement",
+  "money",
+  "yes_no",
+  "duration",
+  "coordinates",
+  "email",
+  "phone",
 ] as const;
+/** The kinds the template editor offers for a new or changed field (T-192b adds the rest). */
+export const OFFERED_FIELD_KINDS = FIELD_KINDS.slice(0, 10);
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 export const RECORD_KINDS = [
@@ -323,7 +336,7 @@ export const PARTS: Readonly<Partial<Record<FieldKind, readonly string[]>>> = {
   link: ["url", "label"],
   rights: ["uri", "note"],
   place: ["label", "uri", "recordId"],
-  record_link: ["recordId", "label"],
+  record_link: ["recordId", "label", "relation", "role", "date", "note"],
 };
 
 export const PART_LABELS: Readonly<Record<string, string>> = {
@@ -335,6 +348,9 @@ export const PART_LABELS: Readonly<Record<string, string>> = {
   url: "Web address",
   note: "Note",
   recordId: "Record ID",
+  relation: "Relationship type (its key)",
+  role: "Role (for example photographer)",
+  date: "Date of the link",
 };
 
 /** An empty single value for a field of this kind. */

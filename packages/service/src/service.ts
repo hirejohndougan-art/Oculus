@@ -195,11 +195,13 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
+import type { CollectionEventOperations } from "./collection-events.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
 import type { NameOperations } from "./free-text-names.js";
 import type { SavedReportOperations } from "./saved-reports.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
+import type { RelationshipTypeOperations } from "./relationship-types.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import { paperDeedOperations, type PaperDeedOperations } from "./paper-deed.js";
@@ -817,6 +819,7 @@ export interface RecordService
     FileOperations,
     AccessionOperations,
     StorageOperations,
+    RelationshipTypeOperations,
     ThemeOperations,
     SitePublicAccessOperations,
     SubmissionOperations,
@@ -830,6 +833,7 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    CollectionEventOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -1141,8 +1145,14 @@ export interface RecordService
   listRecordTypes(context: ServiceContext): Promise<ServiceResult<readonly RecordTypeSummary[]>>;
   /** What the person may do in the working site (T-046): see `SiteAbilities`. */
   siteAbilities(context: ServiceContext): Promise<ServiceResult<SiteAbilities>>;
-  /** What is wrong with the connection's database role for writing (empty when fit). */
-  checkConnection(): Promise<readonly WriterRoleProblem[]>;
+  /**
+   * What is wrong with the connection's database role for writing (empty
+   * when fit). `allowHostCreate`: a shared host's own CREATE grants are
+   * allowed (D-226), as at startup.
+   */
+  checkConnection(options?: {
+    readonly allowHostCreate?: boolean;
+  }): Promise<readonly WriterRoleProblem[]>;
 }
 
 // ---------------------------------------------------------------------------
@@ -5931,6 +5941,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
+    // Relationship types (T-155b1, D-318): loaded when first used, not by
+    // every request in one-request mode (D-273's start-up budget).
+    listRelationshipTypes: async (context) =>
+      (await import("./relationship-types.js"))
+        .relationshipTypeOperations(run)
+        .listRelationshipTypes(context),
+    saveRelationshipType: async (context, key, type, options) =>
+      (await import("./relationship-types.js"))
+        .relationshipTypeOperations(run)
+        .saveRelationshipType(context, key, type, options),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
@@ -5969,6 +5989,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
+    // Collection management events (T-159a, D-331).
+    ...onDemand<CollectionEventOperations>(
+      async () => (await import("./collection-events.js")).collectionEventOperations(run),
+      ["collectionEvents", "addCollectionEvent"],
+    ),
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
       ["listAuthorities", "authorityUses"],
@@ -6175,8 +6200,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       });
     },
 
-    async checkConnection() {
-      return Object.freeze(await checkWriterConnection(db));
+    async checkConnection(options) {
+      return Object.freeze(
+        await checkWriterConnection(db, { allowHostCreate: options?.allowHostCreate === true }),
+      );
     },
   } satisfies RecordService);
 }

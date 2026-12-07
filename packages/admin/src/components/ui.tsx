@@ -68,6 +68,8 @@ export interface ButtonProps {
   readonly isDisabled?: boolean;
   /** For a button that shows and hides something: whether it is shown now (`aria-expanded`). */
   readonly expanded?: boolean;
+  /** A fuller name than the words shown, e.g. "Apply Reading Room" for a card's "Apply". */
+  readonly "aria-label"?: string;
 }
 
 /** A button: dark (Sign in), primary (accent), secondary, or one that reads as a link. */
@@ -81,6 +83,7 @@ export function Button(props: ButtonProps) {
       isDisabled={props.isDisabled ?? false}
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
       {...(props.expanded === undefined ? {} : { "aria-expanded": props.expanded })}
+      {...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] })}
     >
       {props.children}
     </AriaButton>
