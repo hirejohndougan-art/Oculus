@@ -821,6 +821,15 @@ export interface RecordService
    * Scoped publish grants don't add records here yet (as search, D-079).
    */
   reviewQueue(context: ServiceContext, options?: unknown): Promise<ServiceResult<ReviewQueue>>;
+  /**
+   * "Duplicate this record" (T-153a): a new draft in the working site with
+   * the record's kind, type, template, title, level, parent and fields, but
+   * none of its identifiers (identifier fields left out, no identifier set),
+   * files, history or publication. Checked as any new record: the person
+   * must see the record and may create one there. Files (digital assets)
+   * aren't duplicated.
+   */
+  duplicateRecord(context: ServiceContext, recordId: unknown): Promise<ServiceResult<SavedRecord>>;
   /** Makes a new record from `draft` (no ID: the service makes it), checked, with its version 1. */
   createRecord(
     context: ServiceContext,
@@ -3651,6 +3660,65 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   }
 
   return Object.freeze({
+    async duplicateRecord(context, recordId) {
+      return run("duplicateRecord", context, async (tx, who) => {
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+        }
+        // Read as readRecord reads it: one the person can't see answers like a missing one.
+        const allowed = await mayChange(tx, who, recordId, "share", []);
+        if (!allowed.ok) return allowed;
+        const stored = await readStoredRecord(tx, who.organizationId, recordId);
+        if (stored === undefined) return noSuchRecord();
+        if (!stored.ok) {
+          return refusal(
+            ["recordId"],
+            "unreadable_record",
+            "The stored record no longer reads as a valid record; it needs repair.",
+          );
+        }
+        const record = stored.value.record;
+        if (record.kind === "digital_asset") {
+          return refusal(
+            ["recordId"],
+            "not_duplicable",
+            "A file's record isn't duplicated: its file is what it is. Upload the file again instead.",
+          );
+        }
+        const template = await readTemplate(tx, who.organizationId, record.templateKey);
+        if (template?.ok !== true) {
+          return refusal(
+            ["recordId"],
+            "unreadable_template",
+            "This record's template can't be read now.",
+          );
+        }
+        // Identifiers must stay unique: none is copied.
+        const identifierKeys = new Set(
+          template.value.template.fields.filter((f) => f.kind === "identifier").map((f) => f.key),
+        );
+        const fields = Object.fromEntries(
+          Object.entries(record.fields).filter(([key]) => !identifierKeys.has(key)),
+        );
+        const draft: Record<string, unknown> = {
+          kind: record.kind,
+          title: record.title,
+          templateKey: record.templateKey,
+          fields,
+        };
+        if (record.recordTypeKey !== undefined) draft.recordTypeKey = record.recordTypeKey;
+        if (record.kind === "archival_unit") {
+          draft.level = record.level;
+          if (record.parentId !== undefined) draft.parentId = record.parentId;
+        }
+        if (record.kind === "agent") draft.agentType = record.agentType;
+        if (record.kind === "place" && record.coordinates !== undefined) {
+          draft.coordinates = record.coordinates;
+        }
+        return createOne(tx, who, draft, undefined, undefined);
+      });
+    },
+
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
         const opts = readOptions(createOptions, ["identifiers", "reason"]);

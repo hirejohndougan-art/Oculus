@@ -2245,6 +2245,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // "Duplicate this record" (T-153a): a new draft in the working site.
+      method: "POST",
+      path: "/api/records/:id/duplicate",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.duplicateRecord(context, request.params.id ?? "");
+        return answer(result, reply, (value) => {
+          reply
+            .status(201)
+            .header("etag", `"v${String(value.version)}"`)
+            .header("location", `/api/records/${value.record.id}`);
+          return { record: value.record, version: value.version };
+        });
+      }),
+    },
+    {
       method: "POST",
       path: "/api/records/check",
       handler: signedIn("check", true, async (request, reply, { context }) => {
