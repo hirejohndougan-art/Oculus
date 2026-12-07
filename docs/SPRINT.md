@@ -233,6 +233,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0358 (0333, 0344 and 0348 released: main moved past each first), D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0358: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
 | D-346, S-325 to S-326 | E3 (2026-12-07) | T-162a (D-346: the public API's reference and the sync model); S-325 to S-326 follow-ups or questions for John |
 | migration 0359 (0353 released: main reached 0355 first), D-350, S-327 to S-328 | E3 (2026-12-07) | T-162b1 (0359: API keys; D-350: what a key is, who makes one, what it changes on the public routes); S-327 to S-328 follow-ups or questions for John |
+| migration 0361, D-351, S-336 to S-337 | E3 (2026-12-07) | T-168a (0361: intake records; D-351: what an intake holds and who sees it); S-336 to S-337 follow-ups or questions for John |
 | D-336, S-298 to S-299 | E3 (2026-12-07) | S-281 (D-336: OAI-PMH sets, which sets and what they reveal); S-298 to S-299 follow-ups or questions for John |
 | D-335, S-296 to S-297 | E2 (2026-12-07) | T-192a (D-335: the new field kinds, their values and checks); S-296 to S-297 follow-ups or questions for John |
 | migration 0334 (built as 0330: main reached 0331, and 0332 and 0333 were reserved), D-331 (used, on main; S-292 to S-293 released, unused) | E4 (2026-12-07) | T-159a (0330: collection management events; D-331: what an event is, who adds and reads one); S-292 to S-293 follow-ups or questions for John |
