@@ -290,6 +290,15 @@ export type {
   TermWithoutUriRow,
 } from "./data-cleaning.js";
 export {
+  COLLECTION_EVENT_TABLE_PRIVILEGES,
+  MAX_RECORD_EVENTS,
+  collectionEventUses,
+  insertCollectionEvent,
+  readCollectionEvent,
+  readCollectionEvents,
+} from "./collection-events.js";
+export type { StoredCollectionEvent } from "./collection-events.js";
+export {
   MAX_AUTHORITIES,
   MAX_LINKING_PAGE,
   MAX_RELATED_AGENTS,

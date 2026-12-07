@@ -321,6 +321,17 @@ export type {
 } from "./link-label-report.js";
 
 export {
+  COLLECTION_EVENT_TYPES,
+  isCollectionEventId,
+  newCollectionEventId,
+  validateCollectionEvent,
+} from "./collection-events.js";
+export type {
+  CollectionEvent,
+  CollectionEventId,
+  CollectionEventType,
+} from "./collection-events.js";
+export {
   AUTHORITY_ATTENTION,
   AUTHORITY_KINDS,
   AUTHORITY_URI_HOSTS,

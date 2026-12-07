@@ -53,6 +53,7 @@ import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
 import { DEED_FORM_LINK_TABLE_PRIVILEGES } from "./deed-form-links.js";
 import { SITE_MEDIA_TABLE_PRIVILEGES } from "./site-media.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
+import { COLLECTION_EVENT_TABLE_PRIVILEGES } from "./collection-events.js";
 import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
@@ -161,6 +162,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.
   ...LOAN_TABLE_PRIVILEGES,
+  // Collection management events (T-159a, D-331): only ever added.
+  ...COLLECTION_EVENT_TABLE_PRIVILEGES,
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while

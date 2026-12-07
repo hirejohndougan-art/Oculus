@@ -68,6 +68,7 @@ import type { Queryable } from "./client.js";
 import { validateRecordChange } from "./record-versions.js";
 import { accessionUses } from "./accessions.js";
 import { loanUses } from "./loans.js";
+import { collectionEventUses } from "./collection-events.js";
 import { storageUses } from "./storage.js";
 import { sql } from "./sql.js";
 import { clearRecordTerms } from "./vocabularies.js";
@@ -298,6 +299,27 @@ export async function deleteRecord(
           ["recordId"],
           "has_condition_checks",
           "Condition checks name this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    // Collection management events (T-159a, D-331): kept for good, so the
+    // record is too; said first, naming no event.
+    const events = await collectionEventUses(db, org, recordId);
+    if (events.events) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_events",
+          "Collection management events are recorded for this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    if (events.agent) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "event_agent",
+          "Collection management events name this agent as who did them. They are kept for good, so the agent is kept too.",
         ),
       );
     }
