@@ -123,7 +123,7 @@ describe("Show on these sites", () => {
     });
     await waitFor(() => {
       expect(
-        (p.getByRole("checkbox", { name: "Invented second site" }) as HTMLInputElement).checked,
+        p.getByRole<HTMLInputElement>("checkbox", { name: "Invented second site" }).checked,
       ).toBe(true);
     });
     await userEvent.click(p.getByRole("checkbox", { name: "Invented second site" }));
