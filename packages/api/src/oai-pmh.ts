@@ -1020,11 +1020,21 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           output = await publicRecord(site, id, capMs, true);
         } catch (thrown) {
           if (!isDatabaseTimeout(thrown)) throw thrown;
+          const key = slowKey(site, id);
           if (wasSlow && capMs >= slowBudgetMs && ownTimeout(thrown)) {
-            // Known slow and too slow even at the larger limit (review of
-            // S-281): left out of this listing, as a held-back collection
-            // is, and logged for staff, so one collection can't stop
-            // ListSets for good. Leaving a set out says nothing of it.
+            // A strike as in the lists (S-043b, S-105): only while another
+            // record of the site reads in time, so a database slow for
+            // everything drops no set.
+            if (slowReads.strikeDue(key) && (await othersReadInTime(site, key, [], requestEnd))) {
+              slowReads.strike(key);
+            }
+          }
+          if (slowReads.strikes(key) >= OAI_SKIP_AFTER_STRIKES) {
+            // Too slow even at the larger limit, again (review of S-281):
+            // left out of this listing, as a held-back collection is, and
+            // logged for staff, so one collection can't stop ListSets for
+            // good. Leaving a set out says nothing of it.
+            slowReads.skipped(key);
             log({
               event: "oai_record_skipped",
               operation: "oaiPmhListSets",
