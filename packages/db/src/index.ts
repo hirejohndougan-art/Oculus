@@ -1333,5 +1333,5 @@ export {
   cancelRemovalRequest,
   insertRemovalRequest,
   listOpenRemovals,
-} from "./system-manager-removals.js";
-export type { OpenRemoval, RemovalAction } from "./system-manager-removals.js";
+} from "./people.js";
+export type { OpenRemoval, RemovalAction } from "./people.js";

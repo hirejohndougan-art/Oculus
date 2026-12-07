@@ -38,7 +38,7 @@ import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import { RECORD_SITE_SHOWING_TABLE_PRIVILEGES } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
-import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./system-manager-removals.js";
+import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
 import type { Queryable } from "./client.js";
