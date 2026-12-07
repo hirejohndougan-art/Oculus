@@ -147,6 +147,9 @@ const COVERED = [
   // the connector's three new tables (connector-api.test.ts covers them).
   "0274_claude_connector.sql",
   // 0275 (T-111e) adds cron_runs, a new table; nothing older changes.
+  // 0291 (S-203, F1) adds the Research view's columns to
+  // public_search_documents (newer than the seed): a test of its own below.
+  "0291_public_search_research.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1046,6 +1049,58 @@ describe("upgrading a database that holds data", () => {
     await expect(
       db.execute(sql`UPDATE public.public_search_documents
         SET decades = ARRAY(SELECT generate_series(1000, 1500, 10))
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
+  it("keeps public search documents through 0291's Research columns, empty until the next pass", async () => {
+    const { db, url } = await migratedTo("0291");
+    const org = randomUUID();
+    const site = randomUUID();
+    const record = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.public_search_documents
+          (organization_id, site_id, record_id, document, types, decades)
+        VALUES (${org}::uuid, ${site}::uuid, ${record}::uuid,
+          to_tsvector('simple', 'invented harbour ledger'), ARRAY['Text'], ARRAY[1950])`);
+    });
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0291_public_search_research.sql");
+    expect(
+      await db.rows(sql`
+        SELECT document::text AS document, types, decades, places, collections, has_image,
+               sort_title, sort_identifier, year_from, year_to, title_words::text AS title_words
+        FROM public.public_search_documents WHERE organization_id = ${org}::uuid`),
+    ).toEqual([
+      {
+        document: "'harbour':2 'invented':1 'ledger':3",
+        types: ["Text"],
+        decades: [1950],
+        places: [],
+        collections: [],
+        has_image: false,
+        sort_title: null,
+        sort_identifier: null,
+        year_from: null,
+        year_to: null,
+        title_words: "",
+      },
+    ]);
+    // The new limits hold: years in order, at most 50 places.
+    await expect(
+      db.execute(sql`UPDATE public.public_search_documents SET year_from = 1960, year_to = 1950
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+    await expect(
+      db.execute(sql`UPDATE public.public_search_documents
+        SET places = ARRAY(SELECT generate_series(1, 51)::text)
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
   });
