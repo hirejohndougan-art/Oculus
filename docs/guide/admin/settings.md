@@ -26,7 +26,7 @@ Three more that are not required:
 |---|---|---|
 | `OCULUS_PORT` | 3000 | The port the server listens on (1 to 65535). |
 | `OCULUS_HOST` | 127.0.0.1 | The address it listens on. The default takes connections from this machine only, which is right behind a proxy on the same machine. |
-| `OCULUS_AUTHORITY_LOOKUPS` | on | `off` stops the record editor's look-ups in the Library of Congress's authority files and Wikidata. When on, the server sends only the words a person types to `id.loc.gov` or `www.wikidata.org` over HTTPS; nothing about the record goes with them. A host that blocks outgoing connections just shows "paste the URI" instead. |
+| `OCULUS_AUTHORITY_LOOKUPS` | off | `on` lets the record editor look up names, subjects and genres in the Library of Congress's authority files and Wikidata. The server then sends only the words a person types to `id.loc.gov` or `www.wikidata.org` over HTTPS; nothing about the record goes with them, but the words themselves (a donor's name, say) do. A host that blocks outgoing connections just shows "paste the URI" instead. |
 
 ### Which database role each command uses
 

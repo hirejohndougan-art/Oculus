@@ -43,7 +43,7 @@ beforeAll(async () => {
       db: w.db,
       service: w.service,
       log: (r) => logs.push(r),
-      authorityLookups: { get: fakeGet },
+      authorityLookups: { enabled: true, get: fakeGet },
     }),
   });
   off = await buildServer({
@@ -134,13 +134,15 @@ describe("authority look-ups", () => {
     expect(offList.json<{ enabled: boolean }>().enabled).toBe(false);
   });
 
-  it("is off with OCULUS_AUTHORITY_LOOKUPS=off: 404, nothing asked", async () => {
+  it("is off unless OCULUS_AUTHORITY_LOOKUPS=on: 404, nothing asked", async () => {
     asked.length = 0;
     const r = await lookup("?source=lcnaf&q=Smith", off);
     expect([r.status, r.json]).toEqual([404, { error: "lookups_off" }]);
     expect(asked).toHaveLength(0);
-    expect(authorityLookupsEnabled({ OCULUS_AUTHORITY_LOOKUPS: " OFF " })).toBe(false);
-    expect(authorityLookupsEnabled({})).toBe(true);
+    expect(authorityLookupsEnabled({ OCULUS_AUTHORITY_LOOKUPS: " ON " })).toBe(true);
+    for (const v of [undefined, "", "off", "yes", "1", "true"]) {
+      expect(authorityLookupsEnabled({ OCULUS_AUTHORITY_LOOKUPS: v })).toBe(false);
+    }
   });
 
   it("refuses the signed-out, unknown sources and bad words before asking anyone", async () => {
@@ -168,6 +170,7 @@ describe("authority look-ups", () => {
       () => Promise.resolve(reply(302, "")),
       () => Promise.resolve(reply(500, '{"secret":"x"}')),
       () => Promise.resolve(reply(200, "<html>secret</html>", "text/html")),
+      () => Promise.resolve(reply(200, '{"search":[]}', "application/json-seq")),
       () => Promise.resolve(reply(200, "{not json secret")),
       () => Promise.resolve(reply(200, "x".repeat(600 * 1024))),
       () => Promise.reject(new Error("ECONNREFUSED secret")),

@@ -19,9 +19,13 @@
  *
  * **Shared hosting (T-111):** a host that blocks outgoing connections, or
  * a source that is down or slow, answers 503 `lookup_unavailable`; the
- * editor then says to paste the URI. `OCULUS_AUTHORITY_LOOKUPS=off` turns
- * look-ups off for an organization that wants no outside requests (the
- * sources route says so and the look-up answers 404 `lookups_off`).
+ * editor then says to paste the URI.
+ *
+ * **Off unless turned on** (`OCULUS_AUTHORITY_LOOKUPS=on`): the words typed
+ * can themselves be private (a donor's name), so an organization chooses to
+ * send them to the Library of Congress and Wikidata. While off, the sources
+ * route says so and the look-up answers 404 `lookups_off`. Whether it
+ * should be on by default is a question for John (S-251).
  */
 import {
   LOOKUP_HOSTS,
@@ -44,7 +48,7 @@ export const LOOKUP_TIMEOUT_MS = 8000;
 export const LOOKUPS_AT_ONCE = 4;
 
 export interface AuthorityLookupOptions {
-  /** False: look-ups are off (`OCULUS_AUTHORITY_LOOKUPS=off`). Default on. */
+  /** True: look-ups are on (`OCULUS_AUTHORITY_LOOKUPS=on`). Default off. */
   readonly enabled?: boolean;
   /** The transport (tests give a fake); default `httpsGet`. */
   readonly get?: HttpGet;
@@ -60,11 +64,11 @@ interface Shared {
   readonly lookups?: AuthorityLookupOptions;
 }
 
-/** Whether `OCULUS_AUTHORITY_LOOKUPS` leaves look-ups on (anything but `off`). */
+/** Whether `OCULUS_AUTHORITY_LOOKUPS` turns look-ups on (`on` only; off otherwise). */
 export function authorityLookupsEnabled(
   env: Readonly<Record<string, string | undefined>>,
 ): boolean {
-  return (env.OCULUS_AUTHORITY_LOOKUPS ?? "").trim().toLowerCase() !== "off";
+  return (env.OCULUS_AUTHORITY_LOOKUPS ?? "").trim().toLowerCase() === "on";
 }
 
 class Unavailable extends Error {}
@@ -82,7 +86,7 @@ async function fetchJson(get: HttpGet, url: URL, signal: AbortSignal): Promise<u
     // No redirect is followed: a source that moves answers "unavailable".
     if (reply.status !== 200) throw new Unavailable(`status ${String(reply.status)}`);
     const type = reply.header("content-type") ?? "";
-    if (!/^application\/(?:[a-z.+-]*\+)?json\b/i.test(type)) throw new Unavailable("type");
+    if (!/^application\/(?:[a-z.-]*\+)?json\s*(?:;|$)/i.test(type)) throw new Unavailable("type");
     const parts: Buffer[] = [];
     let size = 0;
     for await (const chunk of reply.body) {
@@ -102,7 +106,7 @@ async function fetchJson(get: HttpGet, url: URL, signal: AbortSignal): Promise<u
 
 export function authorityLookupApiRoutes(shared: Shared): OculusRoute[] {
   const { log, signedIn } = shared;
-  const enabled = shared.lookups?.enabled !== false;
+  const enabled = shared.lookups?.enabled === true;
   const get = shared.lookups?.get ?? httpsGet;
   let running = 0;
 

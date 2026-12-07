@@ -324,12 +324,12 @@ export interface StaffApiOptions {
   readonly backups?: BackupsApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
+  readonly authorityLookups?: AuthorityLookupOptions;
   /**
    * For donors' deed form links (T-067d2): each public site's origin, and
    * the mailer's sender for emailing a link.
    */
-  /** Look-ups in outside authority files (T-138f1, D-299); on by default. */
-  readonly authorityLookups?: AuthorityLookupOptions;
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
     readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
