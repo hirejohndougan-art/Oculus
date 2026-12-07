@@ -875,11 +875,6 @@ function researchTable(entries: readonly ResultEntry[]): SafeHtml {
           <td>${e.collection ?? ""}</td>
           <td class="rt-links">
             <a href="/records/${e.id}?tab=details#cite" aria-label="Cite ${e.title}">Cite</a>
-            ${
-              e.type === `${DCMI_TYPE}Collection`
-                ? html`<a href="/records/${e.id}/ead" aria-label="EAD of ${e.title}">EAD</a>`
-                : ""
-            }
           </td>
         </tr>`;
       })}

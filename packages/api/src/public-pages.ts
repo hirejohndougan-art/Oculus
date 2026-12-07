@@ -1198,7 +1198,8 @@ function facetsBlockHtml(heading: string, facets: SearchFacets | undefined): Saf
   const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
     ["type", facets.types],
     ["subject", facets.subjects],
-    ["decade", facets.decades],
+    // The commonest ten, as before S-203 (whose date bars read up to 60).
+    ["decade", [...facets.decades].sort((a, b) => b.count - a.count).slice(0, 10)],
   ];
   const shown = groups.filter(([, counts]) => counts.length > 0);
   if (shown.length === 0) return "";
@@ -5201,7 +5202,9 @@ export function publicPages(options: PublicPageOptions): {
             }
             const undo = stateBefore(state);
             if (undo !== undefined && isSearch(undo)) before = await count(undo);
-            if (view === "research") {
+            // Chip counts on the first page (and later ones only when cached
+            // already would need a peek; they don't change between pages).
+            if (view === "research" && state.page === 1) {
               for (const chip of chipsOf(state).slice(0, MAX_CHIP_COUNTS)) {
                 if (!isSearch(chip.without)) continue;
                 const n = await count(chip.without);
