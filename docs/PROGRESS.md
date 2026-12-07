@@ -2,6 +2,54 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 15:58 CT — E1 — S-285, S-276, T-142a The deed templates test under load; Link typed names past 20,000; the Finances permission
+- Result: done (merged, not reviewed in Stage 3; T-142a risky)
+- What changed: the deed templates' starter choice waits for the starters and its test re-finds the button (14 of 14 runs passed under load, 3 of 6 failed before); Link typed names reads in chunks, pairs a link spelled otherwise with one name, leaves out and counts records whose change waits for review, checks a pasted ID's kind once; `finances.view` and `finances.edit` (migration 0340, built as 0332), no built-in role holding them, only system managers granting a role that does
+- Decisions: D-338 (new), D-319 (amended by S-276); S-302 (needs John: who holds Finances by default) filed
+- Review: an independent security subagent on T-142a: rules verified in core, the service and the trigger; low findings fixed (the confirmation's words)
+- Gate: the full gate didn't fit this 2-CPU session (its test step ran at about 3 files a minute of 507); case, Prettier, ESLint and the type check passed in `npm run gate` on batch-E1-4, then after each main merge: Prettier, the type check, fingerprints and targeted tests (400 tests in 31 files: permissions, custom roles, migrations and the upgrade test, deed templates, authorities, Link typed names). Budgets not measured
+- Next: T-142b (built, in review), then T-142c
+
+## 2026-12-07 16:00 CT — E3 — T-150b, T-150d Removing a system manager needs a second one; system managers on the People screen
+- Result: done (merged, not reviewed in Stage 3; T-150b risky, see REVIEW-LATER)
+- What changed: migration 0339 (`system_manager_removals`; the flag turns off and a system manager is disabled only in the transaction that confirmed it; re-enabling guarded); `POST /api/people/:id/system-manager-removal`, `GET /api/system-manager-removals`, `POST /api/system-manager-removals/:id/confirm` and `/cancel`; one-step disabling of a system manager refused (`second_manager_required`); the People screen's System manager panel
+- Decisions: D-330 (Q-9 settled as John asked)
+- Review: an independent security subagent: confirmer settled a week, the asker's live session checked, no cancelling one's own removal, the asker still active, one pass one request, a disabling also demotes, re-enabling guarded; S-290 (needs John: two people to make a system manager too, and emails) and S-291 (a deadlock's message) filed
+- Gate: PASS (npm run gate on autopilot/T-150d at 995b9d48 with main as of 14:45 CT): tests_passing 8916 (the baseline stays at 8937, main's higher floor); main then moved on (other workers merged migrations 0331 and 0334), so 0329 was renumbered 0339 and the quick checks run again after each main merge (fingerprints, start-up budget 326, upgrade test, system manager and people tests). Another E3 session merged main into this branch meanwhile; both merges kept
+- Next: S-290 needs John; S-254 (risky) next in the roadmap
+
+## 2026-12-07 15:50 CT — E2 — T-192a The new field kinds in core
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: packages/core/src/field-kinds.ts (number, measurement, money, yes_no, duration, coordinates, email, phone: shapes, checks, words); templates.ts (the kinds, `min`/`max` on numbers, `kind_staff_only` for public money, email and phone); public output, EAD notes and report cells write the words; `number_range_narrowed` template change; admin keeps the new kinds as stored (offered from T-192b)
+- Decisions: D-335; S-296 filed (needs John: a public opt-in for money, email or phone?)
+- Review: independent subagent (fixes made: admin no longer rewrites the kinds, reports and EAD use checked words, data-only copies, number words, stricter phone and email)
+- Gate: PASS (npm run gate on autopilot/T-192a with main as of 14:30 CT, tests_passing 8928); after merging main again: typecheck, lint, format, build, budgets (324) and the core, admin and template tests re-run (targeted)
+- Next: T-192b to T-192e (deps met)
+
+## 2026-12-07 15:37 CT — E4 — T-159a Collection management events
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: events of a record (processed, rehoused, digitized, conserved, appraised, restrictions reviewed, cataloged, other), never changed, corrections by later events; migration 0330; `GET`/`POST /api/records/:id/events`; loaded on demand
+- Decisions: D-331
+- Review: an independent subagent: safe; one speed-up made
+- Gate: PASS (npm run gate on autopilot/T-159a-2 with main as of 14:55 CT): tests_passing 8937
+- Next: T-159b (the record page's events and events added by the actions that cause them)
+
+## 2026-12-07 15:32 CT — J1 chat — S-304 to S-308 John's requests from the live site
+- Result: done (merged, not reviewed in Stage 3; S-304 and S-308 risky)
+- What changed: theme cards get Apply (publishes the theme part only) and a preview picture; public menu and footer centred; item page tabs switch without a reload; admin sidebar hover readable and settings moved to a cog by the account's name; Health's database role check honours D-226, accepted host warnings stay off the Problems list, unrenderable IIIF images log why
+- Decisions: none new
+- Review: none separate
+- Gate: full gate on the branch before main moved (8878 passing; the 4 failures were tests expecting the old sidebar link and script-free item pages, fixed and rerun); after rebasing on main: build, typecheck, Prettier, ESLint and 943 targeted tests (75 files, with a throwaway database) passed
+- Next: S-309 sign-in rules (password only, email, app); S-310 Collections screen waits on John
+
+## 2026-12-07 15:03 CT — E1 — T-153b, T-155a, T-155b1, T-155b2, T-155b3a, T-155c
+- Result: done (merged, not reviewed in Stage 3; T-155b1 and T-155c risky)
+- What changed: the rapid entry grid; D-318 (the flexible data model's shapes); relationship types (migration 0331, built as 0320, then 0325), checked on every record save, a settings screen, a picker on the link and the other side's label on the Authorities screen; a link's role, date and staff note
+- Decisions: D-317 (amended), D-318
+- Review: an independent subagent on T-155b1: findings fixed with tests
+- Gate: PASS (npm run gate on batch-E1-3, 2026-12-07 15:05 CT): tests_passing 8916, budgets 326 of 330; main then gained the exhibitions work (0328): merged in under the lock, fingerprints regenerated, typecheck, Prettier, budgets (323) and targeted tests (125) passed
+- Next: T-155b3b waits for the page builder; T-155d, T-155e
+
 ## 2026-12-07 14:50 CT — E4 — T-138e2, T-154a, T-154b, T-154c Link typed names; physical exhibitions
 - Result: done (merged, not reviewed in Stage 3; T-138e2, T-154a and T-154c risky)
 - What changed: T-138e2 "Link typed names" (server groups names typed in a text field; the admin saves each record through the record routes). T-154a to c: exhibitions (core, migration 0328, service, routes, admin list/form/record history, installing and closing as storage moves). The batch also loads those screens' code on demand (one-request start-up 337 → 324 modules, S-188's budget), adds the admin typecheck path for @oculus/db/owner-check (main's clean checkout failed without a built dist), and keeps "exhibitions" from site path names

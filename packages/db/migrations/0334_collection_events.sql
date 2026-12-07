@@ -1,4 +1,6 @@
 -- Collection management events (T-159a, D-331; core: collection-events.ts).
+-- Numbered 0334 (built as 0330): above main's highest and every number
+-- reserved in SPRINT.md when it merged.
 --
 -- STAFF ONLY: events name who did what and hold notes. The public reader
 -- (D-080) has no privilege here, and nothing public reads it.

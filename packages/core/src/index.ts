@@ -180,6 +180,17 @@ export type {
   TemplateRegistry,
   LegacyTemplateProblem,
 } from "./templates.js";
+export {
+  NEW_FIELD_KINDS,
+  MEASUREMENT_UNITS,
+  MAX_FIELD_NUMBER,
+  durationParts,
+  isNewFieldKind,
+  newKindText,
+  checkedKindText,
+  type NewFieldKind,
+  type MeasurementUnit,
+} from "./field-kinds.js";
 
 export {
   MAX_RECORD_TYPES,
@@ -788,6 +799,7 @@ export {
 export type { OtpauthLabel } from "./totp.js";
 export {
   CATALOG_PERMISSIONS,
+  FINANCE_PERMISSIONS,
   ORGANIZATION_PERMISSIONS,
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,
@@ -1416,3 +1428,12 @@ export type {
 } from "./eac-cpf.js";
 export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
 export type { StarterPageKey, StarterSite } from "./starter-site.js";
+
+export {
+  validateRelationshipType,
+  indexRelationshipTypes,
+  isRelationshipKey,
+  RELATIONSHIP_KEY,
+  MAX_RELATIONSHIP_TYPES,
+} from "./record-links.js";
+export type { RelationshipType } from "./record-links.js";

@@ -847,6 +847,51 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     expect(log).toEqual([{ action: "published", parts: ["theme"], actor: w.manager }]);
   });
 
+  it("publishes only the parts asked for, leaving the other drafts (Apply, John 2026-12-07)", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteThemeDraft(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.saveSiteMenusDraft(
+        as_(w, w.manager),
+        w.site,
+        { main: [{ label: "Home", link: { type: "home" } }], footer: [] },
+        { expectedVersion: 0 },
+      ),
+    );
+    for (const only of [[], ["colours"], "theme", ["theme", 1]]) {
+      expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { only }))).toEqual([
+        "invalid_option",
+      ]);
+    }
+    expect(
+      ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { only: ["theme"] })),
+    ).toEqual({ published: ["theme"] });
+    const after = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site));
+    expect(after.theme).toBeNull();
+    expect(after.menus).not.toBeNull();
+    expect(
+      (ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView | null)
+        ?.themeKey,
+    ).toBe(key);
+    // Nothing of the asked-for parts left: nothing to publish, the menus still a draft.
+    expect(
+      codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { only: ["theme"] })),
+    ).toEqual(["nothing_to_publish"]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["menus"],
+    });
+  });
+
   it("checks a draft as the live settings are, and refuses one whose live settings changed meanwhile", async () => {
     await ready();
     const w = await world();

@@ -38,6 +38,7 @@ import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import { RECORD_SITE_SHOWING_TABLE_PRIVILEGES } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
+import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
 import type { Queryable } from "./client.js";
@@ -56,6 +57,7 @@ import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
+import { RELATIONSHIP_TYPE_TABLE_PRIVILEGES } from "./record-checks.js";
 import { ASSISTANT_TABLE_PRIVILEGES } from "./assistant.js";
 import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { REQUEST_COUNT_TABLE_PRIVILEGES } from "./request-counts.js";
@@ -113,6 +115,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // their `SELECT … FOR UPDATE`; DELETE when a sign-in succeeds and for the
   // cleanup). Nothing deletes users, invitations or memberships.
   ...ACCOUNT_TABLE_PRIVILEGES,
+  // T-150b (D-330): removals of system managers, asked then confirmed or cancelled once.
+  ...SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES,
   // Sites, role assignments and System settings (D-072): sites are made and
   // renamed, never deleted; a role is granted by INSERT and revoked by
   // DELETE, never changed in place; the one System settings row is made
@@ -152,6 +156,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,
+  // Relationship types (T-155b1, D-318): made and changed, never deleted.
+  ...RELATIONSHIP_TYPE_TABLE_PRIVILEGES,
   // The Claude connection (T-107a, D-210): settings saved and changed,
   // levels set and removed; the change log and the action log only grow.
   ...ASSISTANT_TABLE_PRIVILEGES,

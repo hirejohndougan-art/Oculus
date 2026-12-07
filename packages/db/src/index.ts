@@ -444,6 +444,7 @@ export {
   secondFactorStatus,
   resetSecondFactor,
   makeSystemManagerWithSecondStep,
+  confirmSystemManagerRemovalWithSecondStep,
   emailManagerMayNot,
   resealSecondFactorSecrets,
   sendSecondStepCode,
@@ -478,6 +479,7 @@ export type {
   EmailCodeDelivery,
   EmailCodeMessage,
   EmailCodeSent,
+  ConfirmedRemoval,
 } from "./second-factor.js";
 export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
@@ -1337,6 +1339,22 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+export {
+  REMOVAL_ACTIONS,
+  REMOVAL_OPEN_DAYS,
+  SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES,
+  cancelRemovalRequest,
+  insertRemovalRequest,
+  listOpenRemovals,
+} from "./people.js";
+export type { OpenRemoval, RemovalAction } from "./people.js";
+
+export {
+  readRelationshipTypes,
+  saveRelationshipType,
+  RELATIONSHIP_TYPE_TABLE_PRIVILEGES,
+} from "./record-checks.js";
+export type { StoredRelationshipType } from "./record-checks.js";
 // Authority merges (T-138d1) and saved reports (T-143b) are subpaths,
 // `@oculus/db/authority-merges` and `@oculus/db/saved-reports`, loaded only
 // when used (one-request mode's start-up budget).
