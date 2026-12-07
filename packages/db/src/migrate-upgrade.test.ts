@@ -178,9 +178,9 @@ const COVERED = [
   // custom_roles' permissions check is dropped and added again, wider. Its
   // rows are written and upgraded by a test of their own below.
   "0340_finances_permission.sql",
-  // 0345 (S-299, E4) adds the set columns to oai_datestamps, empty for
+  // 0356 (S-299, E4; built as 0345) adds the set columns to oai_datestamps, empty for
   // every stored row: a test of its own below.
-  "0345_oai_set_of_each_record.sql",
+  "0356_oai_set_of_each_record.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -757,8 +757,8 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
   });
 
-  it("keeps stored OAI datestamps through 0345, in no set until the next pass", async () => {
-    const { db, url } = await migratedTo("0345");
+  it("keeps stored OAI datestamps through 0356, in no set until the next pass", async () => {
+    const { db, url } = await migratedTo("0356");
     const org = randomUUID();
     const site = randomUUID();
     const record = randomUUID();
@@ -779,7 +779,7 @@ describe("upgrading a database that holds data", () => {
         SELECT to_jsonb(d) AS row FROM public.oai_datestamps d WHERE organization_id = ${org}::uuid`);
     const before = await rows();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0345_oai_set_of_each_record.sql");
+    expect(result.applied).toContain("0356_oai_set_of_each_record.sql");
     expect(await rows()).toEqual(
       before.map((r) => ({
         row: { ...r.row, collection_id: null, former_collection_id: null },
