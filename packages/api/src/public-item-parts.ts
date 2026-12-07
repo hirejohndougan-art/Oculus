@@ -263,6 +263,8 @@ const ABOUT_TERMS = [
   "hasPart",
   "isFormatOf",
   "hasFormat",
+  "replaces",
+  "isReplacedBy",
   "bibliographicCitation",
 ] as const;
 
@@ -299,6 +301,8 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = Object.freeze({
   hasPart: "Has part",
   isFormatOf: "Format of",
   hasFormat: "Has format",
+  replaces: "Replaces",
+  isReplacedBy: "Replaced by",
   bibliographicCitation: "Published in",
   type: "Type",
   creator: "Creators",
