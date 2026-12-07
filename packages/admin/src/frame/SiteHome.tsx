@@ -14,6 +14,7 @@ import { BatchUpload } from "../records/BatchUpload";
 import { Authorities } from "../authorities/Authorities";
 import { AuthorityScreen } from "../authorities/AuthorityScreen";
 import { DataCleaning } from "../authorities/DataCleaning";
+import { Reports } from "../reports/Reports";
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
 import { NewRecordScreen, RecordScreen } from "../records/RecordEditor";
@@ -116,6 +117,15 @@ export function SiteAuthorities() {
       render={(site) => (
         <Authorities key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
       )}
+    />
+  );
+}
+
+/** `/sites/:siteId/reports`: build, run, download and keep reports (T-143c). */
+export function SiteReports() {
+  return (
+    <SiteGuard
+      render={(site) => <Reports key={site.siteId} siteId={site.siteId} siteName={site.siteName} />}
     />
   );
 }

@@ -214,25 +214,39 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 }
 
 /**
- * Reads a file the API serves (a GET only) and returns it as a `Blob`, or
+ * Reads a file the API serves (a GET, or a POST with a JSON body) and returns it as a `Blob`, or
  * throws an `ApiError` as `api` does, so a screen can say a refusal in words
  * instead of the browser saving the JSON refusal as the file (S-153). Uses
  * of the session and refusals are reported as `api` reports them.
  */
 export async function apiFile(
   path: string,
-  options: { readonly type?: string } = {},
+  options: {
+    readonly type?: string;
+    /** A JSON body to POST instead of a GET, for files made from a request (T-143c's report CSV). */
+    readonly body?: unknown;
+    /** The working site (D-079's `X-Oculus-Site`). */
+    readonly site?: string;
+  } = {},
 ): Promise<Blob> {
   if (!path.startsWith("/api/")) throw new Error("apiFile() reaches /api/ paths only");
+  const post = options.body !== undefined;
+  const headers: Record<string, string> = { accept: "*/*" };
+  if (post) {
+    headers["content-type"] = "application/json";
+    if (csrfToken !== undefined) headers["x-oculus-csrf"] = csrfToken;
+  }
+  if (options.site !== undefined) headers["x-oculus-site"] = options.site;
   const sentAt = Date.now();
   let response: Response;
   try {
     response = await fetch(path, {
-      method: "GET",
-      headers: { accept: "*/*" },
+      method: post ? "POST" : "GET",
+      headers,
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
+      ...(post ? { body: JSON.stringify(options.body) } : {}),
     });
   } catch {
     throw new ApiError(0, "network_error", {});

@@ -346,6 +346,12 @@ export function Frame() {
                 Authorities
               </NavLink>
             </li>
+            <li>
+              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/reports`}>
+                <NavIcon id="ledger" />
+                Reports
+              </NavLink>
+            </li>
             {abilities.data?.createKinds.includes("archival_unit") === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
