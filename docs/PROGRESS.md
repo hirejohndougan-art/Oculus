@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:05 CT — U1 — S-327, S-328, S-329 (John's live-server update findings)
+- Result: done (merged, not reviewed in Stage 3; S-327 risky). Filed S-327 to S-330 from John's 16:30 CT report; S-330 (the Updates tab) next.
+- What changed: backups use no XML function (D-347), so `update.sh --migrate` and the admin's install back up on SiteGround; a person's update run builds at once when GitHub hasn't published the build (D-348); no stray with-env usage line or always-on pid message.
+- Decisions: D-347, D-348.
+- Review: S-327 by an independent subagent: safe; hardening points fixed.
+- Gate: the full gate doesn't fit this 2-CPU session (lint alone over 10 minutes); targeted tests (13 files, 200 tests: backups, restores, update script, with-env, handoff, host check), `npm run typecheck`, ESLint on the changed files and Prettier on the tree passed.
+- Next: S-330.
+
 ## 2026-12-07 17:00 CT — E2 — T-192a to T-192e (b, e), S-284, T-145c, S-254, T-198a
 - Result: done (merged, not reviewed in Stage 3; S-284, T-145c, S-254 and T-198a risky). T-192a was merged earlier today by E2.
 - What changed: the new field kinds' inputs and template choices (T-192b); measurements in both systems of units (T-192e, D-343); dcterms replaces/isReplacedBy and the agent mapping (S-284, D-328 amended); Quick capture's offline queue (T-145c, D-337); a test that 0339 closes S-254; the reading room's researcher register in core, the database (0354, 0355), the service and the API (T-198a, D-344). Main's storage test fixed (gifts, memberships and volunteers are staff-only modules using storage's checks).

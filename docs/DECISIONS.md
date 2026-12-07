@@ -3904,6 +3904,7 @@ John's rule (2026-12-04): Oculus runs on shared hosting out of the box and is li
 - **Known limits:** with Web Locks, a tab frozen in the background while holding the lock keeps the others from sending until the browser releases it; an entry deleted while its call is in flight may still be made on the server; a tab that adds an entry after another tab's sign-out writes it into a new, empty store, deleted at the next sign-in by another person, the next sign-out, or after 7 days.
 - **Not encrypted** beyond what the device does: photos of collection items and a draft's few quick fields, never donor or staff-only data the server sent. A browser without IndexedDB, or whose storage doesn't work (a private mode, site data blocked, no answer within 5 seconds), sends photos of a found record straight away as before.
 - *Rejected:* keeping the queue in the service worker (D-300 keeps the worker free of data; Background Sync isn't in Safari); deleting the queue at every end of a session (an idle sign-out in the stacks would lose the morning's photos); keeping entries for anyone who signs in later (another person would send or see them); localStorage (no room for photos, strings only).
+
 ## D-347 — Backups use no XML function: each table's rows are counted and hashed by a PL/pgSQL block (S-327; 2026-12-07, U1)
 
 - **Status:** accepted. Amends D-064 (the manifest's row counts and hashes) and D-050's note on how a table is named in the backup's catalog reads; follows D-271.
