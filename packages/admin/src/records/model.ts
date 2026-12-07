@@ -321,7 +321,7 @@ export const PARTS: Readonly<Partial<Record<FieldKind, readonly string[]>>> = {
   link: ["url", "label"],
   rights: ["uri", "note"],
   place: ["label", "uri", "recordId"],
-  record_link: ["recordId", "label", "relation"],
+  record_link: ["recordId", "label", "relation", "role", "date", "note"],
 };
 
 export const PART_LABELS: Readonly<Record<string, string>> = {
@@ -334,6 +334,8 @@ export const PART_LABELS: Readonly<Record<string, string>> = {
   note: "Note",
   recordId: "Record ID",
   relation: "Relationship type (its key)",
+  role: "Role (for example photographer)",
+  date: "Date of the link",
 };
 
 /** An empty single value for a field of this kind. */
