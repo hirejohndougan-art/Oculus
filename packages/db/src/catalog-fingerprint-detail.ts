@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0347_pledges.sql";
+export const CATALOG_DETAIL_MIGRATION = "0351_volunteers.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -161,6 +161,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     terms: "9c34a37057be4091",
     themes: "ddc047f08f93ff91",
     users: "0d1aa981a6cf42aa",
+    volunteer_hours: "2b7687622e92b241",
+    volunteer_hours_versions: "045591517c99ad8e",
+    volunteers: "fe70c599ddcf223b",
   },
   columns: {
     accession_deed_events: "7a648bd2e78b9a01",
@@ -314,6 +317,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     terms: "d083051f0cfeb41e",
     themes: "81d24debf66725d3",
     users: "6e5903f544d91333",
+    volunteer_hours: "4cf7578a3a628fc2",
+    volunteer_hours_versions: "6e9ec06154be2bd2",
+    volunteers: "c8378823c25759df",
   },
   constraints: {
     accession_deed_events: "c1e4df85d90211d2",
@@ -465,6 +471,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     terms: "58f076652693219e",
     themes: "d3fbc307b9245a41",
     users: "aaea64d725841b5e",
+    volunteer_hours: "16c3e63310657fb2",
+    volunteer_hours_versions: "286b1a208a65b996",
+    volunteers: "12aa063bf7020b41",
   },
   indexes: {
     accession_deed_events: "83ad1a51069c27cd",
@@ -616,6 +625,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     terms: "af2f0821921e9ec4",
     themes: "aa36962e9a2463c3",
     users: "bcfeea1659b435ee",
+    volunteer_hours: "9ada68a414cdd102",
+    volunteer_hours_versions: "281795932b082f7a",
+    volunteers: "1f3d890671571d8d",
   },
   views: {
     stored_content_events: "bf558e942419dfdc",
@@ -854,6 +866,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     users_system_admin_at_birth: "e71f48e153a8a384",
     users_system_admin_change: "55a37512b39624bb",
     users_system_admin_disabled: "efdae464e4a19dda",
+    volunteer_hours_after: "c1564e87f7623ce7",
+    volunteer_hours_guard: "538680d58320cc78",
+    volunteers_guard: "6c1ec00f2d0b18c0",
     workflow_move_allowed: "0bfa417a971e40c0",
   },
   triggers: {
@@ -969,6 +984,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
     users: "0b27e0c0079eb933",
+    volunteer_hours: "cc875f0f6279beb8",
+    volunteers: "f78ff21bccc922e1",
   },
   types: {},
   sequences: {

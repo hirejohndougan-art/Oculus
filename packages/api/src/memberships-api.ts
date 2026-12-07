@@ -321,3 +321,89 @@ export function giftApiRoutes(shared: Shared): OculusRoute[] {
     },
   ];
 }
+
+/**
+ * Volunteers and their hours over HTTP (T-142e, D-338): read with
+ * `donors.view` and saved with `donors.edit` where the agent is within reach;
+ * an agent or entry out of reach, another organization's and a missing one
+ * answer `404`; the organization's hours by year only for people holding
+ * `donors.view` on every site.
+ *
+ * - `GET /api/records/:id/volunteer`: `{ profile?, hours, totalHours }`.
+ * - `PUT /api/records/:id/volunteer` `{ volunteer }` (`If-Match`, or none for a new one).
+ * - `POST /api/volunteer-hours` `{ entry }`; `PUT /api/volunteer-hours/:id` with `If-Match`.
+ * - `GET /api/volunteer-hours/by-year`: `{ years }`.
+ */
+export function volunteerApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const idOf = (request: OculusRequest): string => request.params.id ?? "";
+  return [
+    {
+      method: "GET",
+      path: "/api/records/:id/volunteer",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readVolunteer(context, idOf(request));
+        if (!result.ok) return refused(result, reply, log);
+        if (result.value.profile !== undefined)
+          reply.header("etag", tag(result.value.profile.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/volunteer",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion =
+          request.headers["if-match"] === undefined ? 0 : ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["volunteer"], reply);
+        if (extra) return extra;
+        const result = await service.saveVolunteer(context, idOf(request), body.volunteer, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/volunteer-hours",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["entry"], reply);
+        if (extra) return extra;
+        const result = await service.saveVolunteerHours(context, null, body.entry, {
+          expectedVersion: 0,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201).header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/volunteer-hours/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["entry"], reply);
+        if (extra) return extra;
+        const result = await service.saveVolunteerHours(context, idOf(request), body.entry, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/volunteer-hours/by-year",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.volunteerTotals(context);
+        return result.ok ? { years: result.value } : refused(result, reply, log);
+      }),
+    },
+  ];
+}

@@ -72,6 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
+import { homeBannerCss, homeBannerIcons } from "./home-banner.js";
 import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
@@ -221,6 +222,7 @@ import { ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import {
+  artifactIconHtml,
   html,
   pageBodyWith,
   pageReply,
@@ -862,6 +864,8 @@ export function siteCss(look: Look): string {
     `.step{margin:${unit(1)} 0}.step-count{font-weight:700}.step-nav{display:flex;gap:${unit(0.75)};margin-top:${unit(1)}}`,
     `.languages ul{list-style:none;margin:0 0 ${unit(1)};padding:0;display:flex;flex-wrap:wrap;gap:${unit(1)}}.languages [aria-current]{font-weight:700;text-decoration:none}`,
     "[hidden]{display:none!important}",
+    // The home page banner of falling icons (John, 2026-12-07).
+    homeBannerCss(),
     // Files sent with the form (T-067c2c2).
     `.files input[type=file]{display:block;margin:${unit(0.5)} 0}.file-list{margin:${unit(0.5)} 0;padding-left:${unit(1.25)}}.file-list button{margin-left:${unit(0.5)};padding:${unit(0.2)} ${unit(0.6)}}.file-status{min-height:1.6em}`,
     // Focus rings where the page colours aren't behind them (S-113): `accent`
@@ -987,6 +991,8 @@ export function layout(
     readonly skip?: string;
     /** "Powered by Oculus" in that language (T-108). */
     readonly poweredBy?: string;
+    /** The home page's banner of falling icons above the header (John, 2026-12-07). */
+    readonly banner?: boolean;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -1040,6 +1046,13 @@ export function layout(
             : html`<aside class="site-notice" aria-label="Notice">
                 <p>${look.notice}</p>
               </aside>`
+        }
+        ${
+          page.banner === true
+            ? html`<div class="home-banner" aria-hidden="true">
+                ${homeBannerIcons().map((id) => html`<span>${artifactIconHtml(id)}</span>`)}
+              </div>`
+            : ""
         }
         <div class="site-shell">
           <header class="site-header" role="banner">
@@ -1527,6 +1540,8 @@ export function sitePage(
       title: page.title,
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
+      // A live page at the site's home has the banner too (John, 2026-12-07).
+      banner: page.address === "/",
     }),
     {
       editPageId: page.id,
@@ -2017,6 +2032,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
     layout(look, {
       title: look.siteName,
       main: html`${hero}${typeTiles}${random}${recent}${decades}`,
+      banner: true,
     }),
     { script: true },
   );
