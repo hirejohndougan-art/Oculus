@@ -45,6 +45,9 @@ export function Donors() {
             The people and organizations who have given materials, with every accession they made.
           </p>
         </div>
+        <div className={styles.actions}>
+          <TextLink href="/donors/giving">Giving setup and totals</TextLink>
+        </div>
       </div>
       {list.error !== null ? (
         <Note tone="amber">
