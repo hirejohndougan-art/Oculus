@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 16:47 CT — J1 chat — S-335 Home page banner of falling icons
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: a full-width band of the sign-in screen's falling artifact icons above the header on every public site's home page
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier and 432 targeted tests (40 files, with a throwaway database) passed; screenshots at 1280 and 390 px checked
+- Next: none
+
 ## 2026-12-07 16:45 CT — E3 — T-162a The public API's published, versioned reference
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: docs/api/public-v1.openapi.json (every public read route, its parameters and answers); packages/api/src/public-openapi.test.ts (fails when a public route and the reference differ). T-162 split into T-162a to T-162d.
