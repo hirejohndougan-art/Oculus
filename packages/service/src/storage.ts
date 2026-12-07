@@ -63,6 +63,7 @@ import {
   type OrganizationId,
   type RecordId,
   type RolePermission,
+  type SiteId,
   type StorageLevels,
   type StorageLocation,
   type StorageMove,
@@ -594,13 +595,24 @@ export function storageOperations(run: Runner): StorageOperations {
         if (location === undefined || label === undefined) return UNKNOWN_LOCATION();
         const held = locationContents(log.log, locationId, { within: within === true });
         if (!held.ok) return UNKNOWN_LOCATION();
+        // Every record's home site in one query per 5,000, not one per record.
+        const siteOf = new Map<string, string | null>();
+        if (!may.access.systemManager) {
+          for (let at = 0; at < held.value.length; at += 5000) {
+            const ids = held.value.slice(at, at + 5000);
+            const rows = await tx.rows<{ id: string; site_id: string | null }>(sql`
+              SELECT id::text AS id, site_id::text AS site_id FROM public.records
+              WHERE organization_id = ${who.organizationId}::uuid AND id = ANY(${ids}::uuid[])`);
+            for (const row of rows) siteOf.set(row.id, row.site_id);
+          }
+        }
         const records: ContainerContents["records"][number][] = [];
         for (const recordId of held.value) {
           if (!may.access.systemManager) {
-            const place = await readRecordPlace(tx, who.organizationId, recordId);
+            const siteId = siteOf.get(recordId) ?? null;
             if (
-              place?.siteId == null ||
-              !holdsForWholeCatalog(may.access, "records.view", place.siteId)
+              siteId === null ||
+              !holdsForWholeCatalog(may.access, "records.view", siteId as SiteId)
             ) {
               continue;
             }

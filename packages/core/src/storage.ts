@@ -279,7 +279,11 @@ export interface Whereabouts {
   readonly current: StorageLocation;
   /** The current location's path, e.g. "Archive room › Shelf A › Box 001". */
   readonly currentLabel: string;
-  /** Where in its current location it sits ("Folder 3"), from its latest move, or null. */
+  /**
+   * Where in its current location it sits ("Folder 3"): the latest move's,
+   * or for a return that gives none, the one its normal location was given
+   * with. Null when none was given.
+   */
   readonly position: string | null;
   /** The day it got there. */
   readonly since: string;
@@ -1151,6 +1155,14 @@ function buildLog(
       );
       continue;
     }
+    if (move.position !== undefined && data.byId.get(move.locationId)?.kind === "external") {
+      issues.add(
+        [at, "position"],
+        "position_outside",
+        "A position is a place in one of the organization's own boxes or shelves, not outside.",
+      );
+      continue;
+    }
     const list = byRecord.get(move.recordId) ?? [];
     list.push(move);
     byRecord.set(move.recordId, list);
@@ -1611,7 +1623,7 @@ function summarize(
     recordId,
     current,
     currentLabel,
-    position: last.position ?? null,
+    position: positionOf(history, last),
     since: last.movedOn,
     reason: last.reason,
     normal: normal ?? null,
@@ -1620,6 +1632,23 @@ function summarize(
     expectedReturnOn: away ? state.due : null,
     lastMove: last,
   });
+}
+
+/**
+ * The latest move's position; for a `return` that gives none, the position
+ * of the placement or rehousing that made that location normal (a record
+ * coming back from a loan goes back into its own folder).
+ */
+function positionOf(history: readonly StorageMove[], last: StorageMove): string | null {
+  if (last.position !== undefined) return last.position;
+  if (last.reason !== "return") return null;
+  for (let i = history.length - 2; i >= 0; i -= 1) {
+    const move = history[i];
+    if (move !== undefined && NORMAL_LOCATION_REASONS.includes(move.reason)) {
+      return move.locationId === last.locationId ? (move.position ?? null) : null;
+    }
+  }
+  return null;
 }
 
 function makeLabel(loc: StorageLocation, byId: ReadonlyMap<LocationId, StorageLocation>): string {

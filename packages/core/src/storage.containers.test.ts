@@ -230,4 +230,45 @@ describe("positions in a container", () => {
     ]);
     expect(codes(reindexLocations(log, LEVELS, ALL, []))).toEqual(["unknown_profile"]);
   });
+
+  it("keeps the folder when a record comes back, and refuses a position outside", () => {
+    const studio: StorageLocation = {
+      id: newLocationId(),
+      organizationId: ORG,
+      kind: "external",
+      name: "Invented conservator",
+    };
+    const index = ok(indexLocations(LEVELS, [...ALL, studio], [hollinger]));
+    const out = ok(
+      createStorageMove(
+        {
+          organizationId: ORG,
+          recordId: letters,
+          locationId: studio.id,
+          movedOn: "2026-12-07",
+          reason: "conservation",
+        },
+        new Date("2026-12-07T14:10:00.000Z"),
+      ),
+    );
+    const back = ok(
+      createStorageMove(
+        {
+          organizationId: ORG,
+          recordId: letters,
+          locationId: box12.id,
+          movedOn: "2026-12-07",
+          reason: "return",
+        },
+        new Date("2026-12-07T14:20:00.000Z"),
+      ),
+    );
+    const log = ok(indexMoves(index, [placed(letters, "Folder 3"), out, back]));
+    expect(ok(whereabouts(log, letters))?.position).toBe("Folder 3");
+    const away = ok(indexMoves(index, [placed(letters, "Folder 3"), out]));
+    expect(ok(whereabouts(away, letters))?.position).toBeNull();
+    expect(codes(indexMoves(index, [placed(letters), { ...out, position: "Shelf 2" }]))).toEqual([
+      "position_outside",
+    ]);
+  });
 });
