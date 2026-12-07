@@ -2159,10 +2159,24 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
       .map((m) => m[0])
       .find((h) => h.includes(`${PREFIX}${id ?? ""}<`)) ?? "";
 
+  /** Every header of a list, page by page, as one body. */
+  const allHeaders = async (query: string): Promise<string> => {
+    const bodies: string[] = [];
+    let reply = await oai(query);
+    for (let pages = 0; pages < 20; pages++) {
+      expect(errorCode(reply.body)).toBeUndefined();
+      bodies.push(reply.body);
+      const token = tokenIn(reply.body);
+      if (token === undefined) return bodies.join("\n");
+      reply = await oai(`verb=ListIdentifiers&resumptionToken=${token}`);
+    }
+    throw new Error("too many pages");
+  };
+
   it("every shown record's header names its set, in the whole list and GetRecord; a deleted header names none (S-299)", async () => {
     await stamps.check();
-    const whole = await oai("verb=ListIdentifiers&metadataPrefix=oai_dc");
-    expect(errorCode(whole.body)).toBeUndefined();
+    const whole = { body: await allHeaders("verb=ListIdentifiers&metadataPrefix=oai_dc") };
+    expect(identifiers(whole.body)).toContain(`${PREFIX}${published}`);
     // After the fonds was withdrawn (above), its series is a set of its own.
     expect(headerOf(whole.body, ids.f1)).toContain(`<setSpec>${spec(ids.s1)}</setSpec>`);
     expect(headerOf(whole.body, ids.scan)).toContain(`<setSpec>${spec(ids.s1)}</setSpec>`);

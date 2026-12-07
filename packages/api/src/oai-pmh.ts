@@ -709,9 +709,10 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
    * archival unit the site shows whose parent it doesn't show, as the pass
    * last stored, and whose public output reads now (as a set's own list
    * checks it, D-336), so a header never names a collection held back since
-   * the pass. Asked once per collection per page (`known`). A read that runs
-   * out of time, or no time left, says no: the header then names no set,
-   * which OAI-PMH allows, rather than the page failing.
+   * the pass. Asked once per collection per page (`known`), a read that
+   * ran out of time included. A read that runs out of time, or no time
+   * left, says no: the header then names no set, which OAI-PMH allows,
+   * rather than the page failing.
    */
   async function setNow(
     site: PublicSite,
@@ -734,7 +735,8 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         )) && (await publicRecord(site, collection, capMs)) !== undefined;
     } catch (thrown) {
       if (!isDatabaseTimeout(thrown)) throw thrown;
-      return false;
+      // Not asked again on this page: one slow collection can't eat the page.
+      answer = false;
     }
     known.set(collection, answer);
     return answer;
