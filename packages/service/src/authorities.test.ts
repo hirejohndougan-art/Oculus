@@ -777,6 +777,48 @@ describe("merging authorities (T-138d1, D-315)", () => {
     expect(codes(await service.undoAuthorityMerge(c, merge.mergeId))).toEqual(["already_undone"]);
   });
 
+  it("refuses while an exhibition names the merged record as a curator (S-275)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const read = async (id: RecordId) => ok(await service.readRecord(root, id));
+    const c = at(w.org, w.cataloger, w.s1);
+    const exhibition = {
+      number: "EX-S275",
+      title: "Invented harbor days",
+      type: "temporary",
+      status: "planned",
+      opensOn: "2026-03-01",
+      closesOn: "2026-06-30",
+      curatorIds: [w.smithAgain],
+      objects: [{ recordId: w.o1 }],
+    };
+    const made = ok(await service.saveExhibition(c, null, exhibition, { expectedVersion: 0 }));
+    const o2 = await read(w.o2);
+    const ask = async () =>
+      service.mergeAuthorities(c, {
+        keptId: w.smith,
+        mergedId: w.smithAgain,
+        keptVersion: (await read(w.smith)).version,
+        mergedVersion: (await read(w.smithAgain)).version,
+      });
+    const refused = await ask();
+    expect(codes(refused)).toEqual(["exhibition_curator"]);
+    expect(JSON.stringify(refused)).not.toContain("Invented harbor days");
+    // All or nothing: the record linking to it is as it was.
+    expect((await read(w.o2)).version).toBe(o2.version);
+    // Once the exhibition names the kept record instead, the merge goes ahead.
+    ok(
+      await service.saveExhibition(
+        c,
+        made.exhibition.id,
+        { ...exhibition, curatorIds: [w.smith] },
+        { expectedVersion: made.version },
+      ),
+    );
+    expect(ok(await ask())).toMatchObject({ keptId: w.smith, mergedId: w.smithAgain });
+  });
+
   it("refuses, naming nothing, when a record the person can't change links to it (S-241)", async () => {
     await ready();
     const w = await world();

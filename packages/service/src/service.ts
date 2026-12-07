@@ -4814,6 +4814,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             );
           }
 
+          // An exhibition names its curators by record ID, not as a link in a
+          // field (D-316), so the merge can't move them (S-275): refused while
+          // one names the merged record, naming no exhibition.
+          const curates: ServiceResult<AuthorityMerge> = refusal(
+            ["mergedId"],
+            "exhibition_curator",
+            "An exhibition names it as a curator. Name the kept record there instead first (an exhibition you can't open: ask someone who can), then merge.",
+          );
+          if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
+
           // The two as the person saw them, before anything is written.
           const keptStored = await readStoredRecord(tx, org, keptId);
           const mergedStored = await readStoredRecord(tx, org, mergedId);
@@ -4948,6 +4958,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               "Some links to it couldn't be moved (one was added meanwhile, or sits inside another value): look again and merge again.",
             );
           }
+          // Checked again once every record is written: one named meanwhile.
+          if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
           if (changes.length === 0) {
             return refusal(
               ["mergedId"],
