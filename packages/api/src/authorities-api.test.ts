@@ -195,3 +195,25 @@ describe("GET /api/authorities/:id/uses", () => {
     );
   });
 });
+
+describe("GET /api/data-cleaning (T-138e1)", () => {
+  it("reports the working site's link labels that differ, and nothing of another site", async () => {
+    const r = await get("/api/data-cleaning?report=labels", "cataloger", w.a1);
+    expect(r.status).toBe(200);
+    expect(r.json.report).toBe("labels");
+    expect(r.json.next).toBeNull();
+    expect(r.json.entries).toEqual([]);
+    expect(r.body).not.toContain(PRIVATE_LABEL);
+    const terms = await get("/api/data-cleaning", "cataloger", w.a1);
+    expect(terms.status).toBe(200);
+    expect(terms.json.report).toBe("terms");
+  });
+
+  it("refuses malformed queries, and answers 403 and 401 as the other routes", async () => {
+    for (const query of ["report=all", "after=x", "limit=0"]) {
+      expect((await get(`/api/data-cleaning?${query}`, "cataloger", w.a1)).status, query).toBe(400);
+    }
+    expect((await get("/api/data-cleaning", "donor", w.a1)).status).toBe(403);
+    expect((await get("/api/data-cleaning", undefined, w.a1)).status).toBe(401);
+  });
+});
