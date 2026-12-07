@@ -64,6 +64,16 @@ describe("the shared-hosting budgets (S-188b)", () => {
     expect(problems.join("\n")).toContain("pdf-lib is loaded by every request");
   });
 
+  it("fails a build that loads nodemailer at start-up (S-188e), not one that loads it when used", () => {
+    build();
+    file("packages/api/dist/a.js", 'import nodemailer from "nodemailer";\n');
+    expect(checkBudgets(root, budgets).problems.join("\n")).toContain(
+      "nodemailer is loaded by every request",
+    );
+    file("packages/api/dist/a.js", 'export const m = () => import("nodemailer");\n');
+    expect(checkBudgets(root, budgets).problems).toEqual([]);
+  });
+
   it("fails an admin bundle over its budget, and too many modules at start-up", () => {
     build({ js: Array.from({ length: 4000 }, (_, i) => `v${String(i * 7919)}`).join(";") });
     const { problems } = checkBudgets(root, { ...budgets, startupModules: 2 });

@@ -101,9 +101,7 @@ import {
   isRecordId,
   MAX_EAD_EXPORT_BYTES,
   writeEad,
-  marcFromFindingAid,
-  writeMarc,
-  type MarcFormat,
+  type MarcFileFormat,
   withEadSettings,
   type DublinCoreValues,
   type RecordId,
@@ -1440,7 +1438,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (!isRecordId(id)) throw NOT_FOUND();
         const asked = request.query.format;
         if (asked !== undefined && asked !== "marcxml" && asked !== "mrc") throw NOT_FOUND();
-        const format: MarcFormat = asked ?? "marcxml";
+        const format: MarcFileFormat = asked ?? "marcxml";
         if (!eadSlots.take()) throw new Refusal(503, "busy");
         if (!slots.take()) {
           eadSlots.give();
@@ -1464,8 +1462,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           timedOut = !read.ok && read.issues.some((i) => i.code === "timeout");
           const generatedAt = new Date(options.clock?.() ?? Date.now()).toISOString();
           const agencyCode = read.ok ? read.value.settings.agencyCode : undefined;
+          // Loaded here, not at start-up (S-188b).
+          const marc = await import("@oculus/core/marc");
           const made = read.ok
-            ? marcFromFindingAid(read.value.findingAid, {
+            ? marc.marcFromFindingAid(read.value.findingAid, {
                 audience: "public",
                 recordId: id,
                 generatedAt,
@@ -1473,7 +1473,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(agencyCode === undefined ? {} : { agencyCode }),
               })
             : undefined;
-          const written = made?.ok === true ? writeMarc(made.value.record, format) : undefined;
+          const written = made?.ok === true ? marc.writeMarc(made.value.record, format) : undefined;
           if (written?.ok === true) file = written.value;
         } catch (error) {
           log({

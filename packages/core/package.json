@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./marc": {
+      "types": "./dist/marc.d.ts",
+      "import": "./dist/marc.js"
     }
   },
   "scripts": {

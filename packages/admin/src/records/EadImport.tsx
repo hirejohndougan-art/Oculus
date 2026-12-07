@@ -181,6 +181,8 @@ export function EadImport(props: { readonly siteId: string }) {
   const [template, setTemplate] = useState("");
   const [identifierType, setIdentifierType] = useState("");
   const [fillMissing, setFillMissing] = useState(false);
+  // T-135b: the file is one MARC 21 record (MARCXML or .mrc), read into EAD first.
+  const [fromMarc, setFromMarc] = useState(false);
   const [asCopy, setAsCopy] = useState(false);
   const [dry, setDry] = useState<DryRun>();
   const [done, setDone] = useState<Done>();
@@ -195,6 +197,7 @@ export function EadImport(props: { readonly siteId: string }) {
     const q = new URLSearchParams({ template });
     if (identifierType !== "") q.set("identifierType", identifierType);
     if (fillMissing) q.set("fillMissing", "1");
+    if (fromMarc) q.set("from", "marc");
     if (copy) q.set("asCopy", "1");
     return q.toString();
   }
@@ -259,7 +262,7 @@ export function EadImport(props: { readonly siteId: string }) {
         </h2>
         <div className={styles.actions}>
           <FileTrigger
-            acceptedFileTypes={[".xml", "application/xml", "text/xml"]}
+            acceptedFileTypes={[".xml", ".mrc", "application/xml", "text/xml", "application/marc"]}
             onSelect={(selected) => {
               const first = selected?.[0];
               if (first === undefined) return;
@@ -298,6 +301,14 @@ export function EadImport(props: { readonly siteId: string }) {
             changed();
           }}
           help="For example a legacy code type. New records still get your own numbers."
+        />
+        <Check
+          label="The file is a MARC record (MARCXML or .mrc), one collection or item"
+          isSelected={fromMarc}
+          onChange={(value) => {
+            setFromMarc(value);
+            changed();
+          }}
         />
         <Check
           label="Fill missing required text and dates with “Not given in the imported finding aid.”"

@@ -10,6 +10,7 @@
     // instead; they build first (the root build script orders them).
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
+      "@oculus/core/marc": ["../core/src/marc.ts"],
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/owner-check": ["../db/src/owner-check.ts"],

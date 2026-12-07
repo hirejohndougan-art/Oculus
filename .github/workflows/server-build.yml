@@ -1,0 +1,122 @@
+name: server build
+
+# S-188c (D-309): build Oculus once for shared hosting. For each commit on
+# main, the server's packages and the admin are built here and published as
+# one archive with its SHA-256, on the rolling release `server-builds`, named
+# by the commit. deploy/siteground/update.sh downloads the archive for the
+# commit it is installing, checks it, and unpacks it instead of running
+# `npm ci` and Vite on the host (which ran out of memory there, S-184). It
+# builds on the host only when no good archive for that commit appears.
+#
+# The archive holds packages/*/dist, oculus-build.json (the commit) and
+# node_modules with production dependencies plus what `tsc` needs (the
+# shared-hosting npm scripts, such as `npm run setup` and `npm run restore`,
+# compile with it): typescript, @types/node and undici-types. No links:
+# node_modules/.bin and the workspace links (node_modules/@oculus) are made
+# again by update.sh; hard links are stored as copies.
+#
+# Two jobs: the build (which runs dependencies' install scripts) can only
+# read the repository; only the publish job, which runs no project code,
+# may write releases.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-build-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --no-audit --no-fund
+      - name: Build the server and the admin
+        run: npm run build
+      - name: Keep production dependencies and what tsc needs
+        run: |
+          set -euo pipefail
+          keep="typescript @types/node undici-types"
+          mkdir -p "$RUNNER_TEMP/keep/@types"
+          for p in $keep; do mv "node_modules/$p" "$RUNNER_TEMP/keep/$p"; done
+          npm prune --omit=dev --no-audit --no-fund
+          for p in $keep; do rm -rf "node_modules/$p"; mkdir -p "node_modules/$(dirname "$p")"; mv "$RUNNER_TEMP/keep/$p" "node_modules/$p"; done
+      - name: Check every module the server loads resolves without dev dependencies
+        run: node scripts/check-runtime-deps.mjs
+      - name: Pack
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          rm -rf node_modules/.bin node_modules/@oculus packages/*/node_modules/.bin
+          # A workspace's own node_modules (a dependency whose version differs from the root's).
+          nested="$(ls -d packages/*/node_modules 2>/dev/null || true)"
+          if [ -n "$(find node_modules packages/*/dist $nested -type l -print -quit)" ]; then
+            echo "::error::A link in node_modules or dist; the archive must hold none."
+            find node_modules packages/*/dist $nested -type l | head
+            exit 1
+          fi
+          printf '{"version":1,"commit":"%s"}\n' "$COMMIT" > oculus-build.json
+          mkdir -p "$RUNNER_TEMP/out"
+          name="oculus-build-$COMMIT.tar.gz"
+          tar --owner=0 --group=0 --numeric-owner --hard-dereference -czf "$RUNNER_TEMP/out/$name" \
+            oculus-build.json node_modules packages/*/dist $nested
+          (cd "$RUNNER_TEMP/out" && sha256sum "$name" > "$name.sha256")
+          ls -l "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-build
+          path: ${{ runner.temp }}/out/
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-build
+          path: out
+      - name: Publish on the rolling release server-builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          name="oculus-build-$COMMIT.tar.gz"
+          # Never replace an archive already published for this commit: a
+          # host may be downloading it (a re-run would differ in timestamps).
+          if gh release view server-builds --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$name"; then
+            echo "Already published."
+            exit 0
+          fi
+          if ! gh release view server-builds >/dev/null 2>&1; then
+            gh release create server-builds --prerelease --target "$COMMIT" \
+              --title "Server builds" \
+              --notes "Built copies of Oculus for shared hosting, one per commit on main (S-188c, D-309). deploy/siteground/update.sh downloads these; they are not releases."
+          fi
+          # The checksum first, so a host never finds an archive without one.
+          gh release upload server-builds "out/$name.sha256"
+          gh release upload server-builds "out/$name"
+          # Keep the 100 newest archives (and their checksums).
+          gh release view server-builds --json assets \
+            --jq '.assets | map(select(.name | endswith(".tar.gz"))) | sort_by(.createdAt) | reverse | .[100:] | .[].name' |
+            while read -r old; do
+              gh release delete-asset server-builds "$old" --yes || true
+              gh release delete-asset server-builds "$old.sha256" --yes || true
+            done

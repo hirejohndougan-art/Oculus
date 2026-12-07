@@ -55,7 +55,7 @@ import type {
   PasswordResetDelivery,
   SecondStepAlertDelivery,
 } from "@oculus/db";
-import nodemailer from "nodemailer";
+import type { Transporter } from "nodemailer";
 import { ADMIN_ORIGIN_ENV } from "./admin-files.js";
 import { isProduction } from "./environment.js";
 import {
@@ -214,37 +214,52 @@ export interface SmtpTestingOptions {
  */
 export function smtpTransport(config: SmtpConfig, testing: SmtpTestingOptions = {}): MailTransport {
   const wait = testing.timeoutsMs ?? 10_000;
-  const transporter = nodemailer.createTransport({
-    host: config.host,
-    port: config.port,
-    secure: config.tls === "implicit",
-    requireTLS: config.tls === "starttls",
-    ignoreTLS: config.tls === "none",
-    ...(config.user === undefined || config.password === undefined
-      ? {}
-      : { auth: { user: config.user, pass: config.password } }),
-    tls: {
-      ...(testing.ca === undefined ? {} : { ca: testing.ca }),
-      ...(isIP(config.host) === 0 ? { servername: config.host } : {}),
-      // Last, so nothing can turn them off (review L6).
-      minVersion: "TLSv1.2",
-      rejectUnauthorized: true,
-    },
-    connectionTimeout: wait,
-    greetingTimeout: wait,
-    socketTimeout: 2 * wait,
-    dnsTimeout: wait,
-    // Nodemailer's own log would write addresses and, with debug, the
-    // message itself: off (D-085).
-    logger: false,
-    debug: false,
-    disableFileAccess: true,
-    disableUrlAccess: true,
-  });
+  // nodemailer is loaded when the first message goes out, never at start:
+  // in one-request mode every request would otherwise pay for it (about
+  // 14 ms and 3 MB measured) though few send mail (S-188e, D-313).
+  let made: Promise<Transporter> | undefined;
+  const transporter = (): Promise<Transporter> =>
+    (made ??= import("nodemailer")
+      .then(({ default: nodemailer }) =>
+        nodemailer.createTransport({
+          host: config.host,
+          port: config.port,
+          secure: config.tls === "implicit",
+          requireTLS: config.tls === "starttls",
+          ignoreTLS: config.tls === "none",
+          ...(config.user === undefined || config.password === undefined
+            ? {}
+            : { auth: { user: config.user, pass: config.password } }),
+          tls: {
+            ...(testing.ca === undefined ? {} : { ca: testing.ca }),
+            ...(isIP(config.host) === 0 ? { servername: config.host } : {}),
+            // Last, so nothing can turn them off (review L6).
+            minVersion: "TLSv1.2",
+            rejectUnauthorized: true,
+          },
+          connectionTimeout: wait,
+          greetingTimeout: wait,
+          socketTimeout: 2 * wait,
+          dnsTimeout: wait,
+          // Nodemailer's own log would write addresses and, with debug, the
+          // message itself: off (D-085).
+          logger: false,
+          debug: false,
+          disableFileAccess: true,
+          disableUrlAccess: true,
+        }),
+      )
+      .catch((error: unknown) => {
+        // Tried again with the next message.
+        made = undefined;
+        throw error;
+      }));
   return {
     sender: "smtp",
     async send(mail: RenderedMail, signal: AbortSignal): Promise<void> {
-      await transporter.sendMail({
+      await (
+        await transporter()
+      ).sendMail({
         from: { name: config.from.name, address: config.from.address },
         // As an object, so nodemailer's address parser never splits or
         // reinterprets it (it is core's stored form, checked again by the
