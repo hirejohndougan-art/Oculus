@@ -734,7 +734,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     const reading = (permissions: string) => sql`
       INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
-      VALUES (${org}::uuid, ${"r" + String(permissions.length)}, 'Reading room',
+      VALUES (${org}::uuid, ${permissions.includes("view") ? "reading" : "reading_edit"}, 'Reading room',
               ${permissions}::text[], ${user}::uuid)`;
     await expect(db.execute(reading("{researchers.view,researchers.edit}"))).rejects.toThrow();
     const result = await migrate({ connectionString: url });
@@ -743,11 +743,11 @@ describe("upgrading a database that holds data", () => {
     await db.execute(reading("{researchers.view,researchers.edit}"));
     // Editing comes with seeing.
     await expect(db.execute(reading("{researchers.edit}"))).rejects.toThrow();
-    expect(
-      await db.rows<{ p: string[] }>(
-        sql`SELECT public.role_permissions(${org}::uuid, 'site_manager') AS p`,
-      ),
-    ).toEqual([{ p: expect.arrayContaining(["researchers.view", "researchers.edit"]) }]);
+    const [held] = await db.rows<{ p: string[] }>(
+      sql`SELECT public.role_permissions(${org}::uuid, 'site_manager') AS p`,
+    );
+    expect(held?.p).toContain("researchers.view");
+    expect(held?.p).toContain("researchers.edit");
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c

@@ -38,7 +38,8 @@ describe("validateResearcher", () => {
   });
 
   it("refuses what isn't a researcher", () => {
-    const { name: _name, ...nameless } = base();
+    const nameless: Record<string, unknown> = base();
+    delete nameless.name;
     expect(codes(validateResearcher(nameless))).toContain("required");
     expect(codes(validateResearcher({ ...base(), name: " Ada" }))).toContain("untrimmed");
     expect(codes(validateResearcher({ ...base(), name: "A\nB" }))).toContain("line_break");
