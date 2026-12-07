@@ -215,10 +215,17 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 for follow-ups or questions for John (released if unused) |
+| migrations 0295 to 0297, D-284 to D-287, S-226 to S-229 | L1 (2026-12-07) | T-130a to T-130d (scheduled backups, the download link, the full system backup, restoring one); S-226 to S-229 for follow-ups or (needs John) questions, released if unused |
+| D-283 | L2 (2026-12-07) | T-123a (D-283: data-only widget and section packs, what they may hold and how they are checked) |
+| D-282, S-224 to S-225 | C4 (2026-12-07) | S-199 (D-282: request bodies over 256 KiB spooled to a file by index.php and streamed into the route, in one-request mode and the always-running app); S-224 to S-225 for follow-ups or questions for John (released if unused) |
+| D-281, S-222 to S-223 | D3 (2026-12-07) | S-183 (D-281: the Omeka details in staff notes moved to public Dublin Core fields of the `item` template); S-222 to S-223 for follow-ups or questions for John (released if unused) |
+| D-280, S-220 to S-221 | D1 (2026-12-07) | S-169 to S-171 (D-280: "a real sender" decided in one place by the mail transport; the cleanup's deletes in batches; hashing an existing copy before the file lock); S-220 to S-221 for follow-ups or questions for John, released if unused |
 | migrations 0293 to 0294, D-271 to D-273 | J1 chat (2026-12-07) | S-175 (backups without pg_dump), S-174 (EAD import on the calling thread), and S-188 / T-126 if they reach a claim |
 | migration 0292, D-270, S-215 to S-216 | C3 (2026-12-07) | S-197 (migration 0292: each site's public path name in the database; D-270: path sites from the database as well as `OCULUS_PATH_SITES`, amends D-230) and S-198; S-215 to S-216 for follow-ups or questions for John (released if unused) |
+| D-250, D-251, D-270, S-215, S-216 | D2 (2026-12-07) | S-191 (D-250), S-172 (D-251) and S-194 (D-270, card-size pictures made in the background job); D-250 and D-251 taken over from H1's stale reservation; S-215 and S-216 for follow-ups or questions for John (released if unused) |
 | migration 0291, D-268, D-269, S-212 to S-214 | F1 (2026-12-07) | S-203 (migration 0291: the public search index's place, collection, picture, sort and per-field columns; D-268: public search views, fine-tuning after the search, chip counts) and S-204 (D-269: the public item page's facts and tabs); S-212 to S-214 for follow-ups or questions for John |
-| D-254 | S-186 run (2026-12-07) | S-186: static files served by Apache, and the always-running Node.js app on SiteGround with one-request mode as the fallback |
+| D-254 | S-186 run (2026-12-07) | S-186: static files served by Apache, and the always-running Node.js app on SiteGround with one-request mode as the fallback (used, on main) |
 | T-197 to T-198 | Claude chat with John (2026-12-04) | Track record and support (T-197), reading-room researchers and checkouts (T-198) (used, on main) |
 | T-196 | Claude chat with John (2026-12-04) | Messages from the public: more information and problem reports (used, on main) |
 | T-195 | Claude chat with John (2026-12-04) | Tag people in a photo (used, on main) |

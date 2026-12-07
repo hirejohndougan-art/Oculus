@@ -33,6 +33,7 @@
     "baseline": "node scripts/check-baseline.mjs",
     "gate": "node scripts/gate.mjs",
     "admin": "node packages/api/dist/admin-cli.js",
+    "start": "node packages/api/dist/always-on.js",
     "desktop": "node packages/api/dist/desktop-cli.js",
     "files:adopt": "node packages/api/dist/files-cli.js adopt",
     "files:purge": "node packages/api/dist/files-cli.js purge",
