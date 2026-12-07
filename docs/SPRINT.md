@@ -29,7 +29,7 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Note for the trains (F5, 2026-11-30 17:50 CT): once S-080 (integrate-S-080) is in a batch or on main, every batch that adds or renumbers a migration runs `npm run db:fingerprints` after its merges and commits `packages/db/src/catalog-fingerprints.ts`** (D-190: what the catalog is after each migration, which first-time setup compares a migrated database with). Until then the gate fails in `catalog-fingerprint.test.ts`, which names the command. A conflict in that file is settled by running the command again, never by hand.
 
-**Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
+**Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done. How the review is run (bug, security and efficiency checks together; a simulated shared host; the hosted install used for testing, with its rules) is in REVIEW-LATER.md's "How the review is run" (John, 2026-12-07).
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
@@ -215,20 +215,25 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| migration 0320 | E1 (2026-12-07) | T-155b (relationship types) |
+| D-328, S-284 to S-285 | E2 (2026-12-07) | T-136c2 (D-328: the public EAC-CPF file, what it may hold); S-284 to S-285 follow-ups or questions for John |
+| D-329, S-286 to S-287 | E3 (2026-12-07) | T-145b (D-329: the quick capture screen, which fields are quick and how photos reach a record); S-286 to S-287 follow-ups or questions for John |
+| D-327, S-288 to S-289 | E3 (2026-12-07) | T-143e (D-327: a report as a printable PDF, its layout and limits); S-288 to S-289 follow-ups or questions for John |
+| migration 0322, D-326, S-282 to S-283 | E3 (2026-12-07) | T-143b (0322: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
+| D-325, S-280 to S-281 | E2 (2026-12-07) | T-135b (D-325: MARC import through the EAD import); S-280 to S-281 follow-ups or questions for John |
+| migration 0325 (0320 released: main reached 0321 first) | E1 (2026-12-07) | T-155b1 (relationship types) |
 | D-318 | E1 (2026-12-07) | T-155a (the flexible data model's shapes) |
 | D-317 | E1 (2026-12-07) | T-153a (duplicate a record: what is copied) |
-| migration 0312, D-316, S-274 to S-275 | E4 (2026-12-07) | T-154a (0312: exhibitions and the objects shown; D-316: physical exhibitions, from Spectrum 5.1 and CollectionSpace); S-274 to S-275 follow-ups or questions for John |
+| migration 0326 (built as 0312: main reached 0322 and 0325 was reserved), D-316, S-274 to S-275 | E4 (2026-12-07) | T-154a (0326: exhibitions and the objects shown; D-316: physical exhibitions, from Spectrum 5.1 and CollectionSpace); S-274 to S-275 follow-ups or questions for John |
 | migration 0311, D-315, S-272 to S-273 | E3 (2026-12-07) | T-138d1 (0311: authority merges kept for undo; D-315: merging authorities, what moves, who may, and undo); S-272 to S-273 follow-ups or questions for John |
-| migration 0310, D-314, S-270 to S-271 | G5 (2026-12-07) | S-190 (0310: `shared_scan_home`, where a scan of an item shared into a public site lives; D-314: a shared item's scans on the receiving site); S-270 to S-271 follow-ups or questions for John |
+| migration 0322 (built as 0310; moved above E2's 0321 at the merge), D-314, S-270 to S-271 | G5 (2026-12-07) | S-190 (0322: `shared_scan_home`, where a scan of an item shared into a public site lives; D-314: a shared item's scans on the receiving site); S-270 (follow-ups) and S-271 (needs John: locked home sites' shared items); all used, on main |
 | D-310, S-265 to S-266 | G2 (2026-12-07) | S-233 and S-234 (D-310: fixed-file copies keyed by the site the answer names, cleared when a name changes hands; the always-running app re-reads the stored names); S-265 to S-266 follow-ups or questions for John |
 | D-312, D-313, S-268 to S-269 | G3 (2026-12-07) | S-224 (D-312: file answers streamed from the route to the body folder, never whole in Node) and S-188e (D-313 if needed: what one-request mode loads and runs per request); S-268 to S-269 follow-ups or questions for John |
 | D-308, D-309, S-262 to S-264 | G1 (2026-12-07) | T-126 (D-308: the waiting database update installed from the Updates tab, the owner's password handed to the update run in memory only) and S-188c (D-309: updates download a release built once); S-262 to S-264 follow-ups or questions for John |
-| D-306, S-261 | G6 (2026-12-07) | S-222 (D-306: the admin screen for S-183's Omeka move, what it shows and sends); S-261 a follow-up or question for John (first reserved D-303 and S-258, which E4 and G4 hold: moved) |
+| D-306 | G6 (2026-12-07) | S-222 (D-306: the admin screen for S-183's Omeka move; used, on main). First reserved D-303 and S-258, which E4 and G4 hold: moved; S-261 released, unused |
 | D-319, S-276 | E4 (2026-12-07) | T-138e2 (D-319: reconciling free-text names, read on the server and saved through the record routes; first reserved as D-303 and S-258, which G4 had taken); S-276 its follow-up |
 | migration 0309, D-303 to D-305, S-258 (S-259 and S-260 released, unused) | G4 (2026-12-07; all used, on main) | S-195 (D-303: the starter page set a new site gets), S-214 (migration 0309 and D-304: sortable template fields in the public index), S-213 (D-305: the item page's tab labels); S-258 filed from S-188d (card pictures from the web server's copies) |
 | D-302, S-256 to S-257 | E3 (2026-12-07) | T-136a (D-302: EAC-CPF import and export, the mapping to the agent preset and what a public file may hold); S-256 to S-257 follow-ups or questions for John |
-| migration 0308, D-301, S-254 to S-255 | E2 (2026-12-07) | T-150a (0308: more than one system manager; D-301: who may make one and what guards the last); S-254 to S-255 follow-ups or questions for John |
+| migration 0321 (built as 0308: main reached 0309 and 0320 was reserved), D-301, S-254 to S-255 | E2 (2026-12-07) | T-150a (0321: more than one system manager; D-301: who may make one and what guards the last); S-254 to S-255 follow-ups or questions for John |
 | D-300, S-252 to S-253 | E2 (2026-12-07) | T-145a (D-300: the installable admin, what its service worker may keep); S-252 to S-253 follow-ups or questions for John |
 | D-299, S-250 to S-251 | E3 (2026-12-07; all used, on main) | T-138f (D-299: look-ups in outside authority files: which hosts, what is sent, limits and the shared-hosting fallback); S-250 to S-251 follow-ups or questions for John |
 | D-298 (S-248 to S-249 released, unused) | E4 (2026-12-07) | T-138e1 (D-298: the Data Cleaning screen; used, on main) |

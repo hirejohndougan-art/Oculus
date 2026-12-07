@@ -22,6 +22,10 @@
  *
  *   node packages/api/dist/with-env.js ~/oculus.env -- node packages/api/dist/cgi-cron.js
  *
+ * `-` as the file reads the settings from standard input instead (T-126,
+ * D-308: the owner's settings, which update.sh holds in memory and pipes in,
+ * so they never reach a file); the command then gets no standard input.
+ *
  * runs the command with the file's values added to (and over) the current
  * environment, and exits with its exit code. No value is ever printed.
  */
@@ -74,7 +78,7 @@ export async function runWithEnv(
   }
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
+    text = readFileSync(file === "-" ? 0 : file, "utf8");
   } catch {
     err(`with-env: can't read the settings file ${file}.`);
     return 2;
@@ -85,7 +89,10 @@ export async function runWithEnv(
   }
   Object.assign(merged, parseEnvFile(text));
   return new Promise((resolve) => {
-    const child = spawn(command, rest, { env: merged, stdio: "inherit" });
+    const child = spawn(command, rest, {
+      env: merged,
+      stdio: file === "-" ? ["ignore", "inherit", "inherit"] : "inherit",
+    });
     child.on("error", () => {
       err(`with-env: couldn't start ${command}.`);
       resolve(127);

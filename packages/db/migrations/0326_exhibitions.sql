@@ -1,4 +1,6 @@
--- Physical exhibitions (T-154a, D-316; core: exhibitions.ts).
+-- Physical exhibitions (T-154a, D-316; core: exhibitions.ts). Numbered 0326
+-- (built as 0312): above main's highest and every number reserved in
+-- SPRINT.md when it merged.
 --
 -- STAFF ONLY: exhibitions name curators and hold notes, cases and
 -- positions. The public reader (D-080) has no privilege on any table here,

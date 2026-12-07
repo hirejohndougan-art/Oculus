@@ -1,5 +1,5 @@
 /**
- * Stored exhibitions (T-154a, D-316): the rows of `0312_exhibitions.sql`.
+ * Stored exhibitions (T-154a, D-316): the rows of `0326_exhibitions.sql`.
  * Core checks every exhibition (exhibitions.ts: `validateExhibition`); who
  * may do what is the service's (packages/service `exhibitions.ts`). These
  * functions only read and write, each in the caller's transaction, always

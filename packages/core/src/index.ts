@@ -956,6 +956,27 @@ export { MAX_EAD_NOTICES, readEad } from "./ead-read.js";
 export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-read.js";
 
 export { writeEad } from "./ead-write.js";
+// MARC 21 for a collection-level record (T-135a, D-291).
+export {
+  MARC_FORMATS,
+  MARCXML_NAMESPACE,
+  MAX_MARC_RECORD_BYTES,
+  marcFromFindingAid,
+  marcText,
+  writeMarc,
+  writeMarc21,
+  writeMarcXml,
+} from "./marc-export.js";
+export type {
+  MarcAudience,
+  MarcControlField,
+  MarcDataField,
+  MarcExport,
+  MarcExportOptions,
+  MarcFormat,
+  MarcRecord,
+  MarcSubfield,
+} from "./marc-export.js";
 export type { EadWriteOptions, EadWritten } from "./ead-write.js";
 
 export {
@@ -1303,6 +1324,33 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+// Custom reports over records (T-143a, D-296).
+export {
+  MAX_REPORT_CELL,
+  MAX_REPORT_CHARACTERS,
+  MAX_REPORT_COLUMNS,
+  MAX_REPORT_FILTERS,
+  MAX_REPORT_FILTER_VALUE,
+  MAX_REPORT_ROWS,
+  REPORT_BUILT_IN_COLUMNS,
+  REPORT_FILTER_OPS,
+  reportCellText,
+  reportCsv,
+  reportCsvCell,
+  runReport,
+  unknownReportColumns,
+  validateReportDefinition,
+} from "./report.js";
+export type {
+  ReportBuiltInColumn,
+  ReportDefinition,
+  ReportField,
+  ReportFilter,
+  ReportFilterOp,
+  ReportRecord,
+  ReportResult,
+  ReportSort,
+} from "./report.js";
 export { composeAuthorizedName, MAX_NAME_PART_LENGTH } from "./authority-names.js";
 export type {
   AuthorityNameParts,

@@ -86,6 +86,7 @@ import { SystemHealth } from "./settings/SystemHealth";
 import { ConnectClaude, MyConnections } from "./assistant/Connections";
 import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
+import { OmekaDetailsScreen } from "./settings/OmekaDetails";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
 import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
@@ -264,6 +265,8 @@ export const ROUTES: RouteObject[] = [
               { path: "templates", element: <TemplateList /> },
               { path: "templates/:key", element: <TemplateScreen /> },
               { path: "templates/:key/dublin-core", element: <DublinCoreScreen /> },
+              // The Omeka details in staff notes become public fields (S-222, S-183).
+              { path: "templates/:key/omeka-details", element: <OmekaDetailsScreen /> },
               { path: "new-template", element: <TemplateScreen isNew /> },
               // ID number types (T-047a).
               { path: "identifier-types", element: <IdentifierTypeList /> },

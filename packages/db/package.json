@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./owner-check": {
+      "types": "./dist/owner-check.d.ts",
+      "import": "./dist/owner-check.js"
     }
   },
   "scripts": {
