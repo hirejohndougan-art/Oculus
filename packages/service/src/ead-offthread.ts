@@ -12,6 +12,18 @@
  * that run from source), the worker says so and the job is read in the
  * calling thread, as before; a worker that started and failed is never
  * retried in-thread, since that is the failure this exists to contain.
+ *
+ * Shared hosting (S-174, D-272): one-request mode and the always-running app
+ * on such hosts call `eadOnCallingThread(true)`, as D-241 did for passwords.
+ * A worker thread there can't even start (V8's "Failed to reserve virtual
+ * memory for CodeRange" ends the whole process, uncatchably), so the file is
+ * read on the calling thread, with smaller limits instead of the worker's
+ * memory ceiling: at most `CALLING_THREAD_MAX_BYTES` and
+ * `CALLING_THREAD_MAX_UNITS`; the request's own time limit stands in for the
+ * worker's. A worker whose memory limit was overridden by a process-wide
+ * `--max-old-space-size` (NODE_OPTIONS) has no ceiling either, so it keeps
+ * to the same file size limit and refuses a larger file unread (its time
+ * limit still holds, so the unit count keeps the caller's limit).
  */
 import { Worker } from "node:worker_threads";
 import {
@@ -30,10 +42,31 @@ export const EAD_WORKER_TIMEOUT_MS = 120_000;
 /** The most memory a worker may hold (its heap; the file's bytes are extra). */
 export const EAD_WORKER_HEAP_MB = 2048;
 
+/** The largest file read on the calling thread (S-174): about a quarter of the worker's. */
+export const CALLING_THREAD_MAX_BYTES = 12 * 2 ** 20;
+/** The most units planned on the calling thread (S-174): one import's own limit. */
+export const CALLING_THREAD_MAX_UNITS = 5_000;
+
+let onCallingThread = false;
+
+/**
+ * Reads and plans on the calling thread, never in a worker (S-174, D-272):
+ * for one-request mode and the always-running app on shared hosting, where a
+ * worker thread's V8 may be refused memory and end the process (D-241).
+ */
+export function eadOnCallingThread(on: boolean): void {
+  onCallingThread = on;
+}
+
 export type EadPlanResult =
   | { readonly ok: true; readonly plan: EadImportPlan }
   | { readonly ok: false; readonly stage: "read" | "plan"; readonly issues: readonly Issue[] }
-  | { readonly ok: false; readonly tooManyUnits: number };
+  | {
+      readonly ok: false;
+      readonly tooManyUnits: number;
+      /** The limit that refused it, when lower than the caller's (the calling thread's). */
+      readonly limit?: number;
+    };
 
 export interface EadPlanJob {
   readonly content: Uint8Array;
@@ -48,10 +81,32 @@ export interface EadWorkerSettings {
   readonly heapMb?: number;
   /** Never read in-thread, even where core can't be loaded in the worker. */
   readonly noFallback?: boolean;
+  /** Read on the calling thread (default: as `eadOnCallingThread` set). */
+  readonly callingThread?: boolean;
 }
 
 function unreadable(message: string): EadPlanResult {
   return { ok: false, stage: "read", issues: [issue(["content"], "unreadable", message)] };
+}
+
+/** The calling thread's read, with its smaller limits (S-174). */
+function planOnCallingThread(job: EadPlanJob): EadPlanResult {
+  if (job.content.byteLength > CALLING_THREAD_MAX_BYTES) {
+    return {
+      ok: false,
+      stage: "read",
+      issues: [
+        issue(
+          ["content"],
+          "too_large",
+          `On this server an EAD file can be at most ${String(CALLING_THREAD_MAX_BYTES / 2 ** 20)} MB. Split it (for example, one file per series) and import the parts.`,
+        ),
+      ],
+    };
+  }
+  const limit = Math.min(job.maxUnits, CALLING_THREAD_MAX_UNITS);
+  const result = planInThread({ ...job, maxUnits: limit });
+  return "tooManyUnits" in result && limit < job.maxUnits ? { ...result, limit } : result;
 }
 
 /** The same work, in this thread (what the worker does). */
@@ -84,12 +139,16 @@ export async function runEadPlan(
   job: EadPlanJob,
   settings: EadWorkerSettings = {},
 ): Promise<EadPlanResult> {
+  if (settings.callingThread ?? onCallingThread) return planOnCallingThread(job);
   const timeoutMs = settings.timeoutMs ?? EAD_WORKER_TIMEOUT_MS;
+  const heapMb = settings.heapMb ?? EAD_WORKER_HEAP_MB;
   const message: EadWorkerJob = {
     coreModule: settings.coreModule ?? defaultCoreModule(),
     content: job.content,
     options: job.options,
     maxUnits: job.maxUnits,
+    heapMb,
+    uncappedMaxBytes: CALLING_THREAD_MAX_BYTES,
   };
   let answer: EadWorkerAnswer | EadPlanResult;
   try {
@@ -97,7 +156,7 @@ export async function runEadPlan(
       const worker = new Worker(workerFile(), {
         workerData: message,
         execArgv: import.meta.url.endsWith(".ts") ? ["--experimental-strip-types"] : [],
-        resourceLimits: { maxOldGenerationSizeMb: settings.heapMb ?? EAD_WORKER_HEAP_MB },
+        resourceLimits: { maxOldGenerationSizeMb: heapMb },
         // Nothing from the parent's environment: the worker needs none.
         env: {},
         stdout: false,
@@ -143,5 +202,11 @@ export async function runEadPlan(
       return settings.noFallback === true
         ? unreadable("The finding aid could not be read.")
         : planInThread(job);
+    case "no_memory_limit":
+      // Never read without a ceiling: a large file could take the server's
+      // memory. The setting is named; its value is the operator's.
+      return unreadable(
+        `Oculus can't limit the memory reading uses on this server (a --max-old-space-size in NODE_OPTIONS overrides it), so an EAD file here can be at most ${String(CALLING_THREAD_MAX_BYTES / 2 ** 20)} MB. Split it, or ask the administrator to remove that setting.`,
+      );
   }
 }
