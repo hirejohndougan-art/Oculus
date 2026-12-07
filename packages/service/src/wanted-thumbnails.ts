@@ -18,8 +18,13 @@
  * - too slow or lost: `timeout`; too large to make in process: `not_here`
  *   (both tried again after `THUMBNAIL_RETRY_MS`, when a visitor's page
  *   asks again);
- * - busy, or failed for a reason that says nothing about the image: the
- *   note stays for the next pass, and the pass stops for that organization.
+ * - busy: the note stays for the next pass, and the pass stops for that
+ *   organization (the renderer is full);
+ * - failed for a reason that says nothing about the image (a crash, an
+ *   allocation): the note counts the attempt and stays; after
+ *   `WANTED_ATTEMPTS` it is cached as `timeout` (tried again after
+ *   `THUMBNAIL_RETRY_MS`), so one content that always fails can neither be
+ *   decoded every pass nor hold up the others (independent review).
  *
  * A note whose copy has gone, or whose thumbnail is already cached, is
  * dropped. Nothing here decides what is public: the card's route checks
@@ -38,6 +43,9 @@ export const CARD_THUMBNAIL_SIZE = "medium";
 
 /** The most wanted thumbnails one pass makes for one organization. */
 export const WANTED_PER_PASS = 24;
+
+/** Failed attempts on one note before it waits as a timeout (S-194). */
+export const WANTED_ATTEMPTS = 3;
 
 export interface WantedThumbnailsPass {
   /** Made and cached. */
@@ -155,11 +163,24 @@ export async function makeWantedThumbnails(
           await drop();
           marked++;
           break;
-        default:
-          // Busy, or failed: tried again on the next pass, and nothing more
-          // is started in this one (it would only fail the same way).
+        case "busy":
+          // Full: tried again on the next pass, and nothing more is started in this one.
           left++;
           stopped = true;
+          break;
+        default:
+          // Failed, saying nothing about the image: counted, and after a
+          // few attempts it waits as a timeout does.
+          if (want.attempts + 1 >= WANTED_ATTEMPTS) {
+            await keep("timeout");
+            await drop();
+            marked++;
+          } else {
+            await store
+              .failedWantedThumbnail(organizationId, want.sha256, want.size, want)
+              .catch(() => undefined);
+            left++;
+          }
       }
     }
   }

@@ -70,8 +70,8 @@ export interface ImageLimits {
    */
   readonly budgetBytes?: number;
   /**
-   * The most block visits a JPEG's scans may add up to (`JpegLayout`'s
-   * `scanBlocks`), for a decode in Oculus's own process only (S-172,
+   * The most work a JPEG's scans may add up to (`JpegLayout`'s
+   * `scanBlocks`: each block a scan visits, weighted by its band), for a decode in Oculus's own process only (S-172,
    * D-251): jpeg-js's whole decode of a progressive file has no work limit
    * of its own, and in process nothing can stop it. Absent: no limit here
    * (a decoder process has its time limit; the scaled decode its
@@ -185,9 +185,12 @@ interface JpegLayout {
   /** A progressive frame (SOF2): its AC terms come in scans of their own (T-074b1). */
   readonly progressive?: boolean;
   /**
-   * The blocks its scans visit, added up (S-172): each scan's components'
-   * blocks, padded to whole MCUs. What any decode of it reads at least
-   * (jpeg-js visits every block of every scan). Only with `whole`.
+   * The work its scans take, added up (S-172): each scan's components'
+   * blocks, padded to whole MCUs, each weighted `SCAN_BLOCK_WEIGHT` plus
+   * the coefficients of the scan's band (1 for a DC scan, Se − Ss + 1 for
+   * an AC one), since jpeg-js steps through every coefficient of the band
+   * in every block, an EOB run's included (independent review). Only with
+   * `whole`.
    */
   readonly scanBlocks?: number;
   /**
@@ -419,9 +422,17 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
 }
 
 /**
- * The blocks one scan visits (S-172): for each of its components, that
+ * What visiting one block costs in a scan, against one coefficient
+ * (S-172): measured with jpeg-js, a scan of one coefficient over a block
+ * costs about as much as eight more coefficients.
+ */
+const SCAN_BLOCK_WEIGHT = 8;
+
+/**
+ * The work one scan takes (S-172): for each of its components, that
  * component's blocks padded to whole MCUs of the frame (an upper bound
- * for a scan of one component, exact for an interleaved one).
+ * for a scan of one component, exact for an interleaved one), each
+ * weighted by the block's own cost and the band's coefficients.
  */
 function blocksOfScan(frame: JpegLayout, b: Uint8Array, data: number): number {
   const hMax = Math.max(...frame.components.map((c) => c.h));
@@ -429,13 +440,17 @@ function blocksOfScan(frame: JpegLayout, b: Uint8Array, data: number): number {
   const mcusX = Math.ceil(frame.width / (8 * hMax));
   const mcusY = Math.ceil(frame.height / (8 * vMax));
   const count = b[data] ?? 0;
+  const ss = b[data + 1 + 2 * count] ?? 0;
+  const se = b[data + 2 + 2 * count] ?? 0;
+  // A band as written, within 1 to 64 coefficients whatever the bytes say.
+  const band = ss === 0 ? 1 : Math.min(64, Math.max(1, se - ss + 1));
   let blocks = 0;
   for (let k = 0; k < count; k++) {
     const id = b[data + 1 + 2 * k] ?? 0;
     const c = frame.components.find((o) => o.id === id);
     if (c !== undefined) blocks += mcusX * c.h * mcusY * c.v;
   }
-  return blocks;
+  return blocks * (SCAN_BLOCK_WEIGHT + band);
 }
 
 function jpegDimensions(b: Uint8Array): { width: number; height: number } | undefined {
@@ -2623,7 +2638,7 @@ export function decodeImage(
           // In process, a smaller AC work limit to go with the scans' (S-172).
           limits.scanWork === undefined
             ? JPEG_AC_WORK_LIMIT
-            : Math.min(JPEG_AC_WORK_LIMIT, Math.max(0, limits.scanWork) * 8),
+            : Math.min(JPEG_AC_WORK_LIMIT, Math.max(0, limits.scanWork)),
         );
         if (
           small.width !== Math.ceil(size.width / size.scale) ||

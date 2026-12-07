@@ -44,11 +44,13 @@ export const IN_PROCESS_LIMITS: Required<ImageLimits> = Object.freeze({
   maxPixels: 16_000_000,
   maxSide: 10_000,
   budgetBytes: 64 * 1024 * 1024,
-  // 8,388,608 block visits, every scan's together (S-172, D-251): a real
-  // 16-megapixel progressive photograph visits about 3 million; a hostile
-  // file of 883 scans over a 1,500² image (25 KB) visited 31 million and
-  // held the event loop for about a second in jpeg-js's whole decode.
-  scanWork: 2 ** 23,
+  // 67,108,864 units of scan work, every scan's together (S-172, D-251):
+  // each block a scan visits weighs 8 plus its band's coefficients. Real
+  // progressive photographs the plan accepts here take 20 to 60 million
+  // (a 4,000 × 3,000 4:2:0 one about 56 million); hostile files of a
+  // thousand scans held jpeg-js's whole decode for 1 to 2.7 seconds at
+  // 240 to 570 million. About 0.3 s at most on the build machine.
+  scanWork: 2 ** 26,
 });
 
 /** The largest file an image is made from in process (12 MiB): it is read whole. */

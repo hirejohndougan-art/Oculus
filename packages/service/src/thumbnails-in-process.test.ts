@@ -363,6 +363,26 @@ describe("a progressive file's scans in process (S-172, D-251)", () => {
     expect(() => planDecode("image/jpeg", bytes, THUMBNAIL_LIMITS)).not.toThrow();
   });
 
+  it("weighs each scan by its band: wide refinement scans repeated are refused too (review)", async () => {
+    // 720² grey, 990 refinement scans of coefficients 1 to 63 (EOB runs):
+    // about 15 KB, and 2.7 s of jpeg-js's whole decode when each scan was
+    // counted as one visit a block (the independent review's file).
+    const side = 720;
+    const blocks = Math.ceil(side / 8) ** 2;
+    const scans: RawScan[] = [
+      { comps: [0], ss: 0, se: 0, ah: 0, al: 0, bits: rawDcCode(0).repeat(blocks) },
+      { comps: [0], ss: 1, se: 63, ah: 0, al: 1, bits: eobRun(blocks) },
+    ];
+    while (scans.length < 990) {
+      scans.push({ comps: [0], ss: 1, se: 63, ah: 1, al: 0, bits: eobRun(blocks) });
+    }
+    const bytes = rawProgressiveJpeg({ width: side, height: side, scans });
+    expect(bytes.length).toBeLessThan(32 * 1024);
+    const started = performance.now();
+    expect(codeOf(await fresh().render("image/jpeg", bytes, 480))).toBe("not_here");
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   it("still makes real progressive photographs, whole and scaled", async () => {
     const levels = (k: number, bx: number, by: number): number =>
       (k * 70 + bx * 13 + by * 29) % 256;

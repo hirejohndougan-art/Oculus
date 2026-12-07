@@ -263,6 +263,9 @@ export const DOWNLOADS_EVERY_MS = 10_000;
 /** How often a server on a port makes the public cards' wanted pictures (S-194). */
 export const CARD_PICTURES_EVERY_MS = 60_000;
 
+/** How many it makes a minute for an organization there when images are made in its own process. */
+export const CARD_PICTURES_IN_PROCESS = 4;
+
 /** How often the file sweep runs (and once at startup). */
 export const FILE_SWEEP_EVERY_MS = 15 * 60_000;
 
@@ -921,11 +924,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             if (running !== undefined || stop.signal.aborted) return;
             running = (async () => {
               for (;;) {
+                // On a server that stays up and makes images in its own
+                // process, visitors share its event loop: a few a minute
+                // (independent review). The cron run serves nobody.
+                const inProcess =
+                  !cronRun && (await renderer.where?.().catch(() => undefined)) === "in-process";
                 const done = await makeWantedThumbnails({
                   store: files,
                   renderer,
                   organizations,
                   signal: stop.signal,
+                  ...(inProcess ? { perOrganization: CARD_PICTURES_IN_PROCESS } : {}),
                 });
                 // Again only in the cron run, and only while the last pass made progress.
                 if (!cronRun || stop.signal.aborted || done.made + done.marked === 0) break;
