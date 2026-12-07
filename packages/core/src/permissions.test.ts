@@ -60,6 +60,8 @@ describe("the built-in roles", () => {
         "media.attach",
         "donors.view",
         "donors.edit",
+        "researchers.view",
+        "researchers.edit",
         "site.settings",
         "site.people",
       ],

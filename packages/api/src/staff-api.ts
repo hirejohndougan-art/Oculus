@@ -248,6 +248,7 @@ import {
   collectionEventApiRoutes,
   exhibitionApiRoutes,
   loanApiRoutes,
+  researcherApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
@@ -866,6 +867,10 @@ export function refused(
         // Another organization's gift, one of an agent out of reach and a
         // missing one alike (T-142c).
         (i.code === "unknown_gift" && onPath(i, "giftId")) ||
+        // A researcher out of the person's sites, another organization's and
+        // a missing one alike, and their visits (T-198a).
+        (i.code === "unknown_researcher" && onPath(i, "researcherId")) ||
+        (i.code === "unknown_visit" && onPath(i, "visitId")) ||
         (i.code === "unknown_pledge" && onPath(i, "pledgeId")) ||
         (i.code === "unknown_hours" && onPath(i, "entryId")) ||
         // Another organization's location, container profile or barcode
@@ -2978,11 +2983,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
+<<<<<<< HEAD
     // Members, gifts, pledges and volunteers (T-142b to T-142e, D-338): their
     // module loaded on first use.
     ...lazyRoutes(GIVING_ROUTES, async () =>
       (await import("./memberships-api.js")).givingApiRoutes({ service, log, signedIn }),
     ),
+=======
+    ...membershipApiRoutes({ service, log, signedIn }),
+    ...giftApiRoutes({ service, log, signedIn }),
+    ...volunteerApiRoutes({ service, log, signedIn }),
+    // Reading-room researchers and their visits (T-198a, D-344).
+    ...researcherApiRoutes({ service, log, signedIn }),
+>>>>>>> lockbr
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).

@@ -2,6 +2,20 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:01 CT — E1 — T-142f1 A donor's giving on their page
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `accessions/Giving.tsx` on the donor's page (memberships, gifts, pledges with their standing, volunteering; add a membership, record a gift, log hours); the giving routes (T-142b to T-142e) behind `lazyRoutes`, since T-142b had taken one-request mode's start-up to 331 of 330
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, `npm run build` and `npm run budgets` (start-up 330 of 330, admin 459 KB of 480) and targeted tests (165 in 14 files) passed with main merged
+- Next: T-142f2 (levels, funds and campaigns screens; hours by year)
+
+## 2026-12-07 17:00 CT — E2 — T-192a to T-192e (b, e), S-284, T-145c, S-254, T-198a
+- Result: done (merged, not reviewed in Stage 3; S-284, T-145c, S-254 and T-198a risky). T-192a was merged earlier today by E2.
+- What changed: the new field kinds' inputs and template choices (T-192b); measurements in both systems of units (T-192e, D-343); dcterms replaces/isReplacedBy and the agent mapping (S-284, D-328 amended); Quick capture's offline queue (T-145c, D-337); a test that 0339 closes S-254; the reading room's researcher register in core, the database (0354, 0355), the service and the API (T-198a, D-344). Main's storage test fixed (gifts, memberships and volunteers are staff-only modules using storage's checks).
+- Decisions: D-337, D-343, D-344; D-335 and D-328 amended. Filed S-321 (main's one-request start-up at 331 modules).
+- Review: independent subagents: T-145c twice (findings fixed: write-backs only to kept entries, every end of a session stops sending, one run across tabs, sent drafts keep later photos, time limits, storage fallback), T-198a once (ID numbers in any script, another site's visits, never through Claude at any level; backups and unit grants written into D-344).
+- Gate: the full gate didn't fit this 2-CPU session after main kept moving: one full run on an earlier batch (T-192a/b, S-284, T-145c, T-192e) passed every step to the tests, which failed only in desktop-database.test.ts's S-034d case under load (28 of 28 pass alone). On the final batch: Prettier, case check, the whole type check, ESLint on the changed files, the build, budgets (admin 460 KB; one-request start-up 331, the same as main alone: S-321), and targeted tests (core, the admin's records, settings, frame and screens, the researcher, EAC-CPF and custom-role API tests, migrate, migrate-upgrade, fingerprints, second-factor email): 4,368 passed. End-to-end tests not run.
+- Next: T-198b (requests and checkouts), then T-198c to T-198e; T-192c waits for the page builder (public search), T-192d for T-116.
+
 ## 2026-12-07 16:55 CT — E4 — T-159b1, T-159b2 Events on the record page; events added by the actions that cause them
 - Result: done (merged, not reviewed in Stage 3; T-159b2 risky). T-159b split into T-159b1 to T-159b3; T-159b3 (events in reports) waits for T-143a.
 - What changed: the record page lists its collection management events and editors add one; a container merge and a rehousing move add "rehoused" in their own transaction (one insert); a batch upload adds "digitized" to each existing record that gained files. Also fixes main's end-to-end test (System settings moved into the Settings menu by S-307, so the gate failed there).

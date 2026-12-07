@@ -288,3 +288,61 @@ describe("what a proposed draft would change (S-098a)", () => {
     expect(differenceLabel("unknownProperty", template)).toBe("unknownProperty");
   });
 });
+
+describe("the new field kinds' form values (T-192b, D-335)", () => {
+  const roundTrip = (kind: FieldDefinition["kind"], stored: unknown) =>
+    storedValueOf(field("f", kind), formValueOf(field("f", kind), stored));
+
+  it("reads each stored shape into the form and writes the same value back", () => {
+    expect(formValueOf(field("n", "number"), 3.5)).toBe("3.5");
+    expect(formValueOf(field("m", "measurement"), { dimensions: [8, 10], unit: "in" })).toEqual({
+      d1: "8",
+      d2: "10",
+      d3: "",
+      unit: "in",
+    });
+    expect(formValueOf(field("y", "yes_no"), false)).toBe("no");
+    expect(formValueOf(field("d", "duration"), "PT1H30M")).toEqual({
+      hours: "1",
+      minutes: "30",
+      seconds: "",
+    });
+    for (const [kind, stored] of [
+      ["number", -12.25],
+      ["measurement", { dimensions: [20.3, 25.4, 2], unit: "cm" }],
+      ["money", { amount: 1250.5, currency: "USD" }],
+      ["yes_no", true],
+      ["yes_no", false],
+      ["duration", "PT45S"],
+      ["coordinates", { lat: 29.46, lon: -95.05 }],
+      ["email", "curator@example.org"],
+      ["phone", "+1 281 555 0100"],
+    ] as const) {
+      expect(roundTrip(kind, stored), kind).toEqual(stored);
+    }
+  });
+
+  it("turns what is typed into numbers, and leaves anything else as typed for the server to refuse", () => {
+    const num = field("n", "number");
+    expect(storedValueOf(num, "1,250")).toBe(1250);
+    expect(storedValueOf(num, " 12 ")).toBe(12);
+    expect(storedValueOf(num, "about 12")).toBe("about 12");
+    expect(storedValueOf(num, "")).toBeUndefined();
+    expect(storedValueOf(field("m", "money"), { amount: "12.5", currency: "usd" })).toEqual({
+      amount: 12.5,
+      currency: "USD",
+    });
+    expect(storedValueOf(field("d", "duration"), { hours: "", minutes: "90", seconds: "x" })).toBe(
+      "PT90MxS",
+    );
+    expect(storedValueOf(field("d", "duration"), { hours: "", minutes: "", seconds: "" })).toBe(
+      undefined,
+    );
+    expect(storedValueOf(field("y", "yes_no"), "")).toBeUndefined();
+  });
+
+  it("shows a stored value of another shape as text rather than losing it", () => {
+    expect(formValueOf(field("n", "number"), "twelve")).toBe("twelve");
+    expect(formValueOf(field("y", "yes_no"), "maybe")).toBe("maybe");
+  });
+});
