@@ -27,7 +27,13 @@ import { openDatabase, recordCronEnd, recordCronStart, type DatabaseOptions } fr
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
-import { pathSitesFromEnv, replaceStandIns, withPathSites, type PathSites } from "./path-sites.js";
+import {
+  loadPathSites,
+  pathSitesFromEnv,
+  replaceStandIns,
+  withPathSites,
+  type PathSites,
+} from "./path-sites.js";
 import { publicPoolOptions } from "./public-api.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
@@ -65,18 +71,20 @@ export async function runCgiCron(
   const holdMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 50_000;
   // The public sites as cgi.js sees them, path sites included (D-230), so
   // the pass counts the same sites at the same origins the pages are read at.
-  let paths: PathSites | undefined;
+  let envPaths: PathSites | undefined;
   try {
-    paths = pathSitesFromEnv(env);
+    envPaths = pathSitesFromEnv(env);
   } catch (error) {
     err(`Oculus cron did not run: ${error instanceof Error ? error.message : "bad settings"}`);
     return 1;
   }
+  const db = openDatabase(url, cronPoolOptions());
+  // With the names kept in Oculus (S-197, D-270).
+  const paths = await loadPathSites(env, envPaths, db, err);
   const serverEnv: Record<string, string | undefined> = {
     OCULUS_TRUSTED_PROXY: "loopback",
     ...(paths === undefined ? env : withPathSites(env, paths)),
   };
-  const db = openDatabase(url, cronPoolOptions());
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
   const publicDb =
     publicUrl !== undefined && publicUrl.trim() !== ""

@@ -1,0 +1,112 @@
+/**
+ * A site's public path name (D-230, D-270): on shared hosting every public
+ * site lives at `<admin origin>/<name>/`, the staff admin at `/`. The name
+ * is lower-case letters and digits joined by single hyphens, at most 40,
+ * and never one the admin or the server already uses.
+ *
+ * The rules live here so the service (which stores a site's name, S-197),
+ * the one-request front (`path-sites.ts`, which reads `OCULUS_PATH_SITES`
+ * and the stored names) and the admin's form all check the same thing.
+ */
+import { issue, type Issue } from "./issues.js";
+import { RESERVED_PAGE_SEGMENTS } from "./site-pages.js";
+
+/** Lower-case letters and digits, joined by single hyphens. */
+const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export const MAX_PATH_SITE_NAME = 40;
+
+/**
+ * Names a site may not take: the admin's own first segments (its pages and
+ * files), the server's, and what public pages already reserve.
+ */
+export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
+  ...RESERVED_PAGE_SEGMENTS,
+  "accessions",
+  "audit",
+  "claude-connections",
+  "connect-claude",
+  "deed-templates",
+  "deeds",
+  "donor-links",
+  "donors",
+  "forgot",
+  "health",
+  "icon-192",
+  "icon-512",
+  "icon-maskable-512",
+  "index",
+  "invitation",
+  "loans",
+  // public_html's copies of the sites' fixed files (S-186a, D-254).
+  "oculus-cache",
+  "manifest",
+  "react-aria",
+  "reset",
+  "roles",
+  "settings",
+  "signed-forms",
+  "sites",
+  "two-step",
+  "units",
+]);
+
+/** Whether `name` is well formed (shape and length only, not reserved). */
+export function isPathSiteNameShape(name: unknown): name is string {
+  return typeof name === "string" && name.length <= MAX_PATH_SITE_NAME && NAME.test(name);
+}
+
+/** The problem with `name` as a site's path name, or `undefined` if it may be used. */
+export function pathSiteNameIssue(name: unknown, path: (string | number)[]): Issue | undefined {
+  if (!isPathSiteNameShape(name)) {
+    return issue(
+      path,
+      "invalid_public_path",
+      `A public address name is lower-case letters and digits, joined by single hyphens, at most ${String(MAX_PATH_SITE_NAME)} characters (for example: library).`,
+    );
+  }
+  if (RESERVED_PATH_SITE_NAMES.has(name)) {
+    return issue(
+      path,
+      "reserved_public_path",
+      `"${name}" is used by Oculus itself; choose another name.`,
+    );
+  }
+  return undefined;
+}
+
+/**
+ * A path name suggested from a site's name: accents dropped, letters and
+ * digits kept, everything else a single hyphen, cut to the length limit at
+ * a hyphen where it can be. A reserved or taken name gets `-2`, `-3`…;
+ * `undefined` when the name has no letters or digits to use.
+ */
+export function suggestPathSiteName(
+  siteName: string,
+  taken: (name: string) => boolean = () => false,
+): string | undefined {
+  const plain = siteName
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (plain === "") return undefined;
+  const cut = (text: string, max: number): string => {
+    if (text.length <= max) return text;
+    const short = text.slice(0, max);
+    const at = short.lastIndexOf("-");
+    return (at > 0 ? short.slice(0, at) : short).replace(/-+$/, "");
+  };
+  const base = cut(plain, MAX_PATH_SITE_NAME);
+  const free = (name: string): boolean =>
+    isPathSiteNameShape(name) && !RESERVED_PATH_SITE_NAMES.has(name) && !taken(name);
+  if (free(base)) return base;
+  for (let n = 2; n < 1000; n += 1) {
+    const end = `-${String(n)}`;
+    const name = `${cut(base, MAX_PATH_SITE_NAME - end.length)}${end}`;
+    if (free(name)) return name;
+  }
+  return undefined;
+}

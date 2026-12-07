@@ -36,6 +36,7 @@ import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import {
+  loadPathSites,
   pathSitesFromEnv,
   replaceStandIns,
   isRootRobots,
@@ -124,16 +125,20 @@ export async function answerCgiRequest(
   }
   // Public sites at a path on the admin's host (D-230): checked first, and a
   // bare `/<name>` is sent on to `/<name>/` before anything is built.
-  let paths: PathSites | undefined;
+  let envPaths: PathSites | undefined;
   try {
-    paths = pathSitesFromEnv(env);
+    envPaths = pathSitesFromEnv(env);
   } catch (error) {
     err(`Oculus refused this request: ${error instanceof Error ? error.message : "bad settings"}`);
     return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
   }
+  const db = openDatabase(url, cgiPoolOptions());
+  // With the names kept in Oculus (S-197, D-270): one small query.
+  const paths = await loadPathSites(env, envPaths, db, err);
   const route: PathRoute =
     paths === undefined ? { kind: "other" } : routePathSite(paths, request.url, request.headers);
   if (route.kind === "redirect") {
+    await db.close().catch(() => undefined);
     return {
       status: 308,
       headers: { location: route.location, "cache-control": "no-store" },
@@ -146,7 +151,6 @@ export async function answerCgiRequest(
     ...(paths === undefined ? env : withPathSites(env, paths)),
   };
   const phpLimits = phpLimitsFrom(request.phpLimits);
-  const db = openDatabase(url, cgiPoolOptions());
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
   const publicDb =
     publicUrl !== undefined && publicUrl.trim() !== ""

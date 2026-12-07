@@ -42,6 +42,8 @@ import {
   issue,
   newRecordId,
   newSiteId,
+  pathSiteNameIssue,
+  suggestPathSiteName,
   mayManageRole,
   permits,
   validateEadSettings,
@@ -58,6 +60,8 @@ import {
   deleteRoleAssignment,
   insertRoleAssignment,
   insertSite,
+  listStoredPathSites,
+  writeSitePublicPath,
   isAssignmentCursor,
   isMember,
   listRoleAssignments,
@@ -147,8 +151,28 @@ export interface AdminOperations {
     context: ServiceContext,
     options?: unknown,
   ): Promise<ServiceResult<RoleAssignmentPage>>;
-  /** Makes a site (system managers): in `organizationId`, or the session's organization. */
-  createSite(context: ServiceContext, request: unknown): Promise<ServiceResult<Site>>;
+  /**
+   * Makes a site (system managers): in `organizationId`, or the session's
+   * organization. `publicPath` is its public path name on shared hosting
+   * (D-230, D-270): a name, `null` for none, or left out to have one
+   * suggested from the site's name (S-197).
+   */
+  createSite(
+    context: ServiceContext,
+    request: unknown,
+    options?: PathSiteOptions,
+  ): Promise<ServiceResult<Site & { readonly publicPath: string | null }>>;
+  /**
+   * Gives a site its public path name, or takes it away (`null`), for
+   * system managers (S-197, D-270). The old name keeps sending old links on.
+   */
+  setSitePublicPath(
+    context: ServiceContext,
+    request: unknown,
+    options?: PathSiteOptions,
+  ): Promise<ServiceResult<SitePublicPath>>;
+  /** Every site's public path name, for system managers (S-197). */
+  listSitePublicPaths(context: ServiceContext): Promise<ServiceResult<readonly SitePublicPath[]>>;
   /** Renames a site (system managers). */
   renameSite(context: ServiceContext, request: unknown): Promise<ServiceResult<Site>>;
   /** System settings (system managers). */
@@ -499,6 +523,53 @@ export async function revokeRoleIn(
   return { ok: true, value: found };
 }
 
+/** A site's public path name (S-197, D-270). */
+export interface SitePublicPath {
+  readonly organizationId: OrganizationId;
+  readonly siteId: SiteId;
+  readonly publicPath: string | null;
+}
+
+/**
+ * Path names the server's own settings file holds (`OCULUS_PATH_SITES`,
+ * D-230): they win on a clash, so Oculus never gives one of these names to
+ * another site, and a site listed there is changed there.
+ */
+export interface PathSiteOptions {
+  readonly fixed?: readonly { readonly name: string; readonly siteId: string }[];
+}
+
+/** Refused when the settings file lists the site: its address is changed there. */
+function fixedSiteRefusal(
+  siteId: string,
+  fixed: PathSiteOptions["fixed"],
+): ServiceResult<never> | undefined {
+  const own = fixed?.find((f) => f.siteId === siteId);
+  if (own === undefined) return undefined;
+  return refusal(
+    ["publicPath"],
+    "public_path_fixed",
+    `This site's public address (/${own.name}/) is set in the server's settings file (OCULUS_PATH_SITES). Change it there, or take it out there first.`,
+  );
+}
+
+/** The problem with `name` as a path name (core's rules, then the settings file's names). */
+function pathNameRefusal(
+  name: unknown,
+  fixed: PathSiteOptions["fixed"],
+): ServiceResult<never> | undefined {
+  const bad = pathSiteNameIssue(name, ["publicPath"]);
+  if (bad !== undefined) return refusal([...bad.path], bad.code, bad.message);
+  if (fixed?.some((f) => f.name === name)) {
+    return refusal(
+      ["publicPath"],
+      "public_path_taken",
+      `Another site's public address is already "${String(name)}". Choose another name.`,
+    );
+  }
+  return undefined;
+}
+
 export function adminOperations(run: Runner): AdminOperations {
   /** Refused unless the actor is an active system manager. */
   async function systemManager(
@@ -597,15 +668,15 @@ export function adminOperations(run: Runner): AdminOperations {
       });
     },
 
-    async createSite(context, request) {
+    async createSite(context, request, options) {
       return run("createSite", context, async (tx, who) => {
         const allowed = await systemManager(tx, who);
         if (!allowed.ok) return allowed;
-        if (!hasOnly(request, ["organizationId", "name"])) {
+        if (!hasOnly(request, ["organizationId", "name", "publicPath"])) {
           return refusal(
             ["request"],
             "invalid_request",
-            "A new site is a name and an organizationId.",
+            "A new site is a name, an organizationId and (if wanted) a publicPath.",
           );
         }
         const organizationId = own(request, "organizationId") ?? who.organizationId;
@@ -616,7 +687,98 @@ export function adminOperations(run: Runner): AdminOperations {
             "An organization ID is a lowercase version 4 UUID.",
           );
         }
-        return insertSite(tx, { id: newSiteId(), organizationId, name: own(request, "name") });
+        const id = newSiteId();
+        const asked = own(request, "publicPath");
+        if (asked !== undefined && asked !== null) {
+          const bad = pathNameRefusal(asked, options?.fixed);
+          if (bad !== undefined) return bad;
+        }
+        const made = await insertSite(tx, { id, organizationId, name: own(request, "name") });
+        if (!made.ok) return made;
+        // Left out: a name suggested from the site's, never one in use
+        // (current or former) nor one the settings file holds (S-197).
+        let publicPath: string | null = null;
+        if (asked === undefined) {
+          const stored = new Set((await listStoredPathSites(tx)).map((p) => p.name));
+          for (const f of options?.fixed ?? []) stored.add(f.name);
+          publicPath = suggestPathSiteName(made.value.name, (n) => stored.has(n)) ?? null;
+        } else if (typeof asked === "string") {
+          publicPath = asked;
+        }
+        if (publicPath !== null) {
+          const written = await writeSitePublicPath(
+            tx,
+            organizationId,
+            id,
+            publicPath,
+            allowed.value,
+          );
+          if (!written.ok) return written;
+        }
+        return { ok: true, value: Object.freeze({ ...made.value, publicPath }) };
+      });
+    },
+
+    async setSitePublicPath(context, request, options) {
+      return run("setSitePublicPath", context, async (tx, who) => {
+        const allowed = await systemManager(tx, who);
+        if (!allowed.ok) return allowed;
+        if (!hasOnly(request, ["organizationId", "siteId", "publicPath"])) {
+          return refusal(
+            ["request"],
+            "invalid_request",
+            "A public address change is siteId, publicPath (a name, or null for none) and (if not the session's) organizationId.",
+          );
+        }
+        const organizationId = own(request, "organizationId") ?? who.organizationId;
+        const siteId = own(request, "siteId");
+        if (!isOrganizationId(organizationId) || !isSiteId(siteId)) {
+          return refusal(["siteId"], "unknown_site", UNKNOWN_SITE);
+        }
+        if ((await readSite(tx, organizationId, siteId)) === undefined) {
+          return refusal(["siteId"], "unknown_site", UNKNOWN_SITE);
+        }
+        const asked = own(request, "publicPath");
+        // null takes the address away; a site the settings file lists is
+        // changed only there either way.
+        const bad =
+          fixedSiteRefusal(siteId, options?.fixed) ??
+          (asked === null ? undefined : pathNameRefusal(asked, options?.fixed));
+        if (bad !== undefined) return bad;
+        const written = await writeSitePublicPath(
+          tx,
+          organizationId,
+          siteId,
+          typeof asked === "string" ? asked : null,
+          allowed.value,
+        );
+        if (!written.ok) return written;
+        return {
+          ok: true,
+          value: Object.freeze({ organizationId, siteId, publicPath: written.value.name }),
+        };
+      });
+    },
+
+    async listSitePublicPaths(context) {
+      return run("listSitePublicPaths", context, async (tx, who) => {
+        const allowed = await systemManager(tx, who);
+        if (!allowed.ok) return allowed;
+        const stored = await listStoredPathSites(tx);
+        return {
+          ok: true,
+          value: Object.freeze(
+            stored
+              .filter((p) => p.current)
+              .map((p) =>
+                Object.freeze({
+                  organizationId: p.organizationId,
+                  siteId: p.siteId,
+                  publicPath: p.name,
+                }),
+              ),
+          ),
+        };
       });
     },
 
