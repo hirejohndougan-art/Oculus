@@ -117,3 +117,69 @@ export async function readPublicRecordFiles(
     return Object.freeze(files.map(fileOf));
   });
 }
+
+/** Where a scan of an item shared into a public site lives (S-190, D-314). */
+export interface SharedScanHome {
+  readonly organizationId: OrganizationId;
+  readonly siteId: SiteId;
+  /** The shared item the scan represents. */
+  readonly itemId: RecordId;
+}
+
+/**
+ * The files of a scan (a digital asset) that represents an item shared into
+ * `siteId` of `organizationId` (S-190, D-314), as its home site serves
+ * them, with where it lives; `undefined` unless `shared_scan_home` (0322)
+ * answers: the scan public on its own home site, its item's share into the
+ * site accepted and the item public at home (D-111's rules), the scan's
+ * home the item's, its ID unambiguous. Its files are then
+ * `public_record_files` for the home organization and site, the home
+ * site's own rules. Both from one Repeatable Read, read-only transaction
+ * (a share ended or an item withdrawn meanwhile can't answer half), each
+ * statement under `timeLimitMs` (S-037), through the public reader.
+ */
+export async function readSharedScanFiles(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  scanId: RecordId,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<{ readonly home: SharedScanHome; readonly files: readonly PublicFile[] } | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(scanId)) {
+    return undefined;
+  }
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const [found] = await tx.rows<{ home: Record<string, unknown> | null }>(sql`
+      SELECT public.shared_scan_home(${organizationId}::uuid, ${siteId}::uuid,
+        ${scanId}::uuid) AS home`);
+    const raw = found?.home ?? null;
+    if (raw === null) return undefined;
+    const homeOrg = raw.organizationId;
+    const homeSite = raw.siteId;
+    const itemId = raw.itemId;
+    if (!isOrganizationId(homeOrg) || !isSiteId(homeSite) || !isRecordId(itemId)) {
+      return undefined;
+    }
+    const rows = await tx.rows<{ files: unknown }>(sql`
+      SELECT public.public_record_files(${homeOrg}::uuid, ${homeSite}::uuid,
+        ${scanId}::uuid) AS files`);
+    const files = rows[0]?.files;
+    if (!Array.isArray(files)) throw new Error("Public files don't read as a list.");
+    return Object.freeze({
+      home: Object.freeze({ organizationId: homeOrg, siteId: homeSite, itemId }),
+      files: Object.freeze(files.map(fileOf)),
+    });
+  });
+}

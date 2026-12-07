@@ -202,6 +202,15 @@ copies at each update. The folder is safe to delete at any time: the copies
 come back as they are asked for. `OCULUS_STATIC_CACHE='off'` in
 `~/oculus.env` stops new copies.
 
+This works for every site with a public address, whether its name is in
+`OCULUS_PATH_SITES` or was given in Oculus (Settings › Sites): Oculus tells
+`index.php` which site each answer is for (S-233, D-310). Each site's folder
+remembers which site it was made for (a `.htowner` file the web server never
+serves); if the name is later given to another site, or taken away, the old
+copies are removed the first time one of its pages is asked for. Copy the
+new `index.php` into `public_html` when you update past S-233; until then the
+old one keeps copies only for the names in `OCULUS_PATH_SITES`, as before.
+
 To check it: open a public page, then in the browser's developer tools
 (Network) reload; `site.css` should answer in a few milliseconds, and the
 folder `public_html/oculus-cache/` should hold the site's name.
@@ -270,6 +279,12 @@ for 30 seconds whenever the app didn't take a request, saying why).
 requests are answered the old way. If the app runs somewhere update.sh can't
 reach, the log says to restart it in Site Tools.
 
+**A site's public address given in Oculus** (Settings › Sites, or the
+connector) works in the app without a restart: it reads the addresses again
+every few seconds, and at once after a change made through it (S-234,
+D-310). A change to `~/oculus.env` itself (`OCULUS_PATH_SITES` among others)
+still needs the app restarted in Site Tools.
+
 **To turn it off,** remove `OCULUS_ALWAYS_ON_URL` from `~/oculus.env` and stop
 the app.
 
@@ -316,6 +331,19 @@ reaches the site within half an hour, without a review (D-003).
   its migrations and the writer's grants as the owner, switches over, and you
   delete the file again. The owner's password never stays on the server for
   cron.
+- **Or install it from the admin** (T-126, D-308). In System settings >
+  Updates, a waiting database update has an "Install the database update"
+  button. You sign in again (your password and code), give the database
+  owner's user name and password, and keep the page open: within 5 minutes
+  the update job (cron) takes the password over a private socket, uses it in
+  memory for the backup, the migrations and the writer's grants, switches
+  over, and forgets it. Nothing is written to a file or the log; the tab
+  shows each step, and if anything fails the site stays on its version and
+  the tab names the backup. The cron job must run `update.sh --when-due`
+  every 5 minutes. Anyone who can run code as your hosting account could
+  intercept the password (as they could read `~/oculus-owner.env` during an
+  SSH install), and the first install of a version with this button still
+  goes over SSH. If your browser offers to save the owner's password, say no.
 - **The backup before a database change** (D-271). If Oculus can't make it
   (no `pg_dump` as new as the database; the command says so), nothing
   changes. Make a backup yourself in Site Tools >
