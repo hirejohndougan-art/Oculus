@@ -279,13 +279,7 @@ describe("storage stays staff-only", () => {
       .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !/\.test\.ts$|\.fixtures\.ts$/.test(f))
       .filter((f) => f !== "storage.ts")
       .filter((f) => mentions.test(readFileSync(join(here, f), "utf8")));
-    // container-text.ts (T-133e3): box and folder text into containers, staff-only like storage.
-    expect(importers.sort()).toEqual([
-      "condition-checks.ts",
-      "container-text.ts",
-      "index.ts",
-      "loans.ts",
-    ]);
+    expect(importers.sort()).toEqual(["condition-checks.ts", "index.ts", "loans.ts"]);
     expect(mentions.test('await import("./storage")')).toBe(true);
     expect(mentions.test('from "../core/storage.js"')).toBe(true);
   });
