@@ -919,8 +919,10 @@ export interface SortableField {
 export const MAX_SORT_CHOICES = 10;
 
 /**
- * The organization's sortable fields (S-214, D-304): each public `date`
- * field a current template marks `sortable`, by key (the first label by
+ * The site's sortable fields (S-214, D-304): each public `date` field a
+ * current template of the organization marks `sortable` and for which the
+ * site's public index holds at least one sort key (so one its public output
+ * shows), by key (the first label by
  * template key when two templates share one), at most `MAX_SORT_CHOICES`.
  * Only the key and label of a public field: never a value, never a
  * staff-only field (core refuses `sortable` on one; checked here again).
@@ -928,8 +930,9 @@ export const MAX_SORT_CHOICES = 10;
 export async function sortableFieldsOf(
   db: Queryable,
   organizationId: string,
+  siteId: string,
 ): Promise<readonly SortableField[]> {
-  if (!isOrganizationId(organizationId)) bad();
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   const rows = await db.rows<{ key: string; label: string }>(sql`
     SELECT DISTINCT ON (f.field ->> 'key') f.field ->> 'key' AS key, f.field ->> 'label' AS label
     FROM (
@@ -943,6 +946,12 @@ export async function sortableFieldsOf(
            THEN t.definition -> 'fields' ELSE '[]'::jsonb END) AS f(field)
     WHERE f.field ->> 'sortable' = 'true' AND f.field ->> 'kind' = 'date'
       AND f.field ->> 'visibility' = 'public'
+      -- Only a field this site's index holds keys for: one its public output
+      -- shows (mapped, not hidden on the site), so no other label is offered.
+      AND EXISTS (
+        SELECT 1 FROM public.public_search_documents d
+        WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+          AND d.sort_fields ? (f.field ->> 'key'))
     ORDER BY f.field ->> 'key', t.key
     LIMIT ${MAX_SORT_CHOICES}`);
   return Object.freeze(

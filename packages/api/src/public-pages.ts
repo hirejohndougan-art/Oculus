@@ -5274,8 +5274,17 @@ export function publicPages(options: PublicPageOptions): {
           // S-214: the organization's sortable public fields (keys and labels
           // only), an optional read, cached with the page's other reads.
           const sortFields = await optional("sort-fields", () =>
-            sortableFieldsOf(listDb, site.organizationId),
+            sortableFieldsOf(listDb, site.organizationId, site.siteId),
           );
+          // A field sort this site doesn't offer is an address no page of ours makes.
+          const asked = sortOptionsOf(state.sort).fieldSort;
+          if (
+            asked !== undefined &&
+            sortFields !== undefined &&
+            !sortFields.some((f) => f.key === asked.field)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
           return searchResultsPage(draw, state, view, {
             state,
             view,

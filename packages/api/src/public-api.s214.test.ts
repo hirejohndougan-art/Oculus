@@ -213,11 +213,12 @@ describe("sort keys in the public index (S-214)", () => {
   });
 
   it("offers only public sortable fields, by key and label", async () => {
-    expect(await sortableFieldsOf(w.db, w.a)).toEqual([
-      { key: "found_on", label: "Date found" },
+    // found_on is sortable but the site's mapping doesn't show it: not offered.
+    expect(await sortableFieldsOf(w.db, w.a, w.a1)).toEqual([
       { key: "made_on", label: "Date made" },
     ]);
-    expect(await sortableFieldsOf(w.db, w.b)).toEqual([]);
+    expect(await sortableFieldsOf(w.db, w.a, w.a2)).toEqual([]);
+    expect(await sortableFieldsOf(w.db, w.b, w.b1)).toEqual([]);
   });
 });
 
@@ -229,6 +230,7 @@ describe("the search page's Sort (S-214)", () => {
     expect(page.body).toMatch(/<option value="f\.made_on\.desc" selected>Date made, newest first/);
     expect(links(page.body)).toEqual([ids.newest, ids.middle, ids.oldest, ids.none]);
     expect(page.body).not.toContain("kept_on");
+    expect(page.body).not.toContain("Date found");
     expect(page.body).not.toContain("mill draft");
   });
 
@@ -240,7 +242,16 @@ describe("the search page's Sort (S-214)", () => {
   });
 
   it("answers 404 for a sort no page of ours makes", async () => {
-    for (const sort of ["f.", "f.Made", "f.made_on.up", "f.constructor", "field.made_on"]) {
+    for (const sort of [
+      "f.",
+      "f.Made",
+      "f.made_on.up",
+      "f.constructor",
+      "field.made_on",
+      "f.found_on",
+      "f.kept_on",
+      "f.nothing",
+    ]) {
       const page = await get(`/search?q=mill&sort=${encodeURIComponent(sort)}`);
       expect(page.statusCode, sort).toBe(404);
     }
