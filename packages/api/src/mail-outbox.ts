@@ -2,10 +2,12 @@
  * The outbox (T-040, D-085): messages are handed over here and sent later,
  * off the request path, by a small in-process worker.
  *
- * - **Two lanes** (`laneOf`): links (reset links, set-up codes, invitations)
- *   and notices (the two-step alert, the password-changed notice), each with
- *   its own capacity, per-recipient limit and retry policy, so notices can
- *   never keep a link from being queued (review M1).
+ * - **Three lanes** (`laneOf`): links (reset links, set-up codes, invitations),
+ *   notices (the two-step alert, the password-changed notice) and bulk
+ *   (renewal reminders to members, T-142g2), each with its own capacity,
+ *   per-recipient limit and retry policy, so notices can never keep a link
+ *   from being queued (review M1), nor a batch of reminders a notice; and a
+ *   bulk message is sent only when no link or notice waits.
  * - **`enqueue` only checks and queues**; it never waits for a mail server.
  *   So the time a caller spends handing over a message doesn't depend on the
  *   mail server, and (with D-078's reply sent before anything about the
@@ -164,7 +166,7 @@ export function classifyMailError(error: unknown): MailErrorClass {
  * own per-recipient hourly limit, so a flood of notices can never keep a
  * person's reset link, or an admin's own, from being queued.
  */
-export type MailLane = "link" | "notice";
+export type MailLane = "link" | "notice" | "bulk";
 
 export function laneOf(kind: MailKind): MailLane {
   return kind === "two_step_alert" ||
@@ -173,7 +175,9 @@ export function laneOf(kind: MailKind): MailLane {
     kind === "deed_copy" ||
     kind === "update_rolled_back"
     ? "notice"
-    : "link";
+    : kind === "membership_reminder"
+      ? "bulk"
+      : "link";
 }
 
 /** One lane's settings. */
@@ -196,6 +200,13 @@ export interface OutboxOptions extends LaneOptions {
   readonly log: (record: ApiLogRecord) => void;
   /** The notice lane's settings; the top-level ones are the link lane's. */
   readonly notices?: LaneOptions;
+  /**
+   * The bulk lane's (T-142g2: renewal reminders staff send to members): its
+   * own queue (200) and one message per recipient an hour, so a batch of
+   * reminders never fills the security notices' lane, and it is sent only
+   * when nothing else waits.
+   */
+  readonly bulk?: LaneOptions;
   /** Time limit for one send (default 30 s). */
   readonly sendTimeoutMs?: number;
   /** Sends at once, both lanes together (default 2). */
@@ -286,6 +297,13 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
       maxQueued: 500,
       perRecipientPerHour: 20,
     }),
+    bulk: lane(options.bulk ?? {}, {
+      maxAttempts: 5,
+      baseDelayMs: 60_000,
+      maxDelayMs: 3_600_000,
+      maxQueued: 200,
+      perRecipientPerHour: 1,
+    }),
   };
   const sendTimeoutMs = bounded(options.sendTimeoutMs, 30_000, 1, 300_000);
   const concurrency = bounded(options.concurrency, 2, 1, 16);
@@ -309,7 +327,7 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
     }
   };
 
-  const size = (): number => lanes.link.count + lanes.notice.count;
+  const size = (): number => lanes.link.count + lanes.notice.count + lanes.bulk.count;
 
   const settle = (): void => {
     if (size() !== 0) return;
@@ -345,7 +363,9 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
 
   const pump = (): void => {
     while (!closed && sending.size < concurrency && ready.length > 0) {
-      const entry = ready.shift();
+      // Links and notices first: a bulk message waits while anything else does.
+      const first = ready.findIndex((e) => e.lane !== "bulk");
+      const [entry] = ready.splice(first === -1 ? 0 : first, 1);
       if (entry === undefined) break;
       const run = attempt(entry).finally(() => {
         sending.delete(run);

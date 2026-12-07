@@ -606,6 +606,41 @@ describe("templates", () => {
     });
   });
 
+  it("makes a screen for some roles (T-155e), offering custom roles too", async () => {
+    const sent = server({
+      "GET /api/custom-roles": [
+        200,
+        { roles: [{ key: "volunteer", label: "Volunteer <i>x</i>", permissions: [] }] },
+      ],
+      "PUT /api/templates/lantern": (s) => [
+        200,
+        {
+          key: "lantern",
+          version: 4,
+          template: { key: "lantern", ...(s.body as { template: object }).template },
+          publishedRecords: [],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    const { container } = renderAt("/settings/templates/lantern");
+    await screen.findByRole("region", { name: "Maker" });
+    expect(screen.getByText("No screens.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "+ Add a screen" }));
+    await user.type(screen.getByRole("textbox", { name: /^Screen 1: name/ }), "Volunteers");
+    await user.click(await screen.findByRole("checkbox", { name: "Volunteer <i>x</i>" }));
+    await user.click(screen.getByRole("checkbox", { name: "Scanner" }));
+    await user.click(screen.getByRole("checkbox", { name: "Maker" }));
+    expect(container.querySelector("i")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    const body = put?.body as { template: Record<string, unknown> };
+    expect(body.template.screens).toEqual([
+      { key: "screen_1", label: "Volunteers", roles: ["volunteer", "scanner"], fields: ["maker"] },
+    ]);
+  });
+
   it("existing field keys can't be changed", async () => {
     server();
     renderAt("/settings/templates/lantern");

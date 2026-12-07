@@ -181,10 +181,10 @@ const COVERED = [
   // custom_roles' permission check with the researcher permissions (T-198a);
   // the rows are untouched.
   "0354_researcher_permissions.sql",
-  // 0357 (S-309, S1) rewrites second_step_passes' method check with
+  // 0363 (S-309, S1) rewrites second_step_passes' method check with
   // `password` and its no-factor check for it: the test below keeps the
   // seed's passes through it.
-  "0357_sign_in_rules.sql",
+  "0363_sign_in_rules.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1806,8 +1806,8 @@ describe("upgrading a database that holds data", () => {
     });
   });
 
-  it("keeps passed second steps through 0357, and takes a password pass only without a factor", async () => {
-    const { db, url } = await migratedTo("0357");
+  it("keeps passed second steps through 0363, and takes a password pass only without a factor", async () => {
+    const { db, url } = await migratedTo("0363");
     const admin = randomUUID();
     const factor = randomUUID();
     await db.transaction(async (q) => {
@@ -1848,7 +1848,7 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
 
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0357_sign_in_rules.sql");
+    expect(result.applied).toContain("0363_sign_in_rules.sql");
     expect(await rows()).toEqual(before);
     // No rule stored: the password alone isn't allowed.
     expect(await db.rows(sql`SELECT public.sign_in_password_only_allowed() AS allowed`)).toEqual([

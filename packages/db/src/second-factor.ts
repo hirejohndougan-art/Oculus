@@ -360,7 +360,7 @@ const NOT_MOVED_FROM_AUTHENTICATOR: SecondStepRefusal = Object.freeze({
 /** The pass for no second step, on a desktop install (T-105a, 0265). */
 const DESKTOP_PASS: NoCodePass = Object.freeze({ method: "desktop", factorId: null });
 
-/** The pass for the password alone, while the sign-in rule allows it (S-309, 0357). */
+/** The pass for the password alone, while the sign-in rule allows it (S-309, 0363). */
 const PASSWORD_PASS: NoCodePass = Object.freeze({ method: "password", factorId: null });
 
 /** A pass with no code: the desktop's, or the password alone's. */
@@ -1354,7 +1354,7 @@ export async function completeDesktopSignIn(
  * new token, as after a code. Refused as `code_required` when the rule
  * doesn't allow it, or the person set up a second step (then their code is
  * asked for); the database checks the stored rule and the set-up again in
- * the transaction that makes the session full (0357). Promotion's own
+ * the transaction that makes the session full (0363). Promotion's own
  * refusals (`choose_organization` and the rest) as `completeSecondStep`.
  */
 export async function completePasswordOnlySignIn(
@@ -2019,7 +2019,7 @@ export async function desktopInstall(db: Queryable): Promise<boolean> {
  * Whether the stored sign-in rule allows the password alone (S-309, D-342).
  * Stored settings core no longer accepts never do: a broken settings row
  * must not let the password alone in. The database reads the rule again
- * when the pass is written (0357).
+ * when the pass is written (0363).
  */
 async function passwordOnlyRule(q: Queryable): Promise<boolean> {
   const stored = await readSystemSettings(q);
@@ -2054,7 +2054,7 @@ function desktopAllowedBy(options: unknown): boolean {
 
 /**
  * Whether a reset by the password alone is refused for `targetUserId`
- * (S-309, 0357): they have an authenticator (a move's, not yet confirmed,
+ * (S-309, 0363): they have an authenticator (a move's, not yet confirmed,
  * isn't one in use) or are a system manager.
  */
 async function passwordMayNotReset(q: Queryable, targetUserId: UserId): Promise<boolean> {
@@ -2701,7 +2701,7 @@ export async function resetSecondFactor(
     if (code === undefined) {
       const pass = await noCodePass(db, factor, desktopAllowedBy(options));
       if (pass === undefined) return refused(CODE_REQUIRED.code, CODE_REQUIRED.message);
-      // S-309 (0357): the password alone resets neither someone's
+      // S-309 (0363): the password alone resets neither someone's
       // authenticator nor a system manager; the database refuses it too.
       if (pass.method === "password" && (await passwordMayNotReset(db, targetUserId))) {
         return refused(PASSWORD_RESET_REFUSED.code, PASSWORD_RESET_REFUSED.message);

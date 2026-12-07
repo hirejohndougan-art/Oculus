@@ -1,7 +1,15 @@
 import { isArtifactIconId } from "@oculus/core";
 import { describe, expect, it } from "vitest";
-import { HOME_BANNER_ICONS, homeBannerCss, homeBannerIcons } from "./home-banner.js";
-import { DEFAULT_LOOK, defaultHomePage, layout, siteCss, type Look } from "./public-pages.js";
+import {
+  DEFAULT_LOOK,
+  HOME_BANNER_ICONS,
+  defaultHomePage,
+  homeBannerCss,
+  homeBannerIcons,
+  layout,
+  siteCss,
+  type Look,
+} from "./public-pages.js";
 import { html } from "./pages.js";
 
 describe("the home page's banner of falling icons (John, 2026-12-07)", () => {
