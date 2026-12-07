@@ -240,6 +240,7 @@ import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import { loanApiRoutes } from "./loans-api.js";
+import { exhibitionApiRoutes } from "./exhibitions-api.js";
 import { storageApiRoutes } from "./storage-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
@@ -768,6 +769,9 @@ export function refused(
         // Another organization's loan, one naming a record out of sight and
         // a missing one alike (T-076a).
         (i.code === "unknown_loan" && onPath(i, "loanId")) ||
+        // Another organization's exhibition, one naming a record out of sight
+        // and a missing one alike (T-154b).
+        (i.code === "unknown_exhibition" && onPath(i, "exhibitionId")) ||
         // Another organization's location, container profile or barcode
         // and a missing one alike (T-133b).
         (i.code === "unknown_location" && onPath(i, "locationId")) ||
@@ -2747,6 +2751,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
+    // Physical exhibitions (T-154b, D-316).
+    ...exhibitionApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).
     ...authorityApiRoutes({ service, log, signedIn }),
