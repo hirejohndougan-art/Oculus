@@ -35,6 +35,8 @@ export interface Seed {
   readonly siteName: string;
   readonly recordTitle: string;
   readonly assetTitle: string;
+  /** S-310's cataloger, signed in by collections.spec.ts only. */
+  readonly archivistEmail: string;
   /** S-310's invented fonds (a series in it holds an item). */
   readonly collectionTitle: string;
   /** T-073's invented donor (an agent record on the site). */

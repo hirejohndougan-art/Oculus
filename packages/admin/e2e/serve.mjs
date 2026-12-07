@@ -312,6 +312,32 @@ try {
       }),
     ),
   );
+  // A sixth invented member, a cataloger, for S-310's Collections test
+  // (collections.spec.ts), so its sign-in leaves the others' alone.
+  const archivistEmail = "archivist@example.org";
+  must(
+    await createInvitation(db, { organizationId, email: archivistEmail, invitedBy: root }, (m) => {
+      box.push(m);
+      return Promise.resolve();
+    }),
+  );
+  const archivist = must(
+    await acceptInvitation(db, {
+      token: box[5].token,
+      organizationId,
+      email: archivistEmail,
+      displayName: "Dee Invented",
+      password: PASSWORD,
+    }),
+  ).userId;
+  must(
+    await service.grantRole(actor, {
+      userId: archivist,
+      role: "cataloger",
+      siteId: site.id,
+      scope: null,
+    }),
+  );
   // S-310's Collections screen: an archival template and one invented fonds
   // with a series holding an item.
   must(
@@ -371,6 +397,7 @@ try {
       recordTitle,
       assetTitle,
       collectionTitle,
+      archivistEmail,
       // T-048's people screens: the system manager signs in too.
       rootEmail: "root@example.org",
       organizationName: "Invented Historical Society",

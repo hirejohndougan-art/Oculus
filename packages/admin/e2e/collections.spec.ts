@@ -1,5 +1,5 @@
 // The Collections screen (S-310) in a real browser against the built admin and
-// a throwaway database, by keyboard only: an editor (a reviewer on the site)
+// a throwaway database, by keyboard only: a cataloger of its own
 // opens Collections from the sidebar, opens the invented fonds, opens its
 // series in the tree with the arrow keys, moves the series to the top level,
 // and makes a new collection, which opens in the record editor. Siteimprove
@@ -7,6 +7,15 @@
 // error may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
 import { accessible, collectErrors, seed, signInAndSetUp } from "./helpers";
+
+/** The sidebar's Collections link (the page's own path names it too). */
+async function openCollections(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Oculus" })
+    .getByRole("link", { name: "Collections" })
+    .focus();
+  await page.keyboard.press("Enter");
+}
 
 async function press(page: Page, name: string | RegExp, role: "button" | "link" = "button") {
   const control = page.getByRole(role, { name, exact: typeof name === "string" });
@@ -18,12 +27,12 @@ async function press(page: Page, name: string | RegExp, role: "button" | "link" 
 test("list the collections, open one's tree, move a part and make a collection", async ({
   page,
 }) => {
-  const { editorEmail, password, collectionTitle } = seed();
+  const { archivistEmail, password, collectionTitle } = seed();
   const errors = collectErrors(page);
-  await signInAndSetUp(page, editorEmail, password);
+  await signInAndSetUp(page, archivistEmail, password);
 
   // The list, from the sidebar.
-  await press(page, "Collections", "link");
+  await openCollections(page);
   await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
   const row = page.getByRole("row", { name: new RegExp(collectionTitle) });
   await expect(row).toContainText("Fonds");
@@ -57,7 +66,7 @@ test("list the collections, open one's tree, move a part and make a collection",
   await expect(tree).toHaveCount(0);
 
   // Make a new collection: it opens in the record editor as a draft.
-  await press(page, "Collections", "link");
+  await openCollections(page);
   await expect(page.getByRole("link", { name: "Invented timetables" })).toBeVisible();
   await press(page, "New collection");
   const form = page.getByRole("form", { name: "New collection" });
