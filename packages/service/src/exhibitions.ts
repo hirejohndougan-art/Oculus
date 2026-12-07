@@ -47,6 +47,7 @@ import {
   readExhibitionHistory,
   readExhibitions,
   readRecordPlace,
+  recordTitles,
   updateExhibition,
   type Queryable,
   type StoredExhibition,
@@ -62,6 +63,11 @@ export interface ExhibitionView {
   readonly updatedAt: string;
   /** Its objects also shown in another exhibition the person sees, on overlapping days. */
   readonly overlaps: readonly ExhibitionOverlap[];
+  /**
+   * The titles of the records it names, by ID (read and save only, T-154b):
+   * the person may view every one of them, or the exhibition wouldn't show.
+   */
+  readonly titles?: Readonly<Record<string, string>>;
 }
 
 /** One saved version. */
@@ -224,6 +230,15 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     });
   }
 
+  async function withTitles(
+    tx: Queryable,
+    org: OrganizationId,
+    view: ExhibitionView,
+  ): Promise<ExhibitionView> {
+    const titles = await recordTitles(tx, org, recordsOf(view.exhibition));
+    return Object.freeze({ ...view, titles: Object.freeze(Object.fromEntries(titles)) });
+  }
+
   /** The records a candidate names exist here, are of the right kind, and the person may edit them all. */
   async function checkRecords(
     tx: Queryable,
@@ -296,10 +311,14 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         if (found === undefined) return UNKNOWN_EXHIBITION();
         return {
           ok: true,
-          value: viewOf(
-            found.exhibition,
-            found.stored,
-            all.map((x) => x.exhibition),
+          value: await withTitles(
+            tx,
+            who.organizationId,
+            viewOf(
+              found.exhibition,
+              found.stored,
+              all.map((x) => x.exhibition),
+            ),
           ),
         };
       });
@@ -379,7 +398,7 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
           return saved.code === "missing_record" ? UNKNOWN_RECORD(["exhibition"]) : CONFLICT();
         }
         const others = (await visible(tx, org, may.access)).map((x) => x.exhibition);
-        return { ok: true, value: viewOf(next, saved.value, others) };
+        return { ok: true, value: await withTitles(tx, org, viewOf(next, saved.value, others)) };
       });
     },
 
