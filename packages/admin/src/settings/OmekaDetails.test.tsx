@@ -248,6 +248,72 @@ describe("the Omeka details screen", () => {
     });
   });
 
+  it("locks the ticks while the password form is open, and sends the ticks shown", async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    const sent = server({
+      "POST /api/templates/item/omeka-details": () => {
+        posts++;
+        return posts === 1 ? [403, { error: "reauthentication_required" }] : [200, MOVED];
+      },
+      "POST /api/reauthenticate": [200, { ok: true }],
+    });
+    renderAt("/settings/templates/item/omeka-details");
+    await user.click(await screen.findByRole("button", { name: "Move the details of 1 record" }));
+    await user.click(screen.getByRole("button", { name: "Move them" }));
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    const r1 = screen.getByRole("checkbox", { name: /Depot/ });
+    const r2 = screen.getByRole("checkbox", { name: /A ledger/ });
+    expect((r1 as HTMLInputElement).disabled).toBe(true);
+    expect((r2 as HTMLInputElement).disabled).toBe(true);
+    // Cancelling drops the waiting move and frees the ticks.
+    // (The confirmation's Cancel comes first; the password form's second.)
+    const [cancelMove] = screen.getAllByRole("button", { name: "Cancel" });
+    if (cancelMove === undefined) throw new Error("no Cancel");
+    await user.click(cancelMove);
+    await waitFor(() => {
+      expect((r1 as HTMLInputElement).disabled).toBe(false);
+    });
+    await user.click(r1);
+    await user.click(r2);
+    await user.click(screen.getByRole("button", { name: "Move the details of 1 record" }));
+    await user.click(screen.getByRole("button", { name: "Move them" }));
+    await waitFor(() => {
+      expect(posts).toBe(2);
+    });
+    const posted = sent.filter(
+      (s) => s.method === "POST" && s.path === "/api/templates/item/omeka-details",
+    );
+    expect(posted.at(-1)?.body).toEqual({
+      expectedTemplateVersion: 7,
+      records: [{ recordId: R2, version: 2 }],
+    });
+  });
+
+  it("explains a template with no staff notes field, and an unknown one", async () => {
+    server({
+      "GET /api/templates/item/omeka-details": [
+        422,
+        {
+          error: "invalid",
+          issues: [{ path: ["options", "notesField"], code: "not_staff_notes", message: "x" }],
+        },
+      ],
+      "GET /api/templates/gone/omeka-details": [
+        422,
+        {
+          error: "invalid",
+          issues: [{ path: ["options", "templateKey"], code: "unknown_template", message: "x" }],
+        },
+      ],
+    });
+    renderAt("/settings/templates/item/omeka-details");
+    expect(await screen.findByText(/no staff-only notes field called staff_notes/)).toBeTruthy();
+    cleanup();
+    renderAt("/settings/templates/gone/omeka-details");
+    expect(await screen.findByText(/There is no template with that key/)).toBeTruthy();
+  });
+
   it("says when the template or a record changed after the plan, and plans again on request", async () => {
     const user = userEvent.setup();
     let plans = 0;
@@ -262,9 +328,13 @@ describe("the Omeka details screen", () => {
     await user.click(await screen.findByRole("button", { name: "Move the details of 1 record" }));
     await user.click(screen.getByRole("button", { name: "Move them" }));
     expect(await screen.findByText(/changed after this plan was made/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Plan again" }));
+    // Made again at once (part of a move may have been saved), and on request.
     await waitFor(() => {
       expect(plans).toBe(2);
+    });
+    await user.click(screen.getByRole("button", { name: "Plan again" }));
+    await waitFor(() => {
+      expect(plans).toBe(3);
     });
   });
 

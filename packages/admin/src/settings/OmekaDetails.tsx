@@ -25,7 +25,7 @@
  * Text from the server (titles, values, labels) is shown as text by React,
  * never as HTML; an address in a value is shown, never made a link.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { useOutletContext, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,7 +35,7 @@ import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
-import { TEMPLATE_KEY } from "./templateForm";
+import { TEMPLATE_KEY, issuesOf } from "./templateForm";
 import styles from "./Settings.module.css";
 
 /** The most records one move names (the server's `MAX_OMEKA_MOVE_RECORDS`). */
@@ -175,6 +175,7 @@ export function OmekaDetailsScreen() {
   const known = TEMPLATE_KEY.test(key);
   // Kept here: the form is made again for each new plan, so its own state goes.
   const [moved, setMoved] = useState<OmekaMoved>();
+  const [problem, setProblem] = useState<unknown>();
   const plan = useQuery({
     queryKey: planKey(me.organizationId, key),
     queryFn: () => api<OmekaPlan>(`/api/templates/${key}/omeka-details`),
@@ -184,7 +185,13 @@ export function OmekaDetailsScreen() {
     refetchOnWindowFocus: false,
   });
   const back = <TextLink href={`/settings/templates/${key}`}>Back to the template</TextLink>;
-  if (!known || (plan.error instanceof ApiError && plan.error.status === 404)) {
+  const refusedWith =
+    plan.error instanceof ApiError ? issuesOf(plan.error.body).map((i) => i.code) : [];
+  if (
+    !known ||
+    (plan.error instanceof ApiError && plan.error.status === 404) ||
+    refusedWith.includes("unknown_template")
+  ) {
     return (
       <Note tone="amber">
         There is no template with that key in {me.organizationName}.{" "}
@@ -194,6 +201,14 @@ export function OmekaDetailsScreen() {
   }
   if (plan.error instanceof ApiError && plan.error.code === "not_permitted") {
     return <Note tone="amber">Only system managers can move the Omeka details. {back}</Note>;
+  }
+  if (refusedWith.includes("not_staff_notes")) {
+    return (
+      <Note tone="blue">
+        This template has no staff-only notes field called staff_notes, so there are no Omeka
+        details to move from it. {back}
+      </Note>
+    );
   }
   if (plan.data === undefined) {
     return plan.error === null ? <p role="status">Loading…</p> : <Problems error={plan.error} />;
@@ -205,6 +220,8 @@ export function OmekaDetailsScreen() {
       plan={plan.data}
       moved={moved}
       onMoved={setMoved}
+      problem={problem}
+      onProblem={setProblem}
     />
   );
 }
@@ -244,13 +261,22 @@ function MoveForm(props: {
   readonly plan: OmekaPlan;
   readonly moved: OmekaMoved | undefined;
   readonly onMoved: (moved: OmekaMoved | undefined) => void;
+  /** Kept above the form, which is made again for the new plan after a move. */
+  readonly problem: unknown;
+  readonly onProblem: (problem: unknown) => void;
 }) {
   const { organizationId, plan } = props;
   const queries = useQueryClient();
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => firstSelection(plan));
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<unknown>();
+  const { problem } = props;
+  // The move reads the ticks when it is sent (after a password form too), and
+  // the ticks are locked from the confirmation until the move is answered, so
+  // what is sent is what the person last saw (S-222 review).
+  const ticks = useRef(selected);
+  ticks.current = selected;
+  const locked = busy || asking;
   const reauth = useReauthenticated("To move the Omeka details to public fields");
   const key = plan.templateKey;
   const movableCount = plan.records.filter(movable).length;
@@ -263,33 +289,38 @@ function MoveForm(props: {
   }
 
   async function move() {
-    setBusy(true);
-    setProblem(undefined);
+    props.onProblem(undefined);
     props.onMoved(undefined);
     try {
       await reauth.run(async () => {
+        setBusy(true);
         try {
           const done = await api<OmekaMoved>(`/api/templates/${key}/omeka-details`, {
-            body,
+            body: moveBody(plan, ticks.current),
           });
           props.onMoved(done);
           setAsking(false);
-          // The plan is made again: the rest, if any, and what changed.
-          planAgain();
-          await queries.invalidateQueries({ queryKey: ["system-template", organizationId, key] });
-          await queries.invalidateQueries({ queryKey: ["dublin-core", organizationId, key] });
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
           setAsking(false);
-          setProblem(error);
+          props.onProblem(error);
+        } finally {
+          setBusy(false);
         }
+        // The plan is made again, after a refusal too (part of a move may
+        // have been saved, such as the fields): the rest, and what changed.
+        planAgain();
+        await queries.invalidateQueries({ queryKey: ["system-template", organizationId, key] });
+        await queries.invalidateQueries({ queryKey: ["dublin-core", organizationId, key] });
       });
     } catch (error) {
-      setProblem(error);
-    } finally {
-      setBusy(false);
+      props.onProblem(error);
     }
   }
+  const problemLines =
+    problem instanceof ApiError && problem.code !== "version_conflict"
+      ? issuesOf(problem.body).map((i) => i.message)
+      : [];
 
   const moved = props.moved;
   const nothing =
@@ -307,8 +338,9 @@ function MoveForm(props: {
               number, type, format, language, publisher, places, time period, rights holder and
               subject headings. Moving them adds public fields for these to the template and moves
               each line naming one of them out of the notes into its field. Every other line of the
-              notes stays where it is and stays staff-only, the rights lines among them. Each record
-              keeps its earlier versions in its history.
+              notes stays where it is and stays staff-only, the rights lines among them. A line
+              whose values the public field already holds leaves the notes too. Each record keeps
+              its earlier versions in its history.
             </p>
             <p className={records.meta}>
               Template version {plan.templateVersion} · notes field {plan.notesField}
@@ -327,9 +359,18 @@ function MoveForm(props: {
               </Note>
             </div>
           ) : problem === undefined ? null : (
-            <Note tone="amber" alert>
-              {problemText(problem)}
-            </Note>
+            <div role="alert">
+              <Note tone="amber">
+                {problemText(problem)}
+                {problemLines.length === 0 ? null : (
+                  <ul className={records.issues}>
+                    {problemLines.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </Note>
+            </div>
           )}
 
           {nothing ? (
@@ -383,7 +424,7 @@ function MoveForm(props: {
                   key={r.recordId}
                   record={r}
                   isSelected={selected.has(r.recordId)}
-                  isDisabled={busy || !movable(r) || (full && !selected.has(r.recordId))}
+                  isDisabled={locked || !movable(r) || (full && !selected.has(r.recordId))}
                   onChange={(on) => {
                     const next = new Set(selected);
                     if (on) next.add(r.recordId);
@@ -406,14 +447,19 @@ function MoveForm(props: {
           <div className={records.actions}>
             <Button
               variant="primary"
-              isDisabled={busy || (body.records.length === 0 && plan.fieldsToAdd.length === 0)}
+              isDisabled={
+                busy ||
+                (body.records.length === 0 &&
+                  plan.fieldsToAdd.length === 0 &&
+                  plan.mappingToAdd.length === 0)
+              }
               onPress={() => {
-                setProblem(undefined);
+                props.onProblem(undefined);
                 setAsking(true);
               }}
             >
               {body.records.length === 0
-                ? "Add the fields"
+                ? "Add the fields only"
                 : `Move the details of ${String(body.records.length)} ${body.records.length === 1 ? "record" : "records"}`}
             </Button>
             <TextLink href={`/settings/templates/${key}`}>Back to the template</TextLink>
@@ -427,6 +473,8 @@ function MoveForm(props: {
               void move();
             }}
             onCancel={() => {
+              // A move waiting for the password form was for these ticks: dropped.
+              reauth.cancel();
               setAsking(false);
             }}
           >
@@ -493,7 +541,14 @@ function RecordPlan(props: {
             ))}
           </ul>
         )}
-        {r.changes ? null : <p className={records.meta}>Nothing of it would move.</p>}
+        {!r.changes ? (
+          <p className={records.meta}>Nothing of it would move.</p>
+        ) : r.moves.length === 0 ? (
+          <p className={records.meta}>
+            Its notes repeat values its public fields already hold: those lines leave the notes, and
+            nothing new is shown.
+          </p>
+        ) : null}
       </div>
     </li>
   );
@@ -512,6 +567,7 @@ function MovedNote(props: { readonly moved: OmekaMoved }) {
         ? ""
         : ` Fields added: ${moved.fieldsAdded.map(fieldName).join(", ")}.`}
       {` Moved: ${String(count("saved"))}. Waiting for a reviewer: ${String(count("proposed"))}.`}
+      {count("unchanged") === 0 ? "" : ` Nothing left to move: ${String(count("unchanged"))}.`}
       {other.length === 0 ? null : (
         <>
           {" Not moved:"}
