@@ -1,0 +1,231 @@
+// S-186a (D-254): a public site's fixed files kept by index.php in
+// public_html/oculus-cache/ and served from there by Apache, through the
+// real deploy/siteground/htaccess.txt and index.php, with a stand-in for
+// Node that counts what reaches it. Runs where Apache with mod_php,
+// mod_rewrite and mod_headers is installed (Debian/Ubuntu's apache2 and
+// libapache2-mod-php); skipped otherwise. Every value is invented.
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  chownSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const DEPLOY = fileURLToPath(new URL("../../../deploy/siteground/", import.meta.url));
+const APACHE = "/usr/sbin/apache2";
+const MODULES = "/usr/lib/apache2/modules";
+
+function phpModule(): string | undefined {
+  if (!existsSync(APACHE) || !existsSync(MODULES)) return undefined;
+  const php = readdirSync(MODULES).find((f) => /^libphp[0-9.]*\.so$/.test(f));
+  return php === undefined ? undefined : join(MODULES, php);
+}
+const PHP_MODULE = phpModule();
+
+const CSS = "body{color:#123}";
+const VERSION = createHash("sha256").update(CSS).digest("hex").slice(0, 16);
+const SITE = "archives";
+
+let root: string;
+let port: number;
+let calls: string;
+let web: string;
+
+async function freePort(): Promise<number> {
+  return await new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => {
+        resolve(typeof address === "object" && address !== null ? address.port : 0);
+      });
+    });
+  });
+}
+
+/** The stand-in for Node: Oculus's answers, marked as staticMarkOf would. */
+const FAKE = `
+import { appendFileSync } from "node:fs";
+let input = "";
+for await (const c of process.stdin) input += c;
+const req = JSON.parse(input);
+appendFileSync(process.argv[2], req.method + " " + req.url + "\\n");
+const b64 = (t) => Buffer.from(t).toString("base64");
+let ans = { status: 404, headers: {}, body: "" };
+if (req.url === "/${SITE}/site.css?v=${VERSION}" || req.url === "/other/site.css?v=${VERSION}") {
+  ans = { status: 200, headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=31536000, immutable", "x-oculus-static": "versioned" }, body: b64(${JSON.stringify(CSS)}) };
+} else if (req.url.startsWith("/${SITE}/site.css")) {
+  ans = { status: 200, headers: { "content-type": "text/css; charset=utf-8" }, body: b64(${JSON.stringify(CSS)}) };
+} else if (req.url === "/${SITE}/site/fonts/x.woff2") {
+  ans = { status: 200, headers: { "content-type": "font/woff2", "x-oculus-static": "fixed" }, body: b64("FONT") };
+} else if (req.url === "/${SITE}/site/fonts/cookie.woff2") {
+  ans = { status: 200, headers: { "content-type": "font/woff2", "x-oculus-static": "fixed", "set-cookie": "a=b" }, body: b64("FONT") };
+} else if (req.url === "/${SITE}/items/1") {
+  ans = { status: 200, headers: { "content-type": "text/html", "x-oculus-static": "fixed" }, body: b64("<p>page</p>") };
+}
+process.stdout.write(JSON.stringify(ans));
+`;
+
+describe.skipIf(PHP_MODULE === undefined)(
+  "Apache serves public sites' fixed files (S-186a)",
+  () => {
+    beforeAll(async () => {
+      root = mkdtempSync(join("/tmp", "oculus-apache-"));
+      chmodSync(root, 0o755);
+      const home = join(root, "home");
+      web = join(home, "www", "sub", "public_html");
+      mkdirSync(web, { recursive: true });
+      writeFileSync(join(web, "index.php"), readFileSync(join(DEPLOY, "index.php")));
+      writeFileSync(join(web, ".htaccess"), readFileSync(join(DEPLOY, "htaccess.txt")));
+      calls = join(home, "calls.log");
+      writeFileSync(calls, "");
+      writeFileSync(join(home, "fake.mjs"), FAKE);
+      const node = process.execPath;
+      writeFileSync(
+        join(home, "fake-node.sh"),
+        `#!/bin/sh\nexec '${node}' '${join(home, "fake.mjs")}' '${calls}'\n`,
+      );
+      chmodSync(join(home, "fake-node.sh"), 0o755);
+      writeFileSync(
+        join(home, "oculus.env"),
+        `OCULUS_NODE_BIN='${join(home, "fake-node.sh")}'\nOCULUS_APP_DIR='${home}'\nHOME='${home}'\n` +
+          `OCULUS_PATH_SITES='${SITE}=00000000-0000-4000-8000-000000000000'\n`,
+      );
+      port = await freePort();
+      const asRoot = process.getuid?.() === 0;
+      const m = (name: string) => `LoadModule ${name}_module ${MODULES}/mod_${name}.so`;
+      writeFileSync(
+        join(root, "httpd.conf"),
+        [
+          `ServerRoot "${root}"`,
+          `ServerName localhost`,
+          `Listen 127.0.0.1:${String(port)}`,
+          m("mpm_prefork"),
+          m("authz_core"),
+          m("mime"),
+          m("dir"),
+          m("rewrite"),
+          m("headers"),
+          `LoadModule php_module ${PHP_MODULE ?? ""}`,
+          `TypesConfig /etc/mime.types`,
+          ...(asRoot ? ["User www-data", "Group www-data"] : []),
+          `PidFile ${root}/httpd.pid`,
+          `ErrorLog ${root}/error.log`,
+          `DocumentRoot "${web}"`,
+          `<Directory "${web}">`,
+          `  AllowOverride All`,
+          `  Require all granted`,
+          `</Directory>`,
+          `<FilesMatch "\\.php$">`,
+          `  SetHandler application/x-httpd-php`,
+          `</FilesMatch>`,
+        ].join("\n"),
+      );
+      if (asRoot) {
+        const uid = Number(execFileSync("id", ["-u", "www-data"], { encoding: "utf8" }));
+        const gid = Number(execFileSync("id", ["-g", "www-data"], { encoding: "utf8" }));
+        const own = (path: string): void => {
+          chownSync(path, uid, gid);
+          for (const e of readdirSync(path, { withFileTypes: true })) {
+            if (e.isDirectory()) own(join(path, e.name));
+            else chownSync(join(path, e.name), uid, gid);
+          }
+        };
+        own(home);
+      }
+      const started = spawnSync(APACHE, ["-f", join(root, "httpd.conf"), "-k", "start"], {
+        encoding: "utf8",
+      });
+      if (started.status !== 0) throw new Error(`apache: ${started.stderr}`);
+      for (let i = 0; i < 50; i++) {
+        try {
+          await fetch(`http://127.0.0.1:${String(port)}/nothing`);
+          return;
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+    }, 60_000);
+
+    afterAll(() => {
+      spawnSync(APACHE, ["-f", join(root, "httpd.conf"), "-k", "stop"]);
+      rmSync(root, { recursive: true, force: true });
+    });
+
+    const get = async (path: string, init?: RequestInit) => {
+      const r = await fetch(`http://127.0.0.1:${String(port)}${path}`, init);
+      return { status: r.status, headers: r.headers, body: await r.text() };
+    };
+    const reached = (): string[] => readFileSync(calls, "utf8").split("\n").filter(Boolean);
+
+    it("keeps the stylesheet at its version and serves the copy without Oculus", async () => {
+      const first = await get(`/${SITE}/site.css?v=${VERSION}`);
+      expect(first.status).toBe(200);
+      expect(first.body).toBe(CSS);
+      expect(first.headers.get("x-oculus-static")).toBeNull();
+      expect(existsSync(join(web, "oculus-cache", SITE, "v", VERSION, "site.css"))).toBe(true);
+      const before = reached().length;
+      const second = await get(`/${SITE}/site.css?v=${VERSION}`);
+      expect(reached().length).toBe(before);
+      expect(second.status).toBe(200);
+      expect(second.body).toBe(CSS);
+      expect(second.headers.get("content-type")).toBe("text/css; charset=utf-8");
+      expect(second.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(second.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(second.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      expect(second.headers.get("content-security-policy")).toContain("default-src 'none'");
+    });
+
+    it("never keeps an answer Oculus didn't mark, or another version", async () => {
+      await get(`/${SITE}/site.css?v=0123456789abcdef`);
+      await get(`/${SITE}/site.css?v=0123456789abcdef`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "v", "0123456789abcdef"))).toBe(false);
+      expect(reached().filter((l) => l.includes("0123456789abcdef"))).toHaveLength(2);
+      // A page marked by mistake: not a fixed file's address.
+      await get(`/${SITE}/items/1`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "items"))).toBe(false);
+      // An answer that sets a cookie.
+      await get(`/${SITE}/site/fonts/cookie.woff2`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "site", "fonts", "cookie.woff2"))).toBe(
+        false,
+      );
+      // A name that isn't one of OCULUS_PATH_SITES'.
+      await get(`/other/site.css?v=${VERSION}`);
+      expect(existsSync(join(web, "oculus-cache", "other"))).toBe(false);
+    });
+
+    it("keeps a font with a day's caching, and never serves the copies' own rules", async () => {
+      await get(`/${SITE}/site/fonts/x.woff2`);
+      const before = reached().length;
+      const again = await get(`/${SITE}/site/fonts/x.woff2`);
+      expect(reached().length).toBe(before);
+      expect(again.body).toBe("FONT");
+      expect(again.headers.get("content-type")).toBe("font/woff2");
+      expect(again.headers.get("cache-control")).toBe("public, max-age=86400");
+      expect(again.headers.get("content-security-policy")).toContain("sandbox");
+      // With a query, it goes to Oculus as before.
+      await get(`/${SITE}/site/fonts/x.woff2?x=1`);
+      expect(reached().length).toBe(before + 1);
+      expect((await get("/oculus-cache/.htaccess")).status).toBe(403);
+    });
+
+    it("sends a copy whose file is gone back to Oculus", async () => {
+      rmSync(join(web, "oculus-cache", SITE, "site", "fonts", "x.woff2"), { force: true });
+      const before = reached().length;
+      expect((await get(`/${SITE}/site/fonts/x.woff2`)).body).toBe("FONT");
+      expect(reached().length).toBe(before + 1);
+    });
+  },
+);

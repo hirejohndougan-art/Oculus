@@ -182,9 +182,9 @@ describe("the search page (T-080d2)", () => {
     expect(r.body).not.toContain("brass draft");
     expect(r.body).not.toContain("brass chair");
     // Only the advanced search's own script (S-196); the page works without it.
-    expect(r.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toMatch(
-      /<script/i,
-    );
+    expect(
+      r.body.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
+    ).not.toMatch(/<script/i);
     expect(r.body).not.toContain('rel="next"');
     // A public field's words (the note, shown as the description) are found.
     expect(links((await get("/search?q=HARBOUR", BROWSER)).body)).toEqual([ids.shown]);
@@ -217,9 +217,9 @@ describe("the search page (T-080d2)", () => {
     const r = await get(`/search?q=${encodeURIComponent('"><script>x</script>')}`, BROWSER);
     expect(r.statusCode).toBe(200);
     // Only the advanced search's own script (S-196); the page works without it.
-    expect(r.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toMatch(
-      /<script/i,
-    );
+    expect(
+      r.body.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
+    ).not.toMatch(/<script/i);
     expect(r.body).toContain("&quot;&gt;&lt;script&gt;");
     const form = await get("/search", BROWSER);
     expect(form.statusCode).toBe(200);

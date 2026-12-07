@@ -176,6 +176,23 @@ sign-in cookie travels with them. Oculus keeps public pages free of inline
 script and needs its anti-forgery header for every staff change, but separate
 hosts are safer; D-230 says what remains.
 
+### The public sites' fixed files (S-186a, D-254)
+
+Nothing to set up. The first time a visitor's browser asks for a site's
+stylesheet, scripts, fonts or icons, Oculus answers it and `index.php` keeps
+a copy in `public_html/oculus-cache/<site name>/`. Every later request for
+the same file is answered by the web server from that copy in a few
+milliseconds, without starting Oculus. The stylesheet and scripts are asked
+for with their content's version (`site.css?v=…`), so a changed theme is a
+new address and never an old copy. `update.sh` clears the fonts' and icons'
+copies at each update. The folder is safe to delete at any time: the copies
+come back as they are asked for. `OCULUS_STATIC_CACHE='off'` in
+`~/oculus.env` stops new copies.
+
+To check it: open a public page, then in the browser's developer tools
+(Network) reload; `site.css` should answer in a few milliseconds, and the
+folder `public_html/oculus-cache/` should hold the site's name.
+
 ## The Claude connector (T-128, D-240)
 
 Claude's apps reach Oculus at `https://oculus.example.org/api/mcp` and sign

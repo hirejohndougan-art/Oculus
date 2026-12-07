@@ -58,6 +58,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "index",
   "invitation",
   "loans",
+  // public_html's copies of the sites' fixed files (S-186a, D-254).
+  "oculus-cache",
   "manifest",
   "react-aria",
   "reset",

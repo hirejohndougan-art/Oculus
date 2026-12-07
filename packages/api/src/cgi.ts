@@ -28,6 +28,7 @@
  * sign-in rate limits included; every request pays the server's start-up.
  */
 import { realpathSync } from "node:fs";
+import type { FastifyInstance } from "fastify";
 import { argon2OnMainThread } from "@oculus/core";
 import { pathToFileURL } from "node:url";
 import { openDatabase, type DatabaseOptions } from "@oculus/db";
@@ -47,6 +48,7 @@ import {
 } from "./path-sites.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { phpLimitsFrom } from "./php-limits.js";
+import { STATIC_MARK_HEADER, VERSIONED_CACHE_CONTROL, staticMarkOf } from "./static-cache.js";
 import { publicPoolOptions } from "./public-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
@@ -184,69 +186,7 @@ export async function answerCgiRequest(
     if (refusal.status === "rejected") throw refusal.reason;
     if (built.status === "rejected") throw built.reason;
     if (app === undefined) throw new Error("The server was not built.");
-    // The admin host's own robots.txt gathers the sites' (S-173): crawlers
-    // read only the root one, never /<name>/robots.txt.
-    if (
-      paths !== undefined &&
-      route.kind === "other" &&
-      (method === "GET" || method === "HEAD") &&
-      isRootRobots(request.url)
-    ) {
-      const perSite = [];
-      for (const site of paths.sites) {
-        const one = await app.inject({
-          method: "GET",
-          url: "/robots.txt",
-          headers: { host: new URL(site.standIn).host, "x-forwarded-proto": "https" },
-          remoteAddress: "127.0.0.1",
-        });
-        // A site that doesn't answer (locked, unknown) is left out, never guessed.
-        if (one.statusCode === 200) perSite.push({ site, text: one.body });
-      }
-      const text = rootRobotsTxt(paths, perSite);
-      return {
-        status: 200,
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "cache-control": "public, max-age=3600",
-          "x-content-type-options": "nosniff",
-        },
-        body: method === "HEAD" ? "" : Buffer.from(text).toString("base64"),
-      };
-    }
-    const headers: Record<string, string> =
-      route.kind === "site" ? { ...route.headers } : { ...request.headers };
-    if (request.remoteAddress !== undefined) headers["x-forwarded-for"] = request.remoteAddress;
-    headers["x-forwarded-proto"] = request.https === false ? "http" : "https";
-    const body =
-      request.body === undefined || request.body === ""
-        ? undefined
-        : Buffer.from(request.body, "base64");
-    const reply = await app.inject({
-      method: method as InjectMethod,
-      url: route.kind === "site" ? route.url : request.url,
-      headers,
-      remoteAddress: "127.0.0.1",
-      ...(body === undefined ? {} : { payload: body }),
-    });
-    const outHeaders: Record<string, string | string[]> = {};
-    for (const [name, value] of Object.entries(reply.headers)) {
-      if (value === undefined) continue;
-      outHeaders[name] = Array.isArray(value) ? value.map(String) : String(value);
-    }
-    const answer =
-      paths === undefined
-        ? { status: reply.statusCode, headers: outHeaders, body: reply.rawPayload }
-        : rewriteAnswer(paths, route.kind === "site" ? route.site : undefined, {
-            status: reply.statusCode,
-            headers: outHeaders,
-            body: reply.rawPayload,
-          });
-    return {
-      status: answer.status,
-      headers: answer.headers,
-      body: answer.body.toString("base64"),
-    };
+    return await answerWithServer(app, paths, route, method, request);
   } catch (error) {
     defaultLog({
       event: "service_error",
@@ -259,6 +199,107 @@ export async function answerCgiRequest(
     await mailer?.close().catch(() => undefined);
     await Promise.allSettled([db.close(), publicDb?.close()]);
   }
+}
+
+/**
+ * One request answered by a built server: what cgi.ts does once the server
+ * is built and checked, shared with the always-running app (S-186b), which
+ * builds its server once. Path sites (D-230) are routed and rewritten here,
+ * and a public site's fixed files are marked for the web server's copy
+ * (S-186a, D-254, `staticMarkOf`).
+ */
+export async function answerWithServer(
+  app: FastifyInstance,
+  paths: PathSites | undefined,
+  route: PathRoute,
+  method: string,
+  request: CgiRequest,
+): Promise<CgiAnswer> {
+  // The admin host's own robots.txt gathers the sites' (S-173): crawlers
+  // read only the root one, never /<name>/robots.txt.
+  if (
+    paths !== undefined &&
+    route.kind === "other" &&
+    (method === "GET" || method === "HEAD") &&
+    isRootRobots(request.url)
+  ) {
+    const perSite = [];
+    for (const site of paths.sites) {
+      const one = await app.inject({
+        method: "GET",
+        url: "/robots.txt",
+        headers: { host: new URL(site.standIn).host, "x-forwarded-proto": "https" },
+        remoteAddress: "127.0.0.1",
+      });
+      // A site that doesn't answer (locked, unknown) is left out, never guessed.
+      if (one.statusCode === 200) perSite.push({ site, text: one.body });
+    }
+    const text = rootRobotsTxt(paths, perSite);
+    return {
+      status: 200,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "public, max-age=3600",
+        "x-content-type-options": "nosniff",
+      },
+      body: method === "HEAD" ? "" : Buffer.from(text).toString("base64"),
+    };
+  }
+  const headers: Record<string, string> =
+    route.kind === "site" ? { ...route.headers } : { ...request.headers };
+  if (request.remoteAddress !== undefined) headers["x-forwarded-for"] = request.remoteAddress;
+  headers["x-forwarded-proto"] = request.https === false ? "http" : "https";
+  const body =
+    request.body === undefined || request.body === ""
+      ? undefined
+      : Buffer.from(request.body, "base64");
+  const reply = await app.inject({
+    method: method as InjectMethod,
+    url: route.kind === "site" ? route.url : request.url,
+    headers,
+    remoteAddress: "127.0.0.1",
+    ...(body === undefined ? {} : { payload: body }),
+  });
+  const replyHeaders: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(reply.headers)) {
+    if (value === undefined) continue;
+    replyHeaders[name] = Array.isArray(value) ? value.map(String) : String(value);
+  }
+  // A public site's fixed file, marked before its rewriting: its version is
+  // of the bytes Oculus sent (S-186a, D-254).
+  const mark =
+    route.kind === "site"
+      ? staticMarkOf({
+          method,
+          url: route.url,
+          status: reply.statusCode,
+          headers: replyHeaders,
+          body: reply.rawPayload,
+        })
+      : undefined;
+  // Only the mark decides the web server's copy, whatever the server said.
+  const outHeaders: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(replyHeaders)) {
+    const lower = name.toLowerCase();
+    if (lower === STATIC_MARK_HEADER) continue;
+    if (mark === "versioned" && lower === "cache-control") continue;
+    outHeaders[name] = value;
+  }
+  if (mark !== undefined) outHeaders[STATIC_MARK_HEADER] = mark;
+  if (mark === "versioned") outHeaders["cache-control"] = VERSIONED_CACHE_CONTROL;
+  const answer =
+    paths === undefined
+      ? { status: reply.statusCode, headers: outHeaders, body: reply.rawPayload }
+      : rewriteAnswer(paths, route.kind === "site" ? route.site : undefined, {
+          status: reply.statusCode,
+          headers: outHeaders,
+          body: reply.rawPayload,
+        });
+  return {
+    status: answer.status,
+    headers: answer.headers,
+    body: answer.body.toString("base64"),
+  };
 }
 
 async function readStdin(): Promise<string> {

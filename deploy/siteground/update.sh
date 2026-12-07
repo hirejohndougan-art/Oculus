@@ -205,9 +205,10 @@ fi
 # so the new index.html never asks for a file that isn't there yet; older
 # files stay for pages already open. OCULUS_WEB_DIR, here or in the
 # settings file; unset, the files keep coming through Oculus. SiteGround's
-# front server answers them itself and lets browsers keep them a year, so
-# react-aria.css, whose name doesn't change with its content, stays with
-# Oculus; the rest are named by content (assets/) or never change.
+# front server answers them itself and lets browsers keep them a year: the
+# rest are named by content (assets/) or never change, and index.html links
+# react-aria.css, whose name doesn't change, at its content's version
+# (?v=…, S-186a, D-254), so it is copied too.
 WEB="${OCULUS_WEB_DIR:-}"
 ENV_FILE="${OCULUS_ENV_FILE:-$HOME/oculus.env}"
 if [ -z "$WEB" ] && [ -r "$ENV_FILE" ]; then
@@ -218,7 +219,7 @@ if [ -n "$WEB" ]; then
     say "update: OCULUS_WEB_DIR ($WEB) has no index.php, so it isn't Oculus's web folder; the site stays on ${CUR:0:8}."
     exit 1
   fi
-  if ! tar -C "$NEXT/packages/admin/dist" --exclude='*.html' --exclude='./react-aria.css' -cf - . | tar -C "$WEB" -xf - 2>>"$LOG"; then
+  if ! tar -C "$NEXT/packages/admin/dist" --exclude='*.html' -cf - . | tar -C "$WEB" -xf - 2>>"$LOG"; then
     say "update: copying the admin's files into $WEB failed; the site stays on ${CUR:0:8}."
     exit 1
   fi
@@ -245,3 +246,18 @@ fi
 ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP" && RESULT=updated
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
+
+# The public sites' copies (S-186a, D-254), kept by index.php in
+# oculus-cache: fonts and icons are asked for by a name that doesn't change,
+# so the old version's go now and the new version makes its own when first
+# asked. The stylesheet's and scripts' copies are named by their content and
+# stay; any not written for 30 days are cleared (made again if still asked for).
+if [ -n "$WEB" ] && [ -d "$WEB/oculus-cache" ]; then
+  for site in "$WEB"/oculus-cache/*/; do
+    [ -d "$site" ] || continue
+    rm -rf "${site}site/fonts" "${site}site/artifact-icons" \
+      "${site}favicon.ico" "${site}oculus-icon.svg" "${site}apple-touch-icon.png"
+    [ -d "${site}v" ] && find "${site}v" -type f -mtime +30 -delete 2>/dev/null
+    [ -d "${site}v" ] && find "${site}v" -mindepth 1 -type d -empty -delete 2>/dev/null
+  done
+fi
