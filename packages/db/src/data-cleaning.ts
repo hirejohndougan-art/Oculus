@@ -36,6 +36,13 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
+/**
+ * Every character JavaScript's `\s` matches (core compares labels with it,
+ * D-055), as a PostgreSQL regular expression whatever the database's locale.
+ */
+const SPACES =
+  "[[:space:]\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+";
+
 /** The most groups or links one page returns. */
 export const MAX_CLEANING_PAGE = 100;
 /** The deepest page. */
@@ -153,7 +160,9 @@ export async function lcTermsWithoutUri(
   return Object.freeze({
     entries: Object.freeze(entries),
     total: rows[0]?.total ?? 0,
-    ...(rows.length > page.limit ? { next: page.offset + page.limit } : {}),
+    ...(rows.length > page.limit && page.offset + page.limit <= MAX_CLEANING_OFFSET
+      ? { next: page.offset + page.limit }
+      : {}),
   });
 }
 
@@ -182,10 +191,13 @@ export async function staleLinkLabels(
     total: number;
   }>(sql`
     WITH links AS (
-      SELECT r.id, r.title, f.key AS field, v ->> 'recordId' AS target, v ->> 'label' AS label
+      SELECT r.id, r.title, f.key AS field, v.ord,
+             v.value ->> 'recordId' AS target, v.value ->> 'label' AS label
       FROM public.records r
       CROSS JOIN LATERAL jsonb_each(r.fields) AS f(key, value)
-      CROSS JOIN LATERAL jsonb_path_query(f.value, 'lax $[*] ? (@.recordId.type() == "string")'::jsonpath) AS v
+      CROSS JOIN LATERAL jsonb_path_query(
+        f.value, 'lax $[*] ? (@.recordId.type() == "string")'::jsonpath
+      ) WITH ORDINALITY AS v(value, ord)
       WHERE r.organization_id = ${organizationId}::uuid
         AND (${all}::boolean OR r.site_id = ANY(${siteList}::uuid[]))
         AND jsonb_path_exists(r.fields, ${LINK_VALUES}::jsonpath)
@@ -199,9 +211,9 @@ export async function staleLinkLabels(
      AND (${all}::boolean OR t.site_id = ANY(${siteList}::uuid[]))
     WHERE t.id <> l.id
       AND l.label IS NOT NULL
-      AND btrim(regexp_replace(normalize(l.label, NFC), '[[:space:]]+', ' ', 'g'))
-          <> btrim(regexp_replace(normalize(t.title, NFC), '[[:space:]]+', ' ', 'g'))
-    ORDER BY lower(l.title), l.title, l.id, l.field, l.label
+      AND btrim(regexp_replace(normalize(l.label, NFC), ${SPACES}, ' ', 'g'))
+          <> btrim(regexp_replace(normalize(t.title, NFC), ${SPACES}, ' ', 'g'))
+    ORDER BY lower(l.title), l.title, l.id, l.field, l.ord
     OFFSET ${page.offset}::integer
     LIMIT ${page.limit + 1}::integer`);
   const entries = rows.slice(0, page.limit).map((row): StaleLinkRow => {
@@ -220,6 +232,8 @@ export async function staleLinkLabels(
   return Object.freeze({
     entries: Object.freeze(entries),
     total: rows[0]?.total ?? 0,
-    ...(rows.length > page.limit ? { next: page.offset + page.limit } : {}),
+    ...(rows.length > page.limit && page.offset + page.limit <= MAX_CLEANING_OFFSET
+      ? { next: page.offset + page.limit }
+      : {}),
   });
 }

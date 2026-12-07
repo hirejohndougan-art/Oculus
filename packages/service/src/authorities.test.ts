@@ -236,7 +236,7 @@ async function world(): Promise<World> {
       creator: { recordId: smith, label: "J. Smith" },
       subjects: [
         { recordId: smithAgain, label: "Dr. John Smith" },
-        { recordId: smith, label: "Smith,   John" },
+        { recordId: smith, label: "Smith,\u00a0 John" },
       ],
       topics: [
         { label: "Railroads", vocabulary: "lcsh" },
@@ -293,7 +293,8 @@ describe("listAuthorities", () => {
     const smith = byId.get(w.smith);
     // o1 and o2 (o2 twice, counted once); o3 on site two isn't counted.
     expect(smith?.linkedRecords).toBe(2);
-    // "J. Smith" differs; "Smith,   John" is the same name once spaces collapse.
+    // "J. Smith" differs; "Smith,<no-break space> John" is the same name once spaces
+    // collapse, as core compares them (D-055), whatever the database's locale.
     expect(smith?.staleLabels).toBe(1);
     expect(smith?.hasUri).toBe(true);
     expect(smith?.attention).toEqual(["stale_label", "duplicate"]);
@@ -378,7 +379,7 @@ describe("authorityUses", () => {
     expect(uses.authority.linkedRecords).toBe(2);
     expect(uses.records.map((r) => [r.recordId, r.fields, r.labels])).toEqual([
       [w.o1, ["creator"], ["Smith, John"]],
-      [w.o2, ["creator", "subjects"], ["J. Smith", "Smith,   John"]],
+      [w.o2, ["creator", "subjects"], ["J. Smith", "Smith,\u00a0 John"]],
     ]);
     expect(JSON.stringify(uses)).not.toContain("Invented private label on site two");
     const page = ok(await service.authorityUses(c, w.smith, { limit: 1 }));
