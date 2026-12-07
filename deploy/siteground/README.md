@@ -202,6 +202,15 @@ copies at each update. The folder is safe to delete at any time: the copies
 come back as they are asked for. `OCULUS_STATIC_CACHE='off'` in
 `~/oculus.env` stops new copies.
 
+This works for every site with a public address, whether its name is in
+`OCULUS_PATH_SITES` or was given in Oculus (Settings › Sites): Oculus tells
+`index.php` which site each answer is for (S-233, D-310). Each site's folder
+remembers which site it was made for (a `.htowner` file the web server never
+serves); if the name is later given to another site, or taken away, the old
+copies are removed the first time one of its pages is asked for. Copy the
+new `index.php` into `public_html` when you update past S-233; until then the
+old one keeps copies only for the names in `OCULUS_PATH_SITES`, as before.
+
 To check it: open a public page, then in the browser's developer tools
 (Network) reload; `site.css` should answer in a few milliseconds, and the
 folder `public_html/oculus-cache/` should hold the site's name.

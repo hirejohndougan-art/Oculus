@@ -371,11 +371,17 @@ function oculusSend($answer, $env) {
     $cachePublic = false;
     $setsCookie = false;
     $mark = null;
+    $pathSite = null;
     foreach ($headers as $name => $value) {
         $lower = strtolower($name);
         if ($lower === 'set-cookie') $setsCookie = true;
         if ($lower === 'x-oculus-static') {
             $mark = (string) (is_array($value) ? reset($value) : $value);
+            continue;
+        }
+        // Which site holds this path name now (S-233, D-310); never sent on.
+        if ($lower === 'x-oculus-path-site') {
+            $pathSite = oculusPathSiteOf($value);
             continue;
         }
         if ($lower === 'content-length' || $lower === 'transfer-encoding' || $lower === 'connection') continue;
@@ -390,6 +396,7 @@ function oculusSend($answer, $env) {
         header_remove('Cache-Control');
         header('Cache-Control: private, no-store');
     }
+    oculusCheckCopies($pathSite, (int) $answer['status']);
     // A large answer in a file Oculus wrote (S-199, D-282): sent a piece at
     // a time and deleted, never held whole here.
     if (isset($answer['bodyFile'])) {
@@ -403,7 +410,7 @@ function oculusSend($answer, $env) {
         });
         $size = filesize($file);
         if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200 && $size <= 4 * 1024 * 1024) {
-            oculusKeepCopy($mark, (string) file_get_contents($file), $env);
+            oculusKeepCopy($mark, (string) file_get_contents($file), $env, $pathSite);
         }
         // With PHP's own compression on, its buffer compresses the file as
         // it passes (no length, never ended here); otherwise the length is
@@ -420,7 +427,7 @@ function oculusSend($answer, $env) {
     }
     $body = base64_decode((string) ($answer['body'] ?? ''));
     if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200) {
-        oculusKeepCopy($mark, $body, $env);
+        oculusKeepCopy($mark, $body, $env, $pathSite);
     }
     echo $body;
 }
@@ -461,13 +468,90 @@ HTACCESS;
 }
 
 /**
+ * The path site an answer names (S-233, D-310): x-oculus-path-site's
+ * "<name> <owner>", the owner 16 hex digits Oculus made from the site's ID.
+ * Null when absent or not of that shape.
+ */
+function oculusPathSiteOf($value) {
+    $text = (string) (is_array($value) ? reset($value) : $value);
+    if (!preg_match('/^([a-z0-9]+(?:-[a-z0-9]+)*) ([0-9a-f]{16})$/', $text, $m)) return null;
+    if (strlen($m[1]) > 40) return null;
+    return ['name' => $m[1], 'owner' => $m[2]];
+}
+
+/** The first segment of this request's path when it could be a site's name, else null. */
+function oculusFirstSegment() {
+    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    if (!preg_match('#^/([a-z0-9]+(?:-[a-z0-9]+)*)(?:[/?]|$)#', $uri, $m)) return null;
+    return strlen($m[1]) <= 40 ? $m[1] : null;
+}
+
+/**
+ * Keeps the copies of oculus-cache/<name>/ only while the same site holds
+ * the name (S-233, D-310). Each copy folder carries its owner in .htowner
+ * (the web server refuses .ht files); an answer for the name that gives
+ * another owner (the name changed hands), or no path site at all (the name
+ * is nobody's now: a page answered, not a redirect or a failure), clears
+ * the folder, so the web server never serves one site's files for another.
+ * A folder without an owner (made before S-233) is cleared too.
+ */
+function oculusCheckCopies($pathSite, $status) {
+    $name = oculusFirstSegment();
+    if ($name === null) return;
+    $dir = __DIR__ . '/oculus-cache/' . $name;
+    if (!is_dir($dir)) return;
+    if ($pathSite === null) {
+        if (($status >= 300 && $status < 400) || $status >= 500) return;
+    } elseif ($pathSite['name'] !== $name) {
+        return;
+    } elseif (!is_link($dir) && @file_get_contents($dir . '/.htowner') === $pathSite['owner']) {
+        return;
+    }
+    oculusClearCopies($name);
+}
+
+/**
+ * Removes oculus-cache/<name>/: first renamed away in one step (so the web
+ * server stops finding its files at once), then deleted, never following a
+ * link. Leftovers of a removal that was cut off go too.
+ */
+function oculusClearCopies($name) {
+    $root = __DIR__ . '/oculus-cache';
+    $dir = $root . '/' . $name;
+    if (is_link($dir)) {
+        @unlink($dir);
+        return;
+    }
+    $old = $root . '/.old-' . bin2hex(random_bytes(8));
+    if (!@rename($dir, $old)) return;
+    foreach (glob($root . '/.old-*', GLOB_NOSORT | GLOB_ONLYDIR) ?: [] as $gone) {
+        if (preg_match('#/\.old-[0-9a-f]{16}$#', $gone)) oculusRemoveTree($gone);
+    }
+}
+
+/** Deletes a folder and what it holds; a link is removed, never followed. */
+function oculusRemoveTree($dir) {
+    if (is_link($dir) || !is_dir($dir)) {
+        @unlink($dir);
+        return;
+    }
+    foreach (scandir($dir) ?: [] as $entry) {
+        if ($entry === '.' || $entry === '..') continue;
+        oculusRemoveTree($dir . '/' . $entry);
+    }
+    @rmdir($dir);
+}
+
+/**
  * Copies a marked answer into public_html/oculus-cache/<site name>/…, where
  * .htaccess sends the next request for the same address. Only a path site's
- * own fixed files (OCULUS_PATH_SITES' names, the same addresses as Oculus's
- * staticMarkOf), at most 4 MiB, written whole (a temporary file, then a
- * rename). Any failure only means the next request goes to Oculus again.
+ * own fixed files (the name the answer gives, x-oculus-path-site, S-233;
+ * the same addresses as Oculus's staticMarkOf), at most 4 MiB, written
+ * whole (a temporary file, then a rename), in a folder marked with the
+ * site's owner stamp. Any failure only means the next request goes to
+ * Oculus again.
  */
-function oculusKeepCopy($mark, $body, $env) {
+function oculusKeepCopy($mark, $body, $env, $pathSite) {
     if (($env['OCULUS_STATIC_CACHE'] ?? 'on') === 'off') return;
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return;
     if ($body === '' || strlen($body) > 4 * 1024 * 1024) return;
@@ -478,12 +562,9 @@ function oculusKeepCopy($mark, $body, $env) {
     if (!preg_match('#^/([a-z0-9]+(?:-[a-z0-9]+)*)/(.+)$#', $path, $m)) return;
     $name = $m[1];
     $rest = $m[2];
-    $names = [];
-    foreach (explode(',', (string) ($env['OCULUS_PATH_SITES'] ?? '')) as $entry) {
-        $at = strrpos($entry, '=');
-        if ($at !== false) $names[] = trim(substr($entry, 0, $at));
-    }
-    if (!in_array($name, $names, true)) return;
+    // The name Oculus answered for, not the settings file's list: names
+    // kept in Oculus (D-289) are path sites too (S-233).
+    if ($pathSite === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
         if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
@@ -508,6 +589,21 @@ function oculusKeepCopy($mark, $body, $env) {
             @unlink($tmp);
             return;
         }
+    }
+    // The folder's owner first (S-233): copies are never kept in a folder
+    // marked for another site.
+    $siteDir = $root . '/' . $name;
+    if (is_link($siteDir) || (!is_dir($siteDir) && !@mkdir($siteDir, 0755))) return;
+    $ownerFile = $siteDir . '/.htowner';
+    $owner = @file_get_contents($ownerFile);
+    if ($owner === false) {
+        $tmp = $ownerFile . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $pathSite['owner']) === false || !@rename($tmp, $ownerFile)) {
+            @unlink($tmp);
+            return;
+        }
+    } elseif ($owner !== $pathSite['owner']) {
+        return;
     }
     $dir = dirname($target);
     if (!is_dir($dir) && !@mkdir($dir, 0755, true)) return;
