@@ -143,6 +143,8 @@ async function catalogOrganization(name: string): Promise<OrganizationId> {
         field("subjects", "record_link", { repeatable: true }),
         field("where", "place"),
         field("topics", "controlled_term", { repeatable: true }),
+        field("creator_text", "text"),
+        field("names_text", "text", { repeatable: true }),
       ],
     }),
   );
@@ -462,5 +464,85 @@ describe("dataCleaning (T-138e1)", () => {
     expect(codes(await service.dataCleaning(c, { other: 1 }))).toEqual(["invalid_options"]);
     expect(codes(await service.dataCleaning(c, { after: "20000" }))).toEqual(["invalid_after"]);
     expect(codes(await service.dataCleaning(at(w.org, w.reader2, w.s1)))).toEqual(["unknown_site"]);
+  });
+});
+
+describe("nameGroups (T-138e2)", () => {
+  it("groups names typed as text by likely match, with authorities of the same name", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root, w.s1);
+    const make = async (siteId: SiteId, title: string, fields: Record<string, unknown>) =>
+      ok(
+        await service.createRecord(
+          { ...root, siteId },
+          { kind: "object", title, templateKey: "t-object", fields },
+        ),
+      ).record.id;
+    const a = await make(w.s1, "Invented letter A", { creator_text: "Smith, John" });
+    const b = await make(w.s1, "Invented letter B", {
+      names_text: ["Dr. John Smith", "Doe, Jane", "John Smith"],
+    });
+    const c = await make(w.s1, "Invented letter C", { creator_text: "Jane Doe" });
+    // Already linked: left out unless asked for all.
+    await make(w.s1, "Invented letter D", {
+      creator_text: "John Smith",
+      creator: { recordId: w.smith, label: "Smith, John" },
+    });
+    // Another site's record is never read here.
+    await make(w.s2, "Invented letter E", { creator_text: "Invented Site-Two Name" });
+    const c1 = at(w.org, w.cataloger, w.s1);
+    const opts = { templateKey: "t-object", textField: "creator_text", linkField: "creator" };
+    const groups = ok(await service.nameGroups(c1, opts));
+    expect(groups.linkKinds).toEqual(["agent"]);
+    expect(groups.truncated).toBe(false);
+    expect(
+      groups.groups.map((g) => [g.key, g.recordCount, g.records.map((r) => r.recordId)]),
+    ).toEqual([
+      ["doe jane", 1, [c]],
+      ["john smith", 1, [a]],
+    ]);
+    const smith = groups.groups.find((g) => g.key === "john smith");
+    expect(smith?.suggestions.map((x) => x.recordId).sort()).toEqual(
+      [w.smith, w.smithAgain].sort(),
+    );
+    expect(JSON.stringify(groups)).not.toContain("Invented Site-Two Name");
+    const all = ok(await service.nameGroups(c1, { ...opts, onlyUnlinked: false }));
+    expect(all.groups.find((g) => g.key === "john smith")?.recordCount).toBe(2);
+    // A repeatable text field: each name counts once per record.
+    const listed = ok(await service.nameGroups(c1, { ...opts, textField: "names_text" }));
+    expect(listed.groups.map((g) => [g.key, g.names.map((n) => n.name), g.recordCount])).toEqual([
+      ["doe jane", ["Doe, Jane"], 1],
+      ["john smith", ["Dr. John Smith"], 1],
+    ]);
+    expect(listed.groups[0]?.records[0]?.recordId).toBe(b);
+  });
+
+  it("refuses a template, field or option it can't use", async () => {
+    await ready();
+    const w = await world();
+    const c1 = at(w.org, w.cataloger, w.s1);
+    const opts = { templateKey: "t-object", textField: "creator_text", linkField: "creator" };
+    expect(codes(await service.nameGroups(c1, { ...opts, templateKey: "t-none" }))).toEqual([
+      "unknown_template",
+    ]);
+    expect(codes(await service.nameGroups(c1, { ...opts, textField: "creator" }))).toEqual([
+      "invalid_field",
+    ]);
+    expect(codes(await service.nameGroups(c1, { ...opts, linkField: "creator_text" }))).toEqual([
+      "invalid_field",
+    ]);
+    expect(codes(await service.nameGroups(c1, { ...opts, linkField: "where" }))).toEqual([
+      "invalid_field",
+    ]);
+    expect(codes(await service.nameGroups(c1, { ...opts, onlyUnlinked: "yes" }))).toEqual([
+      "invalid_option",
+    ]);
+    expect(codes(await service.nameGroups(c1, { templateKey: "t-object" }))).toEqual([
+      "invalid_field",
+    ]);
+    expect(codes(await service.nameGroups(at(w.org, w.reader2, w.s1), opts))).toEqual([
+      "unknown_site",
+    ]);
   });
 });

@@ -217,3 +217,54 @@ describe("GET /api/data-cleaning (T-138e1)", () => {
     expect((await get("/api/data-cleaning", undefined, w.a1)).status).toBe(401);
   });
 });
+
+describe("GET /api/name-groups (T-138e2)", () => {
+  it("answers the groups for a template's text and link fields", async () => {
+    const saved = await w.service.saveTemplate(
+      { organizationId: w.a, actor: `user:${w.root}` },
+      {
+        key: "t-names",
+        label: "Names",
+        appliesTo: ["object"],
+        fields: [field("creator", "record_link"), field("creator_text", "text")],
+      },
+      { expectedVersion: 0 },
+    );
+    if (!saved.ok) throw new Error(JSON.stringify(saved.issues));
+    const made = await w.service.createRecord(
+      { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 },
+      {
+        kind: "object",
+        title: "Invented note",
+        templateKey: "t-names",
+        fields: { creator_text: "Teller, Ada" },
+      },
+    );
+    if (!made.ok) throw new Error(JSON.stringify(made.issues));
+    const r = await get(
+      "/api/name-groups?template=t-names&text=creator_text&link=creator",
+      "cataloger",
+      w.a1,
+    );
+    expect(r.status).toBe(200);
+    expect(r.json.next).toBeNull();
+    expect(r.json.groups).toMatchObject([
+      { key: "ada teller", recordCount: 1, names: [{ name: "Teller, Ada", records: 1 }] },
+    ]);
+  });
+
+  it("refuses malformed or missing queries, and answers 403 and 401 as the others", async () => {
+    for (const query of [
+      "",
+      "template=t-names&text=creator_text",
+      "template=T&text=creator_text&link=creator",
+      "template=t-names&text=creator_text&link=creator&all=yes",
+      "template=t-names&text=creator_text&link=creator&after=x",
+    ]) {
+      expect((await get(`/api/name-groups?${query}`, "cataloger", w.a1)).status, query).toBe(400);
+    }
+    const q = "/api/name-groups?template=t-names&text=creator_text&link=creator";
+    expect((await get(q, "donor", w.a1)).status).toBe(403);
+    expect((await get(q, undefined, w.a1)).status).toBe(401);
+  });
+});
