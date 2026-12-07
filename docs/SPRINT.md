@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0311, D-315, S-272 to S-273 | E3 (2026-12-07) | T-138d1 (0311: authority merges kept for undo; D-315: merging authorities, what moves, who may, and undo); S-272 to S-273 follow-ups or questions for John |
 | migration 0310, D-314, S-270 to S-271 | G5 (2026-12-07) | S-190 (0310: `shared_scan_home`, where a scan of an item shared into a public site lives; D-314: a shared item's scans on the receiving site); S-270 to S-271 follow-ups or questions for John |
 | D-310, S-265 to S-266 | G2 (2026-12-07) | S-233 and S-234 (D-310: fixed-file copies keyed by the site the answer names, cleared when a name changes hands; the always-running app re-reads the stored names); S-265 to S-266 follow-ups or questions for John |
 | D-312, D-313, S-268 to S-269 | G3 (2026-12-07) | S-224 (D-312: file answers streamed from the route to the body folder, never whole in Node) and S-188e (D-313 if needed: what one-request mode loads and runs per request); S-268 to S-269 follow-ups or questions for John |
