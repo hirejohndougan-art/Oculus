@@ -6,7 +6,8 @@
  * donor's page (`/donors/:agentId`) with their accessions and their
  * contact details, read, saved (`If-None-Match: *` the first time,
  * `If-Match` after) and removed (asked first). Contact details are visible
- * to staff with Donor relations only (D-036).
+ * to staff with Donor relations only (D-036). Below them, the donor's
+ * memberships, gifts, pledges and volunteering (T-142f1, Giving.tsx).
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +29,7 @@ import {
   useDonors,
 } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { Giving } from "./Giving";
 
 const STAFF_ONLY = "Contact details are visible to staff with the Donor relations role only.";
 
@@ -361,6 +363,8 @@ export function DonorScreen() {
           </ul>
         </section>
       )}
+      {/* Memberships, gifts, pledges and volunteering (T-142f1, D-338). */}
+      <Giving agentId={agentId} />
     </>
   );
 }
