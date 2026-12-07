@@ -935,27 +935,12 @@ export { MAX_EAD_NOTICES, readEad } from "./ead-read.js";
 export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-read.js";
 
 export { writeEad } from "./ead-write.js";
-// MARC 21 for a collection-level record (T-135a, D-291).
-export {
-  MARC_FORMATS,
-  MARCXML_NAMESPACE,
-  MAX_MARC_RECORD_BYTES,
-  marcFromFindingAid,
-  marcText,
-  writeMarc,
-  writeMarc21,
-  writeMarcXml,
-} from "./marc-export.js";
-export type {
-  MarcAudience,
-  MarcControlField,
-  MarcDataField,
-  MarcExport,
-  MarcExportOptions,
-  MarcFormat,
-  MarcRecord,
-  MarcSubfield,
-} from "./marc-export.js";
+// MARC 21 (T-135a, T-135b) is its own entry point, `@oculus/core/marc`,
+// loaded with import() where used (S-188b's start-up budget).
+/** The largest MARC file read (T-135b): `@oculus/core/marc`'s MAX_MARC_FILE_BYTES. */
+export const MAX_MARC_UPLOAD_BYTES = 4 * 2 ** 20;
+/** The formats of a MARC export (T-135a). */
+export type MarcFileFormat = "marcxml" | "mrc";
 export type { EadWriteOptions, EadWritten } from "./ead-write.js";
 
 export {

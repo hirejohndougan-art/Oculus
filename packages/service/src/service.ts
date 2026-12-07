@@ -123,9 +123,7 @@ import {
   fileNameMatchers,
   writeEad,
   withEadSettings,
-  marcFromFindingAid,
-  writeMarc,
-  type MarcFormat,
+  type MarcFileFormat,
   type EadExport,
   type EadExportField,
   type EadExportUnit,
@@ -177,7 +175,7 @@ import {
   storedFileId,
   findEadImports,
   planFromInput,
-  readImportInput,
+  readImportInputWithMarc,
   MAX_EAD_IMPORT_UNITS,
   type CheckedImportInput,
   type EadImportDone,
@@ -634,7 +632,7 @@ export interface MarcFile {
   readonly mediaType: string;
   /** A download name: the unit's ID, `…-marc.xml` or `…-marc.mrc`. */
   readonly fileName: string;
-  readonly format: MarcFormat;
+  readonly format: MarcFileFormat;
   readonly notices: readonly Issue[];
 }
 
@@ -4786,7 +4784,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (asked !== undefined && asked !== "marcxml" && asked !== "mrc") {
           return refusal(["format"], "invalid_marc_format", 'The format is "marcxml" or "mrc".');
         }
-        const format: MarcFormat = asked ?? "marcxml";
+        const format: MarcFileFormat = asked ?? "marcxml";
         try {
           const read = await staffFindingAid(tx, who, recordId, true);
           if (!read.ok) return read;
@@ -4794,14 +4792,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (!time.ok) return time;
           const stored = await readEadSettings(tx, who.organizationId);
           const agencyCode = stored?.settings.agencyCode;
-          const made = marcFromFindingAid(read.value.made.findingAid, {
+          // Loaded here, not at start-up (S-188b).
+          const marc = await import("@oculus/core/marc");
+          const made = marc.marcFromFindingAid(read.value.made.findingAid, {
             audience: "staff",
             recordId,
             generatedAt: time.value,
             ...(agencyCode === undefined ? {} : { agencyCode }),
           });
           if (!made.ok) return made;
-          const written = writeMarc(made.value.record, format);
+          const written = marc.writeMarc(made.value.record, format);
           if (!written.ok) return written;
           return {
             ok: true,
@@ -5517,7 +5517,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async planEadImport(context, input) {
-      const checked = readImportInput(input);
+      const checked = await readImportInputWithMarc(input);
       if (!checked.ok) return checked;
       return run("planEadImport", context, async (tx, who) => {
         const allowed = await accessFor(tx, who, "read");
@@ -5531,18 +5531,25 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // import itself would be refused), without its record or who made it.
         const tops = earlier.flatMap((e) => (e.topRecordId === null ? [] : [e.topRecordId]));
         const hidden = await allowed.value.hiddenAmong(tops);
-        return { ok: true, value: dryRunOf(planned.value.plan, earlier, hidden) };
+        const dry = dryRunOf(planned.value.plan, earlier, hidden);
+        return {
+          ok: true,
+          value:
+            checked.value.marcNotices === undefined
+              ? dry
+              : Object.freeze({ ...dry, marcNotices: checked.value.marcNotices }),
+        };
       });
     },
 
     async importEad(context, input) {
-      const checked = readImportInput(input);
+      const checked = await readImportInputWithMarc(input);
       if (!checked.ok) return checked;
       return importEadChecked(context, checked.value);
     },
 
     async startEadImportJob(context, input) {
-      const checked = readImportInput(input);
+      const checked = await readImportInputWithMarc(input);
       if (!checked.ok) return checked;
       const who = await run("startEadImportJob", context, async (tx, w) => {
         const allowed = await accessFor(tx, w, "read");

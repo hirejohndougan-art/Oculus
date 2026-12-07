@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0330, D-331, S-292 to S-293 | E4 (2026-12-07) | T-159a (0330: collection management events; D-331: what an event is, who adds and reads one); S-292 to S-293 follow-ups or questions for John |
 | D-328, S-284 to S-285 | E2 (2026-12-07) | T-136c2 (D-328: the public EAC-CPF file, what it may hold); S-284 to S-285 follow-ups or questions for John |
 | migration 0329, D-330, S-290 to S-291 | E3 (2026-12-07) | T-150b (0329: removals of system managers, asked by one and confirmed by another; D-330: who may ask, who may confirm, and what the database checks); S-290 to S-291 follow-ups or questions for John |
 | D-329, S-286 to S-287 | E3 (2026-12-07) | T-145b (D-329: the quick capture screen, which fields are quick and how photos reach a record); S-286 to S-287 follow-ups or questions for John |
