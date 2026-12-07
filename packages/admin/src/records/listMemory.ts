@@ -19,8 +19,8 @@ const remembered = new Map<string, RememberedList>();
  */
 const others = new Map<string, unknown>();
 
-export function rememberedOther<T>(screen: string, siteId: string): T | undefined {
-  return others.get(`${screen}\u0000${siteId}`) as T | undefined;
+export function rememberedOther(screen: string, siteId: string): unknown {
+  return others.get(`${screen}\u0000${siteId}`);
 }
 
 export function rememberOther(screen: string, siteId: string, list: unknown): void {

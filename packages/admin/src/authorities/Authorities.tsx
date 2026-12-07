@@ -58,7 +58,7 @@ export function AttentionMarks(props: { readonly attention: readonly Attention[]
 
 export function Authorities(props: { readonly siteId: string; readonly siteName: string }) {
   const { siteId } = props;
-  const saved = rememberedOther<Remembered>("authorities", siteId);
+  const saved = rememberedOther("authorities", siteId) as Remembered | undefined;
   const [params, setParamsState] = useState<AuthorityParams>(saved?.params ?? START);
   const [pages, setPagesState] = useState<(string | undefined)[]>(
     saved === undefined ? [undefined] : [...saved.pages],
