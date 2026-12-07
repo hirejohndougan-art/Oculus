@@ -228,7 +228,9 @@ describe("claiming runs", () => {
     const results = await Promise.all([claimBackupRun(db, now), claimBackupRun(db, now)]);
     expect(results.filter((r) => r.claimed)).toHaveLength(1);
     await expect(
-      owner.execute(sql`INSERT INTO public.backup_runs (id, kind) VALUES (gen_random_uuid(), 'database')`),
+      owner.execute(
+        sql`INSERT INTO public.backup_runs (id, kind) VALUES (gen_random_uuid(), 'database')`,
+      ),
     ).rejects.toMatchObject({ code: "23505" });
   });
 
@@ -236,7 +238,9 @@ describe("claiming runs", () => {
     await requestBackup(db, "database", ROOT);
     const claim = await claimBackupRun(db, now);
     expect(claim.claimed).toBe(true);
-    await owner.execute(sql`UPDATE public.backup_runs SET started_at = clock_timestamp() - interval '13 hours'`);
+    await owner.execute(
+      sql`UPDATE public.backup_runs SET started_at = clock_timestamp() - interval '13 hours'`,
+    );
     await requestBackup(db, "database", ROOT);
     expect((await claimBackupRun(db, now)).claimed).toBe(true);
     const runs = await listBackupRuns(db);

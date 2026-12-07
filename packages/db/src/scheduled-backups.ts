@@ -12,6 +12,9 @@
 import { randomUUID } from "node:crypto";
 import { isUserId, type UserId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+
+/** A connection that can run a transaction. */
+export type TransactionalDb = Queryable & Pick<Database, "transaction">;
 import { sql } from "./sql.js";
 
 /** Exactly what the writer may do (roles.ts). */
@@ -92,7 +95,11 @@ export function backupSettingsProblem(input: unknown): string | undefined {
     return "bad_time";
   }
   if (!knownTimeZone(s.timeZone)) return "bad_time_zone";
-  if (!Number.isInteger(s.keep) || (s.keep as number) < 1 || (s.keep as number) > MAX_KEPT_BACKUPS) {
+  if (
+    !Number.isInteger(s.keep) ||
+    (s.keep as number) < 1 ||
+    (s.keep as number) > MAX_KEPT_BACKUPS
+  ) {
     return "bad_keep";
   }
   if (!(BACKUP_KINDS as readonly unknown[]).includes(s.kind)) return "bad_kind";
@@ -160,7 +167,7 @@ function assertActor(actorId: UserId): void {
  * transaction. `version_conflict` when someone saved in between.
  */
 export async function writeBackupSettings(
-  db: Database,
+  db: TransactionalDb,
   input: BackupSettings,
   expectedVersion: number,
   actorId: UserId,
@@ -201,7 +208,7 @@ export async function writeBackupSettings(
  * saved. Written to the change log as `backups_changed`.
  */
 export async function requestBackup(
-  db: Database,
+  db: TransactionalDb,
   kind: BackupKind,
   actorId: UserId,
 ): Promise<SavedBackupSettings> {
@@ -393,7 +400,8 @@ const RUN_COLUMNS = sql`
   outcome, file_name, byte_count::text AS byte_count, error_code,
   (extract(epoch FROM removed_at) * 1000)::bigint::text AS removed_ms`;
 
-const at = (ms: string | null): Date | undefined => (ms === null ? undefined : new Date(Number(ms)));
+const at = (ms: string | null): Date | undefined =>
+  ms === null ? undefined : new Date(Number(ms));
 
 function runOf(r: RunRow): BackupRun {
   const scheduledFor = at(r.scheduled_ms);
@@ -451,7 +459,7 @@ export type BackupClaim =
  * closed as interrupted first. Everything happens in one transaction under
  * the settings row's lock, so two background jobs can't both claim.
  */
-export async function claimBackupRun(db: Database, now: Date): Promise<BackupClaim> {
+export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<BackupClaim> {
   return db.transaction(async (tx) => {
     const rows = await tx.rows<SettingsRow>(sql`
       SELECT ${SETTINGS_COLUMNS} FROM public.backup_settings WHERE id = 1 FOR UPDATE`);

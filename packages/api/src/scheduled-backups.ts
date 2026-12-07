@@ -1,0 +1,372 @@
+/**
+ * Scheduled backups (T-130a, D-284): the background job that makes them.
+ *
+ * Run by the background job only: the cron run on shared hosting (cgi-cron.ts
+ * waits for a backup it started before it ends) or a timer in the
+ * always-running app; never inside a web request. Each tick asks the
+ * database for the one run allowed at a time (`claimBackupRun`: a "Back up
+ * now" waiting, or a scheduled time that has no run yet), makes the file,
+ * records how it ended, and deletes the oldest backups beyond the number
+ * kept. A failed run, a run that starts more than `LATE_MS` after its time
+ * (cron didn't run) and a schedule that can't run at all (no connection
+ * for backups, an unsafe folder) go on the Problems list through the job
+ * logger, with a fixed code and never a message.
+ *
+ * **Where backups go.** `OCULUS_BACKUP_DIR`, or `~/oculus-backups` (the
+ * folder `update.sh` uses, D-271): an absolute path outside any public web
+ * folder (no `public_html`, `www` or `htdocs` in it), outside the stored
+ * files' folder and outside Oculus's own code folder, made mode 0700 and
+ * refused when someone else owns it or others may read or write it. A
+ * symbolic link as the folder itself is refused. Files are 0600 and never
+ * overwritten (backup.ts).
+ *
+ * **The connection.** pg_dump must read every table and sequence, which the
+ * app's own writer role can't (D-063): the backup connects as
+ * `OCULUS_BACKUP_DATABASE_URL`, or the owner's URL updates already use
+ * (`OCULUS_UPDATE_MIGRATE_DATABASE_URL`). It is handed only to the backup's
+ * own tools (backup.ts reads it into a private service file), never to the
+ * app's pools. Without either, no backup runs and the Backups tab says how
+ * to set one up. On a host without a pg_dump as new as the server (D-271),
+ * every run fails with `no_tools` or `tools_too_old`, which the Problems
+ * list and the tab show with the host's own backups as the way out.
+ */
+import { randomBytes } from "node:crypto";
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { lstat, unlink } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  backup as databaseBackup,
+  BackupError,
+  backupFileName,
+  backupsBeyond,
+  claimBackupRun,
+  finishBackupRun,
+  isBackupFileName,
+  markBackupRemoved,
+  type BackupKind,
+  type BackupRun,
+  type Database,
+} from "@oculus/db";
+import type { ApiLogRecord } from "./staff-api.js";
+
+export const BACKUP_DIR_ENV = "OCULUS_BACKUP_DIR";
+export const BACKUP_DATABASE_URL_ENV = "OCULUS_BACKUP_DATABASE_URL";
+/** The owner's URL for updates (update-manager.ts), used for backups when no own one is given. */
+const UPDATE_MIGRATE_URL_ENV = "OCULUS_UPDATE_MIGRATE_DATABASE_URL";
+const FILES_DIR_ENV = "OCULUS_FILES_DIR";
+
+/** A scheduled run that starts this late is reported as missed (cron didn't run in time). */
+export const LATE_MS = 2 * 60 * 60 * 1000;
+/** How often the always-running app looks for a due backup. */
+export const BACKUP_CHECK_EVERY_MS = 5 * 60 * 1000;
+
+/** Path segments that mark a folder a web server serves. */
+const PUBLIC_FOLDERS = new Set(["public_html", "www", "htdocs", "httpdocs", "wwwroot"]);
+
+export type BackupFolderProblem =
+  | "folder_not_absolute"
+  | "folder_public"
+  | "folder_in_files"
+  | "folder_in_app"
+  | "folder_link"
+  | "folder_not_folder"
+  | "folder_not_owned"
+  | "folder_open"
+  | "folder_unusable";
+
+export interface BackupPlace {
+  /** The folder backups are written to, its real path. */
+  readonly dir: string;
+}
+
+export interface BackupConfig {
+  /** The folder, or why it can't be used. */
+  readonly place: BackupPlace | { readonly problem: BackupFolderProblem; readonly dir: string };
+  /** Whether a connection for backups is set (`OCULUS_BACKUP_DATABASE_URL` or the owner's). */
+  readonly connection: boolean;
+}
+
+/** The folder backups go to, as configured (not yet checked). */
+export function backupDirFromEnv(env: Readonly<Record<string, string | undefined>>): string {
+  const given = env[BACKUP_DIR_ENV]?.trim() ?? "";
+  return given === "" ? join(homedir(), "oculus-backups") : given;
+}
+
+/** The connection string backups use, or undefined when none is set. */
+export function backupConnectionFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  for (const name of [BACKUP_DATABASE_URL_ENV, UPDATE_MIGRATE_URL_ENV]) {
+    const value = env[name]?.trim() ?? "";
+    if (value !== "") return value;
+  }
+  return undefined;
+}
+
+function inside(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+/** The real path of `path`, or of its nearest existing parent with the rest added. */
+function realish(path: string): string {
+  const parts: string[] = [];
+  let at = path;
+  for (;;) {
+    try {
+      return join(realpathSync(at), ...parts.reverse());
+    } catch {
+      const up = resolve(at, "..");
+      if (up === at) return path;
+      parts.push(at.slice(up.length + (up.endsWith(sep) ? 0 : 1)));
+      at = up;
+    }
+  }
+}
+
+/**
+ * Checks the backup folder, making it (0700) when it doesn't exist. The
+ * `appDir` is Oculus's own code folder (the working folder by default).
+ */
+export function backupPlace(
+  env: Readonly<Record<string, string | undefined>>,
+  options: { readonly appDir?: string; readonly make?: boolean } = {},
+): BackupConfig["place"] {
+  const dir = backupDirFromEnv(env);
+  if (!isAbsolute(dir)) return { problem: "folder_not_absolute", dir };
+  const real = realish(resolve(dir));
+  const segments = real.split(sep).map((s) => s.toLowerCase());
+  if (segments.some((s) => PUBLIC_FOLDERS.has(s))) return { problem: "folder_public", dir };
+  const files = env[FILES_DIR_ENV]?.trim() ?? "";
+  if (files !== "" && isAbsolute(files)) {
+    const filesReal = realish(resolve(files));
+    if (inside(filesReal, real) || inside(real, filesReal)) {
+      return { problem: "folder_in_files", dir };
+    }
+  }
+  const app = realish(resolve(options.appDir ?? process.cwd()));
+  if (inside(app, real)) return { problem: "folder_in_app", dir };
+  try {
+    let stat;
+    try {
+      stat = lstatSync(dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || options.make === false) throw error;
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      stat = lstatSync(dir);
+    }
+    if (stat.isSymbolicLink()) return { problem: "folder_link", dir };
+    if (!stat.isDirectory()) return { problem: "folder_not_folder", dir };
+    if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
+      return { problem: "folder_not_owned", dir };
+    }
+    if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) {
+      return { problem: "folder_open", dir };
+    }
+    return { dir: realpathSync(dir) };
+  } catch {
+    return { problem: "folder_unusable", dir };
+  }
+}
+
+/** The configuration as the Backups tab shows it. */
+export function backupConfig(
+  env: Readonly<Record<string, string | undefined>>,
+  options: { readonly appDir?: string } = {},
+): BackupConfig {
+  return {
+    place: backupPlace(env, { ...options, make: false }),
+    connection: backupConnectionFromEnv(env) !== undefined,
+  };
+}
+
+/**
+ * The path of a kept backup, only when `name` is a name Oculus makes and
+ * the file there is a regular file (not a link) directly in the folder.
+ */
+export async function keptBackupPath(dir: string, name: string): Promise<string | undefined> {
+  if (!isBackupFileName(name)) return undefined;
+  const path = join(dir, name);
+  if (resolve(path, "..") !== resolve(dir)) return undefined;
+  try {
+    const stat = await lstat(path);
+    return stat.isFile() ? path : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Makes one backup file of `kind` at `path` (tests replace it). */
+export type MakeBackup = (input: {
+  readonly kind: BackupKind;
+  readonly file: string;
+  readonly connectionString: string;
+  readonly signal: AbortSignal;
+}) => Promise<{ readonly bytes: number }>;
+
+/** The database backup (backup.ts); a full one is T-130c's. */
+export const makeDatabaseBackup: MakeBackup = async ({ file, connectionString, signal }) => {
+  const result = await databaseBackup({ connectionString, file, signal });
+  const stat = await lstat(result.file);
+  return { bytes: stat.size };
+};
+
+export interface BackupJobOptions {
+  /** The writer's pool (the runs and the schedule). */
+  readonly db: Database;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** The job logger: `service_error` records go to the Problems list. */
+  readonly log: (record: ApiLogRecord) => void;
+  readonly make?: MakeBackup;
+  readonly now?: () => Date;
+  readonly appDir?: string;
+}
+
+/** What one tick did. */
+export type BackupTick =
+  | { readonly ran: false; readonly reason: "off" | "not_due" | "busy" | "running" }
+  | { readonly ran: true; readonly run: BackupRun; readonly outcome: "ok" | "failed" };
+
+const ERROR_CODE = /^[a-z_]{1,40}$/;
+
+function codeOf(error: unknown): string {
+  if (error instanceof BackupError && ERROR_CODE.test(error.code)) return error.code;
+  if (error instanceof Error && error.name === "AbortError") return "interrupted";
+  return "failed";
+}
+
+/** The backups being made by this process, so the cron run can wait for them. */
+const running = new Set<Promise<unknown>>();
+
+/** Resolves when no backup started by this process is still being made. */
+export async function backupsIdle(): Promise<void> {
+  while (running.size > 0) await Promise.allSettled([...running]);
+}
+
+/**
+ * One tick of the background job: claims a due run, makes the file, records
+ * it, then deletes the oldest backups beyond the number kept. Never throws:
+ * every failure is logged (and so on the Problems list) and recorded.
+ */
+export async function runDueBackup(
+  options: BackupJobOptions,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<BackupTick> {
+  const { db, env, log } = options;
+  const now = options.now?.() ?? new Date();
+  const report = (code: string): void => {
+    log({ event: "service_error", operation: "backup", code });
+  };
+  let claim;
+  try {
+    claim = await claimBackupRun(db, now);
+  } catch {
+    report("claim_failed");
+    return { ran: false, reason: "busy" };
+  }
+  if (!claim.claimed) return { ran: false, reason: claim.reason };
+  const { run, settings } = claim;
+  if (claim.lateMs > LATE_MS) report("backup_missed");
+  const fail = async (code: string): Promise<BackupTick> => {
+    report(code);
+    await finishBackupRun(db, run.id, { outcome: "failed", errorCode: code }).catch(() => {
+      report("record_failed");
+    });
+    return { ran: true, run, outcome: "failed" };
+  };
+  const connectionString = backupConnectionFromEnv(env);
+  if (connectionString === undefined) return fail("backup_not_configured");
+  const place = backupPlace(env, options.appDir === undefined ? {} : { appDir: options.appDir });
+  if ("problem" in place) return fail(place.problem);
+  const name = backupFileName(run.kind, now, randomBytes(4).toString("hex"));
+  const file = join(place.dir, name);
+  const make = options.make ?? makeDatabaseBackup;
+  let bytes: number;
+  try {
+    bytes = (await make({ kind: run.kind, file, connectionString, signal })).bytes;
+  } catch (error) {
+    const code = signal.aborted ? "interrupted" : codeOf(error);
+    if (code === "interrupted") {
+      await finishBackupRun(db, run.id, { outcome: "interrupted", errorCode: code }).catch(
+        () => undefined,
+      );
+      report(code);
+      return { ran: true, run, outcome: "failed" };
+    }
+    return fail(code);
+  }
+  try {
+    await finishBackupRun(db, run.id, { outcome: "ok", fileName: name, bytes });
+  } catch {
+    report("record_failed");
+    return { ran: true, run, outcome: "failed" };
+  }
+  await removeOld(db, place.dir, settings.keep, report);
+  return { ran: true, run, outcome: "ok" };
+}
+
+/** Deletes the backups beyond the newest `keep`, only files Oculus made in the folder. */
+async function removeOld(
+  db: Database,
+  dir: string,
+  keep: number,
+  report: (code: string) => void,
+): Promise<void> {
+  let beyond: readonly BackupRun[];
+  try {
+    beyond = await backupsBeyond(db, keep);
+  } catch {
+    report("cleanup_failed");
+    return;
+  }
+  for (const old of beyond) {
+    if (old.fileName === undefined) continue;
+    const path = await keptBackupPath(dir, old.fileName);
+    try {
+      if (path !== undefined) await unlink(path);
+      await markBackupRemoved(db, old.id);
+    } catch {
+      report("cleanup_failed");
+    }
+  }
+}
+
+export interface BackupJob {
+  /** Stops the timers and ends a backup being made (recorded as interrupted). */
+  stop(): void;
+}
+
+/**
+ * Starts the background job: a first look after `firstAfterMs`, then every
+ * `everyMs`; one tick at a time.
+ */
+export function startBackupJob(
+  options: BackupJobOptions & { readonly firstAfterMs?: number; readonly everyMs?: number },
+): BackupJob {
+  const controller = new AbortController();
+  let ticking = false;
+  const tick = async (): Promise<void> => {
+    if (ticking || controller.signal.aborted) return;
+    ticking = true;
+    const work = runDueBackup(options, controller.signal);
+    running.add(work);
+    try {
+      await work;
+    } finally {
+      running.delete(work);
+      ticking = false;
+    }
+  };
+  const first = setTimeout(() => void tick(), options.firstAfterMs ?? 60_000);
+  first.unref();
+  const every = setInterval(() => void tick(), options.everyMs ?? BACKUP_CHECK_EVERY_MS);
+  every.unref();
+  return {
+    stop() {
+      clearTimeout(first);
+      clearInterval(every);
+      controller.abort();
+    },
+  };
+}

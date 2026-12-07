@@ -232,6 +232,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -312,6 +313,8 @@ export interface StaffApiOptions {
   readonly people?: PeopleApiOptions;
   /** Software updates (T-060, update-api.ts); left out, those routes aren't served. */
   readonly updates?: UpdateApiOptions;
+  /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */
+  readonly backups?: BackupsApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
   /**
@@ -2636,6 +2639,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       : updateApiRoutes(options.updates, { service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
+    // Scheduled backups (T-130, D-284): system managers only.
+    ...("transaction" in db
+      ? backupsApiRoutes(options.backups ?? {}, { db: db as TransactionalDb, service, log, signedIn })
+      : []),
     // Themes and each site's theme settings (T-079b, D-135).
     ...themeApiRoutes({
       service,

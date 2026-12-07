@@ -1,0 +1,236 @@
+// The scheduled backups' background job (T-130a, D-284): where backups may
+// go, a due run made and recorded, the oldest deleted beyond the number
+// kept, and every failure (no connection, an unsafe folder, the tools
+// failing, a late run) on the Problems list through the job logger. The
+// backup itself is a stand-in here; backup.ts has its own tests.
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  BackupError,
+  readBackupSettings,
+  requestBackup,
+  sql,
+  writeBackupSettings,
+  DEFAULT_BACKUP_SETTINGS,
+  type Database,
+} from "@oculus/db";
+import type { UserId } from "@oculus/core";
+import { backupPlace, keptBackupPath, runDueBackup, type MakeBackup } from "./scheduled-backups.js";
+import type { ApiLogRecord } from "./staff-api.js";
+import { makeWorld, type World } from "./staff-api.fixtures.js";
+
+let w: World;
+let db: Database;
+let home: string;
+const logged: ApiLogRecord[] = [];
+
+beforeAll(async () => {
+  w = await makeWorld();
+  db = w.db;
+}, 120_000);
+afterAll(async () => {
+  await w.db.close();
+  await w.testDb.drop();
+});
+beforeEach(async () => {
+  logged.length = 0;
+  if (home !== undefined) rmSync(home, { recursive: true, force: true });
+  home = mkdtempSync(join(tmpdir(), "oculus-scheduled-"));
+  await w.db.execute(sql`DELETE FROM public.backup_runs`);
+  await w.db.execute(sql`DELETE FROM public.backup_settings`);
+});
+
+const env = () => ({
+  OCULUS_BACKUP_DIR: join(home, "backups"),
+  OCULUS_BACKUP_DATABASE_URL: "postgresql://owner@localhost/invented",
+  OCULUS_FILES_DIR: join(home, "files"),
+});
+const appDir = () => join(home, "app");
+
+/** A stand-in backup: writes a few bytes, as backup.ts would (0600, never overwriting). */
+const fake: MakeBackup = ({ file }) => {
+  writeFileSync(file, "backup", { mode: 0o600, flag: "wx" });
+  return Promise.resolve({ bytes: 6 });
+};
+
+const problems = () => logged.filter((r) => r.event === "service_error").map((r) => r.code);
+
+describe("where backups may go", () => {
+  it("makes the folder 0700 and uses it", () => {
+    const place = backupPlace(env(), { appDir: appDir() });
+    expect(place).toEqual({ dir: join(home, "backups") });
+  });
+
+  it("refuses a folder a web server serves, inside the files or the code, or open to others", () => {
+    const at = (dir: string) =>
+      backupPlace({ ...env(), OCULUS_BACKUP_DIR: dir }, { appDir: appDir() });
+    expect(at(join(home, "public_html", "backups"))).toMatchObject({ problem: "folder_public" });
+    expect(at(join(home, "files", "backups"))).toMatchObject({ problem: "folder_in_files" });
+    expect(at(join(home, "app", "backups"))).toMatchObject({ problem: "folder_in_app" });
+    expect(at("relative/backups")).toMatchObject({ problem: "folder_not_absolute" });
+    const open = join(home, "open");
+    mkdirSync(open, { mode: 0o755 });
+    chmodSync(open, 0o755);
+    expect(at(open)).toMatchObject({ problem: "folder_open" });
+    const real = join(home, "real");
+    mkdirSync(real, { mode: 0o700 });
+    symlinkSync(real, join(home, "link"));
+    expect(at(join(home, "link"))).toMatchObject({ problem: "folder_link" });
+    // A link that leads into a public folder is refused by where it leads.
+    mkdirSync(join(home, "public_html"), { mode: 0o700 });
+    symlinkSync(join(home, "public_html"), join(home, "sneaky"));
+    expect(at(join(home, "sneaky", "backups"))).toMatchObject({ problem: "folder_public" });
+  });
+
+  it("finds a kept backup only by a name Oculus makes, directly in the folder", async () => {
+    const dir = join(home, "kept");
+    mkdirSync(dir, { mode: 0o700 });
+    const name = "oculus-database-20261207T083000Z-0a1b2c3d.oculus-backup";
+    writeFileSync(join(dir, name), "x");
+    expect(await keptBackupPath(dir, name)).toBe(join(dir, name));
+    writeFileSync(join(home, "secret"), "x");
+    expect(await keptBackupPath(dir, "../secret")).toBeUndefined();
+    expect(await keptBackupPath(dir, "/etc/passwd")).toBeUndefined();
+    const linked = "oculus-database-20261207T083000Z-00000000.oculus-backup";
+    symlinkSync(join(home, "secret"), join(dir, linked));
+    expect(await keptBackupPath(dir, linked)).toBeUndefined();
+  });
+});
+
+describe("the background job", () => {
+  const root = (): UserId => w.root;
+  const ask = () => requestBackup(db, "database", root());
+
+  it("does nothing while off", async () => {
+    expect(
+      await runDueBackup({
+        db,
+        env: env(),
+        log: (r) => logged.push(r),
+        make: fake,
+        appDir: appDir(),
+      }),
+    ).toEqual({
+      ran: false,
+      reason: "off",
+    });
+    expect(problems()).toEqual([]);
+  });
+
+  it("makes a backup asked for, records it, and keeps only the newest", async () => {
+    await writeBackupSettings(db, { ...DEFAULT_BACKUP_SETTINGS, keep: 2 }, 0, root());
+    const names: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await ask();
+      const tick = await runDueBackup({
+        db,
+        env: env(),
+        log: (r) => logged.push(r),
+        make: fake,
+        appDir: appDir(),
+        now: () => new Date(Date.UTC(2026, 11, 7, 10, i)),
+      });
+      expect(tick).toMatchObject({ ran: true, outcome: "ok" });
+      names.push(...readdirSync(join(home, "backups")).filter((n) => !names.includes(n)));
+    }
+    const left = readdirSync(join(home, "backups")).sort();
+    expect(left).toHaveLength(2);
+    expect(left).not.toContain(names[0]);
+    const runs = await w.db.rows<{ removed: boolean }>(
+      sql`SELECT removed_at IS NOT NULL AS removed FROM public.backup_runs ORDER BY started_at`,
+    );
+    expect(runs.map((r) => r.removed)).toEqual([true, false, false]);
+    expect(problems()).toEqual([]);
+  });
+
+  it("puts a backup that can't run on the Problems list and records it failed", async () => {
+    await ask();
+    const noUrl = { ...env(), OCULUS_BACKUP_DATABASE_URL: "" };
+    expect(
+      await runDueBackup({
+        db,
+        env: noUrl,
+        log: (r) => logged.push(r),
+        make: fake,
+        appDir: appDir(),
+      }),
+    ).toMatchObject({ ran: true, outcome: "failed" });
+    await ask();
+    const tools: MakeBackup = () => Promise.reject(new BackupError("no_tools", "no pg_dump"));
+    await runDueBackup({
+      db,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: tools,
+      appDir: appDir(),
+    });
+    await ask();
+    const unsafe = { ...env(), OCULUS_BACKUP_DIR: join(home, "public_html", "b") };
+    await runDueBackup({
+      db,
+      env: unsafe,
+      log: (r) => logged.push(r),
+      make: fake,
+      appDir: appDir(),
+    });
+    expect(problems()).toEqual(["backup_not_configured", "no_tools", "folder_public"]);
+    expect(logged.every((r) => r.operation === "backup")).toBe(true);
+    const runs = await w.db.rows<{ outcome: string; error_code: string }>(
+      sql`SELECT outcome, error_code FROM public.backup_runs ORDER BY started_at`,
+    );
+    expect(runs).toEqual([
+      { outcome: "failed", error_code: "backup_not_configured" },
+      { outcome: "failed", error_code: "no_tools" },
+      { outcome: "failed", error_code: "folder_public" },
+    ]);
+    expect(existsSync(join(home, "public_html"))).toBe(false);
+  });
+
+  it("reports a scheduled backup that starts more than two hours late as missed", async () => {
+    await writeBackupSettings(
+      db,
+      { ...DEFAULT_BACKUP_SETTINGS, enabled: true, minuteOfDay: 60, timeZone: "UTC" },
+      0,
+      root(),
+    );
+    await w.db.execute(sql`UPDATE public.backup_settings SET changed_at = '2026-01-01Z'`);
+    const tick = await runDueBackup({
+      db,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: fake,
+      appDir: appDir(),
+      now: () => new Date("2026-12-07T05:00:00Z"),
+    });
+    expect(tick).toMatchObject({ ran: true, outcome: "ok" });
+    expect(problems()).toEqual(["backup_missed"]);
+    expect((await readBackupSettings(db)).enabled).toBe(true);
+  });
+
+  it("records a backup ended by the server stopping as interrupted", async () => {
+    await ask();
+    const controller = new AbortController();
+    const slow: MakeBackup = ({ signal }) =>
+      new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(new BackupError("interrupted", "stopped")));
+        controller.abort();
+      });
+    await runDueBackup(
+      { db, env: env(), log: (r) => logged.push(r), make: slow, appDir: appDir() },
+      controller.signal,
+    );
+    const runs = await w.db.rows<{ outcome: string }>(sql`SELECT outcome FROM public.backup_runs`);
+    expect(runs).toEqual([{ outcome: "interrupted" }]);
+  });
+});

@@ -1188,4 +1188,5 @@ export {
   type BackupSettings,
   type BackupSettingsWrite,
   type SavedBackupSettings,
+  type TransactionalDb as BackupDb,
 } from "./scheduled-backups.js";
