@@ -5333,6 +5333,10 @@ export function publicPages(options: PublicPageOptions): {
               fileName: "logo",
               disposition: "inline",
               ended: release,
+              // S-188d: the logo is on every page; its address names its
+              // version, so when the asked one is the current one the
+              // visitor's browser keeps it a day and asks Oculus once.
+              ...(request.query.v === String(logo.version) ? { browserCache: "day" as const } : {}),
             });
           } catch (error) {
             release();
@@ -5511,6 +5515,10 @@ export function publicPages(options: PublicPageOptions): {
                 mediaType: "image/jpeg",
                 fileName: "image",
                 disposition: "inline",
+                // S-188d: the visitor's browser keeps it five minutes (paging
+                // back, the next visit to the same cards); a withdrawal
+                // reaches it within them, as IIIF's images (S-089b2).
+                browserCache: "short",
               });
             }
           }
@@ -5525,6 +5533,7 @@ export function publicPages(options: PublicPageOptions): {
             mediaType: file.mediaType,
             fileName: "image",
             disposition: "inline",
+            browserCache: "short",
           });
         },
       },
