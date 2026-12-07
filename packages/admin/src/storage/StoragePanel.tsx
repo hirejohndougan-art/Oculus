@@ -4,7 +4,7 @@
  * it and everything filed under it sit in, as a draft for the extent field.
  * Staff-only; shown only when the server answers (it decides who may see).
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -12,8 +12,7 @@ import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { containerPath } from "./Container";
 import { errorText } from "./Storage";
-import { pathOf } from "./boxList";
-import { useStorage } from "./queries";
+import { STORAGE_KEY, useRecordHeads, useStorage } from "./queries";
 
 interface RecordStorage {
   readonly whereabouts: {
@@ -48,29 +47,63 @@ const REASONS: Readonly<Record<string, string>> = {
 /** "Box 1; Folder 2" text into containers (T-133e3): check first, then do it. */
 function LinkText(props: { readonly recordId: string }) {
   const storage = useStorage();
-  const [placeId, setPlaceId] = useState("");
-  const [movedOn, setMovedOn] = useState("");
+  const queries = useQueryClient();
+  const [placeId, setPlace] = useState("");
+  const [movedOn, setDay] = useState("");
   const [reply, setReply] = useState<LinkReply | null>(null);
+  const heads = useRecordHeads(reply?.unplaced.map((u) => u.recordId) ?? []);
+  // A changed place or day needs a new check before anything is done.
+  const setPlaceId = (v: string) => {
+    setPlace(v);
+    setReply(null);
+  };
+  const setMovedOn = (v: string) => {
+    setDay(v);
+    setReply(null);
+  };
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const view = storage.data;
   if (view === undefined) return null;
+  // Every path worked out once (a map, not a walk per location).
+  const byId = new Map(view.locations.map((l) => [l.location.id, l.location]));
+  const paths = new Map<string, string>();
+  const pathOf = (id: string): string => {
+    const known = paths.get(id);
+    if (known !== undefined) return known;
+    const l = byId.get(id);
+    if (l === undefined) return "";
+    const path =
+      l.parentId === undefined || l.parentId === id ? l.name : `${pathOf(l.parentId)} › ${l.name}`;
+    paths.set(id, path);
+    return path;
+  };
+  const deepest = view.levels.levels.length - 1;
   const places = view.locations
     .map((l) => l.location)
-    .filter((l) => l.kind !== "external")
-    .map((l) => ({ id: l.id, label: pathOf(view, l.id) }))
+    .filter((l) => l.kind !== "external" && l.level !== undefined && l.level < deepest)
+    .map((l) => ({ id: l.id, label: pathOf(l.id) }))
     .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }));
 
   async function send(apply: boolean) {
     setBusy(true);
     setProblem(null);
     try {
-      setReply(
-        await api<LinkReply>("/api/storage/text-links", {
-          method: "POST",
-          body: { link: { placeId, recordId: props.recordId, movedOn: movedOn.trim(), apply } },
-        }),
-      );
+      const link = { placeId, recordId: props.recordId, movedOn: movedOn.trim(), apply };
+      const answer = await api<LinkReply>("/api/storage/text-links", {
+        method: "POST",
+        body: {
+          link:
+            apply && reply !== null
+              ? { ...link, expect: { made: reply.made.length, placed: reply.placed.length } }
+              : link,
+        },
+      });
+      setReply(answer);
+      if (apply) {
+        await queries.invalidateQueries({ queryKey: STORAGE_KEY });
+        await queries.invalidateQueries({ queryKey: ["record-storage"] });
+      }
     } catch (error) {
       setProblem(errorText(error));
     } finally {
@@ -134,7 +167,8 @@ function LinkText(props: { readonly recordId: string }) {
               <ul className={styles.parts} aria-label="Not placed">
                 {reply.unplaced.map((u) => (
                   <li key={u.recordId}>
-                    &ldquo;{u.text}&rdquo;: {REASONS[u.reason] ?? u.reason}
+                    {heads.get(u.recordId)?.title ?? "A record"}: &ldquo;{u.text}&rdquo;,{" "}
+                    {REASONS[u.reason] ?? u.reason}
                   </li>
                 ))}
               </ul>

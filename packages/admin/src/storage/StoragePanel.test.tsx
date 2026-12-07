@@ -124,7 +124,15 @@ describe("the record's storage panel", () => {
     const posts = sent.filter((x) => x.method === "POST").map((x) => x.body);
     expect(posts).toEqual([
       { link: { placeId: ROOM, recordId: RECORD, movedOn: "2026-12-01", apply: false } },
-      { link: { placeId: ROOM, recordId: RECORD, movedOn: "2026-12-01", apply: true } },
+      {
+        link: {
+          placeId: ROOM,
+          recordId: RECORD,
+          movedOn: "2026-12-01",
+          apply: true,
+          expect: { made: 1, placed: 1 },
+        },
+      },
     ]);
   });
 });

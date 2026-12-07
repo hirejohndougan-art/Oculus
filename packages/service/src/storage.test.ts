@@ -1004,7 +1004,23 @@ describe("box and folder text into containers (T-133e3)", () => {
     expect(
       codes(await service.linkContainerText(ctx(w, w.reader), { ...link, apply: true })),
     ).toEqual(["not_permitted"]);
-    const done = ok(await service.linkContainerText(ctx(w, w.cataloger), { ...link, apply: true }));
+    // Applying must name what the check said.
+    expect(
+      codes(
+        await service.linkContainerText(ctx(w, w.cataloger), {
+          ...link,
+          apply: true,
+          expect: { made: 1, placed: 1 },
+        }),
+      ),
+    ).toEqual(["plan_changed"]);
+    const done = ok(
+      await service.linkContainerText(ctx(w, w.cataloger), {
+        ...link,
+        apply: true,
+        expect: { made: 2, placed: 1 },
+      }),
+    );
     expect(done.applied).toBe(true);
     const where = ok(await service.recordStorage(ctx(w, w.reader), letters.id)).whereabouts;
     expect(where?.currentLabel).toBe("Invented Room 1 › Box 4 › Folder 2");

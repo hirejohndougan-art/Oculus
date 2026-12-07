@@ -1069,7 +1069,7 @@ export function storageOperations(run: Runner): StorageOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
-        if (!hasOnly(input, ["placeId", "recordId", "movedOn", "apply"])) {
+        if (!hasOnly(input, ["placeId", "recordId", "movedOn", "apply", "expect"])) {
           return refusal(
             ["link"],
             "invalid_request",
@@ -1170,6 +1170,20 @@ export function storageOperations(run: Runner): StorageOperations {
           unplaced: plan.unplaced,
         };
         if (!apply) return { ok: true, value: Object.freeze(reply) };
+        // Applying names what the dry run said, so a changed place, date or
+        // catalog can't apply a plan nobody saw.
+        const expected = own(input, "expect");
+        if (
+          !hasOnly(expected, ["made", "placed"]) ||
+          own(expected, "made") !== made.length ||
+          own(expected, "placed") !== plan.place.length
+        ) {
+          return refusal(
+            ["expect"],
+            "plan_changed",
+            "This isn't what the check said. Check again, then do it.",
+          );
+        }
         if (!isIsoDay(movedOn)) {
           return refusal(["movedOn"], "invalid_date", "movedOn must be a day written YYYY-MM-DD.");
         }

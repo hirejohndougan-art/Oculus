@@ -27,7 +27,7 @@
  *   name already used by another place there is listed (`name_taken`).
  */
 import { fold, locationChildren, storageLocation, whereabouts } from "./storage.js";
-import type { LocationId, LocationIndex, MoveLog } from "./storage.js";
+import type { LocationId, LocationIndex, MoveLog, StorageLocation } from "./storage.js";
 import type { RecordId } from "./record-id.js";
 
 /** One container named in the text: "Box 12" is `{ type: "Box", indicator: "12" }`. */
@@ -40,9 +40,9 @@ const TYPE = /^[A-Za-z][A-Za-z ]{0,58}[A-Za-z]$|^[A-Za-z]$/;
 const INDICATOR = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,59}$/;
 
 /** The most records one plan looks at. */
-export const MAX_LINK_RECORDS = 5000;
+export const MAX_LINK_RECORDS = 2000;
 /** The most new containers one plan may make. */
-export const MAX_NEW_CONTAINERS = 2000;
+export const MAX_NEW_CONTAINERS = 500;
 
 /** "Box 1; Folder 2" as a chain, outermost first, or undefined when it can't be read. */
 export function parseContainerText(text: unknown): readonly TextContainer[] | undefined {
@@ -59,9 +59,24 @@ export function parseContainerText(text: unknown): readonly TextContainer[] | un
     const type = part.slice(0, at);
     const indicator = part.slice(at + 1);
     if (!TYPE.test(type) || !INDICATOR.test(indicator)) return undefined;
+    // "Box 1; Box 2" is two boxes side by side, not one in the other: not guessed.
+    if (chain.some((c) => fold(c.type) === fold(type))) return undefined;
     chain.push({ type, indicator });
   }
   return chain;
+}
+
+/** Every location under `id`, at any depth. */
+function below(index: LocationIndex, id: LocationId): StorageLocation[] {
+  const out: StorageLocation[] = [];
+  const queue = [id];
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    for (const kid of locationChildren(index, next)) {
+      out.push(kid);
+      queue.push(kid.id);
+    }
+  }
+  return out;
 }
 
 /** A container the plan makes. `parent` is an existing location or an earlier new one's `key`. */
@@ -126,7 +141,7 @@ export function planContainerLinks(
     let atKey = place.id as string;
     let problem: UnplacedReason | undefined;
     const pending: NewContainer[] = [];
-    for (const c of chain) {
+    for (const [step, c] of chain.entries()) {
       const key = `${atKey}\u0000${fold(c.type)}\u0000${fold(c.indicator)}`;
       const name = `${c.type} ${c.indicator}`;
       const made = madeByKey.get(key) ?? pending.find((p) => p.key === key);
@@ -138,7 +153,11 @@ export function planContainerLinks(
       }
       if ("existing" in at) {
         const kids = locationChildren(index, at.existing);
-        const matches = kids.filter(
+        // The outermost box may sit anywhere under the place (on a shelf in
+        // the room chosen); the ones inside it, directly in it.
+        const candidates: readonly StorageLocation[] =
+          step === 0 ? below(index, at.existing) : kids;
+        const matches = candidates.filter(
           (k) =>
             k.container === true &&
             (k.containerType !== undefined && k.indicator !== undefined
@@ -161,7 +180,10 @@ export function planContainerLinks(
           break;
         }
       }
-      if (atLevel + 1 >= levels) {
+      // At the level named for its type ("Box"), when that is below; else one down.
+      const named = index.levels.findIndex((l) => fold(l) === fold(c.type));
+      const level = named > atLevel ? named : atLevel + 1;
+      if (level >= levels) {
         problem = "too_deep";
         break;
       }
@@ -171,7 +193,7 @@ export function planContainerLinks(
         name,
         containerType: c.type,
         indicator: c.indicator,
-        level: atLevel + 1,
+        level,
       };
       pending.push(fresh);
       at = { made: key };

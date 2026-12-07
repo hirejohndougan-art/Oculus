@@ -60,8 +60,18 @@ describe("parseContainerText", () => {
     ]);
   });
 
-  it("refuses anything else", () => {
-    for (const text of ["", "Box", "Shelf 3, Room B", "12", "Box 1; =cmd", 7, "Box <1>"]) {
+  it("refuses anything else, and boxes side by side", () => {
+    for (const text of [
+      "Box 1; Box 2",
+      "box 1; Folder 2; BOX 3",
+      "",
+      "Box",
+      "Shelf 3, Room B",
+      "12",
+      "Box 1; =cmd",
+      7,
+      "Box <1>",
+    ]) {
       expect(parseContainerText(text)).toBeUndefined();
     }
   });
@@ -143,5 +153,16 @@ describe("planContainerLinks", () => {
     ]);
     expect(plan?.unplaced.map((u) => u.reason)).toEqual(["ambiguous"]);
     expect(planContainerLinks(index, log, newLocationId(), [])).toBeUndefined();
+  });
+
+  it("finds a box on a shelf when the room is chosen, and files a new box at the Box level", () => {
+    const plan = planContainerLinks(index, log, room.id, [
+      { recordId: newRecordId(), text: "Box 1" },
+      { recordId: newRecordId(), text: "Box 12" },
+    ]);
+    expect(plan?.place[0]?.into).toEqual({ existing: box1.id });
+    expect(plan?.make.map((m) => [m.name, m.level, m.parent])).toEqual([
+      ["Box 12", 2, { existing: room.id }],
+    ]);
   });
 });
