@@ -150,6 +150,9 @@ $request = json_encode([
     // only for the same Oculus version and the same files folder.
     'frontVersion' => oculusCodeVersion($app),
     'filesId' => oculusFilesId($env['OCULUS_FILES_DIR'] ?? ''),
+    // This front takes x-oculus-path-site off and keeps copies by it
+    // (S-233): an older one would send it on to the browser.
+    'pathSiteMarks' => true,
 ]);
 
 // The always-running app (S-186b, D-254), when one is set up: the request
@@ -474,6 +477,8 @@ HTACCESS;
  */
 function oculusPathSiteOf($value) {
     $text = (string) (is_array($value) ? reset($value) : $value);
+    // Oculus routed the request and found no path site under this name.
+    if ($text === 'none') return ['name' => null, 'owner' => null];
     if (!preg_match('/^([a-z0-9]+(?:-[a-z0-9]+)*) ([0-9a-f]{16})$/', $text, $m)) return null;
     if (strlen($m[1]) > 40) return null;
     return ['name' => $m[1], 'owner' => $m[2]];
@@ -490,8 +495,9 @@ function oculusFirstSegment() {
  * Keeps the copies of oculus-cache/<name>/ only while the same site holds
  * the name (S-233, D-310). Each copy folder carries its owner in .htowner
  * (the web server refuses .ht files); an answer for the name that gives
- * another owner (the name changed hands), or no path site at all (the name
- * is nobody's now: a page answered, not a redirect or a failure), clears
+ * another owner (the name changed hands), or "none" (Oculus routed the
+ * request and the name is nobody's now: a page answered, not a redirect or
+ * a failure), clears
  * the folder, so the web server never serves one site's files for another.
  * A folder without an owner (made before S-233) is cleared too.
  */
@@ -500,7 +506,11 @@ function oculusCheckCopies($pathSite, $status) {
     if ($name === null) return;
     $dir = __DIR__ . '/oculus-cache/' . $name;
     if (!is_dir($dir)) return;
-    if ($pathSite === null) {
+    // No mark: an answer given before routing (a refused method, a
+    // failure, a redirect) says nothing about the name.
+    if ($pathSite === null) return;
+    if ($pathSite['name'] === null) {
+        // Routed and nobody's: a page answered, not a redirect or a failure.
         if (($status >= 300 && $status < 400) || $status >= 500) return;
     } elseif ($pathSite['name'] !== $name) {
         return;
@@ -564,7 +574,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     $rest = $m[2];
     // The name Oculus answered for, not the settings file's list: names
     // kept in Oculus (D-289) are path sites too (S-233).
-    if ($pathSite === null || $pathSite['name'] !== $name) return;
+    if ($pathSite === null || $pathSite['name'] === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
         if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
@@ -594,17 +604,21 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // marked for another site.
     $siteDir = $root . '/' . $name;
     if (is_link($siteDir) || (!is_dir($siteDir) && !@mkdir($siteDir, 0755))) return;
+    // Made once, never replaced (fopen 'x'): two answers for different
+    // owners can't both mark the folder; the one that lost writes nothing.
     $ownerFile = $siteDir . '/.htowner';
-    $owner = @file_get_contents($ownerFile);
-    if ($owner === false) {
-        $tmp = $ownerFile . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, $pathSite['owner']) === false || !@rename($tmp, $ownerFile)) {
-            @unlink($tmp);
-            return;
+    if (!is_file($ownerFile) || is_link($ownerFile)) {
+        $handle = @fopen($ownerFile, 'xb');
+        if ($handle !== false) {
+            $ok = @fwrite($handle, $pathSite['owner']) === 16;
+            $ok = @fclose($handle) && $ok;
+            if (!$ok) {
+                @unlink($ownerFile);
+                return;
+            }
         }
-    } elseif ($owner !== $pathSite['owner']) {
-        return;
     }
+    if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) return;
     $dir = dirname($target);
     if (!is_dir($dir) && !@mkdir($dir, 0755, true)) return;
     $tmp = $target . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
@@ -613,5 +627,18 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         return;
     }
     @chmod($tmp, 0644);
-    if (!@rename($tmp, $target)) @unlink($tmp);
+    if (!@rename($tmp, $target)) {
+        @unlink($tmp);
+        return;
+    }
+    // The folder may have changed hands (cleared and made again for another
+    // site) while this copy was written: then the copy isn't left in it.
+    if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) @unlink($target);
+}
+
+/** Whether a name's copy folder is marked for this owner (a real folder, a real file). */
+function oculusOwnsCopies($siteDir, $owner) {
+    clearstatcache(true, $siteDir . '/.htowner');
+    if (is_link($siteDir) || !is_dir($siteDir) || is_link($siteDir . '/.htowner')) return false;
+    return @file_get_contents($siteDir . '/.htowner') === $owner;
 }

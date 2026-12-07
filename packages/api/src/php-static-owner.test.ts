@@ -195,15 +195,21 @@ describe.skipIf(!hasPhp())("index.php's fixed-file copies follow the name's owne
   it("clears a name's copies when no site holds it, but not on a redirect or a failure", async () => {
     await keepFont("library", SITE_A);
     // A redirect (the bare name, a former name) or Oculus failing says nothing about the name.
-    answerWith(page(308));
+    answerWith(page(308, "none"));
     await run("/library");
-    answerWith(page(503));
+    answerWith(page(503, "none"));
     await run("/library/");
-    answerWith(page(502));
+    answerWith(page(502, "none"));
     await run("/library/");
     expect(existsSync(fontCopy("library"))).toBe(true);
-    // The admin's own "no page here": the name is nobody's now.
+    // An answer given before routing (a refused method) has no mark: nothing changes.
+    answerWith(page(405));
+    await run("/library/");
     answerWith(page(404));
+    await run("/library/");
+    expect(existsSync(fontCopy("library"))).toBe(true);
+    // The admin's own "no page here", routed: the name is nobody's now.
+    answerWith(page(404, "none"));
     await run("/library/");
     expect(existsSync(join(cache, "library"))).toBe(false);
   });
@@ -228,6 +234,34 @@ describe.skipIf(!hasPhp())("index.php's fixed-file copies follow the name's owne
     await run("/library/site/fonts/x.woff2");
     expect(existsSync(join(outside, "site"))).toBe(false);
     expect(existsSync(join(outside, ".htowner"))).toBe(false);
+  });
+
+  it("never writes a copy into a folder marked for another site", async () => {
+    // The folder is B's; an answer naming A clears it first, and A's copy is then kept as A's,
+    // never beside B's mark.
+    mkdirSync(join(cache, "library"), { recursive: true });
+    writeFileSync(owner("library"), pathSiteOwner(SITE_B));
+    await keepFont("library", SITE_A);
+    expect(readFileSync(owner("library"), "utf8")).toBe(pathSiteOwner(SITE_A));
+  });
+
+  it("tells Oculus it takes the path-site mark off", async () => {
+    const seen = join(home, "seen.json");
+    const spy = join(home, "spy-node.sh");
+    writeFileSync(spy, `#!/bin/sh\ncat > '${seen}'\ncat '${answerFile}'\n`);
+    chmodSync(spy, 0o700);
+    const env = readFileSync(join(home, "oculus.env"), "utf8");
+    writeFileSync(
+      join(home, "oculus.env"),
+      env.replace(/OCULUS_NODE_BIN='[^']*'/, `OCULUS_NODE_BIN='${spy}'`),
+    );
+    try {
+      answerWith(page(200));
+      await run("/library/");
+      expect(JSON.parse(readFileSync(seen, "utf8"))).toMatchObject({ pathSiteMarks: true });
+    } finally {
+      writeFileSync(join(home, "oculus.env"), env);
+    }
   });
 
   it("leaves other names' copies alone", async () => {

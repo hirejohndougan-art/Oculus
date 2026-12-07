@@ -476,7 +476,12 @@ describe("a real site through /archives/ (D-230)", () => {
 
   it("names the site holding the path on every answer under it, for index.php's copies (S-233)", async () => {
     const answer = async (url: string) => {
-      const request = { method: "GET", url, headers: { host: "oculus.example.org" } };
+      const request = {
+        method: "GET",
+        url,
+        headers: { host: "oculus.example.org" },
+        pathSiteMarks: true,
+      };
       return answerWithServer(app, p, routePathSite(p, url, request.headers), "GET", request);
     };
     const site = p.sites.find((s) => s.name === "archives");
@@ -487,9 +492,19 @@ describe("a real site through /archives/ (D-230)", () => {
     expect((await answer("/archives/")).headers[PATH_SITE_HEADER]).toBe(mark);
     expect((await answer("/archives/favicon.ico")).headers[PATH_SITE_HEADER]).toBe(mark);
     expect((await answer("/archives/no-such-page")).headers[PATH_SITE_HEADER]).toBe(mark);
-    // The admin's own answers name none.
-    expect((await answer("/favicon.ico")).headers[PATH_SITE_HEADER]).toBeUndefined();
-    expect((await answer("/no-such-page")).headers[PATH_SITE_HEADER]).toBeUndefined();
+    // The admin's own answers say no path site holds the path.
+    expect((await answer("/favicon.ico")).headers[PATH_SITE_HEADER]).toBe("none");
+    expect((await answer("/no-such-page")).headers[PATH_SITE_HEADER]).toBe("none");
+    // A front that doesn't ask (an index.php before S-233) never gets it.
+    const old = { method: "GET", url: "/archives/", headers: { host: "oculus.example.org" } };
+    const plain = await answerWithServer(
+      app,
+      p,
+      routePathSite(p, old.url, old.headers),
+      "GET",
+      old,
+    );
+    expect(plain.headers[PATH_SITE_HEADER]).toBeUndefined();
     // Another site's ID gives another owner.
     expect(pathSiteMark({ name: "archives", siteId: "other" })).not.toBe(mark);
   });
