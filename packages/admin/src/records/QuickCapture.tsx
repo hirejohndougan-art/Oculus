@@ -15,7 +15,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { CaptureQueuePanel } from "./CaptureQueuePanel";
-import type { PhotoTarget } from "./captureQueue";
+import { StorageUnavailableError, type PhotoTarget } from "./captureQueue";
 import { Choice, TextInput } from "./controls";
 import { ItemFiles, scanMediaType, scanTemplateFor } from "./ItemFiles";
 import { useCaptureQueue } from "./useCaptureQueue";
@@ -64,7 +64,7 @@ type QueuePhotos = (
   templateKey: string,
   target: PhotoTarget,
   targetTitle: string,
-) => Promise<void>;
+) => Promise<readonly File[]>;
 
 /** A server that can't be reached or can't answer now: worth keeping the draft for later. */
 function unreachable(error: unknown): boolean {
@@ -119,7 +119,7 @@ function Chosen(props: {
               : {
                   queue: (files: readonly File[], templateKey: string) =>
                     props.queue?.(files, templateKey, { recordId: r.id }, r.title) ??
-                    Promise.resolve(),
+                    Promise.resolve(files),
                 })}
           />
         </>
@@ -186,22 +186,33 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
     setProblem(undefined);
     let kept = 0;
     let empty = 0;
+    let unkept: readonly File[] = [];
     setBusy(true);
     try {
-      for (const file of files) {
+      for (const [i, file] of files.entries()) {
         if (file.size === 0) {
           empty++;
           continue;
         }
-        await queue.add({
-          kind: "photo",
-          target,
-          targetTitle,
-          templateKey,
-          name: file.name.trim().slice(0, MAX_SCAN_TITLE) || "Untitled file",
-          mediaType: scanMediaType(file),
-          file,
-        });
+        try {
+          await queue.add({
+            kind: "photo",
+            target,
+            targetTitle,
+            templateKey,
+            name: file.name.trim().slice(0, MAX_SCAN_TITLE) || "Untitled file",
+            mediaType: scanMediaType(file),
+            file,
+          });
+        } catch (error) {
+          // This browser's storage doesn't work: photos of a record the
+          // server has are sent straight away instead, as before T-145c.
+          if (error instanceof StorageUnavailableError && "recordId" in target) {
+            unkept = files.slice(i).filter((f) => f.size > 0);
+            break;
+          }
+          throw error;
+        }
         kept++;
       }
       if (empty > 0) {
@@ -210,7 +221,9 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         );
       }
     } catch (error) {
-      setProblem(problemText(error));
+      setProblem(
+        error instanceof Error && !(error instanceof ApiError) ? error.message : problemText(error),
+      );
     } finally {
       setBusy(false);
     }
@@ -220,6 +233,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
       );
       void queue.send();
     }
+    return unkept;
   };
 
   const create = () =>

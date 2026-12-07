@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer } from "../testing.fixtures";
 import {
   MAX_AGE_MS,
+  MAX_FAILURES,
+  stopCaptureSends,
   clearCaptureQueue,
   MAX_ENTRIES,
   QueueFullError,
@@ -280,10 +282,11 @@ describe("the capture queue (T-145c)", () => {
     const now = Date.now();
     const fresh = await enqueue(store, { ...draft(), createdAt: now - 1000 });
     await enqueue(store, { ...draft(), createdAt: now - MAX_AGE_MS - 1 });
-    await enqueue(store, { ...draft(), createdAt: now + 60 * 60 * 1000 });
+    await enqueue(store, { ...draft(), createdAt: now + 2 * 24 * 60 * 60 * 1000 });
+    const slightlyAhead = await enqueue(store, { ...draft(), createdAt: now + 60_000 });
     await enqueue(store, { ...draft(), owner: OTHER, createdAt: now });
     await keepOnly(store, ME, now);
-    expect([...store.rows.keys()]).toEqual([fresh]);
+    expect([...store.rows.keys()]).toEqual([fresh, slightlyAhead]);
   });
 
   it(`holds at most ${String(MAX_ENTRIES)} entries, and says so when the browser has no room`, async () => {
@@ -375,5 +378,46 @@ describe("the capture queue (T-145c)", () => {
     const sent = fakeServer({});
     expect(await sendQueue(store, ME)).toEqual({ sent: 0, stopped: false, records: [] });
     expect(sent).toEqual([]);
+  });
+
+  it("passes over one entry the server keeps failing on, and refuses it after a few runs", async () => {
+    const store = memoryStore();
+    const big = await enqueue(store, photo({ recordId: ITEM }, "huge.jpg"));
+    await enqueue(store, photo({ recordId: ITEM }, "small.jpg"));
+    let scans = 0;
+    fakeServer({
+      "POST /api/records": () => {
+        scans++;
+        return [201, { record: { id: scans === 1 ? SCAN_A : SCAN_B }, version: 1 }];
+      },
+    });
+    fakeXhr((url) => (url.includes(SCAN_A) ? 502 : 201));
+    expect(await sendQueue(store, ME)).toMatchObject({ sent: 1 });
+    expect(store.rows.get(big)).toMatchObject({ state: "waiting", failures: 1 });
+    // Alone in the queue, its failure looks like no signal: nothing is counted.
+    await sendQueue(store, ME);
+    expect(store.rows.get(big)).toMatchObject({ state: "waiting", failures: 1 });
+    for (let i = 1; i < MAX_FAILURES; i++) {
+      await enqueue(store, photo({ recordId: ITEM }, `more-${String(i)}.jpg`));
+      await sendQueue(store, ME);
+    }
+    expect(store.rows.get(big)).toMatchObject({ state: "refused", failures: MAX_FAILURES });
+    expect((store.rows.get(big) as { message?: string }).message).toMatch(/kept failing/);
+  });
+
+  it("stops sending when the session ends, before the next call", async () => {
+    const store = memoryStore();
+    await enqueue(store, draft("First"));
+    await enqueue(store, draft("Second"));
+    const sent = fakeServer({
+      "POST /api/records": () => {
+        stopCaptureSends();
+        return [201, { record: { id: NEW_ITEM }, version: 1 }];
+      },
+    });
+    expect(await sendQueue(store, ME)).toMatchObject({ stopped: true });
+    expect(sent).toHaveLength(1);
+    // The first's answer arrived after the end: it is kept as made, for its person, never made again.
+    expect([...store.rows.values()].map((e) => e.state)).toEqual(["sent", "waiting"]);
   });
 });

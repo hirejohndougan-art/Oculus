@@ -23,6 +23,13 @@
  */
 import { ApiError, api, problemText, uploadFile } from "../api";
 
+/** How far in the future an entry may be dated (a clock set back) before it counts as wrong. */
+const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
+/** How long adding one entry may take before the browser's storage counts as not working. */
+const ADD_MS = 5000;
+/** Runs an entry may fail alone (others going through) before it is marked refused. */
+export const MAX_FAILURES = 3;
+
 /** How many entries the queue holds at most. */
 export const MAX_ENTRIES = 200;
 /** How long an entry is kept, sent or not: 7 days. */
@@ -45,6 +52,8 @@ interface Common {
    */
   readonly state: "waiting" | "refused" | "sent";
   readonly message?: string;
+  /** Runs in which this entry alone failed while others went through (see `sendAll`). */
+  readonly failures?: number;
 }
 
 export interface QueuedDraft extends Common {
@@ -100,6 +109,14 @@ export class QueueFullError extends Error {
   }
 }
 
+/** The browser's storage doesn't work here (a private mode, site data blocked): send straight away. */
+export class StorageUnavailableError extends QueueFullError {
+  constructor() {
+    super("This browser couldn't keep it.");
+    this.name = "StorageUnavailableError";
+  }
+}
+
 // ---------------------------------------------------------------------------
 // IndexedDB
 
@@ -125,6 +142,27 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 let opened: Promise<IDBDatabase> | undefined;
 /** Raised by every sign-out: a send that began before it stops. */
 let epoch = 0;
+/** Aborts this tab's calls in flight when a session ends. */
+let inFlight = new AbortController();
+
+/**
+ * Stops this tab's sending at once: every end of a session (sign-out, idle,
+ * the server ending it, another person's session) calls it, so nothing
+ * queued by one person is sent with the next person's session.
+ */
+export function stopCaptureSends(): void {
+  epoch++;
+  inFlight.abort();
+  inFlight = new AbortController();
+}
+
+/** A call's signal: its time limit, and the end of the session. */
+function callSignal(ms: number): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  return typeof AbortSignal.any === "function"
+    ? AbortSignal.any([timeout, inFlight.signal])
+    : timeout;
+}
 
 function database(factory: IDBFactory): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -139,16 +177,17 @@ function database(factory: IDBFactory): Promise<IDBDatabase> {
         db.close();
         opened = undefined;
       };
+      // The browser closed it (Safari after the page was in the background): open again next time.
+      db.onclose = () => {
+        opened = undefined;
+      };
       resolve(db);
     };
     req.onerror = () => {
       opened = undefined;
       reject(req.error ?? new Error("IndexedDB open failed"));
     };
-    req.onblocked = () => {
-      opened = undefined;
-      reject(new Error("IndexedDB open blocked"));
-    };
+    // Blocked: it opens once the other tab lets go; callers wait at most a few seconds (`within`).
   });
   return opened;
 }
@@ -161,6 +200,8 @@ async function run<T>(
   const db = await database(factory);
   const tx = db.transaction(STORE, mode);
   const result = request(work(tx.objectStore(STORE)));
+  // A failed transaction rejects below; this request's own failure is the same one.
+  result.catch(() => undefined);
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => {
       resolve();
@@ -247,7 +288,7 @@ export async function clearCaptureQueue(
 ): Promise<void> {
   // A send under way writes nothing back once this is called (`update`
   // finds nothing), and this tab's send stops at its next step.
-  epoch++;
+  stopCaptureSends();
   if (factory === undefined) return;
   try {
     await within(browserStore(factory)?.clear() ?? Promise.resolve(), 2000);
@@ -258,7 +299,7 @@ export async function clearCaptureQueue(
   opened = undefined;
   if (db !== undefined) {
     try {
-      (await db).close();
+      (await within(db, 1000))?.close();
     } catch {
       // It never opened: nothing to close.
     }
@@ -287,26 +328,39 @@ export async function entriesOf(store: QueueStore, owner: string): Promise<Queue
  */
 export async function keepOnly(store: QueueStore, owner: string, now = Date.now()): Promise<void> {
   for (const e of await store.all()) {
+    // A clock put back a little (or a day) is not a reason to delete fresh photos.
     const age = now - e.createdAt;
-    if (e.owner !== owner || !(age >= 0 && age <= MAX_AGE_MS)) await store.remove(e.key);
+    if (e.owner !== owner || !(age >= -FUTURE_SLACK_MS && age <= MAX_AGE_MS)) {
+      await store.remove(e.key);
+    }
   }
 }
 
 /** Adds an entry; refuses one past `MAX_ENTRIES` or when the browser has no room. */
 export async function enqueue(store: QueueStore, entry: NewEntry): Promise<number> {
-  if ((await store.all()).length >= MAX_ENTRIES) {
+  let kept: QueueEntry[] | undefined;
+  try {
+    kept = await within(store.all(), ADD_MS);
+  } catch {
+    throw new StorageUnavailableError();
+  }
+  if (kept === undefined) throw new StorageUnavailableError();
+  if (kept.filter((e) => e.state !== "sent").length >= MAX_ENTRIES) {
     throw new QueueFullError(
       `This phone already holds ${String(MAX_ENTRIES)} things waiting to be sent. Send them before adding more.`,
     );
   }
   try {
-    return await store.add(entry);
+    const key = await within(store.add(entry), ADD_MS);
+    if (key === undefined) throw new Error("timeout");
+    return key;
   } catch (error) {
-    throw new QueueFullError(
-      error instanceof DOMException && error.name === "QuotaExceededError"
-        ? "This phone has no room left to keep it. Send what is waiting, or free some space."
-        : "This browser couldn't keep it.",
-    );
+    if (error instanceof DOMException && error.name === "QuotaExceededError") {
+      throw new QueueFullError(
+        "This phone has no room left to keep it. Send what is waiting, or free some space.",
+      );
+    }
+    throw new StorageUnavailableError();
   }
 }
 
@@ -317,14 +371,25 @@ const UPLOAD_MS = 10 * 60_000;
 
 /** The server can't be reached, or can't answer now: try again later, change nothing. */
 function temporary(error: unknown): boolean {
+  // Anything not from the server (a reply cut off, the browser's storage) is
+  // treated as for now too; an entry that keeps failing alone is refused below.
+  if (error instanceof Refused) return false;
+  if (!(error instanceof ApiError)) return true;
   return (
-    error instanceof ApiError &&
-    (error.status === 0 ||
-      error.status === 401 ||
-      error.status === 408 ||
-      error.status === 429 ||
-      error.status >= 500)
+    error.status === 0 ||
+    error.status === 401 ||
+    error.status === 408 ||
+    error.status === 429 ||
+    error.status >= 500
   );
+}
+
+/** Refused here, not by the server: kept for the person, never tried again by itself. */
+class Refused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "Refused";
+  }
 }
 
 /** A sign-out happened during the run, or the entry was deleted: stop here. */
@@ -381,14 +446,32 @@ async function sendAll(store: QueueStore, owner: string): Promise<SendResult> {
   let sent = 0;
   const records = new Set<string>();
   const tried = new Set<number>();
+  // The entry that just failed "for now": if the next one goes through, it
+  // is that entry that fails, not the signal (a photo too big for the host,
+  // say), so it is counted and the run goes on; if the next fails too, the
+  // run stops as offline.
+  let suspect: QueueEntry | undefined;
   const result = (stopped: boolean): SendResult => ({ sent, stopped, records: [...records] });
+  const counted = async (entry: QueueEntry): Promise<void> => {
+    await store.update(entry.key, (e) => {
+      const failures = (e.failures ?? 0) + 1;
+      return failures >= MAX_FAILURES
+        ? {
+            ...e,
+            failures,
+            state: "refused",
+            message: refusalText(e, new Error("the server kept failing on it.")),
+          }
+        : { ...e, failures };
+    });
+  };
   for (;;) {
     // Listed again each time: an earlier step may have changed entries, and
     // the person may have added more.
     const next = (await entriesOf(store, owner)).find(
       (e) => e.state === "waiting" && !tried.has(e.key),
     );
-    if (next === undefined) return result(false);
+    if (next === undefined) return result(suspect !== undefined);
     tried.add(next.key);
     try {
       if (epoch !== started) throw new Gone();
@@ -399,12 +482,21 @@ async function sendAll(store: QueueStore, owner: string): Promise<SendResult> {
         records.add(recordId);
       }
       sent++;
+      if (suspect !== undefined) {
+        await counted(suspect).catch(() => undefined);
+        suspect = undefined;
+      }
     } catch (error) {
       if (error instanceof Gone) {
         if (epoch !== started) return result(true);
         continue;
       }
-      if (temporary(error)) return result(true);
+      if (error instanceof ApiError && error.status === 401) return result(true);
+      if (temporary(error)) {
+        if (suspect !== undefined) return result(true);
+        suspect = next;
+        continue;
+      }
       // Marked on the entry as it is now (a photo's scan record kept).
       try {
         await store.update(next.key, (e) => ({
@@ -432,27 +524,30 @@ function refusalText(entry: QueueEntry, error: unknown): string {
     : `Its record was made, but the photo wasn't taken: ${why}`;
 }
 
-/** Writes a change to an entry still kept, or stops the run (deleted, or a sign-out). */
+/** Writes a change to an entry still kept, then stops the run if it was deleted or the session ended. */
 async function save(
   store: QueueStore,
   key: number,
   started: number,
   change: (e: QueueEntry) => QueueEntry,
 ): Promise<QueueEntry> {
-  if (epoch !== started) throw new Gone();
+  // What the server made is written even when the session ended meanwhile
+  // (the entry still kept is its person's, waiting for them), so it is never
+  // made twice; a cleared or deleted entry is not brought back.
   const written = await store.update(key, change);
-  if (written === undefined) throw new Gone();
+  if (written === undefined || epoch !== started) throw new Gone();
   return written;
 }
 
 async function sendDraft(store: QueueStore, draft: QueuedDraft, started: number): Promise<void> {
   let recordId = draft.recordId;
   if (recordId === undefined) {
+    if (epoch !== started) throw new Gone();
     const saved = await api<{ record: { id: string } }>("/api/records", {
       method: "POST",
       body: { record: draft.record },
       site: draft.siteId,
-      signal: AbortSignal.timeout(CALL_MS),
+      signal: callSignal(CALL_MS),
     });
     recordId = saved.record.id;
   }
@@ -478,7 +573,7 @@ async function sendPhoto(
     const key = photo.target.draftKey;
     const draft = (await store.all()).find((e) => e.key === key);
     if (draft?.kind !== "draft") {
-      throw new Error("its new draft was deleted before it was sent.");
+      throw new Refused("its new draft was deleted before it was sent.");
     }
     if (draft.state !== "sent" || draft.recordId === undefined) {
       // Its draft is still queued (refused, or not yet sent): it waits with it.
@@ -488,6 +583,7 @@ async function sendPhoto(
   }
   let scan = photo.scan;
   if (scan === undefined) {
+    if (epoch !== started) throw new Gone();
     const created = await api<{ record: { id: string }; version: number }>("/api/records", {
       body: {
         record: {
@@ -500,7 +596,7 @@ async function sendPhoto(
         },
       },
       site: photo.siteId,
-      signal: AbortSignal.timeout(CALL_MS),
+      signal: callSignal(CALL_MS),
     });
     const made = { id: created.record.id, version: created.version };
     // Written before the upload, so a failed upload is tried again on it.
@@ -509,11 +605,12 @@ async function sendPhoto(
   }
   const file = new File([photo.file], photo.name, { type: photo.mediaType });
   const path = `/api/records/${encodeURIComponent(scan.id)}/files`;
+  if (epoch !== started) throw new Gone();
   try {
     await uploadFile(path, file, {
       ifMatch: scan.version,
       site: photo.siteId,
-      signal: AbortSignal.timeout(UPLOAD_MS),
+      signal: callSignal(UPLOAD_MS),
     });
   } catch (error) {
     // The scan record changed since it was made: most likely this very upload
@@ -521,7 +618,7 @@ async function sendPhoto(
     if (!(error instanceof ApiError && error.status === 412)) throw error;
     const listed = await api<{ files: readonly unknown[] }>(path, {
       site: photo.siteId,
-      signal: AbortSignal.timeout(CALL_MS),
+      signal: callSignal(CALL_MS),
     });
     if (listed.files.length === 0) throw error;
   }

@@ -68,7 +68,7 @@ interface Props {
    * Quick capture's queue (T-145c, D-337): when given, the chosen files are
    * handed to it (kept on the phone until sent) instead of sent from here.
    */
-  readonly queue?: (files: readonly File[], templateKey: string) => Promise<void>;
+  readonly queue?: (files: readonly File[], templateKey: string) => Promise<readonly File[]>;
 }
 
 /**
@@ -117,16 +117,18 @@ export function ItemFiles(props: Props) {
     setAdding((all) => all.map((a) => (a.key === key ? { ...a, ...change } : a)));
   };
 
-  async function add(files: readonly File[]) {
+  async function add(chosen: readonly File[]) {
     if (template === undefined) return;
+    let files = chosen;
     if (props.queue !== undefined) {
       setBusy(true);
       try {
-        await props.queue(files, template);
+        // What the browser couldn't keep (its storage doesn't work here) is sent straight away.
+        files = await props.queue(chosen, template);
       } finally {
         setBusy(false);
       }
-      return;
+      if (files.length === 0) return;
     }
     const batch: Adding[] = files.map((f) => ({
       key: nextKey.current++,
