@@ -167,6 +167,8 @@ describe("the admin server's database role at start (S-062)", () => {
     expect(await refusalAs(writer)).toBeUndefined();
   });
 
+  const filesDir = mkdtempSync(join(tmpdir(), "oculus-cgi-files-"));
+
   it("refuses every one-request (CGI) answer unless it connects as the plain writer (D-225)", async () => {
     const request = { method: "GET", url: "/", headers: {} };
     const env = {
@@ -174,7 +176,10 @@ describe("the admin server's database role at start (S-062)", () => {
       OCULUS_ORIGINS: "http://localhost",
       OCULUS_ADMIN_ORIGIN: "http://localhost",
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
-      OCULUS_FILES_DIR: mkdtempSync(join(tmpdir(), "oculus-cgi-files-")),
+      // One files folder for this database (filesDir), shared with the cron
+      // test: the refused answer's server build runs alongside the role
+      // check and may bind the database to its folder first (cgi.ts).
+      OCULUS_FILES_DIR: filesDir,
     };
     const said: string[] = [];
     const refused = await answerCgiRequest(
@@ -194,7 +199,7 @@ describe("the admin server's database role at start (S-062)", () => {
       OCULUS_ORIGINS: "http://localhost",
       OCULUS_ADMIN_ORIGIN: "http://localhost",
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
-      OCULUS_FILES_DIR: mkdtempSync(join(tmpdir(), "oculus-cron-files-")),
+      OCULUS_FILES_DIR: filesDir,
       OCULUS_UPDATE_SOURCE: "off",
       OCULUS_CRON_SECONDS: "4",
     };

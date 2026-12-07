@@ -1,0 +1,315 @@
+// Scheduled backups' settings and runs (T-130a, D-284, migration 0301), as
+// the writer role.
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { UserId } from "@oculus/core";
+import { openDatabase, type Database, type Queryable, type Row } from "./client.js";
+import { migrate } from "./migrate.js";
+import { grantWriterRole } from "./roles.js";
+import {
+  backupFileName,
+  backupSettingsProblem,
+  backupsBeyond,
+  beatBackupRun,
+  claimBackupRun,
+  DEFAULT_BACKUP_SETTINGS,
+  finishBackupRun,
+  insertBackupEvent,
+  isBackupFileName,
+  lastScheduledAt,
+  listBackupRuns,
+  markBackupRemoved,
+  nextScheduledAt,
+  readBackupSettings,
+  requestBackup,
+  writeBackupSettings,
+  zonedInstant,
+  type BackupSettings,
+} from "./scheduled-backups.js";
+import { hasActiveSecondFactor } from "./backup-links.js";
+import { sql, type Sql } from "./sql.js";
+import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
+
+let testDb: TestDatabase;
+let owner: Database;
+const role = `backup_writer_${String(process.pid)}`;
+const ROOT = randomUUID() as UserId;
+
+const asWriter = <T>(work: (q: Queryable) => Promise<T>): Promise<T> =>
+  owner.transaction(async (q) => {
+    await q.rows(sql`SELECT set_config('role', ${role}, true)`);
+    return work(q);
+  });
+const db: Database = {
+  rows: <R extends Row = Row>(query: Sql) => asWriter((q) => q.rows<R>(query)),
+  execute: (query: Sql) => asWriter((q) => q.execute(query)),
+  transaction: (work) => asWriter(work),
+  close: () => Promise.resolve(),
+};
+
+beforeAll(async () => {
+  testDb = await freshDatabase();
+  await migrate({ connectionString: testDb.url });
+  owner = openDatabase(testDb.url, { max: 4 });
+  await owner.transaction(async (q) => {
+    await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true)`);
+    await q.execute(sql`DO $$ BEGIN
+      EXECUTE format('CREATE ROLE %I NOLOGIN', current_setting('oculus_test.role'));
+    END $$`);
+  });
+  await owner.transaction((q) => grantWriterRole(q, role));
+  const hash = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
+  await owner.execute(sql`INSERT INTO public.users
+    (id, email, display_name, password_hash, system_admin, bootstrap)
+    VALUES (${ROOT}::uuid, 'root@example.org', 'Root', ${hash}, true, true)`);
+}, 120_000);
+afterAll(async () => {
+  await owner.close();
+  await testDb.drop();
+});
+beforeEach(async () => {
+  await owner.execute(sql`DELETE FROM public.backup_runs`);
+  await owner.execute(sql`DELETE FROM public.backup_settings`);
+});
+
+const daily: BackupSettings = {
+  ...DEFAULT_BACKUP_SETTINGS,
+  enabled: true,
+  minuteOfDay: 2 * 60 + 30,
+  timeZone: "America/Chicago",
+};
+
+/** Sets when the schedule was saved, as if long ago. */
+async function savedLongAgo(): Promise<void> {
+  await owner.execute(sql`UPDATE public.backup_settings SET changed_at = '2026-01-01T00:00:00Z'`);
+}
+
+describe("the schedule's times", () => {
+  it("reads a time of day in the schedule's own time zone, across clock changes", () => {
+    // 02:30 in Chicago: CST (UTC-6) in December, CDT (UTC-5) in July.
+    expect(zonedInstant(2026, 11, 7, 150, "America/Chicago").toISOString()).toBe(
+      "2026-12-07T08:30:00.000Z",
+    );
+    expect(zonedInstant(2026, 6, 7, 150, "America/Chicago").toISOString()).toBe(
+      "2026-07-07T07:30:00.000Z",
+    );
+    expect(zonedInstant(2026, 0, 1, 0, "UTC").toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    // A time the clock skips (2026-03-08 02:30 in Chicago) still gives one instant.
+    const skipped = zonedInstant(2026, 2, 8, 150, "America/Chicago");
+    expect(Number.isNaN(skipped.getTime())).toBe(false);
+  });
+
+  it("finds the latest due time and the next one, daily and weekly", () => {
+    const now = new Date("2026-12-07T10:00:00Z"); // Monday 04:00 in Chicago
+    expect(lastScheduledAt(daily, now)?.toISOString()).toBe("2026-12-07T08:30:00.000Z");
+    expect(nextScheduledAt(daily, now)?.toISOString()).toBe("2026-12-08T08:30:00.000Z");
+    const early = new Date("2026-12-07T08:00:00Z"); // before today's
+    expect(lastScheduledAt(daily, early)?.toISOString()).toBe("2026-12-06T08:30:00.000Z");
+    const weekly = { ...daily, frequency: "weekly" as const, weekday: 3 }; // Wednesday
+    expect(lastScheduledAt(weekly, now)?.toISOString()).toBe("2026-12-02T08:30:00.000Z");
+    expect(nextScheduledAt(weekly, now)?.toISOString()).toBe("2026-12-09T08:30:00.000Z");
+  });
+
+  it("checks every field and refuses anything else", () => {
+    expect(backupSettingsProblem(daily)).toBeUndefined();
+    expect(backupSettingsProblem({ ...daily, extra: 1 })).toBe("bad_settings");
+    expect(backupSettingsProblem({ ...daily, keep: 0 })).toBe("bad_keep");
+    expect(backupSettingsProblem({ ...daily, keep: 61 })).toBe("bad_keep");
+    expect(backupSettingsProblem({ ...daily, minuteOfDay: 1440 })).toBe("bad_time");
+    expect(backupSettingsProblem({ ...daily, timeZone: "Mars/Olympus" })).toBe("bad_time_zone");
+    expect(backupSettingsProblem({ ...daily, timeZone: "../etc" })).toBe("bad_time_zone");
+    expect(backupSettingsProblem({ ...daily, kind: "everything" })).toBe("bad_kind");
+    expect(backupSettingsProblem({ ...daily, weekday: 7 })).toBe("bad_weekday");
+    expect(backupSettingsProblem(null)).toBe("bad_settings");
+  });
+
+  it("names files only as Oculus makes them", () => {
+    const name = backupFileName("database", new Date("2026-12-07T08:30:00.123Z"), "0a1b2c3d");
+    expect(name).toBe("oculus-database-20261207T083000Z-0a1b2c3d.oculus-backup");
+    expect(isBackupFileName(name)).toBe(true);
+    expect(isBackupFileName(backupFileName("full", new Date(), "00000000"))).toBe(true);
+    expect(isBackupFileName("../" + name)).toBe(false);
+    expect(isBackupFileName(name.replace(".oculus-backup", ".oculus-full.tar"))).toBe(false);
+    expect(isBackupFileName("oculus-database-20261207T083000Z-0a1b2c3d.oculus-backup/x")).toBe(
+      false,
+    );
+  });
+});
+
+describe("the saved schedule", () => {
+  it("is off until saved, then saved with the change log, refusing a stale version", async () => {
+    const before = await readBackupSettings(db);
+    expect(before).toMatchObject({ enabled: false, version: 0 });
+    const saved = await writeBackupSettings(db, daily, 0, ROOT);
+    expect(saved).toMatchObject({ ok: true, settings: { enabled: true, version: 1 } });
+    expect(await writeBackupSettings(db, daily, 0, ROOT)).toEqual({
+      ok: false,
+      code: "version_conflict",
+    });
+    expect(await writeBackupSettings(db, { ...daily, keep: 3 }, 1, ROOT)).toMatchObject({
+      ok: true,
+      settings: { keep: 3, version: 2 },
+    });
+    expect(await writeBackupSettings(db, { ...daily, keep: 0 }, 2, ROOT)).toEqual({
+      ok: false,
+      code: "bad_keep",
+    });
+    const events = await owner.rows<{ kind: string }>(sql`
+      SELECT kind FROM public.system_events WHERE actor_id = ${ROOT}::uuid AND kind = 'backups_changed'`);
+    expect(events.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("writes link and download events with a size, and refuses malformed ones", async () => {
+    await insertBackupEvent(db, { kind: "backup_link_made", actorId: ROOT, bytes: 1234 });
+    await insertBackupEvent(db, { kind: "backup_downloaded", actorId: ROOT, bytes: 1234 });
+    await expect(
+      insertBackupEvent(db, { kind: "backup_downloaded", actorId: ROOT, bytes: -1 }),
+    ).rejects.toThrow(TypeError);
+    // The database refuses a download without a person or a size, too.
+    await expect(
+      owner.execute(sql`INSERT INTO public.system_events (id, kind, byte_count)
+        VALUES (gen_random_uuid(), 'backup_downloaded', 1)`),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      owner.execute(sql`INSERT INTO public.system_events (id, actor_id, kind)
+        VALUES (gen_random_uuid(), ${ROOT}::uuid, 'backup_downloaded')`),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
+describe("claiming runs", () => {
+  const now = new Date("2026-12-07T10:00:00Z");
+
+  it("claims nothing while off or before the first save", async () => {
+    expect(await claimBackupRun(db, now)).toEqual({ claimed: false, reason: "off" });
+    await writeBackupSettings(db, { ...daily, enabled: false }, 0, ROOT);
+    await savedLongAgo();
+    expect(await claimBackupRun(db, now)).toEqual({ claimed: false, reason: "off" });
+  });
+
+  it("never counts a time from before the schedule was saved as due", async () => {
+    await writeBackupSettings(db, daily, 0, ROOT);
+    // Saved just now: today's 02:30 is in the past but before the save.
+    expect(await claimBackupRun(db, new Date())).toMatchObject({ claimed: false });
+  });
+
+  it("claims a due time once, says how late it is, and one run at a time", async () => {
+    await writeBackupSettings(db, daily, 0, ROOT);
+    await savedLongAgo();
+    const first = await claimBackupRun(db, now);
+    expect(first).toMatchObject({ claimed: true, run: { kind: "database" } });
+    if (!first.claimed) throw new Error("unreachable");
+    expect(first.run.scheduledFor?.toISOString()).toBe("2026-12-07T08:30:00.000Z");
+    expect(first.lateMs).toBe(90 * 60 * 1000);
+    // The same time again: not due (it has a run), even after the run ends.
+    expect(await claimBackupRun(db, now)).toEqual({ claimed: false, reason: "not_due" });
+    await finishBackupRun(db, first.run.id, { outcome: "failed", errorCode: "no_tools" });
+    expect(await claimBackupRun(db, now)).toEqual({ claimed: false, reason: "not_due" });
+    // "Back up now" while a run is unfinished waits.
+    const tomorrow = new Date("2026-12-08T09:00:00Z");
+    const second = await claimBackupRun(db, tomorrow);
+    expect(second.claimed).toBe(true);
+    await requestBackup(db, "database", ROOT);
+    expect(await claimBackupRun(db, tomorrow)).toEqual({ claimed: false, reason: "busy" });
+    if (!second.claimed) throw new Error("unreachable");
+    await finishBackupRun(db, second.run.id, {
+      outcome: "ok",
+      fileName: backupFileName("database", tomorrow, "00000001"),
+      bytes: 10,
+    });
+    const asked = await claimBackupRun(db, tomorrow);
+    expect(asked).toMatchObject({ claimed: true, lateMs: 0 });
+    if (!asked.claimed) throw new Error("unreachable");
+    expect(asked.run.scheduledFor).toBeUndefined();
+    expect((await readBackupSettings(db)).requestedAt).toBeUndefined();
+  });
+
+  it("allows only one unfinished run, even when two claims race", async () => {
+    await writeBackupSettings(db, daily, 0, ROOT);
+    await savedLongAgo();
+    const results = await Promise.all([claimBackupRun(db, now), claimBackupRun(db, now)]);
+    expect(results.filter((r) => r.claimed)).toHaveLength(1);
+    await expect(
+      owner.execute(
+        sql`INSERT INTO public.backup_runs (id, kind) VALUES (gen_random_uuid(), 'database')`,
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+  });
+
+  it("closes a run whose heartbeat stopped as interrupted, and says so", async () => {
+    await requestBackup(db, "database", ROOT);
+    const claim = await claimBackupRun(db, now);
+    expect(claim.claimed).toBe(true);
+    if (!claim.claimed) throw new Error("unreachable");
+    // A long run that still beats is left alone.
+    await owner.execute(
+      sql`UPDATE public.backup_runs SET started_at = clock_timestamp() - interval '13 hours'`,
+    );
+    await beatBackupRun(db, claim.run.id);
+    await requestBackup(db, "database", ROOT);
+    expect(await claimBackupRun(db, now)).toEqual({ claimed: false, reason: "busy" });
+    await owner.execute(
+      sql`UPDATE public.backup_runs SET heartbeat_at = clock_timestamp() - interval '11 minutes'`,
+    );
+    expect(await claimBackupRun(db, now)).toMatchObject({ claimed: true, closedStale: 1 });
+    // The slow process's good file still finishes its run.
+    await finishBackupRun(db, claim.run.id, {
+      outcome: "ok",
+      fileName: backupFileName("database", now, "000000aa"),
+      bytes: 5,
+    });
+    const runs = await listBackupRuns(db);
+    expect(runs.map((r) => r.outcome)).toEqual([undefined, "ok"]);
+  });
+
+  it("lists the backups beyond the newest kept, and marks them removed", async () => {
+    for (let i = 0; i < 4; i++) {
+      await requestBackup(db, "database", ROOT);
+      const c = await claimBackupRun(db, now);
+      if (!c.claimed) throw new Error("not claimed");
+      await finishBackupRun(db, c.run.id, {
+        outcome: "ok",
+        fileName: backupFileName("database", now, `0000000${String(i)}`),
+        bytes: i,
+      });
+    }
+    const beyond = await backupsBeyond(db, 2, "database");
+    expect(beyond.map((r) => r.bytes)).toEqual([1, 0]);
+    // Full backups are counted on their own: none to remove there.
+    expect(await backupsBeyond(db, 1, "full")).toEqual([]);
+    for (const r of beyond) await markBackupRemoved(db, r.id);
+    expect(await backupsBeyond(db, 2, "database")).toEqual([]);
+    // The writer can't delete a run's row.
+    await expect(db.execute(sql`DELETE FROM public.backup_runs`)).rejects.toMatchObject({
+      code: "42501",
+    });
+  });
+
+  it("refuses a file name that isn't Oculus's, in the code and in the database", async () => {
+    await requestBackup(db, "database", ROOT);
+    const c = await claimBackupRun(db, now);
+    if (!c.claimed) throw new Error("not claimed");
+    await expect(
+      finishBackupRun(db, c.run.id, { outcome: "ok", fileName: "../../etc/passwd", bytes: 1 }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      owner.execute(sql`UPDATE public.backup_runs SET file_name = '../x.oculus-backup'`),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
+describe("download links (T-130b)", () => {
+  it("knows a person with no two-step method in use", async () => {
+    expect(await hasActiveSecondFactor(db, ROOT)).toBe(false);
+    expect(await hasActiveSecondFactor(db, "not-a-uuid" as UserId)).toBe(false);
+  });
+
+  it("refuses a link that would last longer than 15 minutes", async () => {
+    await expect(
+      owner.execute(sql`INSERT INTO public.backup_links
+        (id, token_hash, run_id, user_id, session_id, byte_count, part_bytes, part_count, expires_at)
+        VALUES (gen_random_uuid(), decode(repeat('00', 32), 'hex'), gen_random_uuid(),
+                ${ROOT}::uuid, gen_random_uuid(), 1, 1048576, 1, now() + interval '16 minutes')`),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});

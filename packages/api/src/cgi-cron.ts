@@ -40,6 +40,7 @@ import {
 import { publicPoolOptions } from "./public-api.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { bodyDirOf, sweepSpooledBodies } from "./spooled-body.js";
+import { backupsIdle } from "./scheduled-backups.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
 
 /**
@@ -120,6 +121,8 @@ export async function runCgiCron(
         noticesEveryMs: cronNoticesEveryMs(holdMs),
         // A host check when one is due (T-111d): daily, and after an update.
         hostCheckFirstAfterMs: 10,
+        // A scheduled backup when one is due (T-130a).
+        backupFirstAfterMs: 10,
       },
       ...(paths === undefined
         ? {}
@@ -128,6 +131,9 @@ export async function runCgiCron(
       ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
     });
     await new Promise((resolve) => setTimeout(resolve, holdMs));
+    // A backup this run started is finished, not cut off (T-130a): it may
+    // take longer than the hold; the next cron run can't start a second.
+    await backupsIdle();
     await recordCronEnd(db, "ok").catch(() => undefined);
     return 0;
   } catch (error) {

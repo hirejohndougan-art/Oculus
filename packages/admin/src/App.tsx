@@ -63,6 +63,7 @@ import { Person } from "./people/Person";
 import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
 import { FileCleanup } from "./settings/FileCleanup";
+import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
@@ -273,6 +274,7 @@ export const ROUTES: RouteObject[] = [
               { path: "updates", element: <Updates /> },
               // Clean up removed files (S-052).
               { path: "removed-files", element: <FileCleanup /> },
+              { path: "backups", element: <Backups /> },
             ],
           },
         ],

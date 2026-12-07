@@ -292,6 +292,15 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     // Automatic updates (T-106b, D-208).
     if (entry.kind === "automatic_updates_on") return "Turned automatic updates on";
     if (entry.kind === "automatic_updates_off") return "Turned automatic updates off";
+    // Scheduled backups (T-130, D-284).
+    if (entry.kind === "backups_changed")
+      return "Changed backups (the schedule, or a backup asked for)";
+    if (entry.kind === "backup_link_made" || entry.kind === "backup_downloaded") {
+      const mb = ((entry.bytes ?? 0) / (1024 * 1024)).toFixed(1);
+      return entry.kind === "backup_link_made"
+        ? `Made a download link for a backup (${mb} MB)`
+        : `Downloaded a backup (${mb} MB)`;
+    }
     if (entry.kind === "update_downloaded") {
       return `Downloaded and checked Oculus ${entry.version}, which changes the database: it waits for the command on the server`;
     }

@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 06:50 CT — L1 — batch-L1: T-130a to T-130d merged (scheduled backups, downloads, full backups, restore)
+- Result: merged, not reviewed (REVIEW-LATER.md, all four marked risky)
+- What changed: the Backups tab and background job (migration 0301), session-bound download links in parts (0302), the full system backup as a tar with a manifest, `npm run restore` with everything checked first, the staff guide's Backups page and the admin guide's two settings. Built on S-175 (merged by J1 meanwhile).
+- Decisions: D-284 to D-287; S-226 to S-228 filed
+- Review: two independent security subagents. First: parts marked sent before PHP delivered them, deletion across kinds, a dead run blocking backups 12 hours, a 15-minute link too short, the dump counted once, and smaller ones: all fixed with tests. Second (of the fixes): two timestamps in one row could break the link's check, tries counted for refused requests, a backup deleted while being downloaded, the estimate's cap, case clashes on restore: fixed; three filed (S-226 to S-228)
+- Gate: PASS (npm run gate on batch-L1, 2026-12-07 06:30 CT): tests_passing 8376 (floor was 8250, main's 8256). Main then gained T-122, S-183 and D2's work (code, migration 0298): merged in under the lock, migrations renumbered to 0301 and 0302, fingerprints made again, typecheck and format:check pass, the touched and migration tests pass; admin-cli-role's two one-request tests now share one files folder (they depended on each other's timing)
+- Next: S-226, S-228, S-227; T-144 (after John approves T-144a)
+
 ## 2026-12-07 06:00 CT — D3 — S-183 Copied Omeka items: the details in staff notes become public fields
 - Result: merged, not reviewed (REVIEW-LATER.md, marked risky)
 - What changed: nine public Dublin Core fields for Omeka's details (identifier, type, format, language, publisher, place covered, time period, rights holder, LCSH subject address) in the starter `item` template; a read-only plan and a move for an existing install (service, staff API, Claude tools), moving only the named lines of the records a system manager names, at the versions shown, through the ordinary record save (published records proposed for review when the approval step is on); the item page's Identifier is the item's number, not its address. No migration; rights (Q-29) and the import (T-090 to T-101) untouched.
