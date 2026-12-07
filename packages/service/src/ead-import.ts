@@ -64,6 +64,12 @@ export interface EadImportInput {
    * the units are made (S-060b, as `attachFile`).
    */
   readonly sessionId?: string;
+  /**
+   * `"marc"` (T-135b, D-325): the file is one MARC 21 record, read into EAD
+   * 2002 to be planned and imported; the MARC file itself is the original
+   * kept, scanned and checked for an earlier import.
+   */
+  readonly from?: "marc";
 }
 
 /** One unit in the dry run, without its values (they are in the file). */
@@ -84,6 +90,8 @@ export interface EadImportDryRun {
   readonly earlier: readonly EadImportEarlier[];
   /** True when the file has more units than one request imports: start it as a background import (D-197). */
   readonly needsJob: boolean;
+  /** A MARC file's (T-135b): fields kept as notes and values left out while it was read. */
+  readonly marcNotices?: readonly Issue[];
 }
 
 /**
@@ -219,6 +227,9 @@ export interface EadImportOperations {
 
 export interface CheckedImportInput extends EadImportInput {
   readonly sha256: string;
+  /** A MARC file read into EAD 2002 (T-135b): what is planned and imported. */
+  readonly eadContent?: Uint8Array;
+  readonly marcNotices?: readonly Issue[];
 }
 
 function refusal<T>(path: (string | number)[], code: string, message: string): ServiceResult<T> {
@@ -243,6 +254,7 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
     "fillMissing",
     "asCopy",
     "sessionId",
+    "from",
   ]);
   for (const key of Reflect.ownKeys(input)) {
     if (typeof key !== "string" || !allowed.has(key)) {
@@ -284,6 +296,10 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
   if (sessionId !== undefined && typeof sessionId !== "string") {
     return refusal(["sessionId"], "invalid_request", "That isn't a session.");
   }
+  const from = ownValue(input, "from");
+  if (from !== undefined && from !== "marc") {
+    return refusal(["from"], "invalid_request", 'from is "marc" or left out.');
+  }
   const bytes = new Uint8Array(content);
   return {
     ok: true,
@@ -295,7 +311,36 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
       ...(flags.fillMissing === true ? { fillMissing: true } : {}),
       ...(flags.asCopy === true ? { asCopy: true } : {}),
       ...(sessionId === undefined ? {} : { sessionId }),
+      ...(from === "marc" ? { from: "marc" as const } : {}),
       sha256: createHash("sha256").update(bytes).digest("hex"),
+    }),
+  };
+}
+
+/**
+ * `readImportInput`, then a MARC file (`from: "marc"`, T-135b) read into
+ * EAD 2002 for planning; the MARC file stays the original. The MARC reader
+ * is loaded here, not at start-up (S-188b).
+ */
+export async function readImportInputWithMarc(
+  input: unknown,
+): Promise<ServiceResult<CheckedImportInput>> {
+  const checked = readImportInput(input);
+  if (!checked.ok || checked.value.from !== "marc") return checked;
+  const { marcToEad } = await import("@oculus/core/marc");
+  const converted = marcToEad(checked.value.content);
+  if (!converted.ok) {
+    return {
+      ok: false,
+      issues: converted.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
+    };
+  }
+  return {
+    ok: true,
+    value: Object.freeze({
+      ...checked.value,
+      eadContent: new TextEncoder().encode(converted.value.xml),
+      marcNotices: Object.freeze([...converted.value.notices]),
     }),
   };
 }
@@ -314,7 +359,7 @@ export async function planFromInput(
   // Read and planned off this thread (S-069b2): a large file takes seconds
   // and hundreds of megabytes, and this is the thread every request uses.
   const result = await runEadPlan({
-    content: input.content,
+    content: input.eadContent ?? input.content,
     maxUnits,
     options: {
       template: stored.value.template,
