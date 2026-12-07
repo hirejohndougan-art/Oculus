@@ -74,6 +74,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import { isDatabaseFailure, type Database, type Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -1493,25 +1494,45 @@ export async function clearSignInThrottle(
  * For the cleanup command any scheduler runs (T-037, D-035). Returns how
  * many went.
  */
-export async function deleteExpiredSignInThrottles(db: Queryable): Promise<number> {
+export async function deleteExpiredSignInThrottles(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<number> {
   // Each kind of counter by its own rule's reset time (D-078, review L6), so
   // a counter is never deleted while its rule still remembers it, whatever
   // the rules become.
-  const counters = await db.execute(sql`
-    DELETE FROM public.sign_in_throttles
-    WHERE failures = 0 OR last_failure_at IS NULL
-       OR last_failure_at < clock_timestamp() - make_interval(secs =>
-            CASE WHEN key LIKE 'reset:account:%' THEN ${RESET_ACCOUNT_THROTTLE.resetAfterSeconds}::int
-                 WHEN key LIKE 'reset:%::/48' THEN ${RESET_NETWORK_THROTTLE.resetAfterSeconds}::int
-                 WHEN key LIKE 'reset:%' THEN ${RESET_SOURCE_THROTTLE.resetAfterSeconds}::int
-                 WHEN key LIKE 'account:%' THEN ${ACCOUNT_THROTTLE.resetAfterSeconds}::int
-                 WHEN key LIKE 'reauth:%' THEN ${ACCOUNT_THROTTLE.resetAfterSeconds}::int
-                 WHEN key LIKE 'site-user:%' THEN ${SITE_USER_THROTTLE.resetAfterSeconds}::int
-                 WHEN key LIKE 'site:%' THEN ${SITE_THROTTLE.resetAfterSeconds}::int
-                 ELSE ${SOURCE_THROTTLE.resetAfterSeconds}::int END)`);
+  const ended = sql`(t.failures = 0 OR t.last_failure_at IS NULL
+       OR t.last_failure_at < clock_timestamp() - make_interval(secs =>
+            CASE WHEN t.key LIKE 'reset:account:%' THEN ${RESET_ACCOUNT_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'reset:%::/48' THEN ${RESET_NETWORK_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'reset:%' THEN ${RESET_SOURCE_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'account:%' THEN ${ACCOUNT_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'reauth:%' THEN ${ACCOUNT_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'site-user:%' THEN ${SITE_USER_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'site:%' THEN ${SITE_THROTTLE.resetAfterSeconds}::int
+                 ELSE ${SOURCE_THROTTLE.resetAfterSeconds}::int END))`;
+  // In batches (S-170); the condition again outside the subquery, so a
+  // counter a sign-in raised while this waited for it is kept
+  // (batched-delete.ts).
+  const counters = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.sign_in_throttles t
+      WHERE t.key IN (SELECT t.key FROM public.sign_in_throttles t WHERE ${ended} LIMIT ${limit})
+        AND ${ended}`,
+    batches,
+  );
   // Addresses no longer known (S-018): no whole sign-in from there in 30 days.
-  const known = await db.execute(sql`
-    DELETE FROM public.sign_in_known_sources
-    WHERE signed_in_at < clock_timestamp() - make_interval(secs => ${KNOWN_SOURCE_SECONDS})`);
+  const old = sql`k.signed_in_at < clock_timestamp() - make_interval(secs => ${KNOWN_SOURCE_SECONDS})`;
+  const known = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.sign_in_known_sources k
+      WHERE (k.account_key, k.source_key) IN (
+          SELECT k.account_key, k.source_key FROM public.sign_in_known_sources k
+          WHERE ${old} LIMIT ${limit})
+        AND ${old}`,
+    batches,
+  );
   return counters + known;
 }

@@ -13,6 +13,7 @@
  * address.
  */
 import { createHash } from "node:crypto";
+import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -80,7 +81,20 @@ export async function requestCountAtLimit(
 }
 
 /** Deletes windows that started more than two days ago (the cleanup). */
-export async function deleteOldRequestCounts(db: Queryable): Promise<number> {
-  return db.execute(sql`
-    DELETE FROM public.request_counts WHERE window_start < now() - interval '2 days'`);
+export async function deleteOldRequestCounts(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<number> {
+  const old = sql`c.window_start < now() - interval '2 days'`;
+  // In batches (S-170); the condition again outside the subquery, so a
+  // window restarted while this waited for it is kept (batched-delete.ts).
+  return deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.request_counts c
+      WHERE (c.bucket, c.key) IN (
+          SELECT c.bucket, c.key FROM public.request_counts c WHERE ${old} LIMIT ${limit})
+        AND ${old}`,
+    batches,
+  );
 }

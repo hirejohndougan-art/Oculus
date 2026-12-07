@@ -1149,3 +1149,11 @@ export {
   type CronOutcome,
   type CronRuns,
 } from "./cron-runs.js";
+// The cleanup's deletes in batches (S-170).
+export {
+  CLEANUP_BATCH_ROWS,
+  CLEANUP_MAX_BATCHES,
+  cleanupBatches,
+  deleteInBatches,
+  type CleanupBatches,
+} from "./batched-delete.js";
