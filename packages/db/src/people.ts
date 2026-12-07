@@ -1764,18 +1764,18 @@ export async function readAuditTrail(
 
 // ---------------------------------------------------------------------------
 // Requests to demote or disable a system manager (T-150b, D-330; migration
-// 0334). One system manager asks; another confirms with a second step
+// 0339). One system manager asks; another confirms with a second step
 // (`confirmSystemManagerRemovalWithSecondStep`, second-factor.ts), which
 // makes the change; or someone cancels. The database checks who may ask,
 // cancel and confirm for every writer. Install-wide, as system managers
 // are (D-019): the list is shown to system managers only. Here rather than
 // in a module of its own: one-request mode's start-up budget.
 
-/** What the writer needs on 0334's table, beyond SELECT: asked, then confirmed or cancelled once. */
+/** What the writer needs on 0339's table, beyond SELECT: asked, then confirmed or cancelled once. */
 export const SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({ system_manager_removals: Object.freeze(["INSERT", "UPDATE"]) });
 
-/** How long a request stays open (0334). */
+/** How long a request stays open (0339). */
 export const REMOVAL_OPEN_DAYS = 7;
 
 export const REMOVAL_ACTIONS = Object.freeze(["demote", "disable"] as const);

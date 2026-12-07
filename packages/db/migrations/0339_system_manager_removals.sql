@@ -1,5 +1,5 @@
 -- Removing a system manager needs a second system manager (T-150b, D-330; built
--- as 0329, renumbered 0334 at the merge: main reached 0331 and 0333 is reserved;
+-- as 0329, renumbered 0339 at the merge: E4 merged 0334 first;
 -- Q-9, John 2026-11-24: "disabling it must need a second system manager to
 -- go through a confirming step"; E3).
 --

@@ -278,6 +278,7 @@ export {
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
 export type { NamedRecord, NamedRecords } from "./free-text-names.js";
+export type { StoredCollectionEvent } from "./collection-events.js";
 export type {
   CleaningPage,
   CleaningSites,
