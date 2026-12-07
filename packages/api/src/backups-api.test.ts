@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
-import { sql } from "@oculus/db";
+import { backupsBeyond, sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { partBytesFor } from "./backups-api.js";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -314,6 +314,13 @@ describe("downloading a backup (T-130b)", () => {
       WHERE first_used_at IS NOT NULL AND used_until > now()`);
     const late = await call("GET", urls[2] ?? "", { as: "root" });
     expect([late.status, late.json.error]).toEqual([410, "expired"]);
+  });
+
+  it("keeps a backup someone is downloading from being deleted as an older one", async () => {
+    const made = await link("root");
+    expect(made.status).toBe(201);
+    const beyond = await backupsBeyond(w.db, 1, "database");
+    expect(beyond.map((r) => r.id)).not.toContain(runId);
   });
 
   it("sizes parts for PHP's memory in one-request mode", () => {

@@ -92,12 +92,14 @@ export async function storedFiles(
   limit = MAX_FULL_FILES,
 ): Promise<{ files: StoredFile[]; skipped: number; partial?: true }> {
   const files: StoredFile[] = [];
-  const state = { partial: false };
+  const state: { partial: boolean } = { partial: false };
   let skipped = 0;
   const walk = async (abs: string, rel: string, depth: number): Promise<void> => {
     signal?.throwIfAborted();
+    if (state.partial) return;
     const entries = await readdir(abs, { withFileTypes: true });
     for (const e of entries) {
+      if (state.partial) return;
       if (!NAME.test(e.name)) {
         skipped++;
         continue;
