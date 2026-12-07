@@ -648,3 +648,54 @@ describe("T-059b's Stage 2 review", () => {
     expect(codes[6]).toBe(429);
   });
 });
+
+describe("containers in EAD (T-133e1, D-290)", () => {
+  it("writes where a unit is in a staff file", async () => {
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    const room = ok(
+      await w.service.saveStorageLocation(
+        root,
+        null,
+        { kind: "storage", name: "Invented EAD room", level: 0 },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    const box = ok(
+      await w.service.saveStorageLocation(
+        root,
+        null,
+        {
+          kind: "storage",
+          name: "Invented SECRETBOX",
+          level: 2,
+          parentId: room.id,
+          container: true,
+          containerType: "Box",
+          indicator: "77",
+        },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    ok(
+      await w.service.recordMove(root, {
+        recordId: id("file"),
+        locationId: box.id,
+        position: "Folder 9",
+        movedOn: "2026-12-01",
+        reason: "placement",
+      }),
+    );
+    // The service directly: this file's earlier tests have used up the route's brake.
+    const got = ok(
+      await w.service.exportFindingAid(
+        { organizationId: w.a, actor: actorOf(w.cataloger), siteId: w.a1 },
+        id("fonds"),
+        {},
+      ),
+    );
+    expect(got.xml).toMatch(/<container[^>]*type="Box"[^>]*>77<\/container>/);
+    expect(got.xml).toContain("Folder 9</container>");
+    // The public file never gets them: its export path passes no containers, and core
+    // refuses any (ead-export.test.ts). The public route is braked by now in this file.
+  }, 60_000);
+});

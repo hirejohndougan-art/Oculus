@@ -302,3 +302,46 @@ describe("review fixes (T-059b)", () => {
     });
   });
 });
+
+describe("containers (T-133e1, D-290)", () => {
+  const boxed = (): EadExportUnit[] => {
+    const all = units();
+    const file = all[2];
+    if (file === undefined) throw new Error("no file");
+    return [
+      ...all.slice(0, 2),
+      {
+        ...file,
+        containers: [
+          { type: "Box", value: "12" },
+          { type: "Folder", value: "3" },
+          { value: "Item 5" },
+        ],
+      },
+    ];
+  };
+
+  it("writes a unit's containers in a staff file, read back the same", () => {
+    for (const version of ["ead2002", "ead3"] as const) {
+      const aid = made(findingAidFromUnits(ROOT, boxed(), { audience: "staff" }));
+      const written = writeEad(aid, { version, generatedAt: AT });
+      if (!written.ok) throw new Error(JSON.stringify(written.issues));
+      expect(written.value.xml).toContain("12</container>");
+      expect(written.value.xml).toContain("Item 5</container>");
+      const read = readEad(written.value.xml);
+      if (!read.ok) throw new Error(JSON.stringify(read.issues));
+      const series = read.value.findingAid.archdesc.children[0];
+      expect(series?.children[0]?.containers).toEqual([
+        { type: "Box", value: "12" },
+        { type: "Folder", value: "3" },
+        { value: "Item 5" },
+      ]);
+    }
+  });
+
+  it("refuses containers in a public file: storage is staff-only", () => {
+    const result = findingAidFromUnits(ROOT, boxed(), { audience: "public" });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? [] : result.issues.map((i) => i.code)).toEqual(["staff_value_in_public"]);
+  });
+});

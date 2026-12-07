@@ -449,6 +449,7 @@ export {
   storageLocation,
   locationByBarcode,
   calculateExtent,
+  containerTrail,
   profileCubicFeet,
   containerProfile,
   containerProfiles,
