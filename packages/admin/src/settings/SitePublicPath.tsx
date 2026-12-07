@@ -1,6 +1,6 @@
 /**
  * Settings › Sites: a site's public address on shared hosting (S-197,
- * D-283, D-230). Every site lives at `<admin address>/<name>/`; the name is
+ * D-289, D-230). Every site lives at `<admin address>/<name>/`; the name is
  * kept in Oculus, so a new site gets its address here with no server file
  * to edit. System managers change it (the server decides, with a recent
  * sign-in); old links to the former name are sent on to the new one. A

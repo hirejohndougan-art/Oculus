@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Settings › Sites: each site's public address on shared hosting (S-197,
-// D-283): shown only where this install serves sites at a path, "no public
+// D-289): shown only where this install serves sites at a path, "no public
 // address yet" said plainly, given or changed with a recent sign-in, a
 // settings-file address shown as set there, and a new site's address asked
 // for (or left to the server) when it is added.

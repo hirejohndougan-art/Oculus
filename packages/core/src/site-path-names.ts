@@ -1,5 +1,5 @@
 /**
- * A site's public path name (D-230, D-283): on shared hosting every public
+ * A site's public path name (D-230, D-289): on shared hosting every public
  * site lives at `<admin origin>/<name>/`, the staff admin at `/`. The name
  * is lower-case letters and digits joined by single hyphens, at most 40,
  * and never one the admin or the server already uses.

@@ -188,7 +188,7 @@ export async function answerCgiRequest(
     return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
   }
   const db = openDatabase(url, cgiPoolOptions());
-  // With the names kept in Oculus (S-197, D-283): one small query.
+  // With the names kept in Oculus (S-197, D-289): one small query.
   const paths = await loadPathSites(env, envPaths, db, err);
   const route: PathRoute =
     paths === undefined ? { kind: "other" } : routePathSite(paths, request.url, request.headers);
