@@ -1948,6 +1948,8 @@ describe("the cleanup", () => {
     const person = await member(org);
     const live = await full(person, org);
     const ended: SessionId[] = [];
+    // Drain any other ended sessions in the shared database first.
+    await deleteExpiredSessions(db);
     for (let i = 0; i < 5; i += 1) {
       const s = await full(person, org);
       await age(s.session.sessionId, DEFAULT_SESSION_POLICY.idleSeconds + 5);
