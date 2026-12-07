@@ -1,5 +1,5 @@
 /**
- * Download links for backups (T-130b, D-285; migration 0296). A link is
+ * Download links for backups (T-130b, D-285; migration 0302). A link is
  * for one backup, one system manager and the session that made it; it must
  * be first used within 15 minutes and lasts 6 hours from then. Only the
  * SHA-256 of its random token is stored. The backup is sent in parts, each

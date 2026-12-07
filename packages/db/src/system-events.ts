@@ -31,7 +31,7 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "update_failed",
   "automatic_updates_on",
   "automatic_updates_off",
-  // T-130 (D-284): scheduled backups (migration 0295), written by
+  // T-130 (D-284): scheduled backups (migration 0301), written by
   // scheduled-backups.ts `insertBackupEvent`, always with a system manager.
   "backups_changed",
   "backup_link_made",

@@ -1,0 +1,564 @@
+/**
+ * The Omeka details in staff notes, moved to public fields (S-183, D-281).
+ *
+ * Two steps, for those who may change definitions (`catalog.definitions`,
+ * system managers, D-072), since the move adds fields to a template:
+ *
+ * - `planOmekaDetails` (a service operation, read-only): which of the
+ *   detail fields (core's `OMEKA_DETAIL_FIELDS`) the template lacks, which
+ *   Dublin Core entries its mapping lacks, and for each record using the
+ *   template whose staff notes name a detail, what would move and which
+ *   lines would stay, and why. Nothing is written.
+ * - `moveOmekaDetails` (composed of ordinary service operations, never the
+ *   database itself): adds the missing fields with `saveTemplate`, the
+ *   Dublin Core entries of the fields it added (no value yet, so nothing
+ *   new shows) with `saveDublinCoreMapping`, then saves each record
+ *   the person named from the plan, at the version the plan showed (so
+ *   only what they saw moves), with `updateRecord`. A
+ *   published record whose organization reviews changes is proposed for
+ *   review instead (`proposeRecordChange`), so the public sees nothing new
+ *   until a reviewer approves it. Each record is its own save, so a stop
+ *   halfway leaves every record whole; running it again carries on (a
+ *   record already moved has nothing left to move).
+ *
+ * Only the lines core names move (D-281); every other word of a note stays
+ * staff-only. Nothing here decides the rights (Q-29): the `rights` field
+ * and a `Rights:` line are left as they are.
+ */
+import {
+  OMEKA_DETAIL_FIELDS,
+  isFieldKey,
+  isRecordId,
+  isTemplateKey,
+  omekaDetailFieldDefinition,
+  permits,
+  planOmekaDetails as planRecord,
+  validateDublinCoreMapping,
+  type DublinCoreEntry,
+  type DublinCoreMapping,
+  type FieldDefinition,
+  type FieldTemplate,
+  type JsonValue,
+  type OmekaKeptReason,
+  type RecordId,
+} from "@oculus/core";
+import {
+  readDublinCoreMapping as readStoredMapping,
+  readRecordsForChecks,
+  readTemplate as readStoredTemplate,
+  sql,
+} from "@oculus/db";
+import { notPermitted, readAccess } from "./access.js";
+import type { Runner } from "./admin.js";
+import type { RecordService, ServiceContext, ServiceResult } from "./service.js";
+
+/** The template the copied Omeka items use, and its staff notes field (the starter's). */
+export const OMEKA_DEFAULT_TEMPLATE = "item";
+export const OMEKA_DEFAULT_NOTES_FIELD = "staff_notes";
+/** The most records one plan reads. More is refused (`too_many_records`). */
+export const MAX_OMEKA_PLAN_RECORDS = 5000;
+/** The most records one move names; call again for the rest. */
+export const MAX_OMEKA_MOVE_RECORDS = 100;
+/** The note kept in each record's history. */
+export const OMEKA_MOVE_REASON = "Omeka details moved from staff notes to public fields (S-183)";
+
+export interface OmekaDetailsOptions {
+  /** The template whose records are read; `item` when left out. */
+  readonly templateKey?: string;
+  /** The staff-only text field holding the notes; `staff_notes` when left out. */
+  readonly notesField?: string;
+}
+
+/** One record's planned move. */
+export interface OmekaRecordPlan {
+  readonly recordId: RecordId;
+  readonly title: string;
+  /** Its version now: the move saves it only at this version (what was shown). */
+  readonly version: number;
+  /** A change of it already waits for a reviewer: the move leaves it alone. */
+  readonly waitingForReview: boolean;
+  /**
+   * Its notes say "Omeka" somewhere. The labels are generic ("Type:"), so a
+   * record whose notes don't is likely not a copied Omeka item: check its
+   * values before naming it to the move.
+   */
+  readonly mentionsOmeka: boolean;
+  /** The values each field gains (only new ones). */
+  readonly moves: readonly { readonly field: string; readonly values: readonly JsonValue[] }[];
+  /** Lines that name a detail but stay in the notes, with why (line numbers from 1). */
+  readonly kept: readonly {
+    readonly line: number;
+    readonly field: string;
+    readonly reason: OmekaKeptReason;
+  }[];
+  /** False when only `kept` lines were found: nothing would change. */
+  readonly changes: boolean;
+}
+
+/** What a move would do. */
+export interface OmekaDetailsPlan {
+  readonly templateKey: string;
+  /** The template's version now: pass it to `moveOmekaDetails`. */
+  readonly templateVersion: number;
+  readonly notesField: string;
+  /** Detail fields the template lacks, added public with their Dublin Core term. */
+  readonly fieldsToAdd: readonly string[];
+  /** Detail fields the template has with another kind or staff-only: never written. */
+  readonly fieldsInTheWay: readonly string[];
+  /**
+   * The Dublin Core entries the mapping gains: detail fields (added now or
+   * earlier) that no record of the template holds a value in yet, so no
+   * published record shows anything new when they are saved. None when
+   * the template has no mapping.
+   */
+  readonly mappingToAdd: readonly DublinCoreEntry[];
+  /**
+   * Detail fields the template has as public, unmapped, and holding values
+   * in some record: the move leaves the mapping of these to a person
+   * (Settings, Dublin Core), as publishing them shows values at once.
+   */
+  readonly unmappedFields: readonly string[];
+  /** False when the template has no stored Dublin Core mapping (set one up first). */
+  readonly mappingStored: boolean;
+  /** Records whose notes name a detail, oldest ID first. */
+  readonly records: readonly OmekaRecordPlan[];
+}
+
+/** What happened to one record. */
+export interface OmekaRecordMoved {
+  readonly recordId: RecordId;
+  /**
+   * `saved`; `proposed` (waits for a reviewer: published, and the
+   * organization reviews changes); `unchanged` (nothing left to move);
+   * or the code it was refused with.
+   */
+  readonly outcome: string;
+  readonly fields: readonly string[];
+}
+
+export interface OmekaDetailsMoved {
+  readonly templateKey: string;
+  readonly fieldsAdded: readonly string[];
+  readonly templateVersion: number;
+  readonly mappingAdded: readonly DublinCoreEntry[];
+  readonly records: readonly OmekaRecordMoved[];
+}
+
+export interface OmekaDetailOperations {
+  /** What `moveOmekaDetails` would do (see the module header). Writes nothing. */
+  planOmekaDetails(
+    context: ServiceContext,
+    options?: unknown,
+  ): Promise<ServiceResult<OmekaDetailsPlan>>;
+}
+
+function refusal<T>(path: (string | number)[], code: string, message: string): ServiceResult<T> {
+  return { ok: false, issues: [{ path, code, message }] };
+}
+
+interface ReadOptions {
+  readonly templateKey: string;
+  readonly notesField: string;
+}
+
+function readOptions(options: unknown): ServiceResult<ReadOptions> {
+  if (options === undefined || options === null) {
+    return {
+      ok: true,
+      value: { templateKey: OMEKA_DEFAULT_TEMPLATE, notesField: OMEKA_DEFAULT_NOTES_FIELD },
+    };
+  }
+  if (typeof options !== "object" || Array.isArray(options)) {
+    return refusal(["options"], "invalid_options", "Options are { templateKey, notesField }.");
+  }
+  const own = (key: string): unknown => {
+    const d = Object.getOwnPropertyDescriptor(options, key);
+    return d !== undefined && "value" in d ? (d.value as unknown) : undefined;
+  };
+  for (const key of Object.keys(options)) {
+    if (!["templateKey", "notesField", "expectedTemplateVersion", "records"].includes(key)) {
+      return refusal(
+        ["options", key],
+        "unknown_option",
+        "Options are { templateKey, notesField }.",
+      );
+    }
+  }
+  const templateKey = own("templateKey") ?? OMEKA_DEFAULT_TEMPLATE;
+  const notesField = own("notesField") ?? OMEKA_DEFAULT_NOTES_FIELD;
+  if (typeof templateKey !== "string" || !isTemplateKey(templateKey)) {
+    return refusal(["options", "templateKey"], "invalid_key", "templateKey is a template's key.");
+  }
+  if (typeof notesField !== "string" || !isFieldKey(notesField)) {
+    return refusal(["options", "notesField"], "invalid_key", "notesField is a field's key.");
+  }
+  return { ok: true, value: { templateKey, notesField } };
+}
+
+/** The template with the detail fields it lacks, added after its last public field. */
+export function withDetailFields(template: FieldTemplate): {
+  readonly template: FieldTemplate;
+  readonly added: readonly string[];
+  readonly inTheWay: readonly string[];
+} {
+  const keys = new Set(template.fields.map((f) => f.key));
+  const missing = OMEKA_DETAIL_FIELDS.filter((f) => !keys.has(f.key)).map(
+    omekaDetailFieldDefinition,
+  );
+  const inTheWay = OMEKA_DETAIL_FIELDS.filter((d) => {
+    const f = template.fields.find((x) => x.key === d.key);
+    if (f === undefined) return false;
+    const kindFits =
+      d.kind === "link" ? f.kind === "link" : f.kind === "text" || f.kind === "long_text";
+    return f.visibility !== "public" || !kindFits;
+  }).map((d) => d.key);
+  let lastPublic = -1;
+  template.fields.forEach((f, i) => {
+    if (f.visibility === "public") lastPublic = i;
+  });
+  const fields: FieldDefinition[] = [
+    ...template.fields.slice(0, lastPublic + 1),
+    ...missing,
+    ...template.fields.slice(lastPublic + 1),
+  ];
+  return {
+    template: Object.freeze({ ...template, fields: Object.freeze(fields) }),
+    added: Object.freeze(missing.map((f) => f.key)),
+    inTheWay: Object.freeze(inTheWay),
+  };
+}
+
+/** The mapping's missing entries for the detail fields the template holds as public. */
+export function missingMappingEntries(
+  template: FieldTemplate,
+  mapping: DublinCoreMapping,
+  only?: ReadonlySet<string>,
+): readonly DublinCoreEntry[] {
+  const mapped = new Set(mapping.entries.map((e) => e.field));
+  return Object.freeze(
+    OMEKA_DETAIL_FIELDS.filter((d) => {
+      if (mapped.has(d.key) || (only !== undefined && !only.has(d.key))) return false;
+      const f = template.fields.find((x) => x.key === d.key);
+      if (f?.visibility !== "public") return false;
+      return d.kind === "link" ? f.kind === "link" : f.kind === "text" || f.kind === "long_text";
+    }).map((d) => Object.freeze({ field: d.key, term: d.term })),
+  );
+}
+
+export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
+  return {
+    async planOmekaDetails(context, options) {
+      return run("planOmekaDetails", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (!permits(access.value, "catalog.definitions", { on: "organization" })) {
+          return notPermitted();
+        }
+        const opts = readOptions(options);
+        if (!opts.ok) return opts;
+        const { templateKey, notesField } = opts.value;
+        const stored = await readStoredTemplate(tx, org, templateKey);
+        if (stored === undefined) {
+          return refusal(
+            ["options", "templateKey"],
+            "unknown_template",
+            "The organization has no such template.",
+          );
+        }
+        if (!stored.ok) {
+          return refusal(
+            ["options", "templateKey"],
+            "unreadable_template",
+            "The stored template no longer reads as a template; it needs repair.",
+          );
+        }
+        const current = stored.value.template;
+        const notes = current.fields.find((f) => f.key === notesField);
+        if (
+          notes?.visibility !== "staff" ||
+          notes.repeatable ||
+          (notes.kind !== "long_text" && notes.kind !== "text")
+        ) {
+          return refusal(
+            ["options", "notesField"],
+            "not_staff_notes",
+            "The notes field must be a staff-only text field of the template.",
+          );
+        }
+        const planned = withDetailFields(current);
+        const storedMap = await readStoredMapping(tx, org, templateKey);
+        const checked =
+          storedMap === undefined
+            ? undefined
+            : validateDublinCoreMapping(storedMap.mapping, current);
+        const mapping = checked?.ok === true ? checked.value : undefined;
+        // Only records whose notes are text; their fields read in slices.
+        const ids = await tx.rows<{ id: string; version: number; pending: boolean }>(sql`
+          SELECT r.id::text AS id, r.version,
+                 EXISTS (SELECT 1 FROM public.pending_record_changes p
+                         WHERE p.organization_id = r.organization_id AND p.record_id = r.id
+                           AND p.state = 'pending') AS pending
+          FROM public.records r
+          WHERE r.organization_id = ${org}::uuid AND r.template_key = ${templateKey}
+            AND jsonb_typeof(r.fields -> ${notesField}) = 'string'
+          ORDER BY r.id
+          LIMIT ${MAX_OMEKA_PLAN_RECORDS + 1}::integer`);
+        const facts = new Map(ids.map((r) => [r.id, r]));
+        // The detail fields some record of the template holds a value in.
+        const held = new Set(
+          (
+            await tx.rows<{ key: string }>(sql`
+              SELECT k AS key FROM unnest(${OMEKA_DETAIL_FIELDS.map((f) => f.key)}::text[]) AS k
+              WHERE EXISTS (
+                SELECT 1 FROM public.records r
+                WHERE r.organization_id = ${org}::uuid AND r.template_key = ${templateKey}
+                  AND (r.fields -> k) IS NOT NULL)`)
+          ).map((r) => r.key),
+        );
+        if (ids.length > MAX_OMEKA_PLAN_RECORDS) {
+          return refusal(
+            [],
+            "too_many_records",
+            `More than ${String(MAX_OMEKA_PLAN_RECORDS)} records of this template have staff notes.`,
+          );
+        }
+        const list = ids.map((r) => r.id).filter((id): id is RecordId => isRecordId(id));
+        const records: OmekaRecordPlan[] = [];
+        for (let i = 0; i < list.length; i += 500) {
+          for (const record of await readRecordsForChecks(tx, org, list.slice(i, i + 500))) {
+            const fields = record.fields;
+            if (typeof fields !== "object" || fields === null || Array.isArray(fields)) continue;
+            const plan = planRecord(
+              fields as Record<string, JsonValue>,
+              planned.template,
+              notesField,
+            );
+            if (plan.moves.length === 0 && plan.kept.length === 0 && !plan.changed) continue;
+            records.push(
+              Object.freeze({
+                recordId: record.id as RecordId,
+                title: typeof record.title === "string" ? record.title : "",
+                version: facts.get(String(record.id))?.version ?? 0,
+                waitingForReview: facts.get(String(record.id))?.pending ?? false,
+                mentionsOmeka:
+                  (fields as Record<string, unknown>)[notesField]
+                    ?.toString()
+                    .toLowerCase()
+                    .includes("omeka") ?? false,
+                moves: plan.moves,
+                kept: Object.freeze(
+                  plan.kept.map((k) => Object.freeze({ ...k, line: k.line + 1 })),
+                ),
+                changes: plan.changed,
+              }),
+            );
+          }
+        }
+        records.sort((a, b) => (a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0));
+        return {
+          ok: true,
+          value: Object.freeze({
+            templateKey,
+            templateVersion: stored.value.version,
+            notesField,
+            fieldsToAdd: planned.added,
+            fieldsInTheWay: planned.inTheWay,
+            mappingToAdd:
+              mapping === undefined
+                ? Object.freeze([])
+                : Object.freeze(
+                    missingMappingEntries(planned.template, mapping).filter(
+                      (e) => !held.has(e.field),
+                    ),
+                  ),
+            unmappedFields:
+              mapping === undefined
+                ? Object.freeze([])
+                : Object.freeze(
+                    missingMappingEntries(current, mapping)
+                      .filter((e) => held.has(e.field))
+                      .map((e) => e.field),
+                  ),
+            mappingStored: mapping !== undefined,
+            records: Object.freeze(records),
+          }),
+        };
+      });
+    },
+  };
+}
+
+/** The service operations the move is made of (the whole service fits). */
+export type OmekaMoveService = Pick<
+  RecordService,
+  | "planOmekaDetails"
+  | "readTemplate"
+  | "saveTemplate"
+  | "readDublinCoreMapping"
+  | "saveDublinCoreMapping"
+  | "readRecord"
+  | "updateRecord"
+  | "proposeRecordChange"
+>;
+
+/** The records a move names: each one's ID and the version the plan showed. */
+function readRecordsOption(options: unknown): ServiceResult<Map<string, number>> {
+  const list =
+    typeof options === "object" && options !== null && !Array.isArray(options)
+      ? (Object.getOwnPropertyDescriptor(options, "records")?.value as unknown)
+      : undefined;
+  const bad = refusal<Map<string, number>>(
+    ["options", "records"],
+    "invalid_records",
+    `records lists up to ${String(MAX_OMEKA_MOVE_RECORDS)} of the plan's records, each { recordId, version } as the plan showed it.`,
+  );
+  if (!Array.isArray(list) || list.length > MAX_OMEKA_MOVE_RECORDS) return bad;
+  const out = new Map<string, number>();
+  for (const item of list as unknown[]) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return bad;
+    const id = Object.getOwnPropertyDescriptor(item, "recordId")?.value as unknown;
+    const version = Object.getOwnPropertyDescriptor(item, "version")?.value as unknown;
+    if (typeof id !== "string" || !isRecordId(id) || out.has(id)) return bad;
+    if (typeof version !== "number" || !Number.isInteger(version) || version < 1) return bad;
+    out.set(id, version);
+  }
+  return { ok: true, value: out };
+}
+
+/**
+ * Moves the details (see the module header). `expectedTemplateVersion` is
+ * the plan's `templateVersion`, and `records` names the plan's records to
+ * move with the version it showed for each (at most 100 a call): a
+ * template or record changed since is refused (`version_conflict`), so
+ * only what the person was shown is moved. A record already waiting for
+ * review is left alone (`waiting_for_review`).
+ */
+export async function moveOmekaDetails(
+  service: OmekaMoveService,
+  context: ServiceContext,
+  options: unknown,
+): Promise<ServiceResult<OmekaDetailsMoved>> {
+  const expected =
+    typeof options === "object" && options !== null && !Array.isArray(options)
+      ? (Object.getOwnPropertyDescriptor(options, "expectedTemplateVersion")?.value as unknown)
+      : undefined;
+  if (typeof expected !== "number" || !Number.isInteger(expected) || expected < 1) {
+    return refusal(
+      ["options", "expectedTemplateVersion"],
+      "invalid_version",
+      "Name the template version the plan showed (planOmekaDetails' templateVersion).",
+    );
+  }
+  const wanted = readRecordsOption(options);
+  if (!wanted.ok) return wanted;
+  const plan = await service.planOmekaDetails(context, options);
+  if (!plan.ok) return plan;
+  const { templateKey, notesField } = plan.value;
+  if (plan.value.templateVersion !== expected) {
+    return refusal(
+      ["options", "expectedTemplateVersion"],
+      "version_conflict",
+      `The template was changed since the plan; it is now at version ${String(plan.value.templateVersion)}. Plan again.`,
+    );
+  }
+  // 1. The fields.
+  const read = await service.readTemplate(context, templateKey);
+  if (!read.ok) return read;
+  let template = read.value.template;
+  let templateVersion = read.value.version;
+  const withFields = withDetailFields(template);
+  if (withFields.added.length > 0) {
+    const saved = await service.saveTemplate(context, withFields.template, {
+      expectedVersion: templateVersion,
+      confirmPublished: true,
+    });
+    if (!saved.ok) return saved;
+    template = saved.value.template;
+    templateVersion = saved.value.version;
+  }
+  // 2. The Dublin Core entries (none when the template has no mapping yet).
+  let mappingAdded: readonly DublinCoreEntry[] = [];
+  const mapping = await service.readDublinCoreMapping(context, templateKey);
+  if (!mapping.ok) return mapping;
+  const checked =
+    mapping.value.mapping === null
+      ? undefined
+      : validateDublinCoreMapping(mapping.value.mapping, read.value.template);
+  if (checked?.ok === true) {
+    // Only the fields the plan found empty in every record (those added
+    // just now among them): publishing them shows nothing new until a
+    // record's own save, reviewed as usual. (A record saved with a value in
+    // one of them between the plan and this save is published with it: a
+    // window of milliseconds, D-281.)
+    const empty = new Set(plan.value.mappingToAdd.map((e) => e.field));
+    const toAdd = missingMappingEntries(template, checked.value, empty);
+    if (toAdd.length > 0) {
+      const next = { ...checked.value, entries: [...checked.value.entries, ...toAdd] };
+      const base = { expectedVersion: mapping.value.version, confirmPublished: true };
+      let saved = await service.saveDublinCoreMapping(context, templateKey, next, base);
+      // Too many published records to list: confirmed by their count (S-039).
+      const counted = saved.ok
+        ? undefined
+        : saved.issues.find((i) => i.code === "published_records_counted")?.path[1];
+      if (!saved.ok && typeof counted === "number") {
+        saved = await service.saveDublinCoreMapping(context, templateKey, next, {
+          ...base,
+          confirmPublishedCount: counted,
+        });
+      }
+      if (!saved.ok) return saved;
+      mappingAdded = toAdd;
+    }
+  }
+  // 3. The records named, each its own save, only at the version shown.
+  const planned = new Map(plan.value.records.map((r) => [r.recordId as string, r]));
+  const records: OmekaRecordMoved[] = [];
+  for (const [id, version] of wanted.value) {
+    const recordId = id as RecordId;
+    const entry = planned.get(id);
+    const skip = (outcome: string): OmekaRecordMoved =>
+      Object.freeze({ recordId, outcome, fields: Object.freeze([]) });
+    if (entry?.changes !== true) records.push(skip("unchanged"));
+    else if (entry.version !== version) records.push(skip("version_conflict"));
+    else if (entry.waitingForReview) records.push(skip("waiting_for_review"));
+    else records.push(await moveOne(service, context, recordId, version, template, notesField));
+  }
+  return {
+    ok: true,
+    value: Object.freeze({
+      templateKey,
+      fieldsAdded: withFields.added,
+      templateVersion,
+      mappingAdded,
+      records: Object.freeze(records),
+    }),
+  };
+}
+
+async function moveOne(
+  service: OmekaMoveService,
+  context: ServiceContext,
+  recordId: RecordId,
+  version: number,
+  template: FieldTemplate,
+  notesField: string,
+): Promise<OmekaRecordMoved> {
+  const done = (outcome: string, fields: readonly string[] = []): OmekaRecordMoved =>
+    Object.freeze({ recordId, outcome, fields: Object.freeze([...fields]) });
+  const read = await service.readRecord(context, recordId);
+  if (!read.ok) return done(read.issues[0]?.code ?? "refused");
+  if (read.value.version !== version) return done("version_conflict");
+  const record = read.value.record;
+  if (record.templateKey !== template.key) return done("unchanged");
+  const plan = planRecord(record.fields, template, notesField);
+  if (!plan.changed) return done("unchanged");
+  const moved = plan.moves.map((m) => m.field);
+  const draft = { ...record, fields: plan.fields };
+  const options = { expectedVersion: read.value.version, reason: OMEKA_MOVE_REASON };
+  const saved = await service.updateRecord(context, recordId, draft, options);
+  if (saved.ok) return done("saved", moved);
+  if (saved.issues[0]?.code !== "review_required") return done(saved.issues[0]?.code ?? "refused");
+  const proposed = await service.proposeRecordChange(context, recordId, draft, options);
+  return proposed.ok ? done("proposed", moved) : done(proposed.issues[0]?.code ?? "refused");
+}

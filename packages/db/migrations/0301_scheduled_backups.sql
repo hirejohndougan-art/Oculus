@@ -1,4 +1,5 @@
--- Scheduled backups (T-130a, D-284; L1).
+-- Scheduled backups (T-130a, D-284; L1). Built as 0295; numbered 0301 at
+-- the merge, above main's 0298 and every reservation.
 --
 -- backup_settings: one row (id 1), written by system managers from the
 -- Backups tab: on or off, daily or weekly (and the weekday, 0 = Sunday),

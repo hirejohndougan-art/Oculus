@@ -1,4 +1,5 @@
--- Download links for backups (T-130b, D-285; L1).
+-- Download links for backups (T-130b, D-285; L1). Built as 0296; numbered
+-- 0302 at the merge.
 --
 -- A system manager who signed in again with their two-step code in the last
 -- 10 minutes gets a link for one backup: a random token (only its SHA-256

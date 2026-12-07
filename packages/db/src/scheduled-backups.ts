@@ -1,5 +1,5 @@
 /**
- * Scheduled backups' settings and runs (T-130a, D-284; migration 0295).
+ * Scheduled backups' settings and runs (T-130a, D-284; migration 0301).
  *
  * The schedule is one row, saved by a system manager from the Backups tab
  * (`writeBackupSettings`, with the change log's `backups_changed`). The
@@ -229,7 +229,7 @@ export async function requestBackup(
   });
 }
 
-/** A backup event for the change log (migration 0295's kinds). */
+/** A backup event for the change log (migration 0301's kinds). */
 export type BackupEvent =
   | { readonly kind: "backups_changed"; readonly actorId: UserId }
   | {

@@ -150,9 +150,19 @@ describe("setUpFirstInstall", () => {
         { field: "creator", term: "creator" },
         { field: "subject", term: "subject" },
         { field: "rights", term: "rights" },
+        // The Omeka details (S-183, D-281).
+        { field: "identifier", term: "identifier" },
+        { field: "resource_type", term: "type" },
+        { field: "format", term: "format" },
+        { field: "language", term: "language" },
+        { field: "publisher", term: "publisher" },
+        { field: "spatial", term: "spatial" },
+        { field: "temporal", term: "temporal" },
+        { field: "rights_holder", term: "rightsHolder" },
+        { field: "subject_uri", term: "subject" },
       ],
     });
-    expect(ok(validateDublinCoreMapping(stored?.mapping, template)).entries).toHaveLength(5);
+    expect(ok(validateDublinCoreMapping(stored?.mapping, template)).entries).toHaveLength(14);
     const [row] = await db.rows<{ changed_by: string }>(
       sql`SELECT changed_by::text AS changed_by FROM public.dublin_core_mappings`,
     );

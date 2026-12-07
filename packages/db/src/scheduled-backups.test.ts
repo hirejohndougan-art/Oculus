@@ -1,4 +1,4 @@
-// Scheduled backups' settings and runs (T-130a, D-284, migration 0295), as
+// Scheduled backups' settings and runs (T-130a, D-284, migration 0301), as
 // the writer role.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
