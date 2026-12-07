@@ -27,7 +27,7 @@
  */
 import { createHash } from "node:crypto";
 import type { EadImportJobStarted, EadImportJobStatus } from "./ead-import-jobs.js";
-import { runEadPlan } from "./ead-offthread.js";
+import { eadReadsOnCallingThread, runEadPlan } from "./ead-offthread.js";
 import {
   cleanFileName,
   isPlainObject,
@@ -326,7 +326,9 @@ export async function planFromInput(
     return refusal(
       ["content"],
       "too_many_units",
-      `This file describes ${String(result.tooManyUnits)} units; one import can make at most ${String(maxUnits)}. Split the file (for example, one file per series) and import the parts.${maxUnits < MAX_EAD_JOB_UNITS ? ` An import in the background takes up to ${String(MAX_EAD_JOB_UNITS)} units.` : ""}`,
+      result.limit !== undefined || eadReadsOnCallingThread()
+        ? `This file describes ${String(result.tooManyUnits)} units; on this server one import can make at most ${String(result.limit ?? maxUnits)}. Split the file (for example, one file per series) and import the parts.`
+        : `This file describes ${String(result.tooManyUnits)} units; one import can make at most ${String(maxUnits)}. Split the file (for example, one file per series) and import the parts.${maxUnits < MAX_EAD_JOB_UNITS ? ` An import in the background takes up to ${String(MAX_EAD_JOB_UNITS)} units.` : ""}`,
     );
   }
   if (!result.ok) {
