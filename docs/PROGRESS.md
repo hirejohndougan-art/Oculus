@@ -2,6 +2,122 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:05 CT — U1 — S-327, S-328, S-329 (John's live-server update findings)
+- Result: done (merged, not reviewed in Stage 3; S-327 risky). Filed S-327 to S-330 from John's 16:30 CT report; S-330 (the Updates tab) next.
+- What changed: backups use no XML function (D-347), so `update.sh --migrate` and the admin's install back up on SiteGround; a person's update run builds at once when GitHub hasn't published the build (D-348); no stray with-env usage line or always-on pid message.
+- Decisions: D-347, D-348.
+- Review: S-327 by an independent subagent: safe; hardening points fixed.
+- Gate: the full gate doesn't fit this 2-CPU session (lint alone over 10 minutes); targeted tests (13 files, 200 tests: backups, restores, update script, with-env, handoff, host check), `npm run typecheck`, ESLint on the changed files and Prettier on the tree passed.
+- Next: S-330.
+## 2026-12-07 17:01 CT — E1 — T-142f1 A donor's giving on their page
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `accessions/Giving.tsx` on the donor's page (memberships, gifts, pledges with their standing, volunteering; add a membership, record a gift, log hours); the giving routes (T-142b to T-142e) behind `lazyRoutes`, since T-142b had taken one-request mode's start-up to 331 of 330
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, `npm run build` and `npm run budgets` (start-up 330 of 330, admin 459 KB of 480) and targeted tests (165 in 14 files) passed with main merged
+- Next: T-142f2 (levels, funds and campaigns screens; hours by year)
+
+## 2026-12-07 17:00 CT — E2 — T-192a to T-192e (b, e), S-284, T-145c, S-254, T-198a
+- Result: done (merged, not reviewed in Stage 3; S-284, T-145c, S-254 and T-198a risky). T-192a was merged earlier today by E2.
+- What changed: the new field kinds' inputs and template choices (T-192b); measurements in both systems of units (T-192e, D-343); dcterms replaces/isReplacedBy and the agent mapping (S-284, D-328 amended); Quick capture's offline queue (T-145c, D-337); a test that 0339 closes S-254; the reading room's researcher register in core, the database (0354, 0355), the service and the API (T-198a, D-344). Main's storage test fixed (gifts, memberships and volunteers are staff-only modules using storage's checks).
+- Decisions: D-337, D-343, D-344; D-335 and D-328 amended. Filed S-321 (main's one-request start-up at 331 modules).
+- Review: independent subagents: T-145c twice (findings fixed: write-backs only to kept entries, every end of a session stops sending, one run across tabs, sent drafts keep later photos, time limits, storage fallback), T-198a once (ID numbers in any script, another site's visits, never through Claude at any level; backups and unit grants written into D-344).
+- Gate: the full gate didn't fit this 2-CPU session after main kept moving: one full run on an earlier batch (T-192a/b, S-284, T-145c, T-192e) passed every step to the tests, which failed only in desktop-database.test.ts's S-034d case under load (28 of 28 pass alone). On the final batch: Prettier, case check, the whole type check, ESLint on the changed files, the build, budgets (admin 460 KB; one-request start-up 331, the same as main alone: S-321), and targeted tests (core, the admin's records, settings, frame and screens, the researcher, EAC-CPF and custom-role API tests, migrate, migrate-upgrade, fingerprints, second-factor email): 4,368 passed. End-to-end tests not run.
+- Next: T-198b (requests and checkouts), then T-198c to T-198e; T-192c waits for the page builder (public search), T-192d for T-116.
+
+## 2026-12-07 16:55 CT — E4 — T-159b1, T-159b2 Events on the record page; events added by the actions that cause them
+- Result: done (merged, not reviewed in Stage 3; T-159b2 risky). T-159b split into T-159b1 to T-159b3; T-159b3 (events in reports) waits for T-143a.
+- What changed: the record page lists its collection management events and editors add one; a container merge and a rehousing move add "rehoused" in their own transaction (one insert); a batch upload adds "digitized" to each existing record that gained files. Also fixes main's end-to-end test (System settings moved into the Settings menu by S-307, so the gate failed there).
+- Decisions: D-331 amended
+- Review: independent subagent on T-159b1 and T-159b2: five findings, all fixed
+- Gate: PASS on batch-E4-2 with main as of 15:58 CT (the e2e failure fixed and the e2e, audit, licence and baseline steps re-run); main merged in again at 16:55 (typecheck, format check and the batch's tests re-run): tests_passing 9013 (was 8937)
+- Next: S-299 (built on autopilot/S-299, waiting for its tests and gate)
+
+## 2026-12-07 16:43 CT — E1 — T-142e Volunteers and their hours
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: core `validateVolunteer`, `validateVolunteerHours`, `totalHours`; migration 0351 (`volunteers`, `volunteer_hours`, their versions); `GET`/`PUT /api/records/:id/volunteer`, `POST /api/volunteer-hours`, `PUT /api/volunteer-hours/:id`, `GET /api/volunteer-hours/by-year`
+- Decisions: D-338 amended
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (142 in 9 files) passed with main merged, then Prettier and the type check again after main's last code under the lock. Budgets not measured
+- Next: T-142f (the screens), T-142g, T-142h
+
+## 2026-12-07 16:47 CT — J1 chat — S-335 Home page banner of falling icons
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: a full-width band of the sign-in screen's falling artifact icons above the header on every public site's home page
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier and 432 targeted tests (40 files, with a throwaway database) passed; screenshots at 1280 and 390 px checked
+- Next: none
+
+## 2026-12-07 16:45 CT — E3 — T-162a The public API's published, versioned reference
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: docs/api/public-v1.openapi.json (every public read route, its parameters and answers); packages/api/src/public-openapi.test.ts (fails when a public route and the reference differ). T-162 split into T-162a to T-162d.
+- Decisions: D-346 (the reference, its versions, no GraphQL, and the sync model T-162b to T-162d build to)
+- Review: n/a (docs and a test)
+- Gate: targeted (the new test), typecheck of the api package, lint and Prettier on the changed files; no code changed, so the full gate wasn't run. Baseline unchanged.
+- Next: T-146a to T-146c (deaccessions) merge after their full gate; then T-162b
+
+## 2026-12-07 16:34 CT — E1 — T-142d Pledges
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validatePledge`, `pledgeStanding`, `pledgeWithoutTotal`, a gift's `pledgeId`; migration 0347 (`pledges`, `pledge_versions`, an index on gifts' pledge); `GET /api/records/:id/pledges`, `POST /api/pledges`, `PUT /api/pledges/:id`, `GET /api/pledges/:id/history`
+- Decisions: D-338 amended
+- Review: an independent security subagent: no security finding; fixed instalments after 9999, a join on the giver in the standing's read, the pledge held while a gift pays it
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (148 in 10 files) passed with main merged. Budgets not measured
+- Next: T-142e (volunteers), then T-142f (screens)
+
+## 2026-12-07 16:21 CT — E1 — T-142c Gifts, funds and campaigns
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validateGift`, `validateGiftFund`, `validateGiftCampaign`, `giftWithoutAmount`, `campaignWithoutGoal`, exact `totalsByCurrency`; migration 0346 (`gift_designations`, `gifts`, `gift_versions`); the service's operations on demand; `/api/gift-funds`, `/api/gift-campaigns`, `GET /api/records/:id/gifts`, `POST /api/gifts`, `PUT /api/gifts/:id`, `GET /api/gifts/:id/history`; an agent with a gift can't be deleted
+- Decisions: D-338 amended
+- Review: an independent security subagent: totals made one grouped query per kind (they were one per fund or campaign); a voided gift stays voided with its amount; timing and the whole-list fund check accepted
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (173 in 13 files: gifts and memberships in core, service and API, migrations, the upgrade test, routes' attacks, lazy routes, record deletion's neighbours) passed with main merged. Budgets not measured
+- Next: T-142d (pledges), T-142e (volunteers)
+
+## 2026-12-07 16:07 CT — E1 — T-142b Membership levels and memberships
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validateMembershipLevel`, `validateMembership`, `termEnds`, `dueToRenew`, `levelWithoutDues`; migration 0342 (`membership_levels`, `memberships` and their versions; built as 0333, renumbered as main moved); the service's operations, loaded on demand; `GET/POST /api/membership-levels`, `PUT /api/membership-levels/:key`, `GET /api/records/:id/memberships`, `POST /api/memberships`, `PUT /api/memberships/:id`, `GET /api/memberships/:id/history`; record deletion refuses an agent with memberships
+- Decisions: D-338 amended
+- Review: an independent security subagent: no high or medium findings; fixed card numbers however separated, counts held by advisory locks, a level gone meanwhile named; accepted timing and the deletion message as the donor register already does
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (memberships core, service and API, migrations and the upgrade test, routes' attacks, lazy routes, record deletion's neighbours) passed after merging main. Budgets not measured
+- Next: T-142c (gifts, funds and campaigns)
+
+## 2026-12-07 15:58 CT — E1 — S-285, S-276, T-142a The deed templates test under load; Link typed names past 20,000; the Finances permission
+- Result: done (merged, not reviewed in Stage 3; T-142a risky)
+- What changed: the deed templates' starter choice waits for the starters and its test re-finds the button (14 of 14 runs passed under load, 3 of 6 failed before); Link typed names reads in chunks, pairs a link spelled otherwise with one name, leaves out and counts records whose change waits for review, checks a pasted ID's kind once; `finances.view` and `finances.edit` (migration 0340, built as 0332), no built-in role holding them, only system managers granting a role that does
+- Decisions: D-338 (new), D-319 (amended by S-276); S-302 (needs John: who holds Finances by default) filed
+- Review: an independent security subagent on T-142a: rules verified in core, the service and the trigger; low findings fixed (the confirmation's words)
+- Gate: the full gate didn't fit this 2-CPU session (its test step ran at about 3 files a minute of 507); case, Prettier, ESLint and the type check passed in `npm run gate` on batch-E1-4, then after each main merge: Prettier, the type check, fingerprints and targeted tests (400 tests in 31 files: permissions, custom roles, migrations and the upgrade test, deed templates, authorities, Link typed names). Budgets not measured
+- Next: T-142b (built, in review), then T-142c
+
+## 2026-12-07 16:05 CT — E3 — S-281 OAI-PMH sets, one per top-level collection
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: `ListSets` and `set=collection:<id>` in ListIdentifiers and ListRecords (packages/api/src/oai-pmh.ts); `listOaiCollections`, `isOaiCollection` and the set's members in `listPublishedForOai` (packages/db/src/oai.ts); no migration, no new module.
+- Decisions: D-336; filed S-298 (needs John: record-type sets would publish type labels) and S-299 (setSpec in every header; leaving a set seen by incremental harvests)
+- Review: independent subagent twice: a resumed page now re-checks the set, a unit under a hidden one is a set of its own, no deleted headers in a set, a slow collection skipped only with the lists' strikes, reads within the request budget
+- Gate: targeted only (oai-pmh, db oai, public pages, lazy routes: 78 passed), `npm run typecheck`, `npm run lint` and `npm run format:check` on the merge with main; the full gate was not run on this merge (an earlier full gate run with it was stopped when another E3 session merged T-150b and T-150d first). Baseline unchanged.
+- Next: T-146a (deaccessions, building on autopilot/T-146a)
+
+## 2026-12-07 16:00 CT — E3 — T-150b, T-150d Removing a system manager needs a second one; system managers on the People screen
+- Result: done (merged, not reviewed in Stage 3; T-150b risky, see REVIEW-LATER)
+- What changed: migration 0339 (`system_manager_removals`; the flag turns off and a system manager is disabled only in the transaction that confirmed it; re-enabling guarded); `POST /api/people/:id/system-manager-removal`, `GET /api/system-manager-removals`, `POST /api/system-manager-removals/:id/confirm` and `/cancel`; one-step disabling of a system manager refused (`second_manager_required`); the People screen's System manager panel
+- Decisions: D-330 (Q-9 settled as John asked)
+- Review: an independent security subagent: confirmer settled a week, the asker's live session checked, no cancelling one's own removal, the asker still active, one pass one request, a disabling also demotes, re-enabling guarded; S-290 (needs John: two people to make a system manager too, and emails) and S-291 (a deadlock's message) filed
+- Gate: PASS (npm run gate on autopilot/T-150d at 995b9d48 with main as of 14:45 CT): tests_passing 8916 (the baseline stays at 8937, main's higher floor); main then moved on (other workers merged migrations 0331 and 0334), so 0329 was renumbered 0339 and the quick checks run again after each main merge (fingerprints, start-up budget 326, upgrade test, system manager and people tests). Another E3 session merged main into this branch meanwhile; both merges kept
+- Next: S-290 needs John; S-254 (risky) next in the roadmap
+
+## 2026-12-07 15:50 CT — E2 — T-192a The new field kinds in core
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: packages/core/src/field-kinds.ts (number, measurement, money, yes_no, duration, coordinates, email, phone: shapes, checks, words); templates.ts (the kinds, `min`/`max` on numbers, `kind_staff_only` for public money, email and phone); public output, EAD notes and report cells write the words; `number_range_narrowed` template change; admin keeps the new kinds as stored (offered from T-192b)
+- Decisions: D-335; S-296 filed (needs John: a public opt-in for money, email or phone?)
+- Review: independent subagent (fixes made: admin no longer rewrites the kinds, reports and EAD use checked words, data-only copies, number words, stricter phone and email)
+- Gate: PASS (npm run gate on autopilot/T-192a with main as of 14:30 CT, tests_passing 8928); after merging main again: typecheck, lint, format, build, budgets (324) and the core, admin and template tests re-run (targeted)
+- Next: T-192b to T-192e (deps met)
+
+## 2026-12-07 15:37 CT — E4 — T-159a Collection management events
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: events of a record (processed, rehoused, digitized, conserved, appraised, restrictions reviewed, cataloged, other), never changed, corrections by later events; migration 0330; `GET`/`POST /api/records/:id/events`; loaded on demand
+- Decisions: D-331
+- Review: an independent subagent: safe; one speed-up made
+- Gate: PASS (npm run gate on autopilot/T-159a-2 with main as of 14:55 CT): tests_passing 8937
+- Next: T-159b (the record page's events and events added by the actions that cause them)
+
 ## 2026-12-07 15:32 CT — J1 chat — S-304 to S-308 John's requests from the live site
 - Result: done (merged, not reviewed in Stage 3; S-304 and S-308 risky)
 - What changed: theme cards get Apply (publishes the theme part only) and a preview picture; public menu and footer centred; item page tabs switch without a reload; admin sidebar hover readable and settings moved to a cog by the account's name; Health's database role check honours D-226, accepted host warnings stay off the Problems list, unrenderable IIIF images log why

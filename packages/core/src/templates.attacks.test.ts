@@ -283,7 +283,7 @@ describe("review fixes", () => {
   it("2. fails closed on a template that never went through validateTemplate", () => {
     const unknownKind = {
       ...base(),
-      fields: [field({ kind: "number" })],
+      fields: [field({ kind: "integer" })],
     } as unknown as FieldTemplate;
     expect(
       checkRecordAgainstTemplate(rec({ note: "anything" }), unknownKind).map((i) => i.code),

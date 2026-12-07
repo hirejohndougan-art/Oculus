@@ -596,3 +596,205 @@ export function exhibitionApiRoutes(shared: Shared): OculusRoute[] {
     })),
   ];
 }
+
+/**
+ * Collection management events over HTTP (T-159a, D-331), mounted by
+ * `staffApiRoutes` behind the same session, CSRF, origin, size, type and
+ * per-session rules as every staff route (D-079). The service decides who
+ * may do what (collection-events.ts there).
+ *
+ * - `GET /api/records/:id/events`: `{ events }`, each `{ event, recordedBy,
+ *   recordedAt }`, the most recent first.
+ * - `POST /api/records/:id/events` `{ event }`: adds one (the record comes
+ *   from the address; a `recordId` in the body is refused). `201` and the
+ *   event as stored. Events are never changed.
+ *
+ * Every value in a reply is data: nothing here is rendered as markup.
+ */
+export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  return [
+    {
+      method: "GET",
+      path: "/api/records/:id/events",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.collectionEvents(context, request.params.id ?? "");
+        return result.ok ? { events: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/events",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["event"], reply);
+        if (extra) return extra;
+        const event = body.event;
+        if (typeof event !== "object" || event === null || Array.isArray(event)) {
+          throw new Refusal(400, "bad_body");
+        }
+        if (Object.hasOwn(event, "recordId")) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(
+                ["event", "recordId"],
+                "unknown_property",
+                "The record is the one in the address; leave recordId out of the event.",
+              ),
+            ],
+          };
+        }
+        const result = await service.addCollectionEvent(context, {
+          ...(event as Record<string, unknown>),
+          recordId: request.params.id ?? "",
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+/**
+ * The reading room's researcher register over HTTP (T-198a, D-344; service:
+ * researchers.ts). Staff only, behind a signed-in session; who may read or
+ * change a researcher is the service's check (researchers.view and
+ * researchers.edit on the researcher's site). A researcher out of the
+ * person's sites, another organization's and a missing one answer the same
+ * 404 (`refused`).
+ *
+ * - `GET /api/researchers[?siteId=…]`: the list, by name.
+ * - `POST /api/researchers` `{ researcher }`: register one (201, ETag).
+ * - `GET /api/researchers/:id`: one, with their visits (ETag).
+ * - `PUT /api/researchers/:id` `{ researcher }` with `If-Match`: change one.
+ * - `DELETE /api/researchers/:id`: delete one and their visits, on request.
+ * - `POST /api/researchers/:id/visits` `{ visit }`: record a visit (201).
+ * - `DELETE /api/researchers/:id/visits/:visitId`: remove a visit.
+ * - `GET /api/researchers/:id/history`: the change log (no names).
+ *
+ * Every value in a reply is data: nothing here is rendered as markup.
+ * Private data about real people: never cached (the server's staff replies
+ * are `no-store`).
+ */
+// In this module rather than its own, so one-request start-up loads no
+// module more (D-273's budget).
+
+function plainObject(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Refusal(400, "bad_body");
+  }
+  return value as Record<string, unknown>;
+}
+
+export function researcherApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const id = (request: OculusRequest): string => request.params.id ?? "";
+
+  return [
+    {
+      method: "GET",
+      path: "/api/researchers",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const siteId = request.query.siteId;
+        const result = await service.researchers(context, {
+          ...(siteId === undefined ? {} : { siteId }),
+        });
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/researchers",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["researcher"], reply);
+        if (extra) return extra;
+        const result = await service.addResearcher(context, plainObject(body.researcher));
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/researchers/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.researcher(context, id(request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.researcher.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/researchers/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["researcher"], reply);
+        if (extra) return extra;
+        const result = await service.updateResearcher(
+          context,
+          id(request),
+          plainObject(body.researcher),
+          { expectedVersion },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/researchers/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.deleteResearcher(context, id(request));
+        if (!result.ok) return refused(result, reply, log);
+        return { deleted: true };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/researchers/:id/visits",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["visit"], reply);
+        if (extra) return extra;
+        const result = await service.addResearcherVisit(
+          context,
+          id(request),
+          plainObject(body.visit),
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/researchers/:id/visits/:visitId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.removeResearcherVisit(
+          context,
+          id(request),
+          request.params.visitId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return { removed: true };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/researchers/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.researcherHistory(context, id(request));
+        return result.ok ? { events: result.value } : refused(result, reply, log);
+      }),
+    },
+  ];
+}

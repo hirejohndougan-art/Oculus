@@ -71,7 +71,25 @@ export const CATALOG_PERMISSIONS = [
   "donors.view",
   /** Change donors, accessions and deeds of gift. */
   "donors.edit",
+  /**
+   * See amounts of money: membership dues, gifts and pledges (T-142, D-338).
+   * Held only through a custom role (and by system managers), always with
+   * `donors.view`; only a system manager grants a role holding it.
+   */
+  "finances.view",
+  /** Record and change dues, gifts and pledges (T-142, D-338); with `finances.view`. */
+  "finances.edit",
+  /** See the reading room's researchers and their visits (always staff-only, T-198a, D-344). */
+  "researchers.view",
+  /** Register, change and delete researchers and record their visits. */
+  "researchers.edit",
 ] as const;
+
+/**
+ * The Finances permissions (T-142, D-338): no built-in role holds them, not
+ * even a site manager, and only a system manager may grant a role that does.
+ */
+export const FINANCE_PERMISSIONS: ReadonlySet<string> = new Set(["finances.view", "finances.edit"]);
 
 /**
  * Permissions over the organization as a whole, from a whole-catalog grant.
@@ -148,8 +166,9 @@ const freeze = <T>(items: readonly T[]): readonly T[] => Object.freeze([...items
  */
 export const ROLE_PERMISSIONS: Readonly<Record<BuiltInRole, readonly RolePermission[]>> =
   Object.freeze({
+    // Everything on the site but the Finances permissions (D-338).
     site_manager: freeze<RolePermission>([
-      ...CATALOG_PERMISSIONS,
+      ...CATALOG_PERMISSIONS.filter((p) => !FINANCE_PERMISSIONS.has(p)),
       ...ORGANIZATION_PERMISSIONS,
       ...SITE_PERMISSIONS,
     ]),
@@ -371,6 +390,10 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<CustomRolePermission> = new Set(
   "records.publish",
   "donors.view",
   "donors.edit",
+  "finances.view",
+  "finances.edit",
+  "researchers.view",
+  "researchers.edit",
   "site.people",
 ]);
 
@@ -383,6 +406,7 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<CustomRolePermission> = new Set(
  * other role; someone whose `site.people` comes from a custom role grants
  * only a role that manages no one and holds nothing beyond what their own
  * whole-site grants there hold, so no role hands out more than its holder has.
+ * A role holding a Finances permission only a system manager grants (D-338).
  */
 export function mayManageRole(
   access: Access,
@@ -392,6 +416,8 @@ export function mayManageRole(
 ): boolean {
   if (access.systemManager) return true;
   if (role === "site_manager" || siteId === null) return false;
+  // Only a system manager hands out amounts of money (D-338).
+  if (permissions.some((p) => FINANCE_PERMISSIONS.has(p))) return false;
   if (!permits(access, "site.people", { on: "site", siteId })) return false;
   const whole = access.grants.filter(
     (g) => g.scope === null && (g.siteId === null || g.siteId === siteId),
@@ -440,7 +466,7 @@ export interface CustomRole {
  * lets its holder see what they act on. Migration 0143's CHECK says the same.
  */
 const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
-  Record<"records.view" | "donors.view", readonly CustomRolePermission[]>
+  Record<"records.view" | "donors.view" | "researchers.view", readonly CustomRolePermission[]>
 > = Object.freeze({
   "records.view": Object.freeze([
     "records.create",
@@ -450,7 +476,8 @@ const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
     "records.publish",
     "media.attach",
   ] as const),
-  "donors.view": Object.freeze(["donors.edit"] as const),
+  "donors.view": Object.freeze(["donors.edit", "finances.view", "finances.edit"] as const),
+  "researchers.view": Object.freeze(["researchers.edit"] as const),
 });
 
 /**
@@ -535,9 +562,19 @@ export function validateCustomRole(input: unknown): Validated<CustomRole> {
   // review): every built-in role is so, and lists such as the review queue
   // and the audit trail check only the action's permission, so a role with
   // publish or history alone would be shown records it can't open.
+  if (chosen.includes("finances.edit") && !chosen.includes("finances.view")) {
+    issues.push(
+      issue(
+        ["permissions"],
+        "view_permission_required",
+        "A role that may record amounts of money must also be able to see them (finances.view).",
+      ),
+    );
+  }
   for (const [needs, label] of [
     ["records.view", "records"],
-    ["donors.view", "donors, accessions and deeds of gift"],
+    ["donors.view", "donors, accessions, deeds of gift and their amounts"],
+    ["researchers.view", "the reading room's researchers"],
   ] as const) {
     const actions = CUSTOM_ROLE_NEEDS_VIEW[needs];
     if (chosen.some((p) => actions.includes(p)) && !chosen.includes(needs)) {

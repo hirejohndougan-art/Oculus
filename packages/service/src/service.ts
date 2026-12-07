@@ -195,6 +195,11 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
+import type { MembershipOperations } from "./memberships.js";
+import type { GiftOperations } from "./gifts.js";
+import type { VolunteerOperations } from "./volunteers.js";
+import type { CollectionEventOperations } from "./collection-events.js";
+import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
@@ -833,6 +838,11 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    MembershipOperations,
+    GiftOperations,
+    VolunteerOperations,
+    CollectionEventOperations,
+    ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -5985,10 +5995,59 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "closeExhibition",
       ],
     ),
+    // Membership levels and memberships (T-142b, D-338).
+    ...onDemand<MembershipOperations>(
+      async () => (await import("./memberships.js")).membershipOperations(run),
+      [
+        "listMembershipLevels",
+        "saveMembershipLevel",
+        "listMemberships",
+        "saveMembership",
+        "membershipHistory",
+      ],
+    ),
+    // Gifts, funds and campaigns (T-142c, D-338).
+    ...onDemand<GiftOperations>(
+      async () => (await import("./gifts.js")).giftOperations(run),
+      [
+        "listGiftDesignations",
+        "saveGiftDesignation",
+        "listGifts",
+        "saveGift",
+        "giftHistory",
+        "listPledges",
+        "savePledge",
+        "pledgeHistory",
+      ],
+    ),
+    // Volunteers and their hours (T-142e, D-338).
+    ...onDemand<VolunteerOperations>(
+      async () => (await import("./volunteers.js")).volunteerOperations(run),
+      ["readVolunteer", "saveVolunteer", "saveVolunteerHours", "volunteerTotals"],
+    ),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
+    // Collection management events (T-159a, D-331).
+    ...onDemand<CollectionEventOperations>(
+      async () => (await import("./collection-events.js")).collectionEventOperations(run),
+      ["collectionEvents", "addCollectionEvent"],
+    ),
+    // Reading-room researchers and their visits (T-198a, D-344).
+    ...onDemand<ResearcherOperations>(
+      async () => (await import("./researchers.js")).researcherOperations(run),
+      [
+        "researchers",
+        "researcher",
+        "addResearcher",
+        "updateResearcher",
+        "deleteResearcher",
+        "addResearcherVisit",
+        "removeResearcherVisit",
+        "researcherHistory",
+      ],
+    ),
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
       ["listAuthorities", "authorityUses"],

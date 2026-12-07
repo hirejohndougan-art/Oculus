@@ -9,7 +9,7 @@
  *
  * Light on a shared host (S-188): every read is one statement over the
  * `records_parent` index (a unit's parts, the walks) or `records_top_units`
- * (migration 0336: a site's units filed in nothing), a page at most
+ * (migration 0358: a site's units filed in nothing), a page at most
  * `MAX_COLLECTION_PAGE` rows, and what is counted below each unit stops
  * at `MAX_COUNTED_BELOW` units (the reply says so), so no page walks a
  * whole archive. The walk below a unit follows only units on the sites
@@ -185,7 +185,7 @@ export async function readCollectionUnits(
   const parentId = top || everywhere ? null : parent;
   const byTitle = top || everywhere;
   // Written out, not a parameter, so the planner takes `records_top_units`
-  // (migration 0336) for the top level and `records_parent` for a unit's parts.
+  // (migration 0358) for the top level and `records_parent` for a unit's parts.
   const where = top
     ? sql`AND r.parent_id IS NULL`
     : parentId === null

@@ -1029,6 +1029,25 @@ export function storageOperations(run: Runner): StorageOperations {
           );
           if (!saved.ok) return UNKNOWN_RECORD();
         }
+        // Each record rehoused gets a "rehoused" event (T-159b2, D-331), in
+        // this transaction; one only passing through (a correction) doesn't.
+        const rehousedEvents = made.filter((m) => m.reason === "rehousing");
+        if (rehousedEvents.length > 0) {
+          // The containers' own names, so "into" survives the one-line limit.
+          const outcome = `Containers merged: moved from ${source.name} into ${target.name}`;
+          const { addAutomaticEvents } = await import("./collection-events.js");
+          await addAutomaticEvents(
+            tx,
+            who.organizationId,
+            may.userId,
+            rehousedEvents.map((m) => ({
+              recordId: m.recordId,
+              type: "rehoused" as const,
+              on: m.movedOn,
+              outcome,
+            })),
+          );
+        }
         return { ok: true, value: Object.freeze({ moved: made.length, rehoused: kids.length }) };
       });
     },
@@ -1267,6 +1286,24 @@ export function storageOperations(run: Runner): StorageOperations {
           made.value.recordedAt,
         );
         if (!saved.ok) return UNKNOWN_RECORD();
+        // A rehousing adds a "rehoused" event (T-159b2, D-331), in this transaction.
+        if (made.value.reason === "rehousing") {
+          const index = indexLocations(
+            levelsOf(who.organizationId, stored),
+            stored.locations.map((l) => l.definition),
+            profilesOf(stored),
+          );
+          const label = index.ok ? locationLabel(index.value, made.value.locationId) : undefined;
+          const { addAutomaticEvents } = await import("./collection-events.js");
+          await addAutomaticEvents(tx, who.organizationId, may.userId, [
+            {
+              recordId: made.value.recordId,
+              type: "rehoused",
+              on: made.value.movedOn,
+              outcome: `Rehoused in ${label ?? "a new place"}`,
+            },
+          ]);
+        }
         return { ok: true, value: made.value };
       });
     },

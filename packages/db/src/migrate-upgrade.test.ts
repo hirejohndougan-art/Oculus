@@ -169,6 +169,18 @@ const COVERED = [
   // 0331 (T-155b1, E1) adds the subject `relationship_type` to
   // definition_events' subject check: the 0128 test above covers it.
   "0331_relationship_types.sql",
+  // 0339 (T-150b, E3) adds triggers on users that act only on a change of
+  // system_admin or disabled_at (the upgrade makes none), and rewrites
+  // people_events' kind check with three more kinds (the seed's events,
+  // which must still pass).
+  "0339_system_manager_removals.sql",
+  // 0340 (T-142a, E1) lets a custom role hold the Finances permissions:
+  // custom_roles' permissions check is dropped and added again, wider. Its
+  // rows are written and upgraded by a test of their own below.
+  "0340_finances_permission.sql",
+  // custom_roles' permission check with the researcher permissions (T-198a);
+  // the rows are untouched.
+  "0354_researcher_permissions.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -696,6 +708,91 @@ describe("upgrading a database that holds data", () => {
     expect(result.applied).toContain("0202_custom_roles_manage_people.sql");
     expect(await rows()).toEqual(before);
     await db.execute(coordinator);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps custom roles through 0340, which then may hold the Finances permissions", async () => {
+    const { db, url } = await migratedTo("0340");
+    const org = randomUUID();
+    const user = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+        VALUES (${org}::uuid, 'coordinator', 'Coordinator',
+                ARRAY['records.view', 'donors.view', 'site.people'], ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(c) AS row FROM public.custom_roles c WHERE organization_id = ${org}::uuid`);
+    const before = await rows();
+    const treasurer = (key: string, permissions: string) => sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${org}::uuid, ${key}, 'Treasurer', ${permissions}::text[], ${user}::uuid)`;
+    await expect(
+      db.execute(treasurer("treasurer", "{donors.view,finances.view,finances.edit}")),
+    ).rejects.toThrow();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0340_finances_permission.sql");
+    expect(await rows()).toEqual(before);
+    await db.execute(treasurer("treasurer", "{donors.view,finances.view,finances.edit}"));
+    // Amounts only with donors.view, and recording them only with seeing them.
+    await expect(db.execute(treasurer("t_two", "{finances.view}"))).rejects.toThrow();
+    await expect(db.execute(treasurer("t_three", "{donors.view,finances.edit}"))).rejects.toThrow();
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps custom roles through 0354, which then may hold the researcher permissions", async () => {
+    const { db, url } = await migratedTo("0354");
+    const org = randomUUID();
+    const user = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+        VALUES (${org}::uuid, 'desk', 'Front desk', ARRAY['donors.view', 'donors.edit'],
+                ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(c) AS row FROM public.custom_roles c WHERE organization_id = ${org}::uuid`);
+    const before = await rows();
+    const reading = (permissions: string) => sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${org}::uuid, ${permissions.includes("view") ? "reading" : "reading_edit"}, 'Reading room',
+              ${permissions}::text[], ${user}::uuid)`;
+    await expect(db.execute(reading("{researchers.view,researchers.edit}"))).rejects.toThrow();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0354_researcher_permissions.sql");
+    expect(await rows()).toEqual(before);
+    await db.execute(reading("{researchers.view,researchers.edit}"));
+    // Editing comes with seeing.
+    await expect(db.execute(reading("{researchers.edit}"))).rejects.toThrow();
+    const [held] = await db.rows<{ p: string[] }>(
+      sql`SELECT public.role_permissions(${org}::uuid, 'site_manager') AS p`,
+    );
+    expect(held?.p).toContain("researchers.view");
+    expect(held?.p).toContain("researchers.edit");
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c

@@ -334,6 +334,109 @@ describe("a person's page", () => {
   });
 });
 
+describe("system managers on a person's page (T-150d)", () => {
+  const REMOVAL = "00000000-0000-4000-8000-0000000000cc";
+  const OTHER = "00000000-0000-4000-8000-0000000000dd";
+  const removal = (requestedBy: string) => ({
+    id: REMOVAL,
+    userId: PERSON,
+    userName: "Bea Invented",
+    userEmail: "bea@example.org",
+    action: "disable",
+    requestedBy,
+    requestedByName: "Other <i>Invented</i>",
+    requestedAt: "2026-12-07T10:00:00.000Z",
+    expiresAt: "2026-12-14T10:00:00.000Z",
+  });
+
+  it("makes a system manager with the manager's own code", async () => {
+    const sent = server(
+      SYSTEM,
+      { sessions: [] },
+      {
+        "GET /api/system-manager-removals": [200, { removals: [] }],
+        [`POST /api/people/${PERSON}/system-manager`]: [200, { userId: PERSON }],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Make a system manager…" }));
+    const confirm = screen.getByRole("region", { name: "Make them a system manager?" });
+    await userEvent.type(within(confirm).getByLabelText(/Your own code/), "123456");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Make a system manager" }));
+    await screen.findByText(/They are a system manager now/);
+    expect(sent.find((s) => s.path.endsWith("/system-manager"))?.body).toEqual({
+      confirm: true,
+      code: "123456",
+    });
+  });
+
+  it("asks to disable a system manager, and offers no one-step disabling", async () => {
+    const sent = server(
+      SYSTEM,
+      { person: person({ systemAdmin: true }), sessions: [] },
+      {
+        "GET /api/system-manager-removals": [200, { removals: [] }],
+        [`POST /api/people/${PERSON}/system-manager-removal`]: [201, { removalId: REMOVAL }],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Ask to demote or disable…" }));
+    expect(screen.queryByRole("button", { name: "Disable the account…" })).toBeNull();
+    const confirm = screen.getByRole("region", { name: "Ask another system manager to confirm?" });
+    await userEvent.click(within(confirm).getByRole("radio", { name: /account is disabled/ }));
+    await userEvent.click(within(confirm).getByRole("button", { name: "Ask" }));
+    await screen.findByText(/Another system manager confirms it/);
+    expect(sent.find((s) => s.path.endsWith("/system-manager-removal"))?.body).toEqual({
+      action: "disable",
+      confirm: true,
+    });
+  });
+
+  it("confirms another manager's request with a code, showing names as text", async () => {
+    const sent = server(
+      SYSTEM,
+      { person: person({ systemAdmin: true }), sessions: [] },
+      {
+        "GET /api/system-manager-removals": [200, { removals: [removal(OTHER)] }],
+        [`POST /api/system-manager-removals/${REMOVAL}/confirm`]: [
+          200,
+          { removalId: REMOVAL, userId: PERSON, action: "disable" },
+        ],
+      },
+    );
+    const { container } = renderAt(`/people/${PERSON}`);
+    expect(await screen.findByText(/Other <i>Invented<\/i> asked/)).toBeTruthy();
+    expect(container.querySelector("i")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm…" }));
+    const confirm = screen.getByRole("region", {
+      name: "Confirm: disable this system manager's account?",
+    });
+    await userEvent.type(within(confirm).getByLabelText(/Your own code/), "654321");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Confirm" }));
+    await screen.findByText(/their account is disabled/);
+    expect(sent.find((s) => s.path.endsWith("/confirm"))?.body).toEqual({ code: "654321" });
+  });
+
+  it("offers no confirming of one's own request, only cancelling it", async () => {
+    const mine = me([A1, A2]).userId;
+    const sent = server(
+      SYSTEM,
+      { person: person({ systemAdmin: true }), sessions: [] },
+      {
+        "GET /api/system-manager-removals": [200, { removals: [removal(mine)] }],
+        [`POST /api/system-manager-removals/${REMOVAL}/cancel`]: [200, { cancelled: true }],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel the request…" }));
+    expect(screen.queryByRole("button", { name: "Confirm…" })).toBeNull();
+    const confirm = screen.getByRole("region", { name: "Cancel this request?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel the request" }));
+    await screen.findByText(/The request is cancelled/);
+    expect(sent.some((s) => s.path.endsWith("/cancel"))).toBe(true);
+  });
+});
+
 describe("inviting", () => {
   it("sends the address and the life, and shows no link", async () => {
     const sent = server(

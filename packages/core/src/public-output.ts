@@ -155,7 +155,8 @@
  */
 import { types } from "node:util";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
-import { shown, type JsonValue } from "./plain-data.js";
+import { IssueList, shown, type JsonValue } from "./plain-data.js";
+import { checkNewKindValue, dataOnly, isNewFieldKind, newKindText } from "./field-kinds.js";
 import { publicViewOrigin } from "./effective-brand.js";
 import {
   MAX_RECORD_SET,
@@ -377,6 +378,8 @@ const RANGE: ReadonlyMap<DublinCoreTerm, Range> = new Map<DublinCoreTerm, Range>
   ["hasPart", "any"],
   ["isFormatOf", "any"],
   ["hasFormat", "any"],
+  ["replaces", "any"],
+  ["isReplacedBy", "any"],
 ]);
 
 /** The `oai_dc` element each term is written as: itself, or the element it refines. */
@@ -406,6 +409,8 @@ const OAI_DC_ELEMENT: ReadonlyMap<DublinCoreTerm, string | undefined> = new Map<
   ["hasPart", "relation"],
   ["isFormatOf", "relation"],
   ["hasFormat", "relation"],
+  ["replaces", "relation"],
+  ["isReplacedBy", "relation"],
   ["coverage", "coverage"],
   ["spatial", "coverage"],
   ["temporal", "coverage"],
@@ -1345,6 +1350,22 @@ function valueOf(
   ctx: Context,
   invalid: () => never,
 ): OutValue | undefined {
+  if (isNewFieldKind(def.kind)) {
+    // T-192a (D-335): the value must pass the same check as when it was
+    // saved (a field edited since may hold an older shape), and is written
+    // as the words a person reads.
+    // Money, email and phone fields are staff only (D-335, S-296); should
+    // one reach here (a template from before that rule), it puts out nothing.
+    if (def.kind === "money" || def.kind === "email" || def.kind === "phone") return undefined;
+    // A copy of the data first (no getters, proxies or inherited keys, as
+    // `props` holds the other kinds to), so the value checked is the value written.
+    const copy = dataOnly(value, 0);
+    if (copy === undefined) return invalid();
+    const issues = new IssueList(1);
+    checkNewKindValue(def.kind, copy, def, [], "", issues);
+    const text = issues.count === 0 ? newKindText(def.kind, copy) : undefined;
+    return text === undefined ? invalid() : outValue(text);
+  }
   switch (def.kind) {
     case "text":
     case "long_text":

@@ -52,6 +52,10 @@ export const ROLE_PERMISSIONS = [
   "media.attach",
   "donors.view",
   "donors.edit",
+  "finances.view",
+  "finances.edit",
+  "researchers.view",
+  "researchers.edit",
   "site.settings",
   "site.people",
 ] as const;
@@ -61,6 +65,10 @@ export const SENSITIVE = new Set<string>([
   "records.publish",
   "donors.view",
   "donors.edit",
+  "finances.view",
+  "finances.edit",
+  "researchers.view",
+  "researchers.edit",
   "site.people",
 ]);
 

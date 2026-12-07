@@ -38,6 +38,7 @@ import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import { RECORD_SITE_SHOWING_TABLE_PRIVILEGES } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
+import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
 import type { Queryable } from "./client.js";
@@ -114,6 +115,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // their `SELECT … FOR UPDATE`; DELETE when a sign-in succeeds and for the
   // cleanup). Nothing deletes users, invitations or memberships.
   ...ACCOUNT_TABLE_PRIVILEGES,
+  // T-150b (D-330): removals of system managers, asked then confirmed or cancelled once.
+  ...SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES,
   // Sites, role assignments and System settings (D-072): sites are made and
   // renamed, never deleted; a role is granted by INSERT and revoked by
   // DELETE, never changed in place; the one System settings row is made
@@ -180,6 +183,26 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Exhibitions (T-154a, D-316): made and changed, never deleted. The records
   // they name and their history are the migration's trigger's.
   exhibitions: ["INSERT", "UPDATE"],
+  // Membership levels and memberships (T-142b, D-338): made and changed, never
+  // deleted. Their history is the migration's trigger's.
+  membership_levels: ["INSERT", "UPDATE"],
+  memberships: ["INSERT", "UPDATE"],
+  // Gifts, funds and campaigns (T-142c, D-338): made and changed, never
+  // deleted. A gift's history is the migration's trigger's.
+  gift_designations: ["INSERT", "UPDATE"],
+  gifts: ["INSERT", "UPDATE"],
+  // Pledges (T-142d): made and changed, never deleted.
+  pledges: ["INSERT", "UPDATE"],
+  // Volunteers and their hours (T-142e): made and changed, never deleted.
+  volunteers: ["INSERT", "UPDATE"],
+  volunteer_hours: ["INSERT", "UPDATE"],
+  // Collection management events (T-159a, D-331): only ever added.
+  collection_events: ["INSERT"],
+  // Reading-room researchers (T-198a, D-344): made, changed and deleted on
+  // request; their visits added and removed; the change log insert only.
+  researchers: ["INSERT", "UPDATE", "DELETE"],
+  researcher_visits: ["INSERT", "DELETE"],
+  researcher_events: ["INSERT"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while
