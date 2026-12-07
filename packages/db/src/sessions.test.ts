@@ -1883,6 +1883,94 @@ describe("the cleanup", () => {
     expect(await deleteExpiredSessions(db)).toBe(0);
   });
 
+  // S-170: a large backlog goes in batches, never one statement.
+  it("deletes a large backlog in batches of at most 5,000 rows a statement, keeping live rows", async () => {
+    await ready();
+    const N = 12_345;
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      SELECT 'source:v4:10.' || (i / 256)::text || '.' || (i % 256)::text || '.7', 3,
+             now() - interval '40 days'
+      FROM generate_series(1, ${N}) AS i`);
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES ('source:v4:10.200.200.200', 3, now())`);
+    await db.execute(sql`
+      INSERT INTO public.sign_in_known_sources (account_key, source_key, signed_in_at)
+      SELECT 'account:' || encode(sha256(convert_to(i::text, 'UTF8')), 'hex'), 'source:v4:10.9.9.9',
+             now() - interval '60 days'
+      FROM generate_series(1, ${N}) AS i`);
+    await db.execute(sql`
+      INSERT INTO public.second_step_throttles (key, failures, last_failure_at)
+      SELECT 'source:v4:10.' || (i / 256)::text || '.' || (i % 256)::text || '.8', 0, NULL
+      FROM generate_series(1, ${N}) AS i`);
+    await db.execute(sql`
+      INSERT INTO public.request_counts (bucket, key, window_start, count)
+      SELECT 'credentials', encode(sha256(convert_to('b' || i::text, 'UTF8')), 'hex'), now() - interval '3 days', 1
+      FROM generate_series(1, ${N}) AS i`);
+    await db.execute(sql`
+      INSERT INTO public.request_counts (bucket, key, window_start, count)
+      VALUES ('credentials', ${"f".repeat(64)}, now(), 1)`);
+    const deletes: number[] = [];
+    const counting: Queryable = {
+      rows: (query) => db.rows(query),
+      execute: async (query) => {
+        const n = await db.execute(query);
+        if (/^\s*(WITH|DELETE)/.test(query.text)) deletes.push(n);
+        return n;
+      },
+    };
+    const done = await runCleanup(counting);
+    expect(done.signInThrottles).toBeGreaterThanOrEqual(2 * N);
+    expect(done.secondStepThrottles).toBeGreaterThanOrEqual(N);
+    expect(Math.max(...deletes)).toBe(5_000);
+    // Each of the four tables took at least three statements.
+    expect(deletes.filter((n) => n === 5_000).length).toBeGreaterThanOrEqual(8);
+    const left = await db.rows<{ n: number }>(sql`
+      SELECT ((SELECT count(*) FROM public.sign_in_throttles WHERE key LIKE 'source:v4:10.%.7')
+            + (SELECT count(*) FROM public.sign_in_known_sources WHERE source_key = 'source:v4:10.9.9.9')
+            + (SELECT count(*) FROM public.second_step_throttles WHERE key LIKE 'source:v4:10.%.8')
+            + (SELECT count(*) FROM public.request_counts WHERE key <> ${"f".repeat(64)}))::int AS n`);
+    expect(left[0]?.n).toBe(0);
+    const kept = await db.rows<{ n: number }>(sql`
+      SELECT ((SELECT count(*) FROM public.sign_in_throttles WHERE key = 'source:v4:10.200.200.200')
+            + (SELECT count(*) FROM public.request_counts WHERE key = ${"f".repeat(64)}))::int AS n`);
+    expect(kept[0]?.n).toBe(2);
+    await db.execute(
+      sql`DELETE FROM public.sign_in_throttles WHERE key = 'source:v4:10.200.200.200'`,
+    );
+    await db.execute(sql`DELETE FROM public.request_counts`);
+  }, 120_000);
+
+  it("deletes ended sessions and reset links in batches too, and stops at the batch cap", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const live = await full(person, org);
+    const ended: SessionId[] = [];
+    // Drain any other ended sessions in the shared database first.
+    await deleteExpiredSessions(db);
+    for (let i = 0; i < 5; i += 1) {
+      const s = await full(person, org);
+      await age(s.session.sessionId, DEFAULT_SESSION_POLICY.idleSeconds + 5);
+      ended.push(s.session.sessionId);
+    }
+    // Two statements of two rows each at most: one ended session waits for the next run.
+    expect(await deleteExpiredSessions(db, { batchRows: 2, maxBatches: 2 })).toBe(4);
+    expect((await rowsOf(person.userId)).length).toBe(2);
+    expect(await deleteExpiredSessions(db, { batchRows: 2 })).toBe(1);
+    expect((await rowsOf(person.userId)).map((r) => r.id)).toEqual([live.session.sessionId]);
+    expect(ended).toHaveLength(5);
+  });
+
+  it("refuses a batch size or cap out of range before deleting anything", async () => {
+    await ready();
+    for (const bad of [0, -1, 1.5, 100_001, Number.NaN]) {
+      await expect(runCleanup(db, { batchRows: bad })).rejects.toThrow(RangeError);
+      await expect(runCleanup(db, { maxBatches: bad })).rejects.toThrow(RangeError);
+    }
+  });
+
   it("runs as a command, without printing the address", async () => {
     await ready();
     const out: string[] = [];
