@@ -642,6 +642,52 @@ describe("leaving and creating", () => {
   });
 });
 
+describe("authorities (T-138b2)", () => {
+  const AGENT_TEMPLATE = {
+    key: "t-agent",
+    label: "Invented people",
+    appliesTo: ["agent"],
+    fields: [],
+  };
+  it("?kind=agent starts on a person, and the name built from its parts becomes the title", async () => {
+    server([200, recordReply()], {
+      "GET /api/working-site": [200, { createKinds: ["object", "agent"], review: true }],
+      "GET /api/record-types": [200, { recordTypes: [] }],
+      "GET /api/templates": [
+        200,
+        {
+          templates: [
+            ...TEMPLATES_REPLY.templates,
+            { key: "t-agent", version: 1, template: AGENT_TEMPLATE },
+          ],
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/records/new?kind=agent`);
+    await userEvent.click(await screen.findByRole("button", { name: "Start cataloging" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "New record" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Build the name from its parts" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /^Surname/ }), "Cadell");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Forenames/ }), "T.");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Fuller form/ }), "Thomas");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Dates/ }), "1742-1802");
+    expect(screen.getByText("Cadell, T. (Thomas), 1742-1802")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Use as the title" }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Title/).value).toBe(
+      "Cadell, T. (Thomas), 1742-1802",
+    );
+  });
+
+  it("ignores ?kind= for a kind the person may not make", async () => {
+    server([200, recordReply()]);
+    renderAt(`/sites/${SITE_1}/records/new?kind=agent`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Catalog an item" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start cataloging" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+});
+
 describe("the approval step (S-085b)", () => {
   const STEP = "GET /api/organization/approval-step";
   const ON = { required: true, changedBy: null, changedAt: null };

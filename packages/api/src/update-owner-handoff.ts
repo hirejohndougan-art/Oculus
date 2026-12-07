@@ -732,7 +732,8 @@ export async function runHandoffCli(
   const check =
     checkOwner ??
     (async (url: string) => {
-      const { checkOwnerConnection } = await import("@oculus/db");
+      // Its own entry point: not in what one-request mode loads (D-273).
+      const { checkOwnerConnection } = await import("@oculus/db/owner-check");
       return checkOwnerConnection(url);
     });
   const result = await receiveOwnerPassword({ statusFile, siteEnv, checkOwner: check, log: err });

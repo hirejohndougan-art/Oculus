@@ -1,7 +1,7 @@
 /**
- * EAD export for an archival unit (T-059b, D-120): two download links, EAD
+ * EAD export for an archival unit (T-059b, D-120): download links for EAD
  * 2002 (what TARO takes) and EAD3, for the unit and everything below it the
- * person may view. The server sends a download (never shown in the admin's
+ * person may view, and for the unit alone as MARC (T-135a). The server sends a download (never shown in the admin's
  * origin); staff-only values are in the file, marked audience="internal".
  */
 import styles from "./Records.module.css";
@@ -9,6 +9,11 @@ import styles from "./Records.module.css";
 /** The staff export's address for a version. */
 export function eadUrl(recordId: string, version: "ead2002" | "ead3"): string {
   return `/api/records/${encodeURIComponent(recordId)}/ead?version=${version}`;
+}
+
+/** The staff MARC export's address for a format (T-135a): this unit alone, as a collection-level record. */
+export function marcUrl(recordId: string, format: "marcxml" | "mrc"): string {
+  return `/api/records/${encodeURIComponent(recordId)}/marc?format=${format}`;
 }
 
 export function EadPanel(props: { recordId: string }) {
@@ -28,6 +33,19 @@ export function EadPanel(props: { recordId: string }) {
         {" · "}
         <a className={styles.downloadLink} href={eadUrl(props.recordId, "ead3")} download>
           Download EAD3
+        </a>
+      </p>
+      <p className={styles.meta}>
+        Or download this unit alone as a MARC record for library catalogues such as WorldCat.
+        Staff-only fields are included as local notes (590) marked &ldquo;Staff only&rdquo;.
+      </p>
+      <p>
+        <a className={styles.downloadLink} href={marcUrl(props.recordId, "marcxml")} download>
+          Download MARCXML
+        </a>
+        {" · "}
+        <a className={styles.downloadLink} href={marcUrl(props.recordId, "mrc")} download>
+          Download MARC (.mrc)
         </a>
       </p>
     </section>

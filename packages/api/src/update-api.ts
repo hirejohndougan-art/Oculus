@@ -83,16 +83,11 @@ import {
   requestGitUpdateCheck,
 } from "./update-git-status.js";
 import type { AutomaticUpdates } from "./update-automatic.js";
-import {
-  OWNER_ROLE,
-  cancelDbUpdateRequest,
-  deliverOwnerPassword,
-  passwordAcceptable,
-  readDbUpdateProgress,
-  readDbUpdateRequest,
-  ticketMatches,
-  writeDbUpdateRequest,
-} from "./update-owner-handoff.js";
+/**
+ * T-126's hand-over, loaded when first used: one-request mode starts every
+ * request, and only the Updates tab needs it (D-273's start-up budget).
+ */
+const handoff = () => import("./update-owner-handoff.js");
 
 export interface UpdateApiOptions {
   /** `undefined` when updates aren't set up: the status says how, every change answers 503. */
@@ -200,7 +195,8 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
 
   /** The tab's view of an install from the admin (T-126): never the ticket or its hash. */
   async function dbUpdateStatus(file: string, userId: string) {
-    const waiting = await readDbUpdateRequest(file);
+    const h = await handoff();
+    const waiting = await h.readDbUpdateRequest(file);
     return {
       request:
         waiting === null
@@ -222,7 +218,8 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
    * or the host stopped it), so the tab offers the install again.
    */
   async function shownProgress(file: string) {
-    const p = await readDbUpdateProgress(file);
+    const h = await handoff();
+    const p = await h.readDbUpdateProgress(file);
     if (p === null) return null;
     const working = ["waiting_for_password", "building", "backing_up", "migrating", "switching"];
     return {
@@ -323,6 +320,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const read = body(request, reply, ["commit", "hostBackupConfirmed"]);
         if ("refusal" in read) return read.refusal;
         const file = gitFile();
+        const h = await handoff();
         const { commit, hostBackupConfirmed } = read.value;
         if (typeof commit !== "string" || typeof hostBackupConfirmed !== "boolean") {
           throw new Refusal(400, "bad_body");
@@ -333,7 +331,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         if (!waiting || git.latest !== commit) {
           throw new Refusal(409, "no_database_update_waiting");
         }
-        const asked = await writeDbUpdateRequest(file, {
+        const asked = await h.writeDbUpdateRequest(file, {
           by: who.userId,
           commit,
           hostBackupConfirmed,
@@ -350,17 +348,18 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const read = body(request, reply, ["ticket", "owner", "password"]);
         if ("refusal" in read) return read.refusal;
         const file = gitFile();
+        const h = await handoff();
         const { ticket, owner, password } = read.value;
-        if (typeof owner !== "string" || !OWNER_ROLE.test(owner)) {
+        if (typeof owner !== "string" || !h.OWNER_ROLE.test(owner)) {
           throw new Refusal(422, "owner_role_invalid");
         }
-        if (!passwordAcceptable(password)) throw new Refusal(422, "owner_password_invalid");
-        const waiting = await readDbUpdateRequest(file);
+        if (!h.passwordAcceptable(password)) throw new Refusal(422, "owner_password_invalid");
+        const waiting = await h.readDbUpdateRequest(file);
         if (waiting === null) throw new Refusal(409, "no_database_update_request");
-        if (!ticketMatches(waiting, ticket, who.userId)) {
+        if (!h.ticketMatches(waiting, ticket, who.userId)) {
           throw new Refusal(403, "update_ticket_invalid");
         }
-        const answered = await deliverOwnerPassword(file, {
+        const answered = await h.deliverOwnerPassword(file, {
           ticket: ticket as string,
           by: who.userId,
           owner,
@@ -380,7 +379,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         if ("refusal" in who) return who.refusal;
         const read = body(request, reply, []);
         if ("refusal" in read) return read.refusal;
-        await cancelDbUpdateRequest(gitFile());
+        await (await handoff()).cancelDbUpdateRequest(gitFile());
         return { withdrawn: true };
       }),
     },

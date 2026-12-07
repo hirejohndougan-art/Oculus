@@ -52,7 +52,46 @@ export type SiteHeaderFooter = Readonly<
 > & {
   /** The notice above the header, if any (T-088b). */
   readonly notice?: SiteNotice;
+  /** The item page's tab labels, if the site renamed them (S-213, D-305). */
+  readonly itemTabs?: ItemTabLabels;
 };
+
+/**
+ * The item page's two tab labels as a site renames them (S-213, D-305):
+ * plain text of 1 to `MAX_ITEM_TAB_LABEL` characters, drawn escaped. In
+ * `about`, `{type}` stands for the item's type in words ("photograph"); a
+ * label left out keeps the default ("About this {type}", "Technical
+ * details").
+ */
+export interface ItemTabLabels {
+  readonly about?: string;
+  readonly details?: string;
+}
+
+/** The longest tab label (S-213). */
+export const MAX_ITEM_TAB_LABEL = 60;
+
+function checkItemTabs(value: unknown, issues: Issue[]): ItemTabLabels | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isPlainObject(value)) {
+    issues.push(issue(["itemTabs"], "not_an_object", "The tab labels are { about, details }."));
+    return undefined;
+  }
+  onlyKeys(value, ["about", "details"], ["itemTabs"], issues);
+  const out: { about?: string; details?: string } = {};
+  for (const key of ["about", "details"] as const) {
+    if (value[key] === undefined) continue;
+    const text = checkPlainText(
+      value[key],
+      MAX_ITEM_TAB_LABEL,
+      ["itemTabs", key],
+      issues,
+      "A tab label",
+    );
+    if (text !== undefined) out[key] = text;
+  }
+  return out.about === undefined && out.details === undefined ? undefined : Object.freeze(out);
+}
 
 const INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?Z$/;
 
@@ -161,8 +200,9 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
       };
     }
     const issues: Issue[] = [];
-    onlyKeys(data, [...HEADER_FOOTER_PARTS, "notice"], [], issues);
+    onlyKeys(data, [...HEADER_FOOTER_PARTS, "notice", "itemTabs"], [], issues);
     const notice = checkNotice(data.notice, issues);
+    const itemTabs = checkItemTabs(data.itemTabs, issues);
     const out: Record<HeaderFooterPart, HeaderFooterBlock[]> = { header: [], footer: [] };
     for (const part of HEADER_FOOTER_PARTS) {
       const value = data[part];
@@ -218,6 +258,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
         header: Object.freeze({ blocks: Object.freeze(out.header) }),
         footer: Object.freeze({ blocks: Object.freeze(out.footer) }),
         ...(notice === undefined ? {} : { notice }),
+        ...(itemTabs === undefined ? {} : { itemTabs }),
       }),
     };
   } catch {

@@ -598,10 +598,12 @@ function mapUnit(
   if (storage.length > 0) {
     const text = storage.join("; ");
     const field = fields.get("storage_location");
-    if (field !== undefined && (field.kind === "text" || field.kind === "long_text")) {
+    // Where things are is staff-only (D-040, D-290): a staff export writes
+    // containers unmarked, so read back they stay out of public fields.
+    if (field?.visibility === "staff" && (field.kind === "text" || field.kind === "long_text")) {
       v.push("storage_location", text);
     } else {
-      v.text("notes", text, false, "Location");
+      v.text("notes", text, true, "Location");
     }
   }
 
