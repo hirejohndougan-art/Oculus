@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 11:56 CT — E2 — T-135a, T-143a, T-145a, T-150a, T-150c (MARC export, custom reports, the installable admin, more than one system manager)
+- Result: done (merged, not reviewed in Stage 3; T-135a, T-145a, T-150a and T-150c risky)
+- What changed: MARC export of a collection-level record (staff and public); custom reports over records with CSV; the admin's service worker and install; more than one system manager (migration 0321 (built as 0308)) with S-165's option B
+- Decisions: D-291, D-296, D-300, D-301; S-237, S-238, S-254 filed
+- Review: independent subagents on each (twice on T-135a and T-150a/c): every finding fixed with tests, see REVIEW-LATER.md
+- Gate: PASS (npm run gate on e2-batch-1 before main's 11:46 changes: tests_passing 8598, two tests that failed only under load, DeedTemplates.test.tsx and desktop-database.test.ts, passed alone; build, budgets, e2e (12), audit and licences passed); then main (E3, E4, I1, G4) merged in under the lock: typecheck, Prettier, lint and the targeted tests (350) passed; floor kept at main's 8676
+- Next: T-150b (removing a system manager with a second's confirmation), T-150d, T-135b, T-143b, T-145b
+
 ## 2026-12-07 11:45 CT — E3 — T-137a, T-137b, T-138b1, T-138b2, T-138c1, T-138c2, T-138f1, T-138f2, T-136a, T-136b, T-136c1 ISAD(G) and RAD presets; start from a standard; authority records, relationships, look-ups and EAC-CPF
 - Result: done (merged, not reviewed in Stage 3; most risky, see REVIEW-LATER)
 - What changed: core presets `isadg-archival-unit`, `rad-archival-unit` (DACS's keys, so EAD and Dublin Core work unchanged) and `isaar-cpf-agent` (with relationship link fields); `composeAuthorizedName`; `authorityRelations`; `lookupUrl`/`lookupResults`; `readEacCpf`/`writeEacCpf` and the mapping. API `/api/eac-cpf` (import), `/api/records/:id/eac-cpf` (export), relationships on `/api/authorities/:id/uses`, `/api/template-presets` and `/api/authority-lookup`; the Templates screen's "Start from a standard"; "Look up" in the record editor. Batch branch autopilot/E3-batch2
