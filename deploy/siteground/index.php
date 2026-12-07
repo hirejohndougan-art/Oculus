@@ -107,15 +107,33 @@ if (isset($_SERVER['CONTENT_LENGTH'])) $headers['content-length'] = $_SERVER['CO
 // Headers the web server's own proxying may have added are not the client's.
 unset($headers['x-forwarded-for'], $headers['x-forwarded-proto'], $headers['x-forwarded-host'], $headers['x-real-ip']);
 
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $request = json_encode([
-    'method' => $_SERVER['REQUEST_METHOD'] ?? 'GET',
+    'method' => $method,
     'url' => $_SERVER['REQUEST_URI'] ?? '/',
     'headers' => (object) $headers,
     'body' => base64_encode(file_get_contents('php://input')),
     'remoteAddress' => $_SERVER['REMOTE_ADDR'] ?? '',
     'https' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
     'phpLimits' => (object) $phpLimits,
+    // Who this front is, for the always-running app (S-186b): it answers
+    // only for the same Oculus version and the same files folder.
+    'frontVersion' => oculusCodeVersion($app),
+    'filesId' => oculusFilesId($env['OCULUS_FILES_DIR'] ?? ''),
 ]);
+
+// The always-running app (S-186b, D-254), when one is set up: the request
+// goes to it, and only if it can't take it (not running, not ready, another
+// version or files folder) does this script start Oculus for it as below.
+$alwaysUrl = trim((string) ($env['OCULUS_ALWAYS_ON_URL'] ?? ''));
+$alwaysToken = trim((string) ($env['OCULUS_ALWAYS_ON_TOKEN'] ?? ''));
+if ($alwaysUrl !== '' && $alwaysToken !== '' && function_exists('curl_init')) {
+    $answer = oculusAlwaysOn($alwaysUrl, $alwaysToken, $request, $home, $method);
+    if ($answer !== null) {
+        oculusSend($answer, $env);
+        exit;
+    }
+}
 
 // At most OCULUS_MAX_PROCESSES (default 6) copies of Oculus at once, each
 // holding a lock on one slot file; others wait their turn (up to 25 s), so a
@@ -155,6 +173,83 @@ proc_close($proc);
 $answer = json_decode($out, true);
 if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no answer.');
 oculusSend($answer, $env);
+
+/**
+ * The commit this front's copy of Oculus is at: .git/HEAD (detached, as
+ * update.sh leaves it) or the branch it names; null if neither says.
+ */
+function oculusCodeVersion($app) {
+    $head = trim((string) @file_get_contents($app . '/.git/HEAD'));
+    if (preg_match('/^[0-9a-f]{40}$/', $head)) return $head;
+    if (preg_match('#^ref: (refs/[A-Za-z0-9._/-]{1,200})$#', $head, $m) && strpos($m[1], '..') === false) {
+        $sha = trim((string) @file_get_contents($app . '/.git/' . $m[1]));
+        if (preg_match('/^[0-9a-f]{40}$/', $sha)) return $sha;
+        foreach (preg_split('/\r?\n/', (string) @file_get_contents($app . '/.git/packed-refs')) as $line) {
+            $parts = explode(' ', trim($line));
+            if (count($parts) === 2 && $parts[1] === $m[1] && preg_match('/^[0-9a-f]{40}$/', $parts[0])) return $parts[0];
+        }
+    }
+    return null;
+}
+
+/** Which install the files folder belongs to: 16 hex digits of its marker, null without one. */
+function oculusFilesId($dir) {
+    if (trim((string) $dir) === '') return null;
+    $marker = @file_get_contents(rtrim($dir, '/') . '/.oculus-store-id');
+    if (!is_string($marker) || $marker === '' || strlen($marker) > 4096) return null;
+    return substr(hash('sha256', $marker), 0, 16);
+}
+
+/**
+ * Hands the request to the always-running app. Its answer, or null when it
+ * did nothing with the request (not reachable, or it answered other than
+ * 200: not ready, busy, another version or files folder), and the app is
+ * then skipped for 30 seconds (a file in the home folder says since when).
+ * A request cut off after it was sent is tried again here only when it
+ * changes nothing (GET, HEAD); anything else would risk doing it twice.
+ */
+function oculusAlwaysOn($url, $token, $body, $home, $method) {
+    $down = $home . '/.oculus-always-on-down';
+    $since = @filemtime($down);
+    if ($since !== false && $since > time() - 30) return null;
+    $ch = curl_init(rtrim($url, '/') . '/oculus-always-on/answer');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-Oculus-Always-On-Token: ' . $token,
+            'Expect:',
+        ],
+        CURLOPT_CONNECTTIMEOUT_MS => 800,
+        CURLOPT_TIMEOUT => 300,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_PROXY => '',
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+    ]);
+    $out = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $sent = (float) curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0;
+    curl_close($ch);
+    if ($errno === 0 && $code === 200) {
+        $answer = json_decode((string) $out, true);
+        if (is_array($answer) && isset($answer['status']) && is_array($answer['headers'] ?? null)) {
+            if ($since !== false) @unlink($down);
+            return $answer;
+        }
+        fail(502, 'Oculus gave no answer.');
+    }
+    if ($errno === 0 || !$sent || $method === 'GET' || $method === 'HEAD') {
+        @file_put_contents($down, $errno === 0 ? 'status ' . $code : 'error ' . $errno);
+        @touch($down);
+        return null;
+    }
+    @file_put_contents($down, 'error ' . $errno);
+    fail(502, 'Oculus gave no answer.');
+}
 
 /**
  * Sends Oculus's answer: its status and headers (the host's page cache kept

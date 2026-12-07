@@ -193,6 +193,77 @@ To check it: open a public page, then in the browser's developer tools
 (Network) reload; `site.css` should answer in a few milliseconds, and the
 folder `public_html/oculus-cache/` should hold the site's name.
 
+## The always-running app (faster pages; optional)
+
+Without it, every request starts Oculus anew: about a second each, and only
+about six at once (S-186, D-254). SiteGround's GoGeek plan can keep up to ten
+Node.js apps running. With Oculus kept running as one of them, `index.php`
+hands each request to it instead, and pages answer in a fraction of a
+second. If the app stops, or is a different version from the site (just
+after an update), `index.php` simply starts Oculus for each request as
+before: the site never goes dark.
+
+**1. Settings (over SSH, once).** Make a long random token:
+
+    openssl rand -hex 32
+
+and add three lines to `~/oculus.env` (the token is a password: never put it
+anywhere else):
+
+    OCULUS_ALWAYS_ON_TOKEN='<the 64 letters and digits it printed>'
+    OCULUS_ALWAYS_ON_PORT='3186'
+    OCULUS_ALWAYS_ON_URL='http://127.0.0.1:3186'
+
+**2. The app (Site Tools > Devs > Node.js).** Create an application:
+
+- **Folder** (application root): `/home/<your user>/oculus-app`, the folder
+  update.sh keeps on the version in use. (If the screen won't take it, use
+  `/home/<your user>/oculus-src`; then restart the app there after each
+  update.)
+- **Start command** (or startup file): `node packages/api/dist/always-on.js`
+  (startup file `packages/api/dist/always-on.js`; `npm start` runs the same).
+- **Node.js version:** 22 or newer.
+- **Port:** `3186`, the same as in the settings. If the screen chooses the
+  port itself, put that number in `OCULUS_ALWAYS_ON_PORT` and
+  `OCULUS_ALWAYS_ON_URL` instead.
+- **No build command and no other settings:** update.sh builds it, and the
+  app reads `~/oculus.env` itself. (Only if the screen asks: `HOME` is
+  `/home/<your user>`.)
+
+Start it. If SiteGround offers only a "Node.js project" from GitHub
+(Client Area > Websites > Node.js Projects) rather than an app in your own
+folder: repository `hirejohndougan-art/Oculus`, branch `main`, build command
+`npm ci --no-audit --no-fund && npm run build:server`, start command
+`npm start`, and every line of `~/oculus.env` as its environment variables
+(the same files folder, `OCULUS_FILES_DIR`), with `OCULUS_ALWAYS_ON_URL` in
+`~/oculus.env` set to the project's address. Such a project deploys `main` by
+itself, so it is used only while it is the same version as the site.
+
+**3. Check it.** In the admin, System settings > Health, press "Check now":
+**Always-running app** should say OK, "the always-running app". Anything
+else names what is wrong (not answering, another version, another files
+folder, the token) and the fix. From SSH:
+
+    curl -s -H "x-oculus-always-on-token: <token>" http://127.0.0.1:3186/oculus-always-on/health
+
+answers `{"oculus":"always-on","version":"…",…}`.
+
+**How to tell it is working:** pages and the admin answer in well under a
+second; `~/.oculus-always-on-down` doesn't exist (index.php leaves that note
+for 30 seconds whenever the app didn't take a request, saying why).
+
+**After an update,** update.sh asks the app to restart on the new version
+(its log says "asked the always-running app … to restart"); meanwhile
+requests are answered the old way. If the app runs somewhere update.sh can't
+reach, the log says to restart it in Site Tools.
+
+**To turn it off,** remove `OCULUS_ALWAYS_ON_URL` from `~/oculus.env` and stop
+the app.
+
+The app answers only requests carrying the token: anything else, even its
+own health check, gets "not found". It listens on 127.0.0.1 unless the host
+gives it a port (`PORT`) or `OCULUS_ALWAYS_ON_HOST` says otherwise.
+
 ## The Claude connector (T-128, D-240)
 
 Claude's apps reach Oculus at `https://oculus.example.org/api/mcp` and sign

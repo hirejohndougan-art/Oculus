@@ -247,6 +247,28 @@ ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP" && RESULT=updated
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
 
+# The always-running app (S-186d, D-254), when one is set up: it must run
+# the new version too. Until it does, index.php sees the versions differ and
+# answers each request in one-request mode, so nothing breaks meanwhile.
+# Running from ~/oculus-app in this account, it left its process id here:
+# SIGHUP makes it finish what it is answering and start again from the link
+# (if it can't start itself again, the host's Node.js app manager must).
+ALWAYS_URL="${OCULUS_ALWAYS_ON_URL:-}"
+if [ -z "$ALWAYS_URL" ] && [ -r "$ENV_FILE" ]; then
+  ALWAYS_URL="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_ALWAYS_ON_URL??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js" 2>/dev/null)"
+fi
+PID_FILE="${OCULUS_ALWAYS_ON_PID_FILE:-$HOME/.oculus-always-on.pid}"
+ALWAYS_PID="$(tr -dc '0-9' < "$PID_FILE" 2>/dev/null | head -c 10)"
+if [ -n "$ALWAYS_PID" ] && kill -0 "$ALWAYS_PID" 2>/dev/null; then
+  if kill -HUP "$ALWAYS_PID" 2>/dev/null; then
+    say "update: asked the always-running app (process $ALWAYS_PID) to restart on ${NEW:0:8}; requests are answered in one-request mode until it is back."
+  else
+    say "update: couldn't ask the always-running app to restart. Restart it in Site Tools > Devs > Node.js; until then each request starts Oculus (slower, nothing breaks)."
+  fi
+elif [ -n "$ALWAYS_URL" ]; then
+  say "update: the always-running app isn't one this script can restart. Restart it (or let the host deploy ${NEW:0:8}) in Site Tools > Devs > Node.js; until it runs ${NEW:0:8}, each request starts Oculus (slower, nothing breaks)."
+fi
+
 # The public sites' copies (S-186a, D-254), kept by index.php in
 # oculus-cache: fonts and icons are asked for by a name that doesn't change,
 # so the old version's go now and the new version makes its own when first
