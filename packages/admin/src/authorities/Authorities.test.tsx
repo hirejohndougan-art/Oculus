@@ -99,6 +99,24 @@ describe("Authorities", () => {
   });
 });
 
+describe("the sidebar's Authorities link (S-242)", () => {
+  it("shows for someone who sees the whole site, and not for someone who doesn't", async () => {
+    server({ "GET /api/working-site": [200, { createKinds: [], review: false, view: true }] });
+    const nav = async () => within(await screen.findByRole("navigation", { name: "Oculus" }));
+    const first = renderAt(`/sites/${SITE_1}`);
+    expect(await (await nav()).findByRole("link", { name: "Authorities" })).toBeTruthy();
+    first.unmount();
+    vi.unstubAllGlobals();
+    server({ "GET /api/working-site": [200, { createKinds: [], review: false, view: false }] });
+    renderAt(`/sites/${SITE_1}`);
+    const links = await nav();
+    await screen.findByRole("link", { name: "Item records" });
+    await vi.waitFor(() => {
+      expect(links.queryByRole("link", { name: "Authorities" })).toBeNull();
+    });
+  });
+});
+
 describe("An authority's page", () => {
   it("lists the records that use it, with the field and the label each gives it", async () => {
     const sent = server({

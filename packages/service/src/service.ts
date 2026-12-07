@@ -670,6 +670,12 @@ export interface SiteAbilities {
    * from whether the site's theme happened to load (T-084a2b2).
    */
   readonly design: boolean;
+  /**
+   * Whether they see every record of the working site (`records.view` for
+   * the whole site, or a system manager): what the Authorities screen lists
+   * (D-293); the admin shows its link only then (S-242).
+   */
+  readonly view: boolean;
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -5550,6 +5556,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               design:
                 site !== null &&
                 permits(access.value, "site.settings", { on: "site", siteId: site }),
+              view:
+                access.value.systemManager ||
+                (site !== null &&
+                  access.value.grants.some(
+                    (g) =>
+                      (g.siteId === null || g.siteId === site) &&
+                      g.scope === null &&
+                      grantPermissions(g).includes("records.view"),
+                  )),
             }),
           };
         },
