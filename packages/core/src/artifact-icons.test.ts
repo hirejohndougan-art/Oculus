@@ -73,8 +73,12 @@ describe("artifact icons (T-124)", () => {
   });
 
   it("paints a variation in its palette's colours", () => {
-    // The batches replace variations teal first, so test whichever is left.
-    const variation = ARTIFACT_ICONS.find((icon) => icon.palette !== "");
+    // The batches replace variations teal first, so test whichever is left
+    // (one whose drawing uses the ink colour; a few, like the ring, don't).
+    const variation = ARTIFACT_ICONS.find(
+      (icon) =>
+        icon.palette !== "" && (ARTIFACT_ICON_DRAWINGS[icon.drawing] ?? "").includes("#1d3461"),
+    );
     expect(variation).toBeDefined();
     if (variation === undefined) return;
     const swap = (ARTIFACT_ICON_PALETTES as Readonly<Record<string, { ink: string }>>)[
