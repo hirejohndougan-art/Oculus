@@ -1242,6 +1242,7 @@ export type {
 // Custom reports over records (T-143a, D-296).
 export {
   MAX_REPORT_CELL,
+  MAX_REPORT_CHARACTERS,
   MAX_REPORT_COLUMNS,
   MAX_REPORT_FILTERS,
   MAX_REPORT_FILTER_VALUE,

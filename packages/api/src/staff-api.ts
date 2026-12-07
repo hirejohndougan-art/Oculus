@@ -2570,6 +2570,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           rows: value.rows,
           ...(value.groups === undefined ? {} : { groups: value.groups }),
           total: value.total,
+          rowsCut: value.rowsCut,
           truncated: value.truncated,
         }));
       }),

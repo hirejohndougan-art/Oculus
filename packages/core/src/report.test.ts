@@ -167,6 +167,50 @@ describe("runReport (T-143a)", () => {
     ]);
   });
 
+  it("matches a list by its stored value too, and refuses a date filter on a text column", () => {
+    const r = run({
+      recordType: "item",
+      columns: ["title"],
+      filters: [{ column: "format", op: "is", value: "letter" }],
+    });
+    expect(r.rows.map((row) => row[0])).toEqual(["Letter home"]);
+    const bad = runReport(
+      def({
+        recordType: "item",
+        columns: ["title"],
+        filters: [{ column: "notes", op: "from", value: "1920" }],
+      }),
+      FIELDS,
+      RECORDS,
+    );
+    expect(bad.ok).toBe(false);
+    expect(
+      validateReportDefinition({ recordType: "item", columns: ["title"], filters: null }).ok,
+    ).toBe(false);
+  });
+
+  it("sorts and groups over every match, before the rows are cut", () => {
+    const many = Array.from({ length: MAX_REPORT_ROWS + 1 }, (_, i) =>
+      rec(`R${String(i).padStart(5, "0")}`, { format: i === MAX_REPORT_ROWS ? "letter" : "photo" }),
+    );
+    const r = runReport(
+      def({
+        recordType: "item",
+        columns: ["title"],
+        sort: { column: "title", direction: "desc" },
+        groupBy: "format",
+      }),
+      FIELDS,
+      many,
+    );
+    if (!r.ok) throw new Error("refused");
+    expect(r.value.rows[0]?.[0]).toBe(`R${String(MAX_REPORT_ROWS).padStart(5, "0")}`);
+    expect(r.value.groups).toEqual([
+      { value: "Photograph", count: MAX_REPORT_ROWS },
+      { value: "Letter", count: 1 },
+    ]);
+  });
+
   it("refuses a column the record type doesn't have", () => {
     const r = runReport(
       def({ recordType: "item", columns: ["title", "valuation"] }),
@@ -181,7 +225,9 @@ describe("runReport (T-143a)", () => {
     const many = Array.from({ length: MAX_REPORT_ROWS + 10 }, (_, i) => rec(`R${String(i)}`, {}));
     const r = runReport(def({ recordType: "item", columns: ["title"] }), FIELDS, many);
     if (!r.ok) throw new Error("refused");
-    expect(r.value.total).toBe(MAX_REPORT_ROWS);
+    expect(r.value.rows).toHaveLength(MAX_REPORT_ROWS);
+    expect(r.value.total).toBe(MAX_REPORT_ROWS + 10);
+    expect(r.value.rowsCut).toBe(true);
   });
 
   it("writes CSV that a spreadsheet can't run as a formula", () => {

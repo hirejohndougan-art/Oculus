@@ -619,7 +619,10 @@ export interface FindingAidFile {
 
 /** A report's result (T-143a): the rows, and whether it read every record of its type. */
 export interface ReportRun extends ReportResult {
-  /** True when there were more records than one report reads (`MAX_REPORT_SCAN`). */
+  /**
+   * True when the report isn't whole: more records than one report reads
+   * (`MAX_REPORT_SCAN`), or more rows than it gives (`rowsCut`).
+   */
   readonly truncated: boolean;
 }
 
@@ -5062,12 +5065,29 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           sql`SELECT set_config('statement_timeout', ${String(REPORT_TIME_LIMIT_MS)}, true)`,
         );
         try {
+          const types = await listStoredRecordTypes(tx, org);
+          const type = types.find((t) => t.key === definition.value.recordType);
+          if (type === undefined) {
+            return refusal(["recordType"], "unknown_record_type", "There is no such record type.");
+          }
+          const d = definition.value;
+          const fieldKeys = [
+            ...new Set(
+              [
+                ...d.columns,
+                ...d.filters.map((f) => f.column),
+                ...(d.sort === undefined ? [] : [d.sort.column]),
+                ...(d.groupBy === undefined ? [] : [d.groupBy]),
+              ].filter((c) => c !== "title" && c !== "state" && c !== "updated"),
+            ),
+          ];
           const read =
             sites !== "all" && sites.length === 0
               ? { ok: true as const, value: { records: [], more: false } }
               : await readReportRecords(tx, org, {
                   sites,
                   recordType: definition.value.recordType,
+                  fieldKeys,
                   ...(definition.value.state === undefined
                     ? {}
                     : { state: definition.value.state }),
@@ -5075,11 +5095,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (!read.ok) return read;
           // The columns: every field of the templates these records use, and
           // of the record type's default template (first label wins).
-          const types = await listStoredRecordTypes(tx, org);
-          const type = types.find((t) => t.key === definition.value.recordType);
-          if (type === undefined) {
-            return refusal(["recordType"], "unknown_record_type", "There is no such record type.");
-          }
           const keys = [
             type.defaultTemplateKey,
             ...new Set(read.value.records.map((r) => r.templateKey)),
@@ -5102,7 +5117,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (!result.ok) return result;
           return {
             ok: true,
-            value: Object.freeze({ ...result.value, truncated: read.value.more }),
+            value: Object.freeze({
+              ...result.value,
+              truncated: read.value.more || result.value.rowsCut,
+            }),
           };
         } catch (error) {
           if (sqlState(error) === "57014") {

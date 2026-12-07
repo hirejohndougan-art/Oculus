@@ -61,7 +61,9 @@ export const MAX_REPORT_FILTER_VALUE = 200;
 /** The most rows a report gives (and the most records it reads): one CSV on shared hosting. */
 export const MAX_REPORT_ROWS = 5_000;
 /** The longest cell, in characters; longer text is cut with "…". */
-export const MAX_REPORT_CELL = 2_000;
+export const MAX_REPORT_CELL = 1_000;
+/** The most characters of cells one report gives (a download stays a few megabytes). */
+export const MAX_REPORT_CHARACTERS = 4_000_000;
 
 const KEY = /^[a-z][a-z0-9_]{0,63}$/;
 const DATE_BOUND = /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/;
@@ -89,6 +91,8 @@ export interface ReportResult {
   readonly groups?: readonly { readonly value: string; readonly count: number }[];
   /** How many rows matched (up to `MAX_REPORT_ROWS`). */
   readonly total: number;
+  /** True when `rows` holds fewer than `total` (the row or size limit). */
+  readonly rowsCut: boolean;
 }
 
 const BUILT_IN_LABELS: Readonly<Record<ReportBuiltInColumn, string>> = {
@@ -140,7 +144,7 @@ export function validateReportDefinition(input: unknown): Validated<ReportDefini
     );
   }
   const filters: ReportFilter[] = [];
-  const rawFilters = input.filters ?? [];
+  const rawFilters = input.filters === undefined ? [] : input.filters;
   if (!Array.isArray(rawFilters) || rawFilters.length > MAX_REPORT_FILTERS) {
     issues.push(
       issue(["filters"], "invalid_filters", `At most ${String(MAX_REPORT_FILTERS)} filters.`),
@@ -260,7 +264,12 @@ function oneLine(text: string): string {
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return clean.length > MAX_REPORT_CELL ? `${clean.slice(0, MAX_REPORT_CELL - 1)}…` : clean;
+  if (clean.length <= MAX_REPORT_CELL) return clean;
+  let cut = MAX_REPORT_CELL - 1;
+  // Never split a surrogate pair.
+  const code = clean.charCodeAt(cut - 1);
+  if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
+  return `${clean.slice(0, cut)}…`;
 }
 
 /** One value as text a person reads. */
@@ -304,7 +313,7 @@ function cell(
     case "updated":
       return record.updatedAt;
     default:
-      return reportCellText(fields.get(column), record.fields[column]);
+      return reportCellText(fields.get(column), prop(record.fields, column));
   }
 }
 
@@ -333,7 +342,12 @@ function filled(bound: string, end: boolean): string {
   return `${y ?? "0000"}-${m ?? (end ? "12" : "01")}-${d ?? (end ? "31" : "01")}`;
 }
 
-function matches(filter: ReportFilter, text: string, raw: unknown): boolean {
+function matches(
+  filter: ReportFilter,
+  text: string,
+  raw: unknown,
+  field: ReportField | undefined,
+): boolean {
   const value = filter.value ?? "";
   const lower = text.toLowerCase();
   switch (filter.op) {
@@ -342,9 +356,18 @@ function matches(filter: ReportFilter, text: string, raw: unknown): boolean {
     case "not_empty":
       return text !== "";
     case "is":
-      return lower === value.toLowerCase();
-    case "is_not":
-      return lower !== value.toLowerCase();
+    case "is_not": {
+      // A list matches its label or its stored value.
+      const want = value.toLowerCase();
+      const stored =
+        field?.kind === "list"
+          ? (Array.isArray(raw) ? (raw as unknown[]) : [raw]).filter(
+              (v): v is string => typeof v === "string",
+            )
+          : [];
+      const hit = lower === want || stored.some((v) => v.toLowerCase() === want);
+      return filter.op === "is" ? hit : !hit;
+    }
     case "contains":
       return lower.includes(value.toLowerCase());
     case "from":
@@ -409,18 +432,30 @@ export function runReport(
       ? column === "updated"
         ? record.updatedAt
         : undefined
-      : record.fields[column];
+      : prop(record.fields, column);
+  // Date filters only on date fields and the last-changed time.
+  for (const [i, f] of definition.filters.entries()) {
+    if (
+      (f.op === "from" || f.op === "to") &&
+      f.column !== "updated" &&
+      byKey.get(f.column)?.kind !== "date"
+    ) {
+      return {
+        ok: false,
+        issues: [issue(["filters", i, "op"], "invalid_op", "A date filter needs a date column.")],
+      };
+    }
+  }
   const kept: ReportRecord[] = [];
   for (const record of records) {
     if (definition.state !== undefined && record.state !== definition.state) continue;
     if (
       definition.filters.every((f) =>
-        matches(f, cell(f.column, record, byKey), rawOf(f.column, record)),
+        matches(f, cell(f.column, record, byKey), rawOf(f.column, record), byKey.get(f.column)),
       )
     ) {
       kept.push(record);
     }
-    if (kept.length >= MAX_REPORT_ROWS) break;
   }
   const sort = definition.sort;
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -436,9 +471,16 @@ export function runReport(
       return sort.direction === "asc" ? c : -c;
     });
   }
-  const rows = rowsWithSort.map(({ record }) =>
-    Object.freeze(definition.columns.map((c) => cell(c, record, byKey))),
-  );
+  // Sorted and grouped over every match; the rows given stop at the row and size limits.
+  const rows: (readonly string[])[] = [];
+  let characters = 0;
+  for (const { record } of rowsWithSort) {
+    if (rows.length >= MAX_REPORT_ROWS) break;
+    const row = definition.columns.map((c) => cell(c, record, byKey));
+    characters += row.reduce((n, v) => n + v.length, 0);
+    if (characters > MAX_REPORT_CHARACTERS) break;
+    rows.push(Object.freeze(row));
+  }
   let groups: { value: string; count: number }[] | undefined;
   if (definition.groupBy !== undefined) {
     const counts = new Map<string, number>();
@@ -463,7 +505,8 @@ export function runReport(
       ),
       rows: Object.freeze(rows),
       ...(groups === undefined ? {} : { groups: Object.freeze(groups) }),
-      total: rows.length,
+      total: kept.length,
+      rowsCut: rows.length < kept.length,
     }),
   };
 }

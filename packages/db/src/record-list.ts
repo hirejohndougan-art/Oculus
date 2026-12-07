@@ -242,7 +242,8 @@ export interface ReportRecordRow {
 
 /**
  * STAFF ONLY (T-143a, D-296): the records of one record type on `sites`,
- * oldest first, at most `MAX_REPORT_SCAN`, with their stored values, for a
+ * oldest first, at most `MAX_REPORT_SCAN`, with their stored values of
+ * `fieldKeys` only, for a
  * report the service runs with the person's own reads. `more` says there
  * were more than were read. Refused, with nothing read, as `listRecords`.
  */
@@ -253,6 +254,8 @@ export async function readReportRecords(
     readonly sites: "all" | readonly SiteId[];
     readonly recordType: string;
     readonly state?: WorkflowState;
+    /** The field keys the report uses: only these values are read (memory on shared hosting). */
+    readonly fieldKeys: readonly string[];
   },
 ): Promise<Validated<{ records: readonly ReportRecordRow[]; more: boolean }>> {
   if (!isOrganizationId(organizationId)) {
@@ -268,6 +271,10 @@ export async function readReportRecords(
   if (!isRecordTypeKey(recordType)) {
     return refused(["recordType"], "invalid_record_type", "recordType is a record type key.");
   }
+  const keys = options.fieldKeys;
+  if (!Array.isArray(keys) || keys.length > 64 || !keys.every((k) => typeof k === "string")) {
+    return refused(["fieldKeys"], "invalid_field_keys", "At most 64 field keys.");
+  }
   const all = sites === "all";
   const rows = await db.rows<{
     id: string;
@@ -277,7 +284,10 @@ export async function readReportRecords(
     updated_at: string;
     fields: unknown;
   }>(sql`
-    SELECT r.id::text AS id, r.title, r.template_key, r.workflow_state, r.fields,
+    SELECT r.id::text AS id, r.title, r.template_key, r.workflow_state,
+           (SELECT pg_catalog.jsonb_object_agg(k, r.fields -> k)
+              FROM pg_catalog.unnest(${[...keys]}::text[]) AS k
+             WHERE r.fields ? k) AS fields,
            to_char(r.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
     FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid
