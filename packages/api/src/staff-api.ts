@@ -2992,7 +2992,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...researcherApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
-    // The Authorities screen (T-138a, D-293).
+    // The Authorities screen (T-138a, D-293) and the Collections screen (S-310, D-341).
     ...authorityApiRoutes({ service, log, signedIn }),
     // The Claude connection's settings, levels and action log (T-107a, D-210).
     ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),

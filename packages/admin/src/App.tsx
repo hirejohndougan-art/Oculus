@@ -37,6 +37,8 @@ import {
   SiteNewRecord,
   SiteBatchUpload,
   SiteAuthorities,
+  SiteCollection,
+  SiteCollections,
   SiteReports,
   SiteQuickCapture,
   SiteAuthority,
@@ -203,6 +205,9 @@ export const ROUTES: RouteObject[] = [
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
           { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },
+          // The site's fonds and collections and their trees (S-310).
+          { path: "sites/:siteId/collections", element: <SiteCollections /> },
+          { path: "sites/:siteId/collections/:recordId", element: <SiteCollection /> },
           { path: "sites/:siteId/reports", element: <SiteReports /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
