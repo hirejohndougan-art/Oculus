@@ -111,6 +111,17 @@ describe("Reports", () => {
     expect(csv?.body).toEqual({
       definition: { recordType: "lantern", columns: ["title"], filters: [] },
     });
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Invented lanterns");
+    await user.click(screen.getByRole("button", { name: "Download as PDF" }));
+    await vi.waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/reports/run?format=pdf")).toBe(true);
+    });
+    const pdf = sent.find((s) => s.path === "/api/reports/run?format=pdf");
+    expect(pdf?.method).toBe("POST");
+    expect(pdf?.body).toEqual({
+      definition: { recordType: "lantern", columns: ["title"], filters: [] },
+      title: "Invented lanterns",
+    });
   });
 
   it("opens, saves and deletes a saved report", async () => {

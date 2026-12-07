@@ -159,17 +159,18 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
       );
     });
 
-  const download = () =>
+  const download = (format: "csv" | "pdf") =>
     attempt(async () => {
-      const blob = await apiFile("/api/reports/run?format=csv", {
-        type: "text/csv",
+      const title = name.trim();
+      const blob = await apiFile(`/api/reports/run?format=${format}`, {
+        type: format === "csv" ? "text/csv" : "application/pdf",
         site: siteId,
-        body: { definition: definition() },
+        body: { definition: definition(), ...(title === "" ? {} : { title }) },
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${name.trim() === "" ? "report" : name.trim()}.csv`;
+      a.download = `${title === "" ? "report" : title}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -394,9 +395,16 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
               <Button
                 variant="secondary"
                 isDisabled={busy || columns.length === 0}
-                onPress={() => void download()}
+                onPress={() => void download("csv")}
               >
                 Download as CSV
+              </Button>{" "}
+              <Button
+                variant="secondary"
+                isDisabled={busy || columns.length === 0}
+                onPress={() => void download("pdf")}
+              >
+                Download as PDF
               </Button>
             </div>
             <fieldset className={styles.fieldset}>

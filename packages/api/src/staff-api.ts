@@ -219,6 +219,7 @@ import {
 import {
   contextFromSession,
   moveOmekaDetails,
+  reportPdf,
   type FileStore,
   type RecordService,
   type ServiceContext,
@@ -2643,19 +2644,25 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     },
     {
       // A custom report (T-143a, D-296): the definition in the body; JSON,
-      // or with `?format=csv` a CSV download. Heavy like an EAD export (up
+      // or with `?format=csv` a CSV download, or `?format=pdf` a printable
+      // PDF (T-143e, D-327) titled with the body's optional `title`. Heavy like an EAD export (up
       // to MAX_REPORT_SCAN records), so it shares that rate bucket and the
       // limit on exports at once in this process.
       method: "POST",
       path: "/api/reports/run",
       handler: signedIn("ead", true, async (request, reply, { context }) => {
         const format = queryText(request, "format");
-        if (format !== undefined && format !== "csv" && format !== "json") {
+        if (format !== undefined && format !== "csv" && format !== "json" && format !== "pdf") {
           throw new Refusal(400, "invalid_format");
         }
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["definition"], reply);
+        const extra = onlyKeys(body, ["definition", "title"], reply);
         if (extra) return extra;
+        // The name printed on a PDF (T-143e): one line of text, or none.
+        const title = body.title;
+        if (title !== undefined && (typeof title !== "string" || title.length > 200)) {
+          throw new Refusal(400, "invalid_title");
+        }
         if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
         eadExportsRunning++;
         let result: Awaited<ReturnType<typeof service.runReport>>;
@@ -2665,6 +2672,26 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           eadExportsRunning--;
         }
         if (!result.ok) return refused(result, reply, log);
+        if (format === "pdf") {
+          let made: Awaited<ReturnType<typeof reportPdf>>;
+          eadExportsRunning++;
+          try {
+            made = await reportPdf({
+              result: result.value,
+              ...(title === undefined ? {} : { title }),
+              madeAt: new Date(),
+            });
+          } finally {
+            eadExportsRunning--;
+          }
+          return fileReply({
+            body: made.pdf,
+            size: made.pdf.byteLength,
+            mediaType: "application/pdf",
+            fileName: "report.pdf",
+            disposition: "attachment",
+          });
+        }
         if (format === "csv") {
           const bytes = new TextEncoder().encode(reportCsv(result.value));
           return fileReply({
