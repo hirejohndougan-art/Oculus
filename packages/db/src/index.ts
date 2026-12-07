@@ -271,6 +271,20 @@ export {
   MAX_SEARCH_LIMIT,
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
+export {
+  MAX_AUTHORITIES,
+  MAX_LINKING_PAGE,
+  countAuthorities,
+  readAuthorities,
+  recordsLinkingTo,
+} from "./authorities.js";
+export type {
+  AuthorityRow,
+  AuthorityRows,
+  AuthoritySites,
+  LinkingRecord,
+  LinkingRecords,
+} from "./authorities.js";
 export { listRecords, listRecordTypes, MAX_LIST_LIMIT, MAX_LIST_OFFSET } from "./record-list.js";
 export type {
   ListedRecord,

@@ -36,6 +36,8 @@ import {
   SiteHome,
   SiteNewRecord,
   SiteBatchUpload,
+  SiteAuthorities,
+  SiteAuthority,
   SiteEadImport,
   SiteRecord,
   SiteReview,
@@ -187,6 +189,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
+          { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },
+          { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },

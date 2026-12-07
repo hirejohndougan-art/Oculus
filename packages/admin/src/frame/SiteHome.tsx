@@ -11,6 +11,8 @@ import { useOutletContext, useParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";
 import { BatchUpload } from "../records/BatchUpload";
+import { Authorities } from "../authorities/Authorities";
+import { AuthorityScreen } from "../authorities/AuthorityScreen";
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
 import { NewRecordScreen, RecordScreen } from "../records/RecordEditor";
@@ -104,6 +106,37 @@ export function SiteEadImport() {
 /** `/sites/:siteId/batch-upload`: add many files at once (T-114). */
 export function SiteBatchUpload() {
   return <SiteGuard render={(site) => <BatchUpload key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/authorities`: people, places and events records link to (T-138a). */
+export function SiteAuthorities() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <Authorities key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/authorities/:recordId`: one authority and the records that use it. */
+export function SiteAuthority() {
+  const { recordId } = useParams();
+  return (
+    <SiteGuard
+      render={(site) =>
+        isRecordId(recordId) ? (
+          <AuthorityScreen key={recordId} siteId={site.siteId} recordId={recordId} />
+        ) : (
+          <>
+            <h1 className={styles.pageTitle}>Authority not found</h1>
+            <Note tone="amber">There is no such authority on this site.</Note>
+            <TextLink href={`/sites/${site.siteId}/authorities`}>Back to authorities</TextLink>
+          </>
+        )
+      }
+    />
+  );
 }
 
 /** `/sites/:siteId/records/:recordId`. */

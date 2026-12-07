@@ -214,6 +214,7 @@ function OneValue(props: {
           );
         })}
       </div>
+<<<<<<< HEAD
       {lookupSources(field).length === 0 ? null : (
         <AuthorityLookup
           fieldLabel={field.label}
@@ -241,6 +242,17 @@ function OneValue(props: {
           }}
         />
       )}
+=======
+      {/* The record linked to, such as a creator on the Authorities list (T-138a). */}
+      {parts.includes("recordId") &&
+      recordPath(props.siteId, (value.recordId ?? "").trim()) !== undefined ? (
+        <p className={styles.meta}>
+          <TextLink href={recordPath(props.siteId, (value.recordId ?? "").trim()) ?? ""}>
+            Open the linked record
+          </TextLink>
+        </p>
+      ) : null}
+>>>>>>> origin/main
       {props.errors === undefined || props.errors.length === 0 ? null : (
         <p className={styles.issues} role="alert">
           {props.errors.join(" ")}

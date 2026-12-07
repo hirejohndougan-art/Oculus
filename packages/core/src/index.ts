@@ -318,6 +318,20 @@ export type {
   StaleLinkLabelsReport,
 } from "./link-label-report.js";
 
+export {
+  AUTHORITY_ATTENTION,
+  AUTHORITY_KINDS,
+  AUTHORITY_URI_HOSTS,
+  authorityNameKey,
+  authorityUriPattern,
+  foldName,
+  isAuthorityAttention,
+  isAuthorityKind,
+  isAuthorityUri,
+  likelyDuplicates,
+} from "./authorities.js";
+export type { AuthorityAttention, AuthorityKind } from "./authorities.js";
+
 export { identifierFieldIssues } from "./identifier-fields.js";
 
 export {

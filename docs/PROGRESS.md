@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 10:02 CT — E4 — T-138a The Authorities screen
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core authorities.ts (kinds, attention marks, name key for likely duplicates, authority-file hosts); db authorities.ts (authorities with link counts, records linking to one, counted in SQL from records' own fields); service authorities.ts (scoped as the items list; `wholeSites` moved to access.ts); `GET /api/authorities` and `/api/authorities/:id/uses`; the admin's Authorities screen and an authority's page; "Open the linked record" in the record editor
+- Decisions: D-293; S-241 and S-242 filed from the review
+- Review: an independent subagent: no security hole or leak; the list's remembered search wasn't cleared at sign-out (fixed: kept in listMemory, forgotten with the items lists); the cut-short note was wrong (fixed); the rest filed as S-241 and S-242
+- Gate: PASS (npm run gate on autopilot/T-138a with main as of 09:13 CT; main then gained only docs): tests_passing 8492 (floor 8463)
+- Next: T-138e1 (E4, claimed)
+
 ## 2026-12-07 07:50 CT — F1 — S-203 and S-204 Public search views; the public item page
 - Result: done (merged, not reviewed in Stage 3; both risky)
 - What changed: S-203 the search page rebuilt as Browse and Research views with everything that narrows after the search (public-search-page.ts, public-search-css.ts), the index's new columns (migration 0305, built as 0291), countSearch and wordsOfSite, `/site/search-view` for the remembered view, a `research` search layout; S-204 the item page's facts first and two tabs (public-item-parts.ts), `?format=json` on a record. Search and item tests updated where S-193/S-196's panel and T-080b's layout changed by design.
