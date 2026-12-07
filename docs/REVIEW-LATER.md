@@ -8,6 +8,21 @@ Format: `- [ ] T-130a · Backups on a schedule: the Backups tab, the background 
 - [ ] T-130d · `npm run restore`: parts joined, a full backup checked whole (names, manifest, checksums, originals against their names, no case or file/folder clashes) before anything changes, then into an empty database and an empty files folder; the staff guide's Backups page (D-287) · autopilot/T-130d (batch-L1) · risky (a crafted archive; integrity, not authenticity: no signing key) · L1, 2026-12-07 · as T-130a
 - [ ] <id> · <title> · branch · risky or not · merged by, batch · unfixed findings, if any`
 
+## How the review is run (John, 2026-12-07 11:45 CT)
+
+Once the build is finished, bug, security and efficiency checks are done together, in one pass over each item, and the hosted install is used for testing alongside the code review.
+
+- **One pass, three checks.** Each item's review also looks for what it costs a shared host: queries run once per item instead of once per page, whole files read into memory, loops without a limit, work done in a request that belongs in a background job, and packages loaded at start-up that only some requests need.
+- **Order.** Risky and security-sensitive items first, as above; among them the busiest paths first: sign-in, public pages, search, saving records and uploads. Rarely used screens last.
+- **Before the first item: a simulated shared host.** Oculus run as SiteGround runs it (one-request mode behind PHP, and the always-running app), with memory and CPU held to SiteGround's limits for the account (John to find them; until then, cautious guesses, said as such). Record baseline numbers for the main tasks; measure each fix before and after.
+- **The hosted install (oculus.dickinsonhistoricalsociety.org).** Time the same pages and tasks at the start and again after each update John installs, and try each main task there to catch problems that only show on shared hosting. Rules:
+  - Anything that creates or changes data is done on a password-protected test site made for it inside Oculus, never on the DHS Archives or the Dickinson Public Library site.
+  - Test records are clearly named and removed afterwards; nothing is deleted without asking John first.
+  - Light, spaced-out traffic only: no load tests against the live server.
+  - Read-only on the server itself: fixes go through GitHub and John's normal updates, and the live site is checked only after he installs one.
+- **Until the review starts,** the gate's shared-hosting budgets (S-188b, D-273) stay in force.
+- **Results** go in [SHARED-HOSTING.md](SHARED-HOSTING.md): the baseline, each fix's before-and-after numbers, and what the hosted site showed.
+
 ## Waiting for review
 - [ ] T-124a · Artifact icons batch 1: 100 new drawings replacing the first 100 colour variations; replaced ids kept as aliases (aliases.py, ARTIFACT_ICON_ALIASES) that `isArtifactIconId`, `artifactIcon` and the public `/site/artifact-icons/<id>.svg` answer with the new drawing (D-294) · autopilot/T-124a · not risky (fixed shapes from the repository; the public route still answers only a fixed list of ids) · I1, i1-batch, 2026-12-07 10:13 CT
 - [ ] T-124b · Artifact icons batch 2: 100 new drawings · autopilot/T-124b · not risky · I1, i1-batch, 2026-12-07 10:13 CT
