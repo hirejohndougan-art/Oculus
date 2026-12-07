@@ -36,5 +36,6 @@ declare const styles: {
   readonly themeCard: string;
   readonly themeList: string;
   readonly themeName: string;
+  readonly themePreview: string;
 };
 export default styles;

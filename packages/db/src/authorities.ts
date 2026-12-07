@@ -96,6 +96,8 @@ export interface LinkingRecord {
   readonly fields: readonly string[];
   /** The labels it gives the link, as typed (staff only), distinct, sorted. */
   readonly labels: readonly string[];
+  /** The relationship types its links name (T-155b3a), distinct, sorted. */
+  readonly relations: readonly string[];
 }
 
 export interface LinkingRecords {
@@ -289,10 +291,11 @@ export async function recordsLinkingTo(
     workflow_state: string;
     fields: string[];
     labels: (string | null)[];
+    relations: (string | null)[];
   }>(sql`
     WITH linking AS (
       SELECT r.id, r.title, r.kind, r.site_id, r.workflow_state, f.key, f.ord,
-             v ->> 'label' AS label
+             v ->> 'label' AS label, v ->> 'relation' AS relation
       FROM public.records r
       CROSS JOIN LATERAL jsonb_each(r.fields) WITH ORDINALITY AS f(key, value, ord)
       CROSS JOIN LATERAL jsonb_path_query(
@@ -308,7 +311,8 @@ export async function recordsLinkingTo(
     )
     SELECT id::text AS id, title, kind, site_id::text AS site_id, workflow_state,
            array_agg(DISTINCT key ORDER BY key) AS fields,
-           array_agg(DISTINCT label ORDER BY label) AS labels
+           array_agg(DISTINCT label ORDER BY label) AS labels,
+           array_agg(DISTINCT relation ORDER BY relation) AS relations
     FROM linking
     GROUP BY id, title, kind, site_id, workflow_state
     ORDER BY lower(title), title, id
@@ -326,6 +330,7 @@ export async function recordsLinkingTo(
       state: row.workflow_state,
       fields: Object.freeze([...row.fields]),
       labels: Object.freeze(row.labels.filter((l): l is string => l !== null)),
+      relations: Object.freeze(row.relations.filter((l): l is string => l !== null)),
     });
   });
   return Object.freeze({

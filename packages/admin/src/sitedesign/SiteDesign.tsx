@@ -57,6 +57,7 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
+import { ThemePreview } from "./ThemePreview";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
@@ -543,6 +544,36 @@ function ThemesTab(props: {
   const save = useSaveTheme(props.siteId, props.draft);
   const [chosen, setChosen] = useState<string>();
   const [loaded, setLoaded] = useState(0);
+  // Apply (John, 2026-12-07): the theme is saved and put live at once, just
+  // the theme, leaving any other unpublished changes as they are. The
+  // accessibility check's warnings are shown, then confirmed, as on publish.
+  const [warnings, setWarnings] = useState<Confirmation>();
+  const goLive = useMutation({
+    mutationFn: (confirm?: Confirmation["confirm"]) =>
+      api<{ published: string[] }>(
+        `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
+        { body: confirm === undefined ? { only: ["theme"] } : { only: ["theme"], confirm } },
+      ),
+    onSuccess: async () => {
+      setWarnings(undefined);
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) }),
+        queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) }),
+      ]);
+    },
+    onError: (error) => {
+      setWarnings(
+        error instanceof ApiError && error.code === "confirmation_required"
+          ? confirmationOf(issuesOf(error.body))
+          : undefined,
+      );
+    },
+  });
+  const goLiveError =
+    goLive.error instanceof ApiError && goLive.error.code === "confirmation_required"
+      ? null
+      : goLive.error;
+  const busy = save.isPending || goLive.isPending;
   if (themes.data === undefined) {
     return themes.error === null ? (
       <p role="status">Loading…</p>
@@ -572,8 +603,8 @@ function ThemesTab(props: {
         {props.unreadableTheme === null || props.unreadableTheme === undefined ? null : (
           <Note tone="amber" alert>
             The theme this site uses (&ldquo;{props.unreadableTheme}&rdquo;) is missing or
-            can&apos;t be read now, so the public site can&apos;t be drawn with it. Choose another
-            theme below and publish; your other changes are kept.
+            can&apos;t be read now, so the public site can&apos;t be drawn with it. Apply another
+            theme below; your other changes are kept.
           </Note>
         )}
         <ul className={styles.themeList}>
@@ -581,6 +612,7 @@ function ThemesTab(props: {
             const current = props.current?.themeKey === theme.key;
             return (
               <li key={theme.key} className={styles.themeCard}>
+                <ThemePreview themeKey={theme.key} version={theme.version} />
                 <div className={styles.swatches}>
                   {(["page", "surface", "accent", "headerBackground", "text"] as const).map((r) => (
                     <Swatch key={r} color={theme.colors[r]} />
@@ -595,17 +627,27 @@ function ThemesTab(props: {
                   <p className={styles.current}>This site&apos;s theme</p>
                 ) : (
                   <Button
-                    variant="secondary"
-                    isDisabled={save.isPending}
+                    variant="primary"
+                    aria-label={`Apply ${theme.name}`}
+                    isDisabled={busy}
                     onPress={() => {
                       setChosen(theme.name);
-                      save.mutate({
-                        themeKey: theme.key,
-                        adjustments: props.current?.adjustments ?? {},
-                      });
+                      setWarnings(undefined);
+                      goLive.reset();
+                      save.mutate(
+                        {
+                          themeKey: theme.key,
+                          adjustments: props.current?.adjustments ?? {},
+                        },
+                        {
+                          onSuccess: () => {
+                            goLive.mutate(undefined);
+                          },
+                        },
+                      );
                     }}
                   >
-                    {`Use ${theme.name}`}
+                    Apply
                   </Button>
                 )}
               </li>
@@ -636,10 +678,47 @@ function ThemesTab(props: {
             <Note tone="blue">{LOADED}</Note>
           </Status>
         ) : null}
-        {save.isSuccess && chosen !== undefined ? (
+        {warnings !== undefined ? (
+          <div role="alert">
+            <Note tone="amber">
+              {`The accessibility check found things that may make the site harder to use with ${chosen ?? "this theme"}:`}
+              <ul className={records.issues}>
+                {warnings.messages.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </Note>
+            <div className={settings.row}>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setWarnings(undefined);
+                  goLive.reset();
+                }}
+              >
+                Not now
+              </Button>
+              <Button
+                variant="primary"
+                isDisabled={goLive.isPending}
+                onPress={() => {
+                  goLive.mutate(warnings.confirm);
+                }}
+              >
+                Apply anyway
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {goLiveError === null ? null : (
+          <Note tone="amber" alert>
+            {problemText(goLiveError)}
+          </Note>
+        )}
+        {goLive.isSuccess && chosen !== undefined ? (
           // Focus comes here: the button that was pressed is gone.
-          <Status key={save.data.settings.version}>
-            <Note tone="green">The site now uses {chosen}.</Note>
+          <Status key={`applied-${chosen}`}>
+            <Note tone="green">The public site now uses {chosen}.</Note>
           </Status>
         ) : null}
         {save.data === undefined ? null : <Warnings view={save.data.settings} />}

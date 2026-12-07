@@ -1337,6 +1337,13 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+
+export {
+  readRelationshipTypes,
+  saveRelationshipType,
+  RELATIONSHIP_TYPE_TABLE_PRIVILEGES,
+} from "./record-checks.js";
+export type { StoredRelationshipType } from "./record-checks.js";
 // Authority merges (T-138d1) and saved reports (T-143b) are subpaths,
 // `@oculus/db/authority-merges` and `@oculus/db/saved-reports`, loaded only
 // when used (one-request mode's start-up budget).

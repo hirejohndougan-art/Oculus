@@ -101,6 +101,7 @@ const ALL_TABLES = [
   "record_types",
   "record_versions",
   "records",
+  "relationship_types",
   "request_counts",
   "role_assignments",
   "saved_reports",

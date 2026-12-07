@@ -6,6 +6,7 @@
  *
  * STAFF ONLY: link labels are the linking records' own text.
  */
+import { useRelationshipTypes } from "../settings/RelationshipTypes";
 import { useState } from "react";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -20,6 +21,9 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
   const { siteId, recordId } = props;
   const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
   const uses = useAuthorityUses(siteId, recordId, pages.at(-1));
+  // Each relationship read from this side ("photographed by"), T-155b3a.
+  const types = useRelationshipTypes();
+  const inverse = new Map((types.data ?? []).map((t) => [t.type.key, t.type.inverseLabel]));
   const back = <TextLink href={`/sites/${siteId}/authorities`}>Back to authorities</TextLink>;
 
   if (uses.isPending) return <p role="status">Loading…</p>;
@@ -129,6 +133,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
                   <th scope="col">Record</th>
                   <th scope="col">Field</th>
                   <th scope="col">Shown on the link as</th>
+                  <th scope="col">Relationship, from this side</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>
@@ -143,6 +148,11 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
                       </td>
                       <td>{r.fields.join(", ")}</td>
                       <td>{r.labels.length === 0 ? "—" : r.labels.join("; ")}</td>
+                      <td>
+                        {(r.relations ?? []).length === 0
+                          ? "—"
+                          : (r.relations ?? []).map((key) => inverse.get(key) ?? key).join("; ")}
+                      </td>
                       <td>
                         <StatePill state={r.state} />
                       </td>

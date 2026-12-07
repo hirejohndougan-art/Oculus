@@ -1426,7 +1426,16 @@ const IDENTIFIER_KEYS: ReadonlySet<string> = new Set(["value"]);
 const LINK_KEYS: ReadonlySet<string> = new Set(["url", "label"]);
 const RIGHTS_KEYS: ReadonlySet<string> = new Set(["uri", "note"]);
 const PLACE_KEYS: ReadonlySet<string> = new Set(["label", "uri", "recordId"]);
-const RECORD_LINK_KEYS: ReadonlySet<string> = new Set(["recordId", "label"]);
+// `relation` (T-155b1) and the link's details (T-155c) are read and not
+// written: the relation's labels come with T-155b3; the note never.
+const RECORD_LINK_KEYS: ReadonlySet<string> = new Set([
+  "recordId",
+  "label",
+  "relation",
+  "role",
+  "date",
+  "note",
+]);
 
 /** The own data properties of a plain object, all of them in `allowed`, or invalid. */
 function props(

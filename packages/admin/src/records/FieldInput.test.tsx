@@ -97,17 +97,22 @@ describe("a record link field (T-138a)", () => {
   const AGENT = "22222222-2222-4222-8222-222222222222";
 
   function renderLink(recordId: string) {
+    // In a Query client: the link's relation picker reads the relationship types (T-155b3a).
     render(
-      <FieldInput
-        field={LINK}
-        value={{ recordId, label: "Invented Ada Teller" }}
-        onChange={() => undefined}
-        onBlur={() => undefined}
-        errors={undefined}
-        inherited={undefined}
-        siteId={SITE_ID}
-        isReadOnly={false}
-      />,
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <FieldInput
+          field={LINK}
+          value={{ recordId, label: "Invented Ada Teller" }}
+          onChange={() => undefined}
+          onBlur={() => undefined}
+          errors={undefined}
+          inherited={undefined}
+          siteId={SITE_ID}
+          isReadOnly={false}
+        />
+      </QueryClientProvider>,
     );
   }
 
@@ -121,5 +126,49 @@ describe("a record link field (T-138a)", () => {
   it("offers no link while the ID isn't one", () => {
     renderLink("../people");
     expect(screen.queryByRole("link", { name: "Open the linked record" })).toBeNull();
+  });
+});
+
+describe("a record link's relationship (T-155b3a)", () => {
+  it("is picked from the organization's types by name", async () => {
+    const LINK: FieldDefinition = {
+      key: "related",
+      label: "Related",
+      kind: "record_link",
+      required: false,
+      repeatable: false,
+      visibility: "public",
+      inherited: false,
+    };
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queries.setQueryData(
+      ["relationship-types"],
+      [
+        {
+          type: { key: "copy_of", label: "is a copy of", inverseLabel: "has a copy" },
+          version: 1,
+        },
+      ],
+    );
+    const onChange = vi.fn();
+    render(
+      <QueryClientProvider client={queries}>
+        <FieldInput
+          field={LINK}
+          value={{ recordId: "22222222-2222-4222-8222-222222222222", label: "Invented print" }}
+          onChange={onChange}
+          onBlur={() => undefined}
+          errors={undefined}
+          inherited={undefined}
+          siteId="33333333-3333-4333-8333-333333333333"
+          isReadOnly={false}
+        />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Relationship/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "is a copy of (copy_of)" }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ relation: "copy_of", label: "Invented print" }),
+    );
   });
 });

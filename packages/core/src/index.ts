@@ -1415,3 +1415,12 @@ export type {
 } from "./eac-cpf.js";
 export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
 export type { StarterPageKey, StarterSite } from "./starter-site.js";
+
+export {
+  validateRelationshipType,
+  indexRelationshipTypes,
+  isRelationshipKey,
+  RELATIONSHIP_KEY,
+  MAX_RELATIONSHIP_TYPES,
+} from "./record-links.js";
+export type { RelationshipType } from "./record-links.js";
