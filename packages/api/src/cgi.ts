@@ -30,6 +30,7 @@
 import { realpathSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { argon2OnMainThread } from "@oculus/core";
+import { eadOnCallingThread } from "@oculus/service";
 import { pathToFileURL } from "node:url";
 import { openDatabase, type Database, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
@@ -172,6 +173,8 @@ export async function answerCgiRequest(
   // One request per process: password hashing on this thread, never a
   // worker thread, whose V8 shared hosting may refuse memory for (D-241).
   argon2OnMainThread(true);
+  // EAD files too, with smaller limits (S-174, D-272).
+  eadOnCallingThread(true);
   const method = request.method.toUpperCase();
   if (!METHODS.has(method)) return errorAnswer(405, "Method not allowed");
   const url = env.OCULUS_DATABASE_URL;
@@ -188,7 +191,7 @@ export async function answerCgiRequest(
     return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
   }
   const db = openDatabase(url, cgiPoolOptions());
-  // With the names kept in Oculus (S-197, D-283): one small query.
+  // With the names kept in Oculus (S-197, D-289): one small query.
   const paths = await loadPathSites(env, envPaths, db, err);
   const route: PathRoute =
     paths === undefined ? { kind: "other" } : routePathSite(paths, request.url, request.headers);

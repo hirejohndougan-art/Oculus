@@ -8,7 +8,7 @@ import {
   suggestPathSiteName,
 } from "./site-path-names.js";
 
-describe("a site's public path name (S-197, D-283)", () => {
+describe("a site's public path name (S-197, D-289)", () => {
   it("takes lower-case letters and digits joined by single hyphens, at most 40", () => {
     for (const ok of ["library", "dpl", "dickinson-public-library", "a1", "x".repeat(40)]) {
       expect([ok, pathSiteNameIssue(ok, ["publicPath"])]).toEqual([ok, undefined]);

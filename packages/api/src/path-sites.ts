@@ -37,7 +37,7 @@ const ADMIN_ORIGIN_ENV = "OCULUS_ADMIN_ORIGIN";
 /** The stand-in hosts' shared ending: `.invalid` never resolves (RFC 6761). */
 export const PATH_SITE_HOST_SUFFIX = ".path-site.invalid";
 
-/** The name rules (shape, length, reserved names) are core's (D-283). */
+/** The name rules (shape, length, reserved names) are core's (D-289). */
 export { RESERVED_PATH_SITE_NAMES };
 
 export interface PathSite {
@@ -59,7 +59,7 @@ export interface PathSiteFormer {
 export interface PathSites {
   readonly adminOrigin: string;
   readonly sites: readonly PathSite[];
-  /** Former names kept in Oculus (S-197, D-283); none from the settings file. */
+  /** Former names kept in Oculus (S-197, D-289); none from the settings file. */
   readonly formers?: readonly PathSiteFormer[];
 }
 
@@ -94,7 +94,7 @@ function pathSite(adminOrigin: string, name: string, siteId: string): PathSite {
 
 /**
  * The settings file's path sites with the names kept in Oculus added
- * (S-197, D-283). The settings file wins on a clash: a stored name it
+ * (S-197, D-289). The settings file wins on a clash: a stored name it
  * lists, or a stored name for a site it lists, is left out. A stored name
  * that breaks the rules (a name Oculus has since reserved, say) is left
  * out too, never served. Former names are kept only while they point at a
@@ -220,7 +220,7 @@ export function pathSiteSettings(
 }
 
 /**
- * The path sites for one request or cron run (S-197, D-283): the settings
+ * The path sites for one request or cron run (S-197, D-289): the settings
  * file's, with the names kept in Oculus read from `db` (one small query).
  * When they can't be read (the database update that adds them isn't
  * installed yet, say) the settings file's are used alone and the reason

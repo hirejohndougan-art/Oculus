@@ -2,6 +2,38 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 04:54 CT — C3 — S-197 A new site gets its public address in Oculus
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `site_public_paths` and its change log (migration 0292); core's name rules and reserved names (every admin route segment); service createSite/setSitePublicPath/listSitePublicPaths; `GET /api/sites/public-paths`, `PUT /api/sites/:id/public-path`; connector `create_site` (publicPath) and `set_site_public_path`; Settings › Sites column and field; cgi.ts and cgi-cron.ts read the names (`loadPathSites`). Branch autopilot/S-197.
+- Decisions: D-289 (amends D-230)
+- Review: independent subagent review found 2 high, 1 medium, the missing decision and lows; fixed with tests; re-review: safe
+- Gate: PASS on the branch · tests_passing 8219 (was 8193) · npm audit clean; after merging main: typecheck, Prettier, targeted tests
+- Next: S-198 (C3); S-233, S-234 follow-ups. For John: nothing to do on the server; the live `archives=` line keeps working. The library site can now get its address in System settings › Sites (or keep its OCULUS_PATH_SITES line).
+
+## 2026-12-07 05:15 CT — J1 chat — S-174 EAD import in one-request mode without a worker thread
+- Result: done (merged, not reviewed in Stage 3; its own independent review done)
+- What changed: `eadOnCallingThread(true)` in cgi.ts and always-on.ts; the calling thread's 12 MB and 5,000-unit limits, units counted from the raw bytes before parsing; the worker checks its real heap limit; messages say "on this server". Branch autopilot/S-174.
+- Decisions: D-272
+- Review: independent subagent review: safe; fixed its findings (wrong advice to use a background import; a 12 MB file with 144,000 units parsed before the count; no test that cgi.ts turns the switch on)
+- Gate: no full gate; targeted tests 80 passed (1 skipped: the ceiling test, where NODE_OPTIONS sets the heap flag), typecheck, lint, Prettier
+- Next: a follow-up for refusing over-12 MB EAD uploads before receiving them on shared hosting
+
+## 2026-12-07 05:10 CT — J1 chat — S-175 Backups on shared hosting when pg_dump is missing or older than the server
+- Result: done (merged, not reviewed in Stage 3; its own independent review done)
+- What changed: backup.ts `toolCandidates`/`findToolsAtLeast` (PATH, versioned install folders, PG_BIN alone when set); host check uses the server's version; update.sh --migrate backs up into ~/oculus-backups first, or stops unless --host-backup-confirmed; README and D-271. Branch autopilot/S-175.
+- Decisions: D-271
+- Review: independent subagent review: no security hole; two bugs (an old or broken first pg_dump stopped the search before it ran) and relative PATH entries, fixed with tests
+- Gate: full gate on the branch before the review fixes: 8173 passed, 8 failed, all environment-only or flaky (also on main here); after fixes: targeted tests 428 passed, typecheck, lint, Prettier · npm audit not rerun
+- Next: L1 (T-130) builds on it; T-126 must use D-271's rule
+
+## 2026-12-07 04:25 CT — L2 — T-123a Decision: data-only widget and section packs
+- Result: built, not reviewed (decision only, as the task says; T-123 split into T-123a to T-123d, T-123b waits on T-131b and T-131e)
+- What changed: D-283 (amends D-025 and D-132): what a pack may hold, the check before install, who installs, presets copied not linked, the signed directory. Branch autopilot/T-123a.
+- Decisions: D-283
+- Review: not reviewed (merged in L2's batch, reviewed later)
+- Gate: not run (docs only); Prettier on DECISIONS.md
+- Next: T-122 (L2)
+
 ## 2026-12-07 CT — S-186 run — S-186b to e The always-running app on SiteGround
 - Result: merged, not reviewed; S-186 marked [x]; the Site Tools step is John's (S-176 (5))
 - What changed: `always-on.ts` (the app, `npm start`), `always-on-settings.ts`; cgi.ts's server options and answering shared with it; index.php tries the app (token, version, files folder) and falls back to one-request mode; the host check's "Always-running app"; update.sh sends SIGHUP or says to restart it; README steps; `oculus.env.example`.

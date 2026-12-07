@@ -833,6 +833,34 @@ describe("backup and restore", () => {
     expect(await readdir(dir)).toEqual([]);
   }, 60_000);
 
+  it("passes a broken and an older pg_dump first on PATH to use one as new as the server (S-175)", async () => {
+    const { testDb } = await populated();
+    // The real pg_dump alone in a folder (no pg_config beside it, which would
+    // name the real folder first).
+    const real = await directory();
+    await symlink(
+      join(await findTools(process.env, ["pg_dump"]), "pg_dump"),
+      join(real, "pg_dump"),
+    );
+    const broken = await directory();
+    await writeFile(join(broken, "pg_dump"), "#!/bin/sh\nexit 3\n");
+    await chmod(join(broken, "pg_dump"), 0o755);
+    const old = await directory();
+    // Only its version is ever asked: a pg_dump far older than any server.
+    await writeFile(join(old, "pg_dump"), '#!/bin/sh\necho "pg_dump (PostgreSQL) 9.1"\n');
+    await chmod(join(old, "pg_dump"), 0o755);
+    const dir = await directory();
+    const lines: string[] = [];
+    await backup({
+      connectionString: testDb.url,
+      file: join(dir, "path.oculus-backup"),
+      env: { PATH: [broken, old, real].join(":") },
+      log: (line) => lines.push(line),
+    });
+    expect((await stat(join(dir, "path.oculus-backup"))).size).toBeGreaterThan(0);
+    expect(lines.join("\n")).toContain(`from ${real}`);
+  }, 120_000);
+
   it("keeps its snapshot through idle and statement timeouts, and a lost session after pg_dump", async () => {
     const { testDb } = await populated();
     // The snapshot transaction sits idle while pg_dump starts (2 s here).

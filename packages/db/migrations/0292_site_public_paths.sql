@@ -1,4 +1,4 @@
--- Each site's public path name, kept in Oculus (S-197, D-283, amends
+-- Each site's public path name, kept in Oculus (S-197, D-289, amends
 -- D-230). Numbered 0292, reserved in docs/SPRINT.md.
 --
 -- On shared hosting every public site lives at `<admin origin>/<name>/`.

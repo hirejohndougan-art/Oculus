@@ -4,6 +4,7 @@
 #   bash ~/oculus-app/deploy/siteground/update.sh --when-due      (cron, every 5 min)
 #   bash ~/oculus-app/deploy/siteground/update.sh                 (now, by hand)
 #   bash ~/oculus-app/deploy/siteground/update.sh --migrate FILE  (you, by hand)
+#   ... --migrate FILE --host-backup-confirmed  (when Oculus can't back up)
 #
 # Two copies of Oculus take turns: ~/oculus-src and ~/oculus-b (change with
 # OCULUS_SLOT_A / OCULUS_SLOT_B). ~/oculus-app is a link to the one in use;
@@ -19,6 +20,10 @@
 #   owner's settings file. That runs the migrations and the writer's grants
 #   as the owner (with-env.js), then switches over. The owner's password is
 #   only needed then, never kept for cron.
+# - Before any database change, the database is backed up (D-271) to
+#   OCULUS_BACKUP_DIR (default ~/oculus-backups). If no backup can be made
+#   (no pg_dump as new as the database here), nothing changes unless you add
+#   --host-backup-confirmed, saying you made one with your host yourself.
 # - One run at a time (a lock folder); everything goes to ~/oculus-update.log.
 set -uo pipefail
 
@@ -62,10 +67,17 @@ log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }
 
 MIGRATE_ENV=""
+HOST_BACKUP_CONFIRMED=""
 if [ "${1:-}" = "--migrate" ]; then
   MIGRATE_ENV="${2:-}"
   if [ -z "$MIGRATE_ENV" ] || [ ! -r "$MIGRATE_ENV" ]; then
-    echo "Usage: update.sh --migrate <owner's settings file, e.g. ~/oculus-owner.env>" >&2
+    echo "Usage: update.sh --migrate <owner's settings file, e.g. ~/oculus-owner.env> [--host-backup-confirmed]" >&2
+    exit 2
+  fi
+  if [ "${3:-}" = "--host-backup-confirmed" ]; then
+    HOST_BACKUP_CONFIRMED=yes
+  elif [ -n "${3:-}" ]; then
+    echo "Usage: update.sh --migrate <owner's settings file> [--host-backup-confirmed]" >&2
     exit 2
   fi
 elif [ "${1:-}" = "--when-due" ]; then
@@ -184,6 +196,21 @@ if [ -n "$MIGRATE_ENV" ]; then
   WRITER="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WRITER_ROLE??"")})' "$MIGRATE_ENV" "$NEXT/packages/api/dist/with-env.js")"
   if [ -z "$WRITER" ]; then
     say "update: $MIGRATE_ENV doesn't name OCULUS_WRITER_ROLE; nothing changed."
+    exit 1
+  fi
+  # A backup first (D-271), made by the new copy's tools as the owner, into
+  # a private folder. Without one, nothing changes unless the person said
+  # they made one with their host.
+  BACKUP_DIR="${OCULUS_BACKUP_DIR:-$HOME/oculus-backups}"
+  BACKUP_FILE="$BACKUP_DIR/before-${NEW:0:8}-$(date -u '+%Y%m%dT%H%M%SZ').oculus-backup"
+  if (umask 077 && mkdir -p "$BACKUP_DIR") && chmod 700 "$BACKUP_DIR" &&
+    "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/backup-cli.js" backup "$BACKUP_FILE" >>"$LOG" 2>&1 &&
+    [ -s "$BACKUP_FILE" ]; then
+    say "update: the database is backed up in $BACKUP_FILE."
+  elif [ -n "$HOST_BACKUP_CONFIRMED" ]; then
+    say "update: Oculus couldn't back up the database (details in $LOG); going on because you confirmed your host's own backup (--host-backup-confirmed)."
+  else
+    say "update: Oculus couldn't back up the database (details in $LOG), so the database changes didn't run and the site stays on ${CUR:0:8}. Make a backup with your host (SiteGround: Site Tools > Security > Backups > Create), then run this again with --host-backup-confirmed added at the end; or install PostgreSQL client tools as new as the database and set PG_BIN in the owner's settings file."
     exit 1
   fi
   say "update: running ${NEW:0:8}'s database changes as the owner."
