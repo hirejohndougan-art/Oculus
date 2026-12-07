@@ -2,18 +2,54 @@
 // Quick capture (T-145b, D-329): find a record by its number and take photos
 // onto it (the back camera, images only), or save a new draft from a few
 // quick fields and go straight on to its photos. Every name is invented.
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { quickFields } from "./QuickCapture";
+import { memoryStore } from "./captureQueue.fixtures";
+import { setCaptureStore } from "./useCaptureQueue";
 import type { FieldDefinition, FieldTemplate } from "./model";
 import { A1, ALL, RECORD_ID, STORED, TEMPLATE, TYPES_REPLY } from "./records.fixtures";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  setCaptureStore(undefined);
 });
+
+/** XMLHttpRequest that takes every upload. */
+function fakeXhr() {
+  const sent: string[] = [];
+  class FakeXhr {
+    upload = { onprogress: null };
+    status = 0;
+    responseText = "";
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    private url = "";
+    open(_m: string, url: string) {
+      this.url = url;
+    }
+    setRequestHeader() {
+      // Headers aren't checked here (captureQueue.test.ts does).
+    }
+    send() {
+      sent.push(this.url);
+      setTimeout(() => {
+        this.status = 201;
+        this.responseText = JSON.stringify({ file: { id: "f" }, created: true });
+        this.onload?.();
+      }, 0);
+    }
+    abort() {
+      // Never aborted here.
+    }
+  }
+  vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  return sent;
+}
 
 const field = (key: string, label: string, kind: string, repeatable = false): FieldDefinition =>
   ({
@@ -163,5 +199,91 @@ describe("Quick capture", () => {
       await screen.findByText(/Photos are added here to items and archival units only/),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Take photos" })).toBeNull();
+  });
+
+  it("keeps a draft and its photos on the phone without signal, and sends them when it is back (T-145c)", async () => {
+    const store = memoryStore();
+    setCaptureStore(store);
+    let up = false;
+    const scan = "55555555-5555-4555-8555-555555555555";
+    const sent = server({
+      "POST /api/records": (req: { body: unknown }) => {
+        if (!up) return [503, { error: "unavailable" }];
+        const kind = (req.body as { record: { kind: string } }).record.kind;
+        return [201, { record: { id: kind === "object" ? RECORD_ID : scan }, version: 1 }];
+      },
+    });
+    const uploads = fakeXhr();
+    const user = userEvent.setup();
+    const { container } = renderAt(`/sites/${SITE_1}/capture`);
+    await user.click(await screen.findByRole("button", { name: /What is it\?/ }));
+    await user.click(await screen.findByRole("option", { name: "Lantern" }));
+    await user.type(screen.getByRole("textbox", { name: /Title/ }), "Invented tin lantern");
+    await user.click(screen.getByRole("button", { name: "Save the draft" }));
+    expect(await screen.findByText(/this draft is kept on this phone/)).toBeTruthy();
+    const camera = container.querySelector('input[type="file"][capture="environment"]');
+    if (!(camera instanceof HTMLInputElement)) throw new Error("no camera input");
+    await user.upload(camera, new File(["jpeg"], "front.jpg", { type: "image/jpeg" }));
+    const list = await screen.findByRole("list", { name: "Waiting to be sent" });
+    await waitFor(() => {
+      expect(list.textContent).toContain("New draft: Invented tin lantern");
+      expect(list.textContent).toContain("Photo front.jpg, for Invented tin lantern");
+    });
+    expect(store.rows.size).toBe(2);
+    expect(uploads).toEqual([]);
+
+    up = true;
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => {
+      expect([...store.rows.values()].filter((e) => e.state !== "sent")).toEqual([]);
+    });
+    expect(uploads).toEqual([`/api/records/${scan}/files`]);
+    const scanPost = sent.filter((s) => s.method === "POST").at(-1);
+    expect(scanPost?.body).toMatchObject({
+      record: { kind: "digital_asset", represents: RECORD_ID, title: "front.jpg" },
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("list", { name: "Waiting to be sent" })).toBeNull();
+    });
+  });
+
+  it("sends photos of a found record through the queue, and shows a refusal to try again", async () => {
+    const store = memoryStore();
+    setCaptureStore(store);
+    server({
+      "GET /api/records?q=2026.4.1&limit=10": [
+        200,
+        {
+          records: [
+            {
+              recordId: RECORD_ID,
+              title: STORED.title,
+              kind: "object",
+              recordTypeKey: "lantern",
+              siteId: SITE_1,
+              state: "draft",
+              version: 3,
+              updatedAt: STORED.updatedAt,
+            },
+          ],
+        },
+      ],
+      "POST /api/records": [413, { error: "too_large" }],
+    });
+    fakeXhr();
+    const user = userEvent.setup();
+    const { container } = renderAt(`/sites/${SITE_1}/capture`);
+    await user.type(await screen.findByRole("textbox", { name: "ID number or title" }), "2026.4.1");
+    await user.click(screen.getByRole("button", { name: "Find" }));
+    await screen.findByRole("button", { name: "Take photos" });
+    const camera = container.querySelector('input[type="file"][capture="environment"]');
+    if (!(camera instanceof HTMLInputElement)) throw new Error("no camera input");
+    await user.upload(camera, new File(["jpeg"], "side.jpg", { type: "image/jpeg" }));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByText(/Its record couldn't be made/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Delete this photo" }));
+    await waitFor(() => {
+      expect(store.rows.size).toBe(0);
+    });
   });
 });
