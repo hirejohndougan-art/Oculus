@@ -122,15 +122,21 @@ export function collectionEventOperations(run: Runner): CollectionEventOperation
         if (!isRecordId(recordId)) return UNKNOWN_RECORD();
         if (!(await may(tx, org, access.value, recordId, "records.view"))) return UNKNOWN_RECORD();
         const out: CollectionEventView[] = [];
+        // Each agent's visibility worked out once per list.
+        const seen = new Map<string, boolean>();
+        const mayView = async (id: RecordId): Promise<boolean> => {
+          const known = seen.get(id);
+          if (known !== undefined) return known;
+          const answer = await may(tx, org, access.value, id, "records.view");
+          seen.set(id, answer);
+          return answer;
+        };
         for (const stored of await readCollectionEvents(tx, org, recordId)) {
           const view = viewOf(stored);
           if (view === undefined) continue;
           // Who did it: shown only when the person may see that agent too.
           const agentId = view.event.agentId;
-          if (
-            agentId !== undefined &&
-            !(await may(tx, org, access.value, agentId, "records.view"))
-          ) {
+          if (agentId !== undefined && !(await mayView(agentId))) {
             const rest: Record<string, unknown> = { ...view.event };
             delete rest.agentId;
             out.push(
