@@ -1,0 +1,377 @@
+/**
+ * A record's collection management events on its page (T-159b1, D-331):
+ * what happened to it and when (processed, rehoused, digitized, conserved,
+ * appraised, restrictions reviewed, cataloged, or the organization's own),
+ * who did it, the outcome and a note, the most recent first; and "Add an
+ * event" for people who may edit the record.
+ *
+ * Events are never changed or deleted: a mistake is put right by adding a
+ * later event that names it ("Puts right"), and both stay listed.
+ *
+ * Staff-only. The panel is shown only when the server answers (it decides
+ * who may read). Every value is rendered as text by React, never as HTML.
+ */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../api";
+import { CatalogPicker } from "../accessions/CatalogPicker";
+import { Button, Note, TextLink } from "../components/ui";
+import { recordPath } from "../records/model";
+import styles from "../records/Records.module.css";
+import { Choice, TextInput } from "../records/controls";
+import { errorText } from "../storage/Storage";
+import { useRecordHeads } from "../storage/queries";
+
+export const EVENT_TYPE_LABELS: Readonly<Record<string, string>> = {
+  processed: "Processed",
+  rehoused: "Rehoused",
+  digitized: "Digitized",
+  conserved: "Conserved",
+  appraised: "Appraised",
+  restrictions_reviewed: "Restrictions reviewed",
+  cataloged: "Cataloged",
+  other: "Other (name it)",
+};
+
+/** The longest one-line value (core's MAX_EVENT_LINE). */
+const MAX_LINE = 200;
+/** The longest note (core's MAX_STORAGE_NOTE_LENGTH). */
+const MAX_NOTE = 2_000;
+
+export interface CollectionEvent {
+  readonly id: string;
+  readonly recordId: string;
+  readonly type: string;
+  readonly label?: string;
+  readonly on: string;
+  readonly agentId?: string;
+  readonly by?: string;
+  readonly outcome?: string;
+  readonly note?: string;
+  readonly corrects?: string;
+}
+
+export interface CollectionEventView {
+  readonly event: CollectionEvent;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+}
+
+export const eventsKey = (recordId: string) => ["record-events", recordId] as const;
+
+/** An event's name in words: the organization's own for "other". */
+export function eventName(event: Pick<CollectionEvent, "type" | "label">): string {
+  if (event.type === "other") return event.label ?? "Other";
+  return EVENT_TYPE_LABELS[event.type] ?? event.type;
+}
+
+/** Today in the browser's time zone, `YYYY-MM-DD` (the server checks against the organization's). */
+function localToday(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export interface EventForm {
+  readonly type: string;
+  readonly label: string;
+  readonly on: string;
+  readonly agentId: string;
+  readonly by: string;
+  readonly outcome: string;
+  readonly note: string;
+  readonly corrects: string;
+}
+
+/**
+ * What is sent for the form: trimmed, empty boxes left out, the label only
+ * for "other", and who did it as an agent record or in words, never both.
+ */
+export function eventBody(form: EventForm): Record<string, string> {
+  const body: Record<string, string> = { type: form.type, on: form.on.trim() };
+  const put = (key: string, value: string) => {
+    const v = value.trim();
+    if (v !== "") body[key] = v;
+  };
+  if (form.type === "other") put("label", form.label);
+  if (form.agentId !== "") body.agentId = form.agentId;
+  else put("by", form.by);
+  put("outcome", form.outcome);
+  put("note", form.note);
+  if (form.corrects !== "") body.corrects = form.corrects;
+  return body;
+}
+
+const EMPTY: Omit<EventForm, "on"> = {
+  type: "",
+  label: "",
+  agentId: "",
+  by: "",
+  outcome: "",
+  note: "",
+  corrects: "",
+};
+
+function AddEvent(props: {
+  readonly recordId: string;
+  readonly events: readonly CollectionEventView[];
+  readonly onDone: (saved: boolean) => void;
+}) {
+  const queries = useQueryClient();
+  const [form, setForm] = useState<EventForm>({ ...EMPTY, on: localToday() });
+  const [agentTitle, setAgentTitle] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<EventForm>) => {
+    setForm({ ...form, ...patch });
+  };
+
+  async function save() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api(`/api/records/${encodeURIComponent(props.recordId)}/events`, {
+        method: "POST",
+        body: { event: eventBody(form) },
+      });
+      await queries.invalidateQueries({ queryKey: eventsKey(props.recordId) });
+      props.onDone(true);
+    } catch (error) {
+      setProblem(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const ready =
+    form.type !== "" && form.on.trim() !== "" && (form.type !== "other" || form.label.trim() !== "");
+
+  return (
+    <fieldset className={styles.fieldset}>
+      <legend className={styles.legend}>Add an event</legend>
+      <Choice
+        label="What happened"
+        value={form.type}
+        options={Object.entries(EVENT_TYPE_LABELS).map(([id, label]) => ({ id, label }))}
+        onChange={(type) => {
+          set({ type });
+        }}
+        isRequired
+      />
+      {form.type === "other" ? (
+        <TextInput
+          label="Name for it"
+          value={form.label}
+          onChange={(label) => {
+            set({ label });
+          }}
+          maxLength={MAX_LINE}
+          help='For example "Pest inspection".'
+          isRequired
+        />
+      ) : null}
+      <TextInput
+        label="Day it happened"
+        value={form.on}
+        onChange={(on) => {
+          set({ on });
+        }}
+        maxLength={10}
+        help="YYYY-MM-DD, not after today."
+        isRequired
+      />
+      {form.agentId === "" ? (
+        <>
+          <TextInput
+            label="Who did it (in words)"
+            value={form.by}
+            onChange={(by) => {
+              set({ by });
+            }}
+            maxLength={MAX_LINE}
+            help="Or find a person or organization in the catalog below."
+          />
+          <CatalogPicker
+            label="Find who did it in the catalog"
+            want="agent"
+            verb="Choose"
+            onChoose={(hit) => {
+              setAgentTitle(hit.title);
+              set({ agentId: hit.recordId, by: "" });
+            }}
+          />
+        </>
+      ) : (
+        <p>
+          Who did it: <strong>{agentTitle}</strong>{" "}
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setAgentTitle("");
+              set({ agentId: "" });
+            }}
+          >
+            Change
+          </Button>
+        </p>
+      )}
+      <TextInput
+        label="Outcome"
+        value={form.outcome}
+        onChange={(outcome) => {
+          set({ outcome });
+        }}
+        maxLength={MAX_LINE}
+        help="One line, for example “Moved to 3 acid-free boxes”."
+      />
+      <TextInput
+        label="Note"
+        value={form.note}
+        onChange={(note) => {
+          set({ note });
+        }}
+        maxLength={MAX_NOTE}
+        multiline
+      />
+      {props.events.length === 0 ? null : (
+        <Choice
+          label="Puts right an earlier event"
+          value={form.corrects}
+          options={[
+            { id: "", label: "No, a new event" },
+            ...props.events.map((v) => ({
+              id: v.event.id,
+              label: `${eventName(v.event)}, ${v.event.on}`,
+            })),
+          ]}
+          onChange={(corrects) => {
+            set({ corrects });
+          }}
+          help="Events are never changed. To put one right, add the right event here and name the one it corrects."
+        />
+      )}
+      <div className={styles.actions}>
+        <Button variant="primary" onPress={() => void save()} isDisabled={busy || !ready}>
+          Add the event
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            props.onDone(false);
+          }}
+          isDisabled={busy}
+        >
+          Cancel
+        </Button>
+      </div>
+      {problem === null ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+    </fieldset>
+  );
+}
+
+function Who(props: { readonly event: CollectionEvent }) {
+  const heads = useRecordHeads(props.event.agentId === undefined ? [] : [props.event.agentId]);
+  const id = props.event.agentId;
+  if (id !== undefined) {
+    const head = heads.get(id);
+    const title = head?.title ?? "A person or organization";
+    const siteId = head?.siteId ?? null;
+    const href = siteId === null ? undefined : recordPath(siteId, id);
+    return <>by {href === undefined ? title : <TextLink href={href}>{title}</TextLink>}</>;
+  }
+  return props.event.by === undefined ? null : <>by {props.event.by}</>;
+}
+
+export function RecordEvents(props: {
+  readonly recordId: string;
+  readonly canAdd: boolean;
+  readonly userId?: string | undefined;
+}) {
+  const enc = encodeURIComponent(props.recordId);
+  const list = useQuery({
+    queryKey: eventsKey(props.recordId),
+    queryFn: () =>
+      api<{ events: readonly CollectionEventView[] }>(`/api/records/${enc}/events`).then(
+        (reply) => reply.events,
+      ),
+    retry: false,
+  });
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  if (list.data === undefined) return null;
+  const events = list.data;
+  const byId = new Map(events.map((v) => [v.event.id, v.event]));
+  const corrected = new Set(
+    events.map((v) => v.event.corrects).filter((c): c is string => c !== undefined),
+  );
+  const titleId = `events-${props.recordId}`;
+
+  return (
+    <section className={styles.panel} aria-labelledby={titleId}>
+      <h2 id={titleId} className={styles.sectionTitle}>
+        Events
+      </h2>
+      <p className={styles.meta}>
+        What was done to it and when: processing, rehousing, digitizing, conservation and more.
+        Staff only.
+      </p>
+      {events.length === 0 ? (
+        <p className={styles.meta}>No events recorded yet.</p>
+      ) : (
+        <ul aria-label="Events">
+          {events.map((v) => {
+            const e = v.event;
+            const target = e.corrects === undefined ? undefined : byId.get(e.corrects);
+            return (
+              <li key={e.id}>
+                <strong>{eventName(e)}</strong>, {e.on} <Who event={e} />
+                {e.outcome === undefined ? null : <>: {e.outcome}</>}
+                {corrected.has(e.id) ? (
+                  <>
+                    {" "}
+                    <span className={styles.meta}>(put right by a later event)</span>
+                  </>
+                ) : null}
+                {target === undefined ? null : (
+                  <div className={styles.meta}>
+                    Puts right: {eventName(target)}, {target.on}
+                  </div>
+                )}
+                {e.note === undefined ? null : <div>{e.note}</div>}
+                <div className={styles.meta}>
+                  Written down {v.recordedAt.slice(0, 10)}
+                  {props.userId !== undefined && v.recordedBy === props.userId ? " by you" : ""}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {added ? <p role="status">Event added.</p> : null}
+      {!props.canAdd ? null : adding ? (
+        <AddEvent
+          recordId={props.recordId}
+          events={events}
+          onDone={(saved) => {
+            setAdding(false);
+            setAdded(saved);
+          }}
+        />
+      ) : (
+        <Button
+          variant="secondary"
+          onPress={() => {
+            setAdded(false);
+            setAdding(true);
+          }}
+        >
+          Add an event
+        </Button>
+      )}
+    </section>
+  );
+}
