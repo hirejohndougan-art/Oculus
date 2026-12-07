@@ -1939,7 +1939,7 @@ describe("a list request's last seconds (S-104)", () => {
   });
 });
 
-describe("sets: one per top-level collection (S-281, D-336)", () => {
+describe("sets: one per collection at the top of the site's arrangement (S-281, D-336)", () => {
   const ids: Record<string, string> = {};
   const unit = async (title: string, level: string, parentId?: string) =>
     makeAs(w, w.a, w.a1, {
@@ -1964,6 +1964,20 @@ describe("sets: one per top-level collection (S-281, D-336)", () => {
     }
     throw new Error("too many pages");
   };
+  /** Every set spec ListSets names, page by page. */
+  const allSets = async (): Promise<string[]> => {
+    const seen: string[] = [];
+    let reply = await oai("verb=ListSets");
+    for (let pages = 0; pages < 10; pages++) {
+      if (errorCode(reply.body) !== undefined) return [`error:${String(errorCode(reply.body))}`];
+      seen.push(...setSpecs(reply.body));
+      const token = tokenIn(reply.body);
+      if (token === undefined) return seen.sort();
+      reply = await oai(`verb=ListSets&resumptionToken=${token}`);
+    }
+    throw new Error("too many pages");
+  };
+  const spec = (id: string | undefined): string => `collection:${id ?? ""}`;
 
   beforeAll(async () => {
     ok(
@@ -1990,7 +2004,7 @@ describe("sets: one per top-level collection (S-281, D-336)", () => {
     ids.f1 = await unit("Invented file A1", "file", ids.s1);
     await publishAs(w, w.a, ids.f1);
     ids.secret = await unit("Invented secret series", "series", ids.fonds);
-    ids.f2 = await unit("Invented file under the secret series", "file", ids.secret);
+    ids.f2 = await unit("Invented loose file", "file", ids.secret);
     await publishAs(w, w.a, ids.f2);
     // A scan of the public file: in the fonds' set too.
     ids.scan = await makeAs(w, w.a, w.a1, {
@@ -2017,11 +2031,13 @@ describe("sets: one per top-level collection (S-281, D-336)", () => {
     await stamps.check();
   }, 120_000);
 
-  it("ListSets names the site's shown top-level collections by their public titles, nothing else", async () => {
+  it("ListSets names the site's shown collections at the top of its arrangement by their public titles, nothing else", async () => {
     const reply = await oai("verb=ListSets");
     expect(errorCode(reply.body)).toBeUndefined();
+    // The file under the unpublished series looks top-level on the site's
+    // pages: it is a set of its own, so the sets say nothing of the series.
     expect(setSpecs(reply.body).sort()).toEqual(
-      [`collection:${ids.fonds ?? ""}`, `collection:${ids.other ?? ""}`].sort(),
+      [spec(ids.fonds), spec(ids.other), spec(ids.f2)].sort(),
     );
     expect(reply.body).toContain("<setName>Invented family fonds</setName>");
     expect(reply.body).toContain("<setName>Invented club minutes</setName>");
@@ -2033,79 +2049,107 @@ describe("sets: one per top-level collection (S-281, D-336)", () => {
 
   it("a set's list holds the collection, its shown parts and their scans, each with the set's spec; never what sits under a part the site doesn't show", async () => {
     const listed = await listAll(
-      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.fonds ?? ""}`,
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.fonds)}`,
     );
     expect(listed.sort()).toEqual(
       [ids.fonds, ids.s1, ids.f1, ids.scan].map((id) => `${PREFIX}${id ?? ""}`).sort(),
     );
-    const reply = await oai(
-      `verb=ListRecords&metadataPrefix=oai_dc&set=collection:${ids.fonds ?? ""}`,
-    );
-    expect(setSpecs(reply.body)).toEqual(Array(4).fill(`collection:${ids.fonds ?? ""}`));
+    const reply = await oai(`verb=ListRecords&metadataPrefix=oai_dc&set=${spec(ids.fonds)}`);
+    expect(setSpecs(reply.body)).toEqual(Array(4).fill(spec(ids.fonds)));
     expect(reply.body).not.toContain("secret");
-    const other = await listAll(
-      `verb=ListRecords&metadataPrefix=oai_dc&set=collection:${ids.other ?? ""}`,
+    expect(await listAll(`verb=ListRecords&metadataPrefix=oai_dc&set=${spec(ids.other)}`)).toEqual([
+      `${PREFIX}${ids.other ?? ""}`,
+    ]);
+    expect(await listAll(`verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.f2)}`)).toEqual(
+      [`${PREFIX}${ids.f2 ?? ""}`],
     );
-    expect(other).toEqual([`${PREFIX}${ids.other ?? ""}`]);
   });
 
-  it("a set that isn't a shown top-level collection here matches nothing, and says nothing of it", async () => {
-    for (const spec of [
-      `collection:${ids.s1 ?? ""}`,
-      `collection:${ids.secret ?? ""}`,
-      `collection:${ids.draftFonds ?? ""}`,
-      `collection:${ids.onA2 ?? ""}`,
-      `collection:${published}`,
-      `collection:${newRecordId()}`,
-      `collection:${(ids.fonds ?? "").toUpperCase()}`,
+  it("a set that isn't a shown collection at the top here matches nothing, and says nothing of it", async () => {
+    for (const set of [
+      spec(ids.s1),
+      spec(ids.f1),
+      spec(ids.scan),
+      spec(ids.secret),
+      spec(ids.draftFonds),
+      spec(ids.onA2),
+      spec(published),
+      spec(newRecordId()),
+      spec((ids.fonds ?? "").toUpperCase()),
       `type:${ids.fonds ?? ""}`,
       "collection:",
     ]) {
       const reply = await oai(
-        `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${encodeURIComponent(spec)}`,
+        `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${encodeURIComponent(set)}`,
       );
-      expect([spec, errorCode(reply.body)]).toEqual([spec, "noRecordsMatch"]);
+      expect([set, errorCode(reply.body)]).toEqual([set, "noRecordsMatch"]);
       expect(reply.body).not.toContain("<header");
     }
   });
 
-  it("a set's resumption token keeps the set, and a ListSets token isn't a list's", async () => {
-    // More than a page in the club minutes' set.
+  it("a set's token keeps the set; a list's token isn't ListSets'; a collection held back mid-harvest lists nothing more, its ID with it", async () => {
+    ids.big = await unit("Invented scrapbooks", "collection");
+    await publishAs(w, w.a, ids.big);
     const files: string[] = [];
     for (let i = 0; i < OAI_PAGE_SIZE + 2; i++) {
-      const id = await unit(`Invented minutes ${String(i)}`, "file", ids.other);
+      const id = await unit(`Invented scrapbook ${String(i)}`, "file", ids.big);
       await publishAs(w, w.a, id);
       files.push(id);
     }
     await stamps.check();
-    const first = await oai(
-      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.other ?? ""}`,
+    const query = `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.big)}`;
+    expect((await listAll(query)).sort()).toEqual(
+      [ids.big, ...files].map((id) => `${PREFIX}${id}`).sort(),
     );
-    const token = tokenIn(first.body);
-    expect(token).toBeDefined();
-    const listed = await listAll(
-      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.other ?? ""}`,
+    const first = await oai(query);
+    const token = tokenIn(first.body) ?? "";
+    expect(token).not.toBe("");
+    expect(errorCode((await oai(`verb=ListSets&resumptionToken=${token}`)).body)).toBe(
+      "badResumptionToken",
     );
-    expect(listed.sort()).toEqual([ids.other ?? "", ...files].map((id) => `${PREFIX}${id}`).sort());
-    // A list token given to ListSets, and the other way round, is refused.
-    const sets = await oai(`verb=ListSets&resumptionToken=${token ?? ""}`);
-    expect(errorCode(sets.body)).toBe("badResumptionToken");
+    // Withdrawn now: public output holds it back at once, before any pass.
+    ok(
+      await w.service.withdraw({ organizationId: w.a, actor: actorOf(w.root) }, ids.big as never, {
+        expectedVersion: 2,
+      }),
+    );
+    const resumed = await oai(`verb=ListIdentifiers&resumptionToken=${token}`);
+    expect(errorCode(resumed.body)).toBeUndefined();
+    expect(resumed.body).not.toContain("<header");
+    expect(resumed.body).not.toContain(ids.big);
+    expect(resumed.body).toContain("<resumptionToken/>");
+    expect(errorCode((await oai(query)).body)).toBe("noRecordsMatch");
   }, 120_000);
 
-  it("a collection that stops being shown leaves ListSets, and its set lists nothing more", async () => {
+  it("ListSets pages; a collection that stops being shown leaves it, and its shown parts become sets of their own", async () => {
+    await stamps.check();
+    // The scrapbooks' files are now at the top of the site's arrangement.
+    const sets = await allSets();
+    expect(sets.length).toBeGreaterThan(25);
+    expect(sets).not.toContain(spec(ids.big));
     ok(
       await w.service.withdraw(
         { organizationId: w.a, actor: actorOf(w.root) },
         ids.fonds as never,
-        { expectedVersion: 2 },
+        {
+          expectedVersion: 2,
+        },
       ),
     );
     await stamps.check();
-    const reply = await oai("verb=ListSets");
-    expect(setSpecs(reply.body)).toEqual([`collection:${ids.other ?? ""}`]);
-    const set = await oai(
-      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.fonds ?? ""}`,
+    const after = await allSets();
+    expect(after).not.toContain(spec(ids.fonds));
+    expect(after).toContain(spec(ids.s1));
+    expect(after).toContain(spec(ids.other));
+    expect(
+      errorCode(
+        (await oai(`verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.fonds)}`)).body,
+      ),
+    ).toBe("noRecordsMatch");
+    // The withdrawn fonds is in no set's list, deleted or not.
+    const s1 = await listAll(`verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.s1)}`);
+    expect(s1.sort()).toEqual(
+      [ids.s1, ids.f1, ids.scan].map((id) => `${PREFIX}${id ?? ""}`).sort(),
     );
-    expect(errorCode(set.body)).toBe("noRecordsMatch");
-  });
+  }, 120_000);
 });

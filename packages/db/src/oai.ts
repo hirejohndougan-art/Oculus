@@ -91,9 +91,9 @@ export interface OaiListOptions {
    * Only the records of this collection's set (S-281, D-336): the top-level
    * archival unit itself and every record below it (parts through
    * `parent_id`, scans through `represents_id`), each reached through
-   * records the site shows (none deleted), at most `MAX_OAI_SET_DEPTH`
-   * steps down. A record whose own row is deleted is still listed (its
-   * deleted header). Nothing when the ID isn't a shown top-level unit.
+   * records the site shows, at most `MAX_OAI_SET_DEPTH`
+   * steps down. Records that stopped being shown aren't listed in a set.
+   * Nothing when the ID isn't a set's top on the site.
    */
   readonly collection?: string;
   readonly limit: number;
@@ -180,13 +180,27 @@ async function listIn(
 export const MAX_OAI_SET_DEPTH = 64;
 
 /**
+ * `r` (an archival unit) is a set's top on the site: it has no parent, or
+ * its parent isn't a record the site shows (review of S-281). A unit under a
+ * hidden or another site's unit looks top-level on the site's pages, so it
+ * is a set of its own, or the sets would tell a harvester that it sits
+ * under something hidden.
+ */
+function parentNotShown(siteId: string) {
+  return sql`(r.parent_id IS NULL OR NOT EXISTS (
+      SELECT 1 FROM public.oai_datestamps ps
+      WHERE ps.organization_id = r.organization_id AND ps.site_id = ${siteId}::uuid
+        AND ps.record_id = r.parent_id AND NOT ps.deleted))`;
+}
+
+/**
  * `WITH RECURSIVE members(id)`: a collection's set on the site (S-281,
  * D-336). It starts from the collection only while the site shows it as a
- * top-level archival unit (a row not deleted, no parent), and goes down only
- * through records the site shows, so a part under a unit the site doesn't
- * show (a series held back) isn't in the set: the set says no more of where
- * a record sits than the site's own pages do. A record reached whose row is
- * deleted is a member (its deleted header) but leads nowhere.
+ * set's top (`parentNotShown`), and goes down only through records the site
+ * shows now (rows not deleted), so a part under a unit the site doesn't show
+ * isn't in the set (it is a set's top itself), and a withdrawn record, which
+ * staff may since have filed anywhere, never names a set (review of S-281):
+ * the set says no more of where a record sits than the site's own pages do.
  */
 function setMembers(organizationId: string, siteId: string, collection: string) {
   return sql`WITH RECURSIVE members(id, deleted, depth) AS (
@@ -195,20 +209,20 @@ function setMembers(organizationId: string, siteId: string, collection: string) 
       JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.record_id
       WHERE c.organization_id = ${organizationId}::uuid AND c.site_id = ${siteId}::uuid
         AND c.record_id = ${collection}::uuid AND NOT c.deleted
-        AND r.kind = 'archival_unit' AND r.parent_id IS NULL
+        AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}
       UNION ALL
       SELECT r.id, s.deleted, m.depth + 1
       FROM members m
       JOIN public.records r ON r.organization_id = ${organizationId}::uuid
         AND (r.parent_id = m.id OR r.represents_id = m.id)
       JOIN public.oai_datestamps s ON s.organization_id = r.organization_id
-        AND s.site_id = ${siteId}::uuid AND s.record_id = r.id
-      WHERE NOT m.deleted AND m.depth < ${MAX_OAI_SET_DEPTH}
+        AND s.site_id = ${siteId}::uuid AND s.record_id = r.id AND NOT s.deleted
+      WHERE m.depth < ${MAX_OAI_SET_DEPTH}
     )`;
 }
 
 /**
- * Up to `limit` (1 to 100) of the top-level archival units the site shows
+ * Up to `limit` (1 to 100) of the archival units the site shows whose parent it doesn't show
  * (S-281, D-336: OAI-PMH's sets), by ID, after `after`. Candidates only: the
  * routes read each one through the public reader before naming it, as the
  * lists do.
@@ -229,7 +243,7 @@ export async function listOaiCollections(
     FROM public.oai_datestamps d
     JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
-      AND NOT d.deleted AND r.kind = 'archival_unit' AND r.parent_id IS NULL
+      AND NOT d.deleted AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}
       ${after === undefined ? sql`` : sql`AND d.record_id > ${after}::uuid`}
     ORDER BY d.record_id
     LIMIT ${limit}`),
@@ -237,7 +251,7 @@ export async function listOaiCollections(
   return rows.map((row) => row.id);
 }
 
-/** Whether the site shows `recordId` as a top-level archival unit: a set (S-281). */
+/** Whether the site shows `recordId` as an archival unit whose parent it doesn't show: a set (S-281). */
 export async function isOaiCollection(
   db: Database,
   organizationId: string,
@@ -255,7 +269,7 @@ export async function isOaiCollection(
     JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
       AND d.record_id = ${recordId}::uuid
-      AND NOT d.deleted AND r.kind = 'archival_unit' AND r.parent_id IS NULL`),
+      AND NOT d.deleted AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}`),
   );
   return rows.length > 0;
 }

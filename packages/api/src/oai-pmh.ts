@@ -84,6 +84,8 @@ export const OAI_ADMIN_EMAIL_ENV = "OCULUS_OAI_ADMIN_EMAIL";
 
 /** Records (or headers) on one page of a list. */
 export const OAI_PAGE_SIZE = 25;
+/** ListSets' list read's time limit when none is given (S-281). */
+const OAI_LIST_SETS_READ_MS = 5_000;
 /** Sets on one page of ListSets (S-281). */
 export const OAI_SETS_PAGE = 25;
 /** The most listed records one request reads, shown or held back. */
@@ -776,23 +778,30 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         // of a collection public output holds back lists nothing (as an
         // unknown set), and says nothing of where its records sit.
         collection = collectionOf(args.set);
-        if (
-          collection === undefined ||
-          !(await isOaiCollection(
-            options.db,
-            site.organizationId,
-            site.siteId,
-            collection,
-            staffRead,
-          )) ||
-          (await publicRecord(site, collection)) === undefined
-        ) {
-          return fail("noRecordsMatch");
-        }
+        if (collection === undefined) return fail("noRecordsMatch");
       }
       cursor = { window, ...(collection === undefined ? {} : { collection }) };
     }
     const collection = cursor.collection;
+    // In real time, as the server's reply time is (S-043b).
+    const requestEnd = Date.now() + requestBudgetMs;
+    if (collection !== undefined) {
+      // Checked on every page, resumed ones too (review of S-281): a
+      // collection public output has held back since the list began lists
+      // nothing more, and its ID never leaves in a header's setSpec.
+      const shownSet =
+        (await isOaiCollection(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          collection,
+          staffRead,
+        )) && (await publicRecord(site, collection, requestEnd - Date.now())) !== undefined;
+      if (!shownSet) {
+        if (token === undefined) return fail("noRecordsMatch");
+        return [`<${verb}>`, "<resumptionToken/>", `</${verb}>`].join("\n");
+      }
+    }
     const shown: string[] = [];
     let after = cursor.after;
     let scanned = 0;
@@ -800,8 +809,6 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     let outOfTime = false;
     // On the routes' clock (S-043a), as the brake and responseDate are.
     const deadline = clock() + pageTimeLimitMs;
-    // In real time, as the server's reply time is (S-043b).
-    const requestEnd = Date.now() + requestBudgetMs;
     while (shown.length < OAI_PAGE_SIZE && scanned < OAI_MAX_SCAN && !exhausted && !outOfTime) {
       const want = Math.min(OAI_PAGE_SIZE - shown.length + 5, OAI_MAX_SCAN - scanned);
       // The page's time bounds each list read too (S-051): checked before the
@@ -975,11 +982,27 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     while (sets.length < OAI_SETS_PAGE && read < OAI_MAX_SCAN && !exhausted) {
       if (read > 0 && (clock() >= deadline || requestEnd - Date.now() < 1)) break;
       const want = Math.min(OAI_SETS_PAGE - sets.length + 5, OAI_MAX_SCAN - read, 100);
-      const ids = await listOaiCollections(options.db, site.organizationId, site.siteId, {
-        ...(after === undefined ? {} : { after }),
-        limit: want,
-        ...staffRead,
-      });
+      // What is left of the page and the request bounds the list read too.
+      const leftMs = Math.floor(
+        Math.min(
+          staffRead.timeLimitMs ?? OAI_LIST_SETS_READ_MS,
+          read === 0 ? OAI_LIST_SETS_READ_MS : deadline - clock(),
+          requestEnd - Date.now(),
+        ),
+      );
+      if (leftMs < 1) break;
+      let ids: string[];
+      try {
+        ids = await listOaiCollections(options.db, site.organizationId, site.siteId, {
+          ...(after === undefined ? {} : { after }),
+          limit: want,
+          timeLimitMs: leftMs,
+        });
+      } catch (thrown) {
+        // Past the page's first read, running out of time ends the page with a token.
+        if (read === 0 || !isDatabaseTimeout(thrown)) throw thrown;
+        break;
+      }
       if (ids.length < want) exhausted = true;
       for (const id of ids) {
         if (sets.length >= OAI_SETS_PAGE) {
@@ -991,13 +1014,30 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           exhausted = false;
           break;
         }
+        const wasSlow = slowReads.isSlow(slowKey(site, id));
         let output: Awaited<ReturnType<typeof publicRecord>>;
         try {
           output = await publicRecord(site, id, capMs, true);
         } catch (thrown) {
+          if (!isDatabaseTimeout(thrown)) throw thrown;
+          if (wasSlow && capMs >= slowBudgetMs && ownTimeout(thrown)) {
+            // Known slow and too slow even at the larger limit (review of
+            // S-281): left out of this listing, as a held-back collection
+            // is, and logged for staff, so one collection can't stop
+            // ListSets for good. Leaving a set out says nothing of it.
+            log({
+              event: "oai_record_skipped",
+              operation: "oaiPmhListSets",
+              name: "slow_record",
+              code: id,
+            });
+            read += 1;
+            after = id;
+            continue;
+          }
           // The page's first read running out of time is busy; a later one
           // ends the page before it, to be read first next time.
-          if (read === 0 || !isDatabaseTimeout(thrown)) throw thrown;
+          if (read === 0) throw thrown;
           exhausted = false;
           break;
         }
