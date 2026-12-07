@@ -475,6 +475,13 @@ describe("image blocks on the public host (T-084d4)", () => {
     const after = await get(`/site/images/${photo}/${png}?size=card`);
     expect([after.statusCode, after.headers["content-type"]]).toEqual([200, "image/jpeg"]);
     expect(String(after.headers["content-disposition"])).toMatch(/^inline/);
+    // S-188d: the visitor's own browser keeps a card or page image five
+    // minutes; never a shared cache. A refusal is never kept.
+    expect(after.headers["cache-control"]).toBe("private, max-age=300");
+    expect(before.headers["cache-control"]).toBe("private, max-age=300");
+    expect((await get(`/site/images/${photo}/${draftPng}?size=card`)).headers["cache-control"]).toBe(
+      "no-store",
+    );
     expect(after.rawPayload.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
     // The page image itself (no size) is still the original.
     expect((await get(`/site/images/${photo}/${png}`)).headers["content-type"]).toBe("image/png");
