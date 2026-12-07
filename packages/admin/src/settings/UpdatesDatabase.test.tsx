@@ -99,8 +99,10 @@ describe("installing a held database update from the tab (T-126)", () => {
       await screen.findByText(/The update job has the password and is installing/),
     ).toBeTruthy();
     // Never in the browser's storage.
-    expect(JSON.stringify({ ...localStorage })).not.toContain(PASSWORD);
-    expect(JSON.stringify({ ...sessionStorage })).not.toContain(PASSWORD);
+    const stored = [localStorage, sessionStorage]
+      .flatMap((store) => Object.keys(store).map((k) => store.getItem(k) ?? ""))
+      .join("\n");
+    expect(stored).not.toContain(PASSWORD);
   }, 15_000);
 
   it("asks for the password again when the database refuses it", async () => {
