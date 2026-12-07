@@ -121,9 +121,7 @@ describe("container profiles", () => {
         "invalid_dimension",
       ]);
     }
-    expect(codes(validateContainerProfile({ ...hollinger, unit: "ft" }))).toEqual([
-      "invalid_unit",
-    ]);
+    expect(codes(validateContainerProfile({ ...hollinger, unit: "ft" }))).toEqual(["invalid_unit"]);
     expect(codes(validateContainerProfile({ ...hollinger, value: 100 }))).toEqual([
       "unknown_property",
     ]);

@@ -3303,7 +3303,7 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **Staff-only**, like all storage: the public reader has no privilege on the new table and nothing public reads it.
 - **Rejected:** containers as catalog records (a second place for the same box, and they would need keeping out of public output, OAI-PMH and exports); a per-folder location for every folder (thousands of rows nobody moves); barcodes unique per site (one building's shelves serve every site).
 - **Later parts:** the API routes (T-133b), screens (T-133c), label PDFs (T-133d), EAD `<container>` both ways and linking existing box and folder text (T-133e), bulk operations and "calculate extent" (T-133f).
-- Source: ArchivesSpace's documentation of top containers, container profiles and "Manage top containers" (archivesspace.org user manual); D-040, D-115.
+- Source: ArchivesSpace's top container, container profile and "Manage top containers" model as described in its user manual (not re-read in this run; no ArchivesSpace code used); D-040, D-115.
 
 ## D-289 — Sites' public path names kept in Oculus, beside `OCULUS_PATH_SITES` (S-197; 2026-12-07, C3)
 
