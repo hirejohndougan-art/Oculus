@@ -47,6 +47,7 @@ import type { Me, SiteChoice } from "../types";
 import { useReauthenticated } from "../people/Reauth";
 import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
+import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
@@ -268,6 +269,8 @@ function SiteRow(props: {
   readonly site: SiteChoice;
   readonly here: string;
   readonly desktopOpen: boolean;
+  /** Sites at a path on the admin's address (S-197): shown when this install serves them. */
+  readonly paths?: PublicPaths | undefined;
 }) {
   const { site } = props;
   const queries = useQueryClient();
@@ -332,6 +335,11 @@ function SiteRow(props: {
         {done ? <span className={styles.muted}> Renamed.</span> : null}
       </td>
       <td>{site.organizationName}</td>
+      {props.paths?.base == null ? null : (
+        <td>
+          <SitePublicPath site={site} data={props.paths} />
+        </td>
+      )}
       <td>
         <ViewPublicSite
           siteId={site.siteId}
@@ -372,21 +380,35 @@ export function SitesSettings() {
   const organizations = organizationsOf(me);
   const [name, setName] = useState("");
   const [organizationId, setOrganizationId] = useState(me.organizationId);
-  const [made, setMade] = useState<string>();
+  const [made, setMade] = useState<{ name: string; publicPath: string | null }>();
+  const [publicPath, setPublicPath] = useState("");
+  // Sites at a path on the admin's address (S-197): one request for the whole list.
+  const paths = useQuery({
+    queryKey: PUBLIC_PATHS_KEY,
+    queryFn: () => api<PublicPaths>("/api/sites/public-paths"),
+  });
+  const pathBase = paths.data?.base ?? null;
   const create = useMutation({
-    mutationFn: (body: { organizationId: string; name: string }) =>
-      api<{ site: { name: string } }>("/api/sites", { body }),
+    mutationFn: (body: { organizationId: string; name: string; publicPath?: string }) =>
+      api<{ site: { name: string; publicPath?: string | null } }>("/api/sites", { body }),
     onSuccess: async (reply) => {
-      setMade(reply.site.name);
+      setMade({ name: reply.site.name, publicPath: reply.site.publicPath ?? null });
       setName("");
+      setPublicPath("");
       await queries.invalidateQueries({ queryKey: ME_KEY });
+      await queries.invalidateQueries({ queryKey: PUBLIC_PATHS_KEY });
     },
   });
   const reauth = useReauthenticated("For changes to sites");
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setMade(undefined);
-    const body = { organizationId, name: name.trim() };
+    const body = {
+      organizationId,
+      name: name.trim(),
+      // Left out: the server makes one from the site's name (S-197).
+      ...(publicPath.trim() === "" ? {} : { publicPath: publicPath.trim() }),
+    };
     void reauth
       .run(async () => {
         await create.mutateAsync(body);
@@ -412,6 +434,7 @@ export function SitesSettings() {
                 <tr>
                   <th scope="col">Site</th>
                   <th scope="col">Organization</th>
+                  {pathBase === null ? null : <th scope="col">Public address</th>}
                   <th scope="col">Public site</th>
                   <th scope="col">Password</th>
                   <th scope="col">
@@ -426,6 +449,7 @@ export function SitesSettings() {
                     site={site}
                     here={me.organizationId}
                     desktopOpen={me.opensPublicSites === "desktop"}
+                    paths={paths.data}
                   />
                 ))}
               </tbody>
@@ -446,6 +470,15 @@ export function SitesSettings() {
             isRequired
             help="For example: Digital archive. You can change it later."
           />
+          {pathBase === null ? null : (
+            <TextInput
+              label="Public address name"
+              value={publicPath}
+              onChange={setPublicPath}
+              maxLength={40}
+              help={`The site's public pages will be at ${pathBase}${publicPath.trim() === "" ? "…" : publicPath.trim()}/. Lower-case letters, digits and single hyphens. Leave it empty to have one made from the site's name. You can change it later.`}
+            />
+          )}
           {organizations.length > 1 ? (
             <fieldset className={records.fieldset}>
               <legend className={records.legend}>Organization</legend>
@@ -471,7 +504,15 @@ export function SitesSettings() {
         <Problems error={create.error} />
         {made === undefined ? null : (
           <div aria-live="polite">
-            <Note tone="green">Added the site “{made}”. Give people a role on it next.</Note>
+            <Note tone="green">
+              Added the site “{made.name}”.{" "}
+              {pathBase === null
+                ? ""
+                : made.publicPath === null
+                  ? "It has no public address yet: give it one in the list above. "
+                  : `Its public pages are at ${pathBase}${made.publicPath}/. `}
+              Give people a role on it next.
+            </Note>
           </div>
         )}
         <div className={records.actions}>
