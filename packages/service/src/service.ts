@@ -1143,8 +1143,14 @@ export interface RecordService
   listRecordTypes(context: ServiceContext): Promise<ServiceResult<readonly RecordTypeSummary[]>>;
   /** What the person may do in the working site (T-046): see `SiteAbilities`. */
   siteAbilities(context: ServiceContext): Promise<ServiceResult<SiteAbilities>>;
-  /** What is wrong with the connection's database role for writing (empty when fit). */
-  checkConnection(): Promise<readonly WriterRoleProblem[]>;
+  /**
+   * What is wrong with the connection's database role for writing (empty
+   * when fit). `allowHostCreate`: a shared host's own CREATE grants are
+   * allowed (D-226), as at startup.
+   */
+  checkConnection(options?: {
+    readonly allowHostCreate?: boolean;
+  }): Promise<readonly WriterRoleProblem[]>;
 }
 
 // ---------------------------------------------------------------------------
@@ -6188,8 +6194,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       });
     },
 
-    async checkConnection() {
-      return Object.freeze(await checkWriterConnection(db));
+    async checkConnection(options) {
+      return Object.freeze(
+        await checkWriterConnection(db, { allowHostCreate: options?.allowHostCreate === true }),
+      );
     },
   } satisfies RecordService);
 }

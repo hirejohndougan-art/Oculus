@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 15:32 CT — J1 chat — S-304 to S-308 John's requests from the live site
+- Result: done (merged, not reviewed in Stage 3; S-304 and S-308 risky)
+- What changed: theme cards get Apply (publishes the theme part only) and a preview picture; public menu and footer centred; item page tabs switch without a reload; admin sidebar hover readable and settings moved to a cog by the account's name; Health's database role check honours D-226, accepted host warnings stay off the Problems list, unrenderable IIIF images log why
+- Decisions: none new
+- Review: none separate
+- Gate: full gate on the branch before main moved (8878 passing; the 4 failures were tests expecting the old sidebar link and script-free item pages, fixed and rerun); after rebasing on main: build, typecheck, Prettier, ESLint and 943 targeted tests (75 files, with a throwaway database) passed
+- Next: S-309 sign-in rules (password only, email, app); S-310 Collections screen waits on John
+
 ## 2026-12-07 15:03 CT — E1 — T-153b, T-155a, T-155b1, T-155b2, T-155b3a, T-155c
 - Result: done (merged, not reviewed in Stage 3; T-155b1 and T-155c risky)
 - What changed: the rapid entry grid; D-318 (the flexible data model's shapes); relationship types (migration 0331, built as 0320, then 0325), checked on every record save, a settings screen, a picker on the link and the other side's label on the Authorities screen; a link's role, date and staff note

@@ -190,19 +190,67 @@ describe("themes", () => {
         draft = DRAFT({});
         return [200, { theme: draft }];
       },
+      [`POST /api/sites/${SITE_1}/design/publish`]: () => {
+        draft = null;
+        return [200, { published: ["theme"] }];
+      },
     });
     renderAt(`${DESIGN}/themes`);
-    await userEvent.click(await screen.findByRole("button", { name: "Use Reading Room" }));
-    expect(await screen.findByText("The site now uses Reading Room.")).toBeTruthy();
+    const apply = await screen.findByRole("button", { name: "Apply Reading Room" });
+    // Each card shows a picture of the theme (John, 2026-12-07).
+    const pictures = document.querySelectorAll<HTMLImageElement>('img[src^="/api/themes/"]');
+    expect([...pictures].map((i) => i.getAttribute("src"))).toContain(
+      "/api/themes/reading-room/preview.svg?v=1.0.0",
+    );
+    await userEvent.click(apply);
+    expect(await screen.findByText("The public site now uses Reading Room.")).toBeTruthy();
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.body).toEqual({ themeKey: "reading-room", adjustments: {} });
     expect(put?.headers["if-none-match"]).toBe("*");
     expect(put?.headers["x-oculus-csrf"]).toBe("f".repeat(43));
+    // Saved, then put live at once: only the theme, nothing else waiting.
+    const publish = sent.find((s) => s.method === "POST");
+    expect(publish?.body).toEqual({ only: ["theme"] });
     expect(screen.getAllByText(/An <b>invented<\/b> theme/).length).toBe(2);
     expect(document.querySelector("b")).toBeNull();
-    expect(await screen.findByText("This site's theme")).toBeTruthy();
-    // Not live yet: the bar says so.
-    expect(await screen.findByText(/Not published yet: the theme, colours and fonts/)).toBeTruthy();
+    expect(screen.queryByText(/Not published yet/)).toBeNull();
+  });
+
+  it("shows the accessibility check's warnings before applying, and applies with them confirmed", async () => {
+    let asked = 0;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`PUT /api/sites/${SITE_1}/design/theme`]: () => [200, { theme: DRAFT({}) }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: () => {
+        asked += 1;
+        return asked === 1
+          ? [
+              409,
+              {
+                error: "confirmation_required",
+                issues: [
+                  {
+                    path: ["confirm", "link_text_vague", "menus/main/0"],
+                    code: "needs_confirmation",
+                    message: "A menu link says only “Click here”.",
+                  },
+                ],
+              },
+            ]
+          : [200, { published: ["theme"] }];
+      },
+    });
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(await screen.findByRole("button", { name: "Apply Reading Room" }));
+    expect(await screen.findByText(/A menu link says only/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Apply anyway" }));
+    expect(await screen.findByText("The public site now uses Reading Room.")).toBeTruthy();
+    const posts = sent.filter((s) => s.method === "POST");
+    expect(posts[1]?.body).toEqual({
+      only: ["theme"],
+      confirm: [{ code: "link_text_vague", key: "menus/main/0" }],
+    });
   });
 
   it("changes the draft's theme with If-Match on the draft's version, keeping the site's own colours", async () => {
@@ -219,10 +267,11 @@ describe("themes", () => {
           },
         },
       ],
+      [`POST /api/sites/${SITE_1}/design/publish`]: [200, { published: ["theme"] }],
     });
     renderAt(`${DESIGN}/themes`);
-    await userEvent.click(await screen.findByRole("button", { name: "Use Plain Access" }));
-    await screen.findByText("The site now uses Plain Access.");
+    await userEvent.click(await screen.findByRole("button", { name: "Apply Plain Access" }));
+    await screen.findByText("The public site now uses Plain Access.");
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.body).toEqual({
       themeKey: "plain-access",
@@ -245,14 +294,15 @@ describe("a site whose chosen theme can't be read (T-084a2b2)", () => {
         draft = DRAFT({});
         return [200, { theme: draft }];
       },
+      [`POST /api/sites/${SITE_1}/design/publish`]: [200, { published: ["theme"] }],
     });
     renderAt(`${DESIGN}/themes`);
     expect(await screen.findByText(/gone-theme/)).toBeTruthy();
     expect(screen.getByText(/is missing or can't be read now/)).toBeTruthy();
     // The tabs are there, and the other tabs don't fail.
     expect(screen.getByRole("navigation", { name: "Design" })).toBeTruthy();
-    await userEvent.click(await screen.findByRole("button", { name: "Use Plain Access" }));
-    expect(await screen.findByText("The site now uses Plain Access.")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Apply Plain Access" }));
+    expect(await screen.findByText("The public site now uses Plain Access.")).toBeTruthy();
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.body).toEqual({ themeKey: "plain-access", adjustments: {} });
   });
@@ -2466,7 +2516,7 @@ describe("starter themes (T-081c)", () => {
     };
     server(routes);
     renderAt(`${DESIGN}/themes`);
-    await screen.findByRole("button", { name: "Use Reading Room" });
+    await screen.findByRole("button", { name: "Apply Reading Room" });
     expect(screen.queryByRole("heading", { name: "More themes" })).toBeNull();
     cleanup();
     const sent = fakeServer({
@@ -3132,10 +3182,11 @@ describe("conflicts, focus and the logo's upload (T-084a2b1)", () => {
         draft = DRAFT({ themeKey: "reading-room" }, 2);
         return [200, { theme: draft }];
       },
+      [`POST /api/sites/${SITE_1}/design/publish`]: [200, { published: ["theme"] }],
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/themes`);
-    await user.click(await screen.findByRole("button", { name: "Use Reading Room" }));
+    await user.click(await screen.findByRole("button", { name: "Apply Reading Room" }));
     expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Load their version" }));
     // The reload failed: said, with the button still there to try again.
@@ -3151,8 +3202,8 @@ describe("conflicts, focus and the logo's upload (T-084a2b1)", () => {
         "This site's theme",
       ),
     ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Use Reading Room" }));
-    expect(await screen.findByText("The site now uses Reading Room.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Apply Reading Room" }));
+    expect(await screen.findByText("The public site now uses Reading Room.")).toBeTruthy();
     expect(sent.filter((s) => s.method === "PUT")[1]?.headers["if-match"]).toBe('"v1"');
   });
 

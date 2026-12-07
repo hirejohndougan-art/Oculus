@@ -215,6 +215,10 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-304 to S-310 | J1 chat (2026-12-07) | John's requests from the live site (themes Apply and pictures, centred menu and footer, item tabs, admin hover and settings button, live-site errors, sign-in rules, Collections screen) |
+| migration 0332, D-338, S-302 to S-303 | E1 (2026-12-07) | T-142a (0332: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
+| D-337, S-300 to S-301 | E2 (2026-12-07) | T-145c (D-337: the offline queue, what the browser keeps, for how long, and when it is cleared); S-300 to S-301 follow-ups or questions for John |
+| migration 0333, D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0333: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
 | D-336, S-298 to S-299 | E3 (2026-12-07) | S-281 (D-336: OAI-PMH sets, which sets and what they reveal); S-298 to S-299 follow-ups or questions for John |
 | D-335, S-296 to S-297 | E2 (2026-12-07) | T-192a (D-335: the new field kinds, their values and checks); S-296 to S-297 follow-ups or questions for John |
 | migration 0330, D-331, S-292 to S-293 | E4 (2026-12-07) | T-159a (0330: collection management events; D-331: what an event is, who adds and reads one); S-292 to S-293 follow-ups or questions for John |

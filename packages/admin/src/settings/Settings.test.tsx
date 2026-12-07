@@ -131,12 +131,12 @@ describe("who sees System settings", () => {
     );
   });
 
-  it("a system manager has the link, and /settings opens Sites", async () => {
+  it("a system manager has it under the settings button, and /settings opens Sites", async () => {
     server();
     const { router } = renderAt("/settings");
     expect(await screen.findByRole("heading", { level: 1, name: "System settings" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Oculus" });
-    expect(within(nav).getByRole("link", { name: "System settings" })).toBeTruthy();
+    // By the account's name, not in the sidebar (John, 2026-12-07).
+    expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/settings/sites");
     });

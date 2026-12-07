@@ -1113,7 +1113,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         savedHostChecks,
         // Oculus's checks on itself (T-107d, D-212), in plain words.
         checks: async () => {
-          const role = await service.checkConnection();
+          // With the shared host's own CREATE allowed when the install says so
+          // (D-226), as the startup check does (S-308, found on the live site).
+          const role = await service.checkConnection({
+            allowHostCreate: hostWriterCreateFrom(env) === true,
+          });
           return [
             {
               check: "database role",
