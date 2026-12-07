@@ -455,7 +455,18 @@ function TemplateForm(props: {
     setDraft((d) => ({ ...d, ...next }));
   }
   function changeField(index: number, next: Partial<FieldDraft>) {
-    change({ fields: draft.fields.map((f, i) => (i === index ? { ...f, ...next } : f)) });
+    const uid = draft.fields[index]?.uid;
+    // A field made required joins every screen, and stays there if made optional again.
+    const screens =
+      next.required === true && uid !== undefined
+        ? draft.screens.map((sc) =>
+            sc.fieldUids.includes(uid) ? sc : { ...sc, fieldUids: [...sc.fieldUids, uid] },
+          )
+        : draft.screens;
+    change({
+      fields: draft.fields.map((f, i) => (i === index ? { ...f, ...next } : f)),
+      screens,
+    });
   }
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -1022,7 +1033,7 @@ function SubfieldsEditor(props: {
 }
 
 /**
- * Screens for roles (T-155e, D-319): a simpler record form for some roles,
+ * Screens for roles (T-155e, D-318): a simpler record form for some roles,
  * listing the fields they see. The roles offered are the built-in ones and
  * the organization's custom roles (when this person may read them), and any
  * a screen already names. A required field stays on every screen.

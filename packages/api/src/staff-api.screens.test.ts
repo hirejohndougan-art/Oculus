@@ -1,4 +1,4 @@
-// Screens per role (T-155e, D-319) over the staff API: a record's read
+// Screens per role (T-155e, D-318) over the staff API: a record's read
 // names the simpler form its template has for the person's roles at the
 // record's site; nobody else gets one; and a screen is no permission, so a
 // cataloger using one still saves a field it hides. Harness as the
@@ -8,6 +8,7 @@ import { csrfTokenFor } from "@oculus/core";
 import { insertTemplateVersion } from "@oculus/db";
 import { createService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
+import { grant } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -193,5 +194,21 @@ describe("screens per role (T-155e)", () => {
     });
     expect(saved.status).toBe(422);
     expect(JSON.stringify(saved.json)).toContain("missing_required");
+  });
+
+  it("counts only roles on the record's site: a role elsewhere never changes the screen", async () => {
+    // The cataloger also reviews on the second site; the screen lists only cataloger.
+    await grant(w.service, w.root, w.a, { userId: w.cataloger, role: "reviewer", siteId: w.a2 });
+    const read = await send(`/api/records/${at("lantern")}`, {
+      as: "cataloger",
+      headers: { "x-oculus-site": w.a1 },
+    });
+    expect(read.status).toBe(200);
+    expect((read.json.screen as { key: string } | undefined)?.key).toBe("cataloging");
+    const site = await send("/api/working-site", {
+      as: "cataloger",
+      headers: { "x-oculus-site": w.a1 },
+    });
+    expect(site.json.roles).toEqual(["cataloger"]);
   });
 });

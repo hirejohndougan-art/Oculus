@@ -711,7 +711,7 @@ export interface ReadRecord {
   readonly staffOnlyImport?: StaffOnlyImport;
   /**
    * The simpler form chosen for the person's roles where the record is
-   * (T-155e, D-319), when its template has one for them: the fields the
+   * (T-155e, D-318), when its template has one for them: the fields the
    * form shows first. Left out for the full form, and always for a system
    * manager. Never a permission: every save is checked in full.
    */
@@ -6056,7 +6056,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./data-cleaning.js")).dataCleaningOperations(run, searchTimeoutMs),
       ["dataCleaning"],
     ),
-    // Reconciling free-text names (T-138e2, D-319).
+    // Reconciling free-text names (T-138e2, D-318).
     ...onDemand<NameOperations>(
       async () => (await import("./free-text-names.js")).nameOperations(run, searchTimeoutMs),
       ["nameGroups"],

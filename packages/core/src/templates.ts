@@ -225,7 +225,7 @@ export interface FieldTemplate {
   readonly appliesTo: readonly RecordKind[];
   readonly fields: readonly FieldDefinition[];
   /**
-   * Simpler record forms for some roles (T-155e, D-319): each lists the
+   * Simpler record forms for some roles (T-155e, D-318): each lists the
    * roles it is for and the fields they see. A screen is a convenience, not
    * a permission: the server still checks every field on every save, a
    * hidden field keeps its value, and "Show all fields" shows the rest.
