@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-282, S-224 to S-225 | C4 (2026-12-07) | S-199 (D-282: request bodies over 256 KiB spooled to a file by index.php and streamed into the route, in one-request mode and the always-running app); S-224 to S-225 for follow-ups or questions for John (released if unused) |
 | D-281, S-222 to S-223 | D3 (2026-12-07) | S-183 (D-281: the Omeka details in staff notes moved to public Dublin Core fields of the `item` template); S-222 to S-223 for follow-ups or questions for John (released if unused) |
 | D-280, S-220 to S-221 | D1 (2026-12-07) | S-169 to S-171 (D-280: "a real sender" decided in one place by the mail transport; the cleanup's deletes in batches; hashing an existing copy before the file lock); S-220 to S-221 for follow-ups or questions for John, released if unused |
 | migrations 0293 to 0294, D-271 to D-273 | J1 chat (2026-12-07) | S-175 (backups without pg_dump), S-174 (EAD import on the calling thread), and S-188 / T-126 if they reach a claim |
