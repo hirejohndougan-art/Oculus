@@ -284,6 +284,22 @@ export type {
   TermWithoutUriRow,
 } from "./data-cleaning.js";
 export {
+  EXHIBITION_TABLE_PRIVILEGES,
+  MAX_EXHIBITIONS,
+  exhibitionUses,
+  exhibitionsOfRecord,
+  insertExhibition,
+  readExhibition,
+  readExhibitionHistory,
+  readExhibitions,
+  updateExhibition,
+} from "./exhibitions.js";
+export type {
+  ExhibitionSaveOutcome,
+  StoredExhibition,
+  StoredExhibitionVersion,
+} from "./exhibitions.js";
+export {
   MAX_AUTHORITIES,
   MAX_LINKING_PAGE,
   countAuthorities,

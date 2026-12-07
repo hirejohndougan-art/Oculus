@@ -68,6 +68,7 @@ import type { Queryable } from "./client.js";
 import { validateRecordChange } from "./record-versions.js";
 import { accessionUses } from "./accessions.js";
 import { loanUses } from "./loans.js";
+import { exhibitionUses } from "./exhibitions.js";
 import { storageUses } from "./storage.js";
 import { sql } from "./sql.js";
 import { clearRecordTerms } from "./vocabularies.js";
@@ -298,6 +299,27 @@ export async function deleteRecord(
           ["recordId"],
           "has_condition_checks",
           "Condition checks name this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    // Exhibitions (T-154a, D-316): the foreign keys would refuse anyway;
+    // said first, naming no exhibition.
+    const exhibitions = await exhibitionUses(db, org, recordId);
+    if (exhibitions.shown) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_exhibition",
+          "An exhibition lists this record among the objects it shows. Exhibitions are kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    if (exhibitions.curator) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "exhibition_curator",
+          "An exhibition names this agent as a curator. Take it off the exhibition first.",
         ),
       );
     }
