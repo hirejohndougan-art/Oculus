@@ -1,4 +1,4 @@
--- Physical exhibitions (T-154a, D-316; core: exhibitions.ts). Numbered 0326
+-- Physical exhibitions (T-154a, D-316; core: exhibitions.ts). Numbered 0328
 -- (built as 0312): above main's highest and every number reserved in
 -- SPRINT.md when it merged.
 --
