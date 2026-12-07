@@ -246,6 +246,7 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import {
   collectionEventApiRoutes,
+  deaccessionApiRoutes,
   exhibitionApiRoutes,
   loanApiRoutes,
   storageApiRoutes,
@@ -830,6 +831,9 @@ export function refused(
         // Another organization's exhibition, one naming a record out of sight
         // and a missing one alike (T-154b).
         (i.code === "unknown_exhibition" && onPath(i, "exhibitionId")) ||
+        // Another organization's deaccession, one naming a record out of
+        // sight and a missing one alike (T-146b).
+        (i.code === "unknown_deaccession" && onPath(i, "deaccessionId")) ||
         // Another organization's membership, one of an agent out of reach,
         // and a missing one alike; and so for an agent's list (T-142b).
         (i.code === "unknown_membership" && onPath(i, "membershipId")) ||
@@ -2944,6 +2948,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
+    ...deaccessionApiRoutes({ service, log, signedIn }),
     ...membershipApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),

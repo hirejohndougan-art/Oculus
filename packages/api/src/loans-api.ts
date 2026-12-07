@@ -657,3 +657,95 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
     },
   ];
 }
+
+/**
+ * Deaccessions over HTTP (T-146b, D-339), in this module so one-request
+ * mode loads no module more (D-273). The service decides who may take
+ * each step; another organization's deaccession, one naming a record out
+ * of sight and a missing one all answer `404 not_found`.
+ *
+ * - `GET /api/deaccessions`: `{ deaccessions }`, newest first.
+ * - `POST /api/deaccessions` `{ deaccession }`: a new proposal. `201`,
+ *   `ETag: "v1"`, `Location`.
+ * - `GET /api/deaccessions/:id`: one, with its checks and titles when the
+ *   person may edit its records; `ETag: "v<version>"`.
+ * - `PUT /api/deaccessions/:id` `{ deaccession }` with `If-Match`: the whole
+ *   deaccession again, one step on (approve, reject, record the disposal,
+ *   complete, cancel). A stale version is `412`.
+ * - `GET /api/deaccessions/:id/history`: `{ versions }`, oldest first.
+ * - `GET /api/records/:id/deaccessions`: `{ deaccessions }` naming it.
+ */
+export function deaccessionApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const idOf = (request: OculusRequest): string => request.params.id ?? "";
+  return [
+    {
+      method: "GET",
+      path: "/api/deaccessions",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listDeaccessions(context);
+        return result.ok ? { deaccessions: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/deaccessions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["deaccession"], reply);
+        if (extra) return extra;
+        const result = await service.saveDeaccession(context, null, body.deaccession, {
+          expectedVersion: 0,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply
+          .status(201)
+          .header("etag", tag(result.value.version))
+          .header("location", `/api/deaccessions/${result.value.deaccession.id}`);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/deaccessions/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readDeaccession(context, idOf(request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/deaccessions/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["deaccession"], reply);
+        if (extra) return extra;
+        const result = await service.saveDeaccession(context, idOf(request), body.deaccession, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/deaccessions/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deaccessionHistory(context, idOf(request));
+        return result.ok ? { versions: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/deaccessions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordDeaccessions(context, idOf(request));
+        return result.ok ? { deaccessions: result.value } : refused(result, reply, log);
+      }),
+    },
+  ];
+}
