@@ -11,7 +11,9 @@
  *   one at an expected version (0 for a new one).
  * - `readMemberships` reads an agent's memberships, `readMembership` one;
  *   `insertMembership` and `updateMembership` (expected version) save one; a
- *   level or agent gone meanwhile is `missing_reference`.
+ *   level or agent gone meanwhile is `missing_level` or `missing_agent`.
+ * - `lockMembershipLevels` and `lockAgentMemberships` hold a transaction's
+ *   count-then-insert against another's (advisory locks 342 and 343).
  * - `readMembershipHistory` reads one's saved versions, oldest first.
  * - `memberAgents` says which of some agents have a membership (record
  *   deletion's check is in record-delete.ts).
@@ -62,7 +64,10 @@ export interface StoredMembershipVersion {
 
 export type MembershipSaveOutcome<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly code: "version_conflict" | "missing_reference" };
+  | {
+      readonly ok: false;
+      readonly code: "version_conflict" | "missing_agent" | "missing_level";
+    };
 
 const LEVEL_COLUMNS = sql`definition, version, updated_by::text AS updated_by,
   to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at`;
@@ -106,12 +111,17 @@ function storedMembership(row: MembershipRow): StoredMembership {
 
 function refused<T>(error: unknown): MembershipSaveOutcome<T> {
   // A level or agent gone meanwhile (the foreign keys).
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { code?: unknown }).code === "23503"
-  ) {
-    return { ok: false, code: "missing_reference" };
+  if (typeof error === "object" && error !== null) {
+    const e = error as { code?: unknown; constraint?: unknown };
+    if (e.code === "23503") {
+      return {
+        ok: false,
+        code:
+          typeof e.constraint === "string" && e.constraint.includes("level")
+            ? "missing_level"
+            : "missing_agent",
+      };
+    }
   }
   throw error;
 }
@@ -296,5 +306,24 @@ export async function readMembershipHistory(
         savedAt: r.saved_at,
       }),
     ),
+  );
+}
+
+/** Holds other transactions' level counts and inserts until this one ends. */
+export async function lockMembershipLevels(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<void> {
+  await db.rows(sql`SELECT pg_advisory_xact_lock(342, hashtext(${organizationId}::text))`);
+}
+
+/** Holds other transactions' counts and inserts of the agent's memberships until this one ends. */
+export async function lockAgentMemberships(
+  db: Queryable,
+  organizationId: OrganizationId,
+  agentId: RecordId,
+): Promise<void> {
+  await db.rows(
+    sql`SELECT pg_advisory_xact_lock(343, hashtext(${organizationId} || ' ' || ${agentId}))`,
   );
 }

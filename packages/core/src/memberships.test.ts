@@ -119,8 +119,15 @@ describe("memberships", () => {
     expect(holdsLongNumber("4111-1111-1111-1111")).toBe(true);
     expect(holdsLongNumber("acct 0012345678901")).toBe(true);
     expect(holdsLongNumber("4111.1111.1111")).toBe(true);
+    expect(holdsLongNumber("4111,1111,1111,1111")).toBe(true);
+    expect(holdsLongNumber("4111_1111_1111_1111")).toBe(true);
+    expect(holdsLongNumber("4111:1111:1111")).toBe(true);
+    expect(
+      holdsLongNumber("\uff14\uff11\uff11\uff11\uff11\uff11\uff11\uff11\uff11\uff11\uff11\uff11"),
+    ).toBe(true);
     expect(holdsLongNumber("Cheque 10423, 2026-03-01")).toBe(false);
     expect(holdsLongNumber("Phone 409-555-0100")).toBe(false);
+    expect(holdsLongNumber("Joined 2026-03-01, renewed 2027-03-01")).toBe(false);
   });
 });
 

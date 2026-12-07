@@ -43,6 +43,8 @@ export {
   countMembershipLevels,
   countMemberships,
   insertMembership,
+  lockAgentMemberships,
+  lockMembershipLevels,
   readMembership,
   readMembershipHistory,
   readMembershipLevels,

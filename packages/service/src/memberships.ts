@@ -47,6 +47,8 @@ import {
   countMembershipLevels,
   countMemberships,
   insertMembership,
+  lockAgentMemberships,
+  lockMembershipLevels,
   readMembership,
   readMembershipHistory,
   readMembershipLevels,
@@ -259,6 +261,7 @@ export function membershipOperations(run: Runner): MembershipOperations {
         }
         const checked = validateMembershipLevel(candidate);
         if (!checked.ok) return checked;
+        if (expected === 0) await lockMembershipLevels(tx, who.organizationId);
         if (
           expected === 0 &&
           (await countMembershipLevels(tx, who.organizationId)) >= MAX_MEMBERSHIP_LEVELS
@@ -360,6 +363,7 @@ export function membershipOperations(run: Runner): MembershipOperations {
           );
         }
         if (making) {
+          await lockAgentMemberships(tx, who.organizationId, checked.value.agentId);
           const count = await countMemberships(tx, who.organizationId, checked.value.agentId);
           if (count >= MAX_AGENT_MEMBERSHIPS) {
             return refusal(
@@ -373,13 +377,19 @@ export function membershipOperations(run: Runner): MembershipOperations {
           ? await insertMembership(tx, checked.value, may.userId)
           : await updateMembership(tx, checked.value, may.userId, expected);
         if (!saved.ok) {
-          return saved.code === "missing_reference"
+          return saved.code === "missing_agent"
             ? UNKNOWN_AGENT()
-            : refusal(
-                ["options", "expectedVersion"],
-                "version_conflict",
-                "The membership was changed by someone else since you opened it. Read it again.",
-              );
+            : saved.code === "missing_level"
+              ? refusal(
+                  ["membership", "levelKey"],
+                  "unknown_level",
+                  "Choose one of the levels your organization offers.",
+                )
+              : refusal(
+                  ["options", "expectedVersion"],
+                  "version_conflict",
+                  "The membership was changed by someone else since you opened it. Read it again.",
+                );
         }
         return { ok: true, value: membershipView(saved.value) };
       });

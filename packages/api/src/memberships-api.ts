@@ -5,7 +5,8 @@
  * managers; an agent's memberships are read with `donors.view` and saved
  * with `donors.edit`, where the agent is within the person's donor sites.
  * An agent or membership out of reach, another organization's and a missing
- * one all answer `404`.
+ * one all answer `404` when read or changed; making a membership for such an
+ * agent answers `422` `unknown_agent`, the same for each.
  *
  * - `GET /api/membership-levels`: `{ levels }`, each `{ level, version, updatedAt }`.
  * - `POST /api/membership-levels` `{ key, level }`: a new level. `201`, `ETag: "v1"`.

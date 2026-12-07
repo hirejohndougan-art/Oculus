@@ -21,7 +21,7 @@
  * is lapsed or cancelled).
  *
  * Payments are recorded, never taken (D-338): no note may hold a run of 12 or
- * more digits (a card or account number), whatever separates them.
+ * more digits (a card or account number), whatever marks separate them.
  */
 import { randomUUID } from "node:crypto";
 import { type Validated } from "./issues.js";
@@ -87,8 +87,12 @@ const LEVEL_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const AMOUNT = /^(0|[1-9][0-9]{0,8})(\.[0-9]{1,2})?$/;
 const CURRENCY = /^[A-Z]{3}$/;
 const ONE_LINE_BREAKS = /[\t\n\r\u2028\u2029]/;
-/** 12 or more digits with only spaces, dots, slashes or dashes between them: a card or account number. */
-const LONG_NUMBER = /\d(?:[\s./-]*\d){11,}/u;
+/**
+ * 12 or more digits (of any script) with at most one mark that isn't a
+ * letter between each two (a space, dot, comma, dash, slash, underscore,
+ * colon…): a card or account number. "10423, 2026" (two marks) is not.
+ */
+const LONG_NUMBER = /\p{Nd}(?:[^\p{L}\p{Nd}]?\p{Nd}){11,}/u;
 
 const LEVEL_KEYS = [
   "organizationId",
