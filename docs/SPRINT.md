@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0322, D-326, S-282 to S-283 | E3 (2026-12-07) | T-143b (0322: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
 | D-325, S-280 to S-281 | E2 (2026-12-07) | T-135b (D-325: MARC import through the EAD import); S-280 to S-281 follow-ups or questions for John |
 | migration 0320 | E1 (2026-12-07) | T-155b (relationship types) |
 | D-318 | E1 (2026-12-07) | T-155a (the flexible data model's shapes) |
