@@ -19,6 +19,14 @@
  * `correction`). An outside location's agent must be one of the
  * organization's agent records.
  *
+ * **Containers** (T-133a, D-290). Container profiles are saved like
+ * locations (`records.edit` from a whole-catalog grant on any site) and
+ * checked with the whole storage; a container's barcode is unique in the
+ * organization. `findByBarcode` and `containerContents` ("what's in this
+ * box?") take `records.view` from a whole-catalog grant on any site, as
+ * reading locations does; the records a container holds are listed only
+ * where the person may see their home site's whole catalog.
+ *
  * STAFF ONLY: nothing here is ever public.
  */
 import {
@@ -28,18 +36,29 @@ import {
   holdsForWholeCatalog,
   indexLocations,
   indexMoves,
+  containerProfile,
+  isContainerProfileId,
   isLocationId,
+  locationByBarcode,
+  locationChildren,
+  locationContents,
+  locationLabel,
+  newContainerProfileId,
   isRecordId,
   issue,
   moveHistory,
   newLocationId,
   overdueReturns,
   reindexLocations,
+  storageLocation,
+  validateContainerProfile,
   validateStorageLevels,
   validateStorageLocation,
   whereabouts,
   withMove,
   type Access,
+  type ContainerProfile,
+  type LocationId,
   type MoveLog,
   type OrganizationId,
   type RecordId,
@@ -54,6 +73,7 @@ import {
   lockStorage,
   readRecordPlace,
   readStorage,
+  saveContainerProfile,
   saveStorageLevels,
   saveStorageLocation,
   sql,
@@ -71,6 +91,34 @@ export interface StorageView {
   /** Pass it as `expectedVersion` when saving the levels; 0 while they are core's defaults. */
   readonly levelsVersion: number;
   readonly locations: readonly { readonly location: StorageLocation; readonly version: number }[];
+  /** Container profiles (T-133a); pass a profile's version as `expectedVersion` when saving it. */
+  readonly profiles: readonly { readonly profile: ContainerProfile; readonly version: number }[];
+}
+
+/** A container found by its barcode. */
+export interface FoundContainer {
+  readonly location: StorageLocation;
+  readonly version: number;
+  /** Its path, e.g. "Archive room › Shelf A › Box 12". */
+  readonly label: string;
+}
+
+/** What is in a container (or any location): "what's in this box?" (T-133a). */
+export interface ContainerContents {
+  readonly location: StorageLocation;
+  readonly label: string;
+  readonly profile: ContainerProfile | null;
+  /** The locations directly inside it (folders in a box), by name. */
+  readonly inside: readonly { readonly location: StorageLocation; readonly label: string }[];
+  /**
+   * The records now in it (and, with `within`, in every location inside
+   * it) that the person may see: where each is and its position there.
+   */
+  readonly records: readonly {
+    readonly recordId: RecordId;
+    readonly locationId: LocationId;
+    readonly position: string | null;
+  }[];
 }
 
 /** Where a record is, and how it got there. */
@@ -93,6 +141,19 @@ export interface StorageOperations {
     location: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<{ readonly location: StorageLocation; readonly version: number }>>;
+  /** A new profile when `profileId` is null (expected version 0). */
+  saveContainerProfile(
+    context: unknown,
+    profileId: unknown,
+    profile: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<{ readonly profile: ContainerProfile; readonly version: number }>>;
+  findByBarcode(context: unknown, barcode: unknown): Promise<ServiceResult<FoundContainer>>;
+  containerContents(
+    context: unknown,
+    locationId: unknown,
+    options?: { readonly within?: unknown },
+  ): Promise<ServiceResult<ContainerContents>>;
   recordMove(context: unknown, move: unknown): Promise<ServiceResult<StorageMove>>;
   recordStorage(context: unknown, recordId: unknown): Promise<ServiceResult<RecordStorage>>;
   overdueReturns(context: unknown): Promise<ServiceResult<readonly Whereabouts[]>>;
@@ -141,8 +202,37 @@ function expectedOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-const MOVE_KEYS = ["recordId", "locationId", "movedOn", "reason", "expectedReturnOn", "note"];
-const LOCATION_KEYS = ["kind", "name", "level", "parentId", "container", "agentId", "note"];
+const MOVE_KEYS = [
+  "recordId",
+  "locationId",
+  "position",
+  "movedOn",
+  "reason",
+  "expectedReturnOn",
+  "note",
+];
+const LOCATION_KEYS = [
+  "kind",
+  "name",
+  "level",
+  "parentId",
+  "container",
+  "containerType",
+  "indicator",
+  "barcode",
+  "profileId",
+  "agentId",
+  "note",
+];
+const PROFILE_KEYS = ["name", "width", "height", "depth", "unit", "note"];
+const UNKNOWN_LOCATION = (): Refusal =>
+  refusal(["locationId"], "unknown_location", "There is no such location.");
+const DUPLICATE_BARCODE = (): Refusal =>
+  refusal(
+    ["barcode"],
+    "duplicate_barcode",
+    "Another container has this barcode. Each barcode finds one container.",
+  );
 
 export function storageOperations(run: Runner): StorageOperations {
   async function accessOf(
@@ -161,11 +251,17 @@ export function storageOperations(run: Runner): StorageOperations {
     );
   }
 
+  /** The container profiles as stored. */
+  function profilesOf(stored: StoredStorage): unknown[] {
+    return stored.profiles.map((p) => p.definition);
+  }
+
   /** The organization's move log as stored, through core. */
   function logOf(org: OrganizationId, stored: StoredStorage): { ok: true; log: MoveLog } | Refusal {
     const index = indexLocations(
       levelsOf(org, stored),
       stored.locations.map((l) => l.definition),
+      profilesOf(stored),
     );
     if (!index.ok) {
       return refusal(["storage"], "unreadable_storage", "The stored locations can't be read now.");
@@ -226,6 +322,11 @@ export function storageOperations(run: Runner): StorageOperations {
                 Object.freeze({ location: l.definition as StorageLocation, version: l.version }),
               ),
             ),
+            profiles: Object.freeze(
+              stored.profiles.map((p) =>
+                Object.freeze({ profile: p.definition as ContainerProfile, version: p.version }),
+              ),
+            ),
           }),
         };
       });
@@ -254,6 +355,7 @@ export function storageOperations(run: Runner): StorageOperations {
           log.log,
           checked.value,
           stored.locations.map((l) => l.definition),
+          profilesOf(stored),
         );
         if (!again.ok) return wholeRefusal(again.issues);
         const saved = await saveStorageLevels(
@@ -330,8 +432,20 @@ export function storageOperations(run: Runner): StorageOperations {
             .map((l) => l.definition),
           checked.value,
         ];
-        const again = reindexLocations(log.log, levelsOf(who.organizationId, stored), locations);
-        if (!again.ok) return wholeRefusal(again.issues);
+        const again = reindexLocations(
+          log.log,
+          levelsOf(who.organizationId, stored),
+          locations,
+          profilesOf(stored),
+        );
+        if (!again.ok) {
+          // A taken barcode names only this location's own field.
+          if (again.issues.some((i) => i.code === "duplicate_barcode")) return DUPLICATE_BARCODE();
+          if (again.issues.some((i) => i.code === "unknown_profile")) {
+            return refusal(["profileId"], "unknown_profile", "There is no such container profile.");
+          }
+          return wholeRefusal(again.issues);
+        }
         const saved = await saveStorageLocation(
           tx,
           who.organizationId,
@@ -341,6 +455,7 @@ export function storageOperations(run: Runner): StorageOperations {
           expected,
         );
         if (!saved.ok) {
+          if (saved.code === "duplicate_barcode") return DUPLICATE_BARCODE();
           return saved.code === "missing_record"
             ? refusal(
                 ["agentId"],
@@ -352,6 +467,170 @@ export function storageOperations(run: Runner): StorageOperations {
         return {
           ok: true,
           value: Object.freeze({ location: checked.value, version: saved.value.version }),
+        };
+      });
+    },
+
+    saveContainerProfile(context, profileId, input, options) {
+      return run("saveContainerProfile", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const expected = expectedOf(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_VERSION();
+        if (profileId !== null && !isContainerProfileId(profileId)) {
+          return refusal(["profileId"], "unknown_profile", "There is no such container profile.");
+        }
+        if ((profileId === null) !== (expected === 0)) return BAD_VERSION();
+        if (!hasOnly(input, PROFILE_KEYS)) {
+          return refusal(
+            ["profile"],
+            "invalid_request",
+            `A container profile is given as ${PROFILE_KEYS.join(", ")}.`,
+          );
+        }
+        const id = profileId ?? newContainerProfileId();
+        const candidate: Record<string, unknown> = { id, organizationId: who.organizationId };
+        for (const key of PROFILE_KEYS) {
+          const value = own(input, key);
+          if (value !== undefined) candidate[key] = value;
+        }
+        const checked = validateContainerProfile(candidate);
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        await lockStorage(tx, who.organizationId);
+        const stored = await readStorage(tx, who.organizationId);
+        const current = stored.profiles.find((p) => (p.definition as { id?: unknown }).id === id);
+        if ((current?.version ?? 0) !== expected) {
+          return expected === 0 || current !== undefined
+            ? CONFLICT()
+            : refusal(["profileId"], "unknown_profile", "There is no such container profile.");
+        }
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const profiles = [
+          ...stored.profiles
+            .filter((p) => (p.definition as { id?: unknown }).id !== id)
+            .map((p) => p.definition),
+          checked.value,
+        ];
+        // Names stay unique, and every container keeps a profile that exists.
+        const again = reindexLocations(
+          log.log,
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profiles,
+        );
+        if (!again.ok) {
+          return again.issues.some((i) => i.code === "duplicate_name")
+            ? refusal(["name"], "duplicate_name", "Another container profile has this name.")
+            : wholeRefusal(again.issues);
+        }
+        const saved = await saveContainerProfile(
+          tx,
+          who.organizationId,
+          id,
+          checked.value,
+          may.userId,
+          expected,
+        );
+        if (!saved.ok) return CONFLICT();
+        return {
+          ok: true,
+          value: Object.freeze({ profile: checked.value, version: saved.value.version }),
+        };
+      });
+    },
+
+    findByBarcode(context, barcode) {
+      return run("findByBarcode", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const stored = await readStorage(tx, who.organizationId);
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok) {
+          return refusal(
+            ["storage"],
+            "unreadable_storage",
+            "The stored locations can't be read now.",
+          );
+        }
+        const found = locationByBarcode(index.value, barcode);
+        const label = found === undefined ? undefined : locationLabel(index.value, found.id);
+        const version = stored.locations.find(
+          (l) => (l.definition as { id?: unknown }).id === found?.id,
+        )?.version;
+        if (found === undefined || label === undefined || version === undefined) {
+          return refusal(["barcode"], "unknown_barcode", "No container has this barcode.");
+        }
+        return { ok: true, value: Object.freeze({ location: found, version, label }) };
+      });
+    },
+
+    containerContents(context, locationId, options) {
+      return run("containerContents", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const within = own(options, "within");
+        if (within !== undefined && typeof within !== "boolean") {
+          return refusal(["options", "within"], "invalid_request", "within is true or false.");
+        }
+        const stored = await readStorage(tx, who.organizationId);
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok || !isLocationId(locationId)) return UNKNOWN_LOCATION();
+        const location = storageLocation(index.value, locationId);
+        const label = locationLabel(index.value, locationId);
+        if (location === undefined || label === undefined) return UNKNOWN_LOCATION();
+        const held = locationContents(log.log, locationId, { within: within === true });
+        if (!held.ok) return UNKNOWN_LOCATION();
+        const records: ContainerContents["records"][number][] = [];
+        for (const recordId of held.value) {
+          if (!may.access.systemManager) {
+            const place = await readRecordPlace(tx, who.organizationId, recordId);
+            if (
+              place?.siteId == null ||
+              !holdsForWholeCatalog(may.access, "records.view", place.siteId)
+            ) {
+              continue;
+            }
+          }
+          const where = whereabouts(log.log, recordId);
+          if (!where.ok || where.value === null) continue;
+          records.push(
+            Object.freeze({
+              recordId,
+              locationId: where.value.current.id,
+              position: where.value.position,
+            }),
+          );
+        }
+        const inside = locationChildren(index.value, locationId).flatMap((kid) => {
+          const kidLabel = locationLabel(index.value, kid.id);
+          return kidLabel === undefined ? [] : [Object.freeze({ location: kid, label: kidLabel })];
+        });
+        return {
+          ok: true,
+          value: Object.freeze({
+            location,
+            label,
+            profile:
+              location.profileId === undefined
+                ? null
+                : (containerProfile(index.value, location.profileId) ?? null),
+            inside: Object.freeze(inside),
+            records: Object.freeze(records),
+          }),
         };
       });
     },

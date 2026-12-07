@@ -471,3 +471,207 @@ describe("storage through the service (T-018d)", () => {
     }
   });
 });
+
+describe("containers through the service (T-133a)", () => {
+  async function boxOn(w: World, extra: Record<string, unknown> = {}) {
+    const r = await room(w);
+    return ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        {
+          kind: "storage",
+          name: "Invented Box 12",
+          level: 2,
+          parentId: r.id,
+          container: true,
+          ...extra,
+        },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+  }
+
+  it("saves container profiles for catalogers only, with unique names, in the change log", async () => {
+    await ready();
+    const w = await world();
+    const profile = { name: "Invented 15 x 10 x 5", width: 15, height: 10, depth: 5, unit: "in" };
+    expect(
+      codes(
+        await service.saveContainerProfile(ctx(w, w.reader), null, profile, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    const saved = ok(
+      await service.saveContainerProfile(ctx(w, w.cataloger), null, profile, {
+        expectedVersion: 0,
+      }),
+    );
+    expect(saved.version).toBe(1);
+    expect(
+      codes(
+        await service.saveContainerProfile(
+          ctx(w, w.cataloger),
+          null,
+          { ...profile, name: "INVENTED 15 x 10 x 5" },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["duplicate_name"]);
+    // Organization and ID come from the service, never the caller.
+    expect(
+      codes(
+        await service.saveContainerProfile(
+          ctx(w, w.cataloger),
+          null,
+          { ...profile, organizationId: newOrganizationId() },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["invalid_request"]);
+    const changed = ok(
+      await service.saveContainerProfile(
+        ctx(w, w.cataloger),
+        saved.profile.id,
+        { ...profile, depth: 6 },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(changed.version).toBe(2);
+    expect(ok(await service.readStorage(ctx(w, w.reader))).profiles).toEqual([
+      { profile: changed.profile, version: 2 },
+    ]);
+    const trail = await readAuditTrail(
+      s.owner,
+      w.org,
+      { records: "all", people: "all" },
+      { limit: 100 },
+    );
+    expect(JSON.stringify(trail)).toContain("container_profile");
+  });
+
+  it("gives a box a barcode no other container has, and finds it by scanning", async () => {
+    await ready();
+    const w = await world();
+    const profile = ok(
+      await service.saveContainerProfile(
+        ctx(w, w.cataloger),
+        null,
+        { name: "Invented record carton", width: 15, height: 10, depth: 12, unit: "in" },
+        { expectedVersion: 0 },
+      ),
+    ).profile;
+    const box = await boxOn(w, {
+      containerType: "Box",
+      indicator: "12",
+      barcode: "INV-0012",
+      profileId: profile.id,
+    });
+    const found = ok(await service.findByBarcode(ctx(w, w.reader), " inv-0012 "));
+    expect(found.location.id).toBe(box.id);
+    expect(found.label).toBe("Invented Room 1 › Invented Box 12");
+    expect(codes(await service.findByBarcode(ctx(w, w.reader), "INV-9999"))).toEqual([
+      "unknown_barcode",
+    ]);
+    const r2 = await room(w, "Invented Room 2");
+    const twin = await service.saveStorageLocation(
+      ctx(w, w.cataloger),
+      null,
+      {
+        kind: "storage",
+        name: "Invented Box 13",
+        level: 2,
+        parentId: r2.id,
+        container: true,
+        barcode: "Inv-0012",
+      },
+      { expectedVersion: 0 },
+    );
+    expect(codes(twin)).toEqual(["duplicate_barcode"]);
+    const missing = await service.saveStorageLocation(
+      ctx(w, w.cataloger),
+      null,
+      {
+        kind: "storage",
+        name: "Invented Box 14",
+        level: 2,
+        parentId: r2.id,
+        container: true,
+        profileId: "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      },
+      { expectedVersion: 0 },
+    );
+    expect(codes(missing)).toEqual(["unknown_profile"]);
+    // The database refuses a second one too, ignoring case, past core.
+    const id = "4f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    await expect(
+      s.owner
+        .execute(sql`INSERT INTO public.storage_locations (organization_id, id, definition, updated_by)
+        VALUES (${w.org}::uuid, ${id}::uuid,
+                ${JSON.stringify({ id, organizationId: w.org, kind: "storage", name: "X", level: 2, parentId: r2.id, container: true, barcode: "inv-0012" })}::jsonb,
+                ${w.cataloger}::uuid)`),
+    ).rejects.toMatchObject({ code: "23505" });
+    // Another organization's scan finds nothing.
+    const other = await world();
+    expect(codes(await service.findByBarcode(ctx(other, other.reader), "INV-0012"))).toEqual([
+      "unknown_barcode",
+    ]);
+  });
+
+  it("lists what is in a box, with each record's folder, only for those who may see it", async () => {
+    await ready();
+    const w = await world();
+    const box = await boxOn(w);
+    const folder = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        { kind: "storage", name: "Invented Folder 3", level: 3, parentId: box.id, container: true },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.vase.id,
+        locationId: box.id,
+        position: "Folder 3",
+        movedOn: "2026-01-02",
+        reason: "placement",
+      }),
+    );
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.conservator.id,
+        locationId: folder.id,
+        movedOn: "2026-01-02",
+        reason: "placement",
+      }),
+    );
+    const seen = ok(await service.containerContents(ctx(w, w.reader), box.id));
+    expect(seen.records).toEqual([
+      { recordId: w.vase.id, locationId: box.id, position: "Folder 3" },
+    ]);
+    expect(seen.inside.map((i) => i.location.id)).toEqual([folder.id]);
+    const all = ok(await service.containerContents(ctx(w, w.reader), box.id, { within: true }));
+    expect(all.records.map((r) => r.recordId).sort()).toEqual([w.vase.id, w.conservator.id].sort());
+    expect(ok(await service.recordStorage(ctx(w, w.reader), w.vase.id)).whereabouts?.position).toBe(
+      "Folder 3",
+    );
+    // Someone who sees only another site's catalog sees the box but none of these records.
+    const elsewhere = await makeSite(service, w.root, w.org, "Invented other site");
+    const outsider = await folks.member(w.org, `outsider-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: outsider, role: "read_only", siteId: elsewhere });
+    const theirs = ok(await service.containerContents(ctx(w, outsider), box.id, { within: true }));
+    expect(theirs.records).toEqual([]);
+    // Another organization's box answers like a missing one.
+    const other = await world();
+    expect(codes(await service.containerContents(ctx(other, other.reader), box.id))).toEqual([
+      "unknown_location",
+    ]);
+    // The public reader can read no profile.
+    await expect(
+      s.reader.rows(sql`SELECT 1 FROM public.storage_container_profiles`),
+    ).rejects.toThrow(/permission denied/);
+  });
+});
