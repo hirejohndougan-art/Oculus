@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+// Exhibitions (T-154b, D-316): the list with its overlap mark, one
+// exhibition's form sent whole with If-Match and empty boxes left out, a
+// new one made with POST, a missing one answered plainly, an object's
+// exhibition history on its record page, and names shown as text.
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { A1 } from "../records/records.fixtures";
+import { exhibitionBody } from "./ExhibitionScreen";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const EX = "12121212-1212-4212-8212-121212121212";
+const LANTERN = "11111111-1111-4111-8111-111111111111";
+const CURATOR = "22222222-2222-4222-8222-222222222222";
+
+const VIEW = {
+  exhibition: {
+    id: EX,
+    organizationId: "33333333-3333-4333-8333-333333333333",
+    number: "EX-1",
+    title: "Invented railroad days <img src=x onerror=alert(1)>",
+    type: "temporary",
+    status: "installed",
+    opensOn: "2026-03-01",
+    closesOn: "2026-06-30",
+    curatorIds: [CURATOR],
+    objects: [{ recordId: LANTERN, section: "Depot", case: "Case 3" }],
+  },
+  version: 4,
+  updatedAt: "2026-12-07T10:00:00.000Z",
+  overlaps: [
+    {
+      recordId: LANTERN,
+      exhibitionId: "44444444-4444-4444-8444-444444444444",
+      number: "EX-2",
+      title: "Invented second show",
+    },
+  ],
+  titles: { [LANTERN]: "Invented lantern", [CURATOR]: "Invented Curator" },
+};
+
+function server(routes: Record<string, Reply> = {}) {
+  return fakeServer({
+    "GET /api/me": [200, me([A1])],
+    "GET /api/exhibitions": [200, { exhibitions: [VIEW] }],
+    ...routes,
+  });
+}
+
+describe("Exhibitions", () => {
+  it("lists them with type, status, dates and an overlap mark", async () => {
+    server();
+    const { container } = renderAt("/exhibitions");
+    const link = await screen.findByRole("link", { name: VIEW.exhibition.title });
+    expect(link.getAttribute("href")).toBe(`/exhibitions/${EX}`);
+    const row = link.closest("tr") as HTMLElement;
+    expect(within(row).getByText("Installed")).toBeTruthy();
+    expect(within(row).getByText("2026-03-01 to 2026-06-30")).toBeTruthy();
+    expect(within(row).getByText("Also shown elsewhere")).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByRole("link", { name: "Exhibitions" }).getAttribute("href")).toBe(
+      "/exhibitions",
+    );
+  });
+
+  it("saves the whole exhibition with If-Match, names shown from the reply", async () => {
+    const sent = server({
+      [`GET /api/exhibitions/${EX}`]: [200, VIEW],
+      [`PUT /api/exhibitions/${EX}`]: [200, { ...VIEW, version: 5 }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/exhibitions/${EX}`);
+    expect(await screen.findByRole("group", { name: "Invented lantern" })).toBeTruthy();
+    expect(screen.getByText(/Invented lantern in Invented second show \(EX-2\)/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Invented Curator" })).toBeTruthy();
+    const [position] = screen.getAllByRole("textbox", { name: "Position" });
+    if (position === undefined) throw new Error("no position box");
+    await user.type(position, "Top shelf");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v4"');
+    expect(put?.body).toEqual({
+      exhibition: {
+        number: "EX-1",
+        title: VIEW.exhibition.title,
+        type: "temporary",
+        status: "installed",
+        opensOn: "2026-03-01",
+        closesOn: "2026-06-30",
+        curatorIds: [CURATOR],
+        objects: [{ recordId: LANTERN, section: "Depot", case: "Case 3", position: "Top shelf" }],
+      },
+    });
+  });
+
+  it("answers a missing exhibition plainly, and never asks for an address that isn't an ID", async () => {
+    const sent = server();
+    renderAt("/exhibitions/not-an-id");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Exhibition not found" }),
+    ).toBeTruthy();
+    expect(sent.some((s) => s.path.startsWith("/api/exhibitions/"))).toBe(false);
+  });
+
+  it("shows an object's exhibition history on its record page", async () => {
+    const { RecordExhibitions } = await import("./Exhibitions");
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const { render } = await import("@testing-library/react");
+    const { MemoryRouter } = await import("react-router");
+    fakeServer({ [`GET /api/records/${LANTERN}/exhibitions`]: [200, { exhibitions: [VIEW] }] });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <RecordExhibitions recordId={LANTERN} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Exhibition history" })).toBeTruthy();
+    expect(screen.getByText(/2026-03-01 to 2026-06-30 · Depot, Case 3/)).toBeTruthy();
+  });
+});
+
+describe("exhibitionBody", () => {
+  it("leaves empty boxes out and trims what is filled in", () => {
+    expect(
+      exhibitionBody(
+        {
+          number: " EX-3 ",
+          title: "Invented",
+          type: "permanent",
+          status: "planned",
+          venue: " ",
+          gallery: "",
+          opensOn: "",
+          closesOn: "",
+          onlineExhibit: "",
+          notes: "",
+        },
+        [],
+        [
+          {
+            recordId: LANTERN,
+            section: "",
+            case: " Case 1 ",
+            position: "",
+            onDisplayFrom: "",
+            onDisplayUntil: "",
+            note: "",
+          },
+        ],
+      ),
+    ).toEqual({
+      number: "EX-3",
+      title: "Invented",
+      type: "permanent",
+      status: "planned",
+      curatorIds: [],
+      objects: [{ recordId: LANTERN, case: "Case 1" }],
+    });
+  });
+});
