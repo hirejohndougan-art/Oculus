@@ -221,7 +221,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0292, D-270, S-215 to S-216 | C3 (2026-12-07) | S-197 (migration 0292: each site's public path name in the database; D-270: path sites from the database as well as `OCULUS_PATH_SITES`, amends D-230) and S-198; S-215 to S-216 for follow-ups or questions for John (released if unused) |
 | D-250, D-251, D-270, S-215, S-216 | D2 (2026-12-07) | S-191 (D-250), S-172 (D-251) and S-194 (D-270, card-size pictures made in the background job); D-250 and D-251 taken over from H1's stale reservation; S-215 and S-216 for follow-ups or questions for John (released if unused) |
 | migration 0291, D-268, D-269, S-212 to S-214 | F1 (2026-12-07) | S-203 (migration 0291: the public search index's place, collection, picture, sort and per-field columns; D-268: public search views, fine-tuning after the search, chip counts) and S-204 (D-269: the public item page's facts and tabs); S-212 to S-214 for follow-ups or questions for John |
-| D-254 | S-186 run (2026-12-07) | S-186: static files served by Apache, and the always-running Node.js app on SiteGround with one-request mode as the fallback |
+| D-254 | S-186 run (2026-12-07) | S-186: static files served by Apache, and the always-running Node.js app on SiteGround with one-request mode as the fallback (used, on main) |
 | T-197 to T-198 | Claude chat with John (2026-12-04) | Track record and support (T-197), reading-room researchers and checkouts (T-198) (used, on main) |
 | T-196 | Claude chat with John (2026-12-04) | Messages from the public: more information and problem reports (used, on main) |
 | T-195 | Claude chat with John (2026-12-04) | Tag people in a photo (used, on main) |
