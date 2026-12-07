@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 16:55 CT — E4 — T-159b1, T-159b2 Events on the record page; events added by the actions that cause them
+- Result: done (merged, not reviewed in Stage 3; T-159b2 risky). T-159b split into T-159b1 to T-159b3; T-159b3 (events in reports) waits for T-143a.
+- What changed: the record page lists its collection management events and editors add one; a container merge and a rehousing move add "rehoused" in their own transaction (one insert); a batch upload adds "digitized" to each existing record that gained files. Also fixes main's end-to-end test (System settings moved into the Settings menu by S-307, so the gate failed there).
+- Decisions: D-331 amended
+- Review: independent subagent on T-159b1 and T-159b2: five findings, all fixed
+- Gate: PASS on batch-E4-2 with main as of 15:58 CT (the e2e failure fixed and the e2e, audit, licence and baseline steps re-run); main merged in again at 16:55 (typecheck, format check and the batch's tests re-run): tests_passing 9013 (was 8937)
+- Next: S-299 (built on autopilot/S-299, waiting for its tests and gate)
+
 ## 2026-12-07 16:43 CT — E1 — T-142e Volunteers and their hours
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: core `validateVolunteer`, `validateVolunteerHours`, `totalHours`; migration 0351 (`volunteers`, `volunteer_hours`, their versions); `GET`/`PUT /api/records/:id/volunteer`, `POST /api/volunteer-hours`, `PUT /api/volunteer-hours/:id`, `GET /api/volunteer-hours/by-year`

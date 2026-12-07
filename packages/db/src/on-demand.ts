@@ -61,6 +61,7 @@ export type {
 export {
   MAX_RECORD_EVENTS,
   insertCollectionEvent,
+  insertCollectionEvents,
   readCollectionEvent,
   readCollectionEvents,
 } from "./collection-events.js";

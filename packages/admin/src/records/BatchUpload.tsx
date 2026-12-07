@@ -20,6 +20,7 @@ import { useMemo, useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { localToday } from "../events/RecordEvents";
 import { Choice } from "./controls";
 import { failureText } from "./FilesPanel";
 import { scanMediaType } from "./ItemFiles";
@@ -154,6 +155,8 @@ export function BatchUpload(props: { readonly siteId: string }) {
   const [problem, setProblem] = useState<string | undefined>();
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
+  /** Records whose "digitized" event couldn't be added (T-159b2). */
+  const [eventsMissed, setEventsMissed] = useState(0);
   const [recordType, setRecordType] = useState("");
   const [itemTemplate, setItemTemplate] = useState("");
   const [giveNumbers, setGiveNumbers] = useState(true);
@@ -312,7 +315,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
     throw new Error("unreachable");
   }
 
-  async function addOne(row: Row): Promise<void> {
+  async function addOne(row: Row): Promise<string | undefined> {
     let itemId: string;
     let made = false;
     let numbered = false;
@@ -336,7 +339,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
               ? "You may not make records here."
               : `Its draft couldn't be made: ${problemText(error)}`,
         });
-        return;
+        return undefined;
       }
     }
     const scanTemplate = scanTemplateFor(row.action === "attach" ? undefined : templateKey);
@@ -346,7 +349,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
         recordId: itemId,
         message: "No template allows scans and recordings, so the file can't be kept.",
       });
-      return;
+      return undefined;
     }
     let scan: { record: { id: string }; version: number };
     try {
@@ -371,7 +374,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
         recordId: itemId,
         message: `The file's scan record couldn't be made: ${problemText(error)}`,
       });
-      return;
+      return undefined;
     }
     try {
       await patiently(() =>
@@ -389,7 +392,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
         recordId: itemId,
         message: `${failureText(error)} Its scan record was made: open the record to try again.`,
       });
-      return;
+      return undefined;
     }
     update(row.key, {
       status: "done",
@@ -407,10 +410,46 @@ export function BatchUpload(props: { readonly siteId: string }) {
           }`
         : `Added to ${row.found.match?.record.title ?? "the record"}.`,
     });
+    return itemId;
+  }
+
+  /**
+   * One "digitized" event for a record that already existed and gained a
+   * file (T-159b2, D-331), added as soon as its first file is in, through
+   * the ordinary events route. New drafts get none: an event would keep a
+   * mistaken draft from being deleted. The day is this browser's; if the
+   * organization's day is still the one before, that day is used.
+   */
+  async function digitized(recordId: string): Promise<boolean> {
+    const send = (on: string) =>
+      patiently(() =>
+        api(`/api/records/${encodeURIComponent(recordId)}/events`, {
+          method: "POST",
+          body: { event: { type: "digitized", on, outcome: "Files added by a batch upload" } },
+        }),
+      );
+    const today = localToday();
+    try {
+      await send(today);
+      return true;
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 422) return false;
+      const day = new Date(`${today}T12:00:00Z`);
+      day.setUTCDate(day.getUTCDate() - 1);
+      try {
+        await send(day.toISOString().slice(0, 10));
+        return true;
+      } catch {
+        return false;
+      }
+    }
   }
 
   async function start() {
     setRunning(true);
+    setEventsMissed(0);
+    const evented = new Set<string>();
+    let missed = 0;
     for (const row of rows) {
       if (row.status !== "planned") continue;
       if (row.action === "skip") {
@@ -419,7 +458,15 @@ export function BatchUpload(props: { readonly siteId: string }) {
       }
       update(row.key, { status: "sending" });
       try {
-        await addOne(row);
+        const itemId = await addOne(row);
+        const existing = row.action === "attach" && row.found.match !== undefined;
+        if (itemId !== undefined && existing && !evented.has(itemId)) {
+          evented.add(itemId);
+          if (!(await digitized(itemId))) {
+            missed += 1;
+            setEventsMissed(missed);
+          }
+        }
       } catch (error) {
         update(row.key, { status: "failed", message: problemText(error) });
       }
@@ -666,6 +713,11 @@ export function BatchUpload(props: { readonly siteId: string }) {
               {counts.failed === 0
                 ? "Done. New drafts and their files wait on this site's item records; publish each one when it is ready."
                 : "Done, but some files failed: each says why. Open its record to try again."}
+              {eventsMissed === 0
+                ? ""
+                : ` The "Digitized" event couldn't be added to ${String(eventsMissed)} ${
+                    eventsMissed === 1 ? "record" : "records"
+                  }; add it on the record's page if you need it.`}
             </Note>
           ) : null}
         </section>
