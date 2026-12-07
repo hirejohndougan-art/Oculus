@@ -1,6 +1,6 @@
 /**
  * Stored collection management events (T-159a, D-331): the rows of
- * `0330_collection_events.sql`. Core checks every event
+ * `0334_collection_events.sql`. Core checks every event
  * (collection-events.ts: `validateCollectionEvent`); who may do what is the
  * service's (packages/service `collection-events.ts`). Insert only; every
  * read names one organization. Loaded on demand (`@oculus/db/on-demand`,
