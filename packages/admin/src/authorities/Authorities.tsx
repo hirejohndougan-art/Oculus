@@ -13,6 +13,7 @@ import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, StatePill, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
+import { rememberOther, rememberedOther } from "../records/listMemory";
 import styles from "../records/Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import {
@@ -28,8 +29,11 @@ import {
 
 const START: AuthorityParams = { kind: "agent", attention: "", q: "", after: undefined };
 
-/** In-memory only (this tab), per site: what the list showed last. */
-const remembered = new Map<string, { params: AuthorityParams; pages: (string | undefined)[] }>();
+/** What the list showed last, per site: in memory, forgotten when a session ends or begins. */
+interface Remembered {
+  readonly params: AuthorityParams;
+  readonly pages: readonly (string | undefined)[];
+}
 
 /** The page of one authority, or `undefined` for IDs that can't be one. */
 export function authorityPath(siteId: string, recordId: string): string | undefined {
@@ -54,7 +58,7 @@ export function AttentionMarks(props: { readonly attention: readonly Attention[]
 
 export function Authorities(props: { readonly siteId: string; readonly siteName: string }) {
   const { siteId } = props;
-  const saved = remembered.get(siteId);
+  const saved = rememberedOther<Remembered>("authorities", siteId);
   const [params, setParamsState] = useState<AuthorityParams>(saved?.params ?? START);
   const [pages, setPagesState] = useState<(string | undefined)[]>(
     saved === undefined ? [undefined] : [...saved.pages],
@@ -65,7 +69,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
   function update(next: AuthorityParams, nextPages: (string | undefined)[]) {
     setParamsState(next);
     setPagesState(nextPages);
-    remembered.set(siteId, { params: next, pages: nextPages });
+    rememberOther("authorities", siteId, { params: next, pages: nextPages });
   }
   function filter(change: Partial<AuthorityParams>) {
     update({ ...params, ...change, after: undefined }, [undefined]);
@@ -157,8 +161,8 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
 
       {data?.truncated === true ? (
         <Note tone="amber">
-          This site has more of these than the list can check at once, so some are left out. Search
-          by name to find one.
+          This site has more of these than the list can check at once: only the first 20,000 by name
+          are shown, searched and checked.
         </Note>
       ) : null}
 

@@ -153,3 +153,13 @@ describe("An authority's page", () => {
     expect(sent.some((s) => s.path.startsWith("/api/authorities/"))).toBe(false);
   });
 });
+
+describe("the list's memory", () => {
+  it("is forgotten when a session ends, with the items lists (D-083)", async () => {
+    const { forgetLists, rememberOther, rememberedOther } = await import("../records/listMemory");
+    rememberOther("authorities", SITE_1, { params: { q: "invented private words" }, pages: [] });
+    expect(rememberedOther("authorities", SITE_1)).toBeDefined();
+    forgetLists();
+    expect(rememberedOther("authorities", SITE_1)).toBeUndefined();
+  });
+});
