@@ -97,6 +97,7 @@ const GUARD_CONSTRAINTS = new Set([
   "deaccessions_complete",
   "deaccessions_identity_fixed",
   "deaccessions_proposed",
+  "deaccessions_proposer_only",
   "deaccessions_steps",
   "deaccessions_approved_fixed",
   "deaccessions_second_person",

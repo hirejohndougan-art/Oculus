@@ -633,7 +633,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     custom_roles_check_delete: "919b52bc69877f9c",
     custom_roles_version_step: "a3d5a5f264e4e04e",
     deaccessions_after: "986a66d98704a1a2",
-    deaccessions_guard: "fae7af7ed805f265",
+    deaccessions_guard: "41df006f65140d62",
     deed_form_files_check: "37f9bf76b691256b",
     deed_form_links_check: "94ae7fa54ab9c5b5",
     deed_submissions_keep_signed: "7d7ac6d0ec357e05",

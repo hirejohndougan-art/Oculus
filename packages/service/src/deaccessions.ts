@@ -585,6 +585,23 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
         }
         const from = before?.status ?? "proposed";
         const into = next.status;
+        // While proposed, only the proposer changes what is proposed (the
+        // records, reason and case), so the person who approves never chose
+        // them (review of T-146b).
+        if (
+          before?.status === "proposed" &&
+          before.proposedBy !== may.userId &&
+          (JSON.stringify([...before.recordIds].sort()) !==
+            JSON.stringify([...next.recordIds].sort()) ||
+            before.reason !== next.reason ||
+            before.reasonNote !== next.reasonNote)
+        ) {
+          return refusal(
+            ["deaccession", "recordIds"],
+            "proposer_only",
+            "Only the one who proposed it changes its records, reason or case.",
+          );
+        }
         const deciding = from !== into;
         if (deciding && !(await mayAll(tx, org, may.access, next.recordIds, "records.publish"))) {
           return NOT_PERMITTED();
