@@ -243,6 +243,8 @@ describe("definition_events", () => {
       // Themes and a site's theme settings (S-073, 0128).
       "site_themes.definition_events_log",
       "sites.definition_events_log",
+      // Container profiles (T-133a, 0306).
+      "storage_container_profiles.definition_events_log",
       "storage_levels.definition_events_log",
       "storage_locations.definition_events_log",
       "system_settings.definition_events_log",

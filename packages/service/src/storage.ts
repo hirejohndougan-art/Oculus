@@ -19,31 +19,54 @@
  * `correction`). An outside location's agent must be one of the
  * organization's agent records.
  *
+ * **Containers** (T-133a, D-290). Container profiles are saved like
+ * locations (`records.edit` from a whole-catalog grant on any site) and
+ * checked with the whole storage; a container's barcode is unique in the
+ * organization. `findByBarcode` and `containerContents` ("what's in this
+ * box?") take `records.view` from a whole-catalog grant on any site, as
+ * reading locations does; the records a container holds are listed only
+ * where the person may see their home site's whole catalog.
+ *
  * STAFF ONLY: nothing here is ever public.
  */
 import {
   DEFAULT_STORAGE_LEVELS,
+  awayFromNormal,
+  calculateExtent,
   grantPermissions,
   createStorageMove,
   holdsForWholeCatalog,
   indexLocations,
   indexMoves,
+  containerProfile,
+  isContainerProfileId,
   isLocationId,
+  locationByBarcode,
+  locationChildren,
+  locationContents,
+  locationLabel,
+  newContainerProfileId,
   isRecordId,
   issue,
   moveHistory,
   newLocationId,
   overdueReturns,
   reindexLocations,
+  storageLocation,
+  validateContainerProfile,
   validateStorageLevels,
   validateStorageLocation,
   whereabouts,
   withMove,
   type Access,
+  type ContainerProfile,
+  type ExtentFound,
+  type LocationId,
   type MoveLog,
   type OrganizationId,
   type RecordId,
   type RolePermission,
+  type SiteId,
   type StorageLevels,
   type StorageLocation,
   type StorageMove,
@@ -54,6 +77,7 @@ import {
   lockStorage,
   readRecordPlace,
   readStorage,
+  saveContainerProfile,
   saveStorageLevels,
   saveStorageLocation,
   sql,
@@ -71,6 +95,34 @@ export interface StorageView {
   /** Pass it as `expectedVersion` when saving the levels; 0 while they are core's defaults. */
   readonly levelsVersion: number;
   readonly locations: readonly { readonly location: StorageLocation; readonly version: number }[];
+  /** Container profiles (T-133a); pass a profile's version as `expectedVersion` when saving it. */
+  readonly profiles: readonly { readonly profile: ContainerProfile; readonly version: number }[];
+}
+
+/** A container found by its barcode. */
+export interface FoundContainer {
+  readonly location: StorageLocation;
+  readonly version: number;
+  /** Its path, e.g. "Archive room › Shelf A › Box 12". */
+  readonly label: string;
+}
+
+/** What is in a container (or any location): "what's in this box?" (T-133a). */
+export interface ContainerContents {
+  readonly location: StorageLocation;
+  readonly label: string;
+  readonly profile: ContainerProfile | null;
+  /** The locations directly inside it (folders in a box), by name. */
+  readonly inside: readonly { readonly location: StorageLocation; readonly label: string }[];
+  /**
+   * The records now in it (and, with `within`, in every location inside
+   * it) that the person may see: where each is and its position there.
+   */
+  readonly records: readonly {
+    readonly recordId: RecordId;
+    readonly locationId: LocationId;
+    readonly position: string | null;
+  }[];
 }
 
 /** Where a record is, and how it got there. */
@@ -93,6 +145,46 @@ export interface StorageOperations {
     location: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<{ readonly location: StorageLocation; readonly version: number }>>;
+  /** A new profile when `profileId` is null (expected version 0). */
+  saveContainerProfile(
+    context: unknown,
+    profileId: unknown,
+    profile: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<{ readonly profile: ContainerProfile; readonly version: number }>>;
+  findByBarcode(context: unknown, barcode: unknown): Promise<ServiceResult<FoundContainer>>;
+  containerContents(
+    context: unknown,
+    locationId: unknown,
+    options?: { readonly within?: unknown },
+  ): Promise<ServiceResult<ContainerContents>>;
+  /**
+   * Many locations changed in one save (T-133f1): each `{ locationId,
+   * expectedVersion, location }` as `saveStorageLocation` takes it, all
+   * checked together and saved together, or none.
+   */
+  saveStorageLocations(
+    context: unknown,
+    changes: unknown,
+  ): Promise<
+    ServiceResult<readonly { readonly location: StorageLocation; readonly version: number }[]>
+  >;
+  /**
+   * Merge one container into another (T-133f1): every record now in `from`
+   * moves to `into` on `movedOn`, keeping its position, and the places
+   * inside `from` move into `into`. `from` is left empty (it stays, so
+   * every record's history stays complete).
+   */
+  mergeContainers(
+    context: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<{ readonly moved: number; readonly rehoused: number }>>;
+  /**
+   * Calculate extent (T-133f3): the outermost containers a record and
+   * everything filed under it sit in, and the space their profiles take,
+   * with a draft for its extent field. Only records the person may see count.
+   */
+  calculateExtent(context: unknown, recordId: unknown): Promise<ServiceResult<ExtentFound>>;
   recordMove(context: unknown, move: unknown): Promise<ServiceResult<StorageMove>>;
   recordStorage(context: unknown, recordId: unknown): Promise<ServiceResult<RecordStorage>>;
   overdueReturns(context: unknown): Promise<ServiceResult<readonly Whereabouts[]>>;
@@ -141,8 +233,43 @@ function expectedOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-const MOVE_KEYS = ["recordId", "locationId", "movedOn", "reason", "expectedReturnOn", "note"];
-const LOCATION_KEYS = ["kind", "name", "level", "parentId", "container", "agentId", "note"];
+const MOVE_KEYS = [
+  "recordId",
+  "locationId",
+  "position",
+  "movedOn",
+  "reason",
+  "expectedReturnOn",
+  "note",
+];
+const LOCATION_KEYS = [
+  "kind",
+  "name",
+  "level",
+  "parentId",
+  "container",
+  "containerType",
+  "indicator",
+  "barcode",
+  "profileId",
+  "agentId",
+  "note",
+];
+const PROFILE_KEYS = ["name", "width", "height", "depth", "unit", "note"];
+/** The most locations one batch save may change (T-133f1). */
+export const MAX_LOCATION_BATCH = 500;
+/** The most records one merge may move (each is a move checked in its history). */
+export const MAX_MERGE_RECORDS = 2000;
+const UNKNOWN_LOCATION = (): Refusal =>
+  refusal(["locationId"], "unknown_location", "There is no such location.");
+const UNREADABLE = (): Refusal =>
+  refusal(["storage"], "unreadable_storage", "The stored locations can't be read now.");
+const DUPLICATE_BARCODE = (): Refusal =>
+  refusal(
+    ["barcode"],
+    "duplicate_barcode",
+    "Another container has this barcode. Each barcode finds one container.",
+  );
 
 export function storageOperations(run: Runner): StorageOperations {
   async function accessOf(
@@ -161,11 +288,17 @@ export function storageOperations(run: Runner): StorageOperations {
     );
   }
 
+  /** The container profiles as stored. */
+  function profilesOf(stored: StoredStorage): unknown[] {
+    return stored.profiles.map((p) => p.definition);
+  }
+
   /** The organization's move log as stored, through core. */
   function logOf(org: OrganizationId, stored: StoredStorage): { ok: true; log: MoveLog } | Refusal {
     const index = indexLocations(
       levelsOf(org, stored),
       stored.locations.map((l) => l.definition),
+      profilesOf(stored),
     );
     if (!index.ok) {
       return refusal(["storage"], "unreadable_storage", "The stored locations can't be read now.");
@@ -226,6 +359,11 @@ export function storageOperations(run: Runner): StorageOperations {
                 Object.freeze({ location: l.definition as StorageLocation, version: l.version }),
               ),
             ),
+            profiles: Object.freeze(
+              stored.profiles.map((p) =>
+                Object.freeze({ profile: p.definition as ContainerProfile, version: p.version }),
+              ),
+            ),
           }),
         };
       });
@@ -254,6 +392,7 @@ export function storageOperations(run: Runner): StorageOperations {
           log.log,
           checked.value,
           stored.locations.map((l) => l.definition),
+          profilesOf(stored),
         );
         if (!again.ok) return wholeRefusal(again.issues);
         const saved = await saveStorageLevels(
@@ -330,8 +469,20 @@ export function storageOperations(run: Runner): StorageOperations {
             .map((l) => l.definition),
           checked.value,
         ];
-        const again = reindexLocations(log.log, levelsOf(who.organizationId, stored), locations);
-        if (!again.ok) return wholeRefusal(again.issues);
+        const again = reindexLocations(
+          log.log,
+          levelsOf(who.organizationId, stored),
+          locations,
+          profilesOf(stored),
+        );
+        if (!again.ok) {
+          // A taken barcode names only this location's own field.
+          if (again.issues.some((i) => i.code === "duplicate_barcode")) return DUPLICATE_BARCODE();
+          if (again.issues.some((i) => i.code === "unknown_profile")) {
+            return refusal(["profileId"], "unknown_profile", "There is no such container profile.");
+          }
+          return wholeRefusal(again.issues);
+        }
         const saved = await saveStorageLocation(
           tx,
           who.organizationId,
@@ -341,6 +492,7 @@ export function storageOperations(run: Runner): StorageOperations {
           expected,
         );
         if (!saved.ok) {
+          if (saved.code === "duplicate_barcode") return DUPLICATE_BARCODE();
           return saved.code === "missing_record"
             ? refusal(
                 ["agentId"],
@@ -353,6 +505,536 @@ export function storageOperations(run: Runner): StorageOperations {
           ok: true,
           value: Object.freeze({ location: checked.value, version: saved.value.version }),
         };
+      });
+    },
+
+    saveContainerProfile(context, profileId, input, options) {
+      return run("saveContainerProfile", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const expected = expectedOf(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_VERSION();
+        if (profileId !== null && !isContainerProfileId(profileId)) {
+          return refusal(["profileId"], "unknown_profile", "There is no such container profile.");
+        }
+        if ((profileId === null) !== (expected === 0)) return BAD_VERSION();
+        if (!hasOnly(input, PROFILE_KEYS)) {
+          return refusal(
+            ["profile"],
+            "invalid_request",
+            `A container profile is given as ${PROFILE_KEYS.join(", ")}.`,
+          );
+        }
+        const id = profileId ?? newContainerProfileId();
+        const candidate: Record<string, unknown> = { id, organizationId: who.organizationId };
+        for (const key of PROFILE_KEYS) {
+          const value = own(input, key);
+          if (value !== undefined) candidate[key] = value;
+        }
+        const checked = validateContainerProfile(candidate);
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        await lockStorage(tx, who.organizationId);
+        const stored = await readStorage(tx, who.organizationId);
+        const current = stored.profiles.find((p) => (p.definition as { id?: unknown }).id === id);
+        if ((current?.version ?? 0) !== expected) {
+          return expected === 0 || current !== undefined
+            ? CONFLICT()
+            : refusal(["profileId"], "unknown_profile", "There is no such container profile.");
+        }
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const profiles = [
+          ...stored.profiles
+            .filter((p) => (p.definition as { id?: unknown }).id !== id)
+            .map((p) => p.definition),
+          checked.value,
+        ];
+        // Names stay unique, and every container keeps a profile that exists.
+        const again = reindexLocations(
+          log.log,
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profiles,
+        );
+        if (!again.ok) {
+          return again.issues.some((i) => i.code === "duplicate_name")
+            ? refusal(["name"], "duplicate_name", "Another container profile has this name.")
+            : wholeRefusal(again.issues);
+        }
+        const saved = await saveContainerProfile(
+          tx,
+          who.organizationId,
+          id,
+          checked.value,
+          may.userId,
+          expected,
+        );
+        if (!saved.ok) return CONFLICT();
+        return {
+          ok: true,
+          value: Object.freeze({ profile: checked.value, version: saved.value.version }),
+        };
+      });
+    },
+
+    findByBarcode(context, barcode) {
+      return run("findByBarcode", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const stored = await readStorage(tx, who.organizationId);
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok) {
+          return refusal(
+            ["storage"],
+            "unreadable_storage",
+            "The stored locations can't be read now.",
+          );
+        }
+        const found = locationByBarcode(index.value, barcode);
+        const label = found === undefined ? undefined : locationLabel(index.value, found.id);
+        const version = stored.locations.find(
+          (l) => (l.definition as { id?: unknown }).id === found?.id,
+        )?.version;
+        if (found === undefined || label === undefined || version === undefined) {
+          return refusal(["barcode"], "unknown_barcode", "No container has this barcode.");
+        }
+        return { ok: true, value: Object.freeze({ location: found, version, label }) };
+      });
+    },
+
+    containerContents(context, locationId, options) {
+      return run("containerContents", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const within = own(options, "within");
+        if (within !== undefined && typeof within !== "boolean") {
+          return refusal(["options", "within"], "invalid_request", "within is true or false.");
+        }
+        const stored = await readStorage(tx, who.organizationId);
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok || !isLocationId(locationId)) return UNKNOWN_LOCATION();
+        const location = storageLocation(index.value, locationId);
+        const label = locationLabel(index.value, locationId);
+        if (location === undefined || label === undefined) return UNKNOWN_LOCATION();
+        const held = locationContents(log.log, locationId, { within: within === true });
+        if (!held.ok) return UNKNOWN_LOCATION();
+        // Every record's home site in one query per 5,000, not one per record.
+        const siteOf = new Map<string, string | null>();
+        if (!may.access.systemManager) {
+          for (let at = 0; at < held.value.length; at += 5000) {
+            const ids = held.value.slice(at, at + 5000);
+            const rows = await tx.rows<{ id: string; site_id: string | null }>(sql`
+              SELECT id::text AS id, site_id::text AS site_id FROM public.records
+              WHERE organization_id = ${who.organizationId}::uuid AND id = ANY(${ids}::uuid[])`);
+            for (const row of rows) siteOf.set(row.id, row.site_id);
+          }
+        }
+        const records: ContainerContents["records"][number][] = [];
+        for (const recordId of held.value) {
+          if (!may.access.systemManager) {
+            const siteId = siteOf.get(recordId) ?? null;
+            if (
+              siteId === null ||
+              !holdsForWholeCatalog(may.access, "records.view", siteId as SiteId)
+            ) {
+              continue;
+            }
+          }
+          const where = whereabouts(log.log, recordId);
+          if (!where.ok || where.value === null) continue;
+          records.push(
+            Object.freeze({
+              recordId,
+              locationId: where.value.current.id,
+              position: where.value.position,
+            }),
+          );
+        }
+        const inside = locationChildren(index.value, locationId).flatMap((kid) => {
+          const kidLabel = locationLabel(index.value, kid.id);
+          return kidLabel === undefined ? [] : [Object.freeze({ location: kid, label: kidLabel })];
+        });
+        return {
+          ok: true,
+          value: Object.freeze({
+            location,
+            label,
+            profile:
+              location.profileId === undefined
+                ? null
+                : (containerProfile(index.value, location.profileId) ?? null),
+            inside: Object.freeze(inside),
+            records: Object.freeze(records),
+          }),
+        };
+      });
+    },
+
+    saveStorageLocations(context, changes) {
+      return run("saveStorageLocations", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        if (!Array.isArray(changes) || changes.length === 0) {
+          return refusal(["changes"], "invalid_request", "Give the changes as a list.");
+        }
+        if (changes.length > MAX_LOCATION_BATCH) {
+          return refusal(
+            ["changes"],
+            "too_many",
+            `At most ${String(MAX_LOCATION_BATCH)} locations can be changed at once.`,
+          );
+        }
+        const wanted: { id: LocationId; expected: number; location: StorageLocation }[] = [];
+        const seen = new Set<string>();
+        for (const [i, change] of (changes as unknown[]).entries()) {
+          if (!hasOnly(change, ["locationId", "expectedVersion", "location"])) {
+            return refusal(
+              ["changes", i],
+              "invalid_request",
+              "Each change is { locationId, expectedVersion, location }.",
+            );
+          }
+          const id = own(change, "locationId");
+          const expected = expectedOf(own(change, "expectedVersion"));
+          if (seen.has(id as string)) {
+            return refusal(
+              ["changes", i, "locationId"],
+              "duplicate_location",
+              "This location is changed twice in one save.",
+            );
+          }
+          if (!isLocationId(id)) {
+            return refusal(
+              ["changes", i, "locationId"],
+              "unknown_location",
+              "There is no such location.",
+            );
+          }
+          seen.add(id);
+          if (expected === undefined || expected === 0) {
+            return refusal(
+              ["changes", i, "expectedVersion"],
+              "invalid_version",
+              "Give the version you edited as expectedVersion.",
+            );
+          }
+          const input = own(change, "location");
+          if (!hasOnly(input, LOCATION_KEYS)) {
+            return refusal(
+              ["changes", i, "location"],
+              "invalid_request",
+              `A location is given as ${LOCATION_KEYS.join(", ")}.`,
+            );
+          }
+          const candidate: Record<string, unknown> = { id, organizationId: who.organizationId };
+          for (const key of LOCATION_KEYS) {
+            const value = own(input, key);
+            if (value !== undefined) candidate[key] = value;
+          }
+          const checked = validateStorageLocation(candidate);
+          if (!checked.ok) {
+            return {
+              ok: false,
+              issues: checked.issues.map((f) =>
+                issue(["changes", i, ...f.path], f.code, f.message),
+              ),
+            };
+          }
+          // A bulk change never sets an outside location's agent (one at a time, checked).
+          if (checked.value.agentId !== undefined) {
+            return refusal(
+              ["changes", i, "location", "agentId"],
+              "invalid_request",
+              "Change an outside location's agent one location at a time.",
+            );
+          }
+          wanted.push({ id, expected, location: checked.value });
+        }
+        await lockStorage(tx, who.organizationId);
+        const stored = await readStorage(tx, who.organizationId);
+        const versions = new Map(
+          stored.locations.map((l) => [(l.definition as { id?: unknown }).id, l] as const),
+        );
+        for (const w of wanted) {
+          const current = versions.get(w.id);
+          if (current === undefined) return UNKNOWN_LOCATION();
+          if (current.version !== w.expected) return CONFLICT();
+          // An outside location keeps its agent: a bulk change can't drop it.
+          if ((current.definition as { agentId?: unknown }).agentId !== undefined) {
+            return refusal(
+              ["changes"],
+              "invalid_request",
+              "Change an outside location one at a time.",
+            );
+          }
+        }
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const replaced = new Map(wanted.map((w) => [w.id as string, w.location]));
+        const locations = stored.locations.map(
+          (l) => replaced.get((l.definition as { id: string }).id) ?? l.definition,
+        );
+        const again = reindexLocations(
+          log.log,
+          levelsOf(who.organizationId, stored),
+          locations,
+          profilesOf(stored),
+        );
+        if (!again.ok) {
+          if (again.issues.some((i) => i.code === "duplicate_barcode")) return DUPLICATE_BARCODE();
+          if (again.issues.some((i) => i.code === "unknown_profile")) {
+            return refusal(["profileId"], "unknown_profile", "There is no such container profile.");
+          }
+          return wholeRefusal(again.issues);
+        }
+        const out: { location: StorageLocation; version: number }[] = [];
+        for (const w of wanted) {
+          const saved = await saveStorageLocation(
+            tx,
+            who.organizationId,
+            w.id,
+            w.location,
+            may.userId,
+            w.expected,
+          );
+          if (!saved.ok) {
+            // One failed: a refusal rolls the transaction back, so none is saved.
+            return saved.code === "duplicate_barcode" ? DUPLICATE_BARCODE() : CONFLICT();
+          }
+          out.push(Object.freeze({ location: w.location, version: saved.value.version }));
+        }
+        return { ok: true, value: Object.freeze(out) };
+      });
+    },
+
+    mergeContainers(context, input) {
+      return run("mergeContainers", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        if (!hasOnly(input, ["from", "into", "movedOn", "note"])) {
+          return refusal(["merge"], "invalid_request", "A merge is { from, into, movedOn, note }.");
+        }
+        const from = own(input, "from");
+        const into = own(input, "into");
+        const movedOn = own(input, "movedOn");
+        const note = own(input, "note");
+        if (!isLocationId(from) || !isLocationId(into)) return UNKNOWN_LOCATION();
+        if (from === into) {
+          return refusal(["into"], "same_container", "A container can't be merged into itself.");
+        }
+        await lockStorage(tx, who.organizationId);
+        const now = await storageNow(tx);
+        const stored = await readStorage(tx, who.organizationId);
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok) return UNREADABLE();
+        const source = storageLocation(index.value, from);
+        const target = storageLocation(index.value, into);
+        if (source === undefined || target === undefined) return UNKNOWN_LOCATION();
+        if (source.container !== true || target.container !== true) {
+          return refusal(
+            ["from"],
+            "not_a_container",
+            "Only a container can be merged into another.",
+          );
+        }
+        // Into a box inside the one being emptied would leave it inside itself.
+        let up: StorageLocation | undefined = target;
+        for (let i = 0; up !== undefined && i <= 8; i += 1) {
+          if (up.id === source.id) {
+            return refusal(
+              ["into"],
+              "inside_itself",
+              "A container can't be merged into one inside it.",
+            );
+          }
+          up = up.parentId === undefined ? undefined : storageLocation(index.value, up.parentId);
+        }
+        const held = locationContents(log.log, from);
+        if (!held.ok) return UNKNOWN_LOCATION();
+        if (held.value.length > MAX_MERGE_RECORDS) {
+          return refusal(
+            ["from"],
+            "too_many",
+            `At most ${String(MAX_MERGE_RECORDS)} records can be moved by one merge.`,
+          );
+        }
+        // Records that belong in `from` but are out now would come back to an
+        // empty box: they are moved first, one at a time.
+        const away = awayFromNormal(log.log);
+        if (!away.ok) return UNREADABLE();
+        if (away.value.some((w) => w.normal?.id === from && w.current.id !== from)) {
+          return refusal(
+            ["from"],
+            "records_away",
+            "Some records that belong in this container are out now. Return or rehouse them first.",
+          );
+        }
+        // Every record moved must be the person's to move.
+        const sites = new Map<string, string | null>();
+        for (let at = 0; at < held.value.length; at += 5000) {
+          const ids = held.value.slice(at, at + 5000);
+          const rows = await tx.rows<{ id: string; site_id: string | null }>(sql`
+            SELECT id::text AS id, site_id::text AS site_id FROM public.records
+            WHERE organization_id = ${who.organizationId}::uuid AND id = ANY(${ids}::uuid[])`);
+          for (const row of rows) sites.set(row.id, row.site_id);
+        }
+        if (!may.access.systemManager) {
+          for (const recordId of held.value) {
+            const site = sites.get(recordId) ?? null;
+            if (
+              site === null ||
+              !holdsForWholeCatalog(may.access, "records.edit", site as SiteId)
+            ) {
+              return NOT_PERMITTED();
+            }
+          }
+        }
+        // The places inside `from` move into `into`.
+        const kids = locationChildren(index.value, from);
+        const kidIds = new Set(kids.map((k) => k.id as string));
+        const locations = stored.locations.map((l) => {
+          const d = l.definition as StorageLocation;
+          return kidIds.has(d.id) ? { ...d, parentId: into } : d;
+        });
+        let current = log.log;
+        if (kids.length > 0) {
+          const again = reindexLocations(
+            current,
+            levelsOf(who.organizationId, stored),
+            locations,
+            profilesOf(stored),
+          );
+          if (!again.ok) return wholeRefusal(again.issues);
+          current = again.value.log;
+        }
+        const made: StorageMove[] = [];
+        for (const recordId of held.value) {
+          const where = whereabouts(current, recordId);
+          if (!where.ok || where.value === null) return UNREADABLE();
+          // A merge dated before a record got there would be filed before
+          // that move and leave the record where it is.
+          if (typeof movedOn === "string" && movedOn < where.value.since) {
+            return refusal(
+              ["movedOn"],
+              "merge_before_move",
+              `Something came into this container on ${where.value.since}. Date the merge then or later.`,
+            );
+          }
+          const fields: Record<string, unknown> = {
+            organizationId: who.organizationId,
+            recordId,
+            locationId: into,
+            movedOn,
+            // Its home moves with it; one only passing through is put right.
+            reason: where.value.normal?.id === from ? "rehousing" : "correction",
+          };
+          if (where.value.position !== null) fields.position = where.value.position;
+          if (note !== undefined) fields.note = note;
+          const move = createStorageMove(fields as never, new Date(now));
+          if (!move.ok) return { ok: false, issues: move.issues };
+          made.push(move.value);
+        }
+        // The whole log checked once with the new moves (withMove per record
+        // copies the log each time, too slow under the lock for a big box).
+        if (made.length > 0) {
+          const after = indexLocations(
+            levelsOf(who.organizationId, stored),
+            locations,
+            profilesOf(stored),
+          );
+          if (!after.ok) return wholeRefusal(after.issues);
+          const all = indexMoves(after.value, [...stored.moves, ...made]);
+          if (!all.ok) return wholeRefusal(all.issues);
+          for (const recordId of held.value) {
+            const now = whereabouts(all.value, recordId);
+            if (!now.ok || now.value?.current.id !== into) {
+              return refusal(
+                ["movedOn"],
+                "merge_before_move",
+                "Date the merge on or after the last move into this container.",
+              );
+            }
+          }
+        }
+        for (const kid of kids) {
+          const row = stored.locations.find(
+            (l) => (l.definition as { id?: unknown }).id === kid.id,
+          );
+          if (row === undefined) return CONFLICT();
+          const saved = await saveStorageLocation(
+            tx,
+            who.organizationId,
+            kid.id,
+            { ...kid, parentId: into },
+            may.userId,
+            row.version,
+          );
+          if (!saved.ok) return CONFLICT();
+        }
+        for (const move of made) {
+          const saved = await insertStorageMove(
+            tx,
+            who.organizationId,
+            move.id,
+            move,
+            may.userId,
+            move.recordedAt,
+          );
+          if (!saved.ok) return UNKNOWN_RECORD();
+        }
+        return { ok: true, value: Object.freeze({ moved: made.length, rehoused: kids.length }) };
+      });
+    },
+
+    calculateExtent(context, recordId) {
+      return run("calculateExtent", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const target = await onRecord(tx, who.organizationId, may.access, recordId, "records.view");
+        if (!target.ok) return target;
+        // The record and everything filed under it (parts, not files that represent them).
+        const rows = await tx.rows<{ id: string; site_id: string | null }>(sql`
+          WITH RECURSIVE down(id) AS (
+            SELECT ${target.recordId}::uuid
+            UNION
+            SELECT r.id FROM public.records r JOIN down ON r.parent_id = down.id
+            WHERE r.organization_id = ${who.organizationId}::uuid
+          )
+          SELECT r.id::text AS id, r.site_id::text AS site_id
+          FROM public.records r JOIN down ON r.id = down.id
+          WHERE r.organization_id = ${who.organizationId}::uuid`);
+        const seen = rows
+          .filter(
+            (row) =>
+              may.access.systemManager ||
+              (row.site_id !== null &&
+                holdsForWholeCatalog(may.access, "records.view", row.site_id as SiteId)),
+          )
+          .map((row) => row.id as RecordId);
+        const log = logOf(who.organizationId, await readStorage(tx, who.organizationId));
+        if (!log.ok) return log;
+        return { ok: true, value: calculateExtent(log.log, seen) };
       });
     },
 

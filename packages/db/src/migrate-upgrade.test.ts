@@ -154,6 +154,10 @@ const COVERED = [
   // 0305 (S-203, F1) adds the Research view's columns to
   // public_search_documents (newer than the seed): a test of its own below.
   "0305_public_search_research.sql",
+  // 0306 (T-133a, E1) adds the subject `container_profile` to
+  // definition_events' subject check (newer than the seed): the 0128 test
+  // above migrates that table's rows through it to the newest file.
+  "0306_container_profiles.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

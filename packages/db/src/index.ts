@@ -703,6 +703,7 @@ export {
   readStorage,
   saveStorageLevels,
   saveStorageLocation,
+  saveContainerProfile,
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
