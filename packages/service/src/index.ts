@@ -283,6 +283,13 @@ export type {
   AuthorityUses,
   ListedAuthority,
 } from "./authorities.js";
+export type {
+  CollectionList,
+  CollectionOperations,
+  CollectionParts,
+  CollectionPathStep,
+  CollectionUnitRow,
+} from "./collections.js";
 export type { DataCleaningOperations, DataCleaningReport } from "./data-cleaning.js";
 export type { NameGroup, NameGroups, NameOperations } from "./free-text-names.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
