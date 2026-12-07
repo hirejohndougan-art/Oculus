@@ -248,7 +248,9 @@ describe("An authority's page", () => {
     // Itself isn't offered.
     const offered = await screen.findAllByRole("button", { name: /^Merge .* into this one$/ });
     expect(offered.map((b) => b.textContent)).toEqual(["Merge Teller, Ada into this one"]);
-    await userEvent.click(offered[0]!);
+    const first = offered[0];
+    if (first === undefined) throw new Error("none offered");
+    await userEvent.click(first);
     await userEvent.click(screen.getByRole("button", { name: "Merge" }));
     expect(await screen.findByText(/4 records' links moved/)).toBeTruthy();
     const merge = sent.find((s) => s.method === "POST" && s.path.endsWith("/merge"));

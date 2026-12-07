@@ -10,11 +10,7 @@ import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
-import {
-  authoritiesUrl,
-  type AuthorityListReply,
-  type ListedAuthority,
-} from "./queries";
+import { authoritiesUrl, type AuthorityListReply, type ListedAuthority } from "./queries";
 
 interface MergeReply {
   readonly mergeId: string;
