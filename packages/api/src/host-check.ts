@@ -884,7 +884,7 @@ export function uploadsProbe(
 
 /** The steps to set up the always-running app, for the health screen (S-186c). */
 export const ALWAYS_ON_SETUP =
-  'Set it up once (deploy/siteground/README.md, "The always-running app"): in Site Tools > Devs > Node.js, add an app from the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js"; put the same long random OCULUS_ALWAYS_ON_TOKEN in ~/oculus.env and in the app\'s settings, and OCULUS_ALWAYS_ON_URL (its address, e.g. http://127.0.0.1:<its port>) in ~/oculus.env.';
+  'Set it up once (deploy/siteground/README.md, "The always-running app"): put a long random OCULUS_ALWAYS_ON_TOKEN, OCULUS_ALWAYS_ON_PORT and OCULUS_ALWAYS_ON_URL (http://127.0.0.1:<that port>) in ~/oculus.env; then in Site Tools > Devs > Node.js add an app in the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js" and that port, and start it';
 
 /**
  * The always-running app (S-186c, D-254), in one-request mode only: whether

@@ -26,10 +26,18 @@
  *
  * Start: `node packages/api/dist/always-on.js` (settings from the
  * environment, and from `OCULUS_ENV_FILE` or `~/oculus.env` when readable;
- * the environment wins). Listens on `PORT`, else `OCULUS_ALWAYS_ON_PORT`,
- * else 3000.
+ * the environment wins). Listens on `PORT` (a host's app manager), else on
+ * 127.0.0.1 at `OCULUS_ALWAYS_ON_PORT`, else 3000; `OCULUS_ALWAYS_ON_HOST`
+ * sets the address.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -390,6 +398,24 @@ export function watchForNewVersion(input: {
   };
 }
 
+/** This process's id, for update.sh (mode 600; nothing else in it). */
+export function writePidFile(path: string): void {
+  try {
+    writeFileSync(`${path}.next`, `${String(process.pid)}\n`, { mode: 0o600 });
+    renameSync(`${path}.next`, path);
+  } catch {
+    // A home folder this app can't write (another container): update.sh says to restart it by hand.
+  }
+}
+
+function removePidFile(path: string): void {
+  try {
+    if (readFileSync(path, "utf8").trim() === String(process.pid)) unlinkSync(path);
+  } catch {
+    // Already gone.
+  }
+}
+
 function main(): void {
   const env = alwaysOnEnv(process.env);
   const token = alwaysOnToken(env);
@@ -410,10 +436,18 @@ function main(): void {
   server.keepAliveTimeout = 5_000;
   server.requestTimeout = 600_000;
   const port = alwaysOnPort(env);
-  const host = nonEmpty(env.OCULUS_ALWAYS_ON_HOST);
+  // Loopback unless told otherwise, or the host gives the port (its own
+  // proxy then reaches the app); the token guards it either way.
+  const host =
+    nonEmpty(env.OCULUS_ALWAYS_ON_HOST) ??
+    (nonEmpty(env.PORT) === undefined ? "127.0.0.1" : undefined);
   const appLink = nonEmpty(env.OCULUS_APP_DIR) ?? join(env.HOME ?? homedir(), "oculus-app");
+  // Where update.sh finds this app to ask it to restart (S-186d): only
+  // when it runs in the same account, beside the settings file.
+  const pidFile = join(env.HOME ?? homedir(), ".oculus-always-on.pid");
   const stop = async (code: number, again: boolean): Promise<void> => {
     server.close();
+    removePidFile(pidFile);
     const until = Date.now() + 30_000;
     while (alwaysOn.busy() > 0 && Date.now() < until) {
       await new Promise((r) => setTimeout(r, 200));
@@ -453,6 +487,7 @@ function main(): void {
     process.once(signal, () => void stop(0, false));
   }
   server.listen(port, host, () => {
+    writePidFile(pidFile);
     process.stderr.write(
       `Oculus's always-running app is listening on port ${String(port)} (version ${version ?? "unknown"}).\n`,
     );
