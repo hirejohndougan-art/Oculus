@@ -150,6 +150,7 @@ import {
   readPublicRecord,
   readPublicRecordContents,
   searchShownOnSite,
+  sortableFieldsOf,
   readPublicRecordsNaming,
   readPublicRecordFiles,
   readPublicSiteLook,
@@ -298,6 +299,7 @@ import {
   spellingSuggestion,
   stateBefore,
   stateHref,
+  sortOptionsOf,
   withState,
   type NoResultsHelp,
   type ResultEntry,
@@ -5180,7 +5182,7 @@ export function publicPages(options: PublicPageOptions): {
               limit: RESULTS_PAGE_SIZE + 1,
               offset: (state.page - 1) * RESULTS_PAGE_SIZE,
               ...narrowing,
-              sort: state.sort,
+              ...sortOptionsOf(state.sort),
               ...timeLimit,
             });
             more = ids.length > RESULTS_PAGE_SIZE;
@@ -5269,6 +5271,11 @@ export function publicPages(options: PublicPageOptions): {
           } finally {
             slots.give();
           }
+          // S-214: the organization's sortable public fields (keys and labels
+          // only), an optional read, cached with the page's other reads.
+          const sortFields = await optional("sort-fields", () =>
+            sortableFieldsOf(listDb, site.organizationId),
+          );
           return searchResultsPage(draw, state, view, {
             state,
             view,
@@ -5279,6 +5286,7 @@ export function publicPages(options: PublicPageOptions): {
             ...(before === undefined ? {} : { before }),
             chipCounts,
             ...(noResults === undefined ? {} : { noResults }),
+            ...(sortFields === undefined ? {} : { sortFields }),
           });
         },
       },

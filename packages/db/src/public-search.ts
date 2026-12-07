@@ -65,6 +65,33 @@ export interface PublicSearchDocument {
   readonly yearTo?: number;
   /** The words of each part a search can look in (S-203's "Look in"). */
   readonly parts?: Readonly<Partial<Record<SearchPart, string>>>;
+  /**
+   * S-214: for each sortable public date field the site's output shows, by
+   * field key, the EDTF sort key of the record's earliest value (at most
+   * `MAX_SORT_FIELDS`).
+   */
+  readonly sortFields?: Readonly<Record<string, number>>;
+}
+
+/** The most sortable fields one record keeps a sort key for (S-214; 0309's note). */
+export const MAX_SORT_FIELDS = 10;
+/** A template field's key (core's FIELD_KEY rule). */
+const SORT_FIELD_KEY = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** Whether `value` is a field key a sort may name (S-214). */
+export function isSortFieldKey(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    SORT_FIELD_KEY.test(value) &&
+    value !== "constructor" &&
+    value !== "prototype"
+  );
+}
+
+/** A sort by one template field's sort keys (S-214), earliest or latest first. */
+export interface FieldSort {
+  readonly field: string;
+  readonly descending: boolean;
 }
 
 /** The parts of the public output a search can look in alone (S-203). */
@@ -261,7 +288,11 @@ function sortKey(value: string | undefined): string | undefined {
  */
 export function publicSearchDocument(
   dublinCore: Readonly<Record<string, readonly string[]>>,
-  options: { readonly hasImage?: boolean } = {},
+  options: {
+    readonly hasImage?: boolean;
+    /** S-214: sort keys of the sortable fields the public output shows (the caller's). */
+    readonly sortFields?: Readonly<Record<string, number>>;
+  } = {},
 ): PublicSearchDocument {
   const of = (term: string): readonly string[] => {
     const values: unknown = Object.hasOwn(dublinCore, term) ? dublinCore[term] : undefined;
@@ -294,6 +325,9 @@ export function publicSearchDocument(
     ...(sortIdentifier === undefined ? {} : { sortIdentifier }),
     ...(years.length === 0 ? {} : { yearFrom: Math.min(...years), yearTo: Math.max(...years) }),
     parts: Object.freeze(parts),
+    ...(options.sortFields === undefined || Object.keys(options.sortFields).length === 0
+      ? {}
+      : { sortFields: Object.freeze({ ...options.sortFields }) }),
   });
 }
 
@@ -333,6 +367,13 @@ export async function writePublicSearchDocuments(
     for (const part of SEARCH_PARTS) {
       const text = doc.parts?.[part] ?? "";
       if (typeof text !== "string" || text.length > MAX_PART_TEXT) bad();
+    }
+    if (doc.sortFields !== undefined) {
+      const entries = Object.entries(doc.sortFields);
+      if (entries.length > MAX_SORT_FIELDS) bad();
+      for (const [key, value] of entries) {
+        if (!isSortFieldKey(key) || !Number.isSafeInteger(value)) bad();
+      }
     }
     ids.push(id);
     rows.push(doc);
@@ -380,7 +421,8 @@ async function upsert(
     INSERT INTO public.public_search_documents AS d
       (organization_id, site_id, record_id, document, types, subjects, decades,
        places, collections, has_image, sort_title, sort_identifier, year_from, year_to,
-       title_words, description_words, creator_words, subject_words, identifier_words)
+       title_words, description_words, creator_words, subject_words, identifier_words,
+       sort_fields)
     SELECT ${organizationId}::uuid, ${siteId}::uuid, i.record_id,
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.words),
            ARRAY(SELECT jsonb_array_elements_text(i.types)),
@@ -393,7 +435,8 @@ async function upsert(
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.description_words),
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.creator_words),
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.subject_words),
-           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.identifier_words)
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.identifier_words),
+           i.sort_fields
     FROM unnest(${ids}::uuid[], ${texts}::text[], ${json((d) => d.types)}::jsonb[],
                 ${json((d) => d.subjects)}::jsonb[], ${json((d) => d.decades)}::jsonb[],
                 ${json((d) => d.places ?? [])}::jsonb[],
@@ -405,10 +448,11 @@ async function upsert(
                 ${docs.map((d) => d.yearTo ?? null)}::integer[],
                 ${part("title")}::text[], ${part("description")}::text[],
                 ${part("creator")}::text[], ${part("subject")}::text[],
-                ${part("identifier")}::text[])
+                ${part("identifier")}::text[],
+                ${docs.map((d) => JSON.stringify(d.sortFields ?? {}))}::jsonb[])
       AS i(record_id, words, types, subjects, decades, places, collections, has_image,
            sort_title, sort_identifier, year_from, year_to, title_words, description_words,
-           creator_words, subject_words, identifier_words)
+           creator_words, subject_words, identifier_words, sort_fields)
     ON CONFLICT (organization_id, site_id, record_id) DO UPDATE
       SET document = EXCLUDED.document, types = EXCLUDED.types,
           subjects = EXCLUDED.subjects, decades = EXCLUDED.decades,
@@ -418,15 +462,17 @@ async function upsert(
           year_to = EXCLUDED.year_to, title_words = EXCLUDED.title_words,
           description_words = EXCLUDED.description_words,
           creator_words = EXCLUDED.creator_words, subject_words = EXCLUDED.subject_words,
-          identifier_words = EXCLUDED.identifier_words
+          identifier_words = EXCLUDED.identifier_words, sort_fields = EXCLUDED.sort_fields
       WHERE (d.document, d.types, d.subjects, d.decades, d.places, d.collections, d.has_image,
              d.sort_title, d.sort_identifier, d.year_from, d.year_to, d.title_words,
-             d.description_words, d.creator_words, d.subject_words, d.identifier_words)
+             d.description_words, d.creator_words, d.subject_words, d.identifier_words,
+             d.sort_fields)
         IS DISTINCT FROM (EXCLUDED.document, EXCLUDED.types, EXCLUDED.subjects,
              EXCLUDED.decades, EXCLUDED.places, EXCLUDED.collections, EXCLUDED.has_image,
              EXCLUDED.sort_title, EXCLUDED.sort_identifier, EXCLUDED.year_from,
              EXCLUDED.year_to, EXCLUDED.title_words, EXCLUDED.description_words,
-             EXCLUDED.creator_words, EXCLUDED.subject_words, EXCLUDED.identifier_words)`);
+             EXCLUDED.creator_words, EXCLUDED.subject_words, EXCLUDED.identifier_words,
+             EXCLUDED.sort_fields)`);
 }
 
 function checkSearch(
@@ -540,6 +586,8 @@ export async function searchShownOnSite(
     readonly part?: SearchPart;
     /** The order (S-203); relevance by default. */
     readonly sort?: SearchSort;
+    /** S-214: by a sortable field's keys instead (records without one last). */
+    readonly fieldSort?: FieldSort;
     readonly timeLimitMs?: number;
   },
 ): Promise<string[]> {
@@ -552,18 +600,30 @@ export async function searchShownOnSite(
   const words = tsQueryOf(query);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
   if (!Number.isInteger(offset) || offset < 0 || offset > MAX_PUBLIC_SEARCH_OFFSET) bad();
+  const fieldSort = options.fieldSort;
+  if (
+    fieldSort !== undefined &&
+    (!isSortFieldKey(fieldSort.field) || typeof fieldSort.descending !== "boolean")
+  ) {
+    bad();
+  }
+  const fieldKey = sql`((d.sort_fields ->> ${fieldSort?.field ?? ""}::text)::bigint)`;
   const order =
-    sort === "date"
-      ? sql`d.year_from ASC NULLS LAST, d.year_to ASC NULLS LAST, d.record_id`
-      : sort === "date_desc"
-        ? sql`d.year_to DESC NULLS LAST, d.year_from DESC NULLS LAST, d.record_id`
-        : sort === "title"
-          ? sql`d.sort_title ASC NULLS LAST, d.record_id`
-          : sort === "identifier"
-            ? sql`d.sort_identifier ASC NULLS LAST, d.record_id`
-            : words === undefined
-              ? sql`d.record_id`
-              : sql`pg_catalog.ts_rank(d.document, ${words}) DESC, d.record_id`;
+    fieldSort !== undefined
+      ? fieldSort.descending
+        ? sql`${fieldKey} DESC NULLS LAST, d.record_id`
+        : sql`${fieldKey} ASC NULLS LAST, d.record_id`
+      : sort === "date"
+        ? sql`d.year_from ASC NULLS LAST, d.year_to ASC NULLS LAST, d.record_id`
+        : sort === "date_desc"
+          ? sql`d.year_to DESC NULLS LAST, d.year_from DESC NULLS LAST, d.record_id`
+          : sort === "title"
+            ? sql`d.sort_title ASC NULLS LAST, d.record_id`
+            : sort === "identifier"
+              ? sql`d.sort_identifier ASC NULLS LAST, d.record_id`
+              : words === undefined
+                ? sql`d.record_id`
+                : sql`pg_catalog.ts_rank(d.document, ${words}) DESC, d.record_id`;
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
@@ -847,4 +907,53 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
       images: of("images")[0]?.count ?? 0,
     });
   });
+}
+
+/** A sort a site's search offers by a template's sortable field (S-214). */
+export interface SortableField {
+  readonly key: string;
+  readonly label: string;
+}
+
+/** The most sortable fields a search offers (S-214). */
+export const MAX_SORT_CHOICES = 10;
+
+/**
+ * The organization's sortable fields (S-214, D-304): each public `date`
+ * field a current template marks `sortable`, by key (the first label by
+ * template key when two templates share one), at most `MAX_SORT_CHOICES`.
+ * Only the key and label of a public field: never a value, never a
+ * staff-only field (core refuses `sortable` on one; checked here again).
+ */
+export async function sortableFieldsOf(
+  db: Queryable,
+  organizationId: string,
+): Promise<readonly SortableField[]> {
+  if (!isOrganizationId(organizationId)) bad();
+  const rows = await db.rows<{ key: string; label: string }>(sql`
+    SELECT DISTINCT ON (f.field ->> 'key') f.field ->> 'key' AS key, f.field ->> 'label' AS label
+    FROM (
+      SELECT DISTINCT ON (v.key) v.key, v.definition
+      FROM public.template_versions v
+      WHERE v.organization_id = ${organizationId}::uuid
+      ORDER BY v.key, v.version DESC
+    ) t
+    CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(
+      CASE WHEN pg_catalog.jsonb_typeof(t.definition -> 'fields') = 'array'
+           THEN t.definition -> 'fields' ELSE '[]'::jsonb END) AS f(field)
+    WHERE f.field ->> 'sortable' = 'true' AND f.field ->> 'kind' = 'date'
+      AND f.field ->> 'visibility' = 'public'
+    ORDER BY f.field ->> 'key', t.key
+    LIMIT ${MAX_SORT_CHOICES}`);
+  return Object.freeze(
+    rows
+      .filter(
+        (r) =>
+          isSortFieldKey(r.key) &&
+          typeof r.label === "string" &&
+          r.label.trim() !== "" &&
+          r.label.length <= 200,
+      )
+      .map((r) => Object.freeze({ key: r.key, label: r.label.trim() })),
+  );
 }
