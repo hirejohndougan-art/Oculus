@@ -266,6 +266,9 @@ export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export type { ExhibitionOperations, ExhibitionVersion, ExhibitionView } from "./exhibitions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type {
+  DueMembership,
+  MailingListRow,
+  ReminderRecipient,
   MembershipLevelView,
   MembershipOperations,
   MembershipVersion,
@@ -284,6 +287,13 @@ export type {
   AuthorityUses,
   ListedAuthority,
 } from "./authorities.js";
+export type {
+  CollectionList,
+  CollectionOperations,
+  CollectionParts,
+  CollectionPathStep,
+  CollectionUnitRow,
+} from "./collections.js";
 export type { DataCleaningOperations, DataCleaningReport } from "./data-cleaning.js";
 export type { NameGroup, NameGroups, NameOperations } from "./free-text-names.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";

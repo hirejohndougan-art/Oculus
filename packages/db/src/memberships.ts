@@ -327,3 +327,96 @@ export async function lockAgentMemberships(
     sql`SELECT pg_advisory_xact_lock(343, hashtext(${organizationId} || ' ' || ${agentId}))`,
   );
 }
+
+/** The most memberships `membershipsDue` reads. */
+export const MAX_DUE_MEMBERSHIPS = 200;
+
+/**
+ * Active memberships of the organization ending on or before `until`
+ * (`YYYY-MM-DD`), soonest first, with their member's title (T-142g2): at
+ * most `MAX_DUE_MEMBERSHIPS`. STAFF ONLY: the service keeps only those whose
+ * member the person reaches.
+ */
+export async function membershipsDue(
+  db: Queryable,
+  organizationId: OrganizationId,
+  until: string,
+): Promise<readonly (StoredMembership & { readonly agentTitle: string })[]> {
+  if (!isOrganizationId(organizationId) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+    return Object.freeze([]);
+  }
+  const rows = await db.rows<MembershipRow & { agent_title: string }>(sql`
+    SELECT m.definition, m.version, m.created_by::text AS created_by,
+           to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+           m.updated_by::text AS updated_by,
+           to_char(m.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
+           r.title AS agent_title
+    FROM public.memberships m
+    JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.agent_id
+    WHERE m.organization_id = ${organizationId}::uuid
+      AND m.definition ->> 'status' = 'active'
+      AND m.definition ? 'expiresOn'
+      AND (m.definition ->> 'expiresOn') <= ${until}
+    ORDER BY m.definition ->> 'expiresOn', m.id
+    LIMIT ${MAX_DUE_MEMBERSHIPS}::integer`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ ...storedMembership(r), agentTitle: r.agent_title })),
+  );
+}
+
+/** The most people `mailingListRows` reads. */
+export const MAX_MAILING_LIST = 5_000;
+
+/**
+ * One row per person for a mailing list (T-142h): `members`, every agent
+ * with an active membership (and its level key); `contacts`, every agent
+ * with saved contact details. Each with the agent's title and their saved
+ * email, phone and address (empty when none), by title; at most
+ * `MAX_MAILING_LIST`. STAFF ONLY: the service keeps only those the person
+ * reaches.
+ */
+export async function mailingListRows(
+  db: Queryable,
+  organizationId: OrganizationId,
+  who: "members" | "contacts",
+  limit: number = MAX_MAILING_LIST,
+): Promise<
+  readonly {
+    readonly agentId: string;
+    readonly title: string;
+    readonly levelKey: string;
+    readonly contact: unknown;
+  }[]
+> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows =
+    who === "members"
+      ? await db.rows<{ agent_id: string; title: string; level_key: string; contact: unknown }>(sql`
+          SELECT DISTINCT ON (r.title, m.agent_id)
+                 m.agent_id::text AS agent_id, r.title, m.level_key, c.definition AS contact
+          FROM public.memberships m
+          JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.agent_id
+          LEFT JOIN public.donor_contacts c
+            ON c.organization_id = m.organization_id AND c.agent_id = m.agent_id
+          WHERE m.organization_id = ${organizationId}::uuid
+            AND m.definition ->> 'status' = 'active'
+          ORDER BY r.title, m.agent_id, m.definition ->> 'joinedOn' DESC
+          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`)
+      : await db.rows<{ agent_id: string; title: string; level_key: string; contact: unknown }>(sql`
+          SELECT c.agent_id::text AS agent_id, r.title, '' AS level_key, c.definition AS contact
+          FROM public.donor_contacts c
+          JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.agent_id
+          WHERE c.organization_id = ${organizationId}::uuid
+          ORDER BY r.title, c.agent_id
+          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        agentId: r.agent_id,
+        title: r.title,
+        levelKey: r.level_key,
+        contact: r.contact,
+      }),
+    ),
+  );
+}

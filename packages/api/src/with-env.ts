@@ -103,10 +103,31 @@ export async function runWithEnv(
   });
 }
 
-if (
-  process.argv[1] !== undefined &&
-  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
-) {
+/**
+ * Run as the command (`node with-env.js …`), not imported. Under `node -e`
+ * or `-p` (update.sh reads one setting with `parseEnvFile` that way), the
+ * first argument after the code is not the script being run, even when it is
+ * this file's path: before S-329 that printed a stray "Usage: with-env.js …"
+ * line before each update's backup.
+ */
+export function runAsCommand(
+  argv: readonly string[],
+  execArgv: readonly string[],
+  moduleUrl: string,
+): boolean {
+  const evaluating = execArgv.some(
+    (flag) => /^(?:-e|--eval|-p|--print)(?:=|$)/.test(flag) || /^-[a-z]*[ep]$/i.test(flag),
+  );
+  const script = argv[1];
+  if (evaluating || script === undefined) return false;
+  try {
+    return moduleUrl === pathToFileURL(realpathSync(script)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (runAsCommand(process.argv, process.execArgv, import.meta.url)) {
   process.exitCode = await runWithEnv(process.argv.slice(2), process.env, (line) => {
     console.error(line);
   });
