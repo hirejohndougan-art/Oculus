@@ -26,7 +26,7 @@ export function EacCpfPanel(props: { recordId: string }) {
         </a>
         {" · "}
         <a className={styles.downloadLink} href={eacCpfUrl(props.recordId, "1")} download>
-          Download EAC-CPF 1.1
+          Download EAC-CPF 1.x
         </a>
       </p>
     </section>

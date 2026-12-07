@@ -671,6 +671,8 @@ export interface EacCpfWriteOptions {
   readonly agencyName: string;
   /** When the file is made, ISO 8601. */
   readonly now: string;
+  /** Said in the maintenance event after "Exported from Oculus." (e.g. that relationships are left out). */
+  readonly note?: string;
 }
 
 const V2_TYPE: Readonly<Record<AgentType, string>> = {
@@ -727,7 +729,10 @@ export function writeEacCpf(record: EacCpf, options: EacCpfWriteOptions): string
   if (v2) x.leaf("agent", "Oculus", { agentType: "machine" });
   x.leaf("eventDateTime", options.now, { standardDateTime: options.now });
   if (!v2) x.leaf("agentType", "machine").leaf("agent", "Oculus");
-  x.leaf("eventDescription", "Exported from Oculus.");
+  x.leaf(
+    "eventDescription",
+    options.note === undefined ? "Exported from Oculus." : `Exported from Oculus. ${options.note}`,
+  );
   x.close("maintenanceEvent").close("maintenanceHistory");
   if (record.sources.length > 0) {
     x.open("sources");

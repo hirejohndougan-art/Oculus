@@ -59,8 +59,21 @@ async function body(request: OculusRequest): Promise<Uint8Array> {
   return Buffer.concat(parts, size);
 }
 
+/** EAC-CPF imports and checks running at once in this process, at most (S-188). */
+export const EAC_CPF_IMPORTS_AT_ONCE = 2;
+
 export function eacCpfImportApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
+  let running = 0;
+  async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+    if (running >= EAC_CPF_IMPORTS_AT_ONCE) throw new Refusal(503, "busy");
+    running++;
+    try {
+      return await work();
+    } finally {
+      running--;
+    }
+  }
 
   /** The file read and mapped for the template, with likely duplicates; or a reply. */
   async function plan(request: OculusRequest, reply: OculusReply, context: ServiceContext) {
@@ -89,23 +102,25 @@ export function eacCpfImportApiRoutes(shared: Shared): OculusRoute[] {
       return { reply: { error: "invalid", issues: read.issues } };
     }
     const draft = eacCpfToAgentDraft(read.value, template.value.template);
-    // Likely duplicates: the same name key among the agents seen here.
-    const words = draft.title
-      .split(/[\s,.;:()]+/)
-      .filter((w) => w.length > 1)
+    // Likely duplicates: the same name key among the agents seen here,
+    // searched by the key's own words (no honorifics).
+    const keyOf = authorityNameKey(draft.title);
+    const words = keyOf
+      .split(" ")
+      .filter((w) => w !== "")
       .slice(0, 3);
     const found = await service.listAuthorities(context, {
       kind: "agent",
       ...(words.length === 0 ? {} : { query: words.join(" ").slice(0, 200) }),
       limit: 100,
     });
-    const keyOf = authorityNameKey(draft.title);
-    const duplicates = found.ok
-      ? found.value.authorities
-          .filter((a) => authorityNameKey(a.title) === keyOf)
-          .slice(0, MAX_DUPLICATES)
-          .map((a) => ({ recordId: a.recordId, title: a.title }))
-      : [];
+    const duplicates =
+      found.ok && keyOf !== ""
+        ? found.value.authorities
+            .filter((a) => authorityNameKey(a.title) === keyOf)
+            .slice(0, MAX_DUPLICATES)
+            .map((a) => ({ recordId: a.recordId, title: a.title }))
+        : [];
     return { draft, version: read.value.version, duplicates, templateKey: key };
   }
 
@@ -114,42 +129,46 @@ export function eacCpfImportApiRoutes(shared: Shared): OculusRoute[] {
       method: "POST",
       path: "/api/eac-cpf/plan",
       upload: { maxBytes: MAX_EAC_CPF_BYTES },
-      handler: signedIn("import", true, async (request, reply, { context }) => {
-        const planned = await plan(request, reply, context);
-        if ("reply" in planned) return planned.reply;
-        return {
-          version: planned.version,
-          title: planned.draft.title,
-          agentType: planned.draft.agentType,
-          fields: planned.draft.fields,
-          notices: planned.draft.notices,
-          duplicates: planned.duplicates,
-        };
-      }),
+      handler: signedIn("import", true, (request, reply, { context }) =>
+        oneAtATime(async () => {
+          const planned = await plan(request, reply, context);
+          if ("reply" in planned) return planned.reply;
+          return {
+            version: planned.version,
+            title: planned.draft.title,
+            agentType: planned.draft.agentType,
+            fields: planned.draft.fields,
+            notices: planned.draft.notices,
+            duplicates: planned.duplicates,
+          };
+        }),
+      ),
     },
     {
       method: "POST",
       path: "/api/eac-cpf",
       upload: { maxBytes: MAX_EAC_CPF_BYTES },
-      handler: signedIn("import", true, async (request, reply, { context }) => {
-        const planned = await plan(request, reply, context);
-        if ("reply" in planned) return planned.reply;
-        const saved = await service.createRecord(context, {
-          kind: "agent",
-          agentType: planned.draft.agentType,
-          title: planned.draft.title,
-          templateKey: planned.templateKey,
-          fields: planned.draft.fields,
-        });
-        if (!saved.ok) return refused(saved, reply, log);
-        reply.status(201);
-        return {
-          recordId: saved.value.record.id,
-          version: saved.value.version,
-          notices: planned.draft.notices,
-          duplicates: planned.duplicates,
-        };
-      }),
+      handler: signedIn("import", true, (request, reply, { context }) =>
+        oneAtATime(async () => {
+          const planned = await plan(request, reply, context);
+          if ("reply" in planned) return planned.reply;
+          const saved = await service.createRecord(context, {
+            kind: "agent",
+            agentType: planned.draft.agentType,
+            title: planned.draft.title,
+            templateKey: planned.templateKey,
+            fields: planned.draft.fields,
+          });
+          if (!saved.ok) return refused(saved, reply, log);
+          reply.status(201);
+          return {
+            recordId: saved.value.record.id,
+            version: saved.value.version,
+            notices: planned.draft.notices,
+            duplicates: planned.duplicates,
+          };
+        }),
+      ),
     },
   ];
 }

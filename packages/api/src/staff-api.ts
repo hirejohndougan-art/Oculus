@@ -2571,8 +2571,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // Related agents: only those the Authorities screen shows this person here.
         const titles = new Map<string, string>();
         const uses = await service.authorityUses(context, record.id, { limit: 1 });
-        if (uses.ok)
+        if (uses.ok) {
           for (const r of uses.value.relations?.list ?? []) titles.set(r.otherId, r.otherTitle);
+        }
+        // Said in the file when relationships couldn't all be named (another
+        // working site, too many, or too slow to read).
+        const partial = !uses.ok || uses.value.relations?.truncated !== false;
         const settings = await service.readEadSettings(context);
         const agencyName =
           (settings.ok ? settings.value.settings.agencyName : undefined) ?? "Oculus";
@@ -2584,6 +2588,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           version,
           agencyName,
           now: new Date().toISOString(),
+          ...(partial
+            ? {
+                note: "Relationships to other people, families and organizations may be missing: open the record on its own site to export them all.",
+              }
+            : {}),
         });
         const bytes = new TextEncoder().encode(xml);
         return fileReply({

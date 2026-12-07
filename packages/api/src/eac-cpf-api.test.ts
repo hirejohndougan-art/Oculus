@@ -182,6 +182,15 @@ describe("EAC-CPF import (T-136b)", () => {
     ).toBe(true);
   });
 
+  it("finds a likely duplicate through an honorific", async () => {
+    const r = await post(
+      `/api/eac-cpf/plan?${T}`,
+      "cataloger",
+      FILE.replace("<part>Example, Ann</part>", "<part>Dr. Example, Ann</part>"),
+    );
+    expect(r.json.duplicates).toEqual([{ recordId: ann, title: "Example, Ann" }]);
+  });
+
   it("imports one new draft on the working site, never over an existing record", async () => {
     const r = await post(`/api/eac-cpf?${T}`, "cataloger", FILE);
     expect(r.status).toBe(201);
