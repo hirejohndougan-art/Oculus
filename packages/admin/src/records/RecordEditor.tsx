@@ -57,17 +57,20 @@ import {
   MOVE_LABELS,
   REVIEW_FIRST,
   draftOf,
+  fieldsShown,
   issuesByTarget,
   issuesIn,
   newDraft,
   offeredMoves,
   recordDraft,
+  screenForRoles,
   recordPath,
   sameDraft,
   type Draft,
   type FieldTemplate,
   type Issue,
   type ReadRecordReply,
+  type RecordScreen,
   type RecordTypeSummary,
   type WorkflowMove,
 } from "./model";
@@ -227,6 +230,7 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
         template={started.template}
         templateMissing={false}
         initial={started.draft}
+        screen={screenForRoles(started.template, abilities.data.roles)}
         recordTypes={types.data ?? []}
         status={status}
         setStatus={setStatus}
@@ -332,6 +336,8 @@ interface EditorProps {
   readonly initial?: Draft;
   readonly template: FieldTemplate | undefined;
   readonly templateMissing: boolean;
+  /** A new record's simpler form for the person's roles (T-155e); a saved record's comes with its read. */
+  readonly screen?: RecordScreen | undefined;
   readonly recordTypes: readonly RecordTypeSummary[];
   readonly status: Status | undefined;
   readonly setStatus: (status: Status | undefined) => void;
@@ -355,6 +361,11 @@ function Editor(props: EditorProps) {
   const [issues, setIssues] = useState<readonly Issue[]>([]);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
+  // A screen (T-155e) shows some fields first; "Show all fields" shows the rest.
+  const screen = reply?.screen ?? props.screen;
+  const [allFields, setAllFields] = useState(false);
+  // A hidden field shown for a problem stays shown once fixed, so it doesn't vanish mid-edit.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const [conflict, setConflict] = useState<{ changed: readonly string[] }>();
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -387,6 +398,13 @@ function Editor(props: EditorProps) {
   const shownErrors = (target: string) =>
     showAll || touched.has(target) ? byTarget.get(target) : undefined;
   const formProblems = showAll ? (byTarget.get("form") ?? []) : [];
+  const withProblems = (template?.fields ?? [])
+    .filter((f) => (shownErrors(`fields.${f.key}`)?.length ?? 0) > 0)
+    .map((f) => f.key);
+  // Adjusting state while rendering (React's pattern for state derived from props).
+  if (withProblems.some((k) => !revealed.has(k))) {
+    setRevealed(new Set([...revealed, ...withProblems]));
+  }
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const promptPlace = useContext(KeptPromptPlace);
@@ -1062,7 +1080,29 @@ function Editor(props: EditorProps) {
                 />
               </>
             ) : null}
-            {(template?.fields ?? []).map((field) => (
+            {screen !== undefined ? (
+              <div className={styles.screenNote}>
+                <span>
+                  {allFields
+                    ? `Showing every field. The ${screen.label} form shows ${String(screen.fields.length)} of them.`
+                    : `Showing the ${screen.label} form. Other fields keep their values.`}
+                </span>
+                <Button
+                  variant="link"
+                  onPress={() => {
+                    setAllFields((all) => !all);
+                  }}
+                >
+                  {allFields ? `Show the ${screen.label} form` : "Show all fields"}
+                </Button>
+              </div>
+            ) : null}
+            {fieldsShown(
+              template?.fields ?? [],
+              screen,
+              allFields,
+              new Set([...revealed, ...withProblems]),
+            ).map((field) => (
               <FieldInput
                 key={field.key}
                 field={field}

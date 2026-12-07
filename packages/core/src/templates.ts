@@ -139,10 +139,30 @@ export const FIELD_KINDS = [
   "rights",
   "place",
   "record_link",
+  // T-155d1 (D-318): fields that repeat together, as one value.
+  "group",
   // T-192a (D-335): see field-kinds.ts.
   ...NEW_FIELD_KINDS,
 ] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
+
+/** The kinds a group's subfields may be (T-155d1): plain values, never links (D-045). */
+export const GROUP_SUBFIELD_KINDS = ["text", "long_text", "date", "list"] as const;
+export type GroupSubfieldKind = (typeof GROUP_SUBFIELD_KINDS)[number];
+/** The most subfields one group may have. */
+export const MAX_SUBFIELDS = 20;
+
+/** One field inside a group (T-155d1): its key, label, kind and whether it is required. */
+export interface GroupSubfield {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: GroupSubfieldKind;
+  readonly required?: boolean;
+  /** `list` subfields only, and required there. */
+  readonly options?: readonly ListOption[];
+  /** `text` and `long_text` subfields only. */
+  readonly maxLength?: number;
+}
 
 export const FIELD_VISIBILITIES = ["public", "staff"] as const;
 /** `public`: may be published. `staff`: never leaves the staff catalog. */
@@ -198,6 +218,11 @@ export interface FieldDefinition {
    * not offered.
    */
   readonly sortable?: boolean;
+  /**
+   * `group` fields only, and required there (T-155d1, D-318): the fields
+   * that make up one value, e.g. a measurement's dimension, value and unit.
+   */
+  readonly subfields?: readonly GroupSubfield[];
 }
 
 export interface FieldTemplate {
@@ -210,7 +235,31 @@ export interface FieldTemplate {
   /** The record kinds this template can describe. */
   readonly appliesTo: readonly RecordKind[];
   readonly fields: readonly FieldDefinition[];
+  /**
+   * Simpler record forms for some roles (T-155e, D-318): each lists the
+   * roles it is for and the fields they see. A screen is a convenience, not
+   * a permission: the server still checks every field on every save, a
+   * hidden field keeps its value, and "Show all fields" shows the rest.
+   */
+  readonly screens?: readonly TemplateScreen[];
 }
+
+/** One simpler record form (T-155e): which fields the listed roles see. */
+export interface TemplateScreen {
+  /** Unique within the template: 1 to 64 lower case letters, digits and underscores. */
+  readonly key: string;
+  readonly label: string;
+  /** Built-in roles or custom role keys; a role is in at most one screen. */
+  readonly roles: readonly string[];
+  /** The template's field keys, in the order the form shows them; every required field is among them. */
+  readonly fields: readonly string[];
+}
+
+/** The most screens one template may have. */
+export const MAX_TEMPLATE_SCREENS = 10;
+/** The most roles one screen may list. */
+export const MAX_SCREEN_ROLES = 20;
+const SCREEN_ROLE = /^[a-z][a-z_]{0,39}$/;
 
 // ---------------------------------------------------------------------------
 // Limits.
@@ -240,7 +289,10 @@ export const MAX_TEMPLATE_OPTIONS = 10_000;
 // (50,000). Text: 10,000 options with two 200-character parts (4,000,000),
 // plus help text and labels on every field.
 const TEMPLATE_READ_LIMITS: ReadLimits = {
-  maxDepth: 6,
+  // 7: a group's subfield's list options sit one level deeper than a
+  // field's (template › fields › field › subfields › subfield › options ›
+  // option; T-155d1). The value and character caps are unchanged.
+  maxDepth: 7,
   maxValues: 150_000,
   maxStringLength: MAX_HELP_LENGTH,
   maxKeyLength: 64,
@@ -267,7 +319,9 @@ const TEMPLATE_KEYS: ReadonlySet<string> = new Set([
   "description",
   "appliesTo",
   "fields",
+  "screens",
 ]);
+const SCREEN_KEYS: ReadonlySet<string> = new Set(["key", "label", "roles", "fields"]);
 const FIELD_PROPS: ReadonlySet<string> = new Set([
   "key",
   "label",
@@ -286,6 +340,7 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "max",
   "recordKinds",
   "sortable",
+  "subfields",
 ]);
 /** The kinds a field may be marked sortable for (S-214, D-304). */
 export const SORTABLE_FIELD_KINDS: readonly FieldKind[] = Object.freeze(["date"]);
@@ -301,6 +356,7 @@ const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, rea
   ["min", ["number"]],
   ["max", ["number"]],
   ["recordKinds", ["record_link"]],
+  ["subfields", ["group"]],
   // S-214: the kinds whose values sort (a number kind joins when T-192 adds one).
   ["sortable", SORTABLE_FIELD_KINDS],
 ]);
@@ -549,9 +605,20 @@ function checkTemplate(input: unknown, identifierCode: CodeRule): Validated<Fiel
           );
         }
       }
-      if (isPlainObject(field) && Object.hasOwn(field, "options")) {
+      if (
+        isPlainObject(field) &&
+        (Object.hasOwn(field, "options") || Object.hasOwn(field, "subfields"))
+      ) {
         const list = field.options;
         options += Array.isArray(list) ? list.length : 0;
+        // A group's list subfields count toward the same cap (T-155d1).
+        const subs = field.subfields;
+        if (Array.isArray(subs)) {
+          for (const sub of subs) {
+            const subOptions = isPlainObject(sub) ? sub.options : undefined;
+            options += Array.isArray(subOptions) ? subOptions.length : 0;
+          }
+        }
         if (options > MAX_TEMPLATE_OPTIONS && !reported) {
           reported = true;
           issues.add(
@@ -570,9 +637,160 @@ function checkTemplate(input: unknown, identifierCode: CodeRule): Validated<Fiel
     });
   }
 
+  if (t.screens !== undefined && issues.count === 0) {
+    checkScreens(t.screens, fields as readonly JsonValue[], issues);
+  }
+
   if (issues.count > 0) return { ok: false, issues: issues.items };
   // The copy is plain, frozen data, and every property was checked above.
   return { ok: true, value: copy as unknown as FieldTemplate };
+}
+
+/**
+ * The screens of a template whose fields already passed (T-155e): unique
+ * keys, each role in one screen only, field keys of this template listed
+ * once, and every required field shown, so a role using the screen can
+ * always save.
+ */
+function checkScreens(value: JsonValue, fields: readonly JsonValue[], issues: IssueList): void {
+  if (!Array.isArray(value)) {
+    issues.add(["screens"], "not_a_list", "screens must be a list, or be left out.");
+    return;
+  }
+  if (value.length > MAX_TEMPLATE_SCREENS) {
+    issues.add(
+      ["screens"],
+      "too_many",
+      `A template can have at most ${String(MAX_TEMPLATE_SCREENS)} screens.`,
+    );
+    return;
+  }
+  const fieldKeys = new Set<string>();
+  const required: string[] = [];
+  for (const f of fields) {
+    if (!isPlainObject(f) || typeof f.key !== "string") continue;
+    fieldKeys.add(f.key);
+    if (f.required === true) required.push(f.key);
+  }
+  const keys = new Set<string>();
+  const roleOwner = new Map<string, number>();
+  (value as readonly JsonValue[]).forEach((item, i) => {
+    const path = ["screens", i];
+    if (!isPlainObject(item)) {
+      issues.add(path, "not_an_object", "A screen must be an object.");
+      return;
+    }
+    const screen = ownOnly(item);
+    unknownProps(screen, SCREEN_KEYS, path, "a screen", issues);
+    if (!isFieldKey(screen.key)) {
+      issues.add(
+        [...path, "key"],
+        "invalid_key",
+        "A screen's key is 1 to 64 lower case letters, digits and underscores, starting with a letter.",
+      );
+    } else if (keys.has(screen.key)) {
+      issues.add(
+        [...path, "key"],
+        "duplicate_key",
+        `Two screens use the key ${shown(screen.key)}.`,
+      );
+    } else {
+      keys.add(screen.key);
+    }
+    checkLabel(screen.label, [...path, "label"], "A screen", issues);
+    const roles = screen.roles;
+    if (!Array.isArray(roles) || roles.length === 0) {
+      issues.add([...path, "roles"], "required", "A screen lists at least one role.");
+    } else if (roles.length > MAX_SCREEN_ROLES) {
+      issues.add(
+        [...path, "roles"],
+        "too_many",
+        `A screen can list at most ${String(MAX_SCREEN_ROLES)} roles.`,
+      );
+    } else {
+      (roles as readonly JsonValue[]).forEach((role, r) => {
+        if (typeof role !== "string" || !SCREEN_ROLE.test(role) || FORBIDDEN_KEYS.has(role)) {
+          issues.add(
+            [...path, "roles", r],
+            "invalid_role",
+            "A role is a built-in role or a custom role's key.",
+          );
+          return;
+        }
+        const owner = roleOwner.get(role);
+        if (owner === i) {
+          issues.add([...path, "roles", r], "duplicate", `${shown(role)} is listed twice.`);
+        } else if (owner !== undefined) {
+          issues.add(
+            [...path, "roles", r],
+            "role_in_two_screens",
+            `${shown(role)} already has a screen; a role has at most one screen per template.`,
+          );
+        } else {
+          roleOwner.set(role, i);
+        }
+      });
+    }
+    const shownFields = screen.fields;
+    if (!Array.isArray(shownFields) || shownFields.length === 0) {
+      issues.add([...path, "fields"], "required", "A screen shows at least one field.");
+      return;
+    }
+    if (shownFields.length > MAX_TEMPLATE_FIELDS) {
+      issues.add(
+        [...path, "fields"],
+        "too_many",
+        "A screen lists more fields than a template has.",
+      );
+      return;
+    }
+    const listed = new Set<string>();
+    (shownFields as readonly JsonValue[]).forEach((key, k) => {
+      if (typeof key !== "string" || !fieldKeys.has(key)) {
+        issues.add(
+          [...path, "fields", k],
+          "unknown_field",
+          "A screen lists only this template's fields.",
+        );
+      } else if (listed.has(key)) {
+        issues.add([...path, "fields", k], "duplicate", `${shown(key)} is listed twice.`);
+      } else {
+        listed.add(key);
+      }
+    });
+    for (const key of required) {
+      if (!listed.has(key)) {
+        issues.add(
+          [...path, "fields"],
+          "missing_required",
+          `The screen must show the required field ${shown(key)}, or nobody using it could save.`,
+        );
+      }
+    }
+  });
+}
+
+/**
+ * The screen a person sees for a record of this template (T-155e): the one
+ * screen that lists every role they hold where the record is, or none (the
+ * full form) when they hold no role there, hold a role no screen lists, or
+ * hold roles of two screens. A system manager always gets the full form
+ * (pass no roles). A screen only chooses what the form shows first.
+ */
+export function screenFor(
+  template: FieldTemplate,
+  roles: readonly string[],
+): TemplateScreen | undefined {
+  const screens = template.screens;
+  if (screens === undefined || screens.length === 0 || roles.length === 0) return undefined;
+  let found: TemplateScreen | undefined;
+  for (const role of roles) {
+    const screen = screens.find((s) => s.roles.includes(role));
+    if (screen === undefined) return undefined;
+    if (found !== undefined && found !== screen) return undefined;
+    found = screen;
+  }
+  return found;
 }
 
 function checkAppliesTo(value: JsonValue | undefined, issues: IssueList): void {
@@ -665,6 +883,7 @@ function checkField(
   }
   if (kind === "rights" || f.key === RIGHTS_FIELD_KEY) checkRightsField(f, kind, path, issues);
   if (kind === "list") checkOptions(f.options, [...path, "options"], issues);
+  if (kind === "group") checkSubfields(f.subfields, [...path, "subfields"], issues);
   if (kind === "controlled_term" && f.vocabularies !== undefined) {
     checkCodes(f.vocabularies, [...path, "vocabularies"], "vocabulary", issues);
     checkVocabularyCodes(f.vocabularies, [...path, "vocabularies"], issues);
@@ -705,6 +924,91 @@ function checkField(
     );
   }
   return key;
+}
+
+const SUBFIELD_PROPS: ReadonlySet<string> = new Set([
+  "key",
+  "label",
+  "kind",
+  "required",
+  "options",
+  "maxLength",
+]);
+
+/** A group's subfields (T-155d1): 1 to MAX_SUBFIELDS, keys unique, plain kinds only. */
+function checkSubfields(
+  value: JsonValue | undefined,
+  path: readonly (string | number)[],
+  issues: IssueList,
+): void {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_SUBFIELDS) {
+    issues.add(path, "invalid_subfields", `A group needs 1 to ${String(MAX_SUBFIELDS)} subfields.`);
+    return;
+  }
+  const keys = new Set<string>();
+  (value as readonly JsonValue[]).forEach((item, i) => {
+    const at = [...path, i];
+    if (!isPlainObject(item)) {
+      issues.add(at, "not_an_object", "Each subfield must be an object.");
+      return;
+    }
+    const f = ownOnly(item);
+    unknownProps(f, SUBFIELD_PROPS, at, "a subfield", issues);
+    if (!isFieldKey(f.key)) {
+      issues.add([...at, "key"], "invalid_field_key", "Subfield keys are like field keys.");
+    } else if (keys.has(f.key)) {
+      issues.add([...at, "key"], "duplicate_key", `Two subfields are called ${shown(f.key)}.`);
+    } else {
+      keys.add(f.key);
+    }
+    checkLabel(f.label, [...at, "label"], "Each subfield", issues);
+    if (!(GROUP_SUBFIELD_KINDS as readonly unknown[]).includes(f.kind)) {
+      issues.add(
+        [...at, "kind"],
+        "invalid_kind",
+        `A subfield's kind is one of: ${GROUP_SUBFIELD_KINDS.join(", ")}.`,
+      );
+    }
+    if (f.required !== undefined && typeof f.required !== "boolean") {
+      issues.add([...at, "required"], "required", "required must be true or false.");
+    }
+    if (f.kind === "list") checkOptions(f.options, [...at, "options"], issues);
+    else if (f.options !== undefined) {
+      issues.add([...at, "options"], "not_for_kind", "options are only for list subfields.");
+    }
+    if (f.maxLength !== undefined) {
+      const cap =
+        f.kind === "text" ? MAX_TEXT_LENGTH : f.kind === "long_text" ? MAX_LONG_TEXT_LENGTH : 0;
+      if (
+        typeof f.maxLength !== "number" ||
+        !Number.isInteger(f.maxLength) ||
+        f.maxLength < 1 ||
+        f.maxLength > cap
+      ) {
+        issues.add(
+          [...at, "maxLength"],
+          "invalid_number",
+          "maxLength is a whole number, for text subfields only.",
+        );
+      }
+    }
+  });
+}
+
+/** A subfield as a field definition of its own, to check its value with the field checks. */
+export function subfieldDefinition(group: FieldDefinition, sub: GroupSubfield): FieldDefinition {
+  // Null-prototype, as valueFitsField's own copy: a missing setting reads as undefined.
+  return Object.assign(Object.create(null) as object, {
+    key: sub.key,
+    label: sub.label,
+    kind: sub.kind,
+    required: sub.required === true,
+    repeatable: false,
+    visibility: group.visibility,
+    inherited: false,
+    ...(sub.options === undefined ? {} : { options: sub.options }),
+    ...(sub.maxLength === undefined ? {} : { maxLength: sub.maxLength }),
+  });
 }
 
 /** Kinds whose fields can't be public (D-335, S-296). */
@@ -1607,6 +1911,31 @@ function checkShape(
       if (v.recordId !== undefined && !isRecordId(v.recordId)) {
         issues.add([...path, "recordId"], "invalid_id", "recordId must be a record ID.");
       }
+      return;
+    }
+    case "group": {
+      const subs = field.subfields ?? [];
+      const v = objectValue(
+        value,
+        subs.map((sub) => sub.key),
+        path,
+        label,
+        issues,
+      );
+      if (v === undefined) return;
+      let any = false;
+      for (const sub of subs) {
+        const item = v[sub.key];
+        if (item === undefined) {
+          if (sub.required === true) {
+            issues.add([...path, sub.key], "required", `${shown(sub.label)} is required.`);
+          }
+          continue;
+        }
+        any = true;
+        checkShape(item, subfieldDefinition(field, sub), [...path, sub.key], issues);
+      }
+      if (!any) issues.add(path, "empty_group", `${label} needs at least one value.`);
       return;
     }
     case "record_link": {

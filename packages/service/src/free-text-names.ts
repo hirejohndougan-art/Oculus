@@ -1,6 +1,6 @@
 /**
  * Reconciling free-text names through the service (roadmap T-138e2,
- * D-319): one template's names typed as plain text in a field, grouped by
+ * D-318): one template's names typed as plain text in a field, grouped by
  * likely match, with the authorities they may be.
  *
  * **Reads only.** The admin links a group by saving each record through the

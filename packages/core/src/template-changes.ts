@@ -293,7 +293,11 @@ function compare(
     if (was.visibility === "staff" && now.visibility === "public") {
       found.push({ code: "made_public", key });
     }
-    if (was.kind !== now.kind) found.push({ code: "kind_changed", key });
+    // A group whose parts change so stored values may stop fitting counts as
+    // a change of kind (T-155d1): the same confirmation, the same records.
+    if (was.kind !== now.kind || groupNarrowed(was, now)) {
+      found.push({ code: "kind_changed", key });
+    }
     if (was.repeatable !== now.repeatable) {
       found.push({ code: "repeatable_changed", key, toSingle: was.repeatable });
     }
@@ -980,7 +984,7 @@ function compareMove(
     if (now?.visibility === "public" && !wasPublic) add("made_public", key, true);
     if (was !== undefined && now === undefined) add("left_over", key, false);
     if (was !== undefined && now !== undefined) {
-      if (was.kind !== now.kind) add("kind_changed", key, false);
+      if (was.kind !== now.kind || groupNarrowed(was, now)) add("kind_changed", key, false);
       if (wasPublic && now.visibility === "staff") add("made_staff", key, false);
     }
     if (now?.inherited === true && was?.inherited !== true) add("now_inherited", key, true);
@@ -1007,4 +1011,30 @@ function moveMessage(code: TemplateMoveCode, key: string): string {
     case "made_staff":
       return `The field ${key} is staff only in the new template, so its value will no longer be published.`;
   }
+}
+
+/**
+ * True when a group's subfields change so a value that fitted before may not
+ * fit now (T-155d1): a subfield removed or of another kind, a list option
+ * removed, a text limit added or lowered, or a subfield newly required.
+ */
+function groupNarrowed(was: FieldDefinition, now: FieldDefinition): boolean {
+  if (was.kind !== "group" || now.kind !== "group") return false;
+  const after = new Map((now.subfields ?? []).map((sub) => [sub.key, sub]));
+  for (const before of was.subfields ?? []) {
+    const sub = after.get(before.key);
+    if (sub?.kind !== before.kind) return true;
+    if (sub.required === true && before.required !== true) return true;
+    if (
+      sub.maxLength !== undefined &&
+      (before.maxLength === undefined || sub.maxLength < before.maxLength)
+    ) {
+      return true;
+    }
+    const kept = new Set((sub.options ?? []).map((o) => o.value));
+    if ((before.options ?? []).some((o) => !kept.has(o.value))) return true;
+  }
+  // A new required subfield leaves every stored value without it.
+  const known = new Set((was.subfields ?? []).map((sub) => sub.key));
+  return (now.subfields ?? []).some((sub) => !known.has(sub.key) && sub.required === true);
 }

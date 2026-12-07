@@ -521,3 +521,33 @@ describe("pledges (T-142d)", () => {
     ).toEqual(["unknown_pledge"]);
   });
 });
+
+describe("gifts by year (T-142h)", () => {
+  it("only for those who see every amount, voided gifts left out", async () => {
+    const w = await world();
+    await withDesignations(w);
+    ok(await service.saveGift(at(w.org, w.root), null, gift(w.ada), { expectedVersion: 0 }));
+    ok(
+      await service.saveGift(
+        at(w.org, w.root),
+        null,
+        gift(w.bob, { receivedOn: "2025-06-01", amount: { amount: "5", currency: "USD" } }),
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.saveGift(
+        at(w.org, w.root),
+        null,
+        gift(w.bob, { voided: true, note: "Twice." }),
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(ok(await service.giftsByYear(at(w.org, w.root)))).toEqual([
+      { year: "2026", total: { amount: "100.00", currency: "USD" }, gifts: 1 },
+      { year: "2025", total: { amount: "5.00", currency: "USD" }, gifts: 1 },
+    ]);
+    expect(codes(await service.giftsByYear(at(w.org, w.treasurer)))).toEqual(["not_permitted"]);
+    expect(codes(await service.giftsByYear(at(w.org, w.donor1)))).toEqual(["not_permitted"]);
+  });
+});

@@ -251,14 +251,13 @@ import {
   researcherApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
-import { giftApiRoutes, membershipApiRoutes, volunteerApiRoutes } from "./memberships-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
-import type { DeedFormLinkMailInput } from "./mail-messages.js";
+import type { DeedFormLinkMailInput, MembershipReminderMailInput } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
@@ -279,6 +278,40 @@ export const SAVED_REPORT_ROUTES = Object.freeze([
 export const EAC_CPF_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/eac-cpf/plan", upload: { maxBytes: 5 * 1024 * 1024 } },
   { method: "POST", path: "/api/eac-cpf", upload: { maxBytes: 5 * 1024 * 1024 } },
+] as const);
+
+/** Members, gifts, pledges and volunteers' routes (T-142b to T-142e), their module loaded on first use. */
+export const GIVING_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/membership-levels" },
+  { method: "POST", path: "/api/membership-levels" },
+  { method: "PUT", path: "/api/membership-levels/:key" },
+  { method: "GET", path: "/api/records/:id/memberships" },
+  { method: "POST", path: "/api/memberships" },
+  { method: "PUT", path: "/api/memberships/:id" },
+  { method: "GET", path: "/api/memberships/:id/history" },
+  { method: "GET", path: "/api/memberships/due" },
+  { method: "GET", path: "/api/mailing-list" },
+  { method: "GET", path: "/api/gifts/by-year" },
+  { method: "POST", path: "/api/membership-reminders" },
+  { method: "GET", path: "/api/gift-funds" },
+  { method: "POST", path: "/api/gift-funds" },
+  { method: "PUT", path: "/api/gift-funds/:key" },
+  { method: "GET", path: "/api/gift-campaigns" },
+  { method: "POST", path: "/api/gift-campaigns" },
+  { method: "PUT", path: "/api/gift-campaigns/:key" },
+  { method: "GET", path: "/api/records/:id/gifts" },
+  { method: "POST", path: "/api/gifts" },
+  { method: "PUT", path: "/api/gifts/:id" },
+  { method: "GET", path: "/api/records/:id/pledges" },
+  { method: "POST", path: "/api/pledges" },
+  { method: "PUT", path: "/api/pledges/:id" },
+  { method: "GET", path: "/api/pledges/:id/history" },
+  { method: "GET", path: "/api/gifts/:id/history" },
+  { method: "GET", path: "/api/records/:id/volunteer" },
+  { method: "PUT", path: "/api/records/:id/volunteer" },
+  { method: "POST", path: "/api/volunteer-hours" },
+  { method: "PUT", path: "/api/volunteer-hours/:id" },
+  { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
@@ -396,6 +429,10 @@ export interface StaffApiOptions {
    * For donors' deed form links (T-067d2): each public site's origin, and
    * the mailer's sender for emailing a link.
    */
+  /** Renewal reminders (T-142g2): the mailer's delivery, when mail is set up. */
+  readonly memberships?: {
+    readonly remind?: (message: MembershipReminderMailInput) => Promise<void>;
+  };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
     readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
@@ -2314,6 +2351,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(value.staffOnlyImport === undefined
               ? {}
               : { staffOnlyImport: value.staffOnlyImport }),
+            // The simpler form for the person's roles, if the template has one (T-155e).
+            ...(value.screen === undefined ? {} : { screen: value.screen }),
           };
         });
       }),
@@ -2954,14 +2993,21 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
-    ...membershipApiRoutes({ service, log, signedIn }),
-    ...giftApiRoutes({ service, log, signedIn }),
-    ...volunteerApiRoutes({ service, log, signedIn }),
+    // Members, gifts, pledges and volunteers (T-142b to T-142e, D-338): their
+    // module loaded on first use.
+    ...lazyRoutes(GIVING_ROUTES, async () =>
+      (await import("./memberships-api.js")).givingApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.memberships?.remind,
+      }),
+    ),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...researcherApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
-    // The Authorities screen (T-138a, D-293).
+    // The Authorities screen (T-138a, D-293) and the Collections screen (S-310, D-341).
     ...authorityApiRoutes({ service, log, signedIn }),
     // The Claude connection's settings, levels and action log (T-107a, D-210).
     ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),

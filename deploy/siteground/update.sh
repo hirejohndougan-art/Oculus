@@ -39,9 +39,12 @@
 #   archive for its commit (curl, HTTPS), checks its SHA-256 and every entry
 #   (only node_modules, packages/*/dist and oculus-build.json naming the same
 #   commit; no links, no ..), and unpacks it into the other copy instead of
-#   running npm ci and Vite. A cron run waits up to 30 minutes after the commit
-#   for its archive (OCULUS_BUILD_WAIT_MINUTES); after that, or when the archive
-#   is bad or curl is missing, it builds here as before. OCULUS_BUILD_DOWNLOAD:
+#   running npm ci and Vite. A cron run (--when-due) waits up to 30 minutes
+#   after the commit for its archive (OCULUS_BUILD_WAIT_MINUTES), trying again
+#   at each run; after that, or when the archive is bad or curl is missing, it
+#   builds here as before. A run a person asked for (by hand, --migrate, the
+#   admin's Update button) checks once and builds here at once when there is
+#   no archive yet (S-328, D-348). OCULUS_BUILD_DOWNLOAD:
 #   another address for the archives, or off.
 set -uo pipefail
 
@@ -62,6 +65,8 @@ REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-request"
 # password in it) and what this script tells the tab while installing it.
 DB_REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-db-request"
 DB_PROGRESS_FILE="$(dirname "$STATUS_FILE")/oculus-update-db-progress.json"
+# The readable versions were last worked out for this pair of commits (S-330).
+VERSIONS_KEY="$STATE/.oculus-update-versions-key"
 ENV_FILE="${OCULUS_ENV_FILE:-$HOME/oculus.env}"
 NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
 # The admin's Vite build is run by node itself, not through npm, so it can
@@ -177,6 +182,8 @@ say() { log "$*"; printf '%s\n' "$*"; }
 
 MIGRATE_ENV=""
 HOST_BACKUP_CONFIRMED=""
+# Cron's runs (--when-due) wait for a published build; a person's don't (S-328).
+WHEN_DUE=""
 if [ "${1:-}" = "--migrate" ]; then
   MIGRATE_ENV="${2:-}"
   if [ -z "$MIGRATE_ENV" ] || [ ! -r "$MIGRATE_ENV" ]; then
@@ -190,6 +197,7 @@ if [ "${1:-}" = "--migrate" ]; then
     exit 2
   fi
 elif [ "${1:-}" = "--when-due" ]; then
+  WHEN_DUE=yes
   # Cron every 5 minutes: a real run only when someone pressed "Check for
   # updates now", or when the last run is 25 minutes old (so still about
   # every half hour otherwise). Nothing is written when it isn't due.
@@ -211,17 +219,52 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     exit 0
   fi
 fi
-# This run answers any "Check for updates now" waiting.
+# This run answers any "Check for updates now" waiting. Asked for in the
+# admin, it is a person's run (S-328): no waiting for a published build, and
+# its progress goes to the tab (S-330).
+ASKED_IN_ADMIN=""
+[ -f "$REQUEST_FILE" ] && ASKED_IN_ADMIN=yes
 rm -f "$REQUEST_FILE"
 RESULT="" CUR="" NEW="" MIGRATIONS=0
 # From the admin (T-126): the owner's settings, in memory only.
 FROM_ADMIN="" OWNER_ENV="" STEP="" BACKUP_SHOWN=""
+# Progress for the tab (T-126, S-330): an install from the admin, or an
+# update without database changes asked for there ("Update now"). Each step
+# with when it began, and a heartbeat: the file is touched every 15 seconds
+# while the run works, so a long build or backup still shows it is alive.
+PROGRESS_CODE="" STARTED_AT="" STEPS_JSON="" LAST_STEP="" HEART=""
 db_progress() {
-  [ -n "$FROM_ADMIN" ] || return 0
-  printf '{"version":1,"at":"%s","state":"%s","commit":"%s","step":"%s","backup":"%s"}\n' \
-    "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$NEW" "${2:-}" "$BACKUP_SHOWN" \
+  [ -n "$FROM_ADMIN" ] || [ -n "$PROGRESS_CODE" ] || return 0
+  local now kind=database step="${2:-$1}"
+  now="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  [ -n "$STARTED_AT" ] || STARTED_AT="$now"
+  [ -n "$PROGRESS_CODE" ] && kind=code
+  case "$1" in
+    failed | updated) ;;
+    *)
+      case "$step" in
+        building | backing_up | migrating | granting | placing | switching)
+          if [ "$step" != "$LAST_STEP" ]; then
+            STEPS_JSON="${STEPS_JSON:+$STEPS_JSON,}{\"step\":\"$step\",\"at\":\"$now\"}"
+            LAST_STEP="$step"
+          fi
+          ;;
+      esac
+      ;;
+  esac
+  printf '{"version":1,"at":"%s","state":"%s","commit":"%s","step":"%s","backup":"%s","startedAt":"%s","kind":"%s","steps":[%s]}\n' \
+    "$now" "$1" "$NEW" "${2:-}" "$BACKUP_SHOWN" "$STARTED_AT" "$kind" "$STEPS_JSON" \
     > "$DB_PROGRESS_FILE.next" 2>/dev/null && chmod 600 "$DB_PROGRESS_FILE.next" \
     && mv -f "$DB_PROGRESS_FILE.next" "$DB_PROGRESS_FILE"
+  if [ -z "$HEART" ]; then
+    # A new bash, not a fork of this one: it holds none of this script's
+    # variables (the owner's settings above all), and nothing inherited, so
+    # whoever reads this run's output isn't kept waiting.
+    bash -c 'while sleep "$1"; do kill -0 "$2" 2>/dev/null || exit 0; touch -c "$3" 2>/dev/null; done' \
+      oculus-heartbeat "${OCULUS_PROGRESS_HEARTBEAT_SECONDS:-15}" "$$" "$DB_PROGRESS_FILE" \
+      </dev/null >/dev/null 2>&1 &
+    HEART=$!
+  fi
 }
 # The owner's settings to with-env.js: the file given with --migrate, or the
 # ones the admin sent, piped (never a file).
@@ -236,8 +279,10 @@ owner_text() {
   if [ -n "$FROM_ADMIN" ]; then printf '%s' "$OWNER_ENV"; else cat "$MIGRATE_ENV"; fi
 }
 finish_db() {
-  [ -n "$FROM_ADMIN" ] || return 0
-  [ "$RESULT" = updated ] || db_progress failed "$STEP"
+  if [ -n "$FROM_ADMIN" ] || [ -n "$PROGRESS_CODE" ]; then
+    [ "$RESULT" = updated ] || db_progress failed "$STEP"
+  fi
+  [ -n "$HEART" ] && kill "$HEART" 2>/dev/null
   OWNER_ENV=""
 }
 write_status() {
@@ -247,6 +292,19 @@ write_status() {
   printf '{"version":1,"checkedAt":"%s","state":"%s","branch":"%s","running":"%s","latest":"%s","migrations":%d}\n' \
     "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$RESULT" "$BRANCH" "$running" "${NEW:-$CUR}" "$MIGRATIONS" \
     > "$STATUS_FILE.next" 2>/dev/null && mv -f "$STATUS_FILE.next" "$STATUS_FILE"
+  # Readable versions and what the update brings, for the tab (S-330, D-349),
+  # when the pair of commits changed: by the running copy's own script.
+  local key="$running ${NEW:-$CUR}" copy script
+  if [ "$(cat "$VERSIONS_KEY" 2>/dev/null)" != "$key" ] ||
+    [ ! -f "$(dirname "$STATUS_FILE")/oculus-update-versions.json" ]; then
+    copy="$(readlink -f "$APP" 2>/dev/null)"
+    script="$copy/packages/api/dist/update-versions.js"
+    if [ -n "$copy" ] && [ -f "$script" ] &&
+      "$NODE" "$script" --repo "$copy" --running "$running" --latest "${NEW:-$CUR}" \
+        --status "$STATUS_FILE" >>"$LOG" 2>&1; then
+      printf '%s' "$key" > "$VERSIONS_KEY" 2>/dev/null
+    fi
+  fi
 }
 trap 'write_status; finish_db; rmdir "$LOCK" 2>/dev/null' EXIT
 
@@ -337,6 +395,9 @@ fi
 RESULT=failed
 # An admin request for an update with no database changes is moot.
 [ -z "$FROM_ADMIN" ] && [ "$MIGRATIONS" -eq 0 ] && rm -f "$DB_REQUEST_FILE"
+# "Update now" in the admin, for an update without database changes: the tab
+# shows its progress too (S-330).
+[ -z "$FROM_ADMIN" ] && [ -n "$ASKED_IN_ADMIN" ] && [ "$MIGRATIONS" -eq 0 ] && PROGRESS_CODE=yes
 STEP=building
 db_progress building
 say "update: building ${NEW:0:8} in $NEXT (now ${CUR:0:8})."
@@ -370,17 +431,19 @@ elif [ "$BASE" != off ]; then
       break
     fi
     if [ "$GOT" -eq 2 ] || [ "$(date +%s)" -ge "$WAIT_UNTIL" ]; then
-      log "update: no usable published build of ${NEW:0:8} (code $GOT); building here."
+      say "update: no usable published build of ${NEW:0:8} (code $GOT); building it here (this takes a few minutes)."
       break
     fi
-    if [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ]; then
-      # A cron run: say so, and try again at the next run.
-      log "update: ${NEW:0:8}'s build isn't published yet (code $GOT); trying again at the next run."
-      RESULT=waiting_for_build
-      exit 0
+    if [ -z "$WHEN_DUE" ] || [ -n "$FROM_ADMIN" ] || [ -n "$ASKED_IN_ADMIN" ]; then
+      # Asked for by a person (by hand, --migrate, the admin's Update button,
+      # S-328): checked once, then built here at once rather than waited for.
+      say "update: ${NEW:0:8}'s build isn't published on GitHub yet; building it here now instead of waiting (this takes a few minutes)."
+      break
     fi
-    # Asked for by a person (--migrate, the admin): wait here a little.
-    sleep "${OCULUS_BUILD_RETRY_SECONDS:-60}"
+    # Cron, with nobody waiting: say so, and try again at the next run.
+    log "update: ${NEW:0:8}'s build isn't published yet (code $GOT); trying again at the next run."
+    RESULT=waiting_for_build
+    exit 0
   done
 fi
 # The admin's build is the heaviest step (Vite; it has run out of memory
@@ -452,6 +515,7 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
     exit 1
   fi
   STEP=granting
+  db_progress migrating granting
   if ! owner_run "$NODE" "$NEXT/packages/db/dist/grant-cli.js" "$WRITER" 2>&1 | tee -a "$LOG"; then
     say "update: granting the writer failed (above); the site stays on ${CUR:0:8}."
     exit 1
@@ -468,6 +532,7 @@ fi
 # (?v=…, S-186a, D-254), so it is copied too.
 OWNER_ENV=""
 STEP=placing
+db_progress switching placing
 WEB="${OCULUS_WEB_DIR:-}"
 if [ -z "$WEB" ] && [ -r "$ENV_FILE" ]; then
   WEB="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WEB_DIR??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js")"
@@ -502,6 +567,7 @@ fi
 
 # Switch the link in one step (rename over the old link).
 STEP=switching
+db_progress switching
 if ! { ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"; }; then
   say "update: couldn't switch $APP to $NEXT; the site stays on ${CUR:0:8}."
   exit 1
@@ -522,7 +588,9 @@ if [ -z "$ALWAYS_URL" ] && [ -r "$ENV_FILE" ]; then
   ALWAYS_URL="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_ALWAYS_ON_URL??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js" 2>/dev/null)"
 fi
 PID_FILE="${OCULUS_ALWAYS_ON_PID_FILE:-$HOME/.oculus-always-on.pid}"
-ALWAYS_PID="$(tr -dc '0-9' < "$PID_FILE" 2>/dev/null | head -c 10)"
+# No file (no always-running app here) is the usual case: say nothing (S-329).
+ALWAYS_PID=""
+[ -r "$PID_FILE" ] && ALWAYS_PID="$(tr -dc '0-9' 2>/dev/null < "$PID_FILE" | head -c 10)"
 if [ -n "$ALWAYS_PID" ] && kill -0 "$ALWAYS_PID" 2>/dev/null; then
   if kill -HUP "$ALWAYS_PID" 2>/dev/null; then
     say "update: asked the always-running app (process $ALWAYS_PID) to restart on ${NEW:0:8}; requests are answered in one-request mode until it is back."

@@ -323,8 +323,12 @@ reaches the site within half an hour, without a review (D-003).
   `server-builds`. The update downloads the build for its commit (it needs
   `curl`, `sha256sum` and `tar`, which SiteGround has), checks its SHA-256
   and contents, and unpacks it instead of running `npm ci` and Vite here.
-  If GitHub hasn't published it yet, the job waits up to 30 minutes after the
-  commit (`OCULUS_BUILD_WAIT_MINUTES`) before building here as before; a bad
+  If GitHub hasn't published it yet, the cron job waits up to 30 minutes after
+  the commit (`OCULUS_BUILD_WAIT_MINUTES`), trying again at each run, before
+  building here as before. A run you start (by hand, `--migrate`, or the
+  admin's Update button) checks once and, with no published build, builds
+  here at once and says so (S-328, D-348): a few minutes instead of half an
+  hour of silence. A bad
   archive is refused and built here too. `OCULUS_BUILD_DOWNLOAD='off'` in the
   cron job's environment turns downloads off; a fork's own workflow publishes
   its own builds, found from the copy's `origin`.
@@ -341,19 +345,31 @@ reaches the site within half an hour, without a review (D-003).
   its migrations and the writer's grants as the owner, switches over, and you
   delete the file again. The owner's password never stays on the server for
   cron.
-- **Or install it from the admin** (T-126, D-308). In System settings >
-  Updates, a waiting database update has an "Install the database update"
-  button. You sign in again (your password and code), give the database
-  owner's user name and password, and keep the page open: within 5 minutes
-  the update job (cron) takes the password over a private socket, uses it in
-  memory for the backup, the migrations and the writer's grants, switches
-  over, and forgets it. Nothing is written to a file or the log; the tab
-  shows each step, and if anything fails the site stays on its version and
-  the tab names the backup. The cron job must run `update.sh --when-due`
-  every 5 minutes. Anyone who can run code as your hosting account could
-  intercept the password (as they could read `~/oculus-owner.env` during an
-  SSH install), and the first install of a version with this button still
-  goes over SSH. If your browser offers to save the owner's password, say no.
+- **Or update from the admin** (T-126, D-308; S-330, D-349). System
+  settings > Updates shows the running and the available version in words
+  (the website's version, the commit's date and time like `2026.12.07.1620`,
+  and the database's version, the newest migration's number), how many
+  database changes the update has, and a short list of what it brings (the
+  roadmap tasks finished in between). Press **Update**. For an update with
+  database changes you sign in again (your password and code) and give the
+  database owner's user name and password. You don't need to keep the page
+  open: if the update job (cron) isn't listening yet, a small courier process
+  on the server holds the password in memory only (never in a file, its
+  command line or its settings) and hands it to the job over a private
+  socket when the job starts (within 5 minutes), then exits; the job uses it
+  in memory for the backup, the migrations and the writer's grants, switches
+  over, and forgets it. The tab shows each step with when it began, the time
+  since the start and the job's last sign of life (it touches its progress
+  file every 15 seconds); any page, or a later visit, shows the same. When it
+  finishes or fails, every system manager sees a notice in the admin until
+  they close it. If the host won't let Oculus start the courier, the tab says
+  so and asks you to keep the page open until the job takes the password, as
+  before. If anything fails the site stays on its version and the tab names
+  the backup. The cron job must run `update.sh --when-due` every 5 minutes.
+  Anyone who can run code as your hosting account could intercept the
+  password (as they could read `~/oculus-owner.env` during an SSH install),
+  and the first install of a version with this button still goes over SSH.
+  If your browser offers to save the owner's password, say no.
 - **The backup before a database change** (D-271). If Oculus can't make it
   (no `pg_dump` as new as the database; the command says so), nothing
   changes. Make a backup yourself in Site Tools >

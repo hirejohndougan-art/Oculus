@@ -1,0 +1,87 @@
+/* The Collections screen's tree of parts (S-310), after design/DESIGN.md §5 to
+   §7: rows like the items table's, indented by level, a visible focus ring on
+   the row and on each of its buttons. */
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+  font-size: var(--size-small);
+}
+.tree {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+.row {
+  border-top: 1px solid var(--border);
+  outline: none;
+  cursor: pointer;
+}
+.tree > .row:first-child,
+.tree > :first-child {
+  border-top: 0;
+}
+.row[data-hovered] {
+  background: var(--surface-soft);
+}
+.row[data-focus-visible] {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  /* Each level down indents by one step (React Aria sets --tree-item-level). */
+  padding-left: calc(12px + (var(--tree-item-level, 1) - 1) * 24px);
+}
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  flex: none;
+}
+.chevron[data-focus-visible] {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.leaf {
+  width: 28px;
+  flex: none;
+}
+.title {
+  font-weight: 600;
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+.meta {
+  color: var(--text-muted);
+  font-size: var(--size-small);
+}
+.rowActions {
+  display: inline-flex;
+  gap: 12px;
+  margin-left: auto;
+}
+.more {
+  display: block;
+  min-height: 44px;
+  padding: 12px;
+  color: var(--link);
+  font-size: var(--size-small);
+}

@@ -28,6 +28,7 @@ export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
   rights: "Rights statement",
   place: "Place",
   record_link: "Link to another record",
+  group: "Group of fields (filled in together)",
   number: "Number",
   measurement: "Measurement",
   money: "Money (staff only)",
@@ -38,6 +39,20 @@ export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
   phone: "Phone number (staff only)",
 };
 
+/** The kinds a group's part may be (T-155d). */
+export const SUBFIELD_KINDS = ["text", "long_text", "date", "list"] as const;
+export type SubfieldKind = (typeof SUBFIELD_KINDS)[number];
+
+/** One part of a group, as the editor holds it. */
+export interface SubfieldDraft {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: SubfieldKind;
+  readonly required: boolean;
+  /** A list part's choices, one per line: "stored | shown" (or one word for both). */
+  readonly choices: string;
+}
+
 /** The settings that belong to one field kind only, dropped when the kind changes. */
 const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   options: ["list"],
@@ -46,6 +61,7 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   maxLength: ["text", "long_text"],
   recordKinds: ["record_link"],
   sortable: ["date"],
+  subfields: ["group"],
   min: ["number"],
   max: ["number"],
 };
@@ -77,6 +93,8 @@ export interface FieldDraft {
   readonly maxLength: string;
   /** `date` fields: offered as a sort on the public search (S-214); public fields only. */
   readonly sortable: boolean;
+  /** `group` fields: the parts of one value (T-155d). */
+  readonly subfields: readonly SubfieldDraft[];
   /** `number` fields: the smallest and largest value allowed, as typed, or "" for none (D-335). */
   readonly min: string;
   readonly max: string;
@@ -88,6 +106,24 @@ export interface TemplateDraft {
   readonly description: string;
   readonly appliesTo: readonly string[];
   readonly fields: readonly FieldDraft[];
+  /** Simpler forms for some roles (T-155e). */
+  readonly screens: readonly ScreenDraft[];
+}
+
+/** The most screens a template may have (core's `MAX_TEMPLATE_SCREENS`). */
+export const MAX_SCREENS = 10;
+
+/**
+ * A screen in the form (T-155e). Its fields are named by the field rows'
+ * `uid`s, so renaming a field keeps it on the screen and removing one takes
+ * it off.
+ */
+export interface ScreenDraft {
+  readonly uid: string;
+  readonly key: string;
+  readonly label: string;
+  readonly roles: readonly string[];
+  readonly fieldUids: readonly string[];
 }
 
 function isPlain(value: unknown): value is Plain {
@@ -129,9 +165,51 @@ export function fieldDraft(field: unknown): FieldDraft {
     options,
     maxLength: typeof f.maxLength === "number" ? String(f.maxLength) : "",
     sortable: f.sortable === true,
+    subfields: Array.isArray(f.subfields)
+      ? (f.subfields as unknown[]).filter(isPlain).map(subfieldDraft)
+      : [],
     min: typeof f.min === "number" ? String(f.min) : "",
     max: typeof f.max === "number" ? String(f.max) : "",
   };
+}
+
+function subfieldDraft(sub: Plain): SubfieldDraft {
+  const kind = (SUBFIELD_KINDS as readonly unknown[]).includes(sub.kind)
+    ? (sub.kind as SubfieldKind)
+    : "text";
+  const choices = Array.isArray(sub.options)
+    ? (sub.options as unknown[])
+        .filter(isPlain)
+        .map((o) => `${text(o.value)} | ${text(o.label)}`)
+        .join("\n")
+    : "";
+  return {
+    key: text(sub.key),
+    label: text(sub.label),
+    kind,
+    required: sub.required === true,
+    choices,
+  };
+}
+
+/** A group's part as the API takes it. */
+export function subfieldFromDraft(d: SubfieldDraft): Record<string, unknown> {
+  const out: Record<string, unknown> = { key: d.key.trim(), label: d.label.trim(), kind: d.kind };
+  if (d.required) out.required = true;
+  if (d.kind === "list") {
+    out.options = d.choices
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .map((line) => {
+        const [stored, shown] = line.split("|").map((x) => x.trim());
+        return {
+          value: stored ?? "",
+          label: shown === undefined || shown === "" ? (stored ?? "") : shown,
+        };
+      });
+  }
+  return out;
 }
 
 /** A new field: staff only until someone chooses otherwise, so nothing is published by default. */
@@ -151,6 +229,7 @@ export function newFieldDraft(): FieldDraft {
     options: [],
     maxLength: "",
     sortable: false,
+    subfields: [],
     min: "",
     max: "",
   };
@@ -158,20 +237,60 @@ export function newFieldDraft(): FieldDraft {
 
 export function templateDraft(template: unknown): TemplateDraft {
   const t = isPlain(template) ? template : {};
+  const fields = Array.isArray(t.fields) ? (t.fields as unknown[]).map(fieldDraft) : [];
+  const uidOf = new Map(fields.map((f) => [f.key, f.uid]));
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? (value as unknown[]).filter((v): v is string => typeof v === "string")
+      : [];
+  const screens = Array.isArray(t.screens)
+    ? (t.screens as unknown[]).filter(isPlain).map((sc): ScreenDraft => ({
+        uid: nextUid(),
+        key: text(sc.key),
+        label: text(sc.label),
+        roles: strings(sc.roles),
+        fieldUids: strings(sc.fields)
+          .map((k) => uidOf.get(k))
+          .filter((u): u is string => u !== undefined),
+      }))
+    : [];
   return {
     base: t,
     label: text(t.label),
     description: text(t.description),
-    appliesTo: Array.isArray(t.appliesTo)
-      ? (t.appliesTo as unknown[]).filter((k): k is string => typeof k === "string")
-      : [],
-    fields: Array.isArray(t.fields) ? (t.fields as unknown[]).map(fieldDraft) : [],
+    appliesTo: strings(t.appliesTo),
+    fields,
+    screens,
   };
 }
 
 /** A new template's form: no fields yet. */
 export function newTemplateDraft(organizationId: string): TemplateDraft {
-  return { base: { organizationId }, label: "", description: "", appliesTo: [], fields: [] };
+  return {
+    base: { organizationId },
+    label: "",
+    description: "",
+    appliesTo: [],
+    fields: [],
+    screens: [],
+  };
+}
+
+/** A new screen (T-155e): every required field already on it, so its roles can save. */
+export function newScreenDraft(
+  existing: readonly ScreenDraft[],
+  fields: readonly FieldDraft[],
+): ScreenDraft {
+  const used = new Set(existing.map((s) => s.key));
+  let n = existing.length + 1;
+  while (used.has(`screen_${String(n)}`)) n += 1;
+  return {
+    uid: nextUid(),
+    key: `screen_${String(n)}`,
+    label: "",
+    roles: [],
+    fieldUids: fields.filter((f) => f.required).map((f) => f.uid),
+  };
 }
 
 function without(source: Plain, keys: readonly string[]): Record<string, unknown> {
@@ -192,6 +311,7 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
     "options",
     "maxLength",
     "sortable",
+    "subfields",
     "min",
     "max",
   ]);
@@ -209,6 +329,7 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   if (d.kind === "list") {
     out.options = d.options.map((o) => ({ value: o.value.trim(), label: o.label.trim() }));
   }
+  if (d.kind === "group") out.subfields = d.subfields.map(subfieldFromDraft);
   const length = d.maxLength.trim();
   if ((d.kind === "text" || d.kind === "long_text") && length !== "") {
     // Not a whole number: sent as typed, so the server says what's wrong.
@@ -232,6 +353,20 @@ export function templateFromDraft(d: TemplateDraft): Record<string, unknown> {
   if (d.description.trim() !== "") out.description = d.description.trim();
   out.appliesTo = RECORD_KINDS.filter((k) => d.appliesTo.includes(k));
   out.fields = d.fields.map(fieldFromDraft);
+  delete out.screens;
+  if (d.screens.length > 0) {
+    const keyOf = new Map(d.fields.map((f) => [f.uid, f.key.trim()]));
+    // In the template's field order, so the screen reads as the full form does.
+    out.screens = d.screens.map((sc) => ({
+      key: sc.key.trim(),
+      label: sc.label.trim(),
+      roles: sc.roles,
+      fields: d.fields
+        // A required field is always on: the screen's roles must be able to save.
+        .filter((f) => f.required || sc.fieldUids.includes(f.uid))
+        .map((f) => keyOf.get(f.uid) ?? f.key),
+    }));
+  }
   return out;
 }
 
@@ -269,8 +404,18 @@ export function issuesOf(body: Readonly<Record<string, unknown>>): readonly Issu
 }
 
 /** A problem as one line, naming the field it is about when it is about one. */
-export function issueLine(issue: Issue, fields: readonly FieldDraft[]): string {
+export function issueLine(
+  issue: Issue,
+  fields: readonly FieldDraft[],
+  screens: readonly ScreenDraft[] = [],
+): string {
   const [first, index] = issue.path;
+  if (first === "screens" && typeof index === "number") {
+    const sc = screens[index];
+    const label = sc === undefined ? "" : sc.label.trim();
+    const name = label === "" ? `Screen ${String(index + 1)}` : label;
+    return `${name}: ${issue.message}`;
+  }
   if (first === "fields" && typeof index === "number") {
     const field = fields[index];
     const name = field === undefined ? `Field ${String(index + 1)}` : field.label || field.key;

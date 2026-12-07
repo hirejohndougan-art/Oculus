@@ -10,6 +10,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 6. **[Working with Claude](working-with-claude.md)**: what Claude can do for you, why it can only do what you can, confirming its changes, and what to keep in mind.
 7. **[Backups](backups.md)** (system managers): backups on a schedule, downloading one, keeping copies somewhere other than the server, and putting one back.
 8. **[Library catalogues: MARC records and WorldCat](worldcat-and-marc.md)**: a collection as a MARC record, importing one, and having your published collections harvested into WorldCat.
+9. **[Collections: fonds, series, files and items](collections.md)**: the Collections screen, a collection's tree, making a collection or a part, and moving units.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 
