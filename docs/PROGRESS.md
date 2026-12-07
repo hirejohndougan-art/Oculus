@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 15:20 CT — E2 — T-136c2 The public EAC-CPF file of a published agent
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: `GET /records/:id/eac-cpf?version=2|1` on a public site; `readPublicAgent` in db finding-aids.ts (kept in an existing module so one-request start-up doesn't grow); `publicRecordIn` gives the agent type
+- Decisions: D-328; S-284 filed
+- Review: independent subagent (fixes made: no per-request naming scan, relations from the public output's own links, ambiguity refused)
+- Gate: npm run gate on autopilot/T-136c2 before main's latest 72 commits: every step passed except the start-up budget (331 of 330), fixed by moving the reader into finding-aids.ts, then build, budgets, e2e, audit, licences and baseline re-run and passed (tests_passing 8851). After merging main: typecheck, lint, format, build, budgets (326) and the API/db/core EAC tests re-run (targeted, not a second full gate)
+- Next: T-192a (built on autopilot/T-192a, reviewed, fixes made)
+
 ## 2026-12-07 14:15 CT — E3 — T-138d1, T-138d2, S-241, S-242, T-143b, T-143c, T-143e, T-145b Merging authorities; saved reports, the Reports screen and PDF; quick capture from a phone
 - Result: done (merged, not reviewed in Stage 3; T-138d1, S-241 and T-143b risky, see REVIEW-LATER)
 - What changed: authority merges and undo (migration 0326, `POST /api/authorities/:id/merge`, `POST /api/authority-merges/:id/undo`, the merge panel); saved reports (migration 0327, `/api/reports/saved`), the Reports screen (`/sites/:siteId/reports`), `?format=pdf` on `/api/reports/run`; quick capture (`/sites/:siteId/capture`, "Take photos" with the back camera); the sidebar's Authorities and Reports items only with records.view
