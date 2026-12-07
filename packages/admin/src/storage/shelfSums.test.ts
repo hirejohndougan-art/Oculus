@@ -3,7 +3,7 @@
 // centimetres. Every place here is invented.
 import { describe, expect, it } from "vitest";
 import type { StorageView } from "./queries";
-import { cubicFeetOf, feetText, shelfReport } from "./shelfReport";
+import { cubicFeetOf, feetText, shelfReport } from "./shelfSums";
 
 const loc = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
   location: { id, kind: "storage" as const, name, ...extra },

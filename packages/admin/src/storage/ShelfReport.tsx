@@ -9,7 +9,7 @@ import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { containerPath } from "./Container";
 import { STORAGE_NOT_PERMITTED, useStorage } from "./queries";
-import { feetText, shelfReport } from "./shelfReport";
+import { feetText, shelfReport } from "./shelfSums";
 
 export function ShelfReportScreen() {
   const storage = useStorage();
