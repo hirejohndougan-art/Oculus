@@ -1299,6 +1299,20 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+
+export {
+  parseContainerText,
+  planContainerLinks,
+  MAX_LINK_RECORDS,
+  MAX_NEW_CONTAINERS,
+} from "./storage.js";
+export type {
+  ContainerLinkPlan,
+  LinkTarget,
+  NewContainer,
+  TextContainer,
+  UnplacedReason,
+} from "./storage.js";
 // Custom reports over records (T-143a, D-296).
 export {
   MAX_REPORT_CELL,

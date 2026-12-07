@@ -1,0 +1,219 @@
+// The public EAC-CPF file (T-136c2, D-328): `GET /records/:id/eac-cpf` on a
+// public host gives a published agent with only what its public output
+// holds, related agents named only when published there, through the
+// public reader; everything else is the unknown path's 404. Every person
+// and organization is invented.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  ISAAR_CPF_AGENT_PRESET,
+  newRecordId,
+  newSiteId,
+  readEacCpf,
+  templateFromPreset,
+} from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  insertTemplateVersion,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
+import { actorOf, makeAs, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+
+const ADMIN = "http://localhost";
+const PUBLIC = "http://127.0.0.1";
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let app: FastifyInstance;
+let dir: string;
+let filesDir: string;
+let board = "";
+let harbor = "";
+let draft = "";
+let lantern = "";
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t136c2_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+
+  ok(await insertTemplateVersion(w.db, ok(templateFromPreset(ISAAR_CPF_AGENT_PRESET, w.a))));
+  ok(
+    await w.service.saveDublinCoreMapping(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      ISAAR_CPF_AGENT_PRESET.key,
+      {
+        entries: [
+          { field: "history", term: "description" },
+          { field: "predecessors", term: "relation" },
+        ],
+      },
+      { expectedVersion: 0 },
+    ),
+  );
+  const org = (title: string, fields: Record<string, unknown> = {}) => ({
+    kind: "agent",
+    agentType: "organization",
+    title,
+    templateKey: ISAAR_CPF_AGENT_PRESET.key,
+    fields: { dates_of_existence: "1880/1950", ...fields },
+  });
+  harbor = await makeAs(w, w.a, w.a1, org("Invented Harbor Board"));
+  draft = await makeAs(w, w.a, w.a1, org("Invented Unpublished Board"));
+  board = await makeAs(
+    w,
+    w.a,
+    w.a1,
+    org("Invented Lighthouse Board", {
+      history: "Kept an invented light.",
+      sources: "STAFF informant notes",
+      predecessors: [
+        { recordId: harbor, label: "Harbor" },
+        { recordId: draft, label: "Private label" },
+      ],
+    }),
+  );
+  await publishAs(w, w.a, harbor);
+  await publishAs(w, w.a, board);
+  lantern = await makeAs(w, w.a, w.a1, {
+    kind: "object",
+    title: "Invented lantern",
+    templateKey: "t-object",
+    fields: { note: "Tin.", rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+  });
+  await publishAs(w, w.a, lantern);
+
+  dir = mkdtempSync(join(tmpdir(), "oculus-t136c2-"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus</title>");
+  mkdirSync(join(dir, "assets"));
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-t136c2-files-"));
+  app = await buildAdminServer({
+    db: w.db,
+    publicDb: reader,
+    env: {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+      OCULUS_ADMIN_ORIGIN: ADMIN,
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      OCULUS_FILES_DIR: filesDir,
+    },
+    adminFiles: loadAdminFiles(dir),
+    log: () => undefined,
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(filesDir, { recursive: true, force: true });
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+  } finally {
+    await server.close();
+  }
+});
+
+let clients = 0;
+const get = (host: string, url: string) =>
+  app.inject({
+    method: "GET",
+    url,
+    remoteAddress: `10.1.${String(Math.floor(++clients / 250))}.${String(clients % 250)}`,
+    headers: { host },
+  });
+
+describe("GET /records/:id/eac-cpf on a public host (T-136c2)", () => {
+  it("gives a published agent's public values, naming published related agents only", async () => {
+    const res = await get("127.0.0.1", `/records/${board}/eac-cpf`);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.headers["content-disposition"]).toContain("attachment");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    const read = ok(readEacCpf(res.body));
+    expect(read.version).toBe("2");
+    expect(read.record).toMatchObject({
+      entityType: "organization",
+      authorizedName: "Invented Lighthouse Board",
+      history: "Kept an invented light.",
+      relations: [{ name: "Invented Harbor Board", field: "predecessors" }],
+    });
+    // Staff-only values and unpublished agents never.
+    expect(res.body).not.toMatch(/STAFF|Unpublished|Private label|1880/);
+    const v1 = await get("127.0.0.1", `/records/${board}/eac-cpf?version=1`);
+    expect(ok(readEacCpf(v1.body)).version).toBe("1");
+  });
+
+  it("answers a draft agent, a record that isn't an agent, an unknown one and a bad version as the unknown path's 404", async () => {
+    const unknown = await get("127.0.0.1", "/no-such-path");
+    for (const url of [
+      `/records/${draft}/eac-cpf`,
+      `/records/${lantern}/eac-cpf`,
+      `/records/${newRecordId()}/eac-cpf`,
+      "/records/not-an-id/eac-cpf",
+      `/records/${board}/eac-cpf?version=3`,
+    ]) {
+      const res = await get("127.0.0.1", url);
+      expect([url, res.statusCode, res.body]).toEqual([url, 404, unknown.body]);
+    }
+    expect((await get("localhost", `/records/${board}/eac-cpf`)).statusCode).toBe(404);
+  });
+
+  it("names no relationship when its term is shared with another field, and says some are left out", async () => {
+    const current = await w.service.readDublinCoreMapping(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      ISAAR_CPF_AGENT_PRESET.key,
+    );
+    const version = current.ok ? current.value.version : 0;
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ISAAR_CPF_AGENT_PRESET.key,
+        {
+          entries: [
+            { field: "history", term: "description" },
+            { field: "predecessors", term: "relation" },
+            { field: "successors", term: "relation" },
+          ],
+        },
+        { expectedVersion: version, confirmPublished: true },
+      ),
+    );
+    const res = await get("127.0.0.1", `/records/${board}/eac-cpf`);
+    expect(res.statusCode).toBe(200);
+    const read = ok(readEacCpf(res.body));
+    expect(read.record.relations).toEqual([]);
+    expect(res.body).toContain("left out");
+  });
+});
