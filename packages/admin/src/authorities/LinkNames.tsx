@@ -117,7 +117,7 @@ export async function linkGroup(
         saved += 1;
       } catch (error) {
         // The approval step holds this published record's changes (D-140).
-        if (error instanceof ApiError && error.status === 409 && error.code === "review_required") {
+        if (error instanceof ApiError && error.code === "review_required") {
           await proposeChange(
             siteId,
             r.recordId,

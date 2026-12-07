@@ -1,0 +1,202 @@
+// @vitest-environment jsdom
+// Link typed names (T-138e2, D-303): a group is linked by saving each record
+// through PUT /api/records/:id from the version just read (If-Match), or by
+// proposing the change where the approval step holds it; a single link field
+// that already links elsewhere is left as it was; nothing else in the record
+// changes; failures are reported per record; names shown as text.
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import type { FieldDefinition, ReadRecordReply } from "../records/model";
+import { A1, ALL, STORED } from "../records/records.fixtures";
+import { linkGroup, withLink } from "./LinkNames";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const AGENT = "22222222-2222-4222-8222-222222222222";
+const OTHER = "44444444-4444-4444-8444-444444444444";
+const R1 = "55555555-5555-4555-8555-555555555555";
+const R2 = "66666666-6666-4666-8666-666666666666";
+const R3 = "77777777-7777-4777-8777-777777777777";
+const R4 = "88888888-8888-4888-8888-888888888888";
+
+const field = (repeatable: boolean): FieldDefinition => ({
+  key: "creator",
+  label: "Creator",
+  kind: "record_link",
+  required: false,
+  repeatable,
+  visibility: "public",
+  inherited: false,
+});
+
+const stored = (id: string, fields: Record<string, unknown>) =>
+  ({ ...STORED, id, fields }) as ReadRecordReply["record"];
+
+describe("withLink", () => {
+  it("fills an empty single field, appends to a list, and leaves the rest of the record alone", () => {
+    const one = withLink(
+      stored(R1, { creator_text: "Ada Teller" }),
+      field(false),
+      AGENT,
+      "Ada Teller",
+    );
+    expect(one).toMatchObject({
+      id: R1,
+      fields: { creator_text: "Ada Teller", creator: { recordId: AGENT, label: "Ada Teller" } },
+    });
+    const many = withLink(
+      stored(R1, { creator: [{ recordId: OTHER, label: "Other" }] }),
+      field(true),
+      AGENT,
+      "Ada",
+    );
+    expect(many).toMatchObject({
+      fields: {
+        creator: [
+          { recordId: OTHER, label: "Other" },
+          { recordId: AGENT, label: "Ada" },
+        ],
+      },
+    });
+  });
+
+  it("does nothing when it already links there, and won't replace another link", () => {
+    expect(
+      withLink(stored(R1, { creator: { recordId: AGENT, label: "x" } }), field(false), AGENT, "y"),
+    ).toBe("same");
+    expect(
+      withLink(stored(R1, { creator: { recordId: OTHER, label: "x" } }), field(false), AGENT, "y"),
+    ).toBe("elsewhere");
+  });
+});
+
+describe("linkGroup", () => {
+  it("saves, proposes where review holds the record, skips and reports failures", async () => {
+    const read = (id: string, fields: Record<string, unknown>, version: number): Reply => [
+      200,
+      { record: stored(id, fields), version, state: "draft", can: ALL, inherited: [] },
+    ];
+    const sent = fakeServer({
+      [`GET /api/records/${R1}`]: read(R1, { creator_text: "Ada Teller" }, 3),
+      [`PUT /api/records/${R1}`]: [200, {}],
+      [`GET /api/records/${R2}`]: read(R2, { creator_text: "Teller, Ada" }, 5),
+      [`PUT /api/records/${R2}`]: [409, { error: "review_required" }],
+      [`POST /api/records/${R2}/proposals`]: [201, { change: {} }],
+      [`GET /api/records/${R3}`]: read(R3, { creator: { recordId: OTHER, label: "Other" } }, 1),
+      [`GET /api/records/${R4}`]: read(R4, { creator_text: "A. Teller" }, 2),
+      [`PUT /api/records/${R4}`]: [412, { error: "version_conflict" }],
+    });
+    const group = (id: string, name: string) => ({
+      recordId: id,
+      title: `Invented record ${id.slice(0, 2)}`,
+      state: "draft",
+      version: 1,
+      linked: [],
+      name,
+    });
+    const outcome = await linkGroup(
+      SITE_1,
+      [group(R1, "Ada Teller"), group(R2, "Teller, Ada"), group(R3, "Ada"), group(R4, "A. Teller")],
+      field(false),
+      AGENT,
+    );
+    expect(outcome.saved).toBe(1);
+    expect(outcome.proposed).toBe(1);
+    expect(outcome.skipped).toBe(1);
+    expect(outcome.failed.map((f) => f.title)).toEqual(["Invented record 88"]);
+    const put = sent.find((s) => s.method === "PUT" && s.path === `/api/records/${R1}`);
+    expect(put?.headers["if-match"]).toBe('"v3"');
+    expect(put?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(put?.body).toMatchObject({
+      record: {
+        fields: { creator_text: "Ada Teller", creator: { recordId: AGENT, label: "Ada Teller" } },
+      },
+    });
+    const proposal = sent.find((s) => s.path === `/api/records/${R2}/proposals`);
+    expect(proposal?.headers["if-match"]).toBe('"v5"');
+    // Nothing was written to the record that already links elsewhere.
+    expect(sent.some((s) => s.method === "PUT" && s.path === `/api/records/${R3}`)).toBe(false);
+  });
+});
+
+describe("the screen", () => {
+  it("asks for the template and fields, then shows the groups with their suggestions", async () => {
+    const template = {
+      key: "t-letter",
+      version: 1,
+      template: {
+        key: "t-letter",
+        organizationId: "org",
+        label: "Letters",
+        appliesTo: ["object"],
+        fields: [
+          { ...field(false) },
+          {
+            key: "creator_text",
+            label: "Creator as typed",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "staff",
+            inherited: false,
+          },
+        ],
+      },
+    };
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/templates": [200, { templates: [template] }],
+      "GET /api/name-groups?template=t-letter&text=creator_text&link=creator&limit=20": [
+        200,
+        {
+          groups: [
+            {
+              key: "ada teller",
+              names: [{ name: "Teller, Ada <img src=x onerror=alert(1)>", records: 2 }],
+              records: [
+                {
+                  recordId: R1,
+                  title: "Invented letter",
+                  state: "draft",
+                  version: 1,
+                  linked: [],
+                  name: "Teller, Ada",
+                },
+              ],
+              recordCount: 2,
+              suggestions: [{ recordId: AGENT, title: "Invented Ada Teller" }],
+            },
+          ],
+          next: null,
+          truncated: false,
+          linkKinds: ["agent"],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    const { container } = renderAt(`/sites/${SITE_1}/link-names`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Link typed names" })).toBeTruthy();
+    const pick = async (label: RegExp, option: string) => {
+      await user.click(screen.getByRole("button", { name: label }));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    await pick(/Template/, "Letters");
+    await pick(/Names typed in/, "Creator as typed");
+    await pick(/Link them in/, "Creator");
+    const card = await screen.findByRole("region", {
+      name: "Teller, Ada <img src=x onerror=alert(1)>",
+    });
+    expect(within(card).getByRole("link", { name: "Invented letter" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: /Link them to/ }).textContent).toContain(
+      "Invented Ada Teller",
+    );
+    expect(within(card).getByRole("button", { name: "Link this record" })).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+  });
+});
