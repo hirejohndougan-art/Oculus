@@ -215,7 +215,10 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
   // The settings file's alone until the stored names are first read.
   let names: Names = namesOf(envPaths);
   let namesReadAt: number | undefined;
-  let reading: Promise<{ names: Names; unread: boolean }> | undefined;
+  let reading: { gen: number; result: Promise<{ names: Names; unread: boolean }> } | undefined;
+  /** Bumped by a change answered here: a read begun before it doesn't count as fresh. */
+  let namesGen = 0;
+  let lastUnread = false;
   const db: Database | undefined =
     url === ""
       ? undefined
@@ -238,26 +241,39 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
   const currentNames = async (): Promise<{ names: Names; unread: boolean }> => {
     if (db === undefined) return { names, unread: false };
     if (namesReadAt !== undefined && now() - namesReadAt < PATH_NAMES_TTL_MS) {
-      return { names, unread: false };
+      return { names, unread: lastUnread };
     }
-    reading ??= (async () => {
+    if (reading !== undefined) {
+      if (reading.gen === namesGen) return reading.result;
+      // A read begun before a change answered here: wait for it, then read again.
+      await reading.result.catch(() => undefined);
+      return currentNames();
+    }
+    const gen = namesGen;
+    const result = (async () => {
       const failed = { unread: false };
-      try {
-        const paths = await loadPathSites(env, envPaths, db, (line) => {
-          failed.unread = true;
-          err(line);
-        });
-        if (!failed.unread) {
-          const next = namesOf(paths);
-          if (next.key !== names.key) names = next;
-        }
-        namesReadAt = now();
-        return { names, unread: failed.unread };
-      } finally {
-        reading = undefined;
+      const paths = await loadPathSites(env, envPaths, db, (line) => {
+        failed.unread = true;
+        err(line);
+      });
+      if (!failed.unread) {
+        const next = namesOf(paths);
+        if (next.key !== names.key) names = next;
       }
+      // Until the next read that works, answers say nothing about who holds
+      // a name (S-233).
+      lastUnread = failed.unread;
+      if (gen === namesGen) namesReadAt = now();
+      return { names, unread: failed.unread };
     })();
-    return reading;
+    const mine = { gen, result };
+    reading = mine;
+    void result
+      .catch(() => undefined)
+      .finally(() => {
+        if (reading === mine) reading = undefined;
+      });
+    return mine.result;
   };
 
   /** Servers no longer current: each closes once its last request is done. */
@@ -359,7 +375,10 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
       // next request reads the names again, so the new address works at
       // once. Any change, refused or not: one small query, no more than the
       // writer check each request already runs.
-      if (method !== "GET" && method !== "HEAD") namesReadAt = undefined;
+      if (method !== "GET" && method !== "HEAD") {
+        namesReadAt = undefined;
+        namesGen++;
+      }
       return answered;
     } catch (error) {
       defaultLog({
