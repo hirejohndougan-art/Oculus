@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 13:40 CT — G1 — S-188c Updates download a release built once
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: .github/workflows/server-build.yml (each commit on main built once, production dependencies plus tsc's, archive and SHA-256 on the prerelease server-builds); scripts/check-runtime-deps.mjs (every server module loads without dev dependencies; checked against a real `npm ci --omit=dev`: 144 MB); update.sh downloads, checks and unpacks the archive, waits for one not yet published (status `waiting_for_build`, shown in the Updates tab and Problems), builds on the host otherwise; .gitignore ignores a node_modules link too.
+- Decisions: D-309
+- Review: an independent subagent: two must-fix findings (a committed node_modules link; @types/node dropped, breaking npm run setup and restore) and the rest fixed
+- Gate: npm run gate on autopilot/S-188c (13:00 CT): tests 8841 passed, build passed, then the budgets step failed on main's own 331 of 330 (fixed on main since by E2's T-135b); e2e (12 passed), npm audit (no high) and licenses run by hand and passed. Main then gained E2's MARC: merged in with Prettier, lint and the updates tests; `npm run typecheck` on a clean tree fails on main in `@oculus/core/marc` (E2's new entry point has no tsconfig path, as T-126's owner-check had; T-126's was fixed at 1cd3e7ad), not from this task. Baseline unchanged (main's floor is higher).
+- Next: nothing left for G1; on the server, nothing to do (the first build appears after this merge's workflow run)
+
 ## 2026-12-07 13:26 CT — E2 — T-135b, T-135c (MARC import; the WorldCat guide)
 - Result: done (merged, not reviewed in Stage 3; T-135b risky)
 - What changed: one MARC record imported through the EAD import (the MARC file kept and scanned as the original); MARC as `@oculus/core/marc`, loaded where used, which also brings one-request mode's start-up from main's 331 modules back to its budget of 330; a staff guide page on MARC and WorldCat
