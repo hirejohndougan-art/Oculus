@@ -368,4 +368,49 @@ describe("records as findingAidFromUnits makes them (T-135a review)", () => {
     const body = new TextDecoder().decode(bin.value);
     expect(body).toContain(f008 + "\u001e");
   });
+
+  it("reads EDTF dates into 008 and 245 (second review)", () => {
+    const f008 = (value: string): string => {
+      const rec = fromFields("collection", [
+        { key: "date", label: "Date", kind: "date", value, staffOnly: false },
+      ]);
+      return rec.controlFields.find((c) => c.tag === "008")?.value.slice(6, 15) ?? "";
+    };
+    expect(f008("1900/1950")).toBe("i19001950");
+    expect(f008("1909~")).toBe("q19091909");
+    expect(f008("195X")).toBe("q195u195u");
+    expect(f008("1920/..")).toBe("i1920uuuu");
+    expect(f008("1920")).toBe("s1920    ");
+    expect(f008("not a date")).toBe("nuuuuuuuu");
+    const rec = fromFields("collection", [
+      { key: "date", label: "Date", kind: "date", value: "1900/1950", staffOnly: false },
+    ]);
+    expect(sub(rec, "245", "f")).toEqual(["1900-1950"]);
+  });
+
+  it("writes an inverted personal name as one, whatever the surname (second review)", () => {
+    const rec = fromFields("collection", [
+      {
+        key: "creators",
+        label: "Creators",
+        kind: "controlled_term",
+        value: [
+          { label: "Church, Frederic Edwin, 1826-1900" },
+          { label: "Family Service Association" },
+        ],
+        staffOnly: false,
+      },
+    ]);
+    expect(sub(rec, "100", "a")).toEqual(["Church, Frederic Edwin, 1826-1900"]);
+    expect(sub(rec, "710", "a")).toEqual(["Family Service Association"]);
+  });
+});
+
+it("marks every 590 field staff-only (second review)", () => {
+  const unit: EadUnit = {
+    ...publicUnit(SAMPLE_MODEL.archdesc),
+    notes: [{ kind: "appraisal", head: "Value", paragraphs: ["One.", "Two."], internal: true }],
+  };
+  const rec = record({ header: { notes: [] }, archdesc: unit });
+  expect(sub(rec, "590", "a")).toEqual(["Staff only (Value): One.", "Staff only (Value): Two."]);
 });

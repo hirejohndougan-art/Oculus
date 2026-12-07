@@ -219,7 +219,7 @@ const LANGUAGE_CODES: ReadonlyMap<string, string> = new Map([
 export function languageCode(code: string | undefined, label: string): string | undefined {
   if (code !== undefined && /^[a-z]{3}$/.test(code)) return code;
   const text = label.trim().toLowerCase();
-  if (/^[a-z]{3}$/.test(text)) return text;
+  if (/^[a-z]{3}$/.test(text) && [...LANGUAGE_CODES.values()].includes(text)) return text;
   const uri = /id\.loc\.gov\/vocabulary\/languages\/([a-z]{3})$/.exec(text);
   if (uri !== null) return uri[1];
   return LANGUAGE_CODES.get(text);
@@ -265,31 +265,54 @@ function field(
 }
 
 /** A year from an EAD normal date part (`1920`, `1920-05`, `1920-05-01`), or undefined. */
-function year(part: string | undefined): string | undefined {
-  const m = part === undefined ? null : /^(\d{4})(?:-\d{2}(?:-\d{2})?)?$/.exec(part);
-  return m?.[1];
+function year(part: string | undefined): { year: string; rough: boolean } | undefined {
+  // EDTF: a year, month or day, perhaps with ~ ? % (rough) or X digits (unknown, `u` in MARC).
+  const m =
+    part === undefined ? null : /^([\dX]{4})(?:-[\dX]{2}(?:-[\dX]{2})?)?([~?%]?)$/.exec(part);
+  if (m === null) return undefined;
+  const digits = m[1] ?? "";
+  return { year: digits.replace(/X/g, "u"), rough: m[2] !== "" || digits.includes("X") };
+}
+
+/** A date as people read it: an EDTF range `1900/1950` as `1900-1950`, open ends left open. */
+function dateText(text: string): string {
+  if (!/^[\dX?~%.-]*\/[\dX?~%.-]*$/.test(text)) return text;
+  const [from = "", to = ""] = text.split("/");
+  const end = (s: string): string => (s === ".." ? "" : s);
+  return `${end(from)}-${end(to)}`;
 }
 
 /** 008 for mixed materials: 40 characters. */
 function field008(generatedAt: string, dates: readonly EadDate[], language: string): string {
   const entered = generatedAt.slice(2, 4) + generatedAt.slice(5, 7) + generatedAt.slice(8, 10);
-  const main = dates.find((d) => d.type !== "bulk") ?? dates[0];
-  const [from, to] = (main?.normal ?? "").split("/");
-  const y1 = year(from);
-  const y2 = year(to);
+  // Every date that isn't a bulk date: the earliest start and the latest end.
+  const spans = dates
+    .filter((d) => d.type !== "bulk")
+    .map((d) => (d.normal ?? "").split("/"))
+    .map(([from, to]) => ({
+      from: year(from),
+      to: to === undefined ? year(from) : year(to),
+      open: to === ".." || to === "",
+    }))
+    .filter((s) => s.from !== undefined);
   let type = "n";
   let date1 = "uuuu";
-  let date2: string;
-  if (y1 !== undefined && y2 !== undefined && y1 !== y2) {
-    type = "i";
-    date1 = y1;
-    date2 = y2;
-  } else if (y1 !== undefined) {
-    type = "s";
-    date1 = y1;
-    date2 = "    ";
-  } else {
-    date2 = "    ";
+  let date2 = "uuuu";
+  const first = spans[0];
+  if (first?.from !== undefined) {
+    const starts = spans.map((s) => s.from?.year ?? "uuuu").sort();
+    const ends = spans.map((s) => (s.open ? "uuuu" : (s.to?.year ?? "uuuu"))).sort();
+    date1 = starts[0] ?? "uuuu";
+    const last = spans.some((s) => s.open) ? "uuuu" : (ends[ends.length - 1] ?? "uuuu");
+    const rough = spans.some((s) => s.from?.rough === true || s.to?.rough === true);
+    if (last !== date1 || spans.some((s) => s.open)) {
+      // A range: inclusive dates (q when either end is uncertain).
+      type = rough ? "q" : "i";
+      date2 = last;
+    } else {
+      type = rough ? "q" : "s";
+      date2 = rough ? date1 : "    ";
+    }
   }
   const out =
     entered +
@@ -318,13 +341,22 @@ function extentText(extent: EadExtent): string {
  * When creators link agent records (T-138), their own kind decides (S-238).
  */
 const CORPORATE =
-  /\b(?:society|company|co\.|corporation|corp\.?|inc\.?|ltd\.?|llc|association|church|school|university|college|department|club|bank|museum|library|committee|board|council|county|city|state|united states|government|office|bureau|commission|agency|institute|foundation|hospital|railroad|railway|lodge|union|league|federation|chamber|newspaper|press|archives|parish|diocese|congregation|post|district|county|navy|army|guard)\b/i;
+  /\b(?:society|company|co\.?|corporation|corp\.?|inc\.?|ltd\.?|llc|association|church|school|university|college|department|club|bank|museum|library|committee|board|council|county|city|state|united states|government|office|bureau|commission|agency|institute|foundation|hospital|railroad|railway|lodge|union|league|federation|chamber|newspaper|press|archives|parish|diocese|congregation|post|district|navy|army|guard)\b/i;
 
 /** The kind a `name` creator is written as. */
 function nameKind(name: EadName): "persname" | "corpname" | "famname" {
   if (name.element !== "name") return name.element;
-  if (/\bfamily\b/i.test(name.label)) return "famname";
-  return CORPORATE.test(name.label) ? "corpname" : "persname";
+  const label = name.label.trim();
+  // "Smith family", "Smith (Family)": a family.
+  if (/\bfamily\)?$/i.test(label)) return "famname";
+  // "Church, Frederic Edwin, 1826-1900": an inverted personal name, whatever the surname.
+  if (
+    /^[\p{L}'’.-]+(?: [\p{L}'’.-]+)?, [\p{Lu}]/u.test(label) &&
+    !/,\s*(?:inc|ltd|llc|co)\b/i.test(label)
+  ) {
+    return "persname";
+  }
+  return CORPORATE.test(label) ? "corpname" : "persname";
 }
 
 /** 1XX / 7XX for a creator, with $e role and $0 authority URI. */
@@ -416,12 +448,13 @@ function noteFields(note: EadNote): MarcDataField[] {
 /** A staff-only value as a 590 local note, headed "Staff only". */
 function staffNotes(label: string | undefined, paragraphs: readonly string[]): MarcDataField[] {
   const out: MarcDataField[] = [];
-  for (const [i, p] of paragraphs.entries()) {
+  // Every field says it, so none can be mistaken for a public note.
+  const head = `Staff only${label === undefined ? "" : ` (${label})`}: `;
+  for (const p of paragraphs) {
     const text = marcText(p);
     if (text === "") continue;
-    const head = i === 0 ? `Staff only${label === undefined ? "" : ` (${label})`}: ` : "";
-    for (const piece of pieces(head + text)) {
-      const made = field("590", " ", " ", [["a", piece]]);
+    for (const piece of pieces(text)) {
+      const made = field("590", " ", " ", [["a", head + piece]]);
       if (made !== undefined) out.push(made);
     }
   }
@@ -522,8 +555,8 @@ export function marcFromFindingAid(
   const mainCreator = creators[0];
   if (mainCreator !== undefined) add(nameField(mainCreator, true));
 
-  const inclusive = unit.dates.filter((d) => d.type !== "bulk").map((d) => d.text);
-  const bulk = unit.dates.filter((d) => d.type === "bulk").map((d) => d.text);
+  const inclusive = unit.dates.filter((d) => d.type !== "bulk").map((d) => dateText(d.text));
+  const bulk = unit.dates.filter((d) => d.type === "bulk").map((d) => dateText(d.text));
   const title = unit.title ?? unit.identifiers[0] ?? "Untitled";
   add(
     field("245", mainCreator === undefined ? "0" : "1", "0", [
