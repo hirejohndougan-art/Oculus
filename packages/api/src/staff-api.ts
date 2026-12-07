@@ -837,6 +837,7 @@ export function refused(
         // Another organization's gift, one of an agent out of reach and a
         // missing one alike (T-142c).
         (i.code === "unknown_gift" && onPath(i, "giftId")) ||
+        (i.code === "unknown_pledge" && onPath(i, "pledgeId")) ||
         // Another organization's location, container profile or barcode
         // and a missing one alike (T-133b).
         (i.code === "unknown_location" && onPath(i, "locationId")) ||

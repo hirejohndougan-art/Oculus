@@ -6003,7 +6003,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Gifts, funds and campaigns (T-142c, D-338).
     ...onDemand<GiftOperations>(
       async () => (await import("./gifts.js")).giftOperations(run),
-      ["listGiftDesignations", "saveGiftDesignation", "listGifts", "saveGift", "giftHistory"],
+      [
+        "listGiftDesignations",
+        "saveGiftDesignation",
+        "listGifts",
+        "saveGift",
+        "giftHistory",
+        "listPledges",
+        "savePledge",
+        "pledgeHistory",
+      ],
     ),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).

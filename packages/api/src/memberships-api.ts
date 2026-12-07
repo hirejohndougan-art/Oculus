@@ -162,6 +162,9 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
  * - `GET /api/records/:id/gifts`: `{ gifts }`, an agent's, newest first.
  * - `POST /api/gifts` `{ gift }`; `PUT /api/gifts/:id` `{ gift }` with `If-Match`.
  * - `GET /api/gifts/:id/history`: `{ versions }`.
+ * - Pledges (T-142d): `GET /api/records/:id/pledges` (`{ pledges }`, each with
+ *   its standing where amounts may be seen), `POST /api/pledges` `{ pledge }`,
+ *   `PUT /api/pledges/:id` with `If-Match`, `GET /api/pledges/:id/history`.
  */
 export function giftApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
@@ -256,6 +259,56 @@ export function giftApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", tag(result.value.version));
         return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/pledges",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listPledges(context, idOf(request));
+        return result.ok ? { pledges: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/pledges",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["pledge"], reply);
+        if (extra) return extra;
+        const result = await service.savePledge(context, null, body.pledge, {
+          expectedVersion: 0,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply
+          .status(201)
+          .header("etag", tag(result.value.version))
+          .header("location", `/api/pledges/${result.value.pledge.id}`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/pledges/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["pledge"], reply);
+        if (extra) return extra;
+        const result = await service.savePledge(context, idOf(request), body.pledge, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/pledges/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.pledgeHistory(context, idOf(request));
+        return result.ok ? { versions: result.value } : refused(result, reply, log);
       }),
     },
     {

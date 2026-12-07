@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0346_gifts.sql";
+export const CATALOG_DETAIL_MIGRATION = "0347_pledges.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -81,6 +81,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     password_resets: "47f62d2bba156f35",
     pending_record_changes: "18ab114dc49f0dd6",
     people_events: "82940189c77a30de",
+    pledge_versions: "907fa701532792ce",
+    pledges: "b6343bd9db65c1b4",
     public_search_documents: "b28a32d011d8f7d7",
     public_submissions: "7f373e0397987840",
     record_identifiers: "d5d562efcafb5eaa",
@@ -233,6 +235,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     password_resets: "3eab8f9eb80981a8",
     pending_record_changes: "aa27855ce95a76c0",
     people_events: "f747a81f239b3737",
+    pledge_versions: "ad15a532d80da73a",
+    pledges: "0ac6c165019ccc39",
     public_search_documents: "340a52b428c5466b",
     public_submissions: "aa3b9d9a6b44b7e4",
     record_identifiers: "b4daecbc4a616fa7",
@@ -384,6 +388,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     password_resets: "a139043a1ecc8186",
     pending_record_changes: "0bc6874e4a59658f",
     people_events: "95fa6606e08a8b20",
+    pledge_versions: "1bc3a9a2b5444a03",
+    pledges: "14feae5934156d34",
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
     record_identifiers: "dfe41849ed5b4a2e",
@@ -513,7 +519,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     former_identifiers: "e9447b58853b246e",
     gift_designations: "5c8597ce307fcc7c",
     gift_versions: "35b90f3b5051f3e4",
-    gifts: "8b4194c8e9916f92",
+    gifts: "e2c65c6a1232f7a8",
     host_checks: "0f593a1fcdd37f40",
     identifier_counters: "a9931e17688805e3",
     identifier_holdings: "f57a643102c108da",
@@ -533,6 +539,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     password_resets: "4b395f3cc93efe8e",
     pending_record_changes: "7428c2cb6fae05ed",
     people_events: "22b89f8d79721a1c",
+    pledge_versions: "b955c7a7280f04c5",
+    pledges: "f1d9a36022163260",
     public_search_documents: "6834cc02229a0fd8",
     public_submissions: "dcb8a04939729cd6",
     record_identifiers: "ae9d164f62428dce",
@@ -689,6 +697,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pending_record_changes_guard: "8b950fa92a5907a2",
     people_events_append_only: "251b2dd2f82a4d33",
     people_events_check_new: "904c67056d93a9e4",
+    pledges_after: "71f592aff992ef06",
+    pledges_guard: "3ab2e5b449daaf64",
     public_dublin_core_mapping: "6534d625577f34f3",
     public_map_tiles: "7bb7474cc9e65456",
     public_place_points: "e5355eed834c733a",
@@ -893,6 +903,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     password_resets: "9d60373fc6bf40c0",
     pending_record_changes: "e406b8ed89ada0f2",
     people_events: "7082afe68262818c",
+    pledges: "37a90b2d96c2483e",
     public_submissions: "1f3dc680ea956a5f",
     record_identifiers: "8a59a875936dced9",
     record_shares: "880154c9320e453d",
