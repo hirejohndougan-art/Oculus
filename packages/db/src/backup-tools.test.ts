@@ -74,7 +74,7 @@ describe.skipIf(process.platform === "win32")("finding the PostgreSQL tools (S-1
     const half = bin("path-half", 17, ["pg_dump"]);
     const v17 = bin("v17", 17);
     const dirs = await toolCandidates(
-      env([half, old, old, "", "/nonexistent"]),
+      env([half, old, old, "", ".", "bin", "/nonexistent"]),
       ["pg_dump", "pg_restore"],
       {
         versioned: () => [v17, old],

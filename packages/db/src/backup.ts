@@ -38,7 +38,7 @@ import { constants as fsConstants, existsSync, readdirSync } from "node:fs";
 import { link, lstat, open, rm, unlink, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import type { Writable } from "node:stream";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, posix, resolve, win32 } from "node:path";
 import { openSession, type Queryable, type Session } from "./client.js";
 import {
   contentsOf,
@@ -230,7 +230,13 @@ export async function toolCandidates(
     // Not on PATH: the other places below.
   }
   const path = env.PATH ?? env.Path ?? "";
-  dirs.push(...path.split(platform === "win32" ? ";" : ":"));
+  // Absolute entries only: `.` or `bin` would be looked for in one folder
+  // and then run from another (S-175 review).
+  dirs.push(
+    ...path
+      .split(platform === "win32" ? ";" : ":")
+      .filter((dir) => (platform === "win32" ? win32.isAbsolute(dir) : posix.isAbsolute(dir))),
+  );
   dirs.push(...(search.versioned ?? versionedInstallBins)());
   if (platform === "win32") dirs.push(...windowsInstallBins(env));
   const seen = new Set<string>();
@@ -969,9 +975,12 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
   const file = resolve(options.file);
   const connection = resolveOrRefuse(options.connectionString);
   await mustNotExist(file);
-  let bin = await findTools(env, ["pg_dump"]);
-  let pgDump = await toolVersion(bin, "pg_dump", env);
-  checkSystemRoots(connection, "pg_dump", pgDump.major);
+  // The first pg_dump that reports a version (a broken one is passed over);
+  // whether it is new enough, and the TLS check that depends on its version,
+  // wait for the server's version below (S-175 review).
+  const first = await findToolsAtLeast(env, ["pg_dump"], 0);
+  let bin = first.dir;
+  let pgDump = { text: first.text, major: first.major };
   if (stopped(signal)) throw interrupted("no backup was written.");
 
   const session = await connect(connection, "oculus-backup", "dump_failed");
@@ -989,7 +998,6 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
       // several versions may have a matching one elsewhere (S-175).
       const newer = await findToolsAtLeast(env, ["pg_dump"], serverMajor);
       if (newer.major >= serverMajor) {
-        checkSystemRoots(connection, "pg_dump", newer.major);
         bin = newer.dir;
         pgDump = { text: newer.text, major: newer.major };
         log(
@@ -997,6 +1005,7 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
         );
       }
     }
+    checkSystemRoots(connection, "pg_dump", pgDump.major);
     if (pgDump.major < serverMajor) {
       throw new BackupError(
         "tools_too_old",

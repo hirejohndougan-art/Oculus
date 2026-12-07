@@ -233,13 +233,16 @@ reaches the site within half an hour, without a review (D-003).
   delete the file again. The owner's password never stays on the server for
   cron.
 - **The backup before a database change** (D-271). If Oculus can't make it
-  (the host check's Backups line says so: no `pg_dump` as new as the
-  database), nothing changes. Make a backup yourself in Site Tools >
+  (no `pg_dump` as new as the database; the command says so), nothing
+  changes. Make a backup yourself in Site Tools >
   Security > Backups > Create (check that a backup's Restore Databases lists
   your PostgreSQL database), then run the same command with
   `--host-backup-confirmed` added at the end. If PostgreSQL's client tools
   are installed somewhere Oculus doesn't look, put `PG_BIN='/their/bin'` in
-  the owner's settings file.
+  the owner's settings file (and in `~/oculus.env`, which the Health
+  screen's Backups line reads). Each backup stays in `~/oculus-backups`
+  until you remove it: keep the last few and delete older ones, as your
+  account's disk space allows.
 - **In the admin:** System settings > Updates shows the version running,
   the last check and anything waiting for you, from the status file the
   script writes after every run (`~/oculus-update-status.json`). Tell the
