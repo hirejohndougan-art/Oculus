@@ -100,6 +100,9 @@ const FIXED: Readonly<Record<string, readonly [number, string]>> = {
 const WITH_ISSUES: Readonly<Record<string, number>> = {
   confirm_mailbox_only: 409,
   last_system_manager: 409,
+  // T-150a (D-301).
+  already_system_manager: 409,
+  cannot_make_system_manager: 409,
   already_member: 409,
   already_granted: 409,
   whole_catalog_only: 422,
@@ -246,6 +249,22 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
     accountRoute("/api/people/:id/enable", (request, context) =>
       service.setPersonDisabled(context, userId(request), false),
     ),
+    {
+      // Makes the person a system manager (T-150a, D-301): `{ "confirm": true }`,
+      // system managers only, with a recent sign-in.
+      method: "POST",
+      path: "/api/people/:id/system-manager",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const read = bodyOf(request, reply, ["confirm"]);
+        if ("refusal" in read) return read.refusal;
+        const result = await service.makeSystemManager(
+          changeContext(request, context),
+          userId(request),
+          read.body,
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
     accountRoute("/api/people/:id/end-sessions", (request, context) =>
       service.endPersonSessions(context, userId(request)),
     ),

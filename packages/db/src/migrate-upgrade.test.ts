@@ -154,6 +154,11 @@ const COVERED = [
   // 0305 (S-203, F1) adds the Research view's columns to
   // public_search_documents (newer than the seed): a test of its own below.
   "0305_public_search_research.sql",
+  // 0308 (T-150a, E2) drops users' system_admin = bootstrap check (adding
+  // users_bootstrap_system_admin, which the seed's bootstrap account
+  // passes) and rewrites people_events' kind check with one more kind (the
+  // seed's events, which must still pass).
+  "0308_system_managers.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

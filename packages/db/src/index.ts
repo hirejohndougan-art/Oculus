@@ -555,6 +555,7 @@ export {
   memberSessions,
   memberSecondStep,
   setAccountDisabled,
+  makeSystemManager,
   databaseNow,
   invitationMadeSince,
   insertPeopleEvent,

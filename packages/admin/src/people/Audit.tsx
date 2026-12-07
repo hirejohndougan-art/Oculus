@@ -59,6 +59,7 @@ const EVENTS: Readonly<Record<string, string>> = {
   second_factor_reset: "Reset two-step sign-in of",
   password_reset_sent: "Sent a password reset link to",
   sessions_ended: "Signed out everywhere:",
+  system_manager_made: "Made a system manager:",
 };
 
 const SYSTEM_EVENTS: Readonly<Record<string, string>> = {

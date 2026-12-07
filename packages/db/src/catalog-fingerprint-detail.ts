@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0305_public_search_research.sql";
+export const CATALOG_DETAIL_MIGRATION = "0308_system_managers.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -135,6 +135,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_holds: "589e8f5b778645d2",
     stored_files: "678dd7def5b49b46",
     system_events: "8090012e0c2ae2aa",
+    system_manager_grants: "6512d6dea311430e",
     system_problems: "980e2caca304b5de",
     system_settings: "9471c96ac5004ceb",
     template_versions: "fbf0ddb4fb8e7096",
@@ -269,6 +270,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_holds: "d71336c20cc7a2ca",
     stored_files: "8dd8696f64d7e177",
     system_events: "3364faa858e1e0d1",
+    system_manager_grants: "8b3ec6c1eace6c7d",
     system_problems: "90b9e2a82a174d04",
     system_settings: "43f91ad1c1988b7e",
     template_versions: "240453f89c3549db",
@@ -337,7 +339,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organizations: "3a3671de563b6bcb",
     password_resets: "a139043a1ecc8186",
     pending_record_changes: "0bc6874e4a59658f",
-    people_events: "71fca370faca0a15",
+    people_events: "d29d821e1a807b29",
     public_search_documents: "2986036ffde95302",
     public_submissions: "011ee191c53d6d36",
     record_identifiers: "dfe41849ed5b4a2e",
@@ -401,13 +403,14 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_holds: "610a8fcdaabd6b3c",
     stored_files: "dfeca92d7d126997",
     system_events: "f89e0b488d4805f1",
+    system_manager_grants: "67d74ccd6204b91f",
     system_problems: "efdb44f04a866131",
     system_settings: "71c9b194dadfe65c",
     template_versions: "519bd8e60f250057",
     templates: "3011875c77d07755",
     terms: "58f076652693219e",
     themes: "d3fbc307b9245a41",
-    users: "4f8995cbf3b3fa52",
+    users: "aaea64d725841b5e",
   },
   indexes: {
     accession_deed_events: "83ad1a51069c27cd",
@@ -533,6 +536,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_holds: "d559b862063ed412",
     stored_files: "9d6d915d2cf4a85a",
     system_events: "0632b60aba2bcb8b",
+    system_manager_grants: "688e0b180bbc7171",
     system_problems: "64466e73307dad70",
     system_settings: "29afefc681e7ea3a",
     template_versions: "7853fd8fc81577fb",
@@ -741,6 +745,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     system_events_append_only: "92892d0ad752cce8",
     system_events_check_key_loss: "5a805da526c22de3",
     system_events_check_new: "133ffc84fa16d0f1",
+    system_manager_grants_append_only: "143da9d342f0d33a",
+    system_manager_grants_check_new: "6a2f14ef80c34f27",
     system_settings_version_step: "c50e03d24660793e",
     template_versions_lock: "745e03c99f43d6cb",
     themes_keep_default: "2c0067647d3a48bc",
@@ -751,6 +757,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     users_last_system_admin: "da5d9b549b36173f",
     users_password_changed_at: "52977c63e2458e6e",
     users_sessions_valid_after: "634673a621240a7b",
+    users_system_admin_at_birth: "e71f48e153a8a384",
+    users_system_admin_change: "cac05938fc7bbed8",
     workflow_move_allowed: "0bfa417a971e40c0",
   },
   triggers: {
@@ -847,12 +855,13 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_holds: "dbcafa85c871fd41",
     stored_files: "ce705a86abf459b7",
     system_events: "24dc6c78a8ed707b",
+    system_manager_grants: "16b1a05fde25ef8e",
     system_settings: "86111cffd582b2fc",
     template_versions: "9df51d7ec2a561ad",
     templates: "fdcbb9f415918718",
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
-    users: "b8b55be8825a4d2d",
+    users: "a011b895972ce9e3",
   },
   types: {},
   sequences: {

@@ -441,6 +441,64 @@ export async function setAccountDisabled(
   }
 }
 
+/**
+ * Makes `userId` a system manager (T-150a, D-301), install-wide: records the
+ * grant by `grantedBy` and turns the flag on, in this transaction. The
+ * database refuses, for every writer, unless the maker is an active system
+ * manager with a full session whose password was given in the last ten
+ * minutes and the person is an active account that isn't one yet (0308).
+ * Turning the flag on ends the person's sessions.
+ */
+export async function makeSystemManager(
+  tx: Queryable,
+  grant: { readonly id: string; readonly userId: UserId; readonly grantedBy: UserId },
+): Promise<Validated<{ readonly userId: UserId }>> {
+  if (!isUserId(grant.userId) || !isUserId(grant.grantedBy)) {
+    return { ok: false, issues: [issue(["userId"], "unknown_person", "No such person.")] };
+  }
+  if (grant.userId === grant.grantedBy) {
+    return {
+      ok: false,
+      issues: [issue(["userId"], "already_system_manager", "This person is a system manager.")],
+    };
+  }
+  try {
+    await tx.execute(sql`
+      INSERT INTO public.system_manager_grants (id, user_id, granted_by)
+      VALUES (${grant.id}::uuid, ${grant.userId}::uuid, ${grant.grantedBy}::uuid)`);
+    await tx.execute(sql`
+      UPDATE public.users SET system_admin = true WHERE id = ${grant.userId}::uuid`);
+    return { ok: true, value: Object.freeze({ userId: grant.userId }) };
+  } catch (error) {
+    const constraint = constraintOf(error);
+    if (constraint === "system_manager_grants_subject") {
+      return {
+        ok: false,
+        issues: [
+          issue(
+            ["userId"],
+            "cannot_make_system_manager",
+            "Only an active account that isn't a system manager yet can be made one.",
+          ),
+        ],
+      };
+    }
+    if (constraint === "system_manager_grants_by") {
+      return {
+        ok: false,
+        issues: [
+          issue(
+            [],
+            "reauthentication_required",
+            "Enter your password and a code again to make this change.",
+          ),
+        ],
+      };
+    }
+    throw error;
+  }
+}
+
 function constraintOf(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const d = Object.getOwnPropertyDescriptor(error, "constraint");
@@ -459,6 +517,8 @@ export const PEOPLE_EVENT_KINDS = Object.freeze([
   "second_factor_reset",
   "password_reset_sent",
   "sessions_ended",
+  // T-150a (D-301): someone was made a system manager.
+  "system_manager_made",
 ] as const);
 
 export type PeopleEventKind = (typeof PEOPLE_EVENT_KINDS)[number];

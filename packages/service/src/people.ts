@@ -82,6 +82,7 @@ import {
   resetSecondFactor,
   sendPasswordReset,
   setAccountDisabled,
+  makeSystemManager,
   databaseNow,
   invitationMadeSince,
   type AuditPage,
@@ -192,6 +193,17 @@ export interface PeopleOperations {
     userId: unknown,
     disabled: boolean,
   ): Promise<ServiceResult<{ readonly changed: boolean }>>;
+  /**
+   * Makes a member of the organization a system manager (T-150a, D-301):
+   * system managers only, with a recent re-entry and `{ confirm: true }`;
+   * a line in the change log. Install-wide: they manage every organization.
+   * Their sessions end, so they sign in again as one.
+   */
+  makeSystemManager(
+    context: PeopleContext,
+    userId: unknown,
+    request: unknown,
+  ): Promise<ServiceResult<{ readonly userId: UserId }>>;
   /** `grantRole` with a recent re-entry and a line in the change log. */
   grantPersonRole(context: PeopleContext, request: unknown): Promise<ServiceResult<RoleAssignment>>;
   /** `revokeRole` with a recent re-entry and a line in the change log. */
@@ -707,6 +719,52 @@ export function peopleOperations(
           });
         }
         return changed;
+      });
+    },
+
+    async makeSystemManager(context, userId, request) {
+      return run("makeSystemManager", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        if (
+          typeof request !== "object" ||
+          request === null ||
+          Array.isArray(request) ||
+          Object.keys(request).some((k) => k !== "confirm") ||
+          (request as { confirm?: unknown }).confirm !== true
+        ) {
+          return refusal(
+            ["confirm"],
+            "confirmation_required",
+            "Confirm that this person should manage every organization and setting.",
+          );
+        }
+        const member = await visibleMember(tx, who.organizationId, viewer.value, userId);
+        if (member === undefined) return unknownPerson();
+        const stale = await notRecent<{ readonly userId: UserId }>(tx, context, who);
+        if (stale) return stale;
+        if (member.systemAdmin) {
+          return refusal(
+            ["userId"],
+            "already_system_manager",
+            "This person is a system manager already.",
+          );
+        }
+        const made = await makeSystemManager(tx, {
+          id: newRecordId(),
+          userId: member.userId,
+          grantedBy: viewer.value.userId,
+        });
+        if (!made.ok) return made;
+        await insertPeopleEvent(tx, {
+          id: newRecordId(),
+          organizationId: who.organizationId,
+          actorId: viewer.value.userId,
+          subjectId: member.userId,
+          kind: "system_manager_made",
+        });
+        return made;
       });
     },
 
