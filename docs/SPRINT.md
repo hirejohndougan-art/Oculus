@@ -215,9 +215,9 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 for follow-ups or questions for John (released if unused) |
+| migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 follow-ups (all used, on main) |
 | migrations 0295 to 0297, D-284 to D-287, S-226 to S-229 | L1 (2026-12-07) | T-130a to T-130d (scheduled backups, the download link, the full system backup, restoring one); S-226 to S-229 for follow-ups or (needs John) questions, released if unused |
-| D-283 | L2 (2026-12-07) | T-123a (D-283: data-only widget and section packs, what they may hold and how they are checked) |
+| D-283 | L2 (2026-12-07) | T-123a (D-283: data-only widget and section packs, what they may hold and how they are checked; used, on main) |
 | D-282, S-224 | C4 (2026-12-07) | S-199 (D-282: request and answer bodies over 256 KiB through a private folder, in one-request mode and the always-running app; used, on main); S-224 its follow-up (answers without a whole copy in Node). S-225 released, unused |
 | D-281, S-222 to S-223 | D3 (2026-12-07) | S-183 (D-281: the Omeka details in staff notes moved to public Dublin Core fields of the `item` template); S-222 to S-223 for follow-ups or questions for John (released if unused) |
 | D-280, S-220 to S-221 | D1 (2026-12-07) | S-169 to S-171 (D-280: "a real sender" decided in one place by the mail transport; the cleanup's deletes in batches; hashing an existing copy before the file lock); S-220 to S-221 for follow-ups or questions for John, released if unused |

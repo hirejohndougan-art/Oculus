@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 07:30 CT — L2 — batch-L2: T-123a and T-122 merged
+- Result: merged, not reviewed (REVIEW-LATER.md; T-122 marked risky)
+- What changed: D-283 (data-only packs, decision only); T-122's migration 0298, `record_public_on_site` with per-site showings, service, routes and the record editor's "Show on these sites". T-123b to T-123d wait on T-131b and T-131e.
+- Decisions: D-283, D-288
+- Review: T-122 had an independent security subagent; findings fixed or filed (S-230 to S-232)
+- Gate: PASS (npm run gate on batch-L2, 2026-12-07 07:15 CT): tests_passing 8256 (was 8250); main gained code since, merged in under the lock, typecheck and format:check pass, no migration changed
+- Next: S-232 (the holds pass and showings), S-231, S-230
+
 ## 2026-12-07 05:55 CT — D2 — S-191, S-172, S-194: image work in process and card-size pictures
 - Result: done (merged, not reviewed in Stage 3; S-172 and S-194 risky)
 - What changed: S-191 removes S-181's whole-image path for visitors in process (D-250). S-172: no public IIIF image service in process; this process's own refused decoder processes move it in process for an hour; a scan-work limit on whole JPEG decodes in process (measured: a 15 KB progressive file of 990 scans held jpeg-js 2.7 s; real photographs 0.06 to 0.48 s, unchanged); "too large here" under its own cache marker (D-251). S-194: public cards ask `?size=card` for the cached staff medium thumbnail; a miss serves the original and leaves a note; the cron run (or a minute timer on an always-running server) makes them (D-270).
