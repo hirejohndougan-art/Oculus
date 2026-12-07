@@ -93,7 +93,7 @@ export function signInMethodsOf(rule: SecondStepRule): readonly SignInMethod[] {
  * Whether the rule lets someone with no second step set up sign in with the
  * password alone (S-309, D-342; John, 2026-12-07: "just the password should
  * be an option in sign in rules"). The database checks the stored rule
- * again in the transaction that makes the session full (0347).
+ * again in the transaction that makes the session full (0357).
  */
 export function passwordOnlyAllowed(rule: SecondStepRule): boolean {
   return signInMethodsOf(rule).includes("password");

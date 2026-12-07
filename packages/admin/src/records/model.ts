@@ -21,9 +21,7 @@ export const FIELD_KINDS = [
   "rights",
   "place",
   "record_link",
-  // T-192a (D-335): kept as stored; their inputs and the template editor's
-  // choice of them come with T-192b (until then a value is edited as text,
-  // which the server checks).
+  // T-192 (D-335): each with its own input (T-192b); the server checks every value.
   "number",
   "measurement",
   "money",
@@ -33,8 +31,24 @@ export const FIELD_KINDS = [
   "email",
   "phone",
 ] as const;
-/** The kinds the template editor offers for a new or changed field (T-192b adds the rest). */
-export const OFFERED_FIELD_KINDS = FIELD_KINDS.slice(0, 10);
+/** The kinds the template editor offers for a new or changed field: all of them (T-192b). */
+export const OFFERED_FIELD_KINDS: readonly FieldKind[] = FIELD_KINDS;
+/** Kinds a template can't make public (D-335: money, email and phone are staff only). */
+export const STAFF_ONLY_KINDS: ReadonlySet<string> = new Set(["money", "email", "phone"]);
+/** The units a measurement may be in, as core lists them (D-335), with their words. */
+export const MEASUREMENT_UNITS: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "mm", label: "millimetres (mm)" },
+  { id: "cm", label: "centimetres (cm)" },
+  { id: "m", label: "metres (m)" },
+  { id: "in", label: "inches (in.)" },
+  { id: "ft", label: "feet (ft)" },
+  { id: "g", label: "grams (g)" },
+  { id: "kg", label: "kilograms (kg)" },
+  { id: "oz", label: "ounces (oz)" },
+  { id: "lb", label: "pounds (lb)" },
+  { id: "ml", label: "millilitres (ml)" },
+  { id: "l", label: "litres (l)" },
+];
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 export const RECORD_KINDS = [
@@ -98,6 +112,9 @@ export interface FieldDefinition {
   readonly vocabularies?: readonly string[];
   readonly identifierTypes?: readonly string[];
   readonly maxLength?: number;
+  /** `number` fields: the smallest and largest value allowed (D-335). */
+  readonly min?: number;
+  readonly max?: number;
   readonly recordKinds?: readonly string[];
   /** The standard elements it maps to (Dublin Core's `date`, say), as the template says. */
   readonly standards?: readonly { readonly standard: string; readonly element: string }[];
@@ -337,6 +354,11 @@ export const PARTS: Readonly<Partial<Record<FieldKind, readonly string[]>>> = {
   rights: ["uri", "note"],
   place: ["label", "uri", "recordId"],
   record_link: ["recordId", "label", "relation", "role", "date", "note"],
+  // T-192b: the new kinds with parts (D-335's shapes, held as text while edited).
+  measurement: ["d1", "d2", "d3", "unit"],
+  money: ["amount", "currency"],
+  duration: ["hours", "minutes", "seconds"],
+  coordinates: ["lat", "lon"],
 };
 
 export const PART_LABELS: Readonly<Record<string, string>> = {
@@ -351,7 +373,116 @@ export const PART_LABELS: Readonly<Record<string, string>> = {
   relation: "Relationship type (its key)",
   role: "Role (for example photographer)",
   date: "Date of the link",
+  d1: "Size",
+  d2: "Second size (optional)",
+  d3: "Third size (optional)",
+  unit: "Unit",
+  amount: "Amount",
+  currency: "Currency (three letters, such as USD)",
+  hours: "Hours",
+  minutes: "Minutes",
+  seconds: "Seconds",
+  lat: "Latitude (-90 to 90)",
+  lon: "Longitude (-180 to 180)",
 };
+
+/** A stored number as typed text (no grouping, no exponent for everyday sizes). */
+function numberText(n: unknown): string | undefined {
+  return typeof n === "number" && Number.isFinite(n) ? String(n) : undefined;
+}
+
+const DURATION = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/;
+
+/**
+ * The form's text for a stored value of a new kind (T-192b), or undefined
+ * when the value isn't of that shape (it is then shown as it is stored).
+ */
+function newKindPart(kind: FieldKind, value: unknown): PartValue | undefined {
+  const o =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  switch (kind) {
+    case "number":
+      return numberText(value);
+    case "yes_no":
+      return value === true ? "yes" : value === false ? "no" : undefined;
+    case "measurement": {
+      const dims = Array.isArray(o?.dimensions) ? (o.dimensions as unknown[]) : undefined;
+      if (dims === undefined || typeof o?.unit !== "string") return undefined;
+      const [d1, d2, d3] = dims.map(numberText);
+      if (dims.length > 3 || [d1, d2, d3].slice(0, dims.length).includes(undefined)) {
+        return undefined;
+      }
+      return { d1: d1 ?? "", d2: d2 ?? "", d3: d3 ?? "", unit: o.unit };
+    }
+    case "money": {
+      const amount = numberText(o?.amount);
+      if (amount === undefined || typeof o?.currency !== "string") return undefined;
+      return { amount, currency: o.currency };
+    }
+    case "duration": {
+      const m = typeof value === "string" ? DURATION.exec(value) : null;
+      if (m === null) return undefined;
+      return { hours: m[1] ?? "", minutes: m[2] ?? "", seconds: m[3] ?? "" };
+    }
+    case "coordinates": {
+      const lat = numberText(o?.lat);
+      const lon = numberText(o?.lon);
+      return lat === undefined || lon === undefined ? undefined : { lat, lon };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Typed text as a number when it is one ("1,250.5" too), else the text as
+ * typed, so the server says what is wrong with it rather than the form
+ * guessing (D-073: the server's check is the one that counts).
+ */
+function typedNumber(text: string): number | string {
+  const t = text.replace(/,/g, "").trim();
+  return /^-?(?:\d+\.?\d*|\.\d+)$/.test(t) && Number.isFinite(Number(t)) ? Number(t) : text;
+}
+
+/** A new kind's form value as stored (T-192b); undefined for the other kinds. */
+function newKindStored(kind: FieldKind, part: PartValue): unknown {
+  const p = (name: string) => (typeof part === "string" ? "" : (part[name] ?? "").trim());
+  switch (kind) {
+    case "number":
+      return typeof part === "string" ? typedNumber(part) : undefined;
+    case "yes_no":
+      return part === "yes"
+        ? true
+        : part === "no"
+          ? false
+          : typeof part === "string"
+            ? part
+            : undefined;
+    case "measurement":
+      return {
+        dimensions: [p("d1"), p("d2"), p("d3")].filter((d) => d !== "").map(typedNumber),
+        unit: p("unit"),
+      };
+    case "money":
+      return { amount: typedNumber(p("amount")), currency: p("currency").toUpperCase() };
+    case "duration": {
+      const units: [string, string][] = [
+        ["hours", "H"],
+        ["minutes", "M"],
+        ["seconds", "S"],
+      ];
+      const typed = units.filter(([name]) => p(name) !== "");
+      // Whole numbers only; anything else goes as typed, for the server to refuse.
+      return `PT${typed.map(([name, letter]) => `${String(/^\d+$/.test(p(name)) ? Number(p(name)) : p(name))}${letter}`).join("")}`;
+    }
+    case "coordinates":
+      return { lat: typedNumber(p("lat")), lon: typedNumber(p("lon")) };
+    default:
+      return undefined;
+  }
+}
 
 /** An empty single value for a field of this kind. */
 export function emptyPart(kind: FieldKind): PartValue {
@@ -362,6 +493,8 @@ export function emptyPart(kind: FieldKind): PartValue {
 
 /** A stored value as the form holds it (anything unexpected becomes text the person can see). */
 function partFrom(kind: FieldKind, value: unknown): PartValue {
+  const known = value === undefined ? undefined : newKindPart(kind, value);
+  if (known !== undefined) return known;
   const parts = PARTS[kind];
   if (parts === undefined) {
     return typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
@@ -394,6 +527,8 @@ function isBlank(part: PartValue): boolean {
 
 /** One form value as stored: empty text and empty parts are left out (core stores no empties). */
 function storedPart(kind: FieldKind, part: PartValue): unknown {
+  const typed = newKindStored(kind, part);
+  if (typed !== undefined) return typed;
   if (typeof part === "string") return kind === "long_text" ? part : part.trim();
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(part)) {

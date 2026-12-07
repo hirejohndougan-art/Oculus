@@ -191,6 +191,7 @@ export {
   type NewFieldKind,
   type MeasurementUnit,
 } from "./field-kinds.js";
+export { convertedMeasurementText, measurementInBaseUnits, type Quantity } from "./field-kinds.js";
 
 export {
   MAX_RECORD_TYPES,
@@ -354,6 +355,7 @@ export type {
 
 export {
   COLLECTION_EVENT_TYPES,
+  MAX_EVENT_LINE,
   isCollectionEventId,
   newCollectionEventId,
   validateCollectionEvent,
@@ -1469,3 +1471,52 @@ export type {
   MembershipStatus,
   Money,
 } from "./memberships.js";
+export {
+  GIFT_METHODS,
+  MAX_AGENT_GIFTS,
+  MAX_CHEQUE_NUMBER,
+  MAX_GIFT_CAMPAIGNS,
+  MAX_GIFT_FUNDS,
+  MAX_AGENT_PLEDGES,
+  MAX_PLEDGE_INSTALLMENTS,
+  PLEDGE_SCHEDULES,
+  PLEDGE_STATUSES,
+  campaignWithoutGoal,
+  giftWithoutAmount,
+  isGiftId,
+  isPledgeId,
+  newGiftId,
+  newPledgeId,
+  pledgeStanding,
+  pledgeWithoutTotal,
+  validatePledge,
+  totalsByCurrency,
+  validateGift,
+  validateGiftCampaign,
+  validateGiftFund,
+} from "./gifts.js";
+export type {
+  Gift,
+  GiftCampaign,
+  GiftDesignationKind,
+  GiftFund,
+  GiftId,
+  GiftMethod,
+  Pledge,
+  PledgeId,
+  PledgeSchedule,
+  PledgeStanding,
+  PledgeStatus,
+} from "./gifts.js";
+export {
+  MAX_SKILL_LENGTH,
+  MAX_VOLUNTEER_ENTRIES,
+  MAX_VOLUNTEER_SKILLS,
+  VOLUNTEER_STATUSES,
+  isVolunteerHoursId,
+  newVolunteerHoursId,
+  totalHours,
+  validateVolunteer,
+  validateVolunteerHours,
+} from "./volunteers.js";
+export type { Volunteer, VolunteerHours, VolunteerHoursId, VolunteerStatus } from "./volunteers.js";

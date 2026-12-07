@@ -993,6 +993,37 @@ describe("a system manager on email, beside one who isn't (T-150c)", () => {
         ),
       ).rejects.toMatchObject({ constraint: "second_step_passes_reset_by_email_manager" });
     }
+    // S-254: nor by first disabling or demoting, in the same transaction, the
+    // system manager who isn't on email: since T-150b (0339) only a confirmed
+    // removal does that, which takes a second system manager's own code.
+    for (const [change, constraint] of [
+      [
+        sql`UPDATE public.users SET disabled_at = now() WHERE id = ${keeper.userId}::uuid`,
+        "users_system_admin_disabled",
+      ],
+      [
+        sql`UPDATE public.users SET system_admin = false WHERE id = ${keeper.userId}::uuid`,
+        "users_system_admin_kept",
+      ],
+    ] as const) {
+      await expect(
+        writer.transaction(async (tx) => {
+          await tx.execute(change);
+          await tx.execute(sql`
+            INSERT INTO public.second_step_passes
+              (id, user_id, factor_id, session_id, purpose, method, target_user_id, created_at,
+               created_xact, recovery_code)
+            VALUES (gen_random_uuid(), ${manager.userId}::uuid, ${mf?.id ?? ""}::uuid,
+                    ${p.sessionId}::uuid, 'admin_reset', 'recovery', ${target.userId}::uuid,
+                    clock_timestamp(), pg_current_xact_id(),
+                    ${normalizeRecoveryCode(codes.at(-1)) ?? ""})`);
+        }),
+      ).rejects.toMatchObject({ constraint });
+    }
+    expect(
+      await db.rows(sql`SELECT system_admin, disabled_at FROM public.users
+                        WHERE id = ${keeper.userId}::uuid`),
+    ).toEqual([{ system_admin: true, disabled_at: null }]);
     expect(
       await db.rows(sql`SELECT state FROM public.second_factors
                         WHERE user_id = ${target.userId}::uuid`),

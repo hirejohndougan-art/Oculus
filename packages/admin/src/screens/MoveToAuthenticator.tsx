@@ -24,6 +24,7 @@ import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
+import { clearCaptureQueue } from "../records/captureQueue";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { QrCode } from "../components/QrCode";
 import { Button, Field, Note } from "../components/ui";
@@ -186,6 +187,7 @@ export function MoveToAuthenticator(props: {
       }
     }
     announceSignedOut(props.sessionMarker, "manual");
+    await clearCaptureQueue();
     endSession(queries);
     await navigate("/sign-in", { replace: true, state: { notice: "You are signed out." } });
   }

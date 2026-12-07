@@ -165,6 +165,30 @@ function seesAmounts(access: Access): boolean {
   return holdsDonorPermission(access, "finances.view");
 }
 
+/**
+ * Whether `agentId` is one of the organization's agents within the
+ * person's reach for `permission` (S-059a's rule for contact details). Gifts (T-142c) use it too.
+ */
+export async function reaches(
+  tx: Queryable,
+  org: OrganizationId,
+  access: Access,
+  permission: RolePermission,
+  agentId: unknown,
+): Promise<boolean> {
+  if (typeof agentId !== "string" || !isRecordId(agentId)) return false;
+  const place = await readRecordPlace(tx, org, agentId);
+  if (place?.kind !== "agent") return false;
+  const sites = donorSites(access, permission);
+  if (sites === "all") return true;
+  if (sites.size === 0) return false;
+  const named = [agentId, ...(await recordsNamedWithSource(tx, org, agentId))];
+  for (const site of await sitesBelow(tx, org, named)) {
+    if (site !== null && sites.has(site)) return true;
+  }
+  return false;
+}
+
 export function membershipOperations(run: Runner): MembershipOperations {
   async function accessOf(
     tx: Queryable,
@@ -175,30 +199,6 @@ export function membershipOperations(run: Runner): MembershipOperations {
     if (!access.ok) return access;
     if (!holdsDonorPermission(access.value, permission)) return NOT_PERMITTED();
     return { ok: true, access: access.value, userId: access.userId };
-  }
-
-  /**
-   * Whether `agentId` is one of the organization's agents within the
-   * person's reach for `permission` (S-059a's rule for contact details).
-   */
-  async function reaches(
-    tx: Queryable,
-    org: OrganizationId,
-    access: Access,
-    permission: RolePermission,
-    agentId: unknown,
-  ): Promise<boolean> {
-    if (typeof agentId !== "string" || !isRecordId(agentId)) return false;
-    const place = await readRecordPlace(tx, org, agentId);
-    if (place?.kind !== "agent") return false;
-    const sites = donorSites(access, permission);
-    if (sites === "all") return true;
-    if (sites.size === 0) return false;
-    const named = [agentId, ...(await recordsNamedWithSource(tx, org, agentId))];
-    for (const site of await sitesBelow(tx, org, named)) {
-      if (site !== null && sites.has(site)) return true;
-    }
-    return false;
   }
 
   function levelView(
