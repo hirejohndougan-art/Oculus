@@ -207,6 +207,7 @@ export async function readPublicFindingAid(
           value: def.kind === "link" ? linksByAddress(entry.value) : entry.value,
           staffOnly: false,
           ...(def.options === undefined ? {} : { options: def.options }),
+          ...(def.subfields === undefined ? {} : { subfields: def.subfields }),
         });
       }
       kept.add(row.id);

@@ -8,6 +8,7 @@ import {
   findingAidFromUnits,
   publicOutput,
   publicView,
+  templateChanges,
   validateTemplate,
   type FieldDefinition,
   type Validated,
@@ -164,7 +165,7 @@ describe("a group's values", () => {
                 kind: "group",
                 value: [{ dimension: "width", value: "18 in" }],
                 staffOnly: false,
-                subfields: MEASUREMENT.subfields,
+                subfields: MEASUREMENT.subfields ?? [],
               },
             ],
           },
@@ -177,3 +178,41 @@ describe("a group's values", () => {
 });
 
 const r0 = "11111111-1111-4111-8111-111111111111" as never;
+
+describe("changing a group's parts (T-155d1)", () => {
+  it("asks first when stored values may stop fitting", () => {
+    const narrowed = {
+      ...TPL,
+      fields: TPL.fields.map((f) =>
+        f.key === "measurements"
+          ? {
+              ...f,
+              subfields: (f.subfields ?? []).map((sub) =>
+                sub.key === "dimension" ? { ...sub, options: sub.options?.slice(0, 1) } : sub,
+              ),
+            }
+          : f,
+      ),
+    };
+    const changes = ok(templateChanges(TPL, narrowed));
+    expect(changes.changes.map((c) => c.code)).toContain("kind_changed");
+    expect(changes.needsConfirmation).toBe(true);
+    const widened = {
+      ...TPL,
+      fields: TPL.fields.map((f) =>
+        f.key === "measurements"
+          ? {
+              ...f,
+              subfields: [
+                ...(f.subfields ?? []),
+                { key: "unit", label: "Unit", kind: "text" as const },
+              ],
+            }
+          : f,
+      ),
+    };
+    expect(ok(templateChanges(TPL, widened)).changes.map((c) => c.code)).not.toContain(
+      "kind_changed",
+    );
+  });
+});

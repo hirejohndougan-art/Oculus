@@ -1419,7 +1419,8 @@ function valueOf(
         const item = group.get(sub.key);
         if (item === undefined) continue;
         const out = valueOf(item as JsonValue, subfieldDefinition(def, sub), ctx, invalid);
-        if (out !== undefined) parts.push(`${sub.label}: ${out.text}`);
+        // One line: a long text part's line breaks become spaces.
+        if (out !== undefined) parts.push(`${sub.label}: ${out.text.replace(/\s+/g, " ")}`);
       }
       return parts.length === 0 ? invalid() : outValue(parts.join("; "));
     }

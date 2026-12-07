@@ -564,9 +564,20 @@ function checkTemplate(input: unknown, identifierCode: CodeRule): Validated<Fiel
           );
         }
       }
-      if (isPlainObject(field) && Object.hasOwn(field, "options")) {
+      if (
+        isPlainObject(field) &&
+        (Object.hasOwn(field, "options") || Object.hasOwn(field, "subfields"))
+      ) {
         const list = field.options;
         options += Array.isArray(list) ? list.length : 0;
+        // A group's list subfields count toward the same cap (T-155d1).
+        const subs = field.subfields;
+        if (Array.isArray(subs)) {
+          for (const sub of subs) {
+            const subOptions = isPlainObject(sub) ? sub.options : undefined;
+            options += Array.isArray(subOptions) ? subOptions.length : 0;
+          }
+        }
         if (options > MAX_TEMPLATE_OPTIONS && !reported) {
           reported = true;
           issues.add(
@@ -783,7 +794,8 @@ function checkSubfields(
 
 /** A subfield as a field definition of its own, to check its value with the field checks. */
 export function subfieldDefinition(group: FieldDefinition, sub: GroupSubfield): FieldDefinition {
-  return {
+  // Null-prototype, as valueFitsField's own copy: a missing setting reads as undefined.
+  return Object.assign(Object.create(null) as object, {
     key: sub.key,
     label: sub.label,
     kind: sub.kind,
@@ -793,7 +805,7 @@ export function subfieldDefinition(group: FieldDefinition, sub: GroupSubfield): 
     inherited: false,
     ...(sub.options === undefined ? {} : { options: sub.options }),
     ...(sub.maxLength === undefined ? {} : { maxLength: sub.maxLength }),
-  };
+  }) as FieldDefinition;
 }
 
 /**
