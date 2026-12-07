@@ -323,8 +323,12 @@ reaches the site within half an hour, without a review (D-003).
   `server-builds`. The update downloads the build for its commit (it needs
   `curl`, `sha256sum` and `tar`, which SiteGround has), checks its SHA-256
   and contents, and unpacks it instead of running `npm ci` and Vite here.
-  If GitHub hasn't published it yet, the job waits up to 30 minutes after the
-  commit (`OCULUS_BUILD_WAIT_MINUTES`) before building here as before; a bad
+  If GitHub hasn't published it yet, the cron job waits up to 30 minutes after
+  the commit (`OCULUS_BUILD_WAIT_MINUTES`), trying again at each run, before
+  building here as before. A run you start (by hand, `--migrate`, or the
+  admin's Update button) checks once and, with no published build, builds
+  here at once and says so (S-328, D-348): a few minutes instead of half an
+  hour of silence. A bad
   archive is refused and built here too. `OCULUS_BUILD_DOWNLOAD='off'` in the
   cron job's environment turns downloads off; a fork's own workflow publishes
   its own builds, found from the copy's `origin`.

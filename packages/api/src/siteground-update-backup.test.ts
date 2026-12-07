@@ -139,6 +139,9 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh --migrate backs up first
     expect(statSync(join(home, "oculus-backups")).mode & 0o777).toBe(0o700);
     expect(existsSync(join(home, "migrated"))).toBe(true);
     expect(running()).toBe(join(home, "oculus-b"));
+    // No always-running app here: nothing about its missing process file (S-329).
+    expect(existsSync(join(home, ".oculus-always-on.pid"))).toBe(false);
+    expect(r.stderr).not.toMatch(/No such file|oculus-always-on\.pid|Usage:/);
   });
 
   it("without a backup, changes nothing and says how to go on", () => {
