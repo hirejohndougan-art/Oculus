@@ -191,6 +191,7 @@ export {
   type NewFieldKind,
   type MeasurementUnit,
 } from "./field-kinds.js";
+export { convertedMeasurementText, measurementInBaseUnits, type Quantity } from "./measurement.js";
 
 export {
   MAX_RECORD_TYPES,
