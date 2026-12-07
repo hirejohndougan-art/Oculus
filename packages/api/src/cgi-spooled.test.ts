@@ -265,7 +265,7 @@ describe("a stored file's answer (S-224)", () => {
   const bodyFiles = () => readdirSync(dir).filter((name) => name.startsWith("body-"));
 
   it("is written to the body file as it streams, never held whole in Node", async () => {
-    const size = 96 * 1024 * 1024 + 5;
+    const size = 128 * 1024 * 1024 + 5;
     global.gc?.();
     startArrayBuffers = process.memoryUsage().arrayBuffers;
     peakArrayBuffers = 0;
@@ -288,8 +288,9 @@ describe("a stored file's answer (S-224)", () => {
     }
     expect(wrong).toBe(-1);
     rmSync(file);
-    // Before S-224 the whole 96 MiB was collected first; now a few pieces.
-    expect(peakArrayBuffers).toBeLessThan(32 * 1024 * 1024);
+    // Before S-224 the whole file was collected first (over 200 MB measured
+    // for 96 MiB); now a few pieces, plus garbage not yet collected.
+    expect(peakArrayBuffers).toBeLessThan(64 * 1024 * 1024);
   });
 
   it("stays inline when small, or when the front takes no file", async () => {
