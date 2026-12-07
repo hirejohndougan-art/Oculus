@@ -6004,6 +6004,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "listMemberships",
         "saveMembership",
         "membershipHistory",
+        "membershipsDue",
+        "reminderRecipients",
       ],
     ),
     // Gifts, funds and campaigns (T-142c, D-338).

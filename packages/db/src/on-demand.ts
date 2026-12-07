@@ -57,6 +57,8 @@ export {
   countMembershipLevels,
   countMemberships,
   insertMembership,
+  membershipsDue,
+  MAX_DUE_MEMBERSHIPS,
   lockAgentMemberships,
   lockMembershipLevels,
   readMembership,
