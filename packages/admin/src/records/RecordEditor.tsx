@@ -42,6 +42,7 @@ import { FilesPanel } from "./FilesPanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
+import { SiteShowingsPanel } from "../shares/SiteShowingsPanel";
 import { DeedOfGiftPanel } from "../accessions/DeedScans";
 import {
   AGENT_TYPES,
@@ -1073,6 +1074,16 @@ function Editor(props: EditorProps) {
         {reply !== undefined && can.edit ? (
           <SharingPanel
             key={reply.record.id}
+            siteId={siteId}
+            recordId={reply.record.id}
+            published={state === "published"}
+          />
+        ) : null}
+
+        {/* "Show on these sites" (T-122, D-288): the server says which ticks the person may change. */}
+        {reply !== undefined && (can.edit || can.publish) ? (
+          <SiteShowingsPanel
+            key={`${reply.record.id}-sites`}
             siteId={siteId}
             recordId={reply.record.id}
             published={state === "published"}

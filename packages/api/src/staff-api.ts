@@ -3330,6 +3330,49 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (page) => ({ shares: page.shares, next: page.next }));
       }),
     },
+    // Showing a published record on more of the organization's sites (T-122,
+    // D-288): the service decides every permission; a record out of sight
+    // and another organization's site answer as missing ones (404).
+    {
+      method: "GET",
+      path: "/api/records/:id/sites",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordSites(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/sites",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["siteId"], reply);
+        if (extra) return extra;
+        const result = await service.showOnSite(context, recordId(request), {
+          siteId: body.siteId,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/records/:id/sites/:siteId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.stopShowingOnSite(context, recordId(request), {
+          siteId: request.params.siteId ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/showings",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteShowings(context, request.params.id ?? "");
+        return answer(result, reply, (value) => value);
+      }),
+    },
     {
       // T-034e (D-103): the organization's time zone and its local day.
       method: "GET",
