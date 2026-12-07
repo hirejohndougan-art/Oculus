@@ -6,6 +6,7 @@
  * when a new one begins (after the second step or set-up), so nothing of one
  * person's session reaches the next person in the same tab.
  */
+import { clearAppCaches } from "./serviceWorker";
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, setCsrfToken } from "./api";
 import { forgetLists } from "./records/listMemory";
@@ -18,6 +19,8 @@ export function endSession(
   if (options.keepCsrfToken !== true) setCsrfToken(null);
   queries.clear();
   forgetLists();
+  // What the installed app kept: only built files, but nothing stays after a session (T-145a).
+  clearAppCaches();
 }
 
 /** Whether an error is the server saying there is no session (any more). */
