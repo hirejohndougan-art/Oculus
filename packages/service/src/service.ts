@@ -196,6 +196,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { AuthorityOperations } from "./authorities.js";
+import type { CollectionOperations } from "./collections.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
 import type { NameOperations } from "./free-text-names.js";
 import type { SavedReportOperations } from "./saved-reports.js";
@@ -836,6 +837,7 @@ export interface RecordService
     CustomRoleOperations,
     OmekaDetailOperations,
     AuthorityOperations,
+    CollectionOperations,
     SavedReportOperations,
     DataCleaningOperations,
     NameOperations,
@@ -5990,6 +5992,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
       ["listAuthorities", "authorityUses"],
+    ),
+    // The Collections screen (S-310, D-341).
+    ...onDemand<CollectionOperations>(
+      async () => (await import("./collections.js")).collectionOperations(run, searchTimeoutMs),
+      ["listCollections", "collectionParts"],
     ),
     // Saved reports (T-143b) load their module on first use.
     ...lazySavedReports(run),
