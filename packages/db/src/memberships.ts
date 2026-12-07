@@ -379,6 +379,7 @@ export async function mailingListRows(
   db: Queryable,
   organizationId: OrganizationId,
   who: "members" | "contacts",
+  limit: number = MAX_MAILING_LIST,
 ): Promise<
   readonly {
     readonly agentId: string;
@@ -400,14 +401,14 @@ export async function mailingListRows(
           WHERE m.organization_id = ${organizationId}::uuid
             AND m.definition ->> 'status' = 'active'
           ORDER BY r.title, m.agent_id, m.definition ->> 'joinedOn' DESC
-          LIMIT ${MAX_MAILING_LIST}::integer`)
+          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`)
       : await db.rows<{ agent_id: string; title: string; level_key: string; contact: unknown }>(sql`
           SELECT c.agent_id::text AS agent_id, r.title, '' AS level_key, c.definition AS contact
           FROM public.donor_contacts c
           JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.agent_id
           WHERE c.organization_id = ${organizationId}::uuid
           ORDER BY r.title, c.agent_id
-          LIMIT ${MAX_MAILING_LIST}::integer`);
+          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`);
   return Object.freeze(
     rows.map((r) =>
       Object.freeze({

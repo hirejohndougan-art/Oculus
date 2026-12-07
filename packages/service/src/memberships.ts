@@ -55,6 +55,7 @@ import {
   countMemberships,
   MAX_DUE_MEMBERSHIPS,
   insertMembership,
+  MAX_MAILING_LIST,
   mailingListRows,
   membershipsDue,
   lockAgentMemberships,
@@ -86,6 +87,9 @@ export interface MembershipView {
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/** The most rows read for someone whose donor sites aren't every site (each checked one by one). */
+export const MAX_SCOPED_MAILING_LIST = 500;
 
 /** One person on a mailing list. */
 export interface MailingListRow {
@@ -622,8 +626,16 @@ export function membershipOperations(run: Runner): MembershipOperations {
           }),
         );
         const everyone = donorSites(may.access, "donors.view") === "all";
+        // Reach is checked person by person (a few queries each), so someone who
+        // sees only some sites reads fewer rows: a shared host's request stays
+        // bounded (T-142h's review).
         const out: MailingListRow[] = [];
-        for (const row of await mailingListRows(tx, actor.organizationId, who)) {
+        for (const row of await mailingListRows(
+          tx,
+          actor.organizationId,
+          who,
+          everyone ? MAX_MAILING_LIST : MAX_SCOPED_MAILING_LIST,
+        )) {
           if (
             !everyone &&
             !(await reaches(tx, actor.organizationId, may.access, "donors.view", row.agentId))

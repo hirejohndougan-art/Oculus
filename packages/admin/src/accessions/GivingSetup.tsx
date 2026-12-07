@@ -410,7 +410,8 @@ function MailingLists() {
       </h2>
       <p className={styles.meta}>
         A spreadsheet (CSV) for printing labels or an email service of your own. It holds private
-        details: keep it safe and delete it when you are done.
+        details: keep it safe and delete it when you are done. Lists stop at 5,000 people (500 for
+        someone who sees donors on only some sites).
       </p>
       <div className={styles.actions}>
         <Button
