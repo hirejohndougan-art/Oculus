@@ -4,7 +4,10 @@
  * `GET /oai` on a host `OCULUS_PUBLIC_SITES` maps to a site answers the six
  * verbs (Identify, ListMetadataFormats, ListSets, ListIdentifiers,
  * ListRecords, GetRecord) with `oai_dc` only. Its sets (S-281, D-336) are
- * the site's top-level archival units, `collection:<record ID>`. On any other
+ * the site's top-level archival units, `collection:<record ID>`; every
+ * shown record's header names the set the background pass last placed it
+ * in, once that collection is checked to be a set now, and a set's list
+ * gives a deleted header to a record that left it (S-299, D-345). On any other
  * host it is the unknown path's 404. It is mounted only when
  * `OCULUS_OAI_ADMIN_EMAIL` names the address Identify must give.
  *
@@ -701,6 +704,42 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     ].join("\n");
   }
 
+  /**
+   * Whether `collection` is a set on the site now (S-299, D-345): an
+   * archival unit the site shows whose parent it doesn't show, as the pass
+   * last stored, and whose public output reads now (as a set's own list
+   * checks it, D-336), so a header never names a collection held back since
+   * the pass. Asked once per collection per page (`known`). A read that runs
+   * out of time, or no time left, says no: the header then names no set,
+   * which OAI-PMH allows, rather than the page failing.
+   */
+  async function setNow(
+    site: PublicSite,
+    collection: string,
+    known: Map<string, boolean>,
+    capMs?: number,
+  ): Promise<boolean> {
+    const seen = known.get(collection);
+    if (seen !== undefined) return seen;
+    if (capMs !== undefined && capMs < 1) return false;
+    let answer = false;
+    try {
+      answer =
+        (await isOaiCollection(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          collection,
+          staffRead,
+        )) && (await publicRecord(site, collection, capMs)) !== undefined;
+    } catch (thrown) {
+      if (!isDatabaseTimeout(thrown)) throw thrown;
+      return false;
+    }
+    known.set(collection, answer);
+    return answer;
+  }
+
   async function getRecord(site: PublicSite, host: string, args: Record<string, string>) {
     const { identifier, metadataPrefix } = args;
     if (identifier === undefined || metadataPrefix === undefined) return fail("badArgument", false);
@@ -745,10 +784,15 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       stamp = repository?.earliest;
     }
     if (stamp === undefined) return fail("idDoesNotExist");
+    // Its set (S-299, D-345), named only while that collection is a set now.
+    const set =
+      stored?.collection !== undefined && (await setNow(site, stored.collection, new Map()))
+        ? stored.collection
+        : undefined;
     return [
       "<GetRecord>",
       "<record>",
-      header(host, id, stamp),
+      header(host, id, stamp, false, set),
       metadata(output.oaiDcXml),
       "</record>",
       "</GetRecord>",
@@ -803,6 +847,8 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       }
     }
     const shown: string[] = [];
+    // The sets this page has checked (S-299): each collection asked once.
+    const sets = new Map<string, boolean>();
     let after = cursor.after;
     let scanned = 0;
     let exhausted = false;
@@ -936,10 +982,19 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         // the site has shown have rows (S-041), so a run of skipped ones tells
         // nothing about records that were never public.
         if (output === undefined) continue;
+        // In a set's list, that set; in the whole list, the set the pass
+        // placed it in, once checked to be a set now (S-299, D-345).
+        const spec =
+          collection ??
+          (candidate.collection !== undefined &&
+          (await setNow(site, candidate.collection, sets, requestEnd - Date.now()))
+            ? candidate.collection
+            : undefined);
+        const head = header(host, candidate.id, candidate.stamp, false, spec);
         shown.push(
           verb === "ListIdentifiers"
-            ? header(host, candidate.id, candidate.stamp, false, collection)
-            : `<record>\n${header(host, candidate.id, candidate.stamp, false, collection)}\n${metadata(output.oaiDcXml)}\n</record>`,
+            ? head
+            : `<record>\n${head}\n${metadata(output.oaiDcXml)}\n</record>`,
         );
       }
     }
