@@ -517,7 +517,9 @@ export function SitesSettings() {
                 : made.publicPath === null
                   ? "It has no public address yet: give it one in the list above. "
                   : `Its public pages are at ${pathBase}${made.publicPath}/. `}
-              Give people a role on it next.
+              It starts with draft pages (About, Our Collections, Research, Contact and more), menus
+              and a footer: fill in the wording in brackets in Site Design, then publish. Give
+              people a role on it next.
             </Note>
           </div>
         )}

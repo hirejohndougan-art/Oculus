@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_HEADER_FOOTER,
   headerFooterLinks,
+  MAX_ITEM_TAB_LABEL,
   MAX_NOTICE_TEXT,
   noticeInstant,
   noticeRunning,
@@ -191,5 +192,35 @@ describe("site media in a header or footer (T-088e2)", () => {
         },
       }),
     ).toEqual(["header.blocks.0.type:not_here"]);
+  });
+});
+
+describe("the item page's tab labels (S-213)", () => {
+  const base = { header: { blocks: [] }, footer: { blocks: [] } };
+  it("keeps plain labels, trimmed; leaves out an empty object", () => {
+    const r = validateSiteHeaderFooter({
+      ...base,
+      itemTabs: { about: "  More on this {type} ", details: "Catalog data" },
+    });
+    expect(r.ok && r.value.itemTabs).toEqual({
+      about: "More on this {type}",
+      details: "Catalog data",
+    });
+    const none = validateSiteHeaderFooter({ ...base, itemTabs: {} });
+    expect(none.ok && none.value.itemTabs).toBeUndefined();
+  });
+  it("refuses unknown keys, long, empty and non-text labels", () => {
+    for (const itemTabs of [
+      { other: "x" },
+      { about: "x".repeat(MAX_ITEM_TAB_LABEL + 1) },
+      { about: "" },
+      { details: 5 },
+      { about: "line\nbreak" },
+      "About",
+    ]) {
+      expect(validateSiteHeaderFooter({ ...base, itemTabs }).ok, JSON.stringify(itemTabs)).toBe(
+        false,
+      );
+    }
   });
 });

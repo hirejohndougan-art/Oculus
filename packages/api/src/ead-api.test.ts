@@ -649,6 +649,94 @@ describe("T-059b's Stage 2 review", () => {
   });
 });
 
+// T-135a (D-291): a collection's MARC record, public and staff.
+describe("GET /records/:id/marc and /api/records/:id/marc (T-135a)", () => {
+  // Its own session: staff exports are braked per session, and the EAD tests used the first.
+  let marcToken = "";
+  beforeAll(async () => {
+    marcToken = (await fullSession(w.db, w.cataloger, w.a)).token;
+  });
+
+  it("gives the public a published unit alone, public values only", async () => {
+    const reply = await get("127.0.0.1", `/records/${id("fonds")}/marc`);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-disposition"]).toContain("attachment");
+    expect(reply.headers["x-content-type-options"]).toBe("nosniff");
+    const xml = reply.body;
+    expect(xml).toContain('xmlns="http://www.loc.gov/MARC21/slim"');
+    expect(xml).toContain("Invented fonds");
+    expect(xml).toContain("Public scope of fonds.");
+    // The top unit alone, and nothing staff-only.
+    expect(xml).not.toContain("Invented series");
+    expect(xml).not.toContain("STAFF");
+    expect(xml).not.toContain('tag="590"');
+    expect(xml).toContain(`${PUBLIC}/records/${id("fonds")}`);
+    const mrc = await get("127.0.0.1", `/records/${id("fonds")}/marc?format=mrc`);
+    expect(mrc.statusCode).toBe(200);
+    expect(mrc.headers["content-disposition"]).toContain(".mrc");
+    expect(mrc.rawPayload[mrc.rawPayload.byteLength - 1]).toBe(0x1d);
+    expect(Number(mrc.rawPayload.subarray(0, 5).toString("latin1"))).toBe(
+      mrc.rawPayload.byteLength,
+    );
+    expect(mrc.rawPayload.toString("utf8")).not.toContain("STAFF");
+  });
+
+  it("lists and reads the top unit alone with topOnly", async () => {
+    const read = await readPublicFindingAid(reader, w.a, w.a1, id("fonds"), {
+      staffDb: w.db,
+      baseUrl: `${PUBLIC}/records/`,
+      topOnly: true,
+    });
+    if (!read.ok) throw new Error(JSON.stringify(read.issues));
+    expect(read.value.findingAid.archdesc.title).toBe("Invented fonds");
+    expect(read.value.findingAid.archdesc.children).toEqual([]);
+  });
+
+  it("answers a draft, an unknown record or a bad format as the unknown path's 404", async () => {
+    const unknown = await get("127.0.0.1", "/no-such-path");
+    for (const url of [
+      `/records/${id("draftfonds")}/marc`,
+      `/records/${id("draftfile")}/marc`,
+      `/records/${newRecordId()}/marc`,
+      "/records/not-an-id/marc",
+      `/records/${id("fonds")}/marc?format=json`,
+    ]) {
+      const reply = await get("127.0.0.1", url);
+      expect([url, reply.statusCode, reply.body]).toEqual([url, 404, unknown.body]);
+    }
+    const admin = await get("localhost", `/records/${id("fonds")}/marc`);
+    expect(admin.statusCode).toBe(404);
+  });
+
+  it("gives staff the unit with staff-only values as 590 local notes", async () => {
+    const reply = await get("localhost", `/api/records/${id("draftfonds")}/marc`, marcToken);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-disposition"]).toContain("attachment");
+    const xml = reply.body;
+    expect(xml).toContain("Invented draftfonds");
+    expect(xml).toMatch(
+      /<datafield tag="590"[^>]*>\s*<subfield code="a">Staff only \(Appraisal\): STAFF appraisal of draftfonds\./,
+    );
+    // Only the 590 note holds the staff value.
+    expect(xml.split("STAFF appraisal")).toHaveLength(2);
+    const mrc = await get("localhost", `/api/records/${id("fonds")}/marc?format=mrc`, marcToken);
+    expect(mrc.statusCode).toBe(200);
+    expect(mrc.rawPayload[mrc.rawPayload.byteLength - 1]).toBe(0x1d);
+  });
+
+  it("refuses someone who can't view the unit, the signed out, and a bad format", async () => {
+    const other = await get("localhost", `/api/records/${id("fonds")}/marc`, tokens.other);
+    expect(other.statusCode).toBeGreaterThanOrEqual(403);
+    expect(other.body).not.toContain("Invented");
+    const stranger = await get("localhost", `/api/records/${id("fonds")}/marc`, tokens.stranger);
+    expect(stranger.statusCode).toBeGreaterThanOrEqual(403);
+    expect(stranger.body).not.toContain("Invented");
+    expect((await get("localhost", `/api/records/${id("fonds")}/marc`)).statusCode).toBe(401);
+    const bad = await get("localhost", `/api/records/${id("fonds")}/marc?format=json`, marcToken);
+    expect([400, 422]).toContain(bad.statusCode);
+  });
+});
+
 describe("containers in EAD (T-133e1, D-290)", () => {
   it("writes where a unit is in a staff file", async () => {
     const root = { organizationId: w.a, actor: actorOf(w.root) };

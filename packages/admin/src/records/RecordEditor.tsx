@@ -27,9 +27,10 @@
  * Record text is shown as text only. The page's address holds nothing but
  * the record's ID.
  */
+import { NameComposer } from "./NameComposer";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useBlocker, useLocation, useNavigate } from "react-router";
+import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -39,6 +40,7 @@ import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
 import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
+import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
@@ -162,7 +164,9 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   const abilities = useSiteAbilities(props.siteId);
   const templates = useTemplates(props.siteId);
   const types = useRecordTypes(props.siteId);
-  const [kind, setKind] = useState("");
+  // `?kind=agent` from the Authorities screen (T-138b2): a starting choice only.
+  const [search] = useSearchParams();
+  const [askedKind, setKind] = useState(() => search.get("kind") ?? "");
   const [typeKey, setTypeKey] = useState("");
   const [templateKey, setTemplateKey] = useState("");
   const [started, setStarted] = useState<{ draft: Draft; template: FieldTemplate }>();
@@ -177,6 +181,8 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
     );
   }
   const kinds = abilities.data.createKinds;
+  // Only a kind this person may make, whatever the address asked for.
+  const kind = kinds.includes(askedKind) ? askedKind : "";
   if (kinds.length === 0) {
     return (
       <>
@@ -983,6 +989,15 @@ function Editor(props: EditorProps) {
                 }))}
               />
             ) : null}
+            {draft.kind === "agent" && !readOnly ? (
+              <NameComposer
+                agentType={draft.agentType}
+                onUse={(name) => {
+                  update({ title: name });
+                  touch("title");
+                }}
+              />
+            ) : null}
             {draft.kind === "place" ? (
               <>
                 <TextInput
@@ -1160,6 +1175,7 @@ function Editor(props: EditorProps) {
         ) : null}
 
         {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
+        {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
         {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
 
         {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}

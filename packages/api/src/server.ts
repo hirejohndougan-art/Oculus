@@ -438,6 +438,8 @@ const IMAGE_SERVICE_CORS_STATUSES: ReadonlySet<number> = new Set([303, 400, 501]
 
 /** Requests answered with a file (M-001, D-089): they get `FILE_SECURITY_HEADERS` in onSend. */
 const fileReplies = new WeakSet<FastifyRequest>();
+/** File replies a visitor's browser may keep (S-188d): their `Cache-Control`, set in onSend on a 200. */
+const fileCacheControls = new WeakMap<FastifyRequest, string>();
 /** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
 const iiifReplies = new WeakSet<FastifyRequest>();
 
@@ -546,6 +548,7 @@ function addRoute(
     if (file.body instanceof Uint8Array) {
       if (isIiifReply(file)) iiifReplies.add(request);
       else fileReplies.add(request);
+      if (file.cacheControl !== undefined) fileCacheControls.set(request, file.cacheControl);
       // Bytes in hand: nothing is held open for them.
       file.ended?.();
       return reply.code(200).headers(file.headers).send(file.body);
@@ -562,7 +565,11 @@ function addRoute(
     const sending = sendFileStream(
       reply.raw,
       request.method,
-      { ...file.headers, ...FILE_SECURITY_HEADERS },
+      {
+        ...file.headers,
+        ...FILE_SECURITY_HEADERS,
+        ...(file.cacheControl === undefined ? {} : { "cache-control": file.cacheControl }),
+      },
       SECURITY_HEADERS,
       file,
       file.deadlineMs === undefined ? downloadMs : Math.min(downloadMs, file.deadlineMs),
@@ -1033,6 +1040,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     // Image API's own header set (T-058c3) and a marked route's success.
     void reply.removeHeader("access-control-allow-origin");
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
+    // S-188d: a public image or logo a visitor's browser may keep a while (its 200 only).
+    const keep = fileCacheControls.get(request);
+    if (keep !== undefined && reply.statusCode === 200) void reply.header("cache-control", keep);
     // A public read any page may fetch (T-058f, D-131): its successful
     // replies only, never an error or another route's.
     if (

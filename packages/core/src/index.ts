@@ -142,6 +142,8 @@ export {
   FIELD_KINDS,
   FIELD_VISIBILITIES,
   MAX_TEMPLATE_FIELDS,
+  MAX_SORTABLE_FIELDS,
+  SORTABLE_FIELD_KINDS,
   MAX_LABEL_LENGTH,
   MAX_HELP_LENGTH,
   MAX_LIST_OPTIONS,
@@ -262,6 +264,9 @@ export type {
 
 export {
   DACS_ARCHIVAL_UNIT_PRESET,
+  ISADG_ARCHIVAL_UNIT_PRESET,
+  RAD_ARCHIVAL_UNIT_PRESET,
+  ISAAR_CPF_AGENT_PRESET,
   SPECTRUM_OBJECT_PRESET,
   DIGITAL_ASSET_PRESET,
   STANDARD_PRESETS,
@@ -275,6 +280,9 @@ export {
   DUBLIN_CORE_TERMS,
   MAX_DUBLIN_CORE_ENTRIES,
   DACS_DUBLIN_CORE,
+  ISADG_DUBLIN_CORE,
+  RAD_DUBLIN_CORE,
+  AGENT_DUBLIN_CORE,
   SPECTRUM_DUBLIN_CORE,
   DIGITAL_ASSET_DUBLIN_CORE,
   isDublinCoreTerm,
@@ -927,6 +935,27 @@ export { MAX_EAD_NOTICES, readEad } from "./ead-read.js";
 export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-read.js";
 
 export { writeEad } from "./ead-write.js";
+// MARC 21 for a collection-level record (T-135a, D-291).
+export {
+  MARC_FORMATS,
+  MARCXML_NAMESPACE,
+  MAX_MARC_RECORD_BYTES,
+  marcFromFindingAid,
+  marcText,
+  writeMarc,
+  writeMarc21,
+  writeMarcXml,
+} from "./marc-export.js";
+export type {
+  MarcAudience,
+  MarcControlField,
+  MarcDataField,
+  MarcExport,
+  MarcExportOptions,
+  MarcFormat,
+  MarcRecord,
+  MarcSubfield,
+} from "./marc-export.js";
 export type { EadWriteOptions, EadWritten } from "./ead-write.js";
 
 export {
@@ -1154,6 +1183,7 @@ export {
   MAX_HEADER_FOOTER_BLOCKS,
   headerFooterLinks,
   MAX_NOTICE_TEXT,
+  MAX_ITEM_TAB_LABEL,
   noticeInstant,
   noticeRunning,
   validateSiteHeaderFooter,
@@ -1161,6 +1191,7 @@ export {
 export type {
   HeaderFooterBlock,
   HeaderFooterPart,
+  ItemTabLabels,
   SiteHeaderFooter,
   SiteNotice,
 } from "./site-header-footer.js";
@@ -1286,3 +1317,84 @@ export type {
   TextContainer,
   UnplacedReason,
 } from "./container-text.js";
+// Custom reports over records (T-143a, D-296).
+export {
+  MAX_REPORT_CELL,
+  MAX_REPORT_CHARACTERS,
+  MAX_REPORT_COLUMNS,
+  MAX_REPORT_FILTERS,
+  MAX_REPORT_FILTER_VALUE,
+  MAX_REPORT_ROWS,
+  REPORT_BUILT_IN_COLUMNS,
+  REPORT_FILTER_OPS,
+  reportCellText,
+  reportCsv,
+  reportCsvCell,
+  runReport,
+  unknownReportColumns,
+  validateReportDefinition,
+} from "./report.js";
+export type {
+  ReportBuiltInColumn,
+  ReportDefinition,
+  ReportField,
+  ReportFilter,
+  ReportFilterOp,
+  ReportRecord,
+  ReportResult,
+  ReportSort,
+} from "./report.js";
+export { composeAuthorizedName, MAX_NAME_PART_LENGTH } from "./authority-names.js";
+export type {
+  AuthorityNameParts,
+  PersonNameParts,
+  FamilyNameParts,
+  OrganizationNameParts,
+} from "./authority-names.js";
+export {
+  AUTHORITY_RELATIONS,
+  MAX_LISTED_RELATIONS,
+  authorityRelations,
+} from "./authority-relations.js";
+export type {
+  AuthorityRelation,
+  AuthorityRelationKind,
+  AuthorityRelations,
+  RelationRecord,
+} from "./authority-relations.js";
+export {
+  LOOKUP_HOSTS,
+  LOOKUP_SOURCES,
+  LOOKUP_SOURCE_KEYS,
+  MAX_LOOKUP_LABEL,
+  MAX_LOOKUP_REPLY_BYTES,
+  MAX_LOOKUP_RESULTS,
+  MAX_LOOKUP_WORDS,
+  isLookupSource,
+  lookupResults,
+  lookupUrl,
+  lookupWords,
+} from "./authority-lookup.js";
+export type { LookupResult, LookupSource, LookupSourceInfo } from "./authority-lookup.js";
+export {
+  EAC_CPF_1_NS,
+  EAC_CPF_2_NS,
+  EAC_RELATION_FIELDS,
+  MAX_EAC_CPF_BYTES,
+  agentToEacCpf,
+  eacCpfToAgentDraft,
+  readEacCpf,
+  writeEacCpf,
+} from "./eac-cpf.js";
+export type {
+  AgentDraft,
+  AgentForEacCpf,
+  EacCpf,
+  EacCpfNotice,
+  EacCpfRead,
+  EacCpfRelation,
+  EacCpfWriteOptions,
+  EacRelationField,
+} from "./eac-cpf.js";
+export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
+export type { StarterPageKey, StarterSite } from "./starter-site.js";

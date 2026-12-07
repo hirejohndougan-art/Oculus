@@ -919,6 +919,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           },
           {
             fixed: setting?.pathSites?.fixed ?? [],
+            starter: true,
             suggest: setting?.pathSites !== undefined,
           },
         ),
