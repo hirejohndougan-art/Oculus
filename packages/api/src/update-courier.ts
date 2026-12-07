@@ -20,6 +20,7 @@
  * the tab then says to keep the page open.
  */
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { lstat, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,7 +141,12 @@ export async function writeCourierState(
   const file = courierFile(statusFile);
   if (own) {
     const current = await readCourierState(statusFile, now);
-    if (current !== null && current.request !== state.request && current.state === "holding") {
+    if (
+      current !== null &&
+      current.request !== state.request &&
+      current.state === "holding" &&
+      !current.stale
+    ) {
       return;
     }
   }
@@ -153,7 +159,7 @@ export async function writeCourierState(
     reason: state.reason ?? "",
     request: state.request,
   })}\n`;
-  const temp = `${file}.${String(process.pid)}.next`;
+  const temp = `${file}.${String(process.pid)}.${randomBytes(6).toString("hex")}.next`;
   await writeFile(temp, text, { mode: 0o600 });
   await rename(temp, file);
 }
@@ -273,6 +279,11 @@ export async function startCourier(
   const key = requestKey(request.ticketHash);
   const state = await spawnCourier(statusFile, message, key, options);
   if (state === null) {
+    // It may have finished just after the wait (taken, or refused): its word stands.
+    const late = await readCourierState(statusFile);
+    if (late?.request === key && (late.state === "delivered" || late.state === "refused")) {
+      return late;
+    }
     // Not again for this request: the browser keeps offering instead.
     await writeCourierState(
       statusFile,
