@@ -3,7 +3,7 @@
  * `import("@oculus/db/on-demand")` when used, never at one-request start-up
  * (S-188's budget, D-273): the Authorities and Data Cleaning screens
  * (T-138a, T-138e1), linking typed names (T-138e2) and exhibitions
- * (T-154a), collection management events (T-159a) and members (T-142b). The service's own modules for them are loaded the same way.
+ * (T-154a), collection management events (T-159a), members (T-142b) and gifts (T-142c). The service's own modules for them are loaded the same way.
  */
 export {
   MAX_AUTHORITIES,
@@ -64,3 +64,22 @@ export {
   readCollectionEvent,
   readCollectionEvents,
 } from "./collection-events.js";
+export {
+  MAX_GIFT_VERSIONS,
+  countGiftDesignations,
+  designationTotals,
+  insertGift,
+  lockGiftDesignations,
+  readGift,
+  readGiftDesignations,
+  readGiftHistory,
+  readGifts,
+  saveGiftDesignation,
+  updateGift,
+} from "./gifts.js";
+export type {
+  GiftSaveOutcome,
+  StoredGift,
+  StoredGiftDesignation,
+  StoredGiftVersion,
+} from "./gifts.js";

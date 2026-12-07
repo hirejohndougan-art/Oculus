@@ -1,9 +1,9 @@
 -- The researcher permissions (T-198a, D-344; core: permissions.ts).
--- Numbered 0341: above main's highest and every number reserved in
+-- Numbered 0349 (built as 0341): above main's highest and every number reserved in
 -- SPRINT.md when it was claimed.
 --
 -- researchers.view and researchers.edit: the reading room's register of
--- researchers and their visits (0343), private data about real people.
+-- researchers and their visits (0350), private data about real people.
 -- Catalog permissions, as donors.view and donors.edit are: held for the
 -- whole catalog of a site, they reach that site's researchers. A custom
 -- role may hold them (editing comes with seeing); the built-in site

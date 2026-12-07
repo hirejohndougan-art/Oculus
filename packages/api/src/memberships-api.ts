@@ -144,3 +144,127 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
     },
   ];
 }
+
+/**
+ * Gifts, funds and campaigns over HTTP (T-142c, D-338). The service says who
+ * may do what (gifts.ts there): funds and campaigns read with `donors.view`
+ * (a campaign's goal only with `finances.view`, totals only for people who
+ * see every amount) and changed with `finances.edit`; an agent's gifts read
+ * with `donors.view` (amounts with `finances.view`) and saved with
+ * `donors.edit` and `finances.edit`, where the agent is within reach. A gift
+ * or an agent out of reach, another organization's and a missing one answer
+ * `404` when read or changed; recording a gift for such an agent answers
+ * `422` `unknown_agent`, the same for each.
+ *
+ * - `GET /api/gift-funds`, `GET /api/gift-campaigns`: `{ funds }` / `{ campaigns }`.
+ * - `POST /api/gift-funds` / `/api/gift-campaigns` `{ key, fund | campaign }`; `PUT
+ *   /api/gift-funds/:key` / `/api/gift-campaigns/:key` with `If-Match`.
+ * - `GET /api/records/:id/gifts`: `{ gifts }`, an agent's, newest first.
+ * - `POST /api/gifts` `{ gift }`; `PUT /api/gifts/:id` `{ gift }` with `If-Match`.
+ * - `GET /api/gifts/:id/history`: `{ versions }`.
+ */
+export function giftApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const idOf = (request: OculusRequest): string => request.params.id ?? "";
+  const designations = (
+    [
+      ["fund", "/api/gift-funds", "funds"],
+      ["campaign", "/api/gift-campaigns", "campaigns"],
+    ] as const
+  ).flatMap(([kind, path, plural]): OculusRoute[] => [
+    {
+      method: "GET",
+      path,
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listGiftDesignations(context, kind);
+        return result.ok ? { [plural]: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["key", kind], reply);
+        if (extra) return extra;
+        const result = await service.saveGiftDesignation(context, kind, body.key, body[kind], {
+          expectedVersion: 0,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201).header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: `${path}/:key`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [kind], reply);
+        if (extra) return extra;
+        const result = await service.saveGiftDesignation(
+          context,
+          kind,
+          request.params.key ?? "",
+          body[kind],
+          { expectedVersion },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+  ]);
+  return [
+    ...designations,
+    {
+      method: "GET",
+      path: "/api/records/:id/gifts",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listGifts(context, idOf(request));
+        return result.ok ? { gifts: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/gifts",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["gift"], reply);
+        if (extra) return extra;
+        const result = await service.saveGift(context, null, body.gift, { expectedVersion: 0 });
+        if (!result.ok) return refused(result, reply, log);
+        reply
+          .status(201)
+          .header("etag", tag(result.value.version))
+          .header("location", `/api/gifts/${result.value.gift.id}`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/gifts/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["gift"], reply);
+        if (extra) return extra;
+        const result = await service.saveGift(context, idOf(request), body.gift, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/gifts/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.giftHistory(context, idOf(request));
+        return result.ok ? { versions: result.value } : refused(result, reply, log);
+      }),
+    },
+  ];
+}

@@ -285,8 +285,12 @@ describe("storage stays staff-only", () => {
       "collection-events.ts",
       "condition-checks.ts",
       "exhibitions.ts",
+      // Gifts and memberships are staff-only too (T-142b, T-142c, D-338):
+      // added here when E2 found main failing.
+      "gifts.ts",
       "index.ts",
       "loans.ts",
+      "memberships.ts",
       "researchers.ts",
     ]);
     expect(mentions.test('await import("./storage")')).toBe(true);
