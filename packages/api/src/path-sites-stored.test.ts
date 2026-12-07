@@ -22,7 +22,7 @@ const ADMIN = "https://oculus.example.org";
 const SITE = "0b8c1a52-4c1e-4f6a-9d4e-1f2a3b4c5d6e";
 const OTHER = "5f0e7d6c-1b2a-4c3d-8e9f-0a1b2c3d4e5f";
 const THIRD = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
-const ENV = { OCULUS_ADMIN_ORIGIN: ADMIN };
+const ENV = { OCULUS_ADMIN_ORIGIN: ADMIN, OCULUS_PUBLIC_DATABASE_URL: "postgresql://reader@x/y" };
 
 function names(p: PathSites | undefined) {
   return {
@@ -127,6 +127,17 @@ describe("names kept in Oculus beside OCULUS_PATH_SITES (S-197)", () => {
     ]);
   });
 
+  it("never reads stored names without the public reader every public site needs (D-080)", async () => {
+    const said: string[] = [];
+    const untouched = {
+      rows: () => Promise.reject(new Error("must not be asked")),
+    } as unknown as Queryable;
+    const env = { OCULUS_ADMIN_ORIGIN: ADMIN };
+    expect(await loadPathSites(env, undefined, untouched, (l) => said.push(l))).toBeUndefined();
+    expect(said).toEqual([]);
+    expect(pathSiteSettings(env, "one-request")).toBeUndefined();
+  });
+
   it("tells the admin where names go only behind the PHP front, with the file's own names", () => {
     const env = { ...ENV, OCULUS_PATH_SITES: `archives=${SITE}` };
     expect(pathSiteSettings(env, "port")).toBeUndefined();
@@ -141,6 +152,7 @@ describe("names kept in Oculus beside OCULUS_PATH_SITES (S-197)", () => {
 describe("a site's public path name, stored (S-197)", () => {
   let w: World;
   const root = () => ({ organizationId: w.a, actor: `user:${w.root}` });
+  const ON = { suggest: true } as const;
 
   beforeAll(async () => {
     w = await makeWorld();
@@ -157,19 +169,26 @@ describe("a site's public path name, stored (S-197)", () => {
     return row?.name ?? null;
   }
 
+  it("stores no name unless asked where this install serves no sites at a path", async () => {
+    const made = await w.service.createSite(root(), { name: "Invented hosted site" });
+    if (!made.ok) throw new Error("not made");
+    expect(made.value.publicPath).toBe(null);
+    expect(await current(made.value.id)).toBe(null);
+  });
+
   it("gives a new site a name made from its own when none is asked for", async () => {
-    const made = await w.service.createSite(root(), { name: "Invented Public Library" });
+    const made = await w.service.createSite(root(), { name: "Invented Public Library" }, ON);
     if (!made.ok) throw new Error(JSON.stringify(made.issues));
     expect(made.value.publicPath).toBe("invented-public-library");
     expect(await current(made.value.id)).toBe("invented-public-library");
     // A second one with the same name gets the next free name.
-    const again = await w.service.createSite(root(), { name: "Invented Public Library" });
+    const again = await w.service.createSite(root(), { name: "Invented Public Library" }, ON);
     expect(again.ok && again.value.publicPath).toBe("invented-public-library-2");
     // The settings file's names are never suggested.
     const fixed = await w.service.createSite(
       root(),
       { name: "Archives" },
-      { fixed: [{ name: "archives", siteId: SITE }] },
+      { fixed: [{ name: "archives", siteId: SITE }], suggest: true },
     );
     expect(fixed.ok && fixed.value.publicPath).toBe("archives-2");
   });
@@ -263,6 +282,34 @@ describe("a site's public path name, stored (S-197)", () => {
     expect(log.map((r) => r.name)).toEqual(["reading", "reading-room", "reading", null]);
   });
 
+  it("never loses an address when two sites claim one name at once", async () => {
+    const sites: string[] = [];
+    for (const n of [1, 2]) {
+      const made = await w.service.createSite(root(), {
+        name: `Invented racer ${String(n)}`,
+        publicPath: `racer-${String(n)}`,
+      });
+      if (!made.ok) throw new Error("not made");
+      sites.push(made.value.id);
+    }
+    for (let round = 0; round < 5; round += 1) {
+      const name = `contested-${String(round)}`;
+      const results = await Promise.all(
+        sites.map((siteId) => w.service.setSitePublicPath(root(), { siteId, publicPath: name })),
+      );
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      for (const r of results) {
+        if (!r.ok) expect(r.issues[0]?.code).toBe("public_path_taken");
+      }
+      for (const siteId of sites) expect(await current(siteId)).not.toBe(null);
+    }
+  });
+
+  it("refuses a change that doesn't say the new name (null takes the address away)", async () => {
+    const refused = await w.service.setSitePublicPath(root(), { siteId: w.a2 });
+    expect(!refused.ok && refused.issues[0]?.code).toBe("invalid_request");
+  });
+
   it("is for system managers only, and a site the settings file lists is changed there", async () => {
     for (const who of [w.manager, w.cataloger, w.stranger]) {
       const refused = await w.service.setSitePublicPath(
@@ -327,6 +374,8 @@ describe("a site's public path name, stored (S-197)", () => {
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_FILES_DIR: mkdtempSync(join(tmpdir(), "oculus-s197-files-")),
       OCULUS_DATABASE_URL: w.testDb.url,
+      // Only named for the stored names to be served; the redirects answer before it is opened.
+      OCULUS_PUBLIC_DATABASE_URL: w.testDb.url,
     };
     const said: string[] = [];
     const ask = (url: string) =>

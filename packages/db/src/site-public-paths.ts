@@ -118,11 +118,29 @@ export async function writeSitePublicPath(
       UPDATE public.site_public_paths
       SET current = false, changed_by = ${changedBy}::uuid, changed_at = clock_timestamp()
       WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid AND current`);
-    await tx.execute(sql`
+    // Only this site's own former name is made current again; a name
+    // another site took meanwhile (two changes at once) is refused, and the
+    // caller's transaction rolls back, never a silent loss of the address.
+    const made = await tx.rows(sql`
       INSERT INTO public.site_public_paths (name, organization_id, site_id, current, changed_by)
       VALUES (${name}, ${organizationId}::uuid, ${siteId}::uuid, true, ${changedBy}::uuid)
       ON CONFLICT (name) DO UPDATE
-        SET current = true, changed_by = EXCLUDED.changed_by, changed_at = clock_timestamp()`);
+        SET current = true, changed_by = EXCLUDED.changed_by, changed_at = clock_timestamp()
+        WHERE site_public_paths.organization_id = EXCLUDED.organization_id
+          AND site_public_paths.site_id = EXCLUDED.site_id
+      RETURNING 1`);
+    if (made.length === 0) {
+      return {
+        ok: false,
+        issues: [
+          issue(
+            ["publicPath"],
+            "public_path_taken",
+            `Another site's public address is already "${name}". Choose another name.`,
+          ),
+        ],
+      };
+    }
   }
   await tx.execute(sql`
     INSERT INTO public.site_public_path_events (organization_id, id, actor_id, site_id, name)
@@ -144,7 +162,12 @@ export async function listStoredPathSites(db: Queryable): Promise<readonly Store
     current: boolean;
   }>(sql`
     SELECT name, organization_id::text AS organization_id, site_id::text AS site_id, current
-    FROM public.site_public_paths
+    FROM public.site_public_paths p
+    -- A site ID in two organizations is never served by guess (D-060):
+    -- the server would refuse to start with it listed.
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.sites s
+      WHERE s.id = p.site_id AND s.organization_id <> p.organization_id)
     ORDER BY current DESC, name COLLATE "C"
     LIMIT ${MAX_STORED_PATH_SITES}`);
   return Object.freeze(

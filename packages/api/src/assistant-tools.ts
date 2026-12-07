@@ -823,7 +823,10 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             name: str(input, "name"),
             ...(input.publicPath === undefined ? {} : { publicPath: input.publicPath }),
           },
-          { fixed: setting?.pathSites?.fixed ?? [] },
+          {
+            fixed: setting?.pathSites?.fixed ?? [],
+            suggest: setting?.pathSites !== undefined,
+          },
         ),
       ),
   },
@@ -836,7 +839,11 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       "publicPath",
     ]),
     kind: "risky",
-    summary: (input) => ({ siteId: str(input, "siteId") }),
+    // No values in the log (D-210); whether the address is taken away is shown.
+    summary: (input) => ({
+      siteId: str(input, "siteId"),
+      removesAddress: input.publicPath === null,
+    }),
     run: async (service, context, input, setting) =>
       outcome(
         await service.setSitePublicPath(
@@ -844,7 +851,8 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           {
             organizationId: context.organizationId,
             siteId: str(input, "siteId"),
-            publicPath: input.publicPath ?? null,
+            // Left out is refused by the service, never read as "take it away".
+            ...(input.publicPath === undefined ? {} : { publicPath: input.publicPath }),
           },
           { fixed: setting?.pathSites?.fixed ?? [] },
         ),

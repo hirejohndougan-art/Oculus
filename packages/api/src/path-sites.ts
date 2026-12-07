@@ -187,11 +187,25 @@ export interface PathSiteSettings {
   readonly fixed: readonly { readonly name: string; readonly siteId: string }[];
 }
 
+/**
+ * Whether names kept in Oculus can be served here: the admin's own https
+ * origin to put them under, and the public reader every public site needs
+ * (D-080). The settings file's names follow their own rules (D-230).
+ */
+export function servesPathSites(env: Readonly<Record<string, string | undefined>>): boolean {
+  return (
+    adminOriginForPaths(env) !== undefined && (env[PUBLIC_READER_URL_ENV]?.trim() ?? "") !== ""
+  );
+}
+
+/** The public reader's connection setting (public-sites.ts's `PUBLIC_DATABASE_URL_ENV`). */
+const PUBLIC_READER_URL_ENV = "OCULUS_PUBLIC_DATABASE_URL";
+
 export function pathSiteSettings(
   env: Readonly<Record<string, string | undefined>>,
   servingMode: string | undefined,
 ): PathSiteSettings | undefined {
-  if (servingMode !== "one-request") return undefined;
+  if (servingMode !== "one-request" || !servesPathSites(env)) return undefined;
   const origin = adminOriginForPaths(env);
   if (origin === undefined) return undefined;
   let fixed: PathSiteSettings["fixed"] = [];
@@ -218,7 +232,10 @@ export async function loadPathSites(
   db: Queryable,
   err: (line: string) => void,
 ): Promise<PathSites | undefined> {
-  if (adminOriginForPaths(env) === undefined) return fromEnv;
+  // Without a public reader the server refuses to start with any public
+  // site listed (D-080), so stored names would stop every request, the
+  // admin's too: they are served only where the reader is set up.
+  if (!servesPathSites(env)) return fromEnv;
   try {
     return withStoredPathSites(env, fromEnv, await listStoredPathSites(db));
   } catch (error) {

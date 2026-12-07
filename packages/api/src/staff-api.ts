@@ -3013,6 +3013,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         recentSignIn(session);
         const result = await service.createSite(context, body, {
           fixed: options.pathSites?.fixed ?? [],
+          suggest: options.pathSites !== undefined,
         });
         return answer(result, reply, (site) => {
           reply.status(201);

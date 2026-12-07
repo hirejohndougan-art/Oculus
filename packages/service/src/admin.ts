@@ -537,6 +537,13 @@ export interface SitePublicPath {
  */
 export interface PathSiteOptions {
   readonly fixed?: readonly { readonly name: string; readonly siteId: string }[];
+  /**
+   * Whether this install serves sites at a path (behind the PHP front, with
+   * a public reader). Only then does a new site get a name suggested from
+   * its own when none is asked for; elsewhere sites keep D-052's host of
+   * their own and nothing is stored unless asked.
+   */
+  readonly suggest?: boolean;
 }
 
 /** Refused when the settings file lists the site: its address is changed there. */
@@ -698,7 +705,7 @@ export function adminOperations(run: Runner): AdminOperations {
         // Left out: a name suggested from the site's, never one in use
         // (current or former) nor one the settings file holds (S-197).
         let publicPath: string | null = null;
-        if (asked === undefined) {
+        if (asked === undefined && options?.suggest === true) {
           const stored = new Set((await listStoredPathSites(tx)).map((p) => p.name));
           for (const f of options?.fixed ?? []) stored.add(f.name);
           publicPath = suggestPathSiteName(made.value.name, (n) => stored.has(n)) ?? null;
@@ -739,6 +746,13 @@ export function adminOperations(run: Runner): AdminOperations {
           return refusal(["siteId"], "unknown_site", UNKNOWN_SITE);
         }
         const asked = own(request, "publicPath");
+        if (asked === undefined) {
+          return refusal(
+            ["publicPath"],
+            "invalid_request",
+            "Say the new name, or null to take the address away.",
+          );
+        }
         // null takes the address away; a site the settings file lists is
         // changed only there either way.
         const bad =
