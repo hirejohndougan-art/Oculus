@@ -49,15 +49,57 @@ export interface PublicSearchDocument {
   readonly types: readonly string[];
   /** Its public `subject` values. */
   readonly subjects: readonly string[];
-  /** The decades (1950, 1960 …) of the years in its public `date` values. */
+  /** The decades (1950, 1960 …) of the years in its public `date`, `created` and `temporal` values. */
   readonly decades: readonly number[];
+  /** Its public `spatial` and `coverage` values (S-203). */
+  readonly places: readonly string[];
+  /** Its public `isPartOf` values (S-203). */
+  readonly collections: readonly string[];
+  /** Whether the site serves a picture of it (S-203): set by the background pass. */
+  readonly hasImage: boolean;
+  /** Its first public title and identifier, lower-cased and cut, for sorting (S-203). */
+  readonly sortTitle?: string;
+  readonly sortIdentifier?: string;
+  /** The earliest and latest years in its public dates (S-203), for sorting and From/To. */
+  readonly yearFrom?: number;
+  readonly yearTo?: number;
+  /** The words of each part a search can look in (S-203's "Look in"). */
+  readonly parts: Readonly<Record<SearchPart, string>>;
 }
+
+/** The parts of the public output a search can look in alone (S-203). */
+export const SEARCH_PARTS = ["title", "description", "creator", "subject", "identifier"] as const;
+export type SearchPart = (typeof SEARCH_PARTS)[number];
+
+/** Which public Dublin Core terms each part holds. */
+const PART_TERMS: Readonly<Record<SearchPart, readonly string[]>> = Object.freeze({
+  title: ["title", "alternative"],
+  description: ["description", "abstract"],
+  creator: ["creator", "contributor"],
+  subject: ["subject"],
+  identifier: ["identifier"],
+});
+
+/** The most text one part of a record keeps, in characters. */
+const MAX_PART_TEXT = 20_000;
+/** The longest sort key kept, in characters (cut, not refused). */
+export const MAX_SORT_KEY = 200;
+
+/** How a search's hits are ordered (S-203). */
+export const SEARCH_SORTS = ["relevance", "date", "date_desc", "title", "identifier"] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
 
 /** A search's narrowing: at most one value of each facet. */
 export interface PublicSearchFilters {
   readonly type?: string;
   readonly subject?: string;
   readonly decade?: number;
+  /** S-203: a place, a collection, only records with a picture, and a span of years. */
+  readonly place?: string;
+  readonly collection?: string;
+  readonly image?: true;
+  readonly from?: number;
+  readonly to?: number;
 }
 
 /** One facet value and how many hits have it. */
@@ -71,6 +113,10 @@ export interface SearchFacets {
   readonly types: readonly FacetCount[];
   readonly subjects: readonly FacetCount[];
   readonly decades: readonly FacetCount[];
+  /** S-203: places and collections, and how many hits have a picture. */
+  readonly places?: readonly FacetCount[];
+  readonly collections?: readonly FacetCount[];
+  readonly images?: number;
 }
 
 function bad(): never {
@@ -88,6 +134,11 @@ export function isFacetValue(value: unknown): value is string {
     value.length <= MAX_FACET_VALUE &&
     !CONTROL.test(value)
   );
+}
+
+/** Whether `value` is a year a search can be narrowed to (0 to 9999). */
+export function isSearchYear(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 9999;
 }
 
 /** Whether `value` is a decade a search can be narrowed to (0 to 9990). */
@@ -109,28 +160,62 @@ function facetValues(values: readonly string[] | undefined): string[] {
   return [...kept];
 }
 
+/** The years standing alone (four digits) in `values`, at most `MAX_FACET_VALUES` × 4. */
+function yearsOf(values: readonly string[]): number[] {
+  const years: number[] = [];
+  for (const value of values) {
+    if (years.length >= MAX_FACET_VALUES * 4) break;
+    // Every four-digit year standing alone in the value ("1952", "c. 1950-1959").
+    for (const m of value.matchAll(/(?<![0-9])([0-9]{4})(?![0-9])/g)) years.push(Number(m[1]));
+  }
+  return years;
+}
+
+function sortKey(value: string | undefined): string | undefined {
+  const key = value?.trim().replace(/\s+/g, " ").toLowerCase().slice(0, MAX_SORT_KEY);
+  return key === undefined || key === "" ? undefined : key;
+}
+
 /**
  * What a record's public Dublin Core puts in the index: every value as
- * words (at most `MAX_PUBLIC_SEARCH_TEXT` characters), and its type, subject
- * and date-decade facets. Only the public output goes in: the caller passes
- * nothing else.
+ * words (at most `MAX_PUBLIC_SEARCH_TEXT` characters), its type, subject,
+ * date-decade, place and collection facets, its sort keys and the words of
+ * each part a search can look in (S-203). Only the public output goes in:
+ * the caller passes nothing else. `hasImage` is the background pass's
+ * finding that the site serves a picture of the record.
  */
 export function publicSearchDocument(
   dublinCore: Readonly<Record<string, readonly string[]>>,
+  options: { readonly hasImage?: boolean } = {},
 ): PublicSearchDocument {
+  const of = (term: string): readonly string[] =>
+    Object.hasOwn(dublinCore, term) && Array.isArray(dublinCore[term]) ? (dublinCore[term] ?? []) : [];
+  const years = yearsOf([...of("date"), ...of("created"), ...of("temporal")]);
   const decades = new Set<number>();
-  for (const value of dublinCore.date ?? []) {
+  for (const year of years) {
     if (decades.size >= MAX_FACET_VALUES) break;
-    // Every four-digit year standing alone in the value ("1952", "c. 1950-1959").
-    for (const m of value.matchAll(/(?<![0-9])([0-9]{4})(?![0-9])/g)) {
-      decades.add(Math.floor(Number(m[1]) / 10) * 10);
-    }
+    decades.add(Math.floor(year / 10) * 10);
   }
+  const parts = Object.fromEntries(
+    SEARCH_PARTS.map((part) => [
+      part,
+      PART_TERMS[part].flatMap(of).join("\n").slice(0, MAX_PART_TEXT),
+    ]),
+  ) as Record<SearchPart, string>;
+  const sortTitle = sortKey(of("title")[0]);
+  const sortIdentifier = sortKey(of("identifier")[0]);
   return Object.freeze({
     text: Object.values(dublinCore).flat().join("\n").slice(0, MAX_PUBLIC_SEARCH_TEXT),
-    types: Object.freeze(facetValues(dublinCore.type)),
-    subjects: Object.freeze(facetValues(dublinCore.subject)),
+    types: Object.freeze(facetValues(of("type"))),
+    subjects: Object.freeze(facetValues(of("subject"))),
     decades: Object.freeze([...decades].slice(0, MAX_FACET_VALUES).sort((a, b) => a - b)),
+    places: Object.freeze(facetValues([...of("spatial"), ...of("coverage")])),
+    collections: Object.freeze(facetValues(of("isPartOf"))),
+    hasImage: options.hasImage === true,
+    ...(sortTitle === undefined ? {} : { sortTitle }),
+    ...(sortIdentifier === undefined ? {} : { sortIdentifier }),
+    ...(years.length === 0 ? {} : { yearFrom: Math.min(...years), yearTo: Math.max(...years) }),
+    parts: Object.freeze(parts),
   });
 }
 
@@ -154,6 +239,20 @@ export async function writePublicSearchDocuments(
     if (doc.types.length > MAX_FACET_VALUES || !doc.types.every(isFacetValue)) bad();
     if (doc.subjects.length > MAX_FACET_VALUES || !doc.subjects.every(isFacetValue)) bad();
     if (doc.decades.length > MAX_FACET_VALUES || !doc.decades.every(isDecade)) bad();
+    if (doc.places.length > MAX_FACET_VALUES || !doc.places.every(isFacetValue)) bad();
+    if (doc.collections.length > MAX_FACET_VALUES || !doc.collections.every(isFacetValue)) bad();
+    if (typeof doc.hasImage !== "boolean") bad();
+    for (const key of [doc.sortTitle, doc.sortIdentifier]) {
+      if (key !== undefined && (typeof key !== "string" || key.length > MAX_SORT_KEY)) bad();
+    }
+    if ((doc.yearFrom === undefined) !== (doc.yearTo === undefined)) bad();
+    if (doc.yearFrom !== undefined) {
+      if (!isSearchYear(doc.yearFrom) || !isSearchYear(doc.yearTo)) bad();
+      if ((doc.yearTo as number) < doc.yearFrom) bad();
+    }
+    for (const part of SEARCH_PARTS) {
+      if (typeof doc.parts[part] !== "string" || doc.parts[part].length > MAX_PART_TEXT) bad();
+    }
     ids.push(id);
     rows.push(doc);
   }
@@ -193,24 +292,59 @@ async function upsert(
   // Arrays of arrays can't go through unnest as ragged rows: each record's
   // facet values go as one JSON array, unpacked in the statement.
   const texts = docs.map((d) => d.text);
-  const types = docs.map((d) => JSON.stringify(d.types));
-  const subjects = docs.map((d) => JSON.stringify(d.subjects));
-  const decades = docs.map((d) => JSON.stringify(d.decades));
+  const json = (pick: (d: PublicSearchDocument) => readonly unknown[]) =>
+    docs.map((d) => JSON.stringify(pick(d)));
+  const part = (name: SearchPart) => docs.map((d) => d.parts[name]);
   return tx.execute(sql`
     INSERT INTO public.public_search_documents AS d
-      (organization_id, site_id, record_id, document, types, subjects, decades)
+      (organization_id, site_id, record_id, document, types, subjects, decades,
+       places, collections, has_image, sort_title, sort_identifier, year_from, year_to,
+       title_words, description_words, creator_words, subject_words, identifier_words)
     SELECT ${organizationId}::uuid, ${siteId}::uuid, i.record_id,
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.words),
            ARRAY(SELECT jsonb_array_elements_text(i.types)),
            ARRAY(SELECT jsonb_array_elements_text(i.subjects)),
-           ARRAY(SELECT jsonb_array_elements_text(i.decades)::integer)
-    FROM unnest(${ids}::uuid[], ${texts}::text[], ${types}::jsonb[], ${subjects}::jsonb[],
-                ${decades}::jsonb[]) AS i(record_id, words, types, subjects, decades)
+           ARRAY(SELECT jsonb_array_elements_text(i.decades)::integer),
+           ARRAY(SELECT jsonb_array_elements_text(i.places)),
+           ARRAY(SELECT jsonb_array_elements_text(i.collections)),
+           i.has_image, i.sort_title, i.sort_identifier, i.year_from, i.year_to,
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.title_words),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.description_words),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.creator_words),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.subject_words),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.identifier_words)
+    FROM unnest(${ids}::uuid[], ${texts}::text[], ${json((d) => d.types)}::jsonb[],
+                ${json((d) => d.subjects)}::jsonb[], ${json((d) => d.decades)}::jsonb[],
+                ${json((d) => d.places)}::jsonb[], ${json((d) => d.collections)}::jsonb[],
+                ${docs.map((d) => d.hasImage)}::boolean[],
+                ${docs.map((d) => d.sortTitle ?? null)}::text[],
+                ${docs.map((d) => d.sortIdentifier ?? null)}::text[],
+                ${docs.map((d) => d.yearFrom ?? null)}::integer[],
+                ${docs.map((d) => d.yearTo ?? null)}::integer[],
+                ${part("title")}::text[], ${part("description")}::text[],
+                ${part("creator")}::text[], ${part("subject")}::text[],
+                ${part("identifier")}::text[])
+      AS i(record_id, words, types, subjects, decades, places, collections, has_image,
+           sort_title, sort_identifier, year_from, year_to, title_words, description_words,
+           creator_words, subject_words, identifier_words)
     ON CONFLICT (organization_id, site_id, record_id) DO UPDATE
       SET document = EXCLUDED.document, types = EXCLUDED.types,
-          subjects = EXCLUDED.subjects, decades = EXCLUDED.decades
-      WHERE (d.document, d.types, d.subjects, d.decades)
-        IS DISTINCT FROM (EXCLUDED.document, EXCLUDED.types, EXCLUDED.subjects, EXCLUDED.decades)`);
+          subjects = EXCLUDED.subjects, decades = EXCLUDED.decades,
+          places = EXCLUDED.places, collections = EXCLUDED.collections,
+          has_image = EXCLUDED.has_image, sort_title = EXCLUDED.sort_title,
+          sort_identifier = EXCLUDED.sort_identifier, year_from = EXCLUDED.year_from,
+          year_to = EXCLUDED.year_to, title_words = EXCLUDED.title_words,
+          description_words = EXCLUDED.description_words,
+          creator_words = EXCLUDED.creator_words, subject_words = EXCLUDED.subject_words,
+          identifier_words = EXCLUDED.identifier_words
+      WHERE (d.document, d.types, d.subjects, d.decades, d.places, d.collections, d.has_image,
+             d.sort_title, d.sort_identifier, d.year_from, d.year_to, d.title_words,
+             d.description_words, d.creator_words, d.subject_words, d.identifier_words)
+        IS DISTINCT FROM (EXCLUDED.document, EXCLUDED.types, EXCLUDED.subjects,
+             EXCLUDED.decades, EXCLUDED.places, EXCLUDED.collections, EXCLUDED.has_image,
+             EXCLUDED.sort_title, EXCLUDED.sort_identifier, EXCLUDED.year_from,
+             EXCLUDED.year_to, EXCLUDED.title_words, EXCLUDED.description_words,
+             EXCLUDED.creator_words, EXCLUDED.subject_words, EXCLUDED.identifier_words)`);
 }
 
 function checkSearch(
@@ -222,36 +356,84 @@ function checkSearch(
 ): number {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
   if (typeof query !== "string" || query.length > MAX_PUBLIC_SEARCH_QUERY) bad();
-  const { type, subject, decade } = filters;
-  if (type !== undefined && !isFacetValue(type)) bad();
-  if (subject !== undefined && !isFacetValue(subject)) bad();
-  if (decade !== undefined && !isDecade(decade)) bad();
+  if (!isSearchFilters(filters)) bad();
   // Nothing typed and nothing chosen is no search.
-  if (query.trim() === "" && type === undefined && subject === undefined && decade === undefined) {
-    bad();
-  }
+  if (query.trim() === "" && !hasFilters(filters)) bad();
   const limitMs = timeLimitMs ?? 10_000;
   if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
   return limitMs;
 }
 
-/** The hits' condition: the site, the words (when any were typed) and each facet chosen. */
+/** Whether `filters` is a well-formed narrowing (each value one the index could hold). */
+export function isSearchFilters(filters: unknown): filters is PublicSearchFilters {
+  if (typeof filters !== "object" || filters === null) return false;
+  const f = filters as Record<string, unknown>;
+  for (const key of Object.keys(f)) {
+    if (!FILTER_KEYS.has(key)) return false;
+  }
+  for (const key of ["type", "subject", "place", "collection"]) {
+    if (f[key] !== undefined && !isFacetValue(f[key])) return false;
+  }
+  if (f.decade !== undefined && !isDecade(f.decade)) return false;
+  if (f.image !== undefined && f.image !== true) return false;
+  if (f.from !== undefined && !isSearchYear(f.from)) return false;
+  if (f.to !== undefined && !isSearchYear(f.to)) return false;
+  if (typeof f.from === "number" && typeof f.to === "number" && f.to < f.from) return false;
+  return true;
+}
+
+const FILTER_KEYS: ReadonlySet<string> = new Set([
+  "type",
+  "subject",
+  "decade",
+  "place",
+  "collection",
+  "image",
+  "from",
+  "to",
+]);
+
+/** Whether anything narrows the search. */
+export function hasFilters(filters: PublicSearchFilters): boolean {
+  return Object.values(filters).some((v) => v !== undefined);
+}
+
+const PART_COLUMNS: Readonly<Record<SearchPart, Sql>> = Object.freeze({
+  title: sql`d.title_words`,
+  description: sql`d.description_words`,
+  creator: sql`d.creator_words`,
+  subject: sql`d.subject_words`,
+  identifier: sql`d.identifier_words`,
+});
+
+/**
+ * The hits' condition: the site, the words (when any were typed; in one
+ * part only when `part` is given, S-203) and each facet chosen.
+ */
 function hitsWhere(
   organizationId: string,
   siteId: string,
   query: string,
   filters: PublicSearchFilters,
+  part?: SearchPart,
 ): Sql {
-  const { type, subject, decade } = filters;
+  const { type, subject, decade, place, collection, image, from, to } = filters;
+  const words = sql`pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${query})`;
   return sql`d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
-    ${
-      query.trim() === ""
-        ? sql``
-        : sql`AND d.document @@ pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${query})`
-    }
+    ${query.trim() === "" ? sql`` : sql`AND d.document @@ ${words}`}
+    ${query.trim() === "" || part === undefined ? sql`` : sql`AND ${PART_COLUMNS[part]} @@ ${words}`}
     ${type === undefined ? sql`` : sql`AND d.types @> ARRAY[${type}::text]`}
     ${subject === undefined ? sql`` : sql`AND d.subjects @> ARRAY[${subject}::text]`}
-    ${decade === undefined ? sql`` : sql`AND d.decades @> ARRAY[${decade}::integer]`}`;
+    ${decade === undefined ? sql`` : sql`AND d.decades @> ARRAY[${decade}::integer]`}
+    ${place === undefined ? sql`` : sql`AND d.places @> ARRAY[${place}::text]`}
+    ${collection === undefined ? sql`` : sql`AND d.collections @> ARRAY[${collection}::text]`}
+    ${image === true ? sql`AND d.has_image` : sql``}
+    ${from === undefined ? sql`` : sql`AND d.year_to >= ${from}::integer`}
+    ${to === undefined ? sql`` : sql`AND d.year_from <= ${to}::integer`}`;
+}
+
+function checkPart(part: unknown): asserts part is SearchPart | undefined {
+  if (part !== undefined && !(SEARCH_PARTS as readonly unknown[]).includes(part)) bad();
 }
 
 /**
@@ -272,18 +454,33 @@ export async function searchShownOnSite(
     readonly limit: number;
     readonly offset: number;
     readonly filters?: PublicSearchFilters;
+    /** Look in one part only (S-203). */
+    readonly part?: SearchPart;
+    /** The order (S-203); relevance by default. */
+    readonly sort?: SearchSort;
     readonly timeLimitMs?: number;
   },
 ): Promise<string[]> {
   const filters = options.filters ?? {};
   const limitMs = checkSearch(organizationId, siteId, query, filters, options.timeLimitMs);
+  checkPart(options.part);
+  const sort = options.sort ?? "relevance";
+  if (!(SEARCH_SORTS as readonly unknown[]).includes(sort)) bad();
   const { limit, offset } = options;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
   if (!Number.isInteger(offset) || offset < 0 || offset > MAX_PUBLIC_SEARCH_OFFSET) bad();
   const order =
-    query.trim() === ""
-      ? sql`d.record_id`
-      : sql`pg_catalog.ts_rank(d.document,
+    sort === "date"
+      ? sql`d.year_from ASC NULLS LAST, d.year_to ASC NULLS LAST, d.record_id`
+      : sort === "date_desc"
+        ? sql`d.year_to DESC NULLS LAST, d.year_from DESC NULLS LAST, d.record_id`
+        : sort === "title"
+          ? sql`d.sort_title ASC NULLS LAST, d.record_id`
+          : sort === "identifier"
+            ? sql`d.sort_identifier ASC NULLS LAST, d.record_id`
+            : query.trim() === ""
+              ? sql`d.record_id`
+              : sql`pg_catalog.ts_rank(d.document,
               pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${query})) DESC,
             d.record_id`;
   return db.transaction(async (tx) => {
@@ -293,7 +490,7 @@ export async function searchShownOnSite(
     const rows = await tx.rows<{ id: string }>(sql`
       SELECT d.record_id::text AS id
       FROM public.public_search_documents d
-      WHERE ${hitsWhere(organizationId, siteId, query, filters)}
+      WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part)}
       ORDER BY ${order}
       LIMIT ${limit} OFFSET ${offset}`);
     return rows.map((row) => row.id);
@@ -312,11 +509,88 @@ export async function facetsOfSearch(
   organizationId: string,
   siteId: string,
   query: string,
-  options: { readonly filters?: PublicSearchFilters; readonly timeLimitMs?: number } = {},
+  options: {
+    readonly filters?: PublicSearchFilters;
+    readonly part?: SearchPart;
+    readonly timeLimitMs?: number;
+  } = {},
 ): Promise<SearchFacets> {
   const filters = options.filters ?? {};
   const limitMs = checkSearch(organizationId, siteId, query, filters, options.timeLimitMs);
-  return facetCounts(db, hitsWhere(organizationId, siteId, query, filters), limitMs);
+  checkPart(options.part);
+  return facetCounts(db, hitsWhere(organizationId, siteId, query, filters, options.part), limitMs);
+}
+
+/**
+ * How many records the site showed at the last pass match the search (S-203:
+ * the Research view's totals and each chip's "without" count), counted to
+ * `MAX_FACET_HITS` + 1 at most: a caller shows more than `MAX_FACET_HITS` as
+ * "5,000 or more". A count of public rows only, as the facets (D-155). Same
+ * checks and bound as `searchShownOnSite`.
+ */
+export async function countSearch(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  query: string,
+  options: {
+    readonly filters?: PublicSearchFilters;
+    readonly part?: SearchPart;
+    readonly timeLimitMs?: number;
+  } = {},
+): Promise<number> {
+  const filters = options.filters ?? {};
+  const limitMs = checkSearch(organizationId, siteId, query, filters, options.timeLimitMs);
+  checkPart(options.part);
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ n: string }>(sql`
+      SELECT count(*)::text AS n FROM (
+        SELECT 1 FROM public.public_search_documents d
+        WHERE ${hitsWhere(organizationId, siteId, query, filters, options.part)}
+        LIMIT ${MAX_FACET_HITS + 1}) t`);
+    return Number(rows[0]?.n ?? "0");
+  });
+}
+
+/** The most words `wordsOfSite` gives. */
+export const MAX_SITE_WORDS = 5_000;
+
+/**
+ * The words in what the site showed at the last pass (S-203's spelling
+ * suggestion on the no-results page), the ones in most records first (at most
+ * `MAX_SITE_WORDS`, letters only, 3 to 30 of them). Public words only: the
+ * index holds nothing else (D-153).
+ */
+export async function wordsOfSite(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly FacetCount[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const limitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    // ts_stat takes the statement as text: the two IDs (checked above) go in
+    // as quoted literals by format(%L), never as typed text.
+    const rows = await tx.rows<{ value: string; count: string }>(sql`
+      SELECT s.word AS value, s.ndoc::text AS count
+      FROM pg_catalog.ts_stat(pg_catalog.format(
+        'SELECT document FROM public.public_search_documents WHERE organization_id = %L::uuid AND site_id = %L::uuid',
+        ${organizationId}::text, ${siteId}::text)) AS s
+      WHERE s.word ~ '^[[:alpha:]]{3,30}$'
+      ORDER BY s.ndoc DESC, s.word
+      LIMIT ${MAX_SITE_WORDS}`);
+    return Object.freeze(
+      rows.map((r) => Object.freeze({ value: r.value, count: Number(r.count) })),
+    );
+  });
 }
 
 /**
@@ -376,7 +650,7 @@ export async function decadesOfSite(
 }
 
 /** The facets `facetChoices` can list. */
-export type ChoiceFacet = "types" | "subjects" | "decades";
+export type ChoiceFacet = "types" | "subjects" | "decades" | "places" | "collections";
 
 /** The most values `facetChoices` gives. */
 export const MAX_FACET_CHOICES = 60;
@@ -397,14 +671,22 @@ export async function facetChoices(
   options: { readonly limit?: number; readonly timeLimitMs?: number } = {},
 ): Promise<readonly FacetCount[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
-  if (!["types", "subjects", "decades"].includes(facet)) bad();
+  if (!["types", "subjects", "decades", "places", "collections"].includes(facet)) bad();
   if (typeof typed !== "string" || typed.length > MAX_FACET_VALUE || CONTROL.test(typed)) bad();
   const limit = options.limit ?? 20;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_FACET_CHOICES) bad();
   const limitMs = options.timeLimitMs ?? 10_000;
   if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
   const column =
-    facet === "types" ? sql`d.types` : facet === "subjects" ? sql`d.subjects` : sql`d.decades`;
+    facet === "types"
+      ? sql`d.types`
+      : facet === "subjects"
+        ? sql`d.subjects`
+        : facet === "places"
+          ? sql`d.places`
+          : facet === "collections"
+            ? sql`d.collections`
+            : sql`d.decades`;
   const words = typed.trim().toLowerCase();
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -442,7 +724,7 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
     );
     const rows = await tx.rows<{ facet: string; value: string; count: string }>(sql`
       WITH hits AS (
-        SELECT d.types, d.subjects, d.decades
+        SELECT d.types, d.subjects, d.decades, d.places, d.collections, d.has_image
         FROM public.public_search_documents d
         WHERE ${where}
         LIMIT ${MAX_FACET_HITS}
@@ -453,6 +735,12 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
         SELECT 'subjects', v, count(*) FROM hits, unnest(hits.subjects) AS v GROUP BY v
         UNION ALL
         SELECT 'decades', v::text, count(*) FROM hits, unnest(hits.decades) AS v GROUP BY v
+        UNION ALL
+        SELECT 'places', v, count(*) FROM hits, unnest(hits.places) AS v GROUP BY v
+        UNION ALL
+        SELECT 'collections', v, count(*) FROM hits, unnest(hits.collections) AS v GROUP BY v
+        UNION ALL
+        SELECT 'images', 'yes', count(*) FROM hits WHERE hits.has_image HAVING count(*) > 0
       ),
       ranked AS (
         SELECT facet, value, n,
@@ -470,6 +758,9 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
       types: Object.freeze(of("types")),
       subjects: Object.freeze(of("subjects")),
       decades: Object.freeze(of("decades")),
+      places: Object.freeze(of("places")),
+      collections: Object.freeze(of("collections")),
+      images: of("images")[0]?.count ?? 0,
     });
   });
 }

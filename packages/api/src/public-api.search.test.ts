@@ -345,7 +345,14 @@ describe("the search page (T-080d2)", () => {
       TypeError,
     );
     // Another site's are its own (none here).
-    expect(await facetsOfSite(w.db, w.a, w.a2)).toEqual({ types: [], subjects: [], decades: [] });
+    expect(await facetsOfSite(w.db, w.a, w.a2)).toEqual({
+      types: [],
+      subjects: [],
+      decades: [],
+      places: [],
+      collections: [],
+      images: 0,
+    });
     await expect(facetsOfSite(w.db, w.a, "not-a-site")).rejects.toThrow(TypeError);
     await expect(facetsOfSite(w.db, w.a, w.a1, { timeLimitMs: 0 })).rejects.toThrow(TypeError);
     for (const bad of [

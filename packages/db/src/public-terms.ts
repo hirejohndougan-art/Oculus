@@ -300,6 +300,7 @@ async function countIn(
     let leftOutRecords = 0;
     const fingerprints = new Map<string, string>();
     const searchDocuments = new Map<string, PublicSearchDocument>();
+    const shownDublinCore = new Map<string, Readonly<Record<string, readonly string[]>>>();
     const leftOut = new Map<string, number>();
     for (const id of ids) {
       if (shouldStop?.() === true) return refused([], "stopped", "The count was stopped.");
@@ -317,7 +318,7 @@ async function countIn(
       const { view, template, mapping, output } = one.value;
       fingerprints.set(id, createHash("sha256").update(output.oaiDcXml, "utf8").digest("hex"));
       // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
-      searchDocuments.set(id, publicSearchDocument(output.dublinCore));
+      shownDublinCore.set(id, output.dublinCore);
       const mapped = validateDublinCoreMapping(mapping, template);
       if (!mapped.ok) continue;
       const shownFields = new Set(
@@ -347,6 +348,32 @@ async function countIn(
         const shown = `${term.label}\u0000${term.uri ?? ""}`;
         tally.shown.set(shown, (tally.shown.get(shown) ?? 0) + 1);
       }
+    }
+    // Which shown records the site has a picture of (S-203's "has image"):
+    // a published asset's own image file, or a scan's for the item it
+    // represents, as the public reader's file list gives them, leaving out
+    // one found infected or released and not found clean since. Same snapshot.
+    if (!(await remaining())) return tooSlow();
+    const shownIds = [...shownDublinCore.keys()];
+    const pictured = new Set<string>();
+    for (const row of await tx.rows<{ id: string; represents: string | null }>(sql`
+      SELECT a.id::text AS id, a.represents_id::text AS represents
+      FROM public.records a
+      WHERE a.organization_id = ${organizationId}::uuid AND a.kind = 'digital_asset'
+        AND a.id = ANY (${shownIds}::uuid[])
+        AND EXISTS (
+          SELECT 1 FROM pg_catalog.jsonb_array_elements(
+            public.public_record_files(${organizationId}::uuid, ${siteId}::uuid, a.id)) AS f
+          WHERE f->>'mediaType' LIKE 'image/%'
+            AND coalesce(f->>'scanState', '') <> 'infected'
+            AND NOT (coalesce((f->>'released')::boolean, false)
+                     AND coalesce(f->>'scanState', '') <> 'clean'))`)) {
+      pictured.add(row.id);
+      if (row.represents !== null) pictured.add(row.represents);
+    }
+    for (const [id, dublinCore] of shownDublinCore) {
+      // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
+      searchDocuments.set(id, publicSearchDocument(dublinCore, { hasImage: pictured.has(id) }));
     }
     const counts = [...tallies.values()].map((t) => {
       const [label = "", uri = ""] = mostShown(t.shown).split("\u0000");
