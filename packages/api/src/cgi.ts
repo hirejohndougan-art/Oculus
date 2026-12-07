@@ -15,7 +15,9 @@
  * route, never read whole (S-199, D-282, spooled-body.ts). Likewise, when
  * the front says `answerToFile`, an answer's body over 256 KiB is written to
  * a file in the same folder and its path given as `bodyFile`; index.php
- * sends it a piece at a time and deletes it.
+ * sends it a piece at a time and deletes it. Since S-224 (D-312) such an
+ * answer is written to that file as the route makes it (a stored file
+ * streamed from the file store), never collected whole in Node first.
  *
  * The background jobs (cleanup, two-step alert notices) are off here; the
  * host's cron runs them with `cgi-cron.js` instead.
@@ -66,7 +68,9 @@ import {
   bodyDirOf,
   openSpooledBody,
   spoolAnswer,
+  takeAnswer,
   type SpooledBody,
+  type TakenAnswer,
 } from "./spooled-body.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
@@ -376,28 +380,52 @@ export async function answerWithServer(
   } else if (request.body !== undefined && request.body !== "") {
     body = Buffer.from(request.body, "base64");
   }
-  const reply = await app.inject({
+  const injectOptions = {
     method: method as InjectMethod,
     url: route.kind === "site" ? route.url : request.url,
     headers,
     remoteAddress: "127.0.0.1",
     ...(body === undefined ? {} : { payload: body }),
-  });
+  };
+  let status: number;
+  let rawHeaders: Record<string, string | number | string[] | undefined>;
+  let taken: TakenAnswer;
+  if (answerDir === undefined) {
+    const reply = await app.inject(injectOptions);
+    status = reply.statusCode;
+    rawHeaders = reply.headers;
+    taken = { kind: "bytes", body: reply.rawPayload };
+  } else {
+    // The front takes a large answer in a file (S-224, D-312): the answer
+    // is read as Oculus makes it and, past 256 KiB, written straight to the
+    // file, never collected whole here; a text answer a path site's
+    // addresses are rewritten in is still read whole.
+    const reply = await app.inject({ ...injectOptions, payloadAsStream: true });
+    status = reply.statusCode;
+    rawHeaders = reply.headers;
+    taken = await takeAnswer(
+      reply.stream(),
+      answerDir,
+      paths !== undefined && mayBeRewritten(rawHeaders),
+    );
+  }
   const replyHeaders: Record<string, string | string[]> = {};
-  for (const [name, value] of Object.entries(reply.headers)) {
+  for (const [name, value] of Object.entries(rawHeaders)) {
     if (value === undefined) continue;
     replyHeaders[name] = Array.isArray(value) ? value.map(String) : String(value);
   }
   // A public site's fixed file, marked before its rewriting: its version is
-  // of the bytes Oculus sent (S-186a, D-254).
+  // of the bytes Oculus sent (S-186a, D-254). An answer already in a file is
+  // never a versioned one (those are text, read whole above); a fixed one
+  // needs only its first bytes.
   const mark =
     route.kind === "site"
       ? staticMarkOf({
           method,
           url: route.url,
-          status: reply.statusCode,
+          status,
           headers: replyHeaders,
-          body: reply.rawPayload,
+          body: taken.kind === "bytes" ? taken.body : taken.head,
         })
       : undefined;
   // Only the mark decides the web server's copy, whatever the server said.
@@ -410,14 +438,20 @@ export async function answerWithServer(
   }
   if (mark !== undefined) outHeaders[STATIC_MARK_HEADER] = mark;
   if (mark === "versioned") outHeaders["cache-control"] = VERSIONED_CACHE_CONTROL;
+  const whole = taken.kind === "bytes" ? taken.body : Buffer.alloc(0);
   const answer =
     paths === undefined
-      ? { status: reply.statusCode, headers: outHeaders, body: reply.rawPayload }
+      ? { status, headers: outHeaders, body: whole }
       : rewriteAnswer(paths, route.kind === "site" ? route.site : undefined, {
-          status: reply.statusCode,
+          status,
           headers: outHeaders,
-          body: reply.rawPayload,
+          body: whole,
         });
+  // Already in a file (S-224): only its headers were rewritten (an empty
+  // body is left as it is). index.php sets the length from the file.
+  if (taken.kind === "file") {
+    return { status: answer.status, headers: answer.headers, body: "", bodyFile: taken.path };
+  }
   // A large answer (a PDF, a scan) goes back in a file the front sends a
   // piece at a time (S-199, D-282); inline if the file can't be written.
   if (answerDir !== undefined && answer.body.length > INLINE_BODY_BYTES) {
@@ -431,6 +465,28 @@ export async function answerWithServer(
     headers: answer.headers,
     body: answer.body.toString("base64"),
   };
+}
+
+/**
+ * Whether a path site's addresses may be rewritten in this answer
+ * (`rewriteAnswer`): any text (HTML, CSS, scripts, JSON, XML), or an answer
+ * with no type. Such an answer is read whole; a file (a PDF, a picture, a
+ * download) never is (S-224). Kept wider than `rewriteAnswer`'s own test,
+ * so nothing it would change is ever left in a file unrewritten.
+ */
+export function mayBeRewritten(
+  headers: Readonly<Record<string, string | number | string[] | undefined>>,
+): boolean {
+  let type: string | undefined;
+  for (const [name, value] of Object.entries(headers)) {
+    if (name.toLowerCase() === "content-type" && value !== undefined) {
+      type = (Array.isArray(value) ? value.join(",") : String(value)).toLowerCase();
+    }
+  }
+  if (type === undefined) return true;
+  const bare = type.split(";")[0]?.trim() ?? "";
+  if (bare === "" || bare.startsWith("text/")) return true;
+  return /json|xml|javascript|ecmascript|html|css/.test(bare);
 }
 
 /**

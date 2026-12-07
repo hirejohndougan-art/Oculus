@@ -12,11 +12,20 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { answerCgiRequest, answerDirFor, answerWithServer, requestBodyFile } from "./cgi.js";
+import {
+  answerCgiRequest,
+  answerDirFor,
+  answerWithServer,
+  mayBeRewritten,
+  requestBodyFile,
+} from "./cgi.js";
+import { fileReply } from "./file-replies.js";
 import type { OculusRoute } from "./routes.js";
 import { openSpooledBody } from "./spooled-body.js";
 import { testServer } from "./test-server.fixtures.js";
@@ -54,13 +63,46 @@ beforeAll(async () => {
     path: "/big",
     handler: (request) => ({ pad: "z".repeat(Number(request.query.n ?? "0")) }),
   };
-  ({ app } = await testServer({}, [route, big]));
+  // A stored file streamed from the file store (S-224): `n` bytes, each its
+  // offset's low byte, made a piece at a time as they are asked for; with
+  // `fail`, the store fails half-way.
+  const stream: OculusRoute = {
+    method: "GET",
+    path: "/stream",
+    handler: (request) => {
+      const n = Number(request.query.n ?? "0");
+      const fail = request.query.fail === "1";
+      return fileReply({
+        body: () => Readable.from(pieces(n, fail)),
+        size: n,
+        mediaType: "application/pdf",
+        fileName: "deed.pdf",
+      });
+    },
+  };
+  ({ app } = await testServer({}, [route, big, stream]));
 });
 
 afterAll(async () => {
   await app.close();
   rmSync(root, { recursive: true, force: true });
 });
+
+/** The largest growth in memory held outside the JS heap while a stream was read. */
+let peakArrayBuffers = 0;
+let startArrayBuffers = 0;
+
+function* pieces(n: number, fail: boolean): Generator<Buffer> {
+  const PIECE = 64 * 1024;
+  for (let at = 0; at < n; at += PIECE) {
+    if (fail && at >= n / 2) throw new Error("the store failed");
+    const used = process.memoryUsage().arrayBuffers - startArrayBuffers;
+    if (used > peakArrayBuffers) peakArrayBuffers = used;
+    const piece = Buffer.alloc(Math.min(PIECE, n - at));
+    for (let i = 0; i < piece.length; i++) piece[i] = (at + i) & 0xff;
+    yield piece;
+  }
+}
 
 let n = 0;
 function spool(bytes: Buffer): string {
@@ -206,6 +248,122 @@ describe("a large answer in one-request mode (S-199)", () => {
       chmodSync(dir, 0o700);
     }
     expect((await get(300 * 1024, "relative/bodies")).bodyFile).toBeUndefined();
+  });
+});
+
+describe("a stored file's answer (S-224)", () => {
+  const get = (query: string, answerDir?: string) =>
+    answerWithServer(
+      app,
+      undefined,
+      { kind: "other" },
+      "GET",
+      { method: "GET", url: `/stream?${query}`, headers: { host: "localhost" } },
+      undefined,
+      answerDir,
+    );
+  const bodyFiles = () => readdirSync(dir).filter((name) => name.startsWith("body-"));
+
+  it("is written to the body file as it streams, never held whole in Node", async () => {
+    const size = 96 * 1024 * 1024 + 5;
+    global.gc?.();
+    startArrayBuffers = process.memoryUsage().arrayBuffers;
+    peakArrayBuffers = 0;
+    const answer = await get(`n=${String(size)}`, dir);
+    expect(answer.status).toBe(200);
+    expect(answer.body).toBe("");
+    expect(answer.headers["content-type"]).toBe("application/octet-stream");
+    const file = String(answer.bodyFile);
+    expect(file.startsWith(`${dir}/body-`)).toBe(true);
+    const stats = statSync(file);
+    expect(stats.size).toBe(size);
+    expect(stats.mode & 0o777).toBe(0o600);
+    const bytes = readFileSync(file);
+    let wrong = -1;
+    for (let i = 0; i < bytes.length; i++) {
+      if (bytes[i] !== (i & 0xff)) {
+        wrong = i;
+        break;
+      }
+    }
+    expect(wrong).toBe(-1);
+    rmSync(file);
+    // Before S-224 the whole 96 MiB was collected first; now a few pieces.
+    expect(peakArrayBuffers).toBeLessThan(32 * 1024 * 1024);
+  });
+
+  it("stays inline when small, or when the front takes no file", async () => {
+    const small = await get("n=1000", dir);
+    expect(small.bodyFile).toBeUndefined();
+    expect(Buffer.from(small.body, "base64")).toHaveLength(1000);
+    const exactly = await get(`n=${String(256 * 1024)}`, dir);
+    expect(exactly.bodyFile).toBeUndefined();
+    const old = await get(`n=${String(300 * 1024)}`);
+    expect(old.bodyFile).toBeUndefined();
+    expect(Buffer.from(old.body, "base64")).toHaveLength(300 * 1024);
+  });
+
+  it("is read into memory, as before, when the folder isn't private", async () => {
+    chmodSync(dir, 0o777);
+    try {
+      const answer = await get(`n=${String(400 * 1024)}`, dir);
+      expect(answer.bodyFile).toBeUndefined();
+      expect(Buffer.from(answer.body, "base64")).toHaveLength(400 * 1024);
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+  });
+
+  it("fails the request when the store fails part-way, leaving no file", async () => {
+    const before = bodyFiles();
+    await expect(get(`n=${String(2 * 1024 * 1024)}&fail=1`, dir)).rejects.toThrow();
+    expect(bodyFiles()).toEqual(before);
+  });
+
+  it("is answered with headers only for HEAD", async () => {
+    const answer = await answerWithServer(
+      app,
+      undefined,
+      { kind: "other" },
+      "HEAD",
+      { method: "HEAD", url: `/stream?n=${String(1024 * 1024)}`, headers: { host: "localhost" } },
+      undefined,
+      dir,
+    );
+    expect(answer.status).toBe(200);
+    expect(answer.body).toBe("");
+    expect(answer.bodyFile).toBeUndefined();
+  });
+});
+
+describe("which answers a path site may rewrite (S-224)", () => {
+  it("text of every kind, and an answer with no type, are read whole", () => {
+    for (const type of [
+      "text/html; charset=utf-8",
+      "text/css",
+      "application/json",
+      "application/ld+json",
+      "application/xml",
+      "image/svg+xml",
+      "application/javascript",
+      "text/javascript",
+      "application/manifest+json",
+      "",
+    ]) {
+      expect(mayBeRewritten({ "content-type": type }), type).toBe(true);
+    }
+    expect(mayBeRewritten({})).toBe(true);
+  });
+
+  it("files are not", () => {
+    for (const type of [
+      "application/pdf",
+      "application/octet-stream",
+      "image/jpeg",
+      "font/woff2",
+    ]) {
+      expect(mayBeRewritten({ "Content-Type": type }), type).toBe(false);
+    }
   });
 });
 

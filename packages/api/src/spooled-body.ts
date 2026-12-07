@@ -172,37 +172,131 @@ export async function sweepSpooledBodies(
   return removed;
 }
 
+/** A new, empty answer file in the body folder, open for writing. */
+export interface AnswerFile {
+  readonly path: string;
+  readonly handle: FileHandle;
+}
+
 /**
- * Writes a large answer's body to a new private file in the body folder
- * (S-199, D-282), for index.php to send a piece at a time and delete: the
- * answer then never goes base64 into JSON, in Node or in PHP. The file's
- * path, or undefined when it can't be written (the answer then goes inline,
- * as before). The folder is made mode 700 when missing, and used only when
- * it is this account's alone; the file is new (never over another, never
- * through a link) and mode 600.
+ * Makes a new private file in the body folder for an answer (S-199,
+ * S-224): the folder is made mode 700 when missing, and used only when it
+ * is this account's alone; the file is new (never over another, never
+ * through a link) and mode 600. Undefined when that can't be done.
  */
-export async function spoolAnswer(bodyDir: string, bytes: Uint8Array): Promise<string | undefined> {
+export async function createAnswerFile(bodyDir: string): Promise<AnswerFile | undefined> {
   if (!isAbsolute(bodyDir)) return undefined;
-  let path: string | undefined;
   try {
     await mkdir(bodyDir, { recursive: true, mode: 0o700 });
     const dir = await realpath(bodyDir);
     const stats = await lstat(dir);
     if (!stats.isDirectory() || !ownedPrivately(stats, 0o077)) return undefined;
-    path = join(dir, `body-${randomBytes(16).toString("hex")}.tmp`);
+    const path = join(dir, `body-${randomBytes(16).toString("hex")}.tmp`);
     const handle = await open(
       path,
       constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
       0o600,
     );
-    try {
-      await handle.writeFile(bytes);
-    } finally {
-      await handle.close();
-    }
-    return path;
+    return { path, handle };
   } catch {
-    if (path !== undefined) await unlink(path).catch(() => undefined);
     return undefined;
+  }
+}
+
+/**
+ * Writes a large answer's body to a new private file in the body folder
+ * (S-199, D-282), for index.php to send a piece at a time and delete: the
+ * answer then never goes base64 into JSON, in Node or in PHP. The file's
+ * path, or undefined when it can't be written (the answer then goes inline,
+ * as before).
+ */
+export async function spoolAnswer(bodyDir: string, bytes: Uint8Array): Promise<string | undefined> {
+  const file = await createAnswerFile(bodyDir);
+  if (file === undefined) return undefined;
+  try {
+    try {
+      await file.handle.writeFile(bytes);
+    } finally {
+      await file.handle.close();
+    }
+    return file.path;
+  } catch {
+    await unlink(file.path).catch(() => undefined);
+    return undefined;
+  }
+}
+
+/** What `takeAnswer` read: the bytes, or the file they were written to. */
+export type TakenAnswer =
+  | { readonly kind: "bytes"; readonly body: Buffer }
+  | {
+      readonly kind: "file";
+      readonly path: string;
+      readonly size: number;
+      /** The first bytes (at least one when `size` is): for checks that only look at the start. */
+      readonly head: Buffer;
+    };
+
+/**
+ * Reads an answer's body as it is made (S-224, D-312): up to
+ * `INLINE_BODY_BYTES` it is kept in memory and given back as bytes; past
+ * that, unless `keepWhole`, what was read and everything after it is
+ * written straight to a new private file in the body folder, one piece at
+ * a time, so Node never holds more than a piece of a large file answer
+ * (an 84 MB PDF costs no more memory than a small one). When the file
+ * can't be made the rest is read into memory, as before S-224.
+ *
+ * A stream that fails part-way throws, and its file is deleted: the caller
+ * answers 503 as it did when the whole answer failed.
+ */
+export async function takeAnswer(
+  stream: AsyncIterable<unknown>,
+  bodyDir: string | undefined,
+  keepWhole: boolean,
+): Promise<TakenAnswer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let file: AnswerFile | undefined;
+  let head: Buffer | undefined;
+  try {
+    for await (const piece of stream) {
+      const chunk = Buffer.isBuffer(piece) ? piece : Buffer.from(piece as Uint8Array);
+      if (chunk.byteLength === 0) continue;
+      size += chunk.byteLength;
+      if (file !== undefined) {
+        await writeAll(file.handle, chunk);
+        continue;
+      }
+      chunks.push(chunk);
+      if (size > INLINE_BODY_BYTES && !keepWhole && bodyDir !== undefined && head === undefined) {
+        file = await createAnswerFile(bodyDir);
+        // The file can't be made: the rest in memory, as before.
+        head = Buffer.alloc(0);
+        if (file !== undefined) {
+          head = chunks[0] ?? Buffer.alloc(0);
+          for (const held of chunks) await writeAll(file.handle, held);
+          chunks.length = 0;
+        }
+      }
+    }
+    if (file === undefined) return { kind: "bytes", body: Buffer.concat(chunks) };
+    await file.handle.close();
+    return { kind: "file", path: file.path, size, head: head ?? Buffer.alloc(0) };
+  } catch (error) {
+    if (file !== undefined) {
+      await file.handle.close().catch(() => undefined);
+      await unlink(file.path).catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+/** Writes all of `chunk` (a write may take less than it is given). */
+async function writeAll(handle: FileHandle, chunk: Buffer): Promise<void> {
+  let at = 0;
+  while (at < chunk.byteLength) {
+    const { bytesWritten } = await handle.write(chunk, at, chunk.byteLength - at);
+    if (bytesWritten <= 0) throw new Error("the answer file took no bytes");
+    at += bytesWritten;
   }
 }
