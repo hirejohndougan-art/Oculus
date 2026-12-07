@@ -529,6 +529,15 @@ describe("nameGroups (T-138e2)", () => {
     const smithInList = inList.groups.find((g) => g.key === "john smith");
     expect(doe?.records.map((r) => r.recordId)).toEqual([b, f]);
     expect(smithInList?.records.map((r) => r.recordId)).toEqual([b]);
+    // Linked to an authority whose name has more words: done all the same.
+    const g = await make(w.s1, "Invented letter G", {
+      names_text: ["Ada Teller"],
+      subjects: [{ recordId: w.unused, label: "Teller, Ada, 1850-1920" }],
+    });
+    const again = ok(
+      await service.nameGroups(c1, { ...opts, textField: "names_text", linkField: "subjects" }),
+    );
+    expect(JSON.stringify(again)).not.toContain(g);
   });
 
   it("refuses a template, field or option it can't use", async () => {

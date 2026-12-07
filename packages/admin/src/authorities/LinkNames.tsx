@@ -123,6 +123,10 @@ export async function linkGroup(
     const base = `/api/records/${encodeURIComponent(r.recordId)}`;
     try {
       const reply = await api<ReadRecordReply>(base, { site: siteId });
+      if (!reply.can.edit) {
+        failed.push({ title: r.title, problem: "You may not edit this record." });
+        continue;
+      }
       if (!stillNamed(reply.record, textField, r.name)) {
         changedSince += 1;
         continue;

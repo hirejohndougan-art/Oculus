@@ -15,7 +15,14 @@
  *
  * STAFF ONLY.
  */
-import { authorityNameKey, isFieldKey, isTemplateKey, issue, type RecordId } from "@oculus/core";
+import {
+  RECORD_KINDS,
+  authorityNameKey,
+  isFieldKey,
+  isTemplateKey,
+  issue,
+  type RecordId,
+} from "@oculus/core";
 import { readAuthorities, readTemplate, recordsWithNames, sql, type NamedRecord } from "@oculus/db";
 import { own } from "./admin.js";
 import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
@@ -123,7 +130,7 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
             "linkField is a link field of the template.",
           );
         }
-        const linkKinds: readonly string[] = link.recordKinds ?? ["agent", "place", "event"];
+        const linkKinds: readonly string[] = link.recordKinds ?? RECORD_KINDS;
         await tx.rows(
           sql`SELECT set_config('statement_timeout', ${String(searchTimeoutMs)}, true)`,
         );
@@ -141,13 +148,22 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
           );
           const groups = new Map<string, Building>();
           for (const record of read.records) {
-            const linkedKeys = new Set(record.linkedLabels.map((l) => authorityNameKey(l)));
+            // A link labelled with the authority's name (its words may be more:
+            // "Teller, Ada, 1850-1920" for "Ada Teller") marks the name done.
+            const linkedWords = record.linkedLabels.map(
+              (l) => new Set(authorityNameKey(l).split(" ")),
+            );
             const seen = new Set<string>();
             for (const raw of record.names) {
               const name = raw.trim();
               const key = authorityNameKey(name);
               if (key === "" || seen.has(key)) continue;
-              if (onlyUnlinked && linkedKeys.has(key)) continue;
+              if (
+                onlyUnlinked &&
+                linkedWords.some((words) => key.split(" ").every((w) => words.has(w)))
+              ) {
+                continue;
+              }
               seen.add(key);
               let group = groups.get(key);
               if (group === undefined) {
