@@ -20,7 +20,12 @@ export {
   lcTermsWithoutUri,
   staleLinkLabels,
 } from "./data-cleaning.js";
-export { MAX_NAME_RECORDS, recordsWithNames } from "./free-text-names.js";
+export {
+  MAX_NAME_RECORDS,
+  MAX_NAME_SCAN,
+  NAME_RECORDS_CHUNK,
+  recordsWithNames,
+} from "./free-text-names.js";
 export {
   MAX_EXHIBITIONS,
   MAX_EXHIBITION_VERSIONS,
