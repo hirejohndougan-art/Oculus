@@ -56,7 +56,12 @@ type Fields =
 
 type Text = Record<Fields, string>;
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+/** Today on this computer's calendar (not UTC: a US evening is still today). */
+const today = (): string => {
+  const d = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${String(d.getFullYear())}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
 
 function textOf(d: Deaccession | undefined): Text {
   return {
@@ -87,6 +92,11 @@ function textOf(d: Deaccession | undefined): Text {
 function given(value: string): string | undefined {
   const v = value.trim();
   return v === "" ? undefined : v;
+}
+
+/** A note as typed (not trimmed, so a stored one is sent back exactly); an empty box left out. */
+function note(value: string): string | undefined {
+  return value.trim() === "" ? undefined : value;
 }
 
 function only<T extends Record<string, unknown>>(o: T): Partial<T> {
@@ -121,9 +131,9 @@ export function deaccessionBody(
             by: me,
             decidedOn: given(text.decidedOn),
             minute: given(text.minute),
-            note: given(text.approvalNote),
+            note: note(text.approvalNote),
           })
-        : only({ kind: "person", by: me, approvedOn: today(), note: given(text.approvalNote) })
+        : only({ kind: "person", by: me, approvedOn: today(), note: note(text.approvalNote) })
       : stored?.approval;
   const method = given(text.method);
   const disposal =
@@ -139,16 +149,16 @@ export function deaccessionBody(
           currency: given(text.currency),
           proceedsFund: given(text.proceedsFund),
           disposedOn: given(text.disposedOn),
-          note: given(text.disposalNote),
+          note: note(text.disposalNote),
         });
   const reviewed =
     step === "approve" ? text.restrictionsReviewed === "yes" : stored?.restrictionsReviewed;
   return {
     ...(only({
-      reasonNote: given(text.reasonNote),
+      reasonNote: note(text.reasonNote),
       notifiedOn: text.donorNotice === "notified" ? given(text.notifiedOn) : undefined,
-      notes: given(text.notes),
-      rejectionNote: step === "reject" ? given(text.rejectionNote) : undefined,
+      notes: note(text.notes),
+      rejectionNote: step === "reject" ? note(text.rejectionNote) : undefined,
       completedOn: step === "complete" ? today() : stored?.completedOn,
     }) as Record<string, string>),
     ...(approval === undefined
@@ -231,7 +241,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
   const action = (step: Step, label: string, variant: "primary" | "secondary" = "secondary") => (
     <Button
       variant={variant}
-      isDisabled={busy}
+      isDisabled={busy || (step === "approve" && me === "")}
       onPress={() => {
         void save(step);
       }}
@@ -331,7 +341,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         <ul>
           {recordIds.map((id) => (
             <li key={id}>
-              <TextLink href={`/records/${id}`}>{nameOf(id)}</TextLink>{" "}
+              {nameOf(id)}{" "}
               {proposing ? (
                 <Button
                   variant="secondary"
@@ -476,18 +486,24 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
           {view !== undefined ? action("cancel", "Cancel the deaccession") : null}
         </div>
       ) : null}
-      {status === undefined ? null : (
-        <div role="status">
-          <Note tone={status.tone}>{status.text}</Note>
-          {status.issues === undefined || status.issues.length === 0 ? null : (
-            <ul className={styles.issues}>
-              {status.issues.map((t, i) => (
-                <li key={String(i)}>{t}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {/* Always there, so screen readers announce what appears in it. */}
+      <div role="status">
+        {status?.tone === "green" ? <Note tone="green">{status.text}</Note> : null}
+      </div>
+      <div role="alert">
+        {status?.tone === "amber" ? (
+          <>
+            <Note tone="amber">{status.text}</Note>
+            {status.issues === undefined || status.issues.length === 0 ? null : (
+              <ul className={styles.issues}>
+                {status.issues.map((t, i) => (
+                  <li key={String(i)}>{t}</li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : null}
+      </div>
     </>
   );
 }
