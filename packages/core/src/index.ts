@@ -343,6 +343,7 @@ export type {
 
 export {
   COLLECTION_EVENT_TYPES,
+  MAX_EVENT_LINE,
   isCollectionEventId,
   newCollectionEventId,
   validateCollectionEvent,

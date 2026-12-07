@@ -66,7 +66,7 @@ export function eventName(event: Pick<CollectionEvent, "type" | "label">): strin
 }
 
 /** Today in the browser's time zone, `YYYY-MM-DD` (the server checks against the organization's). */
-function localToday(): string {
+export function localToday(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

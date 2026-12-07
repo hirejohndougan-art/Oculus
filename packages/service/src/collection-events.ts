@@ -18,6 +18,7 @@ import {
   holdsForWholeCatalog,
   isRecordId,
   issue,
+  MAX_EVENT_LINE,
   newCollectionEventId,
   validateCollectionEvent,
   type Access,
@@ -209,3 +210,52 @@ export function collectionEventOperations(run: Runner): CollectionEventOperation
     },
   };
 }
+
+/** An event an action adds by itself (T-159b2). */
+export interface AutomaticEvent {
+  readonly recordId: RecordId;
+  readonly type: "rehoused" | "digitized" | "appraised";
+  /** The day of the action; a day after the organization's today is taken as today. */
+  readonly on: string;
+  readonly outcome?: string;
+}
+
+/**
+ * Adds the events an action causes (T-159b2, D-331), in the action's own
+ * transaction and as the person who did it: a merge of containers or a
+ * rehousing move adds "rehoused". The caller has already checked that the
+ * person may edit every record named. An outcome is cut to one line of
+ * `MAX_EVENT_LINE` characters. An event that doesn't validate (it can't,
+ * from these inputs) throws rather than being left out silently.
+ */
+export async function addAutomaticEvents(
+  tx: Queryable,
+  org: OrganizationId,
+  userId: string,
+  events: readonly AutomaticEvent[],
+): Promise<number> {
+  if (events.length === 0) return 0;
+  const [row] = await tx.rows<{ today: string | null }>(
+    sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+  );
+  const today = row?.today ?? new Date().toISOString().slice(0, 10);
+  let added = 0;
+  for (const e of events) {
+    const fields: Record<string, unknown> = {
+      id: newCollectionEventId(),
+      organizationId: org,
+      recordId: e.recordId,
+      type: e.type,
+      on: e.on > today ? today : e.on,
+    };
+    const outcome = e.outcome?.replace(/\s+/g, " ").trim().slice(0, MAX_EVENT_LINE).trim();
+    if (outcome !== undefined && outcome !== "") fields.outcome = outcome;
+    const checked = validateCollectionEvent(fields, today);
+    if (!checked.ok) throw new Error("An automatic event didn't validate.");
+    const saved = await insertCollectionEvent(tx, checked.value, userId);
+    if (!saved.ok) throw new Error("An automatic event's record is missing.");
+    added += 1;
+  }
+  return added;
+}
+
