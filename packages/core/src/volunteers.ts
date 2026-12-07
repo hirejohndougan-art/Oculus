@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { type Validated } from "./issues.js";
 import { checkDonorDay, checkDonorLine, checkDonorNote } from "./memberships.js";
 import { isOrganizationId, type OrganizationId } from "./organizations.js";
-import { IssueList } from "./plain-data.js";
+import { IssueList, type JsonValue } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
 import { MAX_STORAGE_NOTE_LENGTH, guarded, readTop, unknownKeys } from "./storage.js";
 
@@ -121,7 +121,7 @@ export function validateVolunteer(input: unknown): Validated<Volunteer> {
         issues.add(["skills"], "too_many", `At most ${String(MAX_VOLUNTEER_SKILLS)} skills.`);
       }
       const seen = new Set<string>();
-      skills.forEach((skill, i) => {
+      (skills as readonly JsonValue[]).forEach((skill, i) => {
         checkDonorLine(skill, ["skills", i], "skill", true, issues);
         if (typeof skill === "string" && skill.length > MAX_SKILL_LENGTH) {
           issues.add(

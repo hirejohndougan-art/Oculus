@@ -250,7 +250,7 @@ import {
   loanApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
-import { giftApiRoutes, membershipApiRoutes } from "./memberships-api.js";
+import { giftApiRoutes, membershipApiRoutes, volunteerApiRoutes } from "./memberships-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -838,6 +838,7 @@ export function refused(
         // missing one alike (T-142c).
         (i.code === "unknown_gift" && onPath(i, "giftId")) ||
         (i.code === "unknown_pledge" && onPath(i, "pledgeId")) ||
+        (i.code === "unknown_hours" && onPath(i, "entryId")) ||
         // Another organization's location, container profile or barcode
         // and a missing one alike (T-133b).
         (i.code === "unknown_location" && onPath(i, "locationId")) ||
@@ -2950,6 +2951,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...exhibitionApiRoutes({ service, log, signedIn }),
     ...membershipApiRoutes({ service, log, signedIn }),
     ...giftApiRoutes({ service, log, signedIn }),
+    ...volunteerApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).
