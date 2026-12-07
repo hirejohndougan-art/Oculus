@@ -524,6 +524,27 @@ describe("every role against every operation", () => {
         [NP, NP, NP, NP, NP, NP, "ok", NP],
       ],
       [
+        // S-309 (D-342): allowing the password alone is a System setting
+        // too, so only system managers allow it.
+        "allow the password alone",
+        async (_, c) => {
+          const current = ok(await service.readSystemSettings(ctxOf(w.a, root)));
+          const allowing =
+            JSON.stringify(current.settings.secondStepMethods) === '["password","authenticator"]';
+          return service.changeSystemSettings(
+            c,
+            {
+              ...current.settings,
+              secondStepMethods: allowing
+                ? ["email", "authenticator"]
+                : ["password", "authenticator"],
+            },
+            { expectedVersion: current.version },
+          );
+        },
+        [NP, NP, NP, NP, NP, NP, "ok", NP],
+      ],
+      [
         "list my sites",
         (_, c) => service.listMySites(c),
         ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"],

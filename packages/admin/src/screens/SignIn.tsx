@@ -5,6 +5,8 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { endSession } from "../session";
 import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { Button, Field, Note, TextLink } from "../components/ui";
@@ -15,6 +17,7 @@ export const WRONG_PASSWORD =
 
 export function SignIn() {
   const navigate = useNavigate();
+  const queries = useQueryClient();
   const location = useLocation();
   const notice = (location.state as SignInNotice | null)?.notice;
   const [email, setEmail] = useState("");
@@ -34,6 +37,14 @@ export function SignIn() {
     try {
       const reply = await api<PendingState>("/api/sign-in", { body: { email, password } });
       setPassword("");
+      if (reply.next === "signed_in") {
+        // S-309 (D-342): the sign-in rules allow the password alone and this
+        // person has no set-up, so the password step signed them in. A new
+        // session: nothing of an earlier one may show.
+        endSession(queries, { keepCsrfToken: true });
+        await navigate("/", { replace: true });
+        return;
+      }
       // Only someone who must set up two-step sign-in goes to set it up. A
       // code, or the desktop version's sign-in without one (T-105b, D-216),
       // is the code screen's: it signs the desktop in by itself.
@@ -52,7 +63,7 @@ export function SignIn() {
   return (
     <AuthLayout
       title="Sign in"
-      intro="Sign in to catalog, arrange and publish the collection. You'll need your password and your sign-in code."
+      intro="Sign in to catalog, arrange and publish the collection. You'll need your password, and your sign-in code if you use one."
     >
       {notice === undefined ? null : <Note tone="blue">{notice}</Note>}
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>

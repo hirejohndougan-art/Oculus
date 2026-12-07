@@ -3593,13 +3593,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["settings"], reply);
         if (extra) return extra;
         recentSignIn(session);
-        // T-104b (D-215): "emailed code only" needs mail that really goes out.
+        // T-104b (D-215): "emailed code only" needs mail that really goes
+        // out, in either form of the rule (S-309); with the password alone
+        // or an authenticator also allowed, someone can still sign in.
         const asked: unknown = body.settings;
+        const rule: unknown =
+          typeof asked === "object" && asked !== null
+            ? Object.getOwnPropertyDescriptor(asked, "secondStepMethods")?.value
+            : undefined;
         if (
           options.mailAvailable !== true &&
-          typeof asked === "object" &&
-          asked !== null &&
-          Object.getOwnPropertyDescriptor(asked, "secondStepMethods")?.value === "email"
+          (rule === "email" ||
+            (Array.isArray(rule) &&
+              (rule as unknown[]).length === 1 &&
+              (rule as unknown[])[0] === "email"))
         ) {
           throw new Refusal(409, "mail_not_set_up");
         }

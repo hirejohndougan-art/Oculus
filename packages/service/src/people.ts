@@ -859,7 +859,12 @@ export function peopleOperations(
         target.value.userId,
         input,
         deliver,
-        { onError: report("resetSecondFactor"), memberOf: context.organizationId },
+        // S-309: no code only for the password alone's rule, never a desktop mark.
+        {
+          onError: report("resetSecondFactor"),
+          memberOf: context.organizationId,
+          serverInstall: true,
+        },
       );
       if (!reset.ok) return fromDatabase(reset);
       await logAfter(context, "resetPersonSecondStep", {

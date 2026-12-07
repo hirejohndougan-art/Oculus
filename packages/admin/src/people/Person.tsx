@@ -12,6 +12,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
+import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";
 import { useReauthenticated } from "./Reauth";
 import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoles } from "./shared";
@@ -34,6 +35,9 @@ export function Person() {
   const [status, setStatus] = useState<{ tone: "green" | "amber"; text: string }>();
   const [busy, setBusy] = useState(false);
   const [adminCode, setAdminCode] = useState("");
+  // S-309 (D-342): a system manager the sign-in rules let in with the
+  // password alone resets without a code (never someone's authenticator).
+  const passwordOnly = useMe().data?.passwordOnly === true;
   const [confirmedIdentity, setConfirmedIdentity] = useState(false);
   const [newRole, setNewRole] = useState("");
   const [newSite, setNewSite] = useState("");
@@ -293,7 +297,7 @@ export function Person() {
               id="two-step"
               title="Reset their two-step sign-in?"
               confirmLabel="Reset two-step sign-in"
-              isDisabled={busy || adminCode.trim() === ""}
+              isDisabled={busy || (!passwordOnly && adminCode.trim() === "")}
               onCancel={() => {
                 setOpen(undefined);
               }}
@@ -302,7 +306,14 @@ export function Person() {
                   const typed = adminCode.trim();
                   const reply = await api<{ delivered: boolean; ended: number }>(
                     `${path}/reset-two-step`,
-                    { body: /^\d{6}$/.test(typed) ? { code: typed } : { recoveryCode: typed } },
+                    {
+                      body:
+                        passwordOnly && typed === ""
+                          ? {}
+                          : /^\d{6}$/.test(typed)
+                            ? { code: typed }
+                            : { recoveryCode: typed },
+                    },
                   );
                   setAdminCode("");
                   return reply.delivered
@@ -315,13 +326,15 @@ export function Person() {
                 Their authenticator and recovery codes stop working and they are signed out
                 everywhere. They set it up again with a one-time code sent to their email.
               </p>
-              <Field
-                label="Your own code (from your app), or one of your recovery codes"
-                name="admin-code"
-                autoComplete="one-time-code"
-                value={adminCode}
-                onChange={setAdminCode}
-              />
+              {passwordOnly ? null : (
+                <Field
+                  label="Your own code (from your app), or one of your recovery codes"
+                  name="admin-code"
+                  autoComplete="one-time-code"
+                  value={adminCode}
+                  onChange={setAdminCode}
+                />
+              )}
             </Confirm>
           ) : null}
         </section>

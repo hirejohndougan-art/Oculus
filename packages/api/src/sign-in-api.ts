@@ -66,6 +66,7 @@ import {
   throttleSourceKey,
   type Issue,
   type OrganizationId,
+  type SecondStepRule,
 } from "@oculus/core";
 import {
   acceptInvitation,
@@ -73,6 +74,7 @@ import {
   authenticatorMoveFor,
   beginSession,
   completeDesktopSignIn,
+  completePasswordOnlySignIn,
   completePasswordReset,
   completeSecondStep,
   confirmAuthenticatorMove,
@@ -81,6 +83,7 @@ import {
   endSession,
   lockedSites,
   organizationChoices,
+  passwordOnlyFor,
   pendingSignInState,
   readOrganization,
   readSiteProtection,
@@ -611,12 +614,21 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     readonly next: "code" | "set_up";
     readonly method: "authenticator" | "email" | null;
     readonly sentTo: string | null;
-    readonly rule: "authenticator" | "email" | "either";
+    readonly rule: SecondStepRule;
+    readonly passwordOnly: boolean;
     readonly desktop: boolean;
     readonly enrolmentTokenRequired: boolean;
     readonly systemManager: boolean;
   }) {
-    const next = options.desktop === true && state.desktop ? ("desktop" as const) : state.next;
+    // S-309 (D-342): `password` when the sign-in rule allows the password
+    // alone and the person has no set-up: the sign-in completes without a
+    // code (`POST /api/sign-in/password`, or at once in `POST /api/sign-in`).
+    const next =
+      options.desktop === true && state.desktop
+        ? ("desktop" as const)
+        : state.passwordOnly
+          ? ("password" as const)
+          : state.next;
     const methods = allowedSecondStepMethods(state.rule, mailAvailable);
     return {
       // T-105b (D-216): the desktop launcher signs in without a code someone
@@ -682,11 +694,29 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (previous !== undefined && previous !== started.token) {
           await endSession(db, previous, { onError: onError("endSession") });
         }
-        reply.setCookie(OCULUS_COOKIES.session, started.token);
-        const state = await pendingSignInState(db, started.token, {
+        let state = await pendingSignInState(db, started.token, {
           onError: onError("pendingState"),
         });
         if (!state.ok) throw fixedAnswer(state.code);
+        if (state.passwordOnly && !(options.desktop === true && state.desktop)) {
+          // S-309 (D-342): the sign-in rule allows the password alone and
+          // this person has no set-up, so the session becomes full now (the
+          // database checks the rule and the set-up again). A choice of
+          // organization, or anything else, is left to the code screen,
+          // which asks `POST /api/sign-in/password`.
+          const done = await completePasswordOnlySignIn(
+            db,
+            started.token,
+            { source },
+            { onError: onError("completePasswordOnlySignIn") },
+          );
+          if (done.ok) return { next: "signed_in", ...signedIn(reply, done.token, done.session) };
+          state = await pendingSignInState(db, started.token, {
+            onError: onError("pendingState"),
+          });
+          if (!state.ok) throw fixedAnswer(state.code);
+        }
+        reply.setCookie(OCULUS_COOKIES.session, started.token);
         return {
           expiresAt: state.expiresAt,
           setUpLinkRequired: state.enrolmentTokenRequired,
@@ -826,6 +856,29 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           token,
           { source, ...(organizationId === undefined ? {} : { organizationId }) },
           { onError: onError("completeDesktopSignIn") },
+        );
+        if (done.ok) return signedIn(reply, done.token, done.session);
+        return secondStepRefusal(reply, token, done);
+      },
+    },
+    {
+      // S-309 (D-342): signing in with the password alone, for someone with
+      // no set-up while the sign-in rule allows it (the database checks
+      // both again), with the organization chosen if one must be.
+      method: "POST",
+      path: "/api/sign-in/password",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const token = cookieToken(request, true);
+        const body = textBody(request, ["organizationId"]);
+        await limitAddress(source);
+        const organizationId = organizationOf(body.organizationId);
+        const done = await completePasswordOnlySignIn(
+          db,
+          token,
+          { source, ...(organizationId === undefined ? {} : { organizationId }) },
+          { onError: onError("completePasswordOnlySignIn") },
         );
         if (done.ok) return signedIn(reply, done.token, done.session);
         return secondStepRefusal(reply, token, done);
@@ -1002,14 +1055,13 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const source = sourceOf(request);
         const { token } = await fullSessionOf(request, true);
         const body = textBody(request, ["password", "code", "recoveryCode"]);
-        // No code at all only from the desktop launcher (T-105b, D-216); the
-        // database still asks for one unless this is a desktop install and
-        // the person has no set-up.
-        const noCode = body.code === undefined && body.recoveryCode === undefined;
+        // No code at all: the desktop's (T-105b, D-216), or the password
+        // alone's while the sign-in rule allows it (S-309, D-342); the
+        // database still asks for one unless one of those holds and the
+        // person has no set-up (400 `bad_body` when neither does).
         if (
           body.password === undefined ||
-          (body.code !== undefined && body.recoveryCode !== undefined) ||
-          (noCode && options.desktop !== true)
+          (body.code !== undefined && body.recoveryCode !== undefined)
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -1023,7 +1075,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
             ...(body.code === undefined ? {} : { code: body.code }),
             ...(body.recoveryCode === undefined ? {} : { recoveryCode: body.recoveryCode }),
           },
-          { onError: onError("reauthenticate") },
+          // Only the launcher's server skips a code on a desktop install.
+          { onError: onError("reauthenticate"), serverInstall: options.desktop !== true },
         );
         if (!done.ok) {
           if (done.code === "invalid_credentials") throw new Refusal(403, "invalid_credentials");
@@ -1174,6 +1227,11 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const twoStepMove = await redacted("authenticatorMoveFor", () =>
           authenticatorMoveFor(db, session.userId, mailAvailable),
         );
+        // S-309 (D-342): someone who signs in with the password alone just
+        // now re-enters only the password for a sensitive change.
+        const passwordOnly = await redacted("passwordOnlyFor", () =>
+          passwordOnlyFor(db, session.userId, options.desktop === true),
+        );
         return {
           ...sessionView(session, token),
           displayName: person.displayName,
@@ -1187,6 +1245,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           organizationName:
             named?.organizationName ?? (organization?.ok === true ? organization.value.name : ""),
           twoStepMove,
+          passwordOnly,
           // The desktop launcher opens public sites itself (T-071, D-109).
           ...(options.desktopOpensPublicSites === true
             ? { opensPublicSites: "desktop" as const }

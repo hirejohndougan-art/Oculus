@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0331_relationship_types.sql";
+export const CATALOG_DETAIL_MIGRATION = "0337_sign_in_rules.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -381,7 +381,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_code_checks: "272f094d5d2a5cbe",
     second_step_email_codes: "2e86bc413785de35",
     second_step_enrolment_tokens: "e63362ab186cc97d",
-    second_step_passes: "3ceb9f0338c4057c",
+    second_step_passes: "728ea234e1418a90",
     second_step_recovery_codes: "caf39b25aca8028e",
     second_step_throttles: "07bd41fba64fb406",
     session_site_unlocks: "fa1d3370e441e49e",
@@ -722,7 +722,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_next_order: "8c345d2d48455fea",
     second_step_pass_here: "fac7d5dc948a10df",
     second_step_passes_append_only: "b4f648a83897e440",
-    second_step_passes_check_new: "dbca5e8feaa1f314",
+    second_step_passes_check_new: "82760772581cfff7",
     second_step_passes_check_reset_manager: "e755f0af13185791",
     second_step_recovery_codes_check_change: "8b1c1dc6217545cc",
     second_step_recovery_codes_check_new: "b185ae58abd580dd",
@@ -737,6 +737,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sessions_check_new: "c9c9611842e7ac98",
     shared_record_home: "559379a9ddceae2e",
     shared_scan_home: "de9acfc7946b9173",
+    sign_in_password_only_allowed: "a9b204ed39ea6056",
     site_design_drafts_step: "990ddd72db6e6467",
     site_design_publications_append_only: "0d7c6fa502c08e8d",
     site_design_publications_check_new: "bb22dd9c19453ff3",
