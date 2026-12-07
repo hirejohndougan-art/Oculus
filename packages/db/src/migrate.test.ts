@@ -159,6 +159,7 @@ const ALL_TABLES = [
   "stored_files",
   "system_events",
   "system_manager_grants",
+  "system_manager_removals",
   "system_problems",
   "system_settings",
   "template_versions",

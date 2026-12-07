@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0335_finances_permission.sql";
+export const CATALOG_DETAIL_MIGRATION = "0340_finances_permission.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -144,6 +144,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files: "678dd7def5b49b46",
     system_events: "8090012e0c2ae2aa",
     system_manager_grants: "6512d6dea311430e",
+    system_manager_removals: "5058b1b1e36c463a",
     system_problems: "980e2caca304b5de",
     system_settings: "9471c96ac5004ceb",
     template_versions: "fbf0ddb4fb8e7096",
@@ -287,6 +288,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files: "8dd8696f64d7e177",
     system_events: "3364faa858e1e0d1",
     system_manager_grants: "8b3ec6c1eace6c7d",
+    system_manager_removals: "ff501024a5293ece",
     system_problems: "90b9e2a82a174d04",
     system_settings: "43f91ad1c1988b7e",
     template_versions: "240453f89c3549db",
@@ -360,7 +362,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organizations: "3a3671de563b6bcb",
     password_resets: "a139043a1ecc8186",
     pending_record_changes: "0bc6874e4a59658f",
-    people_events: "d29d821e1a807b29",
+    people_events: "95fa6606e08a8b20",
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
     record_identifiers: "dfe41849ed5b4a2e",
@@ -428,6 +430,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files: "dfeca92d7d126997",
     system_events: "f89e0b488d4805f1",
     system_manager_grants: "67d74ccd6204b91f",
+    system_manager_removals: "68f10630a30075d6",
     system_problems: "efdb44f04a866131",
     system_settings: "71c9b194dadfe65c",
     template_versions: "519bd8e60f250057",
@@ -569,6 +572,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files: "9d6d915d2cf4a85a",
     system_events: "0632b60aba2bcb8b",
     system_manager_grants: "688e0b180bbc7171",
+    system_manager_removals: "a37aeea88d321a60",
     system_problems: "64466e73307dad70",
     system_settings: "29afefc681e7ea3a",
     template_versions: "7853fd8fc81577fb",
@@ -702,7 +706,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_version_step: "7c0d3e99b96b7cd6",
     relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
-    role_assignments_check_grant: "2c45f1397682e734",
+    role_assignments_check_grant: "747b0d1b03211902",
     role_assignments_check_new: "a252bf33686d2177",
     role_assignments_check_role: "24dc9bcfad470bcf",
     role_permissions: "674cb942e8561467",
@@ -788,6 +792,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     system_manager_grants_append_only: "143da9d342f0d33a",
     system_manager_grants_check_new: "ee173c634ea1a717",
     system_manager_on_email: "c7181075f2053f02",
+    system_manager_removals_append_only: "ce0b716df1f7821e",
+    system_manager_removals_check_change: "8daa937882bc7158",
+    system_manager_removals_check_new: "338f31f2ae10cd3e",
     system_manager_restricted: "4904c6c336a52196",
     system_settings_version_step: "c50e03d24660793e",
     template_versions_lock: "745e03c99f43d6cb",
@@ -800,7 +807,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     users_password_changed_at: "52977c63e2458e6e",
     users_sessions_valid_after: "634673a621240a7b",
     users_system_admin_at_birth: "e71f48e153a8a384",
-    users_system_admin_change: "cac05938fc7bbed8",
+    users_system_admin_change: "55a37512b39624bb",
+    users_system_admin_disabled: "efdae464e4a19dda",
     workflow_move_allowed: "0bfa417a971e40c0",
   },
   triggers: {
@@ -904,12 +912,13 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files: "ce705a86abf459b7",
     system_events: "24dc6c78a8ed707b",
     system_manager_grants: "16b1a05fde25ef8e",
+    system_manager_removals: "65cd7c909acc820f",
     system_settings: "86111cffd582b2fc",
     template_versions: "9df51d7ec2a561ad",
     templates: "fdcbb9f415918718",
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
-    users: "9cd7b2b89358ddd3",
+    users: "0b27e0c0079eb933",
   },
   types: {},
   sequences: {

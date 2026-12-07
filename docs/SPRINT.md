@@ -215,12 +215,14 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0341, D-344, S-321 to S-322 | E2 (2026-12-07) | T-198a (0341: researchers and visits; D-344: the researcher register, who sees it and what it may hold); S-321 to S-322 follow-ups or questions for John |
+| D-343, S-319 to S-320 | E2 (2026-12-07) | T-192e (D-343: measurement conversion, which units convert and how the words are written); S-319 to S-320 follow-ups or questions for John |
 | migration 0337, D-342, S-317 to S-318 | S1 (2026-12-07) | S-309 (0337: the sign-in rule's allowed methods and the database's password-only check; D-342: password only, emailed code and authenticator app as the sign-in rule, amending D-052 and D-215); S-317 to S-318 follow-ups or questions for John |
 | migration 0336, D-341, S-315 to S-316 | S2 (2026-12-07) | S-310 (0336 if an index is needed for the collection tree; D-341 if needed: the Collections screen's reads and moves); S-315 to S-316 follow-ups or questions for John |
 | migration 0340 (0335 given to T-142a: main reached 0334 first) | E1 (2026-12-07) | T-142b (0340: membership levels and memberships; D-338 amended, no new decision) |
 | D-340, S-313 to S-314 | E2 (2026-12-07) | T-192b (D-340 if needed: the new kinds' inputs); S-313 to S-314 follow-ups or questions for John |
 | S-304 to S-310 | J1 chat (2026-12-07) | John's requests from the live site (themes Apply and pictures, centred menu and footer, item tabs, admin hover and settings button, live-site errors, sign-in rules, Collections screen) |
-| migration 0335 (built as 0332), D-338, S-302 (S-303 released, unused) | E1 (2026-12-07; used, on main) | T-142a (0335: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
+| migration 0340 (built as 0332, then 0335), D-338, S-302 (S-303 released, unused) | E1 (2026-12-07; used, on main) | T-142a (0340: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
 | D-337, S-300 to S-301 | E2 (2026-12-07) | T-145c (D-337: the offline queue, what the browser keeps, for how long, and when it is cleared); S-300 to S-301 follow-ups or questions for John |
 | migration 0333, D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0333: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
 | migration 0338 | E3 (2026-12-07 15:55 CT) | T-150b's migration (built as 0329, then 0334, which E4's T-159a took on main first) |
@@ -228,7 +230,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-335, S-296 to S-297 | E2 (2026-12-07) | T-192a (D-335: the new field kinds, their values and checks); S-296 to S-297 follow-ups or questions for John |
 | migration 0334 (built as 0330: main reached 0331, and 0332 and 0333 were reserved), D-331 (used, on main; S-292 to S-293 released, unused) | E4 (2026-12-07) | T-159a (0330: collection management events; D-331: what an event is, who adds and reads one); S-292 to S-293 follow-ups or questions for John |
 | D-328, S-284 to S-285 | E2 (2026-12-07) | T-136c2 (D-328: the public EAC-CPF file, what it may hold); S-284 to S-285 follow-ups or questions for John |
-| migration 0339 (built as 0329; E4 merged 0334 first and 0335 to 0338 are reserved), D-330, S-290 to S-291 | E3 (2026-12-07) | T-150b (0339: removals of system managers, asked by one and confirmed by another; D-330: who may ask, who may confirm, and what the database checks); S-290 to S-291 follow-ups or questions for John |
+| migration 0339 (built as 0329; E4 merged 0334 first and 0335 to 0338 are reserved), D-330, S-290 to S-291 | E3 (2026-12-07; used, on main) | T-150b (0339: removals of system managers, asked by one and confirmed by another; D-330: who may ask, who may confirm, and what the database checks); S-290 to S-291 follow-ups or questions for John |
 | D-329 (S-286 to S-287 released, unused) | E3 (2026-12-07; used, on main) | T-145b (D-329: the quick capture screen, which fields are quick and how photos reach a record); S-286 to S-287 follow-ups or questions for John |
 | D-327 (S-288 to S-289 released, unused) | E3 (2026-12-07; used, on main) | T-143e (D-327: a report as a printable PDF, its layout and limits); S-288 to S-289 follow-ups or questions for John |
 | migration 0327 (0322 released: G5 merged 0322 first), D-326 (S-282 to S-283 released, unused) | E3 (2026-12-07; used, on main) | T-143b (0327: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
