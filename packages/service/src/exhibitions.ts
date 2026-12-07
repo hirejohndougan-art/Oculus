@@ -21,6 +21,14 @@
  * STAFF ONLY: nothing here is ever public.
  */
 import {
+  DEFAULT_STORAGE_LEVELS,
+  createStorageMove,
+  indexLocations,
+  indexMoves,
+  whereabouts,
+  withMove,
+  type MoveLog,
+  type StorageMove,
   exhibitionNumberKey,
   exhibitionOverlaps,
   grantPermissions,
@@ -49,8 +57,14 @@ import {
   readRecordPlace,
   recordTitles,
   updateExhibition,
+  insertStorageMove,
+  lockStorage,
+  readStorage,
+  sql,
+  storageNow,
   type Queryable,
   type StoredExhibition,
+  type StoredStorage,
 } from "@oculus/db";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
@@ -68,6 +82,18 @@ export interface ExhibitionView {
    * the person may view every one of them, or the exhibition wouldn't show.
    */
   readonly titles?: Readonly<Record<string, string>>;
+}
+
+/** What installing or closing did. */
+export interface ExhibitionMoves {
+  readonly view: ExhibitionView;
+  /** The moves written. */
+  readonly moved: readonly StorageMove[];
+  /** Objects left where they were, and why. */
+  readonly left: readonly {
+    readonly recordId: RecordId;
+    readonly why: "already_there" | "no_normal_location" | "not_there";
+  }[];
 }
 
 /** One saved version. */
@@ -97,6 +123,28 @@ export interface ExhibitionOperations {
     context: unknown,
     exhibitionId: unknown,
   ): Promise<ServiceResult<readonly ExhibitionVersion[]>>;
+  /**
+   * Installs it (T-154c): records each object's move to the exhibition's
+   * storage location (reason `exhibition`, due back on the closing day), all
+   * in one save under the storage lock, and marks it installed. Objects
+   * already there are left as they are. `expectedVersion` is the
+   * exhibition's.
+   */
+  installExhibition(
+    context: unknown,
+    exhibitionId: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<ExhibitionMoves>>;
+  /**
+   * Closes it (T-154c): each object still at the exhibition's location goes
+   * back to its normal location (a `return` move); one with no normal
+   * location, or already elsewhere, is left and listed. Marks it closed.
+   */
+  closeExhibition(
+    context: unknown,
+    exhibitionId: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<ExhibitionMoves>>;
   /** The exhibitions showing a record the person may view, oldest first: its exhibition history. */
   recordExhibitions(
     context: unknown,
@@ -287,7 +335,202 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     return undefined;
   }
 
+  /** The organization's move log as stored, through core (as storage.ts reads it). */
+  function moveLogOf(org: OrganizationId, stored: StoredStorage): MoveLog | undefined {
+    const index = indexLocations(
+      stored.levels?.definition ?? { organizationId: org, levels: [...DEFAULT_STORAGE_LEVELS] },
+      stored.locations.map((l) => l.definition),
+      stored.profiles.map((p) => p.definition),
+    );
+    if (!index.ok) return undefined;
+    const log = indexMoves(index.value, stored.moves);
+    return log.ok ? log.value : undefined;
+  }
+
+  async function today(tx: Queryable, org: OrganizationId): Promise<string> {
+    const [row] = await tx.rows<{ today: string | null }>(
+      sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+    );
+    return row?.today ?? "";
+  }
+
+  /**
+   * Installs or closes: the exhibition at `expected`, which the person may
+   * edit whole, with its moves written under the storage lock and its new
+   * status saved, all in this transaction.
+   */
+  async function moveAll(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    exhibitionId: unknown,
+    options: { readonly expectedVersion: unknown },
+    action: "install" | "close",
+  ): Promise<ServiceResult<ExhibitionMoves>> {
+    const org = who.organizationId;
+    const may = await accessOf(tx, who);
+    if (!may.ok) return may;
+    if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+    const expected = options.expectedVersion;
+    if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
+      return BAD_VERSION();
+    }
+    if (!isExhibitionId(exhibitionId)) return UNKNOWN_EXHIBITION();
+    const stored = await readExhibition(tx, org, exhibitionId);
+    const exhibition = stored === undefined ? undefined : readStored(stored);
+    if (stored === undefined || exhibition === undefined) return UNKNOWN_EXHIBITION();
+    if (!(await mayAll(tx, org, may.access, recordsOf(exhibition), "records.view"))) {
+      return UNKNOWN_EXHIBITION();
+    }
+    if (!(await mayAll(tx, org, may.access, recordsOf(exhibition), "records.edit"))) {
+      return NOT_PERMITTED();
+    }
+    if (stored.version !== expected) return CONFLICT();
+    if (
+      exhibition.status === "cancelled" ||
+      (action === "install" && exhibition.status === "closed")
+    ) {
+      return refusal(
+        ["exhibition", "status"],
+        "wrong_status",
+        action === "install"
+          ? "A closed or cancelled exhibition isn't installed again."
+          : "A cancelled exhibition isn't closed.",
+      );
+    }
+    const locationId = exhibition.locationId;
+    if (locationId === undefined) {
+      return refusal(
+        ["exhibition", "locationId"],
+        "no_location",
+        "Choose the storage location the objects go to first.",
+      );
+    }
+    await lockStorage(tx, org);
+    const now = new Date(await storageNow(tx));
+    let log = moveLogOf(org, await readStorage(tx, org));
+    if (log === undefined) {
+      return refusal(["storage"], "unreadable_storage", "The stored moves can't be read now.");
+    }
+    const day = (await today(tx, org)) || now.toISOString().slice(0, 10);
+    const movedOn =
+      action === "install"
+        ? exhibition.opensOn !== undefined && exhibition.opensOn <= day
+          ? exhibition.opensOn
+          : day
+        : exhibition.closesOn !== undefined && exhibition.closesOn <= day
+          ? exhibition.closesOn
+          : day;
+    const moved: StorageMove[] = [];
+    const left: {
+      recordId: RecordId;
+      why: "already_there" | "no_normal_location" | "not_there";
+    }[] = [];
+    for (const object of exhibition.objects) {
+      const where = whereabouts(log, object.recordId);
+      if (!where.ok) {
+        return refusal(["storage"], "unreadable_storage", "The stored moves can't be read now.");
+      }
+      const here = where.value?.current.id === locationId;
+      let target: string | undefined;
+      let reason: "exhibition" | "return";
+      if (action === "install") {
+        if (here) {
+          left.push({ recordId: object.recordId, why: "already_there" });
+          continue;
+        }
+        target = locationId;
+        reason = "exhibition";
+      } else {
+        if (!here) {
+          left.push({ recordId: object.recordId, why: "not_there" });
+          continue;
+        }
+        target = where.value.normal?.id;
+        if (target === undefined) {
+          left.push({ recordId: object.recordId, why: "no_normal_location" });
+          continue;
+        }
+        reason = "return";
+      }
+      const position = [object.case, object.position].filter((x) => x !== undefined).join(", ");
+      const made = createStorageMove(
+        {
+          organizationId: org,
+          recordId: object.recordId,
+          locationId: target as never,
+          movedOn,
+          reason,
+          ...(action === "install" && position !== "" ? { position } : {}),
+          ...(action === "install" &&
+          exhibition.closesOn !== undefined &&
+          exhibition.closesOn >= movedOn
+            ? { expectedReturnOn: exhibition.closesOn }
+            : {}),
+          note: `${action === "install" ? "Installed in" : "Back from"} exhibition ${exhibition.number}.`,
+        },
+        now,
+      );
+      if (!made.ok) return prefixed(made.issues);
+      const next = withMove(log, made.value, now);
+      if (!next.ok) {
+        return {
+          ok: false,
+          issues: next.issues.map((i) => issue(["storage"], i.code, i.message)),
+        };
+      }
+      log = next.value;
+      const saved = await insertStorageMove(
+        tx,
+        org,
+        made.value.id,
+        made.value,
+        may.userId,
+        made.value.recordedAt,
+      );
+      if (!saved.ok) return UNKNOWN_RECORD(["exhibition"]);
+      moved.push(made.value);
+    }
+    const status = action === "install" ? "installed" : "closed";
+    const next = validateExhibition({
+      ...exhibition,
+      status,
+      ...(action === "install" && exhibition.opensOn === undefined ? { opensOn: movedOn } : {}),
+      ...(action === "close" && exhibition.closesOn === undefined ? { closesOn: movedOn } : {}),
+    });
+    if (!next.ok) return prefixed(next.issues);
+    const saved = await updateExhibition(
+      tx,
+      next.value,
+      exhibitionNumberKey(next.value.number),
+      may.userId,
+      expected,
+    );
+    if (!saved.ok)
+      return saved.code === "version_conflict" ? CONFLICT() : UNKNOWN_RECORD(["exhibition"]);
+    const others = (await visible(tx, org, may.access)).map((x) => x.exhibition);
+    return {
+      ok: true,
+      value: Object.freeze({
+        view: await withTitles(tx, org, viewOf(next.value, saved.value, others)),
+        moved: Object.freeze(moved),
+        left: Object.freeze(left.map((l) => Object.freeze(l))),
+      }),
+    };
+  }
+
   return {
+    installExhibition(context, exhibitionId, options) {
+      return run("installExhibition", context, (tx, who) =>
+        moveAll(tx, who, exhibitionId, options, "install"),
+      );
+    },
+
+    closeExhibition(context, exhibitionId, options) {
+      return run("closeExhibition", context, (tx, who) =>
+        moveAll(tx, who, exhibitionId, options, "close"),
+      );
+    },
+
     listExhibitions(context) {
       return run("listExhibitions", context, async (tx, who) => {
         const may = await accessOf(tx, who);
@@ -383,6 +626,19 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         const next = candidate.value;
         const refused = await checkRecords(tx, org, may.access, next);
         if (refused !== undefined) return refused;
+        if (next.locationId !== undefined) {
+          // One of the organization's own shelves or display places, never an outside one.
+          const location = (await readStorage(tx, org)).locations
+            .map((l) => l.definition as { id?: unknown; kind?: unknown })
+            .find((l) => l.id === next.locationId);
+          if (location === undefined || location.kind === "external") {
+            return refusal(
+              ["exhibition", "locationId"],
+              "unknown_location",
+              "Choose one of your own storage or display locations.",
+            );
+          }
+        }
         const key = exhibitionNumberKey(next.number);
         const saved = isNew
           ? await insertExhibition(tx, next, key, may.userId)

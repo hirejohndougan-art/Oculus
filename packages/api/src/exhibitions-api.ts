@@ -15,6 +15,10 @@
  * - `PUT /api/exhibitions/:id` `{ exhibition }` with `If-Match`: the whole
  *   exhibition again. A stale version is `412`.
  * - `GET /api/exhibitions/:id/history`: `{ versions }`, oldest first.
+ * - `POST /api/exhibitions/:id/install` and `/close` with `If-Match`
+ *   (T-154c): each object's move to the exhibition's place, or back to its
+ *   normal location, and the new status: `{ view, moved, left }`, the
+ *   exhibition's new `ETag`.
  * - `GET /api/records/:id/exhibitions`: `{ exhibitions }`, a record's
  *   exhibition history.
  *
@@ -116,5 +120,22 @@ export function exhibitionApiRoutes(shared: Shared): OculusRoute[] {
         return result.ok ? { exhibitions: result.value } : refused(result, reply, log);
       }),
     },
+    ...(["install", "close"] as const).map((action): OculusRoute => ({
+      method: "POST",
+      path: `/api/exhibitions/:id/${action}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result =
+          action === "install"
+            ? await service.installExhibition(context, idOf(request), { expectedVersion })
+            : await service.closeExhibition(context, idOf(request), { expectedVersion });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.view.version));
+        return result.value;
+      }),
+    })),
   ];
 }

@@ -100,6 +100,43 @@ describe("Exhibitions", () => {
     });
   });
 
+  it("installs a planned exhibition with a place chosen, sending its version (T-154c)", async () => {
+    const planned = {
+      ...VIEW,
+      exhibition: {
+        ...VIEW.exhibition,
+        status: "planned",
+        locationId: "55555555-5555-4555-8555-555555555555",
+      },
+    };
+    const sent = server({
+      [`GET /api/exhibitions/${EX}`]: [200, planned],
+      [`POST /api/exhibitions/${EX}/install`]: [
+        200,
+        {
+          view: {
+            ...planned,
+            version: 5,
+            exhibition: { ...planned.exhibition, status: "installed" },
+          },
+          moved: [{ recordId: LANTERN }],
+          left: [],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/exhibitions/${EX}`);
+    await user.click(
+      await screen.findByRole("button", { name: "Install: move the objects there" }),
+    );
+    expect(await screen.findByText("Installed: 1 object moved.")).toBeTruthy();
+    const post = sent.find((s) => s.path === `/api/exhibitions/${EX}/install`);
+    expect(post?.headers["if-match"]).toBe('"v4"');
+    expect(
+      await screen.findByRole("button", { name: "Close: move the objects back" }),
+    ).toBeTruthy();
+  });
+
   it("answers a missing exhibition plainly, and never asks for an address that isn't an ID", async () => {
     const sent = server();
     renderAt("/exhibitions/not-an-id");
@@ -142,6 +179,7 @@ describe("exhibitionBody", () => {
           closesOn: "",
           onlineExhibit: "",
           notes: "",
+          locationId: "",
         },
         [],
         [

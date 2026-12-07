@@ -157,6 +157,16 @@ describe("the exhibition routes (T-154b)", () => {
       (await call("POST", "/api/exhibitions", "cataloger", { exhibition: exhibition(), other: 1 }))
         .status,
     ).toBe(422);
+    // Install (T-154c): If-Match needed; with no place chosen it is refused, nothing moved.
+    expect((await call("POST", `/api/exhibitions/${id}/install`, "cataloger", {})).status).toBe(
+      428,
+    );
+    const noPlace = await call("POST", `/api/exhibitions/${id}/install`, "cataloger", {}, '"v2"');
+    expect(noPlace.status).toBe(422);
+    expect(noPlace.body).toContain("no_location");
+    expect((await call("POST", `/api/exhibitions/${id}/close`, "reader", {}, '"v2"')).status).toBe(
+      403,
+    );
     expect(
       (
         await call("POST", "/api/exhibitions", "cataloger", {
