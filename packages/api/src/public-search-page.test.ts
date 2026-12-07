@@ -1,0 +1,161 @@
+// The search page's pure parts (S-203, D-268): reading an address, writing
+// one back, chips and Undo, the CSV's cells, the spelling suggestion and the
+// small cache. Every value is invented.
+import { describe, expect, it } from "vitest";
+import {
+  SearchCache,
+  chipsOf,
+  csvCell,
+  helpNote,
+  parseSearchState,
+  plainWords,
+  resultsCsv,
+  searchWordsOf,
+  spellingSuggestion,
+  stateBefore,
+  stateHref,
+  switchHref,
+} from "./public-search-page.js";
+
+const parse = (query: Record<string, unknown>) => {
+  const q = typeof query.q === "string" ? query.q : "";
+  const state = parseSearchState(query, q, 51);
+  if (state === "bad") throw new Error("bad");
+  return state;
+};
+
+describe("a search address (S-203)", () => {
+  it("reads back to the same address, in a fixed order", () => {
+    const href =
+      "/search?q=depot&view=research&in=title&exact=1&o1=or&c1=station&type=Image&decade=1910&place=Dickinson&collection=Rail&image=1&from=1900&to=1950&sort=date&page=2&did=cond";
+    const state = parse(Object.fromEntries(new URL(href, "http://x").searchParams));
+    expect(stateHref(state)).toBe(href);
+  });
+
+  it("turns conditions into plain words joined in order, and an exact phrase into one", () => {
+    const state = parse({ q: 'train "depot"', exact: "1", o1: "not", c1: '-"ledger" or' });
+    expect(searchWordsOf(state)).toEqual({
+      words: "train  depot",
+      exact: true,
+      conditions: [{ op: "not", words: "ledger" }],
+    });
+    expect(plainWords('a "b" -c OR d')).toBe("a b c d");
+  });
+
+  it("refuses what no page of ours makes", () => {
+    for (const bad of [
+      { view: "grid" },
+      { in: "staff" },
+      { exact: "true" },
+      { sort: "id" },
+      { o1: "xor", c1: "a" },
+      { c5: "a" },
+      { c10: "a" },
+      { from: "-1" },
+      { from: "01" },
+      { from: "1950", to: "1900" },
+      { decade: "1955" },
+      { image: "yes" },
+      { page: "0" },
+      { page: "52" },
+      { did: "sort" },
+      { type: ["a", "b"] },
+      { place: "a\u0001" },
+      { place: "x".repeat(201) },
+    ]) {
+      expect(parseSearchState(bad, "a", 51), JSON.stringify(bad)).toBe("bad");
+    }
+  });
+
+  it("names every limit as a chip, each removing only itself", () => {
+    const state = parse({
+      q: "depot",
+      type: "Image",
+      from: "1900",
+      in: "title",
+      o1: "or",
+      c1: "x",
+    });
+    const chips = chipsOf(state);
+    expect(chips.map((c) => c.label)).toEqual([
+      "Type: Image",
+      "Dates: from 1900",
+      "Look in: Title",
+      "OR x",
+    ]);
+    expect(stateHref(chips[0]?.without ?? state)).toBe(
+      "/search?q=depot&in=title&o1=or&c1=x&from=1900",
+    );
+    expect(stateHref(chips[3]?.without ?? state)).toBe(
+      "/search?q=depot&in=title&type=Image&from=1900",
+    );
+  });
+
+  it("undoes the last change only", () => {
+    const before = stateBefore(parse({ q: "a b", in: "title", did: "in" }));
+    expect(before === undefined ? undefined : stateHref(before)).toBe("/search?q=a%20b");
+    expect(stateBefore(parse({ q: "a b", in: "title" }))).toBeUndefined();
+  });
+
+  it("switches views through the address that keeps the choice, back to this search", () => {
+    expect(switchHref(parse({ q: "a&b" }), "research")).toBe(
+      `/site/search-view?view=research&return=${encodeURIComponent("/search?q=a%26b")}`,
+    );
+  });
+});
+
+describe("the CSV and the help notes (S-203)", () => {
+  it("quotes every cell and makes a formula text", () => {
+    expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    for (const start of ["=", "+", "-", "@", "\t"]) {
+      expect(csvCell(`${start}1+1`)).toBe(`"'${start}1+1"`);
+    }
+    expect(csvCell("a\nb")).toBe('"a b"');
+    const csv = resultsCsv("https://x.example", [
+      { id: "0b0e0c4a-1111-4222-8333-444455556666", title: "=cmd", date: "1912" },
+    ]);
+    expect(csv).toBe(
+      '"Title","Type","Date","Place","Identifier","Collection","Address"\r\n"\'=cmd","","1912","","","","https://x.example/records/0b0e0c4a-1111-4222-8333-444455556666"\r\n',
+    );
+  });
+
+  it("are disclosures named for screen readers, escaped", () => {
+    const note = helpNote("x", "Look <in>", "Plain words.").toString();
+    expect(note).toContain('<details class="help" id="help-x">');
+    expect(note).toContain('aria-label="Help: Look &lt;in&gt;"');
+    expect(note).toContain('role="note"');
+  });
+});
+
+describe("the spelling suggestion (S-203)", () => {
+  const words = [
+    { value: "depot", count: 9 },
+    { value: "station", count: 4 },
+    { value: "dickinson", count: 3 },
+  ];
+  it("replaces a word the site doesn't hold with its closest public word", () => {
+    expect(spellingSuggestion("depto statoin", words)).toBe("depot station");
+    expect(spellingSuggestion("Dikinson", words)).toBe("dickinson");
+    expect(spellingSuggestion("depot", words)).toBeUndefined();
+    expect(spellingSuggestion("zebra", words)).toBeUndefined();
+    expect(spellingSuggestion("ab", words)).toBeUndefined();
+  });
+});
+
+describe("the search cache (S-203)", () => {
+  it("keeps a read for its time, drops a failed one, and holds at most its size", async () => {
+    let now = 0;
+    const cache = new SearchCache(() => now, 1000, 2);
+    let reads = 0;
+    const load = () => Promise.resolve(++reads);
+    expect(await cache.get("a", load)).toBe(1);
+    expect(await cache.get("a", load)).toBe(1);
+    now = 1000;
+    expect(await cache.get("a", load)).toBe(2);
+    await expect(cache.get("b", () => Promise.reject(new Error("x")))).rejects.toThrow("x");
+    expect(await cache.get("b", load)).toBe(3);
+    await cache.get("c", load);
+    await cache.get("d", load);
+    expect(await cache.get("a", load)).toBe(6);
+  });
+});

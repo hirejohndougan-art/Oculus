@@ -947,7 +947,6 @@ function keepExploring(results: SearchResults): SafeHtml | "" {
 function noResultsHtml(results: SearchResults): SafeHtml {
   const help = results.noResults;
   const { state } = results;
-  const words = state.q.trim();
   const fresh = (filters: PublicSearchFilters): SearchState => ({
     q: "",
     exact: false,
@@ -975,10 +974,7 @@ function noResultsHtml(results: SearchResults): SafeHtml {
           )}
         </ul>`;
   const narrowed = chipsOf(state).length > 0;
-  return html`<section class="no-results" aria-labelledby="no-results">
-    <h2 id="no-results">
-      ${words === "" ? "Nothing matches these limits" : html`Nothing matches “${words}”`}
-    </h2>
+  return html`<section class="no-results" aria-label="Other ways in">
     ${
       help?.suggestion === undefined
         ? ""
@@ -1031,6 +1027,11 @@ function noResultsHtml(results: SearchResults): SafeHtml {
       }
     </p>
   </section>`;
+}
+
+/** Whether the first page found nothing at all. */
+function nothingFound(results: SearchResults): boolean {
+  return results.entries.length === 0 && results.state.page === 1;
 }
 
 /**
@@ -1094,8 +1095,11 @@ export function searchResultsPage(
     const { entries, total, more } = results;
     const words = state.q.trim();
     const count = total === undefined ? "" : resultsWords(total);
-    const heading =
-      words === ""
+    const heading = nothingFound(results)
+      ? words === ""
+        ? "Nothing matches these limits"
+        : `Nothing matches “${words}”`
+      : words === ""
         ? count === ""
           ? "Results"
           : `${count[0]?.toUpperCase() ?? ""}${count.slice(1)}`

@@ -59,13 +59,13 @@ async function withRole(q: Queryable, statement: string, role: string): Promise<
   END $$`);
 }
 
-const get = (url: string, accept: string | undefined = BROWSER, cookie?: string) =>
+const get = (url: string, accept: string | null = BROWSER, cookie?: string) =>
   app.inject({
     method: "GET",
     url,
     headers: {
       host: "127.0.0.1",
-      ...(accept === undefined ? {} : { accept }),
+      ...(accept === null ? {} : { accept }),
       ...(cookie === undefined ? {} : { cookie }),
     },
   });
@@ -354,7 +354,7 @@ describe("narrowing after the search (S-203)", () => {
 
 describe("the CSV of a results page (S-203)", () => {
   it("holds the page's public fields only, and no cell can start a formula", async () => {
-    const r = await get("/search?q=invented&view=research&format=csv", undefined);
+    const r = await get("/search?q=invented&view=research&format=csv", null);
     expect(r.statusCode, r.body).toBe(200);
     // A download, never shown by the browser.
     expect(r.headers["content-type"]).toBe("application/octet-stream");
@@ -368,7 +368,7 @@ describe("the CSV of a results page (S-203)", () => {
     expect(r.body).not.toContain("zebravault");
     expect(r.body).not.toContain("draft");
     expect((await get("/search?q=invented&format=xml")).statusCode).toBe(404);
-    expect((await get("/search?format=csv", undefined)).statusCode).toBe(404);
+    expect((await get("/search?format=csv", null)).statusCode).toBe(404);
   });
 });
 
