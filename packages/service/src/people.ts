@@ -728,7 +728,7 @@ export function peopleOperations(
         // (and with option A) again.
         if (
           disabled &&
-          member.systemAdmin === true &&
+          member.systemAdmin &&
           (await emailManagerMayNot(tx, viewer.value.userId, { make: true })) &&
           !(await emailManagerOnly(tx, member.userId))
         ) {
