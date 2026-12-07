@@ -9,6 +9,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 5. **[The public site: Design and Site settings](the-public-site-design.md)**: menus, pages, themes, logo, layouts, header and footer, redirects, search and sharing, media, and who may see the site.
 6. **[Working with Claude](working-with-claude.md)**: what Claude can do for you, why it can only do what you can, confirming its changes, and what to keep in mind.
 7. **[Backups](backups.md)** (system managers): backups on a schedule, downloading one, keeping copies somewhere other than the server, and putting one back.
+8. **[Library catalogues: MARC records and WorldCat](worldcat-and-marc.md)**: a collection as a MARC record, importing one, and having your published collections harvested into WorldCat.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 

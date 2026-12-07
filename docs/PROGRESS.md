@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 13:32 CT — E1 — T-133e2/T-133e3, T-153a; main's start-up budget fixed
+- Result: done (merged, not reviewed in Stage 3; T-133e3 risky)
+- What changed: box and folder text into containers (core plan, service, API, the Storage panel's check-then-do); duplicate a record (D-317); main's gate failed `npm run budgets` (331 modules at one-request start-up, budget 330) after the day's merges: the storage routes now live in loans-api.ts and container-text in storage.ts (330, then 329 with main's MARC work as a subpath)
+- Decisions: D-290 (amended), D-317
+- Review: an independent subagent on T-133e3: findings fixed with tests
+- Gate: PASS (npm run gate on batch-E1-2, 2026-12-07 13:35 CT): tests_passing 8844, budgets 330 of 330; main then gained the MARC work: merged in under the lock, typecheck, Prettier, budgets (329) and targeted tests (150) passed
+- Next: batch-E1-3 (T-153b, T-155a, T-155b1, T-155b2, T-155c), built
+
+## 2026-12-07 13:26 CT — E2 — T-135b, T-135c (MARC import; the WorldCat guide)
+- Result: done (merged, not reviewed in Stage 3; T-135b risky)
+- What changed: one MARC record imported through the EAD import (the MARC file kept and scanned as the original); MARC as `@oculus/core/marc`, loaded where used, which also brings one-request mode's start-up from main's 331 modules back to its budget of 330; a staff guide page on MARC and WorldCat
+- Decisions: D-325; S-281, S-285 filed
+- Review: independent subagent on T-135b: every finding fixed with tests
+- Gate: npm run gate on autopilot/T-135b before the entry-point change: everything passed but one test, DeedTemplates.test.tsx, which fails only under the gate's load and passed alone (S-285); then the entry-point change: build, budgets (330 of 330), typecheck, the whole lint and the MARC, EAD import and EAD tests passed. Build, budgets, e2e (12), audit and licences passed on the first run; floor kept at main's
+- Next: T-136c2 (built, waiting for its gate), T-145b, T-150b, T-150d
+
 ## 2026-12-07 12:25 CT — G1 — T-126 Install a waiting database update from the admin
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: update-owner-handoff.ts (the request with a one-time ticket's hash, the run's private socket, the owner check, the owner's settings printed for update.sh), db owner-check.ts (`@oculus/db/owner-check`), with-env.js `-` (settings from standard input), update.sh's admin path (waits up to 15 minutes for the password, installs exactly the commit shown, progress file naming the backup; a failed switch now stops the run), three routes on `/api/system/update/git-database`, the Updates tab's install form (UpdatesDatabase.tsx); Problems text; README.
