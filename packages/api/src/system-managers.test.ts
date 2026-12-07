@@ -159,14 +159,12 @@ describe("POST /api/people/:id/system-manager (T-150a)", () => {
     ).toBe(409);
   });
 
-  it("lets either system manager be disabled while two are active, never the last", async () => {
+  it("disables a system manager only through a second one's confirmation (T-150b)", async () => {
+    // Disabling one now needs a confirmed request (0339, D-330): see
+    // system-manager-removals.test.ts.
     const two = await w.db.transaction((q) => setAccountDisabled(q, deputy, true));
-    expect(two.ok).toBe(true);
-    const last = await w.db.transaction((q) => setAccountDisabled(q, w.root, true));
-    expect(last.ok).toBe(false);
-    if (!last.ok) expect(last.issues[0]?.code).toBe("last_system_manager");
-    const back = await w.db.transaction((q) => setAccountDisabled(q, deputy, false));
-    expect(back.ok).toBe(true);
+    expect(two.ok).toBe(false);
+    if (!two.ok) expect(two.issues[0]?.code).toBe("second_manager_required");
   });
 });
 

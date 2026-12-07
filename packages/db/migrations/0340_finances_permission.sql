@@ -1,5 +1,5 @@
--- The Finances permissions (T-142a, D-338). Built as 0332; main reached 0334
--- first, so it is 0335 (E1's own reservation).
+-- The Finances permissions (T-142a, D-338). Built as 0332, then 0335; main
+-- reached 0339 first, so it is 0340 (E1's own reservation).
 -- `finances.view` (see amounts of
 -- money: membership dues, gifts and pledges) and `finances.edit` (record and
 -- change them), held only through a custom role, and by system managers.
@@ -53,7 +53,7 @@ BEGIN
   IF granter_admin THEN
     allowed := true;
   ELSIF granter_admin IS NOT NULL AND NEW.role <> 'site_manager' AND NEW.site_id IS NOT NULL
-        -- Only a system manager grants a role holding a Finances permission (0335, D-338).
+        -- Only a system manager grants a role holding a Finances permission (0340, D-338).
         AND NOT coalesce(public.role_permissions(NEW.organization_id, NEW.role)
                          && ARRAY['finances.view', 'finances.edit']::text[], false) THEN
     IF EXISTS (

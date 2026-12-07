@@ -1,6 +1,6 @@
 /**
  * Stored membership levels and memberships (T-142b, D-338): the rows of
- * `0340_memberships.sql`. Core checks each (memberships.ts); who may do what
+ * `0342_memberships.sql`. Core checks each (memberships.ts); who may do what
  * is the service's (packages/service `memberships.ts`). These functions only
  * read and write, each in the caller's transaction, always within one
  * organization. Loaded on demand (`@oculus/db/on-demand`, S-188's start-up

@@ -1,5 +1,5 @@
--- Membership levels and memberships (T-142b, D-338; core: memberships.ts). Numbered 0340
--- (built as 0333, then 0335): above main's highest and every number reserved in SPRINT.md.
+-- Membership levels and memberships (T-142b, D-338; core: memberships.ts). Numbered 0342
+-- (built as 0333, then 0335 and 0340): above main's highest and every number reserved in SPRINT.md.
 --
 -- STAFF ONLY: who is a member, at what level and since when, and the dues.
 -- The public reader (D-080) has no privilege on any table here, and nothing
