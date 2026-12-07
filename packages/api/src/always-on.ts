@@ -46,6 +46,7 @@ import { argon2OnMainThread } from "@oculus/core";
 import { openDatabase, type Database } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { writerConnectionRefusal } from "./admin-cli.js";
+import type { AdminFiles } from "./admin-files.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import {
   METHODS,
@@ -109,6 +110,8 @@ export interface AlwaysOnOptions {
   readonly err?: (line: string) => void;
   readonly maxEnvelopeBytes?: number;
   readonly maxAtOnce?: number;
+  /** The admin's build, already read (tests); otherwise read from its folder. */
+  readonly adminFiles?: AdminFiles;
 }
 
 export interface AlwaysOn {
@@ -189,9 +192,10 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
     // PHP's limits changed (its settings were edited): a new server for
     // them; the old one closes when this app does.
     if (built !== undefined) retired.push(built.app);
-    const app = buildAdminServer(
-      frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb }),
-    );
+    const app = buildAdminServer({
+      ...frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb }),
+      ...(options.adminFiles === undefined ? {} : { adminFiles: options.adminFiles }),
+    });
     const next: Built = { key, app };
     built = next;
     // A failed build is tried again on the next request, not kept.

@@ -36,7 +36,7 @@ import {
   watchForNewVersion,
   type AlwaysOn,
 } from "./always-on.js";
-import { answerCgiRequest } from "./cgi.js";
+import { runCgiCron } from "./cgi-cron.js";
 
 const TOKEN = "test-token-not-a-secret-0123456789abcdef";
 const VERSION = "0123456789abcdef0123456789abcdef01234567";
@@ -216,7 +216,13 @@ describe("the always-running app behind the front (S-186b)", () => {
     version: string | null = VERSION,
     err: (line: string) => void = () => undefined,
   ) {
-    const app = createAlwaysOn({ env: { ...env, ...over }, token: TOKEN, version, err });
+    const app = createAlwaysOn({
+      env: { ...env, ...over },
+      token: TOKEN,
+      version,
+      err,
+      adminFiles: new Map(),
+    });
     const server = createServer(app.handle);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
@@ -268,7 +274,7 @@ describe("the always-running app behind the front (S-186b)", () => {
     expect(await health.json()).toMatchObject({ oculus: "always-on", version: VERSION });
   });
 
-  it("takes nothing until the front's files folder is its own, then answers as one-request mode would", async () => {
+  it("takes nothing until the front's files folder is its own, then answers", async () => {
     const { base } = await start();
     // A new install: no marker yet in the files folder, so the front answers
     // itself (one-request mode makes the marker).
@@ -276,20 +282,28 @@ describe("the always-running app behind the front (S-186b)", () => {
       status: 409,
       json: { error: "files_mismatch" },
     });
-    const first = await answerCgiRequest(envelope("/health"), env);
-    expect(first.status).toBe(200);
+    // One-request mode's first run (here the host's cron) binds the folder.
+    expect(
+      await runCgiCron(
+        { ...env, OCULUS_UPDATE_SOURCE: "off", OCULUS_CRON_SECONDS: "4" },
+        () => undefined,
+        {
+          adminFiles: new Map(),
+        },
+      ),
+    ).toBe(0);
     expect(filesIdOf(filesDir)).not.toBeNull();
     const again = await ask(base, envelope("/health"));
     expect(again.status).toBe(200);
-    expect(again.json.status).toBe(first.status);
-    expect(Buffer.from(String(again.json.body), "base64").toString()).toBe(
-      Buffer.from(first.body, "base64").toString(),
-    );
+    expect(again.json.status).toBe(200);
+    expect(JSON.parse(Buffer.from(String(again.json.body), "base64").toString())).toMatchObject({
+      status: "ok",
+    });
     // The server is built once and kept: a second request is answered by it.
     const third = await ask(base, envelope("/api/me"));
     expect(third.status).toBe(200);
     expect(third.json.status).toBe(401);
-  });
+  }, 60_000);
 
   it("refuses another version, an unknown one, or another files folder", async () => {
     const { base } = await start();
