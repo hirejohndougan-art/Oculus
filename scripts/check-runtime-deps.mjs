@@ -1,0 +1,66 @@
+// S-188c (D-309): the server build that shared hosting downloads carries
+// production dependencies only (plus TypeScript). This loads every module of
+// the server's packages (packages/{core,db,service,api}/dist) and every
+// package they load later with import("…"), and fails if any can't be
+// found: a devDependency used at run time would otherwise break only on the
+// hosts that install the download. Importing runs no command: each CLI's
+// main is guarded by "run as the script itself".
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const root = resolve(import.meta.dirname, "..");
+const packages = ["core", "db", "service", "api"];
+
+function files(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...files(path));
+    else if (name.endsWith(".js") && !name.endsWith(".test.js") && !name.includes(".fixtures.")) {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+const later = new Set();
+const failures = [];
+for (const pkg of packages) {
+  const dist = join(root, "packages", pkg, "dist");
+  for (const file of files(dist)) {
+    const text = readFileSync(file, "utf8");
+    for (const m of text.matchAll(/\bimport\(\s*["']([^"'./][^"']*)["']\s*\)/g)) {
+      later.add(`${m[1]}\0${file}`);
+    }
+    try {
+      await import(pathToFileURL(file).href);
+    } catch (error) {
+      if (
+        error?.code === "ERR_MODULE_NOT_FOUND" ||
+        error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED"
+      ) {
+        failures.push(`${file}: ${error.message}`);
+      }
+    }
+  }
+}
+for (const entry of later) {
+  const [spec, file] = entry.split("\0");
+  try {
+    await import(spec);
+  } catch (error) {
+    if (error?.code === "ERR_MODULE_NOT_FOUND" || error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") {
+      failures.push(`${file} loads ${spec} later: ${error.message}`);
+    }
+  }
+}
+if (failures.length > 0) {
+  console.error("Modules the server loads that can't be found without dev dependencies:");
+  for (const f of failures) console.error(`  ${f}`);
+  process.exit(1);
+}
+console.log(
+  `Every module of the server's packages loads (${String(later.size)} loaded later checked too).`,
+);
+process.exit(0);
