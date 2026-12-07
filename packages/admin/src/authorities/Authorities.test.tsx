@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+// The Authorities screen (T-138a, D-293): the site's authorities with link
+// counts and what needs attention, kind, filter and search sent as the
+// list's query (never in the page's address), the working site in
+// X-Oculus-Site, each authority's page listing the records that use it,
+// names shown as text, and a missing authority answered plainly.
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { A1, RECORD_ID } from "../records/records.fixtures";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const AGENT_ID = "22222222-2222-4222-8222-222222222222";
+const AUTHORITY = {
+  recordId: AGENT_ID,
+  kind: "agent",
+  title: "Invented Ada Teller <img src=x onerror=alert(1)>",
+  agentType: "person",
+  siteId: SITE_1,
+  state: "draft",
+  version: 1,
+  updatedAt: "2026-12-07T09:00:00.000Z",
+  linkedRecords: 2,
+  staleLabels: 1,
+  hasUri: false,
+  attention: ["no_uri", "stale_label"],
+};
+
+const LIST = {
+  kind: "agent",
+  counts: { agent: 1, place: 4, event: 0 },
+  attentionCounts: { no_uri: 1, stale_label: 1, duplicate: 0, unused: 0 },
+  authorities: [AUTHORITY],
+  next: null,
+  truncated: false,
+};
+
+function server(routes: Record<string, Reply> = {}) {
+  return fakeServer({
+    "GET /api/me": [200, me([A1])],
+    "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+    "GET /api/authorities?kind=agent&limit=50": [200, LIST],
+    ...routes,
+  });
+}
+
+describe("Authorities", () => {
+  it("lists the site's authorities with link counts and what needs attention", async () => {
+    const sent = server();
+    const { router, container } = renderAt(`/sites/${SITE_1}/authorities`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Authorities" })).toBeTruthy();
+    const link = await screen.findByRole("link", { name: AUTHORITY.title });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
+    const row = link.closest("tr") as HTMLElement;
+    expect(within(row).getByText("2 records")).toBeTruthy();
+    expect(within(row).getByText("No identifier URI")).toBeTruthy();
+    expect(within(row).getByText("Link labels differ")).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    const list = sent.find((s) => s.path.startsWith("/api/authorities?"));
+    expect(list?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(router.state.location.search).toBe("");
+    // The sidebar names the screen.
+    expect(screen.getByRole("link", { name: "Authorities" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/authorities`,
+    );
+  });
+
+  it("sends the kind, the filter and the search words as the list's query", async () => {
+    const sent = server({
+      "GET /api/authorities?kind=agent&q=ada+teller&limit=50": [200, LIST],
+      "GET /api/authorities?kind=agent&attention=no_uri&q=ada+teller&limit=50": [
+        200,
+        { ...LIST, authorities: [] },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/authorities`);
+    await screen.findByRole("link", { name: AUTHORITY.title });
+    await user.type(screen.getByRole("textbox", { name: /Search by name/ }), "ada teller");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByRole("button", { name: "Clear search" });
+    expect(sent.some((s) => s.path === "/api/authorities?kind=agent&q=ada+teller&limit=50")).toBe(
+      true,
+    );
+    await user.click(screen.getByRole("button", { name: /Needs attention/ }));
+    await user.click(await screen.findByRole("option", { name: "No identifier URI (1)" }));
+    expect(await screen.findByText("None match. Try other words, or show all.")).toBeTruthy();
+  });
+
+  it("says plainly when the list can't be loaded", async () => {
+    server({ "GET /api/authorities?kind=agent&limit=50": [500, { error: "internal" }] });
+    renderAt(`/sites/${SITE_1}/authorities`);
+    expect(await screen.findByText(/The authorities couldn't be loaded/)).toBeTruthy();
+  });
+});
+
+describe("An authority's page", () => {
+  it("lists the records that use it, with the field and the label each gives it", async () => {
+    const sent = server({
+      [`GET /api/authorities/${AGENT_ID}/uses?limit=50`]: [
+        200,
+        {
+          authority: AUTHORITY,
+          records: [
+            {
+              recordId: RECORD_ID,
+              title: "Invented lantern",
+              kind: "object",
+              siteId: SITE_1,
+              state: "published",
+              fields: ["creator", "subjects"],
+              labels: ["A. Teller", "Invented Ada Teller"],
+            },
+          ],
+          next: null,
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
+    expect(await screen.findByRole("heading", { level: 1, name: AUTHORITY.title })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the record" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${AGENT_ID}`,
+    );
+    const used = screen.getByRole("link", { name: "Invented lantern" });
+    expect(used.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
+    const row = used.closest("tr") as HTMLElement;
+    expect(within(row).getByText("creator, subjects")).toBeTruthy();
+    expect(within(row).getByText("A. Teller; Invented Ada Teller")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Needs attention" })).toBeTruthy();
+    expect(screen.getByText(/\(1 link\)/)).toBeTruthy();
+    expect(
+      sent.find((s) => s.path.startsWith(`/api/authorities/${AGENT_ID}`))?.headers["x-oculus-site"],
+    ).toBe(SITE_1);
+  });
+
+  it("answers a missing authority plainly, and never asks for an address that isn't an ID", async () => {
+    server();
+    renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Authority not found" }),
+    ).toBeTruthy();
+    cleanup();
+    const sent = server();
+    renderAt(`/sites/${SITE_1}/authorities/..%2Fpeople`);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Authority not found" }),
+    ).toBeTruthy();
+    expect(sent.some((s) => s.path.startsWith("/api/authorities/"))).toBe(false);
+  });
+});

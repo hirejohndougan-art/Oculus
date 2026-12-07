@@ -125,7 +125,7 @@ function readOptions(
   if (typeof options !== "object" || options === null || Array.isArray(options)) {
     return refusal(["options"], "invalid_options", "options is an object.");
   }
-  if (!hasOnly(options as Record<string, unknown>, allowed)) {
+  if (!hasOnly(options, allowed)) {
     return refusal(["options"], "invalid_options", `options may hold ${allowed.join(", ")}.`);
   }
   return { ok: true, value: options as Record<string, unknown> };
