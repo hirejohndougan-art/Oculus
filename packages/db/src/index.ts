@@ -271,7 +271,15 @@ export {
   MAX_SEARCH_LIMIT,
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
-export { listRecords, listRecordTypes, MAX_LIST_LIMIT, MAX_LIST_OFFSET } from "./record-list.js";
+export {
+  listRecords,
+  listRecordTypes,
+  MAX_LIST_LIMIT,
+  MAX_LIST_OFFSET,
+  MAX_REPORT_SCAN,
+  readReportRecords,
+} from "./record-list.js";
+export type { ReportRecordRow } from "./record-list.js";
 export type {
   ListedRecord,
   RecordList,
