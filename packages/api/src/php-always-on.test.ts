@@ -56,14 +56,18 @@ function run(method: string, uri: string): Promise<string> {
     });
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
-    child.on("close", () => resolve(out));
+    child.on("close", () => {
+      resolve(out);
+    });
   });
 }
 
 const nodeCalls = (): number =>
   existsSync(kept) ? readFileSync(kept, "utf8").split("\n").filter(Boolean).length : 0;
 const down = () => join(home, ".oculus-always-on-down");
-const clearDown = () => rmSync(down(), { force: true });
+const clearDown = () => {
+  rmSync(down(), { force: true });
+};
 
 describe.skipIf(!hasPhpCurl())("index.php and the always-running app (S-186b)", () => {
   beforeAll(async () => {
@@ -141,8 +145,8 @@ describe.skipIf(!hasPhpCurl())("index.php and the always-running app (S-186b)", 
       url: "/records",
       remoteAddress: "192.0.2.7",
       frontVersion: SHA,
-      filesId: expect.stringMatching(/^[0-9a-f]{16}$/),
     });
+    expect(String(seen[0]?.body.filesId)).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it("answers in one-request mode when the app refuses, and skips it for 30 seconds", async () => {
