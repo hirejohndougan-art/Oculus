@@ -174,6 +174,8 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         let sent = 0;
         const skipped: { membershipId: string; why: string }[] = [];
+        // One reminder per address a request, however many memberships share it.
+        const reached = new Set<string>();
         for (const r of result.value.recipients) {
           if ("skipped" in r) {
             skipped.push({ membershipId: r.membershipId, why: r.skipped });
@@ -184,6 +186,11 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
             skipped.push({ membershipId: r.membershipId, why: "bad_email" });
             continue;
           }
+          if (reached.has(email)) {
+            skipped.push({ membershipId: r.membershipId, why: "same_address" });
+            continue;
+          }
+          reached.add(email);
           try {
             await shared.remind({
               email,
