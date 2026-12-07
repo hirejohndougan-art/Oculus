@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 15:50 CT — E2 — T-192a The new field kinds in core
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: packages/core/src/field-kinds.ts (number, measurement, money, yes_no, duration, coordinates, email, phone: shapes, checks, words); templates.ts (the kinds, `min`/`max` on numbers, `kind_staff_only` for public money, email and phone); public output, EAD notes and report cells write the words; `number_range_narrowed` template change; admin keeps the new kinds as stored (offered from T-192b)
+- Decisions: D-335; S-296 filed (needs John: a public opt-in for money, email or phone?)
+- Review: independent subagent (fixes made: admin no longer rewrites the kinds, reports and EAD use checked words, data-only copies, number words, stricter phone and email)
+- Gate: PASS (npm run gate on autopilot/T-192a with main as of 14:30 CT, tests_passing 8928); after merging main again: typecheck, lint, format, build, budgets (324) and the core, admin and template tests re-run (targeted)
+- Next: T-192b to T-192e (deps met)
+
 ## 2026-12-07 15:37 CT — E4 — T-159a Collection management events
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: events of a record (processed, rehoused, digitized, conserved, appraised, restrictions reviewed, cataloged, other), never changed, corrections by later events; migration 0330; `GET`/`POST /api/records/:id/events`; loaded on demand
