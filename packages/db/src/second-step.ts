@@ -177,6 +177,8 @@ export function secondStepGuardRefused(error: unknown): boolean {
   return (
     (code === "23000" || code === "23514") &&
     typeof constraint === "string" &&
+    // S-165's option B (0308) is a refusal of its own, not a lost race.
+    constraint !== "second_step_passes_reset_by_email_manager" &&
     /^(second_step_passes_|second_factors_|second_step_recovery_codes_|second_step_email_codes_use|sessions_second_step_pass|sessions_reauth_pass)/.test(
       constraint,
     )

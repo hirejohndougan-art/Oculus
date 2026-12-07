@@ -9,12 +9,16 @@
 --   system_manager_grants   one row per making: who was made, by whom, when.
 --                           Append-only. Its insert is refused unless the
 --                           maker is an active system manager other than the
---                           person made who passed a second step for making
---                           this person, in this transaction (a pass of the
---                           new purpose `system_manager`, from a full live
---                           session whose password was given in the last ten
---                           minutes), and the person made is an active
---                           account that isn't one yet:
+--                           person made, whose set-up in use is an
+--                           authenticator of their own (not one from a move,
+--                           not email: the writer can pass those, D-215), who
+--                           passed a second step for making this person, in
+--                           this transaction (a pass of the new purpose
+--                           `system_manager`, by that authenticator's code or
+--                           a recovery code, from a full live session whose
+--                           password was given in the last ten minutes), and
+--                           the person made is an active account that isn't
+--                           one yet:
 --                           system_manager_grants_by, _subject.
 --   users.system_admin      may turn on only in the transaction that inserted
 --                           such a row for that person, and never turns off
@@ -93,6 +97,14 @@ BEGIN
     JOIN public.sessions s ON s.id = p.session_id AND s.user_id = a.id
     WHERE a.id = NEW.granted_by AND a.system_admin AND a.disabled_at IS NULL
       AND p.purpose = 'system_manager' AND p.target_user_id = NEW.user_id
+      -- An authenticator's code or a recovery code (never a desktop pass),
+      -- from a maker whose set-up is an authenticator of their own: the
+      -- writer can pass a second step for someone on email (D-215), and
+      -- mint recovery codes under it, so a maker on email proves nothing.
+      AND p.method IN ('totp', 'recovery')
+      AND NOT public.system_manager_on_email(a.id)
+      AND EXISTS (SELECT 1 FROM public.second_factors f
+                  WHERE f.user_id = a.id AND f.state = 'active' AND f.kind = 'totp')
       AND public.second_step_pass_here(p)
       AND s.stage = 'full'
       AND public.session_live(s)
@@ -161,8 +173,10 @@ BEGIN
 END
 $$;
 
+-- Every update, not only one naming the column: a column-list trigger
+-- misses a change another trigger makes to NEW.system_admin.
 CREATE TRIGGER users_system_admin_change
-  BEFORE UPDATE OF system_admin ON public.users
+  BEFORE UPDATE ON public.users
   FOR EACH ROW EXECUTE FUNCTION public.users_system_admin_change();
 
 ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_system_admin_change;

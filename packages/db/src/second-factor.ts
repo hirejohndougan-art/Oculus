@@ -472,20 +472,28 @@ async function liveFactor(q: Queryable, userId: UserId): Promise<FactorRow | und
  * S-165's option B (T-150c, D-301), as 0308's pass guard says it: true when
  * `managerId` is "on email" (their set-up in use came from email: an email
  * factor, or an authenticator from a move) while another active system
- * manager is not, and the action is one they leave to that system manager:
- * making a system manager, or resetting a system manager's two-step or
- * anyone's authenticator.
+ * manager has an authenticator of their own, and the action is resetting a
+ * system manager's two-step or anyone's authenticator; and for making a
+ * system manager, whenever their set-up came from email (0308's grant
+ * check: the writer can pass a second step for someone on email, D-215).
  */
 export async function emailManagerMayNot(
   q: Queryable,
   managerId: UserId,
   action: { readonly make: true } | { readonly resetOf: UserId },
 ): Promise<boolean> {
-  const target = "resetOf" in action ? action.resetOf : null;
+  if ("make" in action) {
+    // Making one needs an authenticator of the maker's own (0308's grant
+    // check), whoever else there is.
+    const rows = await q.rows<{ refused: boolean }>(
+      sql`SELECT public.system_manager_on_email(${managerId}::uuid) AS refused`,
+    );
+    return rows[0]?.refused === true;
+  }
+  const target = action.resetOf;
   const rows = await q.rows<{ refused: boolean }>(sql`
     SELECT public.system_manager_restricted(${managerId}::uuid)
-       AND (${target}::uuid IS NULL
-            OR EXISTS (SELECT 1 FROM public.users v
+       AND (EXISTS (SELECT 1 FROM public.users v
                        WHERE v.id = ${target}::uuid AND v.system_admin)
             OR EXISTS (SELECT 1 FROM public.second_factors t
                        WHERE t.user_id = ${target}::uuid AND t.kind = 'totp'
@@ -2647,6 +2655,12 @@ export async function resetSecondFactor(
     return { ok: true, value: { reset: done.reset, ended: done.ended, delivered } };
   } catch (error) {
     if (error instanceof NotAMember) return refused("unknown_user", "There is no such user.");
+    if (constraintOf(error) === "second_step_passes_reset_by_email_manager") {
+      return refused(
+        "not_permitted",
+        "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this.",
+      );
+    }
     return refusedFor(error, call);
   }
 }
@@ -2763,10 +2777,29 @@ export async function makeSystemManagerWithSecondStep(
     return { ok: true, value: Object.freeze({ userId: targetUserId }) };
   } catch (error) {
     if (error instanceof NotAMember) return refused("unknown_user", "There is no such user.");
+    const lost = constraintOf(error);
+    if (lost === "system_manager_grants_subject") {
+      return refused(
+        "cannot_make_system_manager",
+        "Only an active account that isn't a system manager yet can be made one.",
+      );
+    }
+    if (lost === "system_manager_grants_by") {
+      return refused(
+        "reauthentication_required",
+        "Enter your password and code again to make a system manager.",
+      );
+    }
     if (error instanceof NotMadeSystemManager) {
       return refused(
         "cannot_make_system_manager",
         "Only an active account that isn't a system manager yet can be made one.",
+      );
+    }
+    if (constraintOf(error) === "second_step_passes_reset_by_email_manager") {
+      return refused(
+        "not_permitted",
+        "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this.",
       );
     }
     return refusedFor(error, call);

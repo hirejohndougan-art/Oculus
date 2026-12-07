@@ -83,7 +83,6 @@ import {
   sendPasswordReset,
   setAccountDisabled,
   makeSystemManagerWithSecondStep,
-  emailManagerMayNot,
   databaseNow,
   invitationMadeSince,
   type AuditPage,
@@ -384,7 +383,14 @@ async function visibleMember(
   return holdsRoleOn(all, new Set(viewer.sites)) ? { ...member, roleless: false } : undefined;
 }
 
-/** `undefined` if the acting session entered password and second step in the last 10 minutes. */
+/** Whether a system manager on email has another beside them with an authenticator of their own (0308). */
+async function emailManagerRestricted(tx: Queryable, userId: UserId): Promise<boolean> {
+  const rows = await tx.rows<{ on: boolean }>(
+    sql`SELECT public.system_manager_restricted(${userId}::uuid) AS on`,
+  );
+  return rows[0]?.on === true;
+}
+
 /** Whether a person's two-step set-up in use came from email (0308's `system_manager_on_email`). */
 async function emailManagerOnly(tx: Queryable, userId: UserId): Promise<boolean> {
   const rows = await tx.rows<{ on: boolean }>(
@@ -393,6 +399,7 @@ async function emailManagerOnly(tx: Queryable, userId: UserId): Promise<boolean>
   return rows[0]?.on === true;
 }
 
+/** `undefined` if the acting session entered password and second step in the last 10 minutes. */
 async function notRecent<T>(
   tx: Queryable,
   context: PeopleContext,
@@ -729,7 +736,7 @@ export function peopleOperations(
         if (
           disabled &&
           member.systemAdmin &&
-          (await emailManagerMayNot(tx, viewer.value.userId, { make: true })) &&
+          (await emailManagerRestricted(tx, viewer.value.userId)) &&
           !(await emailManagerOnly(tx, member.userId))
         ) {
           return refusal(

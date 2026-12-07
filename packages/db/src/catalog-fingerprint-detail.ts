@@ -747,7 +747,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     system_events_check_key_loss: "5a805da526c22de3",
     system_events_check_new: "133ffc84fa16d0f1",
     system_manager_grants_append_only: "143da9d342f0d33a",
-    system_manager_grants_check_new: "1fdaef3ecc0e7f67",
+    system_manager_grants_check_new: "ee173c634ea1a717",
     system_manager_on_email: "c7181075f2053f02",
     system_manager_restricted: "4904c6c336a52196",
     system_settings_version_step: "c50e03d24660793e",
@@ -864,7 +864,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     templates: "fdcbb9f415918718",
     terms: "b96cb57a2a338cac",
     themes: "a4f80655e5234bf1",
-    users: "a011b895972ce9e3",
+    users: "9cd7b2b89358ddd3",
   },
   types: {},
   sequences: {
