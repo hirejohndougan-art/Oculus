@@ -98,7 +98,7 @@ export const PAGE_TEMPLATE_CHOICES: Readonly<Record<PageTemplateKey, readonly st
   item: ["side", "stack"],
   collection: ["list", "grid"],
   findingAid: ["tree", "outline"],
-  search: ["list", "grid"],
+  search: ["list", "grid", "research"],
   entity: ["side", "stack"],
   notFound: ["standard"],
   restricted: ["standard"],
@@ -123,6 +123,7 @@ export const LAYOUT_LABELS: Readonly<Record<string, string>> = {
   grid: "A grid of pictures",
   tree: "A tree you can open and close",
   outline: "A plain outline",
+  research: "Research view first (a table with filters)",
   standard: "Standard",
 };
 

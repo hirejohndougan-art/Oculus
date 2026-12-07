@@ -48,7 +48,8 @@ export const PAGE_TEMPLATE_LAYOUTS: Readonly<Record<PageTemplate, readonly strin
   item: ["side", "stack"],
   collection: ["list", "grid"],
   findingAid: ["tree", "outline"],
-  search: ["list", "grid"],
+  // `research`: the search opens in its Research view (S-203, D-268).
+  search: ["list", "grid", "research"],
   entity: ["side", "stack"],
   notFound: ["standard"],
   restricted: ["standard"],
