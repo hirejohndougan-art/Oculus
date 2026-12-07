@@ -92,6 +92,9 @@ export const REQUEST_HEADERS = [
   "x-oculus-form-seal",
   "x-oculus-file-block",
   "sec-fetch-site",
+  // A read-only API key (T-162b1, D-350) on the public record routes: it
+  // only changes how their requests are counted; checked by the handler.
+  "x-oculus-api-key",
   // The Claude connector's bearer token (T-128, D-240): handed to machine
   // routes only (`OculusRoute.machine`), never to any other handler.
   "authorization",

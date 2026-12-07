@@ -268,7 +268,7 @@ export interface PublicApiOptions {
   readonly limiter?: SessionRateLimiter;
   /**
    * The API keys the record, file and IIIF routes accept (T-162b1, D-350):
-   * a request with a valid key's `Authorization: Bearer` is counted per
+   * a request with a valid key in `X-Oculus-Api-Key` is counted per
    * key, at its scale of the per-address limits, instead of per address.
    * Left out, keys are ignored and every request is counted by address.
    */
@@ -914,11 +914,10 @@ export class ApiKeyBook {
    * sends one this book doesn't hold for that organization.
    */
   forRequest(request: OculusRequest, organizationId: string): ActiveApiKey | undefined {
-    const header = request.headers.authorization;
-    if (typeof header !== "string" || header === "") return undefined;
+    const secret = request.headers["x-oculus-api-key"];
+    if (typeof secret !== "string" || secret === "") return undefined;
     if (this.keys === undefined) return undefined;
-    const secret = /^Bearer (\S+)$/.exec(header)?.[1];
-    if (secret === undefined || !API_KEY_SECRET.test(secret)) {
+    if (!API_KEY_SECRET.test(secret)) {
       throw new Refusal(401, "invalid_key");
     }
     const key = this.keys.get(createHash("sha256").update(secret, "utf8").digest("hex"));

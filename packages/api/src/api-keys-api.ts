@@ -53,7 +53,7 @@ export function apiKeyApiRoutes(shared: Shared): OculusRoute[] {
         recentSignIn(session);
         const result = await service.makeApiKey(context, body);
         if (!result.ok) return refused(result, reply, log);
-        reply.status(201).header("cache-control", "no-store");
+        reply.status(201);
         return result.value;
       }),
     },
