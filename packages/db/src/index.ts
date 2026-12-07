@@ -271,6 +271,8 @@ export {
   MAX_SEARCH_LIMIT,
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
+export { MAX_NAME_RECORDS, recordsWithNames } from "./free-text-names.js";
+export type { NamedRecord, NamedRecords } from "./free-text-names.js";
 export {
   MAX_CLEANING_OFFSET,
   MAX_CLEANING_PAGE,

@@ -13,6 +13,10 @@
  * - `GET /api/data-cleaning?report=terms|labels&after=&limit=` (T-138e1,
  *   D-298): `{ report, entries, total, next }`, LC terms with no URI or
  *   link labels that differ, on the working site.
+ * - `GET /api/name-groups?template=&text=&link=&all=1&after=&limit=`
+ *   (T-138e2, D-303): `{ groups, next, truncated, linkKinds }`, names
+ *   typed in a text field grouped by likely match. Reads only: the admin
+ *   links a group through the ordinary record routes.
  *
  * Reads only; staff search's rate bucket. Every value in a reply is data:
  * nothing here is rendered as markup.
@@ -102,6 +106,41 @@ export function authorityApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         const { next, ...rest } = result.value;
         return { ...rest, next: next === undefined ? null : String(next) };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/name-groups",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const templateKey = queryText(request, "template");
+        const textField = queryText(request, "text");
+        const linkField = queryText(request, "link");
+        const all = queryText(request, "all");
+        const after = queryText(request, "after");
+        const limit = queryNumber(request, "limit", 100);
+        const key = /^[a-z][a-z0-9_-]{0,63}$/;
+        if (
+          templateKey === undefined ||
+          textField === undefined ||
+          linkField === undefined ||
+          !key.test(templateKey) ||
+          !key.test(textField) ||
+          !key.test(linkField) ||
+          (all !== undefined && all !== "1") ||
+          (after !== undefined && !AFTER.test(after))
+        ) {
+          throw new Refusal(400, "bad_query");
+        }
+        const result = await service.nameGroups(context, {
+          templateKey,
+          textField,
+          linkField,
+          onlyUnlinked: all !== "1",
+          ...(after === undefined ? {} : { after }),
+          ...(limit === undefined ? {} : { limit }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { ...result.value, next: result.value.next ?? null };
       }),
     },
   ];

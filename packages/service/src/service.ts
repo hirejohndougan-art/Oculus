@@ -186,6 +186,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
+import { nameOperations, type NameOperations } from "./free-text-names.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
@@ -754,6 +755,7 @@ export interface RecordService
     OmekaDetailOperations,
     AuthorityOperations,
     DataCleaningOperations,
+    NameOperations,
     DeedTemplateOperations,
     PaperDeedOperations,
     DeedSubmissionOperations,
@@ -5180,6 +5182,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...authorityOperations(run, searchTimeoutMs),
     // The Data Cleaning screen (T-138e1, D-298).
     ...dataCleaningOperations(run, searchTimeoutMs),
+    // Reconciling free-text names (T-138e2, D-303).
+    ...nameOperations(run, searchTimeoutMs),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),
