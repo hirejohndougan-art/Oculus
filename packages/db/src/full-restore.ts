@@ -218,9 +218,16 @@ export async function checkFullBackup(
     }
     // A name that is also another's folder could only fail halfway through
     // writing the files: refused here, before anything changes.
-    const names = new Set(listed.map((e) => e.path));
+    // Compared without case: a restore onto a disk that ignores case
+    // (macOS, Windows) would otherwise meet two names as one.
+    const names = new Set<string>();
     for (const e of listed) {
-      const parts = e.path.split("/");
+      const lower = e.path.toLowerCase();
+      if (names.has(lower)) throw bad(`${e.path} differs from another name only by case`);
+      names.add(lower);
+    }
+    for (const e of listed) {
+      const parts = e.path.toLowerCase().split("/");
       for (let i = 1; i < parts.length; i++) {
         if (names.has(parts.slice(0, i).join("/"))) {
           throw bad(`${e.path} is inside a name that is a file in the backup`);

@@ -19,8 +19,10 @@
  * - `POST /api/system/backups/:id/link` `{}` (T-130b, D-285): a download link
  *   for one kept backup. Only for a system manager who signed in again with
  *   their two-step code in the last 10 minutes (one with no two-step method
- *   in use is refused, `two_step_required`). The link lasts 15 minutes and
- *   works only in the session that made it; it lists the backup's parts.
+ *   in use is refused, `two_step_required`). The link works only in the
+ *   session that made it; it must be first used within 15 minutes and then
+ *   lasts 6 hours; it lists the backup's parts (409 `too_many_parts` past
+ *   100,000).
  * - `GET /api/system/backups/download/:token/:part`: one part of that
  *   backup, as a download. The link must be first used within 15 minutes
  *   and then lasts 6 hours; each part may be started 3 times (a part cut
@@ -41,6 +43,7 @@ import {
   createBackupLink,
   hasActiveSecondFactor,
   recordBackupDownload,
+  startBackupPart,
   readBackupRun,
   useBackupLink,
   listBackupRuns,
@@ -403,6 +406,11 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
         if (kept.size !== use.bytes) {
           await kept.handle.close();
           throw new Refusal(409, "changed");
+        }
+        // Counted only now, when the file is found and about to go out.
+        if (!(await startBackupPart(db, use.linkId, part))) {
+          await kept.handle.close();
+          throw new Refusal(410, "too_many_tries");
         }
         // The change log's download: when the file is found and starts going out.
         if (use.firstUse) await recordBackupDownload(db, use.linkId, who.userId);

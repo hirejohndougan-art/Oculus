@@ -186,6 +186,15 @@ describe("putting a full backup back", () => {
     await expect(checkFullBackup(path)).rejects.toThrow(/inside a name that is a file/);
   });
 
+  it("refuses two names that differ only by case (a disk that ignores case)", async () => {
+    const path = archive("case.tar", [
+      ...fixed,
+      [`oculus-full/files/${ORG}/thumbnails/A.jpg`, "x"],
+      [`oculus-full/files/${ORG}/thumbnails/a.jpg`, "y"],
+    ]);
+    await expect(checkFullBackup(path)).rejects.toThrow(/only by case/);
+  });
+
   it("refuses a manifest that doesn't list exactly what is there", async () => {
     const path = archive("short.tar", fixed.slice(0, 2));
     await expect(checkFullBackup(path)).rejects.toThrow(/missing/);

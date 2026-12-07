@@ -40,7 +40,10 @@ export type BackupLinkMade =
       readonly partCount: number;
       readonly fileName: string;
     }
-  | { readonly ok: false; readonly code: "not_found" | "removed" | "changed" };
+  | { readonly ok: false; readonly code: "not_found" | "removed" | "changed" | "too_many_parts" };
+
+/** The most parts a link may have (the database's limit too). */
+export const MAX_BACKUP_PARTS = 100_000;
 
 function checkHash(hash: Uint8Array): Buffer {
   if (!(hash instanceof Uint8Array) || hash.byteLength !== 32) {
@@ -75,6 +78,7 @@ export async function createBackupLink(
     throw new TypeError("a malformed link");
   }
   const partCount = Math.max(1, Math.ceil(input.bytes / input.partBytes));
+  if (partCount > MAX_BACKUP_PARTS) return { ok: false, code: "too_many_parts" };
   return db.transaction(async (tx) => {
     const runs = await tx.rows<{
       outcome: string | null;
@@ -97,8 +101,8 @@ export async function createBackupLink(
          created_at, expires_at)
       VALUES (${id}::uuid, ${hash}, ${input.runId}::uuid, ${input.userId}::uuid,
               ${input.sessionId}::uuid, ${input.bytes}::bigint, ${input.partBytes}::bigint,
-              ${partCount}::integer, clock_timestamp(),
-              clock_timestamp() + make_interval(mins => ${BACKUP_LINK_MINUTES}::integer))
+              ${partCount}::integer, now(),
+              now() + make_interval(mins => ${BACKUP_LINK_MINUTES}::integer))
       RETURNING (extract(epoch FROM expires_at) * 1000)::bigint::text AS expires_ms`);
     await insertBackupEvent(tx, {
       kind: "backup_link_made",
@@ -186,9 +190,6 @@ export async function useBackupLink(
     if (link.part_tries.filter((p) => p === part).length >= BACKUP_PART_TRIES) {
       return { ok: false, code: "too_many_tries" } as const;
     }
-    await tx.execute(sql`
-      UPDATE public.backup_links SET part_tries = part_tries || ${part}::integer
-      WHERE id = ${link.id}::uuid`);
     const bytes = Number(link.byte_count);
     const partBytes = Number(link.part_bytes);
     const from = (part - 1) * partBytes;
@@ -207,6 +208,26 @@ export async function useBackupLink(
 }
 
 /**
+ * Counts the start of one part, once its file was found and is about to go
+ * out (a refusal before that counts nothing). False when the part has
+ * already been started `BACKUP_PART_TRIES` times (two requests at once).
+ */
+export async function startBackupPart(
+  db: Queryable,
+  linkId: string,
+  part: number,
+): Promise<boolean> {
+  if (!isUserId(linkId) || !Number.isSafeInteger(part) || part < 1) {
+    throw new TypeError("a malformed part");
+  }
+  const n = await db.execute(sql`
+    UPDATE public.backup_links SET part_tries = part_tries || ${part}::integer
+    WHERE id = ${linkId}::uuid AND ${part}::integer <= part_count
+      AND cardinality(array_positions(part_tries, ${part}::integer)) < ${BACKUP_PART_TRIES}::integer`);
+  return n === 1;
+}
+
+/**
  * Records a link's first use, once its file was found and is being sent:
  * from now it lasts 6 hours, and `backup_downloaded` is in the change log.
  */
@@ -219,8 +240,8 @@ export async function recordBackupDownload(
   await db.transaction(async (tx) => {
     const rows = await tx.rows<{ byte_count: string }>(sql`
       UPDATE public.backup_links
-        SET first_used_at = clock_timestamp(),
-          used_until = clock_timestamp() + make_interval(hours => ${BACKUP_LINK_USE_HOURS}::integer)
+        SET first_used_at = now(),
+          used_until = now() + make_interval(hours => ${BACKUP_LINK_USE_HOURS}::integer)
       WHERE id = ${linkId}::uuid AND user_id = ${userId}::uuid AND first_used_at IS NULL
       RETURNING byte_count::text AS byte_count`);
     const row = rows[0];

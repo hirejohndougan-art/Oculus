@@ -578,7 +578,16 @@ export async function backupsBeyond(
     SELECT ${RUN_COLUMNS} FROM public.backup_runs
     WHERE outcome = 'ok' AND removed_at IS NULL AND kind = ${kind}
     ORDER BY started_at DESC, id OFFSET ${n}::integer`);
-  return rows.map(runOf);
+  // A backup someone is downloading (a link still good) is kept until it ends.
+  const busy = new Set(
+    (
+      await db.rows<{ run_id: string }>(sql`
+        SELECT DISTINCT run_id::text AS run_id FROM public.backup_links
+        WHERE CASE WHEN first_used_at IS NULL THEN expires_at > clock_timestamp()
+                   ELSE used_until > clock_timestamp() END`)
+    ).map((r) => r.run_id),
+  );
+  return rows.filter((r) => !busy.has(r.id)).map(runOf);
 }
 
 /** Records that a run's file was deleted. */

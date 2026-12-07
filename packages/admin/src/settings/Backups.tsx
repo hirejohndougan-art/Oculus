@@ -82,6 +82,8 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 /** What each fixed code means, in plain words. */
 export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
+  too_many_parts:
+    "This backup is too large to download in parts this small on this server. Ask whoever runs the server to raise PHP's memory_limit, or copy the backup off the server directly.",
   backup_not_configured:
     "No connection for backups is set. Ask whoever runs the server to set OCULUS_BACKUP_DATABASE_URL to the database owner's connection (the one updates use).",
   no_tools:
@@ -495,7 +497,7 @@ export function Backups() {
               {download.parts.length === 1
                 ? "Download the backup:"
                 : `Download all ${String(download.parts.length)} parts and keep them together in one folder; npm run restore puts them back together:`}{" "}
-              (link ends {when(download.expiresAt)})
+              (start before {when(download.expiresAt)}; the link then works for 6 hours)
             </p>
             <ul>
               {download.parts.map((p) => (
