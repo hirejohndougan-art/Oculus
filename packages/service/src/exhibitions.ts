@@ -1,0 +1,424 @@
+/**
+ * Physical exhibitions through the service (T-154a, D-316; core:
+ * exhibitions.ts; db: exhibitions.ts).
+ *
+ * **Who.** As loans (D-118): reading exhibitions takes `records.view` from
+ * a whole-catalog grant on any site, and shows only exhibitions whose every
+ * record (the objects shown and the curators) the person may view on its
+ * home site; another exhibition answers like a missing one. Saving takes
+ * `records.edit` from a whole-catalog grant somewhere, and on the home site
+ * of each record the exhibition names, before and after the edit (so
+ * nobody takes an object off an exhibition they couldn't see whole). The
+ * curators must be agent records; the objects shown may not be agents,
+ * places or events. System managers may do everything.
+ *
+ * **Overlaps** (Spectrum's "not booked for two uses at once") are worked
+ * out on every read against the other exhibitions the person may see, as
+ * a warning; one they may not see is never named.
+ *
+ * Exhibitions are never deleted: one that didn't happen is `cancelled`.
+ *
+ * STAFF ONLY: nothing here is ever public.
+ */
+import {
+  exhibitionNumberKey,
+  exhibitionOverlaps,
+  grantPermissions,
+  holdsForWholeCatalog,
+  isExhibitionId,
+  isRecordId,
+  issue,
+  newExhibitionId,
+  validateExhibition,
+  type Access,
+  type Exhibition,
+  type ExhibitionOverlap,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type RolePermission,
+} from "@oculus/core";
+import {
+  exhibitionsOfRecord,
+  insertExhibition,
+  readExhibition,
+  readExhibitionHistory,
+  readExhibitions,
+  readRecordPlace,
+  updateExhibition,
+  type Queryable,
+  type StoredExhibition,
+} from "@oculus/db";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import type { Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** An exhibition as staff see it. */
+export interface ExhibitionView {
+  readonly exhibition: Exhibition;
+  readonly version: number;
+  readonly updatedAt: string;
+  /** Its objects also shown in another exhibition the person sees, on overlapping days. */
+  readonly overlaps: readonly ExhibitionOverlap[];
+}
+
+/** One saved version. */
+export interface ExhibitionVersion {
+  readonly version: number;
+  readonly exhibition: Exhibition;
+  readonly savedBy: string;
+  readonly savedAt: string;
+}
+
+export interface ExhibitionOperations {
+  /** Every exhibition the person may see, newest first. */
+  listExhibitions(context: unknown): Promise<ServiceResult<readonly ExhibitionView[]>>;
+  readExhibition(context: unknown, exhibitionId: unknown): Promise<ServiceResult<ExhibitionView>>;
+  /**
+   * Saves an exhibition: a new one when `exhibitionId` is null (expected
+   * version 0; the service gives it its ID and organization), otherwise the
+   * whole exhibition again at `expectedVersion`.
+   */
+  saveExhibition(
+    context: unknown,
+    exhibitionId: unknown,
+    exhibition: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<ExhibitionView>>;
+  exhibitionHistory(
+    context: unknown,
+    exhibitionId: unknown,
+  ): Promise<ServiceResult<readonly ExhibitionVersion[]>>;
+  /** The exhibitions showing a record the person may view, oldest first: its exhibition history. */
+  recordExhibitions(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<readonly ExhibitionView[]>>;
+}
+
+type Refusal = ServiceRefusal;
+
+function refusal(path: (string | number)[], code: string, message: string): Refusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN_EXHIBITION = (): Refusal =>
+  refusal(["exhibitionId"], "unknown_exhibition", "There is no such exhibition here.");
+const UNKNOWN_RECORD = (path: (string | number)[]): Refusal =>
+  refusal(path, "unknown_record", "There is no such record here.");
+const CONFLICT = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "version_conflict",
+    "It was saved by someone else since you opened it. Read it again.",
+  );
+const BAD_VERSION = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "invalid_version",
+    "Give the version you edited (a whole number; 0 for a new one) as expectedVersion.",
+  );
+
+/** A whole-catalog grant, on any site, of a role holding `permission` (or a system manager). */
+function holdsSomewhere(access: Access, permission: RolePermission): boolean {
+  if (access.systemManager) return true;
+  return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
+}
+
+/** The records an exhibition names: its objects and its curators. */
+function recordsOf(e: Exhibition): RecordId[] {
+  return [...e.objects.map((o) => o.recordId), ...e.curatorIds];
+}
+
+function prefixed(issues: readonly Issue[]): Refusal {
+  return {
+    ok: false,
+    issues: issues.map((i) => issue(["exhibition", ...i.path], i.code, i.message)),
+  };
+}
+
+export function exhibitionOperations(run: Runner): ExhibitionOperations {
+  async function accessOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+  ): Promise<{ ok: true; access: Access; userId: string } | Refusal> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    return { ok: true, access: access.value, userId: access.userId };
+  }
+
+  /** Whether the person may `permission` every record of `ids` on its home site. */
+  async function mayAll(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    ids: readonly RecordId[],
+    permission: "records.view" | "records.edit",
+  ): Promise<boolean> {
+    if (access.systemManager) return true;
+    for (const id of new Set(ids)) {
+      const place = await readRecordPlace(tx, org, id);
+      if (place?.siteId == null || !holdsForWholeCatalog(access, permission, place.siteId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function readStored(stored: StoredExhibition): Exhibition | undefined {
+    const valid = validateExhibition(stored.definition);
+    return valid.ok ? valid.value : undefined;
+  }
+
+  /** Every stored exhibition the person may view whole. */
+  async function visible(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+  ): Promise<{ exhibition: Exhibition; stored: StoredExhibition }[]> {
+    const out: { exhibition: Exhibition; stored: StoredExhibition }[] = [];
+    for (const stored of await readExhibitions(tx, org)) {
+      const exhibition = readStored(stored);
+      if (exhibition === undefined) continue;
+      if (await mayAll(tx, org, access, recordsOf(exhibition), "records.view")) {
+        out.push({ exhibition, stored });
+      }
+    }
+    return out;
+  }
+
+  function viewOf(
+    exhibition: Exhibition,
+    stored: StoredExhibition,
+    others: readonly Exhibition[],
+  ): ExhibitionView {
+    return Object.freeze({
+      exhibition,
+      version: stored.version,
+      updatedAt: stored.updatedAt,
+      overlaps: exhibitionOverlaps(exhibition, others),
+    });
+  }
+
+  /** The records a candidate names exist here, are of the right kind, and the person may edit them all. */
+  async function checkRecords(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    e: Exhibition,
+  ): Promise<Refusal | undefined> {
+    const named: [RecordId, (string | number)[], "object" | "curator"][] = [
+      ...e.objects.map((o, i): [RecordId, (string | number)[], "object"] => [
+        o.recordId,
+        ["exhibition", "objects", i, "recordId"],
+        "object",
+      ]),
+      ...e.curatorIds.map((c, i): [RecordId, (string | number)[], "curator"] => [
+        c,
+        ["exhibition", "curatorIds", i],
+        "curator",
+      ]),
+    ];
+    for (const [id, path, role] of named) {
+      const place = await readRecordPlace(tx, org, id);
+      if (place === undefined) return UNKNOWN_RECORD(path);
+      if (
+        !access.systemManager &&
+        (place.siteId === null || !holdsForWholeCatalog(access, "records.edit", place.siteId))
+      ) {
+        return place.siteId !== null && holdsForWholeCatalog(access, "records.view", place.siteId)
+          ? NOT_PERMITTED()
+          : UNKNOWN_RECORD(path);
+      }
+      if (role === "curator" && place.kind !== "agent") {
+        return refusal(
+          path,
+          "not_an_agent",
+          "A curator is a person, family or organization record.",
+        );
+      }
+      if (role === "object" && ["agent", "place", "event"].includes(place.kind)) {
+        return refusal(
+          path,
+          "not_an_object",
+          "An exhibition shows objects, archival units and scans, not authorities.",
+        );
+      }
+    }
+    return undefined;
+  }
+
+  return {
+    listExhibitions(context) {
+      return run("listExhibitions", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const all = await visible(tx, who.organizationId, may.access);
+        const exhibitions = all.map((x) => x.exhibition);
+        const views = all.map((x) => viewOf(x.exhibition, x.stored, exhibitions)).reverse();
+        return { ok: true, value: Object.freeze(views) };
+      });
+    },
+
+    readExhibition(context, exhibitionId) {
+      return run("readExhibition", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        if (!isExhibitionId(exhibitionId)) return UNKNOWN_EXHIBITION();
+        const all = await visible(tx, who.organizationId, may.access);
+        const found = all.find((x) => x.exhibition.id === exhibitionId);
+        if (found === undefined) return UNKNOWN_EXHIBITION();
+        return {
+          ok: true,
+          value: viewOf(
+            found.exhibition,
+            found.stored,
+            all.map((x) => x.exhibition),
+          ),
+        };
+      });
+    },
+
+    saveExhibition(context, exhibitionId, input, options) {
+      return run("saveExhibition", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const expected = options.expectedVersion;
+        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0) {
+          return BAD_VERSION();
+        }
+        if (typeof input !== "object" || input === null || Array.isArray(input)) {
+          return refusal(["exhibition"], "not_an_object", "The exhibition is an object.");
+        }
+        const isNew = exhibitionId === null;
+        if (isNew && expected !== 0) return BAD_VERSION();
+        if (!isNew && !isExhibitionId(exhibitionId)) return UNKNOWN_EXHIBITION();
+        let before: Exhibition | undefined;
+        if (!isNew) {
+          const stored = await readExhibition(tx, org, exhibitionId);
+          before = stored === undefined ? undefined : readStored(stored);
+          if (before === undefined) return UNKNOWN_EXHIBITION();
+          if (!(await mayAll(tx, org, may.access, recordsOf(before), "records.view"))) {
+            return UNKNOWN_EXHIBITION();
+          }
+          if (!(await mayAll(tx, org, may.access, recordsOf(before), "records.edit"))) {
+            return NOT_PERMITTED();
+          }
+        }
+        const named = input as Record<string, unknown>;
+        // The ID and organization are the service's: a body naming others is refused.
+        for (const key of ["id", "organizationId"] as const) {
+          const own = Object.hasOwn(named, key) ? named[key] : undefined;
+          const wanted = key === "id" ? (isNew ? undefined : exhibitionId) : org;
+          if (own !== undefined && own !== wanted) {
+            return refusal(
+              ["exhibition", key],
+              "not_allowed",
+              `Leave ${key} out: the service sets it.`,
+            );
+          }
+        }
+        const candidate = validateExhibition({
+          ...named,
+          id: isNew ? newExhibitionId() : exhibitionId,
+          organizationId: org,
+        });
+        if (!candidate.ok) return prefixed(candidate.issues);
+        const next = candidate.value;
+        const refused = await checkRecords(tx, org, may.access, next);
+        if (refused !== undefined) return refused;
+        const key = exhibitionNumberKey(next.number);
+        const saved = isNew
+          ? await insertExhibition(tx, next, key, may.userId)
+          : await updateExhibition(tx, next, key, may.userId, expected);
+        if (!saved.ok) {
+          if (saved.code === "duplicate_number") {
+            return refusal(
+              ["exhibition", "number"],
+              "duplicate_number",
+              "Another exhibition has this number.",
+            );
+          }
+          return saved.code === "missing_record" ? UNKNOWN_RECORD(["exhibition"]) : CONFLICT();
+        }
+        const others = (await visible(tx, org, may.access)).map((x) => x.exhibition);
+        return { ok: true, value: viewOf(next, saved.value, others) };
+      });
+    },
+
+    exhibitionHistory(context, exhibitionId) {
+      return run("exhibitionHistory", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        if (!isExhibitionId(exhibitionId)) return UNKNOWN_EXHIBITION();
+        const stored = await readExhibition(tx, org, exhibitionId);
+        const now = stored === undefined ? undefined : readStored(stored);
+        if (now === undefined) return UNKNOWN_EXHIBITION();
+        const versions: ExhibitionVersion[] = [];
+        for (const v of await readExhibitionHistory(tx, org, exhibitionId)) {
+          const e = validateExhibition(v.definition);
+          if (!e.ok) continue;
+          versions.push(
+            Object.freeze({
+              version: v.version,
+              exhibition: e.value,
+              savedBy: v.savedBy,
+              savedAt: v.savedAt,
+            }),
+          );
+        }
+        // Every record any version named must be visible, not only today's.
+        const named = new Set<RecordId>([
+          ...recordsOf(now),
+          ...versions.flatMap((v) => recordsOf(v.exhibition)),
+        ]);
+        for (const id of named) {
+          const place = await readRecordPlace(tx, org, id);
+          if (place === undefined) continue;
+          if (
+            !may.access.systemManager &&
+            (place.siteId === null ||
+              !holdsForWholeCatalog(may.access, "records.view", place.siteId))
+          ) {
+            return UNKNOWN_EXHIBITION();
+          }
+        }
+        return { ok: true, value: Object.freeze(versions) };
+      });
+    },
+
+    recordExhibitions(context, recordId) {
+      return run("recordExhibitions", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!isRecordId(recordId)) return UNKNOWN_RECORD(["recordId"]);
+        if (!(await mayAll(tx, org, may.access, [recordId], "records.view"))) {
+          return UNKNOWN_RECORD(["recordId"]);
+        }
+        const all = await visible(tx, org, may.access);
+        const exhibitions = all.map((x) => x.exhibition);
+        const showing = new Set(
+          (await exhibitionsOfRecord(tx, org, recordId)).map(
+            (s) => (s.definition as { id?: unknown }).id,
+          ),
+        );
+        return {
+          ok: true,
+          value: Object.freeze(
+            all
+              .filter((x) => showing.has(x.exhibition.id))
+              .map((x) => viewOf(x.exhibition, x.stored, exhibitions)),
+          ),
+        };
+      });
+    },
+  };
+}

@@ -184,6 +184,7 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
+import { exhibitionOperations, type ExhibitionOperations } from "./exhibitions.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
@@ -749,6 +750,7 @@ export interface RecordService
     SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
+    ExhibitionOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -5173,6 +5175,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
     ...loanOperations(run),
+    // Physical exhibitions (T-154a, D-316).
+    ...exhibitionOperations(run),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
