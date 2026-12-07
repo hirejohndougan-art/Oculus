@@ -679,6 +679,8 @@ describe("the ISAAR(CPF) agent preset (T-138b1, D-295)", () => {
       .filter((f) => f.visibility === "staff")
       .map((f) => f.key);
     expect(staff).toEqual([
+      "variant_names",
+      "dates_of_existence",
       "places",
       "internal_structure",
       "parents",

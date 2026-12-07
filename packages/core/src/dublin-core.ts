@@ -366,11 +366,9 @@ export const RAD_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
 
 /** Authority records (T-138b1, D-295): the public fields that have a DCMI term. */
 export const AGENT_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isaar-cpf-agent", [
-  ["variant_names", "alternative"],
   ["parallel_names", "alternative"],
   ["authority_uris", "identifier"],
   ["corporate_identifiers", "identifier"],
-  ["dates_of_existence", "date"],
   ["history", "description"],
   ["functions", "subject"],
   [RIGHTS_FIELD_KEY, "rights"],

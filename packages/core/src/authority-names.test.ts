@@ -130,5 +130,19 @@ describe("composeAuthorizedName", () => {
       },
     );
     expect(composeAuthorizedName(proxy).ok).toBe(false);
+    let indexRan = false;
+    const units: string[] = ["a"];
+    Object.defineProperty(units, 1, {
+      enumerable: true,
+      get() {
+        indexRan = true;
+        return "b";
+      },
+    });
+    expect(codes({ type: "organization", name: "x", subordinate: units })).toEqual(["not_text"]);
+    expect(indexRan).toBe(false);
+    expect(codes({ type: "organization", name: "x", subordinate: new Proxy(["a"], {}) })).toEqual([
+      "not_a_list",
+    ]);
   });
 });

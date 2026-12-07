@@ -21,8 +21,15 @@
  * 1890`); an EDTF interval (`1742/1802`, `1946/..`) is written with a hyphen.
  * Every part is trimmed; a part with control or direction-changing
  * characters, or a name longer than a record title may be, is refused.
+ * **The result is a title, and a published record's title is public.** A
+ * family's place and prominent member, and a person's dates, go into it:
+ * the editor (T-138b2) says so beside those parts, as the `places` and
+ * `dates_of_existence` fields start staff-only (D-295). Parts are not
+ * checked for the separators the composer adds (`, ` ` : ` parentheses).
+ *
  * Pure, never throws.
  */
+import { types } from "node:util";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import { textProblem } from "./plain-data.js";
 import { AGENT_TYPES, MAX_TITLE_LENGTH, type AgentType } from "./records.js";
@@ -165,19 +172,22 @@ function compose(input: unknown): Validated<string> {
     const slot = Object.getOwnPropertyDescriptor(input, "subordinate");
     if (slot !== undefined) {
       const list = "value" in slot ? (slot.value as unknown) : undefined;
-      if (!Array.isArray(list) || list.length > 20) {
+      if (!Array.isArray(list) || types.isProxy(list) || list.length > 20) {
         issues.push(
           issue(["subordinate"], "not_a_list", "Subordinate units are a list of at most 20."),
         );
       } else {
-        list.forEach((unit: unknown, i) => {
+        for (let i = 0; i < list.length; i++) {
+          // By descriptor, so no index getter runs.
+          const item = Object.getOwnPropertyDescriptor(list, i);
+          const unit: unknown = item !== undefined && "value" in item ? item.value : undefined;
           if (typeof unit !== "string") {
             issues.push(issue(["subordinate", i], "not_text", "This part is text."));
-            return;
+            continue;
           }
           const text = checked(unit, ["subordinate", i]);
           if (text !== undefined) units.push(text);
-        });
+        }
       }
     }
     const place = part("place");
