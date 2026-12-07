@@ -4376,9 +4376,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             versions.push(v);
           }
           // Both readable, editable authorities of one kind.
-          const kept = await mayChange(tx, who, keptId, "share", ["records.edit"]);
+          const kept = await mayChange(tx, who, keptId, "no_key_update", ["records.edit"]);
           if (!kept.ok) return kept;
-          const merged = await mayChange(tx, who, mergedId, "share", ["records.edit"]);
+          const merged = await mayChange(tx, who, mergedId, "no_key_update", ["records.edit"]);
           if (!merged.ok) return merged;
           const kinds = ["agent", "place", "event"];
           if (!kinds.includes(kept.place.kind) || kept.place.kind !== merged.place.kind) {
@@ -4400,9 +4400,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (keptStored.value.version !== (versions[0] ?? 0)) return conflict("keptVersion");
           if (mergedStored.value.version !== (versions[1] ?? 0)) return conflict("mergedVersion");
           // Every record of the organization that links to the merged one (S-241).
-          const linkers = (await recordsLinkingAnywhere(tx, org, mergedId)).filter(
-            (id) => id !== keptId,
-          );
+          const linkers = await recordsLinkingAnywhere(tx, org, mergedId, keptId);
           if (linkers.length > MAX_MERGED_RECORDS) {
             return refusal(
               ["mergedId"],
@@ -4411,6 +4409,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             );
           }
           const reason = "Authority merge: a link moved to the kept record.";
+          const held: ServiceResult<AuthorityMerge> = refusal(
+            ["mergedId"],
+            "review_required",
+            "Published records would change, and this organization reviews changes that reach the public: merge it when the step is off, or change those links one by one for review.",
+          );
           const changes: MergeChange[] = [];
           const hidden: ServiceResult<AuthorityMerge> = refusal(
             ["mergedId"],
@@ -4475,15 +4478,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               },
             );
             if (!saved.ok) return saved;
+            if (await reviewHolds(tx, org, keptId)) return held;
             if (saved.value.changed)
               changes.push({ recordId: keptId, version: saved.value.version });
           }
+          const time = now();
+          if (!time.ok) return time;
+          const today = time.value.slice(0, 10);
           const mergedTemplate = await readTemplate(tx, org, mergedStored.value.record.templateKey);
           if (hasField(mergedTemplate, "maintenance_notes", "long_text")) {
             const m = mergedStored.value.record;
             const before =
               typeof m.fields.maintenance_notes === "string" ? m.fields.maintenance_notes : "";
-            const note = `Merged into ${keptStored.value.record.title} (${keptId}) on ${new Date().toISOString().slice(0, 10)}.`;
+            const note = `Merged into ${keptStored.value.record.title} (${keptId}) on ${today}.`;
             const saved = await updateRecordIn(
               tx,
               who,
@@ -4501,8 +4508,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               },
             );
             if (!saved.ok) return saved;
+            if (await reviewHolds(tx, org, mergedId)) return held;
             if (saved.value.changed)
               changes.push({ recordId: mergedId, version: saved.value.version });
+          }
+          // Every link moved, including any written meanwhile or nested
+          // where the kept record's own fields couldn't drop it.
+          if ((await recordsLinkingAnywhere(tx, org, mergedId)).length > 0) {
+            return refusal(
+              ["mergedId"],
+              "links_left",
+              "Some links to it couldn't be moved (one was added meanwhile, or sits inside another value): look again and merge again.",
+            );
           }
           if (changes.length === 0) {
             return refusal(
@@ -4553,11 +4570,25 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (merge === undefined) return missing;
           // Someone who may change both records may undo it.
           for (const id of [merge.keptId, merge.mergedId]) {
-            const may = await mayChange(tx, who, id, "share", ["records.edit"]);
+            const may = await mayChange(tx, who, id, "no_key_update", ["records.edit"]);
             if (!may.ok) return missing;
           }
           if (merge.undoneAt !== null) {
             return refusal(["mergeId"], "already_undone", "This merge was undone already.");
+          }
+          // Each record it changed: one the person may change, before anything
+          // is said about it (D-074).
+          for (const change of merge.changes) {
+            const may = await mayChange(tx, who, change.recordId, "no_key_update", [
+              "records.edit",
+            ]);
+            if (!may.ok) {
+              return refusal(
+                ["mergeId"],
+                "links_you_cannot_change",
+                "Other records you can't change were part of the merge, so it can't be undone here. Ask a system manager.",
+              );
+            }
           }
           for (const change of merge.changes) {
             const stored = await readStoredRecord(tx, org, change.recordId);
@@ -4604,7 +4635,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               mergeId: merge.id,
               keptId: merge.keptId,
               mergedId: merge.mergedId,
-              moved: merge.changes.length,
+              moved: merge.changes.filter(
+                (c) => c.recordId !== merge.keptId && c.recordId !== merge.mergedId,
+              ).length,
               undone: true,
             }),
           };

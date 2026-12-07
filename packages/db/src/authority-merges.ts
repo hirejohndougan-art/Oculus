@@ -25,7 +25,7 @@ export const MAX_MERGE_LINKERS = 500;
 
 /**
  * Every record of the organization, on any site, whose fields link to
- * `recordId` (a `record_link` or a place's `recordId`), by ID; at most
+ * `recordId` (a `record_link` or a place's `recordId`), but `except`, by ID; at most
  * `MAX_MERGE_LINKERS + 1`, so the caller can tell there are too many.
  * Locks nothing; the service locks each record as it writes it.
  */
@@ -33,12 +33,14 @@ export async function recordsLinkingAnywhere(
   db: Queryable,
   organizationId: OrganizationId,
   recordId: RecordId,
+  except?: RecordId,
 ): Promise<readonly RecordId[]> {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
   if (!isRecordId(recordId)) throw new TypeError("Not a record ID.");
   const rows = await db.rows<{ id: string }>(sql`
     SELECT r.id::text AS id FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid AND r.id <> ${recordId}::uuid
+      AND (${except ?? null}::uuid IS NULL OR r.id <> ${except ?? null}::uuid)
       AND jsonb_path_exists(r.fields, '$.** ? (@.recordId == $id)',
                             jsonb_build_object('id', ${recordId}::text))
     ORDER BY r.id
