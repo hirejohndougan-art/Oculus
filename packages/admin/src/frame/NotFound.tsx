@@ -1,6 +1,6 @@
 /**
  * The admin's own "page not found" (S-198). On shared hosting a public
- * site lives at `<admin address>/<name>/` (D-230, D-283); an address whose
+ * site lives at `<admin address>/<name>/` (D-230, D-289); an address whose
  * first segment isn't any site's name reaches the admin instead, and a
  * bare 404 there looked like a broken site. So, to signed-in system
  * managers, an address that looks like a site's name says so: which site,
