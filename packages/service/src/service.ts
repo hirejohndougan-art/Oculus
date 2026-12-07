@@ -109,6 +109,10 @@ import {
   templateMoveChanges,
   validateRecord,
   findingAidFromUnits,
+  runReport as runReportRows,
+  validateReportDefinition,
+  type ReportField,
+  type ReportResult,
   MAX_EAD_EXPORT_BYTES,
   valueFitsField,
   permits,
@@ -250,6 +254,7 @@ import {
   publicValueSources,
   inheritedValues,
   listRecords as listStoredRecords,
+  readReportRecords,
   listRecordTypes as listStoredRecordTypes,
   publishCheckIssues,
   lockRecordsShared,
@@ -611,6 +616,15 @@ export interface FindingAidFile {
   /** Values left out (field keys and labels only) and units out of the person's sight. */
   readonly notices: readonly Issue[];
 }
+
+/** A report's result (T-143a): the rows, and whether it read every record of its type. */
+export interface ReportRun extends ReportResult {
+  /** True when there were more records than one report reads (`MAX_REPORT_SCAN`). */
+  readonly truncated: boolean;
+}
+
+/** How long one report may read, in milliseconds (T-143a). */
+export const REPORT_TIME_LIMIT_MS = 20_000;
 
 /** One scan or recording of a record (D-224): a digital asset whose `represents` is it. */
 export interface ScanSummary {
@@ -996,6 +1010,17 @@ export interface RecordService
     context: ServiceContext,
     fileNames: unknown,
   ): Promise<ServiceResult<FileNameMatches>>;
+  /**
+   * A custom report (T-143a, D-296) over the records of one record type on
+   * the whole sites the person may see every record of (as `listItems`;
+   * the working site only, when one is given): each record's own stored
+   * values, staff-only fields included as the record screen shows them,
+   * filtered, sorted and grouped by `runReport`. Reads at most
+   * `MAX_REPORT_SCAN` records under `REPORT_TIME_LIMIT_MS`; `truncated`
+   * says it stopped short. Columns come from the templates those records
+   * use.
+   */
+  runReport(context: ServiceContext, definition: unknown): Promise<ServiceResult<ReportRun>>;
   /** The organization's record types (T-046), for anyone who may read templates. */
   listRecordTypes(context: ServiceContext): Promise<ServiceResult<readonly RecordTypeSummary[]>>;
   /** What the person may do in the working site (T-046): see `SiteAbilities`. */
@@ -5007,6 +5032,84 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               ["query"],
               "search_timeout",
               "The list took too long and was stopped. Try more specific words or a filter.",
+            );
+          }
+          throw error;
+        }
+      });
+    },
+
+    async runReport(context, definitionInput) {
+      return run("runReport", context, async (tx, who): Promise<ServiceResult<ReportRun>> => {
+        const org = who.organizationId;
+        const definition = validateReportDefinition(definitionInput);
+        if (!definition.ok) return definition;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (!holdsAnywhere(access.value, "records.view")) return notPermitted();
+        // As listItems: only whole sites the person sees every record of
+        // (D-074, D-079), and of those only the working site when one is given.
+        const whole = await wholeSites(tx, org, access.value, "records.view");
+        let sites: "all" | readonly SiteId[];
+        if (who.siteId === null) {
+          sites = whole as "all" | readonly SiteId[];
+        } else {
+          const checker = new RecordAccess(tx, org, access.value, "read");
+          if (!(await checker.worksOn(who.siteId))) return unknownSite(["context", "siteId"]);
+          sites = whole === "all" || whole.includes(who.siteId) ? [who.siteId] : [];
+        }
+        await tx.rows(
+          sql`SELECT set_config('statement_timeout', ${String(REPORT_TIME_LIMIT_MS)}, true)`,
+        );
+        try {
+          const read =
+            sites !== "all" && sites.length === 0
+              ? { ok: true as const, value: { records: [], more: false } }
+              : await readReportRecords(tx, org, {
+                  sites,
+                  recordType: definition.value.recordType,
+                  ...(definition.value.state === undefined
+                    ? {}
+                    : { state: definition.value.state }),
+                });
+          if (!read.ok) return read;
+          // The columns: every field of the templates these records use, and
+          // of the record type's default template (first label wins).
+          const types = await listStoredRecordTypes(tx, org);
+          const type = types.find((t) => t.key === definition.value.recordType);
+          if (type === undefined) {
+            return refusal(["recordType"], "unknown_record_type", "There is no such record type.");
+          }
+          const keys = [
+            type.defaultTemplateKey,
+            ...new Set(read.value.records.map((r) => r.templateKey)),
+          ];
+          const fields = new Map<string, ReportField>();
+          for (const key of [...new Set(keys)]) {
+            const template = await readTemplate(tx, org, key);
+            if (template?.ok !== true) continue;
+            for (const d of template.value.template.fields) {
+              if (fields.has(d.key)) continue;
+              fields.set(d.key, {
+                key: d.key,
+                label: d.label,
+                kind: d.kind,
+                ...(d.options === undefined ? {} : { options: d.options }),
+              });
+            }
+          }
+          const result = runReportRows(definition.value, [...fields.values()], read.value.records);
+          if (!result.ok) return result;
+          return {
+            ok: true,
+            value: Object.freeze({ ...result.value, truncated: read.value.more }),
+          };
+        } catch (error) {
+          if (sqlState(error) === "57014") {
+            return refusal(
+              [],
+              "report_timeout",
+              "The report took too long and was stopped. Narrow it with a state or a smaller site.",
             );
           }
           throw error;

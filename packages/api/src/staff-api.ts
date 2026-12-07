@@ -201,6 +201,7 @@ import {
   type Issue,
   type RecordId,
   grantPermissions,
+  reportCsv,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -2528,6 +2529,49 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           fileName: result.value.fileName,
           disposition: "attachment",
         });
+      }),
+    },
+    {
+      // A custom report (T-143a, D-296): the definition in the body; JSON,
+      // or with `?format=csv` a CSV download. Heavy like an EAD export (up
+      // to MAX_REPORT_SCAN records), so it shares that rate bucket and the
+      // limit on exports at once in this process.
+      method: "POST",
+      path: "/api/reports/run",
+      handler: signedIn("ead", true, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (format !== undefined && format !== "csv" && format !== "json") {
+          throw new Refusal(400, "invalid_format");
+        }
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["definition"], reply);
+        if (extra) return extra;
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.runReport>>;
+        try {
+          result = await service.runReport(context, body.definition);
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        if (format === "csv") {
+          const bytes = new TextEncoder().encode(reportCsv(result.value));
+          return fileReply({
+            body: bytes,
+            size: bytes.byteLength,
+            mediaType: "text/csv",
+            fileName: "report.csv",
+            disposition: "attachment",
+          });
+        }
+        return answer(result, reply, (value) => ({
+          columns: value.columns,
+          rows: value.rows,
+          ...(value.groups === undefined ? {} : { groups: value.groups }),
+          total: value.total,
+          truncated: value.truncated,
+        }));
       }),
     },
     {
