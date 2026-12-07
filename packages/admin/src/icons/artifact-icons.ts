@@ -1,9 +1,11 @@
 /**
  * The Oculus artifact icons (T-124, D-237): 1,100 flat two-tone pictures of
  * archive objects, used for item types, empty screens, menus, wizards and
- * the public sites' browse tiles. The first 321 are drawings of their own;
- * the rest are colour variations of those drawings, kept until the nightly
- * builds replace them with new drawings.
+ * the public sites' browse tiles. Most are drawings of their own; the rest
+ * are colour variations of the first 321 drawings, kept until the nightly
+ * builds replace them with new drawings. A replaced variation's id stays
+ * valid as an alias of the drawing that took its place (D-294), so a type
+ * or page that saved it keeps showing an icon.
  *
  * This file and `artifact-icons-data.ts` are written by
  * `tools/artifact-icons/build.py` into both @oculus/core (the public sites)
@@ -16,6 +18,7 @@
  * `aria-hidden="true"` and no title.
  */
 import {
+  ARTIFACT_ICON_ALIASES,
   ARTIFACT_ICON_DRAWINGS,
   ARTIFACT_ICON_LIST,
   ARTIFACT_ICON_PALETTES,
@@ -40,11 +43,20 @@ export const ARTIFACT_ICONS: readonly ArtifactIcon[] = Object.freeze(
   ),
 );
 
-const BY_ID: ReadonlyMap<string, ArtifactIcon> = new Map(
+const OWN_IDS: ReadonlyMap<string, ArtifactIcon> = new Map(
   ARTIFACT_ICONS.map((icon) => [icon.id, icon]),
 );
 
-/** True when `id` names one of the icons. */
+/** Every id, a replaced variation's old id included (it gives the drawing that replaced it). */
+const BY_ID: ReadonlyMap<string, ArtifactIcon> = new Map([
+  ...OWN_IDS,
+  ...Object.entries(ARTIFACT_ICON_ALIASES).flatMap(([old, now]): [string, ArtifactIcon][] => {
+    const icon = OWN_IDS.get(now);
+    return icon === undefined ? [] : [[old, icon]];
+  }),
+]);
+
+/** True when `id` names one of the icons (or is a replaced variation's old id). */
 export function isArtifactIconId(id: string): boolean {
   return BY_ID.has(id);
 }
@@ -57,7 +69,7 @@ const FALLBACK: ArtifactIcon = Object.freeze({
   palette: "",
 });
 
-/** The icon with this id, or the fallback. */
+/** The icon with this id (a replaced variation's gives its new drawing), or the fallback. */
 export function artifactIcon(id: string): ArtifactIcon {
   return BY_ID.get(id) ?? FALLBACK;
 }

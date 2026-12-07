@@ -8,14 +8,39 @@ import {
   artifactIconSvg,
   isArtifactIconId,
 } from "./artifact-icons.js";
-import { ARTIFACT_ICON_DRAWINGS } from "./artifact-icons-data.js";
+import {
+  ARTIFACT_ICON_ALIASES,
+  ARTIFACT_ICON_DRAWINGS,
+  ARTIFACT_ICON_PALETTES,
+} from "./artifact-icons-data.js";
 
 describe("artifact icons (T-124)", () => {
-  it("has 1,100 icons with unique ids, 321 of them drawings of their own", () => {
+  it("has 1,100 icons with unique ids: the first 321 drawings, the nightly batches' and variations", () => {
     expect(ARTIFACT_ICONS).toHaveLength(1100);
     expect(new Set(ARTIFACT_ICONS.map((icon) => icon.id)).size).toBe(1100);
-    expect(ARTIFACT_ICONS.filter((icon) => icon.palette === "")).toHaveLength(321);
-    expect(Object.keys(ARTIFACT_ICON_DRAWINGS)).toHaveLength(321);
+    const drawn = ARTIFACT_ICONS.filter((icon) => icon.palette === "");
+    expect(drawn.length).toBeGreaterThanOrEqual(421);
+    expect(Object.keys(ARTIFACT_ICON_DRAWINGS)).toHaveLength(drawn.length);
+    expect(Object.keys(ARTIFACT_ICON_ALIASES)).toHaveLength(drawn.length - 321);
+  });
+
+  it("keeps every id the first 1,100 had: a replaced variation's id gives the drawing that replaced it (D-294)", () => {
+    const first = ARTIFACT_ICONS.slice(0, 321).map((icon) => icon.id);
+    const original = [
+      ...first,
+      ...["teal", "brick", "plum"].flatMap((palette) => first.map((id) => `${id}-${palette}`)),
+    ].slice(0, 1100);
+    for (const id of original) expect(isArtifactIconId(id), id).toBe(true);
+    expect(artifactIcon("letter-teal").id).toBe("spinning-wheel");
+    expect(artifactIconSvg("letter-teal")).toBe(artifactIconSvg("spinning-wheel"));
+    for (const [old, now] of Object.entries(ARTIFACT_ICON_ALIASES)) {
+      expect(
+        ARTIFACT_ICONS.some((icon) => icon.id === old),
+        old,
+      ).toBe(false);
+      expect(artifactIcon(old).id, old).toBe(now);
+      expect(artifactIcon(now).palette, now).toBe("");
+    }
   });
 
   it("points every variation at a drawing that exists", () => {
@@ -48,11 +73,18 @@ describe("artifact icons (T-124)", () => {
   });
 
   it("paints a variation in its palette's colours", () => {
-    const own = artifactIconSvg("letter");
-    const teal = artifactIconSvg("letter-teal");
+    // The batches replace variations teal first, so test whichever is left.
+    const variation = ARTIFACT_ICONS.find((icon) => icon.palette !== "");
+    expect(variation).toBeDefined();
+    if (variation === undefined) return;
+    const swap = (ARTIFACT_ICON_PALETTES as Readonly<Record<string, { ink: string }>>)[
+      variation.palette
+    ];
+    const own = artifactIconSvg(variation.drawing);
+    const painted = artifactIconSvg(variation.id);
     expect(own).toContain("#1d3461");
-    expect(teal).not.toContain("#1d3461");
-    expect(teal).toContain("#1f4e4a");
+    expect(painted).not.toContain("#1d3461");
+    expect(painted).toContain(swap?.ink);
   });
 
   it("falls back to the catalog card for an unknown id", () => {

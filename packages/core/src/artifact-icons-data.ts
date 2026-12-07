@@ -621,6 +621,201 @@ export const ARTIFACT_ICON_DRAWINGS: Readonly<Record<string, string>> = Object.f
     '<path d="M20 30 v-8 a12 12 0 0 1 24 0 v8" fill="none" stroke="#9aa7b8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="28" width="40" height="28" rx="5" fill="#f28c28" /><circle cx="32" cy="40" r="4" fill="#1d3461" /><rect x="30" y="40" width="4" height="8" rx="0" fill="#1d3461" />',
   "oculus-eye":
     '<path d="M4 32 q28 -28 56 0 q-28 28 -56 0z" fill="#f3ead8" stroke="#1d3461" stroke-width="3"/><circle cx="32" cy="32" r="12" fill="#1d3461" /><polygon points="37.9,30.8 43.0,32.0 37.9,33.2" fill="#7cc4ef" /><polygon points="37.0,35.3 39.8,39.8 35.3,37.0" fill="#7cc4ef" /><polygon points="33.2,37.9 32.0,43.0 30.8,37.9" fill="#7cc4ef" /><polygon points="28.7,37.0 24.2,39.8 27.0,35.3" fill="#7cc4ef" /><polygon points="26.1,33.2 21.0,32.0 26.1,30.8" fill="#7cc4ef" /><polygon points="27.0,28.7 24.2,24.2 28.7,27.0" fill="#7cc4ef" /><polygon points="30.8,26.1 32.0,21.0 33.2,26.1" fill="#7cc4ef" /><polygon points="35.3,27.0 39.8,24.2 37.0,28.7" fill="#7cc4ef" /><circle cx="32" cy="32" r="5" fill="#f28c28" />',
+  "spinning-wheel":
+    '<circle cx="24" cy="28" r="16" fill="none" stroke="#8a5a3a" stroke-width="3"/><line x1="27.0" y1="28.0" x2="39.0" y2="28.0" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><line x1="26.12" y1="30.12" x2="34.61" y2="38.61" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><line x1="24.0" y1="31.0" x2="24.0" y2="43.0" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><line x1="21.88" y1="30.12" x2="13.39" y2="38.61" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><line x1="21.0" y1="28.0" x2="9.0" y2="28.0" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><line x1="21.88" y1="25.88" x2="13.39" y2="17.39" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><line x1="24.0" y1="25.0" x2="24.0" y2="13.0" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><line x1="26.12" y1="25.88" x2="34.61" y2="17.39" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" /><circle cx="24" cy="28" r="3.5" fill="#f28c28" /><line x1="24" y1="32" x2="16" y2="58" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="24" y1="32" x2="32" y2="58" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="10" y1="58" x2="56" y2="58" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32" y1="52" x2="52" y2="40" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><rect x="44" y="30" width="14" height="5" rx="2" fill="#3b5a8f" /><circle cx="50" cy="26" r="4" fill="#f28c28" /><line x1="24" y1="12" x2="48" y2="26" stroke="#f3ead8" stroke-width="1" stroke-linecap="round" />',
+  teapot:
+    '<path d="M16 30 q0 -10 16 -10 q16 0 16 10 v10 q0 12 -16 12 q-16 0 -16 -12z" fill="#1d3461" /><path d="M17 32 l-11 -12 l4 -2 l10 10z" fill="#1d3461" /><path d="M47 27 q11 0 11 9 q0 9 -11 9" fill="none" stroke="#1d3461" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="23" y="15" width="18" height="6" rx="3" fill="#3b5a8f" /><circle cx="32" cy="13" r="3" fill="#f28c28" /><rect x="18" y="36" width="28" height="3" rx="0" fill="#f28c28" />',
+  "butter-mold":
+    '<rect x="28" y="6" width="8" height="20" rx="3" fill="#8a5a3a" /><circle cx="32" cy="40" r="18" fill="#8a5a3a" /><circle cx="32" cy="40" r="14" fill="#e3c08f" /><circle cx="32" cy="40" r="4" fill="#f28c28" /><circle cx="40.0" cy="40.0" r="3" fill="#c98a4b" /><circle cx="36.0" cy="46.93" r="3" fill="#c98a4b" /><circle cx="28.0" cy="46.93" r="3" fill="#c98a4b" /><circle cx="24.0" cy="40.0" r="3" fill="#c98a4b" /><circle cx="28.0" cy="33.07" r="3" fill="#c98a4b" /><circle cx="36.0" cy="33.07" r="3" fill="#c98a4b" />',
+  washbasin:
+    '<rect x="14" y="50" width="36" height="3" rx="0" fill="#8a5a3a" /><line x1="16" y1="40" x2="12" y2="58" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="48" y1="40" x2="52" y2="58" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><path d="M8 30 h48 q-4 14 -24 14 q-20 0 -24 -14z" fill="#7cc4ef" /><rect x="6" y="27" width="52" height="5" rx="2" fill="#1d3461" /><rect x="20" y="34" width="24" height="2" rx="0" fill="#ffffff" /><path d="M24 27 q-6 -8 2 -16 l-2 -5 h16 l-2 5 q8 8 2 16z" fill="#f3ead8" stroke="#1d3461" stroke-width="2"/><path d="M38 12 q8 2 4 12" fill="none" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="24,6 18,4 24,10" fill="#1d3461" /><rect x="25" y="16" width="14" height="3" rx="0" fill="#f28c28" />',
+  "coal-scuttle":
+    '<circle cx="24" cy="20" r="3" fill="#3b4148" /><circle cx="31" cy="18" r="3.5" fill="#3b4148" /><circle cx="38" cy="19" r="3" fill="#3b4148" /><polygon points="14,22 46,18 50,52 18,54" fill="#1d3461" /><polygon points="46,18 58,28 50,34" fill="#3b5a8f" /><path d="M16 24 q14 -18 32 -6" fill="none" stroke="#3b5a8f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="18" y="44" width="30" height="3" rx="0" fill="#f28c28" />',
+  "warming-pan":
+    '<line x1="30" y1="32" x2="58" y2="6" stroke="#8a5a3a" stroke-width="4" stroke-linecap="round" /><circle cx="20" cy="42" r="16" fill="#f28c28" /><circle cx="20" cy="42" r="12" fill="#d9822b" /><circle cx="27.0" cy="42.0" r="1.5" fill="#1d3461" /><circle cx="23.5" cy="48.06" r="1.5" fill="#1d3461" /><circle cx="16.5" cy="48.06" r="1.5" fill="#1d3461" /><circle cx="13.0" cy="42.0" r="1.5" fill="#1d3461" /><circle cx="16.5" cy="35.94" r="1.5" fill="#1d3461" /><circle cx="23.5" cy="35.94" r="1.5" fill="#1d3461" /><circle cx="20" cy="42" r="1.5" fill="#1d3461" />',
+  "waffle-iron":
+    '<rect x="46" y="30" width="16" height="6" rx="3" fill="#8a5a3a" /><rect x="8" y="18" width="40" height="34" rx="4" fill="#1d3461" /><rect x="12.0" y="22" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="20.5" y="22" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="29.0" y="22" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="37.5" y="22" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="12.0" y="31" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="20.5" y="31" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="29.0" y="31" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="37.5" y="31" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="12.0" y="40" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="20.5" y="40" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="29.0" y="40" width="6.5" height="7" rx="1" fill="#3b5a8f" /><rect x="37.5" y="40" width="6.5" height="7" rx="1" fill="#3b5a8f" />',
+  "meat-grinder":
+    '<rect x="20" y="38" width="20" height="8" rx="0" fill="#1d3461" /><rect x="24" y="46" width="12" height="12" rx="2" fill="#1d3461" /><polygon points="18,8 42,8 37,20 23,20" fill="#1d3461" /><circle cx="30" cy="28" r="11" fill="#3b5a8f" /><rect x="38" y="24" width="12" height="8" rx="2" fill="#3b5a8f" /><line x1="50" y1="28" x2="54" y2="14" stroke="#1d3461" stroke-width="3" stroke-linecap="round" /><circle cx="55" cy="12" r="3.5" fill="#f28c28" /><rect x="6" y="36" width="10" height="10" rx="2" fill="#3b5a8f" /><circle cx="11" cy="41" r="2" fill="#f3ead8" />',
+  "egg-beater":
+    '<rect x="28" y="4" width="8" height="14" rx="3" fill="#8a5a3a" /><line x1="32" y1="18" x2="32" y2="36" stroke="#1d3461" stroke-width="3" stroke-linecap="round" /><circle cx="42" cy="24" r="8" fill="#f28c28" /><circle cx="42" cy="24" r="3" fill="#f3ead8" /><line x1="42" y1="24" x2="52" y2="30" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><circle cx="52" cy="30" r="2.5" fill="#1d3461" /><path d="M24 36 q8 30 16 0" fill="none" stroke="#3b5a8f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 36 q5 22 10 0" fill="none" stroke="#3b5a8f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  "biscuit-tin":
+    '<rect x="12" y="22" width="40" height="32" rx="3" fill="#f28c28" /><rect x="10" y="16" width="44" height="9" rx="3" fill="#1d3461" /><circle cx="32" cy="38" r="9" fill="#f3ead8" /><circle cx="32" cy="38" r="5" fill="#d23b52" /><rect x="12" y="48" width="40" height="3" rx="0" fill="#1d3461" />',
+  "bread-box":
+    '<path d="M8 52 v-18 q0 -16 24 -16 q24 0 24 16 v18z" fill="#3b5a8f" /><path d="M14 34 q0 -10 18 -10 q18 0 18 10" fill="none" stroke="#1d3461" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 40 h40" fill="none" stroke="#1d3461" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="46" r="3" fill="#f28c28" /><rect x="6" y="50" width="52" height="5" rx="2" fill="#1d3461" />',
+  "cookie-cutter":
+    '<circle cx="32" cy="15" r="9" fill="#3b5a8f" /><rect x="16" y="22" width="32" height="8" rx="4" fill="#3b5a8f" /><rect x="21" y="22" width="22" height="24" rx="6" fill="#3b5a8f" /><rect x="19" y="42" width="10" height="16" rx="4" fill="#3b5a8f" /><rect x="35" y="42" width="10" height="16" rx="4" fill="#3b5a8f" /><circle cx="32" cy="15" r="6" fill="#d9a15e" /><rect x="19" y="25" width="26" height="2" rx="1" fill="#d9a15e" /><rect x="24" y="24" width="16" height="20" rx="4" fill="#d9a15e" /><rect x="22" y="42" width="4" height="13" rx="2" fill="#d9a15e" /><rect x="38" y="42" width="4" height="13" rx="2" fill="#d9a15e" /><circle cx="32" cy="30" r="1.8" fill="#ffffff" /><circle cx="32" cy="36" r="1.8" fill="#ffffff" />',
+  ladle:
+    '<line x1="30" y1="38" x2="52" y2="8" stroke="#1d3461" stroke-width="4" stroke-linecap="round" /><circle cx="53" cy="6" r="3" fill="#f28c28" /><path d="M6 36 a13 13 0 0 0 26 0z" fill="#3b5a8f" /><rect x="4" y="34" width="30" height="4" rx="2" fill="#1d3461" />',
+  "candle-mold":
+    '<rect x="10" y="14" width="44" height="7" rx="2" fill="#1d3461" /><rect x="12" y="21" width="5" height="28" rx="2" fill="#c8ccd3" /><polygon points="12,49 17,49 14.5,55" fill="#8d939c" /><line x1="14.5" y1="6" x2="14.5" y2="14" stroke="#f28c28" stroke-width="1.6" stroke-linecap="round" /><rect x="19" y="21" width="5" height="28" rx="2" fill="#c8ccd3" /><polygon points="19,49 24,49 21.5,55" fill="#8d939c" /><line x1="21.5" y1="6" x2="21.5" y2="14" stroke="#f28c28" stroke-width="1.6" stroke-linecap="round" /><rect x="26" y="21" width="5" height="28" rx="2" fill="#c8ccd3" /><polygon points="26,49 31,49 28.5,55" fill="#8d939c" /><line x1="28.5" y1="6" x2="28.5" y2="14" stroke="#f28c28" stroke-width="1.6" stroke-linecap="round" /><rect x="33" y="21" width="5" height="28" rx="2" fill="#c8ccd3" /><polygon points="33,49 38,49 35.5,55" fill="#8d939c" /><line x1="35.5" y1="6" x2="35.5" y2="14" stroke="#f28c28" stroke-width="1.6" stroke-linecap="round" /><rect x="40" y="21" width="5" height="28" rx="2" fill="#c8ccd3" /><polygon points="40,49 45,49 42.5,55" fill="#8d939c" /><line x1="42.5" y1="6" x2="42.5" y2="14" stroke="#f28c28" stroke-width="1.6" stroke-linecap="round" /><rect x="47" y="21" width="5" height="28" rx="2" fill="#c8ccd3" /><polygon points="47,49 52,49 49.5,55" fill="#8d939c" /><line x1="49.5" y1="6" x2="49.5" y2="14" stroke="#f28c28" stroke-width="1.6" stroke-linecap="round" /><rect x="8" y="44" width="48" height="4" rx="2" fill="#1d3461" />',
+  "enamel-cup":
+    '<path d="M42 26 q12 0 12 10 q0 10 -12 10" fill="none" stroke="#1d3461" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="14" y="20" width="28" height="32" rx="4" fill="#e8eef5" stroke="#1d3461" stroke-width="3"/><rect x="14" y="20" width="28" height="5" rx="2" fill="#1d3461" /><circle cx="22" cy="40" r="2.5" fill="#1d3461" /><circle cx="34" cy="44" r="1.5" fill="#1d3461" />',
+  "picnic-basket":
+    '<path d="M18 28 q14 -22 28 0" fill="none" stroke="#8a5a3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="10" y="28" width="44" height="24" rx="3" fill="#c8935a" /><line x1="10" y1="34" x2="54" y2="34" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><line x1="10" y1="40" x2="54" y2="40" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><line x1="10" y1="46" x2="54" y2="46" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><line x1="16" y1="28" x2="16" y2="52" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><line x1="24" y1="28" x2="24" y2="52" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><line x1="32" y1="28" x2="32" y2="52" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><line x1="40" y1="28" x2="40" y2="52" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><line x1="48" y1="28" x2="48" y2="52" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><rect x="14" y="24" width="36" height="7" rx="2" fill="#d23b52" /><rect x="17" y="24" width="4" height="7" rx="0" fill="#ffffff" /><rect x="25" y="24" width="4" height="7" rx="0" fill="#ffffff" /><rect x="33" y="24" width="4" height="7" rx="0" fill="#ffffff" /><rect x="41" y="24" width="4" height="7" rx="0" fill="#ffffff" />',
+  mousetrap:
+    '<rect x="8" y="36" width="48" height="14" rx="2" fill="#c8935a" /><rect x="8" y="46" width="48" height="4" rx="0" fill="#8a5a3a" /><rect x="14" y="26" width="22" height="10" rx="0" fill="none" stroke="#1d3461" stroke-width="2.5"/><circle cx="36" cy="38" r="3" fill="#8d939c" /><polygon points="40,36 54,36 54,27" fill="#f28c28" /><circle cx="48" cy="33" r="1.3" fill="#d9822b" />',
+  clothespin:
+    '<rect x="23" y="6" width="8" height="52" rx="3" fill="#c8935a" /><rect x="33" y="6" width="8" height="52" rx="3" fill="#b07a45" /><rect x="20" y="28" width="24" height="5" rx="2" fill="#8d939c" /><circle cx="32" cy="30" r="3" fill="#c8ccd3" />',
+  "ice-tongs":
+    '<rect x="12" y="4" width="40" height="5" rx="2" fill="#8a5a3a" /><path d="M18 8 q-6 22 12 32 q6 4 4 16" fill="none" stroke="#1d3461" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 8 q6 22 -12 32 q-6 4 -4 16" fill="none" stroke="#1d3461" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="36" r="2.5" fill="#f28c28" /><rect x="22" y="46" width="20" height="14" rx="2" fill="#7cc4ef" /><rect x="25" y="49" width="6" height="4" rx="1" fill="#ffffff" />',
+  "oil-can":
+    '<path d="M14 56 h28 l-4 -20 h-20z" fill="#3b5a8f" /><line x1="30" y1="36" x2="56" y2="10" stroke="#1d3461" stroke-width="3" stroke-linecap="round" /><path d="M41 46 q12 -2 8 -14" fill="none" stroke="#1d3461" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="18" y="44" width="20" height="4" rx="0" fill="#f28c28" /><rect x="24" y="32" width="8" height="5" rx="1" fill="#1d3461" />',
+  pincushion:
+    '<line x1="22" y1="30" x2="18" y2="12" stroke="#8d939c" stroke-width="1.5" stroke-linecap="round" /><circle cx="18" cy="12" r="2.5" fill="#f28c28" /><line x1="36" y1="28" x2="42" y2="10" stroke="#8d939c" stroke-width="1.5" stroke-linecap="round" /><circle cx="42" cy="10" r="2.5" fill="#7cc4ef" /><line x1="30" y1="26" x2="30" y2="8" stroke="#8d939c" stroke-width="1.5" stroke-linecap="round" /><circle cx="30" cy="8" r="2.5" fill="#1d3461" /><path d="M8 42 q0 -18 24 -18 q24 0 24 18 q0 12 -24 12 q-24 0 -24 -12z" fill="#d23b52" /><path d="M20 26 q-4 14 0 28 M32 24 v30 M44 26 q4 14 0 28" fill="none" stroke="#a52a3e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="26,24 32,18 38,24 32,27" fill="#3d7a5a" />',
+  "spool-of-thread":
+    '<rect x="18" y="16" width="28" height="32" rx="0" fill="#d23b52" /><line x1="18" y1="20" x2="46" y2="20" stroke="#a52a3e" stroke-width="1" stroke-linecap="round" /><line x1="18" y1="24" x2="46" y2="24" stroke="#a52a3e" stroke-width="1" stroke-linecap="round" /><line x1="18" y1="28" x2="46" y2="28" stroke="#a52a3e" stroke-width="1" stroke-linecap="round" /><line x1="18" y1="32" x2="46" y2="32" stroke="#a52a3e" stroke-width="1" stroke-linecap="round" /><line x1="18" y1="36" x2="46" y2="36" stroke="#a52a3e" stroke-width="1" stroke-linecap="round" /><line x1="18" y1="40" x2="46" y2="40" stroke="#a52a3e" stroke-width="1" stroke-linecap="round" /><line x1="18" y1="44" x2="46" y2="44" stroke="#a52a3e" stroke-width="1" stroke-linecap="round" /><rect x="14" y="10" width="36" height="7" rx="2" fill="#8a5a3a" /><rect x="14" y="47" width="36" height="7" rx="2" fill="#8a5a3a" /><path d="M46 34 q10 4 6 14 q-4 8 4 12" fill="none" stroke="#d23b52" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  "button-hook":
+    '<line x1="10" y1="56" x2="22" y2="44" stroke="#f28c28" stroke-width="8" stroke-linecap="round" /><line x1="22" y1="44" x2="48" y2="14" stroke="#8d939c" stroke-width="3" stroke-linecap="round" /><path d="M48 14 q6 -8 0 -10 q-4 0 -4 4" fill="none" stroke="#8d939c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="46" cy="44" r="8" fill="#3b5a8f" /><circle cx="43" cy="42" r="1.5" fill="#f3ead8" /><circle cx="49" cy="42" r="1.5" fill="#f3ead8" /><circle cx="43" cy="47" r="1.5" fill="#f3ead8" /><circle cx="49" cy="47" r="1.5" fill="#f3ead8" />',
+  hatbox:
+    '<rect x="10" y="24" width="44" height="30" rx="3" fill="#e7b8c3" /><rect x="14" y="24" width="4" height="30" rx="0" fill="#d99aa9" /><rect x="24" y="24" width="4" height="30" rx="0" fill="#d99aa9" /><rect x="34" y="24" width="4" height="30" rx="0" fill="#d99aa9" /><rect x="44" y="24" width="4" height="30" rx="0" fill="#d99aa9" /><rect x="8" y="18" width="48" height="10" rx="3" fill="#1d3461" /><rect x="30" y="18" width="4" height="36" rx="0" fill="#f28c28" /><path d="M32 18 q-10 -12 -14 -4 q4 6 14 4 q10 -12 14 -4 q-4 6 -14 4" fill="#f28c28" />',
+  "straight-razor":
+    '<path d="M6 28 h32 q6 0 6 7 h-38z" fill="#c8ccd3" stroke="#1d3461" stroke-width="2"/><line x1="8" y1="34" x2="38" y2="34" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" /><rect x="40" y="26" width="22" height="7" rx="3" fill="#1d3461" /><circle cx="43" cy="30" r="2.2" fill="#f28c28" /><rect x="50" y="28" width="9" height="2" rx="0" fill="#3b5a8f" />',
+  "shaving-mug":
+    '<path d="M42 30 q10 0 10 9 q0 9 -10 9" fill="none" stroke="#1d3461" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="14" y="26" width="28" height="28" rx="3" fill="#f3ead8" stroke="#1d3461" stroke-width="3"/><rect x="14" y="40" width="28" height="4" rx="0" fill="#f28c28" /><circle cx="20" cy="26" r="5" fill="#ffffff" /><circle cx="28" cy="24" r="6" fill="#ffffff" /><circle cx="36" cy="26" r="5" fill="#ffffff" /><rect x="30" y="4" width="8" height="12" rx="3" fill="#8a5a3a" /><polygon points="27,16 41,16 38,24 30,24" fill="#e8e0d0" />',
+  "perfume-bottle":
+    '<path d="M36 26 q8 -8 16 -2" fill="none" stroke="#8d939c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="54" cy="26" r="5" fill="#d23b52" /><rect x="28" y="20" width="8" height="8" rx="1" fill="#1d3461" /><polygon points="20,30 44,30 50,42 42,56 22,56 14,42" fill="#e7c9ef" stroke="#1d3461" stroke-width="2.5" stroke-linejoin="round"/><polygon points="20,30 32,42 44,30" fill="none" stroke="#ffffff" stroke-width="1.5"/><polygon points="28,8 36,8 38,14 32,20 26,14" fill="#f28c28" />',
+  "powder-compact":
+    '<circle cx="32" cy="20" r="15" fill="#1d3461" /><circle cx="32" cy="20" r="11" fill="#7cc4ef" /><path d="M26 14 l6 -3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="27" y="33" width="10" height="5" rx="1" fill="#1d3461" /><circle cx="32" cy="47" r="15" fill="#f28c28" /><circle cx="32" cy="47" r="11" fill="#f3d3c3" /><circle cx="32" cy="47" r="6" fill="#f8e4da" />',
+  "hat-pin":
+    '<line x1="10" y1="56" x2="44" y2="16" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><circle cx="47" cy="13" r="8" fill="#f28c28" /><circle cx="47" cy="13" r="4" fill="#d23b52" /><circle cx="47" cy="13" r="1.6" fill="#ffffff" /><circle cx="12" cy="54" r="1.8" fill="#8d939c" />',
+  "sewing-basket":
+    '<rect x="8" y="30" width="48" height="24" rx="6" fill="#c8935a" /><line x1="14" y1="30" x2="14" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="20" y1="30" x2="20" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="26" y1="30" x2="26" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="32" y1="30" x2="32" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="38" y1="30" x2="38" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="44" y1="30" x2="44" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="50" y1="30" x2="50" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="8" y1="42" x2="56" y2="42" stroke="#8a5a3a" stroke-width="1.5" stroke-linecap="round" /><path d="M8 32 q24 -12 48 0" fill="#8a5a3a" /><rect x="18" y="18" width="8" height="12" rx="1" fill="#d23b52" /><rect x="16" y="16" width="12" height="3" rx="1" fill="#8a5a3a" /><rect x="16" y="29" width="12" height="3" rx="1" fill="#8a5a3a" /><rect x="32" y="20" width="8" height="10" rx="1" fill="#7cc4ef" /><rect x="30" y="18" width="12" height="3" rx="1" fill="#8a5a3a" /><line x1="46" y1="10" x2="42" y2="30" stroke="#8d939c" stroke-width="1.6" stroke-linecap="round" /><circle cx="46" cy="10" r="1.5" fill="#1d3461" />',
+  bugle:
+    '<path d="M10 32 h28 q12 0 12 -10 q0 -10 -12 -10 h-20 q-8 0 -8 8 q0 8 8 8 h14" fill="none" stroke="#d9a43a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><polygon points="38,32 58,22 58,44" fill="#d9a43a" /><circle cx="8" cy="32" r="3" fill="#1d3461" /><path d="M28 34 q-4 14 2 22" fill="none" stroke="#d23b52" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30" cy="57" r="3" fill="#d23b52" />',
+  canteen:
+    '<path d="M20 14 q-8 10 -10 24 M44 14 q8 10 10 24" fill="none" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="38" r="20" fill="#5b6b3a" /><circle cx="32" cy="38" r="15" fill="#6f8048" /><line x1="18" y1="38" x2="46" y2="38" stroke="#5b6b3a" stroke-width="1.5" stroke-linecap="round" /><rect x="28" y="12" width="8" height="8" rx="0" fill="#1d3461" /><rect x="26" y="7" width="12" height="6" rx="2" fill="#8d939c" />',
+  saber:
+    '<path d="M16 50 q22 -12 42 -46" fill="none" stroke="#c8ccd3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 48 q20 -10 38 -42" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 44 q2 14 16 10" fill="none" stroke="#d9a43a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" y1="58" x2="15" y2="49" stroke="#1d3461" stroke-width="5" stroke-linecap="round" /><circle cx="7" cy="59" r="3" fill="#d9a43a" />',
+  cannon:
+    '<path d="M8 34 l40 -14 q4 -1 5 3 l1 3 q1 4 -3 5 l-40 14z" fill="#1d3461" /><rect x="49" y="18" width="4" height="12" rx="1" fill="#3b5a8f" transform="rotate(-19 51 24)"/><line x1="24" y1="44" x2="8" y2="58" stroke="#8a5a3a" stroke-width="5" stroke-linecap="round" /><circle cx="26" cy="42" r="13" fill="#8a5a3a" /><circle cx="26" cy="42" r="9" fill="#c8935a" /><line x1="28.0" y1="42.0" x2="35.0" y2="42.0" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="27.0" y1="43.73" x2="30.5" y2="49.79" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="25.0" y1="43.73" x2="21.5" y2="49.79" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="24.0" y1="42.0" x2="17.0" y2="42.0" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="25.0" y1="40.27" x2="21.5" y2="34.21" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="27.0" y1="40.27" x2="30.5" y2="34.21" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><circle cx="26" cy="42" r="3" fill="#f28c28" />',
+  "powder-horn":
+    '<path d="M8 22 q30 -6 48 26 l-6 5 q-14 -20 -40 -22z" fill="#e8dcc0" stroke="#1d3461" stroke-width="2"/><rect x="4" y="18" width="8" height="10" rx="2" fill="#8a5a3a" /><polygon points="50,48 58,46 56,54" fill="#1d3461" /><path d="M8 22 q20 -14 46 26" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="20" y1="19" x2="22" y2="28" stroke="#f28c28" stroke-width="2" stroke-linecap="round" /><line x1="34" y1="22" x2="38" y2="30" stroke="#f28c28" stroke-width="2" stroke-linecap="round" />',
+  "mess-kit":
+    '<rect x="46" y="30" width="14" height="6" rx="2" fill="#8d939c" /><circle cx="57" cy="33" r="2" fill="#1d3461" /><rect x="6" y="16" width="42" height="34" rx="15" fill="#8d939c" /><rect x="10" y="20" width="34" height="26" rx="12" fill="#c8ccd3" /><path d="M14 30 q13 -6 26 0" fill="none" stroke="#8d939c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  "gas-mask":
+    '<line x1="10" y1="22" x2="18" y2="26" stroke="#3b4148" stroke-width="3" stroke-linecap="round" /><line x1="54" y1="22" x2="46" y2="26" stroke="#3b4148" stroke-width="3" stroke-linecap="round" /><path d="M14 24 q18 -16 36 0 q4 16 -8 26 h-20 q-12 -10 -8 -26z" fill="#5b6b3a" /><circle cx="24" cy="28" r="6" fill="#1d3461" /><circle cx="40" cy="28" r="6" fill="#1d3461" /><circle cx="24" cy="28" r="4" fill="#7cc4ef" /><circle cx="40" cy="28" r="4" fill="#7cc4ef" /><rect x="25" y="44" width="14" height="16" rx="4" fill="#1d3461" /><line x1="27" y1="48" x2="37" y2="48" stroke="#3b5a8f" stroke-width="1.5" stroke-linecap="round" /><line x1="27" y1="52" x2="37" y2="52" stroke="#3b5a8f" stroke-width="1.5" stroke-linecap="round" /><line x1="27" y1="56" x2="37" y2="56" stroke="#3b5a8f" stroke-width="1.5" stroke-linecap="round" />',
+  epaulette:
+    '<path d="M10 30 q0 -18 22 -18 q22 0 22 18 z" fill="#d9a43a" /><rect x="10" y="28" width="44" height="5" rx="2" fill="#b8862a" /><line x1="12.0" y1="33" x2="12.0" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="15.3" y1="33" x2="15.3" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="18.6" y1="33" x2="18.6" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="21.9" y1="33" x2="21.9" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="25.2" y1="33" x2="25.2" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="28.5" y1="33" x2="28.5" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="31.799999999999997" y1="33" x2="31.799999999999997" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="35.099999999999994" y1="33" x2="35.099999999999994" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="38.4" y1="33" x2="38.4" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="41.7" y1="33" x2="41.7" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="45.0" y1="33" x2="45.0" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="48.3" y1="33" x2="48.3" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><line x1="51.599999999999994" y1="33" x2="51.599999999999994" y2="54" stroke="#d9a43a" stroke-width="2" stroke-linecap="round" /><polygon points="32.0,15.0 33.47,18.98 37.71,19.15 34.38,21.77 35.53,25.85 32.0,23.5 28.47,25.85 29.62,21.77 26.29,19.15 30.53,18.98" fill="#1d3461" />',
+  musket:
+    '<line x1="14" y1="46" x2="60" y2="10" stroke="#8d939c" stroke-width="3" stroke-linecap="round" /><line x1="60" y1="10" x2="62" y2="8" stroke="#1d3461" stroke-width="2" stroke-linecap="round" /><polygon points="2,56 18,42 26,48 10,62" fill="#8a5a3a" /><polygon points="18,42 32,32 34,36 26,48" fill="#8a5a3a" /><circle cx="26" cy="40" r="3" fill="#f28c28" /><line x1="22" y1="48" x2="28" y2="46" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" /><line x1="36" y1="30" x2="40" y2="27" stroke="#1d3461" stroke-width="2" stroke-linecap="round" />',
+  cannonballs:
+    '<circle cx="16" cy="48" r="8" fill="#1d3461" /><circle cx="32" cy="48" r="8" fill="#1d3461" /><circle cx="48" cy="48" r="8" fill="#1d3461" /><circle cx="24" cy="34" r="8" fill="#1d3461" /><circle cx="40" cy="34" r="8" fill="#1d3461" /><circle cx="32" cy="20" r="8" fill="#1d3461" /><circle cx="13.5" cy="45.5" r="2" fill="#3b5a8f" /><circle cx="29.5" cy="45.5" r="2" fill="#3b5a8f" /><circle cx="45.5" cy="45.5" r="2" fill="#3b5a8f" /><circle cx="21.5" cy="31.5" r="2" fill="#3b5a8f" /><circle cx="37.5" cy="31.5" r="2" fill="#3b5a8f" /><circle cx="29.5" cy="17.5" r="2" fill="#3b5a8f" /><rect x="6" y="56" width="52" height="3" rx="0" fill="#8a5a3a" />',
+  "school-slate":
+    '<rect x="8" y="12" width="48" height="40" rx="3" fill="#8a5a3a" /><rect x="12" y="16" width="40" height="32" rx="0" fill="#3b4148" /><path d="M16 26 c4 -6 6 6 10 0 s6 -6 10 0 s6 6 10 0" fill="none" stroke="#f3ead8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="16" y1="36" x2="40" y2="36" stroke="#f3ead8" stroke-width="1.5" stroke-linecap="round" /><rect x="36" y="40" width="12" height="3" rx="1" fill="#ffffff" />',
+  "school-bell":
+    '<rect x="29" y="4" width="6" height="18" rx="3" fill="#8a5a3a" /><path d="M18 44 q0 -24 14 -24 q14 0 14 24 l4 4 h-36z" fill="#d9a43a" /><rect x="14" y="46" width="36" height="4" rx="2" fill="#b8862a" /><circle cx="32" cy="54" r="4" fill="#1d3461" /><path d="M24 28 q2 -4 6 -5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  globe:
+    '<path d="M14 12 a22 22 0 0 0 30 34" fill="none" stroke="#1d3461" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><line x1="30" y1="46" x2="30" y2="54" stroke="#1d3461" stroke-width="3" stroke-linecap="round" /><rect x="20" y="52" width="22" height="5" rx="2" fill="#8a5a3a" /><circle cx="30" cy="28" r="17" fill="#7cc4ef" /><path d="M20 20 q6 -4 10 2 q-2 6 -8 6 q-4 -2 -2 -8z M34 30 q8 -2 10 6 q-4 8 -10 4z" fill="#3d7a5a" /><path d="M14 28 h32" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>',
+  "school-desk":
+    '<polygon points="6,22 40,18 40,24 6,28" fill="#8a5a3a" /><rect x="30" y="14" width="6" height="6" rx="1" fill="#1d3461" /><line x1="12" y1="28" x2="10" y2="54" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><line x1="36" y1="24" x2="38" y2="54" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><path d="M10 54 h28 M12 40 h24" fill="none" stroke="#1d3461" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="40" y="36" width="20" height="4" rx="2" fill="#c8935a" /><line x1="44" y1="40" x2="44" y2="54" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><line x1="56" y1="40" x2="56" y2="54" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><rect x="42" y="20" width="4" height="16" rx="1" fill="#c8935a" />',
+  "lunch-pail":
+    '<path d="M20 24 q12 -16 24 0" fill="none" stroke="#1d3461" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="26" width="40" height="28" rx="4" fill="#8d939c" /><rect x="10" y="22" width="44" height="8" rx="3" fill="#c8ccd3" /><rect x="28" y="30" width="8" height="5" rx="1" fill="#f28c28" /><line x1="14" y1="42" x2="50" y2="42" stroke="#7a8089" stroke-width="1.5" stroke-linecap="round" />',
+  "quill-pen":
+    '<path d="M52 6 q-28 6 -34 38 l4 2 q20 -18 30 -40z" fill="#f3ead8" stroke="#1d3461" stroke-width="2"/><line x1="52" y1="6" x2="14" y2="56" stroke="#1d3461" stroke-width="2" stroke-linecap="round" /><line x1="46" y1="10" x2="38" y2="14" stroke="#3b5a8f" stroke-width="1" stroke-linecap="round" /><line x1="41" y1="15" x2="33" y2="21" stroke="#3b5a8f" stroke-width="1" stroke-linecap="round" /><line x1="36" y1="20" x2="28" y2="28" stroke="#3b5a8f" stroke-width="1" stroke-linecap="round" /><line x1="31" y1="25" x2="23" y2="35" stroke="#3b5a8f" stroke-width="1" stroke-linecap="round" /><line x1="18" y1="50" x2="12" y2="58" stroke="#f28c28" stroke-width="2.5" stroke-linecap="round" />',
+  "crayon-box":
+    '<rect x="17" y="8" width="4" height="20" rx="1" fill="#d23b52" /><polygon points="17,8 19,3 21,8" fill="#d23b52" /><rect x="23" y="6" width="4" height="22" rx="1" fill="#7cc4ef" /><polygon points="23,6 25,1 27,6" fill="#7cc4ef" /><rect x="29" y="9" width="4" height="20" rx="1" fill="#3d7a5a" /><polygon points="29,9 31,4 33,9" fill="#3d7a5a" /><rect x="35" y="7" width="4" height="20" rx="1" fill="#f28c28" /><polygon points="35,7 37,2 39,7" fill="#f28c28" /><rect x="41" y="10" width="4" height="18" rx="1" fill="#9b7bc7" /><polygon points="41,10 43,5 45,10" fill="#9b7bc7" /><rect x="14" y="24" width="36" height="32" rx="2" fill="#f2c230" /><rect x="14" y="38" width="36" height="7" rx="0" fill="#3d7a5a" /><polygon points="14,24 32,30 50,24" fill="#e0ad1a" />',
+  hornbook:
+    '<rect x="28" y="44" width="8" height="16" rx="3" fill="#8a5a3a" /><rect x="14" y="6" width="36" height="40" rx="4" fill="#8a5a3a" /><rect x="18" y="10" width="28" height="32" rx="0" fill="#f3ead8" /><rect x="18" y="10" width="28" height="32" rx="0" fill="#7cc4ef" opacity=".25"/><polygon points="30,13 34,13 32,17" fill="#1d3461" /><line x1="21" y1="21" x2="43" y2="21" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="21" y1="26" x2="43" y2="26" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="21" y1="31" x2="34.2" y2="31" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="21" y1="36" x2="43" y2="36" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><circle cx="18" cy="10" r="1.5" fill="#d9a43a" /><circle cx="46" cy="10" r="1.5" fill="#d9a43a" /><circle cx="18" cy="42" r="1.5" fill="#d9a43a" /><circle cx="46" cy="42" r="1.5" fill="#d9a43a" />',
+  chalkboard:
+    '<line x1="14" y1="46" x2="10" y2="60" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="50" y1="46" x2="54" y2="60" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><rect x="6" y="8" width="52" height="40" rx="3" fill="#8a5a3a" /><rect x="10" y="12" width="44" height="32" rx="0" fill="#2f4a3a" /><path d="M14 22 q6 -8 10 0 t10 0" fill="none" stroke="#f3ead8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="16" y1="32" x2="44" y2="32" stroke="#f3ead8" stroke-width="1.5" stroke-linecap="round" /><line x1="16" y1="37" x2="34" y2="37" stroke="#f3ead8" stroke-width="1.5" stroke-linecap="round" /><rect x="40" y="44" width="10" height="4" rx="1" fill="#f28c28" />',
+  "pencil-box":
+    '<rect x="8" y="26" width="48" height="24" rx="3" fill="#c8935a" /><rect x="8" y="26" width="48" height="4" rx="0" fill="#b07a45" /><rect x="30" y="18" width="30" height="6" rx="1" fill="#f2c230" /><polygon points="60,18 64,21 60,24" fill="#f3ead8" /><rect x="26" y="20" width="30" height="5" rx="1" fill="#d23b52" /><polygon points="56,20 60,22.5 56,25" fill="#f3ead8" /><rect x="8" y="22" width="30" height="8" rx="2" fill="#b07a45" /><circle cx="34" cy="26" r="1.6" fill="#1d3461" />',
+  tuba: '<path d="M22 14 v28 q0 12 12 12 h4 q12 0 12 -12 v-12" fill="none" stroke="#d9a43a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="6" width="30" height="10" rx="5" fill="#d9a43a" /><circle cx="27" cy="11" r="4" fill="#b8862a" /><rect x="36" y="26" width="14" height="12" rx="2" fill="#b8862a" /><rect x="38" y="20" width="3" height="6" rx="0" fill="#c8ccd3" /><rect x="43" y="20" width="3" height="6" rx="0" fill="#c8ccd3" /><line x1="50" y1="42" x2="58" y2="36" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" />',
+  saxophone:
+    '<line x1="22" y1="6" x2="14" y2="4" stroke="#1d3461" stroke-width="3" stroke-linecap="round" /><path d="M22 6 v34 q0 16 12 16 q10 0 12 -10" fill="none" stroke="#d9a43a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><polygon points="42,48 58,34 60,44 48,54" fill="#d9a43a" /><circle cx="22" cy="14" r="2" fill="#1d3461" /><circle cx="22" cy="20" r="2" fill="#1d3461" /><circle cx="22" cy="26" r="2" fill="#1d3461" /><circle cx="22" cy="32" r="2" fill="#1d3461" /><circle cx="22" cy="38" r="2" fill="#1d3461" /><circle cx="40" cy="51" r="2" fill="#1d3461" />',
+  clarinet:
+    '<line x1="14" y1="8" x2="46" y2="50" stroke="#1d3461" stroke-width="6" stroke-linecap="round" /><polygon points="42,46 54,58 58,52 48,42" fill="#1d3461" /><line x1="12" y1="5" x2="15" y2="9" stroke="#8d939c" stroke-width="4" stroke-linecap="round" /><circle cx="18.0" cy="13.5" r="1.8" fill="#c8ccd3" /><circle cx="23.5" cy="20.7" r="1.8" fill="#c8ccd3" /><circle cx="29.0" cy="27.9" r="1.8" fill="#c8ccd3" /><circle cx="34.5" cy="35.1" r="1.8" fill="#c8ccd3" /><circle cx="40.0" cy="42.3" r="1.8" fill="#c8ccd3" /><line x1="20.0" y1="10.0" x2="24.0" y2="12.0" stroke="#c8ccd3" stroke-width="1.2" stroke-linecap="round" /><line x1="25.5" y1="17.2" x2="29.5" y2="19.2" stroke="#c8ccd3" stroke-width="1.2" stroke-linecap="round" /><line x1="31.0" y1="24.4" x2="35.0" y2="26.4" stroke="#c8ccd3" stroke-width="1.2" stroke-linecap="round" /><line x1="36.5" y1="31.6" x2="40.5" y2="33.6" stroke="#c8ccd3" stroke-width="1.2" stroke-linecap="round" /><line x1="42.0" y1="38.8" x2="46.0" y2="40.8" stroke="#c8ccd3" stroke-width="1.2" stroke-linecap="round" />',
+  flute:
+    '<rect x="2" y="29" width="60" height="6" rx="3" fill="#c8ccd3" transform="rotate(-30 32 32)"/><rect x="2" y="29" width="8" height="6" rx="2" fill="#8d939c" transform="rotate(-30 32 32)"/><circle cx="26.8" cy="35.0" r="2" fill="#1d3461" /><circle cx="32.9" cy="31.5" r="2" fill="#1d3461" /><circle cx="38.9" cy="28.0" r="2" fill="#1d3461" /><circle cx="45.0" cy="24.5" r="2" fill="#1d3461" /><circle cx="14.7" cy="42.0" r="1.8" fill="#f28c28" />',
+  harp: '<line x1="12" y1="8" x2="12" y2="58" stroke="#8a5a3a" stroke-width="5" stroke-linecap="round" /><path d="M12 10 q16 -8 24 4 q8 10 18 6" fill="none" stroke="#8a5a3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><line x1="54" y1="18" x2="16" y2="58" stroke="#c8935a" stroke-width="6" stroke-linecap="round" /><line x1="18" y1="8.0" x2="18" y2="55.9" stroke="#d9a43a" stroke-width="1.2" stroke-linecap="round" /><line x1="24" y1="8.8" x2="24" y2="49.6" stroke="#d9a43a" stroke-width="1.2" stroke-linecap="round" /><line x1="30" y1="9.6" x2="30" y2="43.3" stroke="#d9a43a" stroke-width="1.2" stroke-linecap="round" /><line x1="36" y1="13.3" x2="36" y2="36.9" stroke="#d9a43a" stroke-width="1.2" stroke-linecap="round" /><line x1="42" y1="14.4" x2="42" y2="30.6" stroke="#d9a43a" stroke-width="1.2" stroke-linecap="round" /><line x1="48" y1="15.5" x2="48" y2="24.3" stroke="#d9a43a" stroke-width="1.2" stroke-linecap="round" /><rect x="8" y="56" width="20" height="4" rx="2" fill="#8a5a3a" />',
+  cello:
+    '<line x1="10" y1="56" x2="54" y2="18" stroke="#8d939c" stroke-width="2" stroke-linecap="round" /><rect x="30" y="4" width="4" height="24" rx="0" fill="#1d3461" /><rect x="28" y="2" width="8" height="5" rx="2" fill="#1d3461" /><circle cx="32" cy="26" r="10" fill="#b0622e" /><circle cx="32" cy="44" r="13" fill="#b0622e" /><rect x="26" y="30" width="12" height="6" rx="0" fill="#b0622e" /><line x1="31" y1="8" x2="31" y2="52" stroke="#f3ead8" stroke-width="0.8" stroke-linecap="round" /><line x1="33" y1="8" x2="33" y2="52" stroke="#f3ead8" stroke-width="0.8" stroke-linecap="round" /><rect x="26" y="48" width="12" height="3" rx="0" fill="#1d3461" /><path d="M25 38 q-2 4 0 8 M39 38 q2 4 0 8" fill="none" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="32" y1="57" x2="32" y2="62" stroke="#1d3461" stroke-width="2" stroke-linecap="round" />',
+  "music-box":
+    '<polygon points="10,28 54,28 50,8 14,8" fill="#8a5a3a" /><polygon points="14,26 50,26 47,11 17,11" fill="#7cc4ef" /><rect x="10" y="28" width="44" height="24" rx="3" fill="#8a5a3a" /><rect x="14" y="32" width="36" height="16" rx="2" fill="#c8935a" /><circle cx="32" cy="40" r="3" fill="#f28c28" /><line x1="54" y1="40" x2="60" y2="40" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><circle cx="60" cy="44" r="2.5" fill="#f28c28" /><polygon points="26,24 38,24 32,18" fill="#f28c28" /><circle cx="32" cy="15" r="2.5" fill="#f3ead8" />',
+  metronome:
+    '<polygon points="18,56 46,56 39,8 25,8" fill="#8a5a3a" /><polygon points="23,50 41,50 36,14 28,14" fill="#f3ead8" /><line x1="32" y1="48" x2="40" y2="16" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><rect x="35" y="24" width="6" height="5" rx="1" fill="#f28c28" transform="rotate(14 38 26)"/><rect x="14" y="54" width="36" height="6" rx="2" fill="#1d3461" />',
+  tambourine:
+    '<circle cx="32" cy="32" r="22" fill="#e8dcc0" /><circle cx="32" cy="32" r="22" fill="none" stroke="#8a5a3a" stroke-width="5"/><rect x="50.0" y="36.5" width="6" height="4" rx="1" fill="#d9a43a" /><rect x="32.7" y="51.7" width="6" height="4" rx="1" fill="#d9a43a" /><rect x="11.4" y="43.2" width="6" height="4" rx="1" fill="#d9a43a" /><rect x="9.3" y="20.3" width="6" height="4" rx="1" fill="#d9a43a" /><rect x="28.7" y="8.0" width="6" height="4" rx="1" fill="#d9a43a" /><rect x="48.5" y="19.8" width="6" height="4" rx="1" fill="#d9a43a" /><path d="M52 44 q6 8 2 16 M50 46 q2 8 -4 14" fill="none" stroke="#f28c28" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  xylophone:
+    '<line x1="6" y1="22" x2="58" y2="36" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="6" y1="50" x2="58" y2="44" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><rect x="9" y="16.0" width="6" height="40.0" rx="2" fill="#d23b52" /><rect x="17" y="18.4" width="6" height="35.6" rx="2" fill="#f28c28" /><rect x="25" y="20.8" width="6" height="31.2" rx="2" fill="#f2c230" /><rect x="33" y="23.2" width="6" height="26.799999999999997" rx="2" fill="#3d7a5a" /><rect x="41" y="25.6" width="6" height="22.4" rx="2" fill="#7cc4ef" /><rect x="49" y="28.0" width="6" height="18.0" rx="2" fill="#3b5a8f" /><line x1="20" y1="62" x2="40" y2="54" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><circle cx="41" cy="54" r="3" fill="#d23b52" />',
+  "jack-in-the-box":
+    '<polygon points="12,34 48,34 56,26 20,26" fill="#d23b52" /><path d="M30 34 l-4 -4 l8 -4 l-8 -4 l8 -4" fill="none" stroke="#8d939c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30" cy="14" r="8" fill="#f3ead8" /><polygon points="22,10 30,0 38,10" fill="#f28c28" /><circle cx="30" cy="15" r="2" fill="#d23b52" /><rect x="12" y="34" width="36" height="24" rx="2" fill="#d23b52" /><rect x="16" y="38" width="28" height="16" rx="1" fill="#f2c230" /><polygon points="30,38 38,46 30,54 22,46" fill="#7cc4ef" /><line x1="48" y1="44" x2="56" y2="44" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><circle cx="56" cy="48" r="2.5" fill="#f28c28" />',
+  "yo-yo":
+    '<line x1="32" y1="4" x2="32" y2="36" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" /><circle cx="32" cy="4" r="3" fill="none" stroke="#1d3461" stroke-width="1.5"/><circle cx="32" cy="42" r="18" fill="#d23b52" /><circle cx="32" cy="42" r="11" fill="#e86478" /><circle cx="32" cy="42" r="3" fill="#1d3461" />',
+  jacks:
+    '<circle cx="46" cy="18" r="7" fill="#d23b52" /><path d="M43 15 q2 -2 5 -1" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="11" y1="30" x2="25" y2="30" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><line x1="18" y1="23" x2="18" y2="37" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><line x1="13" y1="34" x2="23" y2="26" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><circle cx="11" cy="30" r="1.8" fill="#1d3461" /><circle cx="25" cy="30" r="1.8" fill="#1d3461" /><circle cx="18" cy="23" r="1.8" fill="#1d3461" /><circle cx="18" cy="37" r="1.8" fill="#1d3461" /><line x1="29" y1="44" x2="43" y2="44" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><line x1="36" y1="37" x2="36" y2="51" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><line x1="31" y1="48" x2="41" y2="40" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><circle cx="29" cy="44" r="1.8" fill="#1d3461" /><circle cx="43" cy="44" r="1.8" fill="#1d3461" /><circle cx="36" cy="37" r="1.8" fill="#1d3461" /><circle cx="36" cy="51" r="1.8" fill="#1d3461" /><line x1="9" y1="52" x2="23" y2="52" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><line x1="16" y1="45" x2="16" y2="59" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><line x1="11" y1="56" x2="21" y2="48" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><circle cx="9" cy="52" r="1.8" fill="#1d3461" /><circle cx="23" cy="52" r="1.8" fill="#1d3461" /><circle cx="16" cy="45" r="1.8" fill="#1d3461" /><circle cx="16" cy="59" r="1.8" fill="#1d3461" />',
+  "tin-soldier":
+    '<rect x="25" y="2" width="14" height="14" rx="2" fill="#1d3461" /><rect x="27" y="8" width="10" height="2" rx="0" fill="#d9a43a" /><circle cx="32" cy="20" r="5" fill="#f3d3c3" /><rect x="24" y="25" width="16" height="17" rx="2" fill="#d23b52" /><line x1="24" y1="26" x2="40" y2="40" stroke="#ffffff" stroke-width="2" stroke-linecap="round" /><line x1="40" y1="26" x2="24" y2="40" stroke="#ffffff" stroke-width="2" stroke-linecap="round" /><rect x="26" y="42" width="5" height="14" rx="0" fill="#1d3461" /><rect x="33" y="42" width="5" height="14" rx="0" fill="#1d3461" /><rect x="20" y="56" width="24" height="4" rx="1" fill="#3d7a5a" /><line x1="44" y1="12" x2="44" y2="48" stroke="#8d939c" stroke-width="2.5" stroke-linecap="round" /><line x1="40" y1="40" x2="44" y2="38" stroke="#1d3461" stroke-width="3" stroke-linecap="round" />',
+  "wooden-blocks":
+    '<rect x="8" y="36" width="22" height="22" rx="2" fill="#f28c28" /><rect x="11" y="39" width="16" height="16" rx="1" fill="#f3ead8" /><circle cx="19" cy="47" r="5" fill="#3b5a8f" /><rect x="32" y="36" width="22" height="22" rx="2" fill="#7cc4ef" /><rect x="35" y="39" width="16" height="16" rx="1" fill="#f3ead8" /><polygon points="43,41 50,53 36,53" fill="#d23b52" /><rect x="20" y="14" width="22" height="22" rx="2" fill="#d23b52" /><rect x="23" y="17" width="16" height="16" rx="1" fill="#f3ead8" /><rect x="27" y="21" width="8" height="8" rx="0" fill="#3d7a5a" />',
+  "hobby-horse":
+    '<line x1="18" y1="60" x2="40" y2="16" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><circle cx="16" cy="58" r="4" fill="#1d3461" /><circle cx="16" cy="58" r="1.5" fill="#f3ead8" /><path d="M36 22 q-2 -14 10 -16 q12 0 14 12 l-2 4 q-6 -2 -8 2 q-2 8 -8 8z" fill="#f3ead8" stroke="#1d3461" stroke-width="2"/><path d="M38 8 q-6 4 -4 16" fill="none" stroke="#f28c28" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="12" r="1.6" fill="#1d3461" /><path d="M46 18 l14 -4" fill="none" stroke="#d23b52" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  "pull-toy":
+    '<path d="M10 54 q-6 -4 -8 6" fill="none" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 26 q2 -10 12 -6 l0 8 h22 q8 0 10 -10 l4 4 q-2 18 -14 20 h-22 q-12 0 -12 -16z" fill="#f28c28" /><circle cx="18" cy="20" r="7" fill="#f28c28" /><circle cx="20" cy="18" r="1.6" fill="#1d3461" /><polygon points="10,20 4,22 10,24" fill="#f2c230" /><rect x="20" y="44" width="28" height="4" rx="1" fill="#8a5a3a" /><circle cx="24" cy="50" r="5" fill="#1d3461" /><circle cx="44" cy="50" r="5" fill="#1d3461" /><circle cx="24" cy="50" r="2" fill="#f3ead8" /><circle cx="44" cy="50" r="2" fill="#f3ead8" /><line x1="10" y1="54" x2="14" y2="48" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" />',
+  "roller-skates":
+    '<path d="M14 10 h16 v22 l20 4 q8 2 8 10 v4 h-44z" fill="#1d3461" /><line x1="18" y1="14" x2="26" y2="14" stroke="#f28c28" stroke-width="1.5" stroke-linecap="round" /><line x1="18" y1="19" x2="26" y2="19" stroke="#f28c28" stroke-width="1.5" stroke-linecap="round" /><line x1="18" y1="24" x2="26" y2="24" stroke="#f28c28" stroke-width="1.5" stroke-linecap="round" /><line x1="18" y1="29" x2="26" y2="29" stroke="#f28c28" stroke-width="1.5" stroke-linecap="round" /><rect x="10" y="50" width="48" height="4" rx="1" fill="#8d939c" /><circle cx="18" cy="57" r="5" fill="#3b5a8f" /><circle cx="48" cy="57" r="5" fill="#3b5a8f" /><circle cx="18" cy="57" r="2" fill="#f3ead8" /><circle cx="48" cy="57" r="2" fill="#f3ead8" />',
+  sled: '<path d="M6 44 h46 q8 0 8 -8 q0 -4 -4 -4" fill="none" stroke="#1d3461" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><line x1="14" y1="36" x2="14" y2="44" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><line x1="40" y1="36" x2="40" y2="44" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><rect x="8" y="30" width="42" height="7" rx="2" fill="#d23b52" /><rect x="10" y="28" width="6" height="2" rx="0" fill="#a52a3e" /><path d="M8 32 q-4 -10 6 -10" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  pinwheel:
+    '<line x1="32" y1="32" x2="32" y2="62" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><polygon points="32,32 32,8 46,18" fill="#d23b52" /><polygon points="32,32 56,32 46,46" fill="#7cc4ef" /><polygon points="32,32 32,56 18,46" fill="#f28c28" /><polygon points="32,32 8,32 18,18" fill="#3d7a5a" /><circle cx="32" cy="32" r="3" fill="#1d3461" />',
+  pitchfork:
+    '<line x1="32" y1="62" x2="32" y2="24" stroke="#8a5a3a" stroke-width="4" stroke-linecap="round" /><path d="M20 24 q0 6 12 6 q12 0 12 -6" fill="none" stroke="#8d939c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 24 v-16 l-2 -4 M32 30 v-22 l0 -4 M44 24 v-16 l2 -4" fill="none" stroke="#8d939c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  scythe:
+    '<path d="M16 60 q-6 -30 14 -54" fill="none" stroke="#8a5a3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><line x1="10" y1="40" x2="22" y2="38" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="14" y1="24" x2="26" y2="26" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><path d="M30 6 q22 2 30 22 q-12 -12 -30 -16z" fill="#c8ccd3" stroke="#1d3461" stroke-width="1.5"/>',
+  "hay-bale":
+    '<polygon points="8,24 16,16 58,16 50,24" fill="#efd27a" /><polygon points="50,24 58,16 58,44 50,52" fill="#c9a33c" /><rect x="8" y="24" width="42" height="28" rx="2" fill="#e2b84a" /><line x1="10" y1="28" x2="48" y2="28" stroke="#c9a33c" stroke-width="1.2" stroke-linecap="round" /><line x1="10" y1="34" x2="48" y2="34" stroke="#c9a33c" stroke-width="1.2" stroke-linecap="round" /><line x1="10" y1="40" x2="48" y2="40" stroke="#c9a33c" stroke-width="1.2" stroke-linecap="round" /><line x1="10" y1="46" x2="48" y2="46" stroke="#c9a33c" stroke-width="1.2" stroke-linecap="round" /><line x1="20" y1="24" x2="20" y2="52" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="38" y1="24" x2="38" y2="52" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="20" y1="24" x2="28" y2="16" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" /><line x1="38" y1="24" x2="46" y2="16" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" />',
+  "ox-yoke":
+    '<path d="M6 22 q10 10 26 0 q16 10 26 0 v8 q-10 10 -26 0 q-16 10 -26 0z" fill="#8a5a3a" /><path d="M10 30 q0 24 8 24 q8 0 8 -22 M38 32 q0 22 8 22 q8 0 8 -24" fill="none" stroke="#1d3461" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="30" r="4" fill="none" stroke="#f28c28" stroke-width="2.5"/>',
+  cowbell:
+    '<rect x="24" y="4" width="16" height="10" rx="3" fill="#8a5a3a" /><rect x="29" y="6" width="6" height="6" rx="1" fill="#f28c28" /><path d="M22 14 h20 l8 36 h-36z" fill="#8d939c" /><path d="M24 18 l-4 26" fill="none" stroke="#c8ccd3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="48" width="40" height="4" rx="2" fill="#7a8089" /><circle cx="32" cy="55" r="4" fill="#1d3461" />',
+  lasso:
+    '<circle cx="28" cy="34" r="20" fill="none" stroke="#c8935a" stroke-width="3"/><circle cx="28" cy="34" r="15" fill="none" stroke="#c8935a" stroke-width="3"/><circle cx="28" cy="34" r="10" fill="none" stroke="#8a5a3a" stroke-width="2.5"/><path d="M46 26 q12 -6 12 -18" fill="none" stroke="#c8935a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="46" cy="26" r="3" fill="#8a5a3a" />',
+  spur: '<path d="M8 22 q0 20 22 20 q8 0 12 -2" fill="none" stroke="#8d939c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 22 h-2 M30 42 v6" fill="none" stroke="#8d939c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="18" width="10" height="8" rx="2" fill="#8a5a3a" /><line x1="42" y1="40" x2="48" y2="40" stroke="#8d939c" stroke-width="3" stroke-linecap="round" /><polygon points="52.0,31.0 53.34,36.77 58.36,33.64 55.23,38.66 61.0,40.0 55.23,41.34 58.36,46.36 53.34,43.23 52.0,49.0 50.66,43.23 45.64,46.36 48.77,41.34 43.0,40.0 48.77,38.66 45.64,33.64 50.66,36.77" fill="#d9a43a" /><circle cx="52" cy="40" r="2" fill="#1d3461" />',
+  "cowboy-hat":
+    '<path d="M20 36 q-2 -22 12 -22 q14 0 12 22z" fill="#8a5a3a" /><path d="M24 16 q8 6 16 0" fill="none" stroke="#6b4226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="30" width="24" height="5" rx="0" fill="#1d3461" /><path d="M4 32 q4 10 28 10 q24 0 28 -10 q-4 4 -28 4 q-24 0 -28 -4z" fill="#6b4226" />',
+  "barbed-wire":
+    '<rect x="4" y="8" width="8" height="52" rx="1" fill="#8a5a3a" /><path d="M12 24 q12 -3 24 0 t24 0 M12 26 q12 3 24 0 t24 0" fill="none" stroke="#8d939c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 44 q12 -3 24 0 t24 0 M12 46 q12 3 24 0 t24 0" fill="none" stroke="#8d939c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="23" y1="21" x2="29" y2="29" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="23" y1="29" x2="29" y2="21" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="23" y1="41" x2="29" y2="49" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="23" y1="49" x2="29" y2="41" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="45" y1="21" x2="51" y2="29" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="45" y1="29" x2="51" y2="21" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="45" y1="41" x2="51" y2="49" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" /><line x1="45" y1="49" x2="51" y2="41" stroke="#1d3461" stroke-width="1.8" stroke-linecap="round" />',
+  "hand-pump":
+    '<rect x="20" y="54" width="24" height="6" rx="1" fill="#3b4148" /><rect x="22" y="14" width="14" height="40" rx="3" fill="#3d7a5a" /><rect x="20" y="10" width="18" height="6" rx="2" fill="#2e5e45" /><rect x="8" y="24" width="16" height="5" rx="2" fill="#3d7a5a" /><line x1="36" y1="16" x2="58" y2="8" stroke="#1d3461" stroke-width="3" stroke-linecap="round" /><circle cx="36" cy="16" r="3" fill="#1d3461" /><circle cx="10" cy="34" r="2" fill="#7cc4ef" /><circle cx="10" cy="42" r="2.5" fill="#7cc4ef" /><line x1="29" y1="20" x2="29" y2="48" stroke="#2e5e45" stroke-width="1.5" stroke-linecap="round" />',
+  anchor:
+    '<circle cx="32" cy="9" r="5" fill="none" stroke="#1d3461" stroke-width="3"/><line x1="32" y1="14" x2="32" y2="54" stroke="#1d3461" stroke-width="4" stroke-linecap="round" /><line x1="20" y1="20" x2="44" y2="20" stroke="#1d3461" stroke-width="4" stroke-linecap="round" /><path d="M10 38 q4 18 22 18 q18 0 22 -18" fill="none" stroke="#1d3461" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><polygon points="6,40 14,34 14,44" fill="#1d3461" /><polygon points="58,40 50,34 50,44" fill="#1d3461" /><circle cx="32" cy="20" r="2.5" fill="#f28c28" />',
+  "ship-s-wheel":
+    '<line x1="32.0" y1="32.0" x2="59.0" y2="32.0" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32.0" y1="32.0" x2="51.09" y2="51.09" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32.0" y1="32.0" x2="32.0" y2="59.0" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32.0" y1="32.0" x2="12.91" y2="51.09" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32.0" y1="32.0" x2="5.0" y2="32.0" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32.0" y1="32.0" x2="12.91" y2="12.91" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32.0" y1="32.0" x2="32.0" y2="5.0" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><line x1="32.0" y1="32.0" x2="51.09" y2="12.91" stroke="#8a5a3a" stroke-width="3" stroke-linecap="round" /><circle cx="59.0" cy="32.0" r="3" fill="#8a5a3a" /><circle cx="51.09" cy="51.09" r="3" fill="#8a5a3a" /><circle cx="32.0" cy="59.0" r="3" fill="#8a5a3a" /><circle cx="12.91" cy="51.09" r="3" fill="#8a5a3a" /><circle cx="5.0" cy="32.0" r="3" fill="#8a5a3a" /><circle cx="12.91" cy="12.91" r="3" fill="#8a5a3a" /><circle cx="32.0" cy="5.0" r="3" fill="#8a5a3a" /><circle cx="51.09" cy="12.91" r="3" fill="#8a5a3a" /><circle cx="32" cy="32" r="16" fill="none" stroke="#8a5a3a" stroke-width="5"/><circle cx="32" cy="32" r="5" fill="#f28c28" />',
+  "life-ring":
+    '<circle cx="32" cy="32" r="17" fill="none" stroke="#d23b52" stroke-width="11"/><circle cx="32" cy="32" r="17" fill="none" stroke="#ffffff" stroke-width="11" stroke-dasharray="13.35 13.35"/><circle cx="32" cy="32" r="23" fill="none" stroke="#c8935a" stroke-width="1.5" stroke-dasharray="6 7"/>',
+  buoy: '<rect x="30" y="4" width="4" height="8" rx="0" fill="#1d3461" /><circle cx="32" cy="6" r="3" fill="#f28c28" /><polygon points="24,12 40,12 46,40 18,40" fill="#d23b52" /><rect x="20" y="24" width="24" height="6" rx="0" fill="#ffffff" /><rect x="14" y="40" width="36" height="8" rx="3" fill="#1d3461" /><path d="M2 52 q5 -4 10 0 t10 0 t10 0 t10 0 t10 0 t10 0" fill="none" stroke="#7cc4ef" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  "ship-in-a-bottle":
+    '<rect x="4" y="18" width="46" height="28" rx="12" fill="#7cc4ef" opacity=".55"/><rect x="50" y="26" width="8" height="12" rx="1" fill="#7cc4ef" opacity=".55"/><rect x="56" y="25" width="6" height="14" rx="2" fill="#8a5a3a" /><path d="M10 40 q18 4 34 0" fill="none" stroke="#3b5a8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="14,36 40,36 36,42 18,42" fill="#8a5a3a" /><line x1="27" y1="20" x2="27" y2="36" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" /><polygon points="27,20 27,34 18,34" fill="#ffffff" /><polygon points="29,22 29,34 38,34" fill="#f3ead8" /><rect x="4" y="18" width="46" height="28" rx="12" fill="none" stroke="#1d3461" stroke-width="2"/>',
+  "diving-helmet":
+    '<rect x="14" y="48" width="36" height="10" rx="3" fill="#b8862a" /><circle cx="32" cy="30" r="20" fill="#d9a43a" /><circle cx="32" cy="30" r="9" fill="#7cc4ef" /><circle cx="32" cy="30" r="9" fill="none" stroke="#1d3461" stroke-width="2.5"/><line x1="23" y1="30" x2="41" y2="30" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" /><line x1="32" y1="21" x2="32" y2="39" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" /><circle cx="14" cy="30" r="4" fill="#7cc4ef" /><circle cx="50" cy="30" r="4" fill="#7cc4ef" /><circle cx="18" cy="53" r="1.5" fill="#1d3461" /><circle cx="25" cy="53" r="1.5" fill="#1d3461" /><circle cx="32" cy="53" r="1.5" fill="#1d3461" /><circle cx="39" cy="53" r="1.5" fill="#1d3461" /><circle cx="46" cy="53" r="1.5" fill="#1d3461" />',
+  steamboat:
+    '<rect x="18" y="8" width="5" height="16" rx="0" fill="#1d3461" /><rect x="28" y="8" width="5" height="16" rx="0" fill="#1d3461" /><circle cx="22" cy="5" r="3" fill="#c8ccd3" /><circle cx="31" cy="4" r="2.5" fill="#c8ccd3" /><rect x="14" y="24" width="30" height="6" rx="1" fill="#ffffff" stroke="#1d3461" stroke-width="1.5"/><rect x="10" y="30" width="36" height="6" rx="1" fill="#ffffff" stroke="#1d3461" stroke-width="1.5"/><path d="M4 36 h44 l-4 10 h-36z" fill="#d23b52" /><circle cx="50" cy="38" r="10" fill="#8a5a3a" /><line x1="52.0" y1="38.0" x2="60.0" y2="38.0" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><line x1="51.41" y1="39.41" x2="57.07" y2="45.07" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><line x1="50.0" y1="40.0" x2="50.0" y2="48.0" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><line x1="48.59" y1="39.41" x2="42.93" y2="45.07" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><line x1="48.0" y1="38.0" x2="40.0" y2="38.0" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><line x1="48.59" y1="36.59" x2="42.93" y2="30.93" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><line x1="50.0" y1="36.0" x2="50.0" y2="28.0" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><line x1="51.41" y1="36.59" x2="57.07" y2="30.93" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" /><path d="M2 52 q5 -4 10 0 t10 0 t10 0 t10 0 t10 0 t10 0" fill="none" stroke="#7cc4ef" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  canoe:
+    '<line x1="14" y1="10" x2="44" y2="52" stroke="#8a5a3a" stroke-width="2.5" stroke-linecap="round" /><polygon points="40,46 48,58 52,54 44,44" fill="#8a5a3a" /><path d="M4 32 q28 16 56 0 q-28 4 -56 0z" fill="#c8935a" /><path d="M4 32 q28 18 56 0 q-4 10 -28 10 q-24 0 -28 -10z" fill="#8a5a3a" /><line x1="20" y1="36" x2="20" y2="40" stroke="#6b4226" stroke-width="2" stroke-linecap="round" /><line x1="44" y1="36" x2="44" y2="40" stroke="#6b4226" stroke-width="2" stroke-linecap="round" />',
+  "fishing-lure":
+    '<line x1="4" y1="32" x2="14" y2="32" stroke="#8d939c" stroke-width="1.2" stroke-linecap="round" /><circle cx="15" cy="32" r="2" fill="none" stroke="#8d939c" stroke-width="1.5"/><path d="M16 32 q10 -12 32 -6 q6 2 6 6 q0 4 -6 6 q-22 6 -32 -6z" fill="#d23b52" /><path d="M30 28 q10 -4 20 0" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="31" r="2.5" fill="#ffffff" /><circle cx="22" cy="31" r="1.2" fill="#1d3461" /><path d="M28 38 v8 q0 4 3 2 M28 46 q0 4 -3 2" fill="none" stroke="#8d939c" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 38 v8 q0 4 3 2 M46 46 q0 4 -3 2" fill="none" stroke="#8d939c" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  seashell:
+    '<path d="M32 52 l-24 -22 q4 -22 24 -22 q20 0 24 22z" fill="#f3c9a6" /><line x1="32" y1="52" x2="57.7" y2="26.7" stroke="#d99472" stroke-width="1.8" stroke-linecap="round" /><line x1="32" y1="52" x2="53.5" y2="17.6" stroke="#d99472" stroke-width="1.8" stroke-linecap="round" /><line x1="32" y1="52" x2="44.9" y2="10.9" stroke="#d99472" stroke-width="1.8" stroke-linecap="round" /><line x1="32" y1="52" x2="32.0" y2="8.0" stroke="#d99472" stroke-width="1.8" stroke-linecap="round" /><line x1="32" y1="52" x2="18.9" y2="11.0" stroke="#d99472" stroke-width="1.8" stroke-linecap="round" /><line x1="32" y1="52" x2="10.4" y2="17.7" stroke="#d99472" stroke-width="1.8" stroke-linecap="round" /><line x1="32" y1="52" x2="6.3" y2="26.9" stroke="#d99472" stroke-width="1.8" stroke-linecap="round" /><polygon points="26,52 38,52 36,58 28,58" fill="#e8b48d" />',
+  "ammonite-fossil":
+    '<circle cx="32" cy="32" r="24" fill="#cdbb9a" /><path d="M33.5 32.0 L33.68 32.43 L33.72 32.95 L33.6 33.5 L33.3 34.05 L32.82 34.53 L32.18 34.88 L31.42 35.06 L30.57 35.03 L29.72 34.76 L28.92 34.24 L28.24 33.49 L27.76 32.54 L27.53 31.44 L27.6 30.26 L27.98 29.08 L28.69 27.99 L29.69 27.09 L30.94 26.44 L32.37 26.12 L33.89 26.17 L35.41 26.63 L36.8 27.49 L37.98 28.72 L38.83 30.25 L39.28 32.0 L39.28 33.87 L38.79 35.73 L37.81 37.46 L36.4 38.93 L34.61 40.02 L32.54 40.65 L30.33 40.74 L28.11 40.26 L26.03 39.21 L24.24 37.64 L22.86 35.62 L22.02 33.26 L21.79 30.71 L22.22 28.13 L23.3 25.68 L25.0 23.54 L27.23 21.85 L29.86 20.76 L32.73 20.35 L35.68 20.68 L38.5 21.75 L41.02 23.53 L43.04 25.93 L44.43 28.81 L45.06 32.0 L44.88 35.31 L43.85 38.52 L42.03 41.42 L39.49 43.81 L36.39 45.52 L32.91 46.42 L29.25 46.42 L25.65 45.49 L22.35 43.67 L19.56 41.04 L17.49 37.75 L16.29 33.98 L16.06 29.99 L16.84 26.0 L18.63 22.28 L21.32 19.08 L24.76 16.62 L28.77 15.08 L33.1 14.58 L37.47 15.18 L41.6 16.87 L45.23 19.58 L48.11 23.14 L50.03 27.37 L50.84 32.0 L50.48 36.74 L48.92 41.3 L46.24 45.37 L42.59 48.69 L38.18 51.02" fill="none" stroke="#8a5a3a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="44.4" y1="35.8" x2="49.2" y2="37.3" stroke="#a08a66" stroke-width="1.2" stroke-linecap="round" /><line x1="37.1" y1="45.0" x2="38.9" y2="49.7" stroke="#a08a66" stroke-width="1.2" stroke-linecap="round" /><line x1="23.2" y1="44.1" x2="20.2" y2="48.2" stroke="#a08a66" stroke-width="1.2" stroke-linecap="round" /><line x1="16.0" y1="31.1" x2="11.0" y2="30.8" stroke="#a08a66" stroke-width="1.2" stroke-linecap="round" /><line x1="23.7" y1="17.2" x2="21.2" y2="12.8" stroke="#a08a66" stroke-width="1.2" stroke-linecap="round" /><line x1="40.4" y1="16.1" x2="42.8" y2="11.7" stroke="#a08a66" stroke-width="1.2" stroke-linecap="round" />',
+  arrowhead:
+    '<polygon points="32,4 46,38 40,44 36,40 36,58 28,58 28,40 24,44 18,38" fill="#8a8178" /><polygon points="32,4 38,24 32,30 26,24" fill="#a59c93" /><polygon points="26,24 32,30 30,40 22,34" fill="#9b9289" /><polygon points="38,24 42,34 34,40 32,30" fill="#77706a" />',
+  "shark-tooth":
+    '<path d="M14 44 q12 -6 18 -38 q6 32 18 38z" fill="#5a5f66" /><path d="M32 10 q4 22 12 32" fill="none" stroke="#7a8089" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 44 h44 q2 10 -8 10 q-4 -6 -14 -2 q-10 -4 -14 2 q-10 0 -8 -10z" fill="#8a6f5a" />',
+  "mineral-crystal":
+    '<path d="M6 54 q8 -10 26 -8 q20 -2 26 8z" fill="#8a8178" /><polygon points="14,48 16,28 22,22 26,28 24,48" fill="#9b7bc7" /><polygon points="24,48 28,16 34,6 40,16 38,48" fill="#b79ee0" /><polygon points="36,48 40,30 46,24 50,30 48,48" fill="#9b7bc7" /><polygon points="28,16 34,6 34,48 30,48" fill="#d4c4ef" />',
+  "butterfly-specimen":
+    '<rect x="6" y="6" width="52" height="52" rx="2" fill="#8a5a3a" /><rect x="10" y="10" width="44" height="44" rx="0" fill="#f3ead8" /><path d="M32 30 q-14 -20 -20 -6 q-2 10 20 8z" fill="#f28c28" /><path d="M32 30 q14 -20 20 -6 q2 10 -20 8z" fill="#f28c28" /><path d="M32 32 q-14 4 -14 12 q4 6 14 -8z" fill="#1d3461" /><path d="M32 32 q14 4 14 12 q-4 6 -14 -8z" fill="#1d3461" /><line x1="32" y1="22" x2="32" y2="44" stroke="#1d3461" stroke-width="2.5" stroke-linecap="round" /><circle cx="32" cy="22" r="1.8" fill="#d23b52" /><circle cx="18" cy="22" r="2" fill="#1d3461" /><circle cx="46" cy="22" r="2" fill="#1d3461" />',
+  "bird-s-nest":
+    '<circle cx="24" cy="32" r="6" fill="#7cc4ef" /><circle cx="34" cy="30" r="6" fill="#7cc4ef" /><circle cx="42" cy="34" r="5.5" fill="#7cc4ef" /><path d="M6 34 q4 20 26 20 q22 0 26 -20 q-26 10 -52 0z" fill="#8a5a3a" /><path d="M8 38 q24 10 48 0 M10 44 q22 8 44 0 M14 50 q18 4 36 0" fill="none" stroke="#c8935a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 34 l-2 -4 M58 34 l3 -5 M20 54 l-4 4" fill="none" stroke="#8a5a3a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  "pressed-flower":
+    '<rect x="10" y="6" width="44" height="52" rx="1" fill="#f3ead8" stroke="#1d3461" stroke-width="2.5"/><path d="M32 54 q-2 -16 0 -28" fill="none" stroke="#3d7a5a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M31 44 q-10 -2 -12 -8 q8 0 12 6z" fill="#3d7a5a" /><circle cx="32.0" cy="16.0" r="5" fill="#e7a0b8" /><circle cx="37.71" cy="20.15" r="5" fill="#e7a0b8" /><circle cx="35.53" cy="26.85" r="5" fill="#e7a0b8" /><circle cx="28.47" cy="26.85" r="5" fill="#e7a0b8" /><circle cx="26.29" cy="20.15" r="5" fill="#e7a0b8" /><circle cx="32" cy="22" r="3" fill="#f28c28" /><rect x="14" y="50" width="12" height="3" rx="0" fill="#3b5a8f" />',
+  "woven-basket":
+    '<path d="M8 22 h48 l-6 32 h-36z" fill="#c8935a" /><path d="M10 26 q11 4 22 0 t22 0" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 32 q11 4 22 0 t22 0" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 38 q11 4 22 0 t22 0" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 44 q11 4 22 0 t22 0" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 50 q11 4 22 0 t22 0" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="14" y1="22" x2="16.0" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="23" y1="22" x2="23.4" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="32" y1="22" x2="30.8" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="41" y1="22" x2="38.2" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><line x1="50" y1="22" x2="45.6" y2="54" stroke="#8a5a3a" stroke-width="1.2" stroke-linecap="round" /><rect x="6" y="18" width="52" height="5" rx="2" fill="#8a5a3a" />',
+  "pottery-shard":
+    '<polygon points="10,18 30,8 52,14 56,36 44,54 22,50 8,38" fill="#c66a3d" /><polygon points="10,18 30,8 52,14 54,24 30,22 9,28" fill="#b45a30" /><path d="M10 32 q22 -6 46 -2" fill="none" stroke="#1d3461" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 40 q22 -6 44 -2" fill="none" stroke="#1d3461" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="46" r="1.6" fill="#1d3461" /><circle cx="26" cy="45" r="1.6" fill="#1d3461" /><circle cx="34" cy="44" r="1.6" fill="#1d3461" /><circle cx="42" cy="43" r="1.6" fill="#1d3461" />',
+  "deer-antlers":
+    '<path d="M22 40 h20 l-4 20 h-12z" fill="#8a5a3a" /><path d="M22 40 q-14 -6 -14 -30 M15 22 l-9 -4 M12 14 l-4 -8 M18 30 l-6 -14 M42 40 q14 -6 14 -30 M49 22 l9 -4 M52 14 l4 -8 M46 30 l6 -14" fill="none" stroke="#e8dcc0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="46" r="2" fill="#f28c28" />',
 });
 
 /** The colour swaps a variation applies to its drawing's ink, mid and accent. */
@@ -966,154 +1161,106 @@ export const ARTIFACT_ICON_LIST: ReadonlyArray<readonly [string, string, string,
     ["server", "Server", "Archive care and digital", "server", ""],
     ["padlock", "Padlock", "Archive care and digital", "padlock", ""],
     ["oculus-eye", "Oculus eye", "Archive care and digital", "oculus-eye", ""],
-    ["letter-teal", "Letter (teal)", "Documents", "letter", "teal"],
-    ["envelope-teal", "Envelope (teal)", "Documents", "envelope", "teal"],
-    ["postcard-teal", "Postcard (teal)", "Documents", "postcard", "teal"],
-    ["telegram-teal", "Telegram (teal)", "Documents", "telegram", "teal"],
-    ["deed-teal", "Deed (teal)", "Documents", "deed", "teal"],
-    ["certificate-teal", "Certificate (teal)", "Documents", "certificate", "teal"],
-    ["diploma-teal", "Diploma (teal)", "Documents", "diploma", "teal"],
-    ["ledger-teal", "Ledger (teal)", "Documents", "ledger", "teal"],
-    ["diary-teal", "Diary (teal)", "Documents", "diary", "teal"],
-    ["scrapbook-teal", "Scrapbook (teal)", "Documents", "scrapbook", "teal"],
-    ["newspaper-teal", "Newspaper (teal)", "Documents", "newspaper", "teal"],
-    ["pamphlet-teal", "Pamphlet (teal)", "Documents", "pamphlet", "teal"],
-    ["ticket-teal", "Ticket (teal)", "Documents", "ticket", "teal"],
-    ["receipt-teal", "Receipt (teal)", "Documents", "receipt", "teal"],
-    ["bank-check-teal", "Bank check (teal)", "Documents", "bank-check", "teal"],
-    ["menu-teal", "Menu (teal)", "Documents", "menu", "teal"],
-    ["recipe-card-teal", "Recipe card (teal)", "Documents", "recipe-card", "teal"],
-    ["sheet-music-teal", "Sheet music (teal)", "Documents", "sheet-music", "teal"],
-    ["map-teal", "Map (teal)", "Documents", "map", "teal"],
-    ["blueprint-teal", "Blueprint (teal)", "Documents", "blueprint", "teal"],
-    ["photograph-teal", "Photograph (teal)", "Photos and recordings", "photograph", "teal"],
-    ["photo-album-teal", "Photo album (teal)", "Photos and recordings", "photo-album", "teal"],
-    [
-      "glass-plate-negative-teal",
-      "Glass plate negative (teal)",
-      "Photos and recordings",
-      "glass-plate-negative",
-      "teal",
-    ],
-    ["film-strip-teal", "Film strip (teal)", "Photos and recordings", "film-strip", "teal"],
-    [
-      "lantern-slide-teal",
-      "Lantern slide (teal)",
-      "Photos and recordings",
-      "lantern-slide",
-      "teal",
-    ],
-    ["film-reel-teal", "Film reel (teal)", "Photos and recordings", "film-reel", "teal"],
-    [
-      "cassette-tape-teal",
-      "Cassette tape (teal)",
-      "Photos and recordings",
-      "cassette-tape",
-      "teal",
-    ],
-    [
-      "reel-to-reel-tape-teal",
-      "Reel-to-reel tape (teal)",
-      "Photos and recordings",
-      "reel-to-reel-tape",
-      "teal",
-    ],
-    ["vinyl-record-teal", "Vinyl record (teal)", "Photos and recordings", "vinyl-record", "teal"],
-    ["phonograph-teal", "Phonograph (teal)", "Photos and recordings", "phonograph", "teal"],
-    ["vhs-tape-teal", "VHS tape (teal)", "Photos and recordings", "vhs-tape", "teal"],
-    ["floppy-disk-teal", "Floppy disk (teal)", "Photos and recordings", "floppy-disk", "teal"],
-    ["compact-disc-teal", "Compact disc (teal)", "Photos and recordings", "compact-disc", "teal"],
-    ["usb-drive-teal", "USB drive (teal)", "Photos and recordings", "usb-drive", "teal"],
-    [
-      "stereoview-card-teal",
-      "Stereoview card (teal)",
-      "Photos and recordings",
-      "stereoview-card",
-      "teal",
-    ],
-    ["book-teal", "Book (teal)", "Books and bound volumes", "book", "teal"],
-    [
-      "family-record-book-teal",
-      "Family record book (teal)",
-      "Books and bound volumes",
-      "family-record-book",
-      "teal",
-    ],
-    ["yearbook-teal", "Yearbook (teal)", "Books and bound volumes", "yearbook", "teal"],
-    [
-      "city-directory-teal",
-      "City directory (teal)",
-      "Books and bound volumes",
-      "city-directory",
-      "teal",
-    ],
-    ["atlas-teal", "Atlas (teal)", "Books and bound volumes", "atlas", "teal"],
-    ["minute-book-teal", "Minute book (teal)", "Books and bound volumes", "minute-book", "teal"],
-    ["catalog-teal", "Catalog (teal)", "Books and bound volumes", "catalog", "teal"],
-    ["almanac-teal", "Almanac (teal)", "Books and bound volumes", "almanac", "teal"],
-    ["typewriter-teal", "Typewriter (teal)", "Tools and instruments", "typewriter", "teal"],
-    ["pocket-watch-teal", "Pocket watch (teal)", "Tools and instruments", "pocket-watch", "teal"],
-    ["compass-teal", "Compass (teal)", "Tools and instruments", "compass", "teal"],
-    ["sextant-teal", "Sextant (teal)", "Tools and instruments", "sextant", "teal"],
-    ["magnifier-teal", "Magnifier (teal)", "Tools and instruments", "magnifier", "teal"],
-    ["fountain-pen-teal", "Fountain pen (teal)", "Tools and instruments", "fountain-pen", "teal"],
-    ["inkwell-teal", "Inkwell (teal)", "Tools and instruments", "inkwell", "teal"],
-    ["rubber-stamp-teal", "Rubber stamp (teal)", "Tools and instruments", "rubber-stamp", "teal"],
-    ["wax-seal-teal", "Wax seal (teal)", "Tools and instruments", "wax-seal", "teal"],
-    ["scale-teal", "Scale (teal)", "Tools and instruments", "scale", "teal"],
-    ["lantern-teal", "Lantern (teal)", "Tools and instruments", "lantern", "teal"],
-    ["telephone-teal", "Telephone (teal)", "Tools and instruments", "telephone", "teal"],
-    ["quilt-teal", "Quilt (teal)", "Textiles and clothing", "quilt", "teal"],
-    ["hat-teal", "Hat (teal)", "Textiles and clothing", "hat", "teal"],
-    [
-      "uniform-jacket-teal",
-      "Uniform jacket (teal)",
-      "Textiles and clothing",
-      "uniform-jacket",
-      "teal",
-    ],
-    ["flag-teal", "Flag (teal)", "Textiles and clothing", "flag", "teal"],
-    ["sampler-teal", "Sampler (teal)", "Textiles and clothing", "sampler", "teal"],
-    ["boots-teal", "Boots (teal)", "Textiles and clothing", "boots", "teal"],
-    ["gloves-teal", "Gloves (teal)", "Textiles and clothing", "gloves", "teal"],
-    ["ribbon-badge-teal", "Ribbon badge (teal)", "Textiles and clothing", "ribbon-badge", "teal"],
-    ["teacup-teal", "Teacup (teal)", "Household", "teacup", "teal"],
-    ["pitcher-teal", "Pitcher (teal)", "Household", "pitcher", "teal"],
-    ["bottle-teal", "Bottle (teal)", "Household", "bottle", "teal"],
-    ["oil-lamp-teal", "Oil lamp (teal)", "Household", "oil-lamp", "teal"],
-    ["mantel-clock-teal", "Mantel clock (teal)", "Household", "mantel-clock", "teal"],
-    ["key-teal", "Key (teal)", "Household", "key", "teal"],
-    ["sad-iron-teal", "Sad iron (teal)", "Household", "sad-iron", "teal"],
-    ["radio-teal", "Radio (teal)", "Household", "radio", "teal"],
-    ["sewing-machine-teal", "Sewing machine (teal)", "Household", "sewing-machine", "teal"],
-    ["chair-teal", "Chair (teal)", "Household", "chair", "teal"],
-    ["medal-teal", "Medal (teal)", "Personal items", "medal", "teal"],
-    ["button-teal", "Button (teal)", "Personal items", "button", "teal"],
-    ["brooch-teal", "Brooch (teal)", "Personal items", "brooch", "teal"],
-    ["eyeglasses-teal", "Eyeglasses (teal)", "Personal items", "eyeglasses", "teal"],
-    ["coin-teal", "Coin (teal)", "Personal items", "coin", "teal"],
-    ["banknote-teal", "Banknote (teal)", "Personal items", "banknote", "teal"],
-    ["ring-teal", "Ring (teal)", "Personal items", "ring", "teal"],
-    ["pocketknife-teal", "Pocketknife (teal)", "Personal items", "pocketknife", "teal"],
-    ["house-teal", "House (teal)", "Places and transport", "house", "teal"],
-    ["courthouse-teal", "Courthouse (teal)", "Places and transport", "courthouse", "teal"],
-    ["school-teal", "School (teal)", "Places and transport", "school", "teal"],
-    ["lighthouse-teal", "Lighthouse (teal)", "Places and transport", "lighthouse", "teal"],
-    ["locomotive-teal", "Locomotive (teal)", "Places and transport", "locomotive", "teal"],
-    ["ship-teal", "Ship (teal)", "Places and transport", "ship", "teal"],
-    ["car-teal", "Car (teal)", "Places and transport", "car", "teal"],
-    ["bicycle-teal", "Bicycle (teal)", "Places and transport", "bicycle", "teal"],
-    ["bridge-teal", "Bridge (teal)", "Places and transport", "bridge", "teal"],
-    ["anvil-teal", "Anvil (teal)", "Work and trades", "anvil", "teal"],
-    ["plow-teal", "Plow (teal)", "Work and trades", "plow", "teal"],
-    ["oil-derrick-teal", "Oil derrick (teal)", "Work and trades", "oil-derrick", "teal"],
-    ["fishing-net-teal", "Fishing net (teal)", "Work and trades", "fishing-net", "teal"],
-    ["shovel-teal", "Shovel (teal)", "Work and trades", "shovel", "teal"],
-    ["cotton-bale-teal", "Cotton bale (teal)", "Work and trades", "cotton-bale", "teal"],
-    ["archive-box-teal", "Archive box (teal)", "Archive care", "archive-box", "teal"],
-    ["folder-teal", "Folder (teal)", "Archive care", "folder", "teal"],
-    ["catalog-card-teal", "Catalog card (teal)", "Archive care", "catalog-card", "teal"],
-    ["accession-tag-teal", "Accession tag (teal)", "Archive care", "accession-tag", "teal"],
+    ["spinning-wheel", "Spinning wheel", "Kitchen and home", "spinning-wheel", ""],
+    ["teapot", "Teapot", "Kitchen and home", "teapot", ""],
+    ["butter-mold", "Butter mold", "Kitchen and home", "butter-mold", ""],
+    ["washbasin", "Washbasin", "Kitchen and home", "washbasin", ""],
+    ["coal-scuttle", "Coal scuttle", "Kitchen and home", "coal-scuttle", ""],
+    ["warming-pan", "Warming pan", "Kitchen and home", "warming-pan", ""],
+    ["waffle-iron", "Waffle iron", "Kitchen and home", "waffle-iron", ""],
+    ["meat-grinder", "Meat grinder", "Kitchen and home", "meat-grinder", ""],
+    ["egg-beater", "Egg beater", "Kitchen and home", "egg-beater", ""],
+    ["biscuit-tin", "Biscuit tin", "Kitchen and home", "biscuit-tin", ""],
+    ["bread-box", "Bread box", "Kitchen and home", "bread-box", ""],
+    ["cookie-cutter", "Cookie cutter", "Kitchen and home", "cookie-cutter", ""],
+    ["ladle", "Ladle", "Kitchen and home", "ladle", ""],
+    ["candle-mold", "Candle mold", "Kitchen and home", "candle-mold", ""],
+    ["enamel-cup", "Enamel cup", "Kitchen and home", "enamel-cup", ""],
+    ["picnic-basket", "Picnic basket", "Kitchen and home", "picnic-basket", ""],
+    ["mousetrap", "Mousetrap", "Kitchen and home", "mousetrap", ""],
+    ["clothespin", "Clothespin", "Kitchen and home", "clothespin", ""],
+    ["ice-tongs", "Ice tongs", "Kitchen and home", "ice-tongs", ""],
+    ["oil-can", "Oil can", "Kitchen and home", "oil-can", ""],
+    ["pincushion", "Pincushion", "Sewing and grooming", "pincushion", ""],
+    ["spool-of-thread", "Spool of thread", "Sewing and grooming", "spool-of-thread", ""],
+    ["button-hook", "Button hook", "Sewing and grooming", "button-hook", ""],
+    ["hatbox", "Hatbox", "Sewing and grooming", "hatbox", ""],
+    ["straight-razor", "Straight razor", "Sewing and grooming", "straight-razor", ""],
+    ["shaving-mug", "Shaving mug", "Sewing and grooming", "shaving-mug", ""],
+    ["perfume-bottle", "Perfume bottle", "Sewing and grooming", "perfume-bottle", ""],
+    ["powder-compact", "Powder compact", "Sewing and grooming", "powder-compact", ""],
+    ["hat-pin", "Hat pin", "Sewing and grooming", "hat-pin", ""],
+    ["sewing-basket", "Sewing basket", "Sewing and grooming", "sewing-basket", ""],
+    ["bugle", "Bugle", "Military", "bugle", ""],
+    ["canteen", "Canteen", "Military", "canteen", ""],
+    ["saber", "Saber", "Military", "saber", ""],
+    ["cannon", "Cannon", "Military", "cannon", ""],
+    ["powder-horn", "Powder horn", "Military", "powder-horn", ""],
+    ["mess-kit", "Mess kit", "Military", "mess-kit", ""],
+    ["gas-mask", "Gas mask", "Military", "gas-mask", ""],
+    ["epaulette", "Epaulette", "Military", "epaulette", ""],
+    ["musket", "Musket", "Military", "musket", ""],
+    ["cannonballs", "Cannonballs", "Military", "cannonballs", ""],
+    ["school-slate", "School slate", "School", "school-slate", ""],
+    ["school-bell", "School bell", "School", "school-bell", ""],
+    ["globe", "Globe", "School", "globe", ""],
+    ["school-desk", "School desk", "School", "school-desk", ""],
+    ["lunch-pail", "Lunch pail", "School", "lunch-pail", ""],
+    ["quill-pen", "Quill pen", "School", "quill-pen", ""],
+    ["crayon-box", "Crayon box", "School", "crayon-box", ""],
+    ["hornbook", "Hornbook", "School", "hornbook", ""],
+    ["chalkboard", "Chalkboard", "School", "chalkboard", ""],
+    ["pencil-box", "Pencil box", "School", "pencil-box", ""],
+    ["tuba", "Tuba", "Music", "tuba", ""],
+    ["saxophone", "Saxophone", "Music", "saxophone", ""],
+    ["clarinet", "Clarinet", "Music", "clarinet", ""],
+    ["flute", "Flute", "Music", "flute", ""],
+    ["harp", "Harp", "Music", "harp", ""],
+    ["cello", "Cello", "Music", "cello", ""],
+    ["music-box", "Music box", "Music", "music-box", ""],
+    ["metronome", "Metronome", "Music", "metronome", ""],
+    ["tambourine", "Tambourine", "Music", "tambourine", ""],
+    ["xylophone", "Xylophone", "Music", "xylophone", ""],
+    ["jack-in-the-box", "Jack-in-the-box", "Toys", "jack-in-the-box", ""],
+    ["yo-yo", "Yo-yo", "Toys", "yo-yo", ""],
+    ["jacks", "Jacks", "Toys", "jacks", ""],
+    ["tin-soldier", "Tin soldier", "Toys", "tin-soldier", ""],
+    ["wooden-blocks", "Wooden blocks", "Toys", "wooden-blocks", ""],
+    ["hobby-horse", "Hobby horse", "Toys", "hobby-horse", ""],
+    ["pull-toy", "Pull toy", "Toys", "pull-toy", ""],
+    ["roller-skates", "Roller skates", "Toys", "roller-skates", ""],
+    ["sled", "Sled", "Toys", "sled", ""],
+    ["pinwheel", "Pinwheel", "Toys", "pinwheel", ""],
+    ["pitchfork", "Pitchfork", "Ranch and farm", "pitchfork", ""],
+    ["scythe", "Scythe", "Ranch and farm", "scythe", ""],
+    ["hay-bale", "Hay bale", "Ranch and farm", "hay-bale", ""],
+    ["ox-yoke", "Ox yoke", "Ranch and farm", "ox-yoke", ""],
+    ["cowbell", "Cowbell", "Ranch and farm", "cowbell", ""],
+    ["lasso", "Lasso", "Ranch and farm", "lasso", ""],
+    ["spur", "Spur", "Ranch and farm", "spur", ""],
+    ["cowboy-hat", "Cowboy hat", "Ranch and farm", "cowboy-hat", ""],
+    ["barbed-wire", "Barbed wire", "Ranch and farm", "barbed-wire", ""],
+    ["hand-pump", "Hand pump", "Ranch and farm", "hand-pump", ""],
+    ["anchor", "Anchor", "Water and coast", "anchor", ""],
+    ["ship-s-wheel", "Ship's wheel", "Water and coast", "ship-s-wheel", ""],
+    ["life-ring", "Life ring", "Water and coast", "life-ring", ""],
+    ["buoy", "Buoy", "Water and coast", "buoy", ""],
+    ["ship-in-a-bottle", "Ship in a bottle", "Water and coast", "ship-in-a-bottle", ""],
+    ["diving-helmet", "Diving helmet", "Water and coast", "diving-helmet", ""],
+    ["steamboat", "Steamboat", "Water and coast", "steamboat", ""],
+    ["canoe", "Canoe", "Water and coast", "canoe", ""],
+    ["fishing-lure", "Fishing lure", "Water and coast", "fishing-lure", ""],
+    ["seashell", "Seashell", "Water and coast", "seashell", ""],
+    ["ammonite-fossil", "Ammonite fossil", "Natural history", "ammonite-fossil", ""],
+    ["arrowhead", "Arrowhead", "Natural history", "arrowhead", ""],
+    ["shark-tooth", "Shark tooth", "Natural history", "shark-tooth", ""],
+    ["mineral-crystal", "Mineral crystal", "Natural history", "mineral-crystal", ""],
+    ["butterfly-specimen", "Butterfly specimen", "Natural history", "butterfly-specimen", ""],
+    ["bird-s-nest", "Bird's nest", "Natural history", "bird-s-nest", ""],
+    ["pressed-flower", "Pressed flower", "Natural history", "pressed-flower", ""],
+    ["woven-basket", "Woven basket", "Natural history", "woven-basket", ""],
+    ["pottery-shard", "Pottery shard", "Natural history", "pottery-shard", ""],
+    ["deer-antlers", "Deer antlers", "Natural history", "deer-antlers", ""],
     ["will-teal", "Will (teal)", "Documents", "will", "teal"],
     ["marriage-license-teal", "Marriage license (teal)", "Documents", "marriage-license", "teal"],
     [
@@ -2172,3 +2319,107 @@ export const ARTIFACT_ICON_LIST: ReadonlyArray<readonly [string, string, string,
     ["movie-camera-plum", "Movie camera (plum)", "Photos and media", "movie-camera", "plum"],
     ["projector-plum", "Projector (plum)", "Photos and media", "projector", "plum"],
   ];
+
+/** Ids of colour variations a drawing has replaced (T-124a to T-124h), and that drawing's id. */
+export const ARTIFACT_ICON_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  "letter-teal": "spinning-wheel",
+  "envelope-teal": "teapot",
+  "postcard-teal": "butter-mold",
+  "telegram-teal": "washbasin",
+  "deed-teal": "coal-scuttle",
+  "certificate-teal": "warming-pan",
+  "diploma-teal": "waffle-iron",
+  "ledger-teal": "meat-grinder",
+  "diary-teal": "egg-beater",
+  "scrapbook-teal": "biscuit-tin",
+  "newspaper-teal": "bread-box",
+  "pamphlet-teal": "cookie-cutter",
+  "ticket-teal": "ladle",
+  "receipt-teal": "candle-mold",
+  "bank-check-teal": "enamel-cup",
+  "menu-teal": "picnic-basket",
+  "recipe-card-teal": "mousetrap",
+  "sheet-music-teal": "clothespin",
+  "map-teal": "ice-tongs",
+  "blueprint-teal": "oil-can",
+  "photograph-teal": "pincushion",
+  "photo-album-teal": "spool-of-thread",
+  "glass-plate-negative-teal": "button-hook",
+  "film-strip-teal": "hatbox",
+  "lantern-slide-teal": "straight-razor",
+  "film-reel-teal": "shaving-mug",
+  "cassette-tape-teal": "perfume-bottle",
+  "reel-to-reel-tape-teal": "powder-compact",
+  "vinyl-record-teal": "hat-pin",
+  "phonograph-teal": "sewing-basket",
+  "vhs-tape-teal": "bugle",
+  "floppy-disk-teal": "canteen",
+  "compact-disc-teal": "saber",
+  "usb-drive-teal": "cannon",
+  "stereoview-card-teal": "powder-horn",
+  "book-teal": "mess-kit",
+  "family-record-book-teal": "gas-mask",
+  "yearbook-teal": "epaulette",
+  "city-directory-teal": "musket",
+  "atlas-teal": "cannonballs",
+  "minute-book-teal": "school-slate",
+  "catalog-teal": "school-bell",
+  "almanac-teal": "globe",
+  "typewriter-teal": "school-desk",
+  "pocket-watch-teal": "lunch-pail",
+  "compass-teal": "quill-pen",
+  "sextant-teal": "crayon-box",
+  "magnifier-teal": "hornbook",
+  "fountain-pen-teal": "chalkboard",
+  "inkwell-teal": "pencil-box",
+  "rubber-stamp-teal": "tuba",
+  "wax-seal-teal": "saxophone",
+  "scale-teal": "clarinet",
+  "lantern-teal": "flute",
+  "telephone-teal": "harp",
+  "quilt-teal": "cello",
+  "hat-teal": "music-box",
+  "uniform-jacket-teal": "metronome",
+  "flag-teal": "tambourine",
+  "sampler-teal": "xylophone",
+  "boots-teal": "jack-in-the-box",
+  "gloves-teal": "yo-yo",
+  "ribbon-badge-teal": "jacks",
+  "teacup-teal": "tin-soldier",
+  "pitcher-teal": "wooden-blocks",
+  "bottle-teal": "hobby-horse",
+  "oil-lamp-teal": "pull-toy",
+  "mantel-clock-teal": "roller-skates",
+  "key-teal": "sled",
+  "sad-iron-teal": "pinwheel",
+  "radio-teal": "pitchfork",
+  "sewing-machine-teal": "scythe",
+  "chair-teal": "hay-bale",
+  "medal-teal": "ox-yoke",
+  "button-teal": "cowbell",
+  "brooch-teal": "lasso",
+  "eyeglasses-teal": "spur",
+  "coin-teal": "cowboy-hat",
+  "banknote-teal": "barbed-wire",
+  "ring-teal": "hand-pump",
+  "pocketknife-teal": "anchor",
+  "house-teal": "ship-s-wheel",
+  "courthouse-teal": "life-ring",
+  "school-teal": "buoy",
+  "lighthouse-teal": "ship-in-a-bottle",
+  "locomotive-teal": "diving-helmet",
+  "ship-teal": "steamboat",
+  "car-teal": "canoe",
+  "bicycle-teal": "fishing-lure",
+  "bridge-teal": "seashell",
+  "anvil-teal": "ammonite-fossil",
+  "plow-teal": "arrowhead",
+  "oil-derrick-teal": "shark-tooth",
+  "fishing-net-teal": "mineral-crystal",
+  "shovel-teal": "butterfly-specimen",
+  "cotton-bale-teal": "bird-s-nest",
+  "archive-box-teal": "pressed-flower",
+  "folder-teal": "woven-basket",
+  "catalog-card-teal": "pottery-shard",
+  "accession-tag-teal": "deer-antlers",
+});
