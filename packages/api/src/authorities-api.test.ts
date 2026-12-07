@@ -268,3 +268,44 @@ describe("GET /api/name-groups (T-138e2)", () => {
     expect((await get(q, undefined, w.a1)).status).toBe(401);
   });
 });
+
+describe("linking a group through the record routes (T-138e2)", () => {
+  it("saves a record read with GET, its link field set, with PUT and If-Match", async () => {
+    const created = await w.service.createRecord(
+      { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 },
+      {
+        kind: "object",
+        title: "Invented postcard",
+        templateKey: "t-names",
+        fields: { creator_text: "Ada Teller" },
+      },
+    );
+    if (!created.ok) throw new Error(JSON.stringify(created.issues));
+    const id = created.value.record.id;
+    const read = await get(`/api/records/${id}`, "cataloger", w.a1);
+    expect(read.status).toBe(200);
+    const record = read.json.record as { fields: Record<string, unknown> };
+    const token = tokens.cataloger ?? "";
+    const res = await app.inject({
+      method: "PUT",
+      url: `/api/records/${id}`,
+      headers: {
+        origin: SAME_ORIGIN.origin,
+        [SITE_HEADER]: w.a1,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/json",
+        "if-match": `"v${String(read.json.version)}"`,
+      },
+      payload: JSON.stringify({
+        record: {
+          ...record,
+          fields: { ...record.fields, creator: { recordId: agentA1, label: "Ada Teller" } },
+        },
+      }),
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const uses = await get(`/api/authorities/${agentA1}/uses`, "cataloger", w.a1);
+    expect((uses.json.records as { recordId: string }[]).map((r) => r.recordId)).toContain(id);
+  });
+});
