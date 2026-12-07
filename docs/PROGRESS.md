@@ -2,6 +2,50 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:05 CT — U1 — S-327, S-328, S-329 (John's live-server update findings)
+- Result: done (merged, not reviewed in Stage 3; S-327 risky). Filed S-327 to S-330 from John's 16:30 CT report; S-330 (the Updates tab) next.
+- What changed: backups use no XML function (D-347), so `update.sh --migrate` and the admin's install back up on SiteGround; a person's update run builds at once when GitHub hasn't published the build (D-348); no stray with-env usage line or always-on pid message.
+- Decisions: D-347, D-348.
+- Review: S-327 by an independent subagent: safe; hardening points fixed.
+- Gate: the full gate doesn't fit this 2-CPU session (lint alone over 10 minutes); targeted tests (13 files, 200 tests: backups, restores, update script, with-env, handoff, host check), `npm run typecheck`, ESLint on the changed files and Prettier on the tree passed.
+- Next: S-330.
+## 2026-12-07 17:01 CT — E1 — T-142f1 A donor's giving on their page
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `accessions/Giving.tsx` on the donor's page (memberships, gifts, pledges with their standing, volunteering; add a membership, record a gift, log hours); the giving routes (T-142b to T-142e) behind `lazyRoutes`, since T-142b had taken one-request mode's start-up to 331 of 330
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, `npm run build` and `npm run budgets` (start-up 330 of 330, admin 459 KB of 480) and targeted tests (165 in 14 files) passed with main merged
+- Next: T-142f2 (levels, funds and campaigns screens; hours by year)
+
+## 2026-12-07 17:00 CT — E2 — T-192a to T-192e (b, e), S-284, T-145c, S-254, T-198a
+- Result: done (merged, not reviewed in Stage 3; S-284, T-145c, S-254 and T-198a risky). T-192a was merged earlier today by E2.
+- What changed: the new field kinds' inputs and template choices (T-192b); measurements in both systems of units (T-192e, D-343); dcterms replaces/isReplacedBy and the agent mapping (S-284, D-328 amended); Quick capture's offline queue (T-145c, D-337); a test that 0339 closes S-254; the reading room's researcher register in core, the database (0354, 0355), the service and the API (T-198a, D-344). Main's storage test fixed (gifts, memberships and volunteers are staff-only modules using storage's checks).
+- Decisions: D-337, D-343, D-344; D-335 and D-328 amended. Filed S-321 (main's one-request start-up at 331 modules).
+- Review: independent subagents: T-145c twice (findings fixed: write-backs only to kept entries, every end of a session stops sending, one run across tabs, sent drafts keep later photos, time limits, storage fallback), T-198a once (ID numbers in any script, another site's visits, never through Claude at any level; backups and unit grants written into D-344).
+- Gate: the full gate didn't fit this 2-CPU session after main kept moving: one full run on an earlier batch (T-192a/b, S-284, T-145c, T-192e) passed every step to the tests, which failed only in desktop-database.test.ts's S-034d case under load (28 of 28 pass alone). On the final batch: Prettier, case check, the whole type check, ESLint on the changed files, the build, budgets (admin 460 KB; one-request start-up 331, the same as main alone: S-321), and targeted tests (core, the admin's records, settings, frame and screens, the researcher, EAC-CPF and custom-role API tests, migrate, migrate-upgrade, fingerprints, second-factor email): 4,368 passed. End-to-end tests not run.
+- Next: T-198b (requests and checkouts), then T-198c to T-198e; T-192c waits for the page builder (public search), T-192d for T-116.
+
+## 2026-12-07 16:55 CT — E4 — T-159b1, T-159b2 Events on the record page; events added by the actions that cause them
+- Result: done (merged, not reviewed in Stage 3; T-159b2 risky). T-159b split into T-159b1 to T-159b3; T-159b3 (events in reports) waits for T-143a.
+- What changed: the record page lists its collection management events and editors add one; a container merge and a rehousing move add "rehoused" in their own transaction (one insert); a batch upload adds "digitized" to each existing record that gained files. Also fixes main's end-to-end test (System settings moved into the Settings menu by S-307, so the gate failed there).
+- Decisions: D-331 amended
+- Review: independent subagent on T-159b1 and T-159b2: five findings, all fixed
+- Gate: PASS on batch-E4-2 with main as of 15:58 CT (the e2e failure fixed and the e2e, audit, licence and baseline steps re-run); main merged in again at 16:55 (typecheck, format check and the batch's tests re-run): tests_passing 9013 (was 8937)
+- Next: S-299 (built on autopilot/S-299, waiting for its tests and gate)
+
+## 2026-12-07 16:43 CT — E1 — T-142e Volunteers and their hours
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: core `validateVolunteer`, `validateVolunteerHours`, `totalHours`; migration 0351 (`volunteers`, `volunteer_hours`, their versions); `GET`/`PUT /api/records/:id/volunteer`, `POST /api/volunteer-hours`, `PUT /api/volunteer-hours/:id`, `GET /api/volunteer-hours/by-year`
+- Decisions: D-338 amended
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (142 in 9 files) passed with main merged, then Prettier and the type check again after main's last code under the lock. Budgets not measured
+- Next: T-142f (the screens), T-142g, T-142h
+
+## 2026-12-07 16:47 CT — J1 chat — S-335 Home page banner of falling icons
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: a full-width band of the sign-in screen's falling artifact icons above the header on every public site's home page
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier and 432 targeted tests (40 files, with a throwaway database) passed; screenshots at 1280 and 390 px checked
+- Next: none
+
 ## 2026-12-07 16:45 CT — E3 — T-162a The public API's published, versioned reference
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: docs/api/public-v1.openapi.json (every public read route, its parameters and answers); packages/api/src/public-openapi.test.ts (fails when a public route and the reference differ). T-162 split into T-162a to T-162d.

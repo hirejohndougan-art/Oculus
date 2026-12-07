@@ -113,6 +113,9 @@ const ALL_TABLES = [
   "records",
   "relationship_types",
   "request_counts",
+  "researcher_events",
+  "researcher_visits",
+  "researchers",
   "role_assignments",
   "saved_reports",
   "second_factor_key_losses",
@@ -177,6 +180,9 @@ const ALL_TABLES = [
   "terms",
   "themes",
   "users",
+  "volunteer_hours",
+  "volunteer_hours_versions",
+  "volunteers",
 ];
 
 const FIRST = readFileSync(join(defaultMigrationsDir(), "0001_migrations_table.sql"));

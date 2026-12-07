@@ -65,6 +65,8 @@ export const DUBLIN_CORE_TERMS = [
   "hasPart",
   "isFormatOf",
   "hasFormat",
+  "replaces",
+  "isReplacedBy",
   "coverage",
   "spatial",
   "temporal",
@@ -371,6 +373,10 @@ export const AGENT_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isaar-cpf-age
   ["corporate_identifiers", "identifier"],
   ["history", "description"],
   ["functions", "subject"],
+  // S-284: a term of their own each, so the public EAC-CPF file can say
+  // which related organization came before and which after (D-328).
+  ["predecessors", "replaces"],
+  ["successors", "isReplacedBy"],
   [RIGHTS_FIELD_KEY, "rights"],
 ]);
 

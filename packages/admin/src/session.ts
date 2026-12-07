@@ -10,6 +10,7 @@ import { clearAppCaches } from "./serviceWorker";
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, setCsrfToken } from "./api";
 import { forgetLists } from "./records/listMemory";
+import { stopCaptureSends } from "./records/captureQueue";
 
 export function endSession(
   queries: QueryClient,
@@ -17,6 +18,8 @@ export function endSession(
 ): void {
   // A new session's token arrives with the reply that began it: keep that one.
   if (options.keepCsrfToken !== true) setCsrfToken(null);
+  // Quick capture's sending stops: nothing of this session's is sent with the next (T-145c).
+  stopCaptureSends();
   queries.clear();
   forgetLists();
   // What the installed app kept: only built files, but nothing stays after a session (T-145a).

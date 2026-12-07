@@ -838,6 +838,49 @@ describe("many containers at once, and merging two (T-133f1)", () => {
     expect(ok(await service.containerContents(ctx(w, w.reader), a.location.id)).records).toEqual(
       [],
     );
+    // The record rehoused gets one "rehoused" event, dated as the merge
+    // (T-159b2); the refused merges above added none.
+    const events = ok(await service.collectionEvents(ctx(w, w.reader), w.vase.id));
+    expect(events.map((e) => [e.event.type, e.event.on])).toEqual([["rehoused", "2026-01-03"]]);
+    expect(events[0]?.event.outcome).toBe(
+      "Containers merged: moved from Invented Box A into Invented Box B",
+    );
+  });
+
+  it("adds a rehoused event for a rehousing move only (T-159b2)", async () => {
+    await ready();
+    const w = await world();
+    const { a, b } = await shelfWithBoxes(w);
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.vase.id,
+        locationId: a.location.id,
+        movedOn: "2026-01-02",
+        reason: "placement",
+      }),
+    );
+    expect(ok(await service.collectionEvents(ctx(w, w.reader), w.vase.id))).toEqual([]);
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.vase.id,
+        locationId: b.location.id,
+        movedOn: "2026-01-04",
+        reason: "rehousing",
+      }),
+    );
+    const events = ok(await service.collectionEvents(ctx(w, w.reader), w.vase.id));
+    expect(events.map((e) => [e.event.type, e.event.on])).toEqual([["rehoused", "2026-01-04"]]);
+    expect(events[0]?.event.outcome).toMatch(/^Rehoused in .*Invented Box B$/);
+    // A refused move adds nothing.
+    codes(
+      await service.recordMove(ctx(w, w.reader), {
+        recordId: w.vase.id,
+        locationId: a.location.id,
+        movedOn: "2026-01-05",
+        reason: "rehousing",
+      }),
+    );
+    expect(ok(await service.collectionEvents(ctx(w, w.reader), w.vase.id))).toHaveLength(1);
   });
 
   it("won't empty a box whose records are out, and won't move records the person may not edit", async () => {

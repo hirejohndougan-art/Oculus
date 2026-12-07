@@ -7,6 +7,13 @@ export default defineConfig({
     alias: {
       // Before "@oculus/core": MARC is its own entry point (T-135b, S-188b).
       "@oculus/core/marc": fileURLToPath(new URL("./packages/core/src/marc.ts", import.meta.url)),
+      // The researcher register is its own entry point too (T-198a, D-273).
+      "@oculus/core/researchers": fileURLToPath(
+        new URL("./packages/core/src/researchers.ts", import.meta.url),
+      ),
+      "@oculus/db/researchers": fileURLToPath(
+        new URL("./packages/db/src/researchers.ts", import.meta.url),
+      ),
       "@oculus/core": fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)),
       "@oculus/db/on-demand": fileURLToPath(
         new URL("./packages/db/src/on-demand.ts", import.meta.url),

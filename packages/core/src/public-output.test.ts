@@ -784,6 +784,8 @@ describe("publicOutput: JSON-LD term ranges", () => {
       "hasPart",
       "isFormatOf",
       "hasFormat",
+      "replaces",
+      "isReplacedBy",
     ]) {
       expect(under("subjects", term), term).toEqual([lcsh, "Parks"]);
       expect(under("website", term), term).toEqual({ "@id": "https://example.org/station" });

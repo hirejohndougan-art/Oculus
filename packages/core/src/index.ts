@@ -191,6 +191,7 @@ export {
   type NewFieldKind,
   type MeasurementUnit,
 } from "./field-kinds.js";
+export { convertedMeasurementText, measurementInBaseUnits, type Quantity } from "./field-kinds.js";
 
 export {
   MAX_RECORD_TYPES,
@@ -354,6 +355,7 @@ export type {
 
 export {
   COLLECTION_EVENT_TYPES,
+  MAX_EVENT_LINE,
   isCollectionEventId,
   newCollectionEventId,
   validateCollectionEvent,
@@ -1497,3 +1499,15 @@ export type {
   PledgeStanding,
   PledgeStatus,
 } from "./gifts.js";
+export {
+  MAX_SKILL_LENGTH,
+  MAX_VOLUNTEER_ENTRIES,
+  MAX_VOLUNTEER_SKILLS,
+  VOLUNTEER_STATUSES,
+  isVolunteerHoursId,
+  newVolunteerHoursId,
+  totalHours,
+  validateVolunteer,
+  validateVolunteerHours,
+} from "./volunteers.js";
+export type { Volunteer, VolunteerHours, VolunteerHoursId, VolunteerStatus } from "./volunteers.js";

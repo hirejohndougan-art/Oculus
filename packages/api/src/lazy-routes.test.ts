@@ -6,11 +6,13 @@ import { describe, expect, it } from "vitest";
 import { apiKeyApiRoutes } from "./api-keys-api.js";
 import { authorityMergeApiRoutes } from "./authority-merge-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
+import { givingApiRoutes } from "./memberships-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import {
   API_KEY_ROUTES,
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
+  GIVING_ROUTES,
   SAVED_REPORT_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
@@ -34,6 +36,7 @@ describe("lazy routes", () => {
       [API_KEY_ROUTES, apiKeyApiRoutes(shared)],
       [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
+      [GIVING_ROUTES, givingApiRoutes(shared)],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));
       for (const r of routes) {

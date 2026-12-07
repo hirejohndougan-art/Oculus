@@ -79,6 +79,10 @@ export const CATALOG_PERMISSIONS = [
   "finances.view",
   /** Record and change dues, gifts and pledges (T-142, D-338); with `finances.view`. */
   "finances.edit",
+  /** See the reading room's researchers and their visits (always staff-only, T-198a, D-344). */
+  "researchers.view",
+  /** Register, change and delete researchers and record their visits. */
+  "researchers.edit",
 ] as const;
 
 /**
@@ -388,6 +392,8 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<CustomRolePermission> = new Set(
   "donors.edit",
   "finances.view",
   "finances.edit",
+  "researchers.view",
+  "researchers.edit",
   "site.people",
 ]);
 
@@ -460,7 +466,7 @@ export interface CustomRole {
  * lets its holder see what they act on. Migration 0143's CHECK says the same.
  */
 const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
-  Record<"records.view" | "donors.view", readonly CustomRolePermission[]>
+  Record<"records.view" | "donors.view" | "researchers.view", readonly CustomRolePermission[]>
 > = Object.freeze({
   "records.view": Object.freeze([
     "records.create",
@@ -471,6 +477,7 @@ const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
     "media.attach",
   ] as const),
   "donors.view": Object.freeze(["donors.edit", "finances.view", "finances.edit"] as const),
+  "researchers.view": Object.freeze(["researchers.edit"] as const),
 });
 
 /**
@@ -567,6 +574,7 @@ export function validateCustomRole(input: unknown): Validated<CustomRole> {
   for (const [needs, label] of [
     ["records.view", "records"],
     ["donors.view", "donors, accessions, deeds of gift and their amounts"],
+    ["researchers.view", "the reading room's researchers"],
   ] as const) {
     const actions = CUSTOM_ROLE_NEEDS_VIEW[needs];
     if (chosen.some((p) => actions.includes(p)) && !chosen.includes(needs)) {

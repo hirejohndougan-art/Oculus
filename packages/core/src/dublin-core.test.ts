@@ -78,6 +78,15 @@ describe("Dublin Core terms", () => {
 });
 
 describe("preset mappings", () => {
+  it("gives an agent's predecessors and successors a term each (S-284)", () => {
+    const term = (field: string) => AGENT_DUBLIN_CORE.entries.find((e) => e.field === field)?.term;
+    expect(term("predecessors")).toBe("replaces");
+    expect(term("successors")).toBe("isReplacedBy");
+    const terms = AGENT_DUBLIN_CORE.entries.map((e) => e.term);
+    expect(terms.filter((t) => t === "replaces" || t === "isReplacedBy")).toHaveLength(2);
+    expect(dublinCoreTermUri("isReplacedBy")).toBe("http://purl.org/dc/terms/isReplacedBy");
+  });
+
   it.each(PAIRS.map(([m, t]) => [t.key, m, t] as const))(
     "%s mapping is valid for an organization's copy of its preset",
     (_key, mapping, template) => {

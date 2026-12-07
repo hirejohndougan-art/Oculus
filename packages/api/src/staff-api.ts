@@ -248,9 +248,9 @@ import {
   collectionEventApiRoutes,
   exhibitionApiRoutes,
   loanApiRoutes,
+  researcherApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
-import { giftApiRoutes, membershipApiRoutes } from "./memberships-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -278,6 +278,36 @@ export const SAVED_REPORT_ROUTES = Object.freeze([
 export const EAC_CPF_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/eac-cpf/plan", upload: { maxBytes: 5 * 1024 * 1024 } },
   { method: "POST", path: "/api/eac-cpf", upload: { maxBytes: 5 * 1024 * 1024 } },
+] as const);
+
+/** Members, gifts, pledges and volunteers' routes (T-142b to T-142e), their module loaded on first use. */
+export const GIVING_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/membership-levels" },
+  { method: "POST", path: "/api/membership-levels" },
+  { method: "PUT", path: "/api/membership-levels/:key" },
+  { method: "GET", path: "/api/records/:id/memberships" },
+  { method: "POST", path: "/api/memberships" },
+  { method: "PUT", path: "/api/memberships/:id" },
+  { method: "GET", path: "/api/memberships/:id/history" },
+  { method: "GET", path: "/api/gift-funds" },
+  { method: "POST", path: "/api/gift-funds" },
+  { method: "PUT", path: "/api/gift-funds/:key" },
+  { method: "GET", path: "/api/gift-campaigns" },
+  { method: "POST", path: "/api/gift-campaigns" },
+  { method: "PUT", path: "/api/gift-campaigns/:key" },
+  { method: "GET", path: "/api/records/:id/gifts" },
+  { method: "POST", path: "/api/gifts" },
+  { method: "PUT", path: "/api/gifts/:id" },
+  { method: "GET", path: "/api/records/:id/pledges" },
+  { method: "POST", path: "/api/pledges" },
+  { method: "PUT", path: "/api/pledges/:id" },
+  { method: "GET", path: "/api/pledges/:id/history" },
+  { method: "GET", path: "/api/gifts/:id/history" },
+  { method: "GET", path: "/api/records/:id/volunteer" },
+  { method: "PUT", path: "/api/records/:id/volunteer" },
+  { method: "POST", path: "/api/volunteer-hours" },
+  { method: "PUT", path: "/api/volunteer-hours/:id" },
+  { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
@@ -844,7 +874,12 @@ export function refused(
         // Another organization's gift, one of an agent out of reach and a
         // missing one alike (T-142c).
         (i.code === "unknown_gift" && onPath(i, "giftId")) ||
+        // A researcher out of the person's sites, another organization's and
+        // a missing one alike, and their visits (T-198a).
+        (i.code === "unknown_researcher" && onPath(i, "researcherId")) ||
+        (i.code === "unknown_visit" && onPath(i, "visitId")) ||
         (i.code === "unknown_pledge" && onPath(i, "pledgeId")) ||
+        (i.code === "unknown_hours" && onPath(i, "entryId")) ||
         // Another organization's location, container profile or barcode
         // and a missing one alike (T-133b).
         (i.code === "unknown_location" && onPath(i, "locationId")) ||
@@ -2955,8 +2990,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
-    ...membershipApiRoutes({ service, log, signedIn }),
-    ...giftApiRoutes({ service, log, signedIn }),
+    // Members, gifts, pledges and volunteers (T-142b to T-142e, D-338): their
+    // module loaded on first use.
+    ...lazyRoutes(GIVING_ROUTES, async () =>
+      (await import("./memberships-api.js")).givingApiRoutes({ service, log, signedIn }),
+    ),
+    // Reading-room researchers and their visits (T-198a, D-344).
+    ...researcherApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).

@@ -93,8 +93,9 @@ function publish(
   writeFileSync(join(builds, `${name}.sha256`), `${sum}  ${name}\n`);
 }
 
-function runUpdate(env: Record<string, string> = {}) {
-  return spawnSync("bash", [UPDATE], {
+/** A run: cron's (`--when-due`, which waits for a published build) or a person's (none). */
+function runUpdate(env: Record<string, string> = {}, args: string[] = []) {
+  return spawnSync("bash", [UPDATE, ...args], {
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       HOME: home,
@@ -180,7 +181,7 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
     for (const [what, options] of refused) {
       it(`refuses ${what}, waits, then builds here instead`, () => {
         publish(next, options);
-        const first = runUpdate();
+        const first = runUpdate({ OCULUS_BUILD_WAIT_MINUTES: "30" }, ["--when-due"]);
         expect(first.status).toBe(0);
         expect(builtHere()).toBe(false);
         expect(running()).toBe(join(home, "oculus-src"));
@@ -197,8 +198,8 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
       });
     }
 
-    it("waits for an archive not published yet, then builds here once the wait is over", () => {
-      const r = runUpdate();
+    it("cron waits for an archive not published yet, then builds here once the wait is over", () => {
+      const r = runUpdate({}, ["--when-due"]);
       expect(r.status).toBe(0);
       expect(running()).toBe(join(home, "oculus-src"));
       expect(builtHere()).toBe(false);
@@ -212,10 +213,26 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
       expect(readFileSync(join(home, ".oculus-build-wait"), "utf8")).toMatch(
         new RegExp(`^${next} \\d+\n$`),
       );
-      const later = runUpdate({ OCULUS_BUILD_WAIT_MINUTES: "0" });
+      // Cron's next run is due (as "Check for updates now" makes it).
+      writeFileSync(join(home, "oculus-update-request"), "");
+      const later = runUpdate({ OCULUS_BUILD_WAIT_MINUTES: "0" }, ["--when-due"]);
       expect(later.status).toBe(0);
       expect(builtHere()).toBe(true);
       expect(running()).toBe(join(home, "oculus-b"));
+    });
+
+    it("a person's run checks once and builds here at once when no archive is published (S-328)", () => {
+      const started = Date.now();
+      const r = runUpdate();
+      expect(r.status).toBe(0);
+      expect(Date.now() - started).toBeLessThan(20_000);
+      expect(builtHere()).toBe(true);
+      expect(running()).toBe(join(home, "oculus-b"));
+      expect(r.stdout).toContain("isn't published on GitHub yet; building it here now");
+      const status = JSON.parse(readFileSync(join(home, "oculus-update-status.json"), "utf8")) as {
+        state: string;
+      };
+      expect(status.state).toBe("updated");
     });
 
     it("builds here when downloads are off", () => {

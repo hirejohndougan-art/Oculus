@@ -237,3 +237,33 @@ describe("the pledge routes (T-142d)", () => {
     expect((await call("GET", `/api/records/${bob}/pledges`, "donor")).status).toBe(404);
   });
 });
+
+describe("the volunteer routes (T-142e)", () => {
+  it("saves a profile and hours, reads them back, 404 when out of reach", async () => {
+    const put = await call("PUT", `/api/records/${ada}/volunteer`, "donor", {
+      volunteer: { skills: ["Scanning"], status: "active" },
+    });
+    expect(put.status).toBe(200);
+    expect(put.etag).toBe('"v1"');
+    const made = await call("POST", "/api/volunteer-hours", "donor", {
+      entry: { agentId: ada, workedOn: "2026-11-30", hours: 3, task: "Scanning" },
+    });
+    expect(made.status).toBe(201);
+    const page = await call("GET", `/api/records/${ada}/volunteer`, "donor");
+    expect(page.json.totalHours).toBe(3);
+    expect((await call("GET", `/api/records/${bob}/volunteer`, "donor")).status).toBe(404);
+    expect(
+      (
+        await call(
+          "PUT",
+          `/api/volunteer-hours/${newRecordId()}`,
+          "donor",
+          { entry: { agentId: ada, workedOn: "2026-11-30", hours: 3, task: "Scanning" } },
+          '"v1"',
+        )
+      ).status,
+    ).toBe(404);
+    expect((await call("GET", "/api/volunteer-hours/by-year", "donor")).status).toBe(403);
+    expect((await call("GET", "/api/volunteer-hours/by-year", "root")).status).toBe(200);
+  });
+});
