@@ -117,6 +117,8 @@ export {
   isSearchFilters,
   hasFilters,
   countSearch,
+  hasWords,
+  MAX_SEARCH_CONDITIONS,
   wordsOfSite,
   MAX_SITE_WORDS,
   SEARCH_PARTS,
@@ -142,6 +144,9 @@ export type {
   SearchFacets,
   SearchPart,
   SearchSort,
+  SearchCondition,
+  SearchQuery,
+  SearchWords,
 } from "./public-search.js";
 export {
   changeWorkflowState,

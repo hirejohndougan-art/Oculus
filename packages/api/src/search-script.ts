@@ -8,6 +8,11 @@
  * - A type or decade list the page left empty (the home page doesn't read
  *   them, to stay light on shared hosting) is filled when the panel opens.
  *
+ * - The "?" help notes (S-203) open one at a time: opening one closes the
+ *   others, and Escape closes the open one and returns focus to its "?".
+ * - A citation's Copy button (S-204) appears only with the script, and
+ *   copies the citation's text.
+ *
  * Only its own origin is asked (`connect-src 'self'`); answers are kept per
  * page, so typing back and forth asks once per word. Without the script the
  * panel still searches: a typed subject is matched by the server.
@@ -94,5 +99,41 @@ export const SEARCH_SCRIPT = `"use strict";
   }
   var panels = document.querySelectorAll("details.advanced-search");
   for (var i = 0; i < panels.length; i++) wire(panels[i]);
+  var helps = document.querySelectorAll("details.help");
+  function closeOthers(open) {
+    for (var k = 0; k < helps.length; k++) if (helps[k] !== open) helps[k].open = false;
+  }
+  for (var h = 0; h < helps.length; h++) {
+    (function (help) {
+      help.addEventListener("toggle", function () { if (help.open) closeOthers(help); });
+      help.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape" || !help.open) return;
+        help.open = false;
+        var s = help.querySelector("summary");
+        if (s) s.focus();
+      });
+    })(helps[h]);
+  }
+  var cites = document.querySelectorAll("[data-copy]");
+  for (var m = 0; m < cites.length; m++) {
+    (function (box) {
+      var text = document.getElementById(box.getAttribute("data-copy") || "");
+      if (!text || !navigator.clipboard) return;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Copy";
+      var said = document.createElement("span");
+      said.setAttribute("role", "status");
+      b.addEventListener("click", function () {
+        navigator.clipboard.writeText(text.textContent || "").then(function () {
+          said.textContent = " Copied.";
+        }, function () {
+          said.textContent = " Select the text to copy it.";
+        });
+      });
+      box.appendChild(b);
+      box.appendChild(said);
+    })(cites[m]);
+  }
 })();
 `;

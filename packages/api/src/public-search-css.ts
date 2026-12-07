@@ -1,0 +1,63 @@
+/**
+ * The stylesheet lines for the public search page (S-203) and the item
+ * page's facts and tabs (S-204), added to `siteCss`. Like the rest of the
+ * site's stylesheet, every value comes from the theme's checked colours and
+ * sizes (D-132), never from text a person typed. Pages have no inline style,
+ * so the date bars' lengths are ten fixed classes.
+ */
+
+/** What `siteCss` hands over: its checked colour and size helpers. */
+export interface CssHelpers {
+  readonly color: (value: string) => string;
+  readonly px: (value: number, min: number, max: number) => string;
+  readonly unit: (n: number) => string;
+  readonly colors: Readonly<Record<string, string>>;
+  /** The theme's corner radius and border width, already checked. */
+  readonly corner: string;
+  readonly border: string;
+}
+
+export function searchAndItemCss(h: CssHelpers): string[] {
+  const { color, unit, corner, border } = h;
+  const c = (role: string): string => color(h.colors[role] ?? "#000000");
+  const box = `background:${c("surface")};border:${border} solid ${c("border")};border-radius:${corner}`;
+  const bars = Array.from(
+    { length: 10 },
+    (_, i) => `.date-bar-${String(i + 1)}{width:${String((i + 1) * 10)}%}`,
+  ).join("");
+  return [
+    ".visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}",
+    // "?" help notes (S-203 part 5): a 32px circle, the note below it.
+    `.help{display:inline-block;position:relative;vertical-align:middle}.help summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;box-sizing:border-box;border-radius:50%;border:2px solid ${c("link")};color:${c("link")};font-weight:700;cursor:pointer}.help summary::-webkit-details-marker{display:none}`,
+    `.help summary:focus-visible{outline:3px solid ${c("text")};outline-offset:2px}`,
+    `.help-note{${box};position:absolute;z-index:2;left:0;top:2.4rem;width:min(22rem,80vw);padding:${unit(0.75)};color:${c("text")};font-weight:400;text-align:left}.help-note p{margin:0 0 ${unit(0.5)}}.help-note p:last-child{margin:0}`,
+    // The results' head: the count and the view switch.
+    `.results-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:${unit(0.75)};margin:${unit(1.5)} 0 ${unit(0.75)}}.results-head h2{margin:0}`,
+    `.view-switch{display:flex;align-items:center;gap:${unit(0.5)}}.view-switch ul{list-style:none;margin:0;padding:0;display:flex;${box};overflow:hidden}.view-switch li a,.view-switch li span{display:inline-block;padding:${unit(0.4)} ${unit(1)};min-height:2rem;box-sizing:border-box}.view-switch a{color:${c("link")};font-weight:600}.view-here{background:${c("accent")};color:${c("onAccent")};font-weight:700}`,
+    `.change-line{${box};padding:${unit(0.5)} ${unit(0.75)};margin:${unit(0.5)} 0}`,
+    // Fine-tuning after the search (S-203 part 3).
+    `.fine-tune{margin:${unit(0.75)} 0;display:grid;gap:${unit(0.5)}}.tune-row{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)}}.tune-label{font-weight:700}`,
+    `.tune-choices,.quick-chips,.explore-links,.facet-values,.chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.4)} ${unit(0.75)}}.facet-values{display:block}.facet-values li{margin:${unit(0.2)} 0}`,
+    `.tune-here{font-weight:700}.add-condition select,.add-condition input,.date-range input,.sort-form select{font:inherit;padding:${unit(0.3)} ${unit(0.5)};background:${c("inputBackground")};color:${c("text")};border:2px solid ${c("inputBorder")};border-radius:${corner}}.add-condition button,.date-range button,.sort-form button{margin-top:0;padding:${unit(0.3)} ${unit(0.9)}}`,
+    // Active limits as chips (S-203 part 4).
+    `.active-limits{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)};margin:${unit(0.5)} 0}.chip{${box};display:inline-flex;align-items:center;gap:${unit(0.4)};padding:${unit(0.2)} ${unit(0.25)} ${unit(0.2)} ${unit(0.75)}}.chip a{display:inline-flex;align-items:center;justify-content:center;min-width:2rem;min-height:2rem;text-decoration:none;font-weight:700}`,
+    `.quick{margin:${unit(0.75)} 0}.quick .quick-chips{margin:${unit(0.25)} 0}.quick-chips a{${box};display:inline-block;padding:${unit(0.2)} ${unit(0.75)}}.quick-chips a[aria-current]{background:${c("accent")};color:${c("onAccent")}}`,
+    // The Research view: the filter sidebar beside the table from 48rem up.
+    `.research{display:grid;gap:${unit(1.5)}}@media (min-width:48rem){.research{grid-template-columns:16rem minmax(0,1fr)}}`,
+    `.research-filters h2{font-size:1.2rem;margin:0 0 ${unit(0.5)}}.filter-group{margin:0 0 ${unit(1.25)}}.filter-group h3{font-size:1rem;margin:0 0 ${unit(0.25)}}.filter-head{display:flex;align-items:center;gap:${unit(0.5)}}.filter-head h3{margin:0}`,
+    `.date-bars{list-style:none;margin:${unit(0.5)} 0;padding:0}.date-bars a{display:grid;grid-template-columns:5rem 4rem auto;align-items:center;gap:${unit(0.4)};text-decoration:none}.date-bar{display:block;height:0.75rem;background:${c("link")};border-radius:2px}${bars}`,
+    `.date-range{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.4)}}.date-range label{margin:0}`,
+    `.research-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:${unit(0.75)};margin:0 0 ${unit(0.75)}}.sort-form{display:flex;align-items:center;gap:${unit(0.5)}}.sort-form label{margin:0}`,
+    `.research-results{overflow-x:auto}.research-table{border-collapse:collapse;width:100%}.research-table th,.research-table td{text-align:left;vertical-align:top;padding:${unit(0.5)};border-bottom:1px solid ${c("border")}}.research-table img{display:block;width:4rem;height:3rem;object-fit:cover}.rt-empty{display:block;width:4rem;height:3rem;background:${c("placeholderBackground")}}.rt-sub{display:block;font-size:0.9rem}.rt-links a{margin-right:${unit(0.5)}}`,
+    `.keep-exploring,.no-results{margin:${unit(2)} 0}.keep-exploring h3,.no-results h3{font-size:1rem;margin:${unit(1)} 0 ${unit(0.25)}}.suggestion{font-size:1.15rem}`,
+    // The item page's first facts and its tabs (S-204).
+    `.item-top{display:grid;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}@media (min-width:48rem){.item-top.has-picture{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}`,
+    `.item-kind{font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:${c("muted")};margin:0}.item-top h1{margin:${unit(0.25)} 0 ${unit(0.75)}}`,
+    `.item-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:${unit(0.75)} ${unit(1.25)};margin:0 0 ${unit(1)}}.item-facts div{margin:0}.item-facts dt{font-size:0.85rem;color:${c("muted")};text-transform:uppercase;letter-spacing:0.04em}.item-facts dd{margin:0;font-size:1.2rem;font-weight:600}`,
+    `.item-description{font-size:1.15rem}.item-shows{margin:${unit(0.75)} 0}.item-actions{display:flex;flex-wrap:wrap;gap:${unit(0.75)};margin:${unit(1)} 0}.item-actions a,.item-actions summary{${box};display:inline-block;padding:${unit(0.4)} ${unit(1)};font-weight:600;cursor:pointer}`,
+    `.item-share{position:relative}.item-share[open] .share-box{${box};position:absolute;z-index:2;padding:${unit(0.75)};width:min(24rem,80vw)}.share-box input{width:100%;box-sizing:border-box;font:inherit}`,
+    `.item-lower{display:grid;gap:${unit(1.5)}}@media (min-width:48rem){.item-lower{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}`,
+    `.tabs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.25)};border-bottom:2px solid ${c("border")}}.tabs a{display:inline-block;padding:${unit(0.5)} ${unit(1)};min-height:2rem;box-sizing:border-box;text-decoration:none;font-weight:600;border:${border} solid transparent;border-bottom:0;border-radius:${corner} ${corner} 0 0}.tabs a[aria-current]{${box};border-bottom:0;color:${c("text")}}`,
+    `.tab-panel{padding:${unit(1)} 0}.citation{${box};padding:${unit(0.75)};font-family:inherit;white-space:pre-wrap;margin:${unit(0.5)} 0}.format-links{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1)}}`,
+  ];
+}

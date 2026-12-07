@@ -52,11 +52,11 @@ export interface PublicSearchDocument {
   /** The decades (1950, 1960 …) of the years in its public `date`, `created` and `temporal` values. */
   readonly decades: readonly number[];
   /** Its public `spatial` and `coverage` values (S-203). */
-  readonly places: readonly string[];
+  readonly places?: readonly string[];
   /** Its public `isPartOf` values (S-203). */
-  readonly collections: readonly string[];
+  readonly collections?: readonly string[];
   /** Whether the site serves a picture of it (S-203): set by the background pass. */
-  readonly hasImage: boolean;
+  readonly hasImage?: boolean;
   /** Its first public title and identifier, lower-cased and cut, for sorting (S-203). */
   readonly sortTitle?: string;
   readonly sortIdentifier?: string;
@@ -64,7 +64,7 @@ export interface PublicSearchDocument {
   readonly yearFrom?: number;
   readonly yearTo?: number;
   /** The words of each part a search can look in (S-203's "Look in"). */
-  readonly parts: Readonly<Record<SearchPart, string>>;
+  readonly parts?: Readonly<Partial<Record<SearchPart, string>>>;
 }
 
 /** The parts of the public output a search can look in alone (S-203). */
@@ -136,6 +136,81 @@ export function isFacetValue(value: unknown): value is string {
   );
 }
 
+/** One "+ Add a condition" row (S-203): plain words joined to the search by AND, OR or NOT. */
+export interface SearchCondition {
+  readonly op: "and" | "or" | "not";
+  readonly words: string;
+}
+
+/** The most condition rows a search may have. */
+export const MAX_SEARCH_CONDITIONS = 4;
+
+/**
+ * A search's words (S-203): what was typed (web search syntax, or one exact
+ * phrase), then each condition in order, grouped left to right: with words
+ * A and conditions OR B, AND C, the search is ((A or B) and C).
+ */
+export interface SearchWords {
+  readonly words: string;
+  readonly exact?: boolean;
+  readonly conditions?: readonly SearchCondition[];
+}
+
+/** A search as text (web search syntax, as before S-203) or as `SearchWords`. */
+export type SearchQuery = string | SearchWords;
+
+function wordsOf(query: SearchQuery): SearchWords {
+  return typeof query === "string" ? { words: query } : query;
+}
+
+/** Whether the query holds any words at all (else only the facets narrow it). */
+export function hasWords(query: SearchQuery): boolean {
+  const q = wordsOf(query);
+  return q.words.trim() !== "" || (q.conditions ?? []).some((c) => c.words.trim() !== "");
+}
+
+function checkQuery(query: unknown): void {
+  if (typeof query === "string") {
+    if (query.length > MAX_PUBLIC_SEARCH_QUERY) bad();
+    return;
+  }
+  if (typeof query !== "object" || query === null) bad();
+  const q = query as Record<string, unknown>;
+  if (typeof q.words !== "string" || q.words.length > MAX_PUBLIC_SEARCH_QUERY) bad();
+  if (q.exact !== undefined && typeof q.exact !== "boolean") bad();
+  if (q.conditions !== undefined) {
+    if (!Array.isArray(q.conditions) || q.conditions.length > MAX_SEARCH_CONDITIONS) bad();
+    for (const c of q.conditions as unknown[]) {
+      const cond = c as Record<string, unknown> | null;
+      if (typeof cond !== "object" || cond === null) bad();
+      if (cond.op !== "and" && cond.op !== "or" && cond.op !== "not") bad();
+      if (typeof cond.words !== "string" || cond.words.length > MAX_PUBLIC_SEARCH_QUERY) bad();
+    }
+  }
+}
+
+/** The query as one tsquery expression, or undefined when it holds no words. */
+function tsQueryOf(query: SearchQuery): Sql | undefined {
+  const q = wordsOf(query);
+  const web = (text: string) =>
+    sql`pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${text})`;
+  let expr: Sql | undefined =
+    q.words.trim() === ""
+      ? undefined
+      : q.exact === true
+        ? sql`pg_catalog.phraseto_tsquery('pg_catalog.simple'::regconfig, ${q.words})`
+        : web(q.words);
+  for (const c of q.conditions ?? []) {
+    if (c.words.trim() === "") continue;
+    const e = web(c.words);
+    if (expr === undefined) expr = c.op === "not" ? sql`(!! ${e})` : e;
+    else if (c.op === "and") expr = sql`(${expr} && ${e})`;
+    else if (c.op === "or") expr = sql`(${expr} || ${e})`;
+    else expr = sql`(${expr} && !! ${e})`;
+  }
+  return expr;
+}
+
 /** Whether `value` is a year a search can be narrowed to (0 to 9999). */
 export function isSearchYear(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 9999;
@@ -188,8 +263,10 @@ export function publicSearchDocument(
   dublinCore: Readonly<Record<string, readonly string[]>>,
   options: { readonly hasImage?: boolean } = {},
 ): PublicSearchDocument {
-  const of = (term: string): readonly string[] =>
-    Object.hasOwn(dublinCore, term) && Array.isArray(dublinCore[term]) ? (dublinCore[term] ?? []) : [];
+  const of = (term: string): readonly string[] => {
+    const values: unknown = Object.hasOwn(dublinCore, term) ? dublinCore[term] : undefined;
+    return Array.isArray(values) ? values.filter((v): v is string => typeof v === "string") : [];
+  };
   const years = yearsOf([...of("date"), ...of("created"), ...of("temporal")]);
   const decades = new Set<number>();
   for (const year of years) {
@@ -239,19 +316,22 @@ export async function writePublicSearchDocuments(
     if (doc.types.length > MAX_FACET_VALUES || !doc.types.every(isFacetValue)) bad();
     if (doc.subjects.length > MAX_FACET_VALUES || !doc.subjects.every(isFacetValue)) bad();
     if (doc.decades.length > MAX_FACET_VALUES || !doc.decades.every(isDecade)) bad();
-    if (doc.places.length > MAX_FACET_VALUES || !doc.places.every(isFacetValue)) bad();
-    if (doc.collections.length > MAX_FACET_VALUES || !doc.collections.every(isFacetValue)) bad();
-    if (typeof doc.hasImage !== "boolean") bad();
+    const places = doc.places ?? [];
+    const collections = doc.collections ?? [];
+    if (places.length > MAX_FACET_VALUES || !places.every(isFacetValue)) bad();
+    if (collections.length > MAX_FACET_VALUES || !collections.every(isFacetValue)) bad();
+    if (doc.hasImage !== undefined && typeof doc.hasImage !== "boolean") bad();
     for (const key of [doc.sortTitle, doc.sortIdentifier]) {
       if (key !== undefined && (typeof key !== "string" || key.length > MAX_SORT_KEY)) bad();
     }
     if ((doc.yearFrom === undefined) !== (doc.yearTo === undefined)) bad();
     if (doc.yearFrom !== undefined) {
       if (!isSearchYear(doc.yearFrom) || !isSearchYear(doc.yearTo)) bad();
-      if ((doc.yearTo as number) < doc.yearFrom) bad();
+      if ((doc.yearTo ?? -1) < doc.yearFrom) bad();
     }
     for (const part of SEARCH_PARTS) {
-      if (typeof doc.parts[part] !== "string" || doc.parts[part].length > MAX_PART_TEXT) bad();
+      const text = doc.parts?.[part] ?? "";
+      if (typeof text !== "string" || text.length > MAX_PART_TEXT) bad();
     }
     ids.push(id);
     rows.push(doc);
@@ -294,7 +374,7 @@ async function upsert(
   const texts = docs.map((d) => d.text);
   const json = (pick: (d: PublicSearchDocument) => readonly unknown[]) =>
     docs.map((d) => JSON.stringify(pick(d)));
-  const part = (name: SearchPart) => docs.map((d) => d.parts[name]);
+  const part = (name: SearchPart) => docs.map((d) => d.parts?.[name] ?? "");
   return tx.execute(sql`
     INSERT INTO public.public_search_documents AS d
       (organization_id, site_id, record_id, document, types, subjects, decades,
@@ -315,8 +395,9 @@ async function upsert(
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.identifier_words)
     FROM unnest(${ids}::uuid[], ${texts}::text[], ${json((d) => d.types)}::jsonb[],
                 ${json((d) => d.subjects)}::jsonb[], ${json((d) => d.decades)}::jsonb[],
-                ${json((d) => d.places)}::jsonb[], ${json((d) => d.collections)}::jsonb[],
-                ${docs.map((d) => d.hasImage)}::boolean[],
+                ${json((d) => d.places ?? [])}::jsonb[],
+                ${json((d) => d.collections ?? [])}::jsonb[],
+                ${docs.map((d) => d.hasImage === true)}::boolean[],
                 ${docs.map((d) => d.sortTitle ?? null)}::text[],
                 ${docs.map((d) => d.sortIdentifier ?? null)}::text[],
                 ${docs.map((d) => d.yearFrom ?? null)}::integer[],
@@ -350,15 +431,15 @@ async function upsert(
 function checkSearch(
   organizationId: string,
   siteId: string,
-  query: string,
+  query: SearchQuery,
   filters: PublicSearchFilters,
   timeLimitMs: number | undefined,
 ): number {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
-  if (typeof query !== "string" || query.length > MAX_PUBLIC_SEARCH_QUERY) bad();
+  checkQuery(query);
   if (!isSearchFilters(filters)) bad();
   // Nothing typed and nothing chosen is no search.
-  if (query.trim() === "" && !hasFilters(filters)) bad();
+  if (!hasWords(query) && !hasFilters(filters)) bad();
   const limitMs = timeLimitMs ?? 10_000;
   if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
   return limitMs;
@@ -413,15 +494,15 @@ const PART_COLUMNS: Readonly<Record<SearchPart, Sql>> = Object.freeze({
 function hitsWhere(
   organizationId: string,
   siteId: string,
-  query: string,
+  query: SearchQuery,
   filters: PublicSearchFilters,
   part?: SearchPart,
 ): Sql {
   const { type, subject, decade, place, collection, image, from, to } = filters;
-  const words = sql`pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${query})`;
+  const words = tsQueryOf(query);
   return sql`d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
-    ${query.trim() === "" ? sql`` : sql`AND d.document @@ ${words}`}
-    ${query.trim() === "" || part === undefined ? sql`` : sql`AND ${PART_COLUMNS[part]} @@ ${words}`}
+    ${words === undefined ? sql`` : sql`AND d.document @@ ${words}`}
+    ${words === undefined || part === undefined ? sql`` : sql`AND ${PART_COLUMNS[part]} @@ ${words}`}
     ${type === undefined ? sql`` : sql`AND d.types @> ARRAY[${type}::text]`}
     ${subject === undefined ? sql`` : sql`AND d.subjects @> ARRAY[${subject}::text]`}
     ${decade === undefined ? sql`` : sql`AND d.decades @> ARRAY[${decade}::integer]`}
@@ -449,7 +530,7 @@ export async function searchShownOnSite(
   db: Database,
   organizationId: string,
   siteId: string,
-  query: string,
+  query: SearchQuery,
   options: {
     readonly limit: number;
     readonly offset: number;
@@ -467,6 +548,7 @@ export async function searchShownOnSite(
   const sort = options.sort ?? "relevance";
   if (!(SEARCH_SORTS as readonly unknown[]).includes(sort)) bad();
   const { limit, offset } = options;
+  const words = tsQueryOf(query);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
   if (!Number.isInteger(offset) || offset < 0 || offset > MAX_PUBLIC_SEARCH_OFFSET) bad();
   const order =
@@ -478,11 +560,9 @@ export async function searchShownOnSite(
           ? sql`d.sort_title ASC NULLS LAST, d.record_id`
           : sort === "identifier"
             ? sql`d.sort_identifier ASC NULLS LAST, d.record_id`
-            : query.trim() === ""
+            : words === undefined
               ? sql`d.record_id`
-              : sql`pg_catalog.ts_rank(d.document,
-              pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${query})) DESC,
-            d.record_id`;
+              : sql`pg_catalog.ts_rank(d.document, ${words}) DESC, d.record_id`;
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
@@ -508,7 +588,7 @@ export async function facetsOfSearch(
   db: Database,
   organizationId: string,
   siteId: string,
-  query: string,
+  query: SearchQuery,
   options: {
     readonly filters?: PublicSearchFilters;
     readonly part?: SearchPart;
@@ -532,7 +612,7 @@ export async function countSearch(
   db: Database,
   organizationId: string,
   siteId: string,
-  query: string,
+  query: SearchQuery,
   options: {
     readonly filters?: PublicSearchFilters;
     readonly part?: SearchPart;

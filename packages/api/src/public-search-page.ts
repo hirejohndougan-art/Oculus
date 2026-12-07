@@ -1,0 +1,1281 @@
+/**
+ * The public search page (S-203, D-268; amends S-193 and S-196): search
+ * first, narrow after.
+ *
+ * - **One search box**, the same matching for everyone (the public index
+ *   only, D-153). Nothing narrows before the search: everything that does
+ *   (facets, dates, "Look in", Exact phrase, conditions) comes after it, on
+ *   the results, each with a count, so no limit removes records unseen.
+ * - **Two views of the same hits**: Browse (the default: S-193's picture
+ *   cards, quick chips for type and decade, "Keep exploring") and Research
+ *   (a table, a filter sidebar with the date first, sorting, numbered
+ *   pages and a CSV of the page's public fields). The switch is a link
+ *   (`?view=research`); the choice is kept in a small first-party cookie
+ *   (no tracking), and a theme whose search layout is `research` starts there.
+ * - **Each change says what it did** ("Titles only: 3 results (was 12 in all
+ *   fields)", with Undo), and each active limit is a chip with × and, in the
+ *   Research view, "without: N" (at most `MAX_CHIP_COUNTS` counts, cached;
+ *   left off rather than slow the page, S-188).
+ * - **"?" help notes** are `<details>`, so they open by keyboard and with
+ *   scripts off; `/site/search.js` keeps one open at a time.
+ * - **No results** is never "0 results" alone: a spelling suggestion from
+ *   the site's own public words, the nearest public subjects, decades,
+ *   places, collections and the contact page when the site's menu has one.
+ *
+ * Every value drawn is public (D-133, D-153): the hits are read again
+ * through the public reader before they are shown, and every count is of
+ * the public index. What the visitor typed comes back escaped only.
+ */
+import {
+  MAX_FACET_HITS,
+  MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_PUBLIC_SEARCH_QUERY,
+  MAX_SEARCH_CONDITIONS,
+  SEARCH_PARTS,
+  SEARCH_SORTS,
+  hasFilters,
+  isDecade,
+  isFacetValue,
+  isSearchYear,
+  type FacetCount,
+  type PublicSearchFilters,
+  type SearchCondition,
+  type SearchFacets,
+  type SearchPart,
+  type SearchSort,
+  type SearchWords,
+} from "@oculus/db";
+import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
+import { dateWords, typeWords } from "./public-words.js";
+
+/** The two views of a search's hits. */
+export type SearchView = "browse" | "research";
+
+/** What a change on the results page was, for "what it did" and Undo. */
+export type SearchChange = "in" | "exact" | "cond";
+
+/** Everything a search address says (S-203). */
+export interface SearchState {
+  /** The words typed in the box (or an S-193 advanced search's, as one text). */
+  readonly q: string;
+  /** The view asked for in the address; left out, the cookie or the theme decides. */
+  readonly view?: SearchView;
+  /** Look in one part only; left out, all fields. */
+  readonly part?: SearchPart;
+  readonly exact: boolean;
+  readonly conditions: readonly SearchCondition[];
+  readonly sort: SearchSort;
+  readonly filters: PublicSearchFilters;
+  readonly page: number;
+  /** The change just made, when the address came from one of the page's own controls. */
+  readonly did?: SearchChange;
+}
+
+/** How many hits a search page lists (both views). */
+export const RESULTS_PAGE_SIZE = 20;
+/** The last results page there is: no further than `MAX_PUBLIC_SEARCH_OFFSET` hits in. */
+export const MAX_RESULTS_PAGE = Math.floor(MAX_PUBLIC_SEARCH_OFFSET / RESULTS_PAGE_SIZE) + 1;
+/** The most "without: N" counts one page asks for (S-203, S-188). */
+export const MAX_CHIP_COUNTS = 6;
+
+const PART_LABELS: Readonly<Record<SearchPart, string>> = Object.freeze({
+  title: "Title",
+  description: "Description",
+  creator: "Creator",
+  subject: "Subject",
+  identifier: "Identifier",
+});
+
+const PART_DONE: Readonly<Record<SearchPart, string>> = Object.freeze({
+  title: "Titles only",
+  description: "Descriptions only",
+  creator: "Creators only",
+  subject: "Subjects only",
+  identifier: "Identifiers only",
+});
+
+const SORT_LABELS: Readonly<Record<SearchSort, string>> = Object.freeze({
+  relevance: "Relevance",
+  date: "Date, oldest first",
+  date_desc: "Date, newest first",
+  identifier: "Identifier",
+  title: "Title",
+});
+
+const OP_LABELS: Readonly<Record<SearchCondition["op"], string>> = Object.freeze({
+  and: "AND",
+  or: "OR",
+  not: "NOT",
+});
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/** One search page number in a URL: 1 to `maxPage`, no leading zero. */
+function pageOf(value: string | undefined, maxPage: number): number | "bad" {
+  if (value === undefined) return 1;
+  if (!/^[1-9][0-9]{0,2}$/.test(value)) return "bad";
+  const page = Number(value);
+  return page > maxPage ? "bad" : page;
+}
+
+/** A condition's words: plain words only (quotes, dashes and a bare "or" dropped). */
+export function plainWords(text: string): string {
+  return text
+    .replace(/["-]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w !== "" && w.toLowerCase() !== "or")
+    .join(" ");
+}
+
+/**
+ * A search address's state (S-203), or "bad" for anything a page of ours
+ * never makes: a value given twice, a control character, an unknown view,
+ * part, sort or operator, a facet value the index couldn't hold, a year
+ * outside 0 to 9999, From after To, or a page past `maxPage`. `q` is the
+ * caller's (the box's words, or an S-193 advanced search as one text).
+ */
+export function parseSearchState(
+  query: Readonly<Record<string, unknown>>,
+  q: string,
+  maxPage: number,
+): SearchState | "bad" {
+  const one = (name: string): string | undefined | null => {
+    const raw = query[name];
+    if (raw === undefined) return undefined;
+    if (typeof raw !== "string" || CONTROL.test(raw)) return null;
+    return raw;
+  };
+  const names = [
+    "view",
+    "in",
+    "exact",
+    "sort",
+    "type",
+    "subject",
+    "decade",
+    "place",
+    "collection",
+    "image",
+    "from",
+    "to",
+    "page",
+    "did",
+  ] as const;
+  const got: Partial<Record<(typeof names)[number], string>> = {};
+  for (const name of names) {
+    const v = one(name);
+    if (v === null) return "bad";
+    if (v !== undefined) got[name] = v;
+  }
+  const view = got.view;
+  if (view !== undefined && view !== "browse" && view !== "research") return "bad";
+  const part = got.in;
+  if (part !== undefined && part !== "all" && !(SEARCH_PARTS as readonly string[]).includes(part)) {
+    return "bad";
+  }
+  if (got.exact !== undefined && got.exact !== "1") return "bad";
+  const sort = got.sort ?? "relevance";
+  if (!(SEARCH_SORTS as readonly string[]).includes(sort)) return "bad";
+  const did = got.did;
+  if (did !== undefined && did !== "in" && did !== "exact" && did !== "cond") return "bad";
+  const filters: Record<string, string | number | true> = {};
+  for (const name of ["type", "subject", "place", "collection"] as const) {
+    const v = got[name];
+    if (v === undefined) continue;
+    if (!isFacetValue(v)) return "bad";
+    filters[name] = v;
+  }
+  if (got.decade !== undefined) {
+    if (!/^(0|[1-9][0-9]{0,2}0)$/.test(got.decade) || !isDecade(Number(got.decade))) return "bad";
+    filters.decade = Number(got.decade);
+  }
+  if (got.image !== undefined) {
+    if (got.image !== "1") return "bad";
+    filters.image = true;
+  }
+  for (const name of ["from", "to"] as const) {
+    const v = got[name];
+    if (v === undefined || v === "") continue;
+    if (!/^(0|[1-9][0-9]{0,3})$/.test(v) || !isSearchYear(Number(v))) return "bad";
+    filters[name] = Number(v);
+  }
+  if (
+    typeof filters.from === "number" &&
+    typeof filters.to === "number" &&
+    filters.to < filters.from
+  ) {
+    return "bad";
+  }
+  // Conditions: c1..c4 with o1..o4; an empty one is left out.
+  const conditions: SearchCondition[] = [];
+  for (let n = 1; n <= MAX_SEARCH_CONDITIONS; n++) {
+    const words = one(`c${String(n)}`);
+    const op = one(`o${String(n)}`);
+    if (words === null || op === null) return "bad";
+    if (words === undefined && op === undefined) continue;
+    if (op !== undefined && op !== "and" && op !== "or" && op !== "not") return "bad";
+    if (words !== undefined && words.length > MAX_PUBLIC_SEARCH_QUERY) return "bad";
+    const plain = plainWords(words ?? "");
+    if (plain === "") continue;
+    conditions.push({ op: op ?? "and", words: plain });
+  }
+  for (const key of Object.keys(query)) {
+    if (/^[co][5-9]$|^[co][1-9][0-9]+$/.test(key)) return "bad";
+  }
+  const page = pageOf(got.page, maxPage);
+  if (page === "bad") return "bad";
+  return {
+    q,
+    ...(view === undefined ? {} : { view }),
+    ...(part === undefined || part === "all" ? {} : { part: part as SearchPart }),
+    exact: got.exact === "1",
+    conditions,
+    sort: sort as SearchSort,
+    filters,
+    page,
+    ...(did === undefined ? {} : { did }),
+  };
+}
+
+/** The words the index is asked for (S-203): the box's, as one phrase when Exact, then the conditions. */
+export function searchWordsOf(state: SearchState): SearchWords {
+  return {
+    words: state.exact ? state.q.replace(/"/g, " ").trim() : state.q,
+    ...(state.exact ? { exact: true } : {}),
+    ...(state.conditions.length === 0 ? {} : { conditions: state.conditions }),
+  };
+}
+
+/** Whether the state asks anything of the index (words, conditions or a limit). */
+export function isSearch(state: SearchState): boolean {
+  return (
+    state.q.trim() !== "" ||
+    state.conditions.some((c) => c.words.trim() !== "") ||
+    hasFilters(state.filters)
+  );
+}
+
+/** A state changed: `changes` set or (as `undefined`) removed. `page` and `did` reset unless given. */
+export function withState(
+  state: SearchState,
+  changes: Partial<{ -readonly [K in keyof SearchState]: SearchState[K] | undefined }>,
+): SearchState {
+  const merged: Record<string, unknown> = { ...state, did: undefined, page: 1, ...changes };
+  return Object.fromEntries(
+    Object.entries(merged).filter(([, value]) => value !== undefined),
+  ) as unknown as SearchState;
+}
+
+/** The filters without `key`. */
+export function filtersWithout(
+  filters: PublicSearchFilters,
+  ...keys: (keyof PublicSearchFilters)[]
+): PublicSearchFilters {
+  return Object.fromEntries(
+    Object.entries(filters).filter(([key]) => !keys.includes(key as keyof PublicSearchFilters)),
+  );
+}
+
+/**
+ * A state's address: only what differs from the defaults, in a fixed order,
+ * every value encoded. `view` is written only when the state names one.
+ */
+export function stateHref(state: SearchState, format?: "csv"): string {
+  const parts: string[] = [];
+  const add = (name: string, value: string | number | undefined) => {
+    if (value === undefined || value === "") return;
+    parts.push(`${name}=${encodeURIComponent(String(value))}`);
+  };
+  add("q", state.q);
+  if (state.view !== undefined) add("view", state.view);
+  add("in", state.part);
+  if (state.exact) add("exact", "1");
+  state.conditions.forEach((c, i) => {
+    add(`o${String(i + 1)}`, c.op);
+    add(`c${String(i + 1)}`, c.words);
+  });
+  const f = state.filters;
+  add("type", f.type);
+  add("subject", f.subject);
+  add("decade", f.decade);
+  add("place", f.place);
+  add("collection", f.collection);
+  if (f.image === true) add("image", "1");
+  add("from", f.from);
+  add("to", f.to);
+  if (state.sort !== "relevance") add("sort", state.sort);
+  if (state.page > 1) add("page", state.page);
+  add("did", state.did);
+  if (format === "csv") add("format", "csv");
+  return parts.length === 0 ? "/search" : `/search?${parts.join("&")}`;
+}
+
+/** The state as it was before its last change (`did`), for Undo and the "was" count. */
+export function stateBefore(state: SearchState): SearchState | undefined {
+  if (state.did === "in" && state.part !== undefined) return withState(state, { part: undefined });
+  if (state.did === "exact" && state.exact) return withState(state, { exact: false });
+  if (state.did === "cond" && state.conditions.length > 0) {
+    return withState(state, { conditions: state.conditions.slice(0, -1) });
+  }
+  return undefined;
+}
+
+/** One active limit: what it says, and the state without it. */
+export interface Chip {
+  readonly key: string;
+  readonly label: string;
+  readonly without: SearchState;
+}
+
+const DCMI_TYPE = "http://purl.org/dc/dcmitype/";
+
+/** A facet value as a visitor reads it. */
+export function valueLabel(facet: string, value: string | number): string {
+  if (facet === "decade" || facet === "decades") return `${String(value)}s`;
+  const text = String(value);
+  if (facet === "type" || facet === "types") {
+    return text.startsWith(DCMI_TYPE)
+      ? text.slice(DCMI_TYPE.length).replace(/([a-z])([A-Z])/g, "$1 $2")
+      : typeWords(text);
+  }
+  return text;
+}
+
+/** The active limits of a state (S-203 part 4), in a fixed order. */
+export function chipsOf(state: SearchState): Chip[] {
+  const chips: Chip[] = [];
+  const f = state.filters;
+  const drop = (...keys: (keyof PublicSearchFilters)[]) =>
+    withState(state, { filters: filtersWithout(f, ...keys) });
+  if (f.type !== undefined) {
+    chips.push({
+      key: "type",
+      label: `Type: ${valueLabel("type", f.type)}`,
+      without: drop("type"),
+    });
+  }
+  if (f.decade !== undefined) {
+    chips.push({ key: "decade", label: `Decade: ${String(f.decade)}s`, without: drop("decade") });
+  }
+  if (f.from !== undefined || f.to !== undefined) {
+    const label =
+      f.from !== undefined && f.to !== undefined
+        ? `Dates: ${String(f.from)} to ${String(f.to)}`
+        : f.from !== undefined
+          ? `Dates: from ${String(f.from)}`
+          : `Dates: to ${String(f.to)}`;
+    chips.push({ key: "dates", label, without: drop("from", "to") });
+  }
+  if (f.subject !== undefined) {
+    chips.push({ key: "subject", label: `Subject: ${f.subject}`, without: drop("subject") });
+  }
+  if (f.place !== undefined) {
+    chips.push({ key: "place", label: `Place: ${f.place}`, without: drop("place") });
+  }
+  if (f.collection !== undefined) {
+    chips.push({
+      key: "collection",
+      label: `Collection: ${f.collection}`,
+      without: drop("collection"),
+    });
+  }
+  if (f.image === true) {
+    chips.push({ key: "image", label: "Has a picture", without: drop("image") });
+  }
+  if (state.part !== undefined) {
+    chips.push({
+      key: "in",
+      label: `Look in: ${PART_LABELS[state.part]}`,
+      without: withState(state, { part: undefined }),
+    });
+  }
+  if (state.exact) {
+    chips.push({
+      key: "exact",
+      label: "Exact phrase",
+      without: withState(state, { exact: false }),
+    });
+  }
+  state.conditions.forEach((c, i) => {
+    chips.push({
+      key: `cond${String(i + 1)}`,
+      label: `${OP_LABELS[c.op]} ${c.words}`,
+      without: withState(state, { conditions: state.conditions.filter((_, j) => j !== i) }),
+    });
+  });
+  return chips;
+}
+
+/** One record in the results: its public title, type, date, identifier, place and collection, and its card picture. */
+export interface ResultEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly type?: string;
+  readonly date?: string;
+  readonly identifier?: string;
+  readonly place?: string;
+  readonly collection?: string;
+  readonly fileId?: string;
+  readonly pictureOf?: string;
+}
+
+/** What the no-results page offers instead (S-203 part 6): public values only. */
+export interface NoResultsHelp {
+  /** The search with misspelt words replaced by the site's own, when one is close. */
+  readonly suggestion?: string;
+  readonly subjects: readonly FacetCount[];
+  readonly decades: readonly FacetCount[];
+  readonly places: readonly FacetCount[];
+  readonly collections: readonly FacetCount[];
+  /** The site's contact page, when its menus link one. */
+  readonly contact?: string;
+}
+
+/** What one results page shows. */
+export interface SearchResults {
+  readonly state: SearchState;
+  readonly view: SearchView;
+  readonly entries: readonly ResultEntry[];
+  /** How many hits in all (to `MAX_FACET_HITS` + 1); left out when it couldn't be read. */
+  readonly total?: number;
+  readonly more: boolean;
+  readonly facets?: SearchFacets;
+  /** The count before the last change (`did`), for "was M". */
+  readonly before?: number;
+  /** "without: N" for chips, by chip key (Research view only). */
+  readonly chipCounts?: ReadonlyMap<string, number>;
+  readonly noResults?: NoResultsHelp;
+  /** The site's own decades, for the date bars when the hits' are short. */
+  readonly siteFacets?: SearchFacets;
+}
+
+/** The page's look, layout and card drawing (from public-pages.ts, passed in to avoid an import cycle). */
+export interface SearchDrawing {
+  readonly layout: (page: { readonly title: string; readonly main: SafeHtml }) => SafeHtml;
+  readonly cards: (cards: readonly ResultEntry[]) => SafeHtml;
+  readonly pageNumbers: (page: number, pages: number, href: (n: number) => string) => SafeHtml;
+  readonly scriptSrc: string;
+}
+
+/** A count as a visitor reads it: "5,000 or more" past the counting limit. */
+export function countWords(n: number): string {
+  return n > MAX_FACET_HITS
+    ? `${MAX_FACET_HITS.toLocaleString("en-US")} or more`
+    : n.toLocaleString("en-US");
+}
+
+function resultsWords(n: number): string {
+  return `${countWords(n)} ${n === 1 ? "result" : "results"}`;
+}
+
+/** A "?" help note (S-203 part 5): a disclosure that works with scripts off. */
+export function helpNote(id: string, topic: string, body: SafeHtml | string): SafeHtml {
+  return html`<details class="help" id="help-${id}">
+    <summary aria-label="Help: ${topic}" title="Help: ${topic}">
+      <span aria-hidden="true">?</span>
+    </summary>
+    <div class="help-note" role="note">${body}</div>
+  </details>`;
+}
+
+const HELP = Object.freeze({
+  view: html`<p>
+    <strong>Browse</strong> shows pictures to look through. <strong>Research</strong> shows a table
+    with dates, identifiers and collections, more ways to narrow, sorting and a download. Both list
+    the same records.
+  </p>`,
+  date: html`<p>
+    The bars show how many results fall in each decade. Enter years in From and To to keep only
+    records dated in that span. Records with no date are left out while a span is set.
+  </p>`,
+  in: html`<p>
+    Search every field, or only one: titles, descriptions, creators (photographers, authors,
+    makers), subjects or identifiers. The page says how many results each choice gives.
+  </p>`,
+  exact: html`<p>
+    Finds your words together and in the order you typed them, as one phrase: "train depot", not
+    "train" and "depot" anywhere.
+  </p>`,
+  cond: html`<p><strong>AND</strong>: both words must appear.</p>
+    <p><strong>OR</strong>: either word can appear.</p>
+    <p><strong>NOT</strong>: leave out records with that word.</p>
+    <p>
+      Conditions apply in order. Example: search <em>depot</em>, add OR <em>station</em>, then AND
+      <em>Dickinson</em>, to find (depot OR station) AND Dickinson.
+    </p>`,
+  active: html`<p>
+    Everything narrowing these results. Select × to remove one. In the Research view, "without" says
+    how many results there would be without it.
+  </p>`,
+  sort: html`<p>
+    Relevance puts the best matches first. You can also sort by date (either way), by identifier or
+    by title.
+  </p>`,
+});
+
+function viewSwitch(state: SearchState, view: SearchView): SafeHtml {
+  const link = (v: SearchView, label: string) =>
+    v === view
+      ? html`<li><span class="view-here" aria-current="page">${label}</span></li>`
+      : html`<li>
+          <a href="${stateHref(withState(state, { view: v, page: state.page }))}">${label}</a>
+        </li>`;
+  return html`<div class="view-switch">
+    <nav aria-label="View">
+      <ul>
+        ${link("browse", "Browse")} ${link("research", "Research")}
+      </ul>
+    </nav>
+    ${helpNote("view", "Browse and Research views", HELP.view)}
+  </div>`;
+}
+
+/** "Look for '<words>' in", Exact phrase and the conditions (S-203 part 3). */
+function fineTuning(state: SearchState): SafeHtml {
+  const words = state.q.trim();
+  const inLink = (part: SearchPart | undefined, label: string) =>
+    part === state.part
+      ? html`<li><span class="tune-here" aria-current="true">${label}</span></li>`
+      : html`<li>
+          <a
+            href="${stateHref(withState(state, { part, did: part === undefined ? undefined : "in" }))}"
+            >${label}</a
+          >
+        </li>`;
+  const lookIn =
+    words === ""
+      ? ""
+      : html`<div class="tune-row">
+          <span class="tune-label">Look for “${words}” in</span>
+          <ul class="tune-choices">
+            ${inLink(undefined, "All fields")} ${SEARCH_PARTS.map((p) => inLink(p, PART_LABELS[p]))}
+          </ul>
+          ${helpNote("in", "Look in", HELP.in)}
+        </div>`;
+  const exact =
+    words === "" || !/\s/.test(words)
+      ? ""
+      : html`<div class="tune-row">
+          ${
+            state.exact
+              ? html`<a href="${stateHref(withState(state, { exact: false }))}"
+                  >Exact phrase: on (turn off)</a
+                >`
+              : html`<a href="${stateHref(withState(state, { exact: true, did: "exact" }))}"
+                  >Exact phrase</a
+                >`
+          }
+          ${helpNote("exact", "Exact phrase", HELP.exact)}
+        </div>`;
+  // The condition form carries the whole state as hidden fields, plus one new row.
+  const n = state.conditions.length + 1;
+  const hidden = hiddenFields(withState(state, { did: "cond" }));
+  const addCondition =
+    state.conditions.length >= MAX_SEARCH_CONDITIONS
+      ? ""
+      : html`<form class="tune-row add-condition" action="/search" method="get">
+          ${hidden}
+          <span class="tune-label">+ Add a condition</span>
+          <label class="visually-hidden" for="cond-op">Join with</label>
+          <select id="cond-op" name="o${n}">
+            <option value="and">AND</option>
+            <option value="or">OR</option>
+            <option value="not">NOT</option>
+          </select>
+          <label class="visually-hidden" for="cond-words">Words</label>
+          <input
+            id="cond-words"
+            name="c${n}"
+            type="text"
+            maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+            required
+          />
+          <button type="submit">Add</button>
+          ${helpNote("cond", "Add a condition", HELP.cond)}
+        </form>`;
+  return html`<section class="fine-tune" aria-label="Fine-tune the search">
+    ${lookIn} ${exact} ${addCondition}
+  </section>`;
+}
+
+/** The state as hidden fields of a form (every field the address would carry, page and did aside). */
+function hiddenFields(state: SearchState): SafeHtml {
+  const href = stateHref(withState(state, { page: 1, did: state.did }));
+  const query = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+  const fields = query === "" ? [] : query.split("&").map((pair) => pair.split("="));
+  const one = (name: string, value: string) =>
+    html`<input type="hidden" name="${name}" value="${value}" />`;
+  return html`${fields.map(([name = "", value = ""]) =>
+    one(decodeURIComponent(name), decodeURIComponent(value)),
+  )}`;
+}
+
+function changeLine(results: SearchResults): SafeHtml | "" {
+  const { state, total, before } = results;
+  const undo = stateBefore(state);
+  if (undo === undefined || state.did === undefined || total === undefined) return "";
+  const was =
+    before === undefined
+      ? ""
+      : state.did === "in"
+        ? ` (was ${countWords(before)} in all fields)`
+        : state.did === "exact"
+          ? ` (was ${countWords(before)} with the words anywhere)`
+          : ` (was ${countWords(before)})`;
+  const last = state.conditions.at(-1);
+  const what =
+    state.did === "in" && state.part !== undefined
+      ? PART_DONE[state.part]
+      : state.did === "exact"
+        ? "Exact phrase"
+        : last === undefined
+          ? "Condition added"
+          : `Added ${OP_LABELS[last.op]} ${last.words}`;
+  return html`<p class="change-line" role="status">
+    ${what}: ${resultsWords(total)}${was}.
+    <a href="${stateHref(undo)}">Undo</a>
+  </p>`;
+}
+
+function chipsHtml(results: SearchResults, view: SearchView): SafeHtml | "" {
+  const chips = chipsOf(results.state);
+  if (chips.length === 0) return "";
+  const clear = withState(results.state, {
+    filters: {},
+    part: undefined,
+    exact: false,
+    conditions: [],
+  });
+  return html`<div class="active-limits">
+    <span class="tune-label" id="active-label">Active</span>
+    ${helpNote("active", "Active limits", HELP.active)}
+    <ul class="chips" aria-labelledby="active-label">
+      ${chips.map((chip) => {
+        const n = view === "research" ? results.chipCounts?.get(chip.key) : undefined;
+        return html`<li class="chip">
+          <span>${chip.label}</span>
+          ${n === undefined ? "" : html`<span class="muted">without: ${countWords(n)}</span>`}
+          <a href="${stateHref(chip.without)}" aria-label="Remove ${chip.label}"
+            ><span aria-hidden="true">×</span></a
+          >
+        </li>`;
+      })}
+    </ul>
+    ${isSearch(clear) ? html`<a href="${stateHref(clear)}">Clear all</a>` : html`<a href="/search">Clear all</a>`}
+  </div>`;
+}
+
+/** A facet's values as links that add it, with their counts; none with 0 is offered. */
+function facetLinks(
+  state: SearchState,
+  facet: "type" | "subject" | "decade" | "place" | "collection",
+  counts: readonly FacetCount[],
+  className = "facet-values",
+): SafeHtml | "" {
+  const shown = counts.filter((c) => c.count > 0);
+  if (shown.length === 0) return "";
+  return html`<ul class="${className}">
+    ${shown.map((c) => {
+      const value = facet === "decade" ? Number(c.value) : c.value;
+      const chosen = state.filters[facet] === value;
+      const next = withState(state, {
+        filters: chosen
+          ? filtersWithout(state.filters, facet)
+          : { ...state.filters, [facet]: value },
+      });
+      return html`<li>
+        <a href="${stateHref(next)}" ${chosen ? html`aria-current="true"` : ""}
+          >${valueLabel(facet, value)}</a
+        >
+        <span class="muted">(${countWords(c.count)})</span>
+      </li>`;
+    })}
+  </ul>`;
+}
+
+/** The Research view's date filter: decade bars and From/To years (S-203 part 2). */
+function dateFilter(results: SearchResults): SafeHtml {
+  const { state } = results;
+  const decades = [...(results.facets?.decades ?? [])]
+    .filter((d) => d.count > 0)
+    .sort((a, b) => Number(a.value) - Number(b.value));
+  const most = Math.max(1, ...decades.map((d) => d.count));
+  const bars =
+    decades.length === 0
+      ? ""
+      : html`<ul class="date-bars">
+          ${decades.map((d) => {
+            const share = Math.max(1, Math.round((d.count / most) * 10));
+            const next = withState(state, {
+              filters: { ...filtersWithout(state.filters, "decade"), decade: Number(d.value) },
+            });
+            return html`<li>
+              <a href="${stateHref(next)}">
+                <span class="date-bar date-bar-${share}" aria-hidden="true"></span>
+                <span>${d.value}s</span>
+                <span class="muted">(${countWords(d.count)})</span>
+              </a>
+            </li>`;
+          })}
+        </ul>`;
+  const kept = withState(state, { filters: filtersWithout(state.filters, "from", "to") });
+  return html`<section class="filter-group" aria-labelledby="filter-date">
+    <div class="filter-head">
+      <h3 id="filter-date">Date</h3>
+      ${helpNote("date", "Date", HELP.date)}
+    </div>
+    ${bars}
+    <form class="date-range" action="/search" method="get">
+      ${hiddenFields(kept)}
+      <label for="date-from">From</label>
+      <input
+        id="date-from"
+        name="from"
+        type="text"
+        inputmode="numeric"
+        pattern="[0-9]{1,4}"
+        maxlength="4"
+        size="5"
+        value="${state.filters.from === undefined ? "" : String(state.filters.from)}"
+      />
+      <label for="date-to">To</label>
+      <input
+        id="date-to"
+        name="to"
+        type="text"
+        inputmode="numeric"
+        pattern="[0-9]{1,4}"
+        maxlength="4"
+        size="5"
+        value="${state.filters.to === undefined ? "" : String(state.filters.to)}"
+      />
+      <button type="submit">Apply</button>
+    </form>
+  </section>`;
+}
+
+function researchSidebar(results: SearchResults): SafeHtml {
+  const { state, facets } = results;
+  const group = (
+    id: string,
+    heading: string,
+    facet: "type" | "decade" | "place" | "collection" | "subject",
+    counts: readonly FacetCount[] | undefined,
+  ) => {
+    const list = facetLinks(state, facet, counts ?? []);
+    return list === ""
+      ? ""
+      : html`<section class="filter-group" aria-labelledby="filter-${id}">
+          <h3 id="filter-${id}">${heading}</h3>
+          ${list}
+        </section>`;
+  };
+  const images = facets?.images ?? 0;
+  const imageGroup =
+    images === 0 && state.filters.image !== true
+      ? ""
+      : html`<section class="filter-group" aria-labelledby="filter-image">
+          <h3 id="filter-image">Has a picture</h3>
+          <ul class="facet-values">
+            <li>
+              <a
+                href="${stateHref(
+                  withState(state, {
+                    filters:
+                      state.filters.image === true
+                        ? filtersWithout(state.filters, "image")
+                        : { ...state.filters, image: true },
+                  }),
+                )}"
+                ${state.filters.image === true ? html`aria-current="true"` : ""}
+                >With a picture</a
+              >
+              ${images === 0 ? "" : html`<span class="muted">(${countWords(images)})</span>`}
+            </li>
+          </ul>
+        </section>`;
+  return html`<aside class="research-filters" aria-label="Narrow the results">
+    <h2>Narrow the results</h2>
+    ${dateFilter(results)} ${group("type", "Type", "type", facets?.types)}
+    ${group("decade", "Decade", "decade", facets?.decades)}
+    ${group("place", "Place", "place", facets?.places)}
+    ${group("collection", "Collection", "collection", facets?.collections)}
+    ${group("subject", "Subject", "subject", facets?.subjects)} ${imageGroup}
+  </aside>`;
+}
+
+function sortControl(state: SearchState): SafeHtml {
+  return html`<form class="sort-form" action="/search" method="get">
+    ${hiddenFields(withState(state, { sort: "relevance" }))}
+    <label for="sort">Sort</label>
+    <select id="sort" name="sort">
+      ${SEARCH_SORTS.map(
+        (s) =>
+          html`<option value="${s}" ${s === state.sort ? html`selected` : ""}>
+            ${SORT_LABELS[s]}
+          </option>`,
+      )}
+    </select>
+    <button type="submit">Sort</button>
+    ${helpNote("sort", "Sort", HELP.sort)}
+  </form>`;
+}
+
+function researchTable(entries: readonly ResultEntry[]): SafeHtml {
+  return html`<table class="research-table">
+    <caption class="visually-hidden">
+      Results
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col"><span class="visually-hidden">Picture</span></th>
+        <th scope="col">Title</th>
+        <th scope="col">Date</th>
+        <th scope="col">Identifier</th>
+        <th scope="col">Collection</th>
+        <th scope="col"><span class="visually-hidden">Links</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      ${entries.map((e) => {
+        const kind = e.type === undefined ? undefined : valueLabel("type", e.type);
+        const sub = [kind, e.place].filter((x) => x !== undefined && x !== "").join(" · ");
+        return html`<tr>
+          <td class="rt-thumb">
+            ${
+              e.fileId === undefined
+                ? html`<span class="rt-empty" aria-hidden="true"></span>`
+                : html`<img
+                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}"
+                    alt=""
+                    loading="lazy"
+                    width="64"
+                    height="48"
+                  />`
+            }
+          </td>
+          <td>
+            <a href="/records/${e.id}">${e.title}</a>
+            ${sub === "" ? "" : html`<span class="rt-sub muted">${sub}</span>`}
+          </td>
+          <td>${e.date === undefined ? "" : dateWords(e.date)}</td>
+          <td>${e.identifier ?? ""}</td>
+          <td>${e.collection ?? ""}</td>
+          <td class="rt-links">
+            <a href="/records/${e.id}?tab=details#cite" aria-label="Cite ${e.title}">Cite</a>
+            ${
+              e.type === `${DCMI_TYPE}Collection`
+                ? html`<a href="/records/${e.id}/ead" aria-label="EAD of ${e.title}">EAD</a>`
+                : ""
+            }
+          </td>
+        </tr>`;
+      })}
+    </tbody>
+  </table>`;
+}
+
+/** Browse view's quick chips: a few types and decades (S-203 part 1). */
+function quickChips(results: SearchResults): SafeHtml | "" {
+  const types = (results.facets?.types ?? []).slice(0, 5);
+  const decades = [...(results.facets?.decades ?? [])]
+    .slice(0, 6)
+    .sort((a, b) => Number(a.value) - Number(b.value));
+  const t = facetLinks(results.state, "type", types, "quick-chips");
+  const d = facetLinks(results.state, "decade", decades, "quick-chips");
+  if (t === "" && d === "") return "";
+  return html`<nav class="quick" aria-label="Quick filters">${t} ${d}</nav>`;
+}
+
+function keepExploring(results: SearchResults): SafeHtml | "" {
+  const subjects = (results.facets?.subjects ?? []).slice(0, 8);
+  const decades = [...(results.siteFacets?.decades ?? results.facets?.decades ?? [])]
+    .slice(0, 8)
+    .sort((a, b) => Number(a.value) - Number(b.value));
+  const places = (results.facets?.places ?? []).slice(0, 6);
+  if (subjects.length + decades.length + places.length === 0) return "";
+  const list = (facet: "subject" | "decade" | "place", values: readonly FacetCount[]) =>
+    html`<ul class="explore-links">
+      ${values.map(
+        (v) =>
+          html`<li>
+            <a
+              href="${stateHref({
+                q: "",
+                exact: false,
+                conditions: [],
+                sort: "relevance",
+                page: 1,
+                filters: { [facet]: facet === "decade" ? Number(v.value) : v.value },
+              })}"
+              >${valueLabel(facet, v.value)}</a
+            >
+            <span class="muted">(${countWords(v.count)})</span>
+          </li>`,
+      )}
+    </ul>`;
+  return html`<section class="keep-exploring" aria-labelledby="keep-exploring">
+    <h2 id="keep-exploring">Keep exploring</h2>
+    ${
+      subjects.length === 0
+        ? ""
+        : html`<h3>Related subjects</h3>
+            ${list("subject", subjects)}`
+    }
+    ${
+      decades.length === 0
+        ? ""
+        : html`<h3>Browse by decade</h3>
+            ${list("decade", decades)}`
+    }
+    ${
+      places.length === 0
+        ? ""
+        : html`<h3>Places</h3>
+            ${list("place", places)}`
+    }
+    <p><a href="/browse">Browse every record</a></p>
+  </section>`;
+}
+
+function noResultsHtml(results: SearchResults): SafeHtml {
+  const help = results.noResults;
+  const { state } = results;
+  const words = state.q.trim();
+  const fresh = (filters: PublicSearchFilters): SearchState => ({
+    q: "",
+    exact: false,
+    conditions: [],
+    sort: "relevance",
+    page: 1,
+    filters,
+  });
+  const list = (
+    facet: "subject" | "decade" | "place" | "collection",
+    values: readonly FacetCount[] | undefined,
+  ) =>
+    values === undefined || values.length === 0
+      ? ""
+      : html`<ul class="explore-links">
+          ${values.map(
+            (v) =>
+              html`<li>
+                <a
+                  href="${stateHref(fresh({ [facet]: facet === "decade" ? Number(v.value) : v.value }))}"
+                  >${valueLabel(facet, v.value)}</a
+                >
+                <span class="muted">(${countWords(v.count)})</span>
+              </li>`,
+          )}
+        </ul>`;
+  const narrowed = chipsOf(state).length > 0;
+  return html`<section class="no-results" aria-labelledby="no-results">
+    <h2 id="no-results">
+      ${words === "" ? "Nothing matches these limits" : html`Nothing matches “${words}”`}
+    </h2>
+    ${
+      help?.suggestion === undefined
+        ? ""
+        : html`<p class="suggestion">
+            Did you mean
+            <a href="${stateHref(withState(state, { q: help.suggestion }))}">${help.suggestion}</a>?
+          </p>`
+    }
+    ${
+      narrowed
+        ? html`<p>
+            Try removing a limit above: each “×” takes one away.
+            <a
+              href="${stateHref(withState(state, { filters: {}, part: undefined, exact: false, conditions: [] }))}"
+              >Search the words alone</a
+            >.
+          </p>`
+        : ""
+    }
+    ${
+      help !== undefined && help.subjects.length > 0
+        ? html`<h3>Subjects close to your words</h3>
+            ${list("subject", help.subjects)}`
+        : ""
+    }
+    ${
+      help !== undefined && help.decades.length > 0
+        ? html`<h3>Browse by decade</h3>
+            ${list("decade", help.decades)}`
+        : ""
+    }
+    ${
+      help !== undefined && help.places.length > 0
+        ? html`<h3>Browse by place</h3>
+            ${list("place", help.places)}`
+        : ""
+    }
+    ${
+      help !== undefined && help.collections.length > 0
+        ? html`<h3>Browse by collection</h3>
+            ${list("collection", help.collections)}`
+        : ""
+    }
+    <p>
+      <a href="/browse">Browse every record</a>
+      ${
+        help?.contact === undefined
+          ? ""
+          : html` · <a href="${help.contact}">Ask us</a>: we may hold what you're looking for.`
+      }
+    </p>
+  </section>`;
+}
+
+/**
+ * The search page: the box, then (for a search) the results in the chosen
+ * view. `results` is undefined for the empty form; `tooLong` for words past
+ * the limit.
+ */
+export function searchResultsPage(
+  draw: SearchDrawing,
+  state: SearchState,
+  view: SearchView,
+  results: SearchResults | undefined,
+  options: { readonly tooLong?: boolean; readonly siteFacets?: SearchFacets } = {},
+): PageReply {
+  const keep = withState(state, { q: "", page: 1, sort: state.sort, part: state.part });
+  const form = html`<form class="site-search" action="/search" method="get" role="search">
+    <label for="q">Search the collection</label>
+    <input
+      id="q"
+      name="q"
+      type="search"
+      maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+      value="${state.q}"
+    />
+    ${hiddenFields(withState(keep, { view: state.view }))}
+    <button type="submit">Search</button>
+  </form>`;
+  let body: SafeHtml | string;
+  if (options.tooLong === true) {
+    body = html`<p role="status">
+      That search is too long. Use at most ${MAX_PUBLIC_SEARCH_QUERY} characters.
+    </p>`;
+  } else if (results === undefined) {
+    const facets = options.siteFacets;
+    const types = facets?.types ?? [];
+    const decades = [...(facets?.decades ?? [])].sort((a, b) => Number(a.value) - Number(b.value));
+    body = html`<p class="search-intro muted">
+        Type a word, a name or a place. You can narrow the results after you search.
+      </p>
+      ${
+        types.length + decades.length === 0
+          ? ""
+          : html`<section class="keep-exploring" aria-labelledby="explore">
+              <h2 id="explore">Or start exploring</h2>
+              ${
+                types.length === 0
+                  ? ""
+                  : html`<h3>By type</h3>
+                      ${facetLinks(state, "type", types, "explore-links")}`
+              }
+              ${
+                decades.length === 0
+                  ? ""
+                  : html`<h3>By decade</h3>
+                      ${facetLinks(state, "decade", decades, "explore-links")}`
+              }
+            </section>`
+      }
+      <p><a href="/browse">Browse every record</a></p>`;
+  } else {
+    const { entries, total, more } = results;
+    const words = state.q.trim();
+    const count = total === undefined ? "" : resultsWords(total);
+    const heading =
+      words === ""
+        ? count === ""
+          ? "Results"
+          : `${count[0]?.toUpperCase() ?? ""}${count.slice(1)}`
+        : count === ""
+          ? `Results for “${words}”`
+          : `${count} for “${words}”`;
+    const pages =
+      total === undefined
+        ? state.page + (more ? 1 : 0)
+        : Math.max(
+            1,
+            Math.min(
+              MAX_RESULTS_PAGE,
+              Math.ceil(Math.min(total, MAX_FACET_HITS) / RESULTS_PAGE_SIZE),
+            ),
+          );
+    const pageHref = (n: number) => stateHref(withState(state, { page: n, view: state.view }));
+    const nothing = entries.length === 0 && state.page === 1;
+    const list = nothing
+      ? noResultsHtml(results)
+      : entries.length === 0
+        ? html`<p class="muted" role="status">There are no more results.</p>`
+        : view === "research"
+          ? researchTable(entries)
+          : html`<nav aria-label="Results">${draw.cards(entries)}</nav>`;
+    const top = html`<div class="results-head">
+        <h2 id="results-heading">${heading}${state.page > 1 ? html`, page ${state.page}` : ""}</h2>
+        ${viewSwitch(state, view)}
+      </div>
+      ${changeLine(results)} ${chipsHtml(results, view)} ${nothing ? "" : fineTuning(state)}`;
+    if (view === "research") {
+      body = html`${top}
+        <div class="research">
+          ${researchSidebar(results)}
+          <div class="research-results">
+            ${
+              nothing
+                ? ""
+                : html`<div class="research-tools">
+                    ${sortControl(state)}
+                    <a
+                      class="csv-link"
+                      href="${stateHref(withState(state, { page: state.page, view: "research" }), "csv")}"
+                      >Download this page as CSV</a
+                    >
+                  </div>`
+            }
+            ${list} ${nothing ? "" : draw.pageNumbers(state.page, pages, pageHref)}
+          </div>
+        </div>`;
+    } else {
+      body = html`${top} ${nothing ? "" : quickChips(results)} ${list}
+      ${nothing ? "" : draw.pageNumbers(state.page, pages, pageHref)}
+      ${nothing ? "" : keepExploring(results)}`;
+    }
+  }
+  const words = state.q.trim();
+  const title =
+    results === undefined ? "Search" : words === "" ? "Search results" : `Search: ${words}`;
+  return pageReply(
+    200,
+    draw.layout({
+      title,
+      main: html`<h1>Search</h1>
+        ${form} ${body}
+        <script src="${draw.scriptSrc}"></script>`,
+    }),
+    { script: true },
+  );
+}
+
+/** One CSV cell: quoted, inner quotes doubled, and a leading = + - @ tab or CR made text. */
+export function csvCell(value: string | undefined): string {
+  let text = (value ?? "").replace(/\r\n|\r|\n/g, " ");
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+/** The CSV of a results page (S-203 part 1): the public fields the table shows, and each record's address. */
+export function resultsCsv(origin: string, entries: readonly ResultEntry[]): string {
+  const head = ["Title", "Type", "Date", "Place", "Identifier", "Collection", "Address"];
+  const rows = entries.map((e) =>
+    [
+      e.title,
+      e.type === undefined ? undefined : valueLabel("type", e.type),
+      e.date === undefined ? undefined : dateWords(e.date),
+      e.place,
+      e.identifier,
+      e.collection,
+      `${origin}/records/${e.id}`,
+    ]
+      .map(csvCell)
+      .join(","),
+  );
+  return `${[head.map(csvCell).join(","), ...rows].join("\r\n")}\r\n`;
+}
+
+/** The edit distance between two short words, or `max + 1` once it passes `max`. */
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const v = Math.min((prev[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (prev[j - 1] ?? 0) + cost);
+      row.push(v);
+      best = Math.min(best, v);
+    }
+    if (best > max) return max + 1;
+    prev = row;
+  }
+  return prev[b.length] ?? max + 1;
+}
+
+/**
+ * The search with each word the site doesn't hold replaced by the closest
+ * one it does (one letter off for short words, two for longer), the
+ * commonest winning ties; undefined when nothing changes. `siteWords` are
+ * the site's public words (`wordsOfSite`), commonest first.
+ */
+export function spellingSuggestion(
+  typed: string,
+  siteWords: readonly FacetCount[],
+): string | undefined {
+  const known = new Set(siteWords.map((w) => w.value));
+  const changes = { count: 0 };
+  const out = typed
+    .trim()
+    .split(/\s+/)
+    .slice(0, 12)
+    .map((word) => {
+      const lower = word.toLowerCase();
+      if (!/^\p{L}{3,30}$/u.test(lower) || known.has(lower)) return word;
+      const max = lower.length < 5 ? 1 : 2;
+      let best: string | undefined;
+      let bestD = max + 1;
+      for (const w of siteWords) {
+        const d = distance(lower, w.value, max);
+        if (d < bestD) {
+          bestD = d;
+          best = w.value;
+          if (d === 1) break;
+        }
+      }
+      if (best === undefined) return word;
+      changes.count += 1;
+      return best;
+    });
+  return changes.count > 0 ? out.join(" ") : undefined;
+}
+
+/** How long the remembered search view is kept: 180 days. */
+export const SEARCH_VIEW_SECONDS = 180 * 24 * 60 * 60;
+
+/**
+ * A small cache of the search page's reads (S-203): counts, facets and the
+ * site's words, kept `ttlMs` (two minutes) and at most `max` entries, the
+ * oldest dropped first. A read that fails is not kept. Values are public
+ * counts and words only, keyed by site and address.
+ */
+export class SearchCache {
+  private readonly entries = new Map<string, { at: number; value: Promise<unknown> }>();
+  constructor(
+    private readonly clock: () => number = Date.now,
+    private readonly ttlMs = 120_000,
+    private readonly max = 500,
+  ) {}
+
+  get<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const now = this.clock();
+    const hit = this.entries.get(key);
+    if (hit !== undefined && now - hit.at < this.ttlMs) return hit.value as Promise<T>;
+    this.entries.delete(key);
+    const value = load();
+    this.entries.set(key, { at: now, value });
+    value.catch(() => {
+      if (this.entries.get(key)?.value === value) this.entries.delete(key);
+    });
+    while (this.entries.size > this.max) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+    return value;
+  }
+}

@@ -133,6 +133,8 @@ import {
   isArtifactIconId,
 } from "@oculus/core";
 import {
+  countSearch,
+  wordsOfSite,
   DEED_FORM_FILE_MAX_BYTES,
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_FACET_CHOICES,
@@ -261,6 +263,30 @@ import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 import type { DeedCopyMailInput } from "./mail-messages.js";
 import { assetVersion } from "./static-cache.js";
+import { searchAndItemCss } from "./public-search-css.js";
+import {
+  MAX_CHIP_COUNTS,
+  MAX_RESULTS_PAGE,
+  RESULTS_PAGE_SIZE,
+  SEARCH_VIEW_SECONDS,
+  SearchCache,
+  chipsOf,
+  filtersWithout,
+  isSearch,
+  parseSearchState,
+  resultsCsv,
+  searchResultsPage,
+  searchWordsOf,
+  spellingSuggestion,
+  stateBefore,
+  stateHref,
+  withState,
+  type NoResultsHelp,
+  type ResultEntry,
+  type SearchDrawing,
+  type SearchState,
+  type SearchView,
+} from "./public-search-page.js";
 
 /** The drawing pad's script, made once. */
 const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
@@ -825,6 +851,15 @@ export function siteCss(look: Look): string {
         ]
       : []),
     `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
+    // The search's two views, fine-tuning, chips and help notes (S-203), and the item page's facts and tabs (S-204).
+    ...searchAndItemCss({
+      color: (v) => color(v),
+      px,
+      unit,
+      colors: c,
+      corner: px(look.shape.corner, 0, 12),
+      border: px(look.shape.borderWidth, 1, 4),
+    }),
     // The theme's shadow on what is drawn as a box (S-113): none, soft or offset.
     ...(look.shape.shadow === "soft"
       ? [".panel,.contents.grid li{box-shadow:0 1px 3px rgba(0,0,0,0.2)}"]
@@ -2360,6 +2395,10 @@ export interface BrowseEntry {
   /** Its public type and date, when its public output has them. */
   readonly type?: string;
   readonly date?: string;
+  /** Its first public identifier, place and collection (S-203's Research view). */
+  readonly identifier?: string;
+  readonly place?: string;
+  readonly collection?: string;
 }
 
 /** How many records a browse page lists (S-193: cards, so a multiple of 2, 3 and 4). */
@@ -2403,9 +2442,12 @@ export function browsePage(
  * two either side of this one (gaps shown as an ellipsis), and Next. Nothing
  * for a single page.
  */
-export function pageNumbers(page: number, pages: number): SafeHtml {
+export function pageNumbers(
+  page: number,
+  pages: number,
+  href: (n: number) => string = (n) => (n === 1 ? "/browse" : `/browse?page=${String(n)}`),
+): SafeHtml {
   if (pages <= 1) return html``;
-  const href = (n: number) => (n === 1 ? "/browse" : `/browse?page=${String(n)}`);
   const shown: (number | "gap")[] = [];
   for (let n = 1; n <= pages; n++) {
     if (n === 1 || n === pages || Math.abs(n - page) <= 2) shown.push(n);
@@ -2488,6 +2530,11 @@ const FACET_HEADINGS: Readonly<Record<keyof PublicSearchFilters, string>> = Obje
   type: "Type",
   subject: "Subject",
   decade: "Date",
+  place: "Place",
+  collection: "Collection",
+  image: "Picture",
+  from: "From",
+  to: "To",
 });
 
 function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchFacets): SafeHtml {
@@ -3484,6 +3531,81 @@ export function publicPages(options: PublicPageOptions): {
    * isn't public on the site now, so a record that stopped being public
    * since the last pass is left out.
    */
+  // The search page's counts, facets and the site's words (S-203, D-268):
+  // kept a short while per site and address, so a page and its next
+  // clicks ask the index once (S-188).
+  const searchCache = new SearchCache(clock);
+
+  /**
+   * What the no-results page offers (S-203 part 6): a spelling suggestion
+   * from the site's own public words, the public subjects nearest the words
+   * typed, and the site's decades, places and collections, with counts; the
+   * contact page when the site's menus link one. Each part that can't be
+   * read is left out.
+   */
+  const noResultsHelpOf = async (
+    site: PublicSite,
+    look: Look,
+    state: SearchState,
+    listDb: Database,
+    cached: <T>(key: string, load: () => Promise<T>) => Promise<T>,
+    siteFacetsOf: () => Promise<SearchFacets | undefined>,
+  ): Promise<NoResultsHelp> => {
+    const typedWords = state.q
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length >= 3)
+      .slice(0, 3);
+    let suggestion: string | undefined;
+    if (state.q.trim() !== "") {
+      try {
+        const words = await cached("site-words", () =>
+          wordsOfSite(listDb, site.organizationId, site.siteId, timeLimit),
+        );
+        suggestion = spellingSuggestion(state.q, words);
+      } catch {
+        suggestion = undefined;
+      }
+    }
+    const subjects = new Map<string, number>();
+    for (const word of typedWords) {
+      try {
+        const found = await cached(`choices ${word}`, () =>
+          facetChoices(listDb, site.organizationId, site.siteId, "subjects", word, {
+            limit: 6,
+            ...timeLimit,
+          }),
+        );
+        for (const c of found) subjects.set(c.value, c.count);
+      } catch {
+        // Left out.
+      }
+    }
+    let decades: readonly FacetCount[];
+    try {
+      decades = await cached("site-decades", () =>
+        decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit),
+      );
+    } catch {
+      decades = [];
+    }
+    const siteFacets = await siteFacetsOf();
+    const contact = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].find(
+      (link) => /contact/i.test(link.label) && link.href.startsWith("/"),
+    )?.href;
+    return {
+      ...(suggestion === undefined ? {} : { suggestion }),
+      subjects: [...subjects]
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 8),
+      decades: decades.slice(0, 16),
+      places: (siteFacets?.places ?? []).slice(0, 8),
+      collections: (siteFacets?.collections ?? []).slice(0, 8),
+      ...(contact === undefined ? {} : { contact }),
+    };
+  };
+
   const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
     if (!isRecordId(id)) return undefined;
     const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
@@ -3493,12 +3615,18 @@ export function publicPages(options: PublicPageOptions): {
     if (!result.ok) return undefined;
     const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
     const type = dc.type?.[0];
-    const date = dc.date?.[0];
+    const date = dc.date?.[0] ?? dc.created?.[0];
+    const identifier = dc.identifier?.[0];
+    const place = dc.spatial?.[0] ?? dc.coverage?.[0];
+    const collection = dc.isPartOf?.[0];
     return {
       id,
       title: dc.title?.[0] ?? "Untitled",
       ...(type === undefined ? {} : { type }),
       ...(date === undefined ? {} : { date }),
+      ...(identifier === undefined ? {} : { identifier }),
+      ...(place === undefined ? {} : { place }),
+      ...(collection === undefined ? {} : { collection }),
     };
   };
 
@@ -4862,20 +4990,20 @@ export function publicPages(options: PublicPageOptions): {
         },
       },
       {
-        // Search what the site shows (T-080d2, D-153; facets T-080d3, D-155): a page only.
+        // Search what the site shows (T-080d2, D-153; facets T-080d3, D-155):
+        // a page, or its CSV (S-203). Search first, narrow after (S-203, D-268).
         method: "GET",
         path: "/search",
-        handler: async (request) => {
+        handler: async (request, reply) => {
           const site = siteOf(request);
           const listDb = options.listDb;
-          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+          const format = request.query.format;
+          if (format !== undefined && format !== "csv") throw new Refusal(404, "not_found");
+          if (listDb === undefined || (format !== "csv" && !wantsPage(request.headers.accept))) {
             throw new Refusal(404, "not_found");
           }
           const rawQuery = request.query.q;
-          const rawPage = request.query.page;
-          if (Array.isArray(rawQuery) || Array.isArray(rawPage)) {
-            throw new Refusal(404, "not_found");
-          }
+          if (Array.isArray(rawQuery)) throw new Refusal(404, "not_found");
           const advanced = parseAdvancedSearch(request.query);
           if (advanced === "bad") throw new Refusal(404, "not_found");
           // An advanced search (S-193) is one search of the same index.
@@ -4884,126 +5012,181 @@ export function publicPages(options: PublicPageOptions): {
             typed === "" && Object.keys(advanced).length > 0 ? advancedQueryText(advanced) : typed;
           // eslint-disable-next-line no-control-regex
           if (/[\u0000-\u001f\u007f]/.test(baseQuery)) throw new Refusal(404, "not_found");
-          const page = parseSearchPage(typeof rawPage === "string" ? rawPage : undefined);
-          if (page === "bad") throw new Refusal(404, "not_found");
-          const asked = parseSearchFilters(request.query);
-          if (asked === "bad") throw new Refusal(404, "not_found");
-          let filters: PublicSearchFilters = asked;
+          const parsed = parseSearchState(request.query, baseQuery, MAX_RESULTS_PAGE);
+          if (parsed === "bad") throw new Refusal(404, "not_found");
+          let state: SearchState = parsed;
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           const look = lookOf(stored, logoServed(stored), now());
-          const narrowed =
-            filters.type !== undefined ||
-            filters.subject !== undefined ||
-            filters.decade !== undefined;
-          // The site's own types, subjects and decades, for the advanced
-          // search's lists (S-193); none when they can't be read.
-          let siteFacets: SearchFacets | undefined;
-          let siteDecades: readonly FacetCount[] | undefined;
-          if (page === 1 && slots.take()) {
+          // The view: the address's, else the visitor's last choice (a
+          // first-party cookie, no tracking), else the theme's (S-203).
+          if (state.view !== undefined && format !== "csv") {
+            reply.setCookie(OCULUS_COOKIES.searchView, state.view, {
+              maxAgeSeconds: SEARCH_VIEW_SECONDS,
+            });
+          }
+          const remembered = request.cookies[OCULUS_COOKIES.searchView];
+          const view: SearchView =
+            state.view ??
+            (remembered === "research" || remembered === "browse"
+              ? remembered
+              : look.layouts.search === "research"
+                ? "research"
+                : "browse");
+          const draw: SearchDrawing = {
+            layout: (page) => layout(look, page),
+            cards: (cards) => homeCards(cards),
+            pageNumbers: (page, pages, href) => pageNumbers(page, pages, href),
+            scriptSrc: `/site/search.js?v=${SEARCH_VERSION}`,
+          };
+          const at = site.siteId;
+          const cached = <T>(key: string, load: () => Promise<T>): Promise<T> =>
+            searchCache.get(`${at} ${key}`, load);
+          const siteFacetsOf = async (): Promise<SearchFacets | undefined> => {
             try {
-              siteFacets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
-              siteDecades = await decadesOfSite(
-                listDb,
-                site.organizationId,
-                site.siteId,
-                timeLimit,
+              return await cached("site-facets", () =>
+                facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit),
               );
             } catch {
-              siteFacets = undefined;
-            } finally {
-              slots.give();
+              return undefined;
             }
-          }
-          // A subject typed into the advanced search (S-196): matched to the
-          // site's own whatever its case, or searched for as words.
-          let query = baseQuery;
-          const typedSubject = filters.subject;
-          if (
-            typedSubject !== undefined &&
-            !(siteFacets?.subjects ?? []).some((v) => v.value === typedSubject)
-          ) {
+          };
+          // A subject typed into an old advanced search (S-196): matched to
+          // the site's own whatever its case, or searched for as words.
+          const typedSubject = state.filters.subject;
+          if (typedSubject !== undefined) {
             let found: string | undefined;
-            if (slots.take()) {
-              try {
-                const choices = await facetChoices(
-                  listDb,
-                  site.organizationId,
-                  site.siteId,
-                  "subjects",
-                  typedSubject,
-                  { limit: MAX_FACET_CHOICES, ...timeLimit },
-                );
-                const wanted = typedSubject.trim().toLowerCase();
-                found = choices.find((c) => c.value.toLowerCase() === wanted)?.value;
-              } catch {
-                found = undefined;
-              } finally {
-                slots.give();
-              }
+            try {
+              const choices = await cached(`choices ${typedSubject.toLowerCase()}`, () =>
+                facetChoices(listDb, site.organizationId, site.siteId, "subjects", typedSubject, {
+                  limit: MAX_FACET_CHOICES,
+                  ...timeLimit,
+                }),
+              );
+              const wanted = typedSubject.trim().toLowerCase();
+              found = choices.find((c) => c.value.toLowerCase() === wanted)?.value;
+            } catch {
+              found = undefined;
             }
-            if (found === undefined || found !== typedSubject) {
-              const rest: PublicSearchFilters = {
-                ...(filters.type === undefined ? {} : { type: filters.type }),
-                ...(filters.decade === undefined ? {} : { decade: filters.decade }),
-              };
-              filters = found === undefined ? rest : { ...rest, subject: found };
-              if (found === undefined) {
-                query = `${query} ${typedSubject.replace(/["-]/g, " ")}`.trim();
-              }
+            if (found !== typedSubject) {
+              const rest = filtersWithout(state.filters, "subject");
+              state =
+                found === undefined
+                  ? {
+                      ...state,
+                      filters: rest,
+                      q: `${state.q} ${typedSubject.replace(/["-]/g, " ")}`.trim(),
+                    }
+                  : { ...state, filters: { ...rest, subject: found } };
             }
           }
-          if (query === "" && !narrowed) {
-            return searchPage(look, { kind: "form" }, siteFacets, advanced, siteDecades);
+          if (!isSearch(state)) {
+            if (format === "csv") throw new Refusal(404, "not_found");
+            const siteFacets = await siteFacetsOf();
+            return searchResultsPage(draw, state, view, undefined, {
+              ...(siteFacets === undefined ? {} : { siteFacets }),
+            });
           }
-          if (query.length > MAX_PUBLIC_SEARCH_QUERY) {
-            return searchPage(look, { kind: "too_long", query }, siteFacets, advanced, siteDecades);
+          if (state.q.length > MAX_PUBLIC_SEARCH_QUERY) {
+            if (format === "csv") throw new Refusal(404, "not_found");
+            return searchResultsPage(draw, state, view, undefined, { tooLong: true });
           }
+          const words = searchWordsOf(state);
+          const narrowing = {
+            filters: state.filters,
+            ...(state.part === undefined ? {} : { part: state.part }),
+          };
           if (!slots.take()) throw new Refusal(503, "busy");
-          const entries: BrowseEntry[] = [];
+          const entries: ResultEntry[] = [];
           let more: boolean;
+          let total: number | undefined;
           let facets: SearchFacets | undefined;
           try {
             // IDs only from the index, a page and one more; each then read
             // as its own page reads it.
-            const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, query, {
-              limit: SEARCH_PAGE_SIZE + 1,
-              offset: (page - 1) * SEARCH_PAGE_SIZE,
-              filters,
+            const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
+              limit: RESULTS_PAGE_SIZE + 1,
+              offset: (state.page - 1) * RESULTS_PAGE_SIZE,
+              ...narrowing,
+              sort: state.sort,
               ...timeLimit,
             });
-            more = ids.length > SEARCH_PAGE_SIZE;
-            for (const id of ids.slice(0, SEARCH_PAGE_SIZE)) {
+            more = ids.length > RESULTS_PAGE_SIZE;
+            for (const id of ids.slice(0, RESULTS_PAGE_SIZE)) {
               const entry = await entryOf(site, id);
-              if (entry !== undefined) entries.push(entry);
-            }
-            // The facets on the first page only (T-080d3, D-155).
-            if (page === 1 && entries.length > 0) {
-              facets = await facetsOfSearch(listDb, site.organizationId, site.siteId, query, {
-                filters,
-                ...timeLimit,
-              });
+              if (entry !== undefined) {
+                entries.push(format === "csv" ? entry : await cardOf(site, entry));
+              }
             }
           } catch (error) {
+            slots.give();
             throw failed("search", error);
+          }
+          if (format === "csv") {
+            slots.give();
+            reply.type("text/csv; charset=utf-8");
+            reply.header("content-disposition", 'attachment; filename="search-results.csv"');
+            return resultsCsv(site.origin, entries);
+          }
+          // Counts and facets: of the public index only, cached with the page
+          // for a short while, and left off rather than fail the page (S-188).
+          const key = stateHref(withState(state, { view: undefined, sort: "relevance" }));
+          const count = async (s: SearchState): Promise<number | undefined> => {
+            try {
+              return await cached(
+                `count ${stateHref(withState(s, { view: undefined, sort: "relevance" }))}`,
+                () =>
+                  countSearch(listDb, site.organizationId, site.siteId, searchWordsOf(s), {
+                    filters: s.filters,
+                    ...(s.part === undefined ? {} : { part: s.part }),
+                    ...timeLimit,
+                  }),
+              );
+            } catch {
+              return undefined;
+            }
+          };
+          let before: number | undefined;
+          const chipCounts = new Map<string, number>();
+          let noResults: NoResultsHelp | undefined;
+          try {
+            total = await count(state);
+            try {
+              facets = await cached(`facets ${key}`, () =>
+                facetsOfSearch(listDb, site.organizationId, site.siteId, words, {
+                  ...narrowing,
+                  ...timeLimit,
+                }),
+              );
+            } catch {
+              facets = undefined;
+            }
+            const undo = stateBefore(state);
+            if (undo !== undefined && isSearch(undo)) before = await count(undo);
+            if (view === "research") {
+              for (const chip of chipsOf(state).slice(0, MAX_CHIP_COUNTS)) {
+                if (!isSearch(chip.without)) continue;
+                const n = await count(chip.without);
+                if (n !== undefined) chipCounts.set(chip.key, n);
+              }
+            }
+            if (entries.length === 0 && state.page === 1) {
+              noResults = await noResultsHelpOf(site, look, state, listDb, cached, siteFacetsOf);
+            }
           } finally {
             slots.give();
           }
-          return searchPage(
-            look,
-            {
-              kind: "hits",
-              query,
-              filters,
-              entries,
-              page,
-              more,
-              ...(facets === undefined ? {} : { facets }),
-            },
-            siteFacets,
-            advanced,
-            siteDecades,
-          );
+          return searchResultsPage(draw, state, view, {
+            state,
+            view,
+            entries,
+            more,
+            ...(total === undefined ? {} : { total }),
+            ...(facets === undefined ? {} : { facets }),
+            ...(before === undefined ? {} : { before }),
+            chipCounts,
+            ...(noResults === undefined ? {} : { noResults }),
+          });
         },
       },
       {

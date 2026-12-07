@@ -43,6 +43,9 @@ export const OCULUS_COOKIES = {
   // The popups a visitor has closed on a public site (T-088g2, D-203): a
   // small functional cookie on that site's own host, holding only record IDs.
   popups: "__Host-oculus_popups",
+  // The search view a visitor last chose (S-203, D-268): "browse" or
+  // "research" only, on that site's own host. A preference, no tracking.
+  searchView: "__Host-oculus_search_view",
 } as const;
 
 export type OculusCookieName = (typeof OCULUS_COOKIES)[keyof typeof OCULUS_COOKIES];

@@ -192,7 +192,9 @@ describe("the search page (T-080d2)", () => {
     const secret = await get("/search?q=quokkavault", BROWSER);
     expect(secret.statusCode).toBe(200);
     expect(links(secret.body)).toEqual([]);
-    expect(secret.body).toContain("No records match that search.");
+    // S-203: never "0 results" alone; the no-results page offers ways on.
+    expect(secret.body).toContain("Nothing matches “quokkavault”");
+    expect(secret.body).toContain('href="/browse"');
     expect(
       await searchShownOnSite(w.db, w.a, w.a1, "quokkavault", { limit: 10, offset: 0 }),
     ).toEqual([]);
@@ -232,22 +234,20 @@ describe("the search page (T-080d2)", () => {
     expect(long.body).toContain("That search is too long.");
   });
 
-  it("has an advanced search that searches the same index (S-193)", async () => {
+  it("still answers an S-193 advanced search's address, from the same index", async () => {
+    // S-203 amends S-193 and S-196: nothing narrows before the search on
+    // /search; old advanced addresses still search as before.
     const form = await get("/search", BROWSER);
-    expect(form.body).toContain('<details id="advanced-search" class="advanced-search"');
-    for (const name of ["all", "phrase", "any", "none"]) {
-      expect(form.body).toContain(`name="${name}"`);
-    }
+    expect(form.body).not.toContain('<details id="advanced-search"');
     // All of these words, an exact phrase, any of, none of.
     expect(links((await get("/search?all=brass+lantern", BROWSER)).body)).toEqual([ids.shown]);
     expect(links((await get("/search?phrase=brass", BROWSER)).body)).toEqual([ids.shown]);
     expect(links((await get("/search?any=quokka+brass", BROWSER)).body)).toEqual([ids.shown]);
     expect(links((await get("/search?all=brass&none=lantern", BROWSER)).body)).toEqual([]);
-    // Typed back only escaped, and the panel stays open with it.
+    // Typed back only escaped, as the box's words.
     const typed = await get(`/search?all=${encodeURIComponent('"><script>x</script>')}`, BROWSER);
     expect(typed.statusCode).toBe(200);
     expect(typed.body).not.toContain("<script>x");
-    expect(typed.body).toContain('<details id="advanced-search" class="advanced-search" open>');
     expect((await get("/search?all=a&all=b", BROWSER)).statusCode).toBe(404);
     expect((await get("/search?none=%01", BROWSER)).statusCode).toBe(404);
   });
@@ -260,10 +260,12 @@ describe("the search page (T-080d2)", () => {
     await index();
     const first = await get("/search?q=widget", BROWSER);
     expect(first.statusCode).toBe(200);
+    // Numbered pages (S-203): the count is known, so page 2 of 2.
+    expect(first.body).toContain("21 results for “widget”");
     expect(first.body).toContain('href="/search?q=widget&amp;page=2" rel="next"');
     const second = await get("/search?q=widget&page=2", BROWSER);
     expect(second.statusCode).toBe(200);
-    expect(second.body).toContain("Back to the first results");
+    expect(second.body).toContain('href="/search?q=widget" rel="prev"');
     expect(second.body).not.toContain('rel="next"');
     const one = links(first.body);
     const two = links(second.body);
@@ -275,11 +277,12 @@ describe("the search page (T-080d2)", () => {
   it("narrows by facets from public values only, and counts them on the first page", async () => {
     // The pass's own documents: every record's public type.
     const docs = new Map(await index());
-    const first = await get("/search?q=invented", BROWSER);
+    // The Research view's sidebar (S-203 part 2); Browse has quick chips.
+    const first = await get("/search?q=invented&view=research", BROWSER);
     expect(first.statusCode, first.body).toBe(200);
     expect(first.body).toContain("Narrow the results");
     expect(first.body).toContain(
-      `href="/search?q=invented&amp;type=${encodeURIComponent("http://purl.org/dc/dcmitype/PhysicalObject")}"`,
+      `href="/search?q=invented&amp;view=research&amp;type=${encodeURIComponent("http://purl.org/dc/dcmitype/PhysicalObject")}"`,
     );
     expect(first.body).toContain("Physical Object");
     // Facet values a later pass gives one shown record (as if mapped).
@@ -298,7 +301,9 @@ describe("the search page (T-080d2)", () => {
     expect(bySubject.statusCode, bySubject.body).toBe(200);
     expect(links(bySubject.body)).toEqual([ids.shown]);
     expect(bySubject.body).toContain("Subject: Lanterns &amp; &lt;lamps&gt;");
-    expect(bySubject.body).toContain('<a href="/search">Remove</a>');
+    expect(bySubject.body).toContain(
+      '<a href="/search" aria-label="Remove Subject: Lanterns &amp; &lt;lamps&gt;"',
+    );
     expect(bySubject.body).toContain('<input type="hidden" name="subject"');
     expect(bySubject.body).not.toContain("<lamps>");
     expect(links((await get("/search?q=brass&decade=1950", BROWSER)).body)).toEqual([ids.shown]);
