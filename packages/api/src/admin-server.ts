@@ -126,6 +126,7 @@ import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
 import {
   PUBLIC_POOL_SIZE,
+  ApiKeyBook,
   publicApiRoutes,
   publicDownloadsFromEnv,
   publicDownloadsTotalFromEnv,
@@ -612,6 +613,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   });
   // Records whose public reads ran out of time, shared by both public routes (S-043b).
   const slowReads = new SlowReads();
+  // Read-only API keys (T-162b1, D-350): read now and every minute by a
+  // server that keeps running. In one-request mode no key is read (a query
+  // per request for every visitor costs too much there): keys are ignored
+  // and every request is counted by its address, as without one.
+  const apiKeys =
+    options.servingMode === "one-request"
+      ? undefined
+      : new ApiKeyBook({ db: options.db, log, limits: { ...options.publicRateLimits } });
+  apiKeys?.start();
   const oaiEmail = oaiAdminEmail(env[OAI_ADMIN_EMAIL_ENV]);
   // OAI-PMH's lists read the datestamps the background pass stores (S-041):
   // without its pool they would stay empty, so refuse rather than serve that.
@@ -1206,6 +1216,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           log,
           slots: publicSlots,
           limiter: publicLimiter,
+          ...(apiKeys === undefined ? {} : { apiKeys }),
           slowReads,
           // Server-built pages for requests that ask for one (T-080b, D-147).
           ...(pages === undefined ? {} : { pages: pages.hooks }),
@@ -1367,6 +1378,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         // search index are brought up to date.
         if (cronRun) await publicSubjects?.settled();
         await publicSubjects?.stop();
+        apiKeys?.stop();
         await automaticUpdates?.stop();
         await updateChecker?.stop();
         await service.stopFileScans();
