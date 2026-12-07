@@ -140,6 +140,7 @@ const ALL_TABLES = [
   "site_themes",
   "site_visitor_unlocks",
   "sites",
+  "storage_container_profiles",
   "storage_levels",
   "storage_locations",
   "storage_moves",

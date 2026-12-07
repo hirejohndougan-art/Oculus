@@ -150,6 +150,7 @@ import {
   noSuchRecord,
   notPermitted,
   readAccess,
+  wholeSites,
   type Refusal,
 } from "./access.js";
 import { adminOperations, type AdminOperations } from "./admin.js";
@@ -191,6 +192,7 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
+import { authorityOperations, type AuthorityOperations } from "./authorities.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
@@ -254,7 +256,6 @@ import {
   linkedIds,
   lockPeopleForRead,
   lockRecord,
-  organizationSiteIds,
   publicValueSources,
   inheritedValues,
   listRecords as listStoredRecords,
@@ -781,6 +782,7 @@ export interface RecordService
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
+    AuthorityOperations,
     DeedTemplateOperations,
     PaperDeedOperations,
     DeedSubmissionOperations,
@@ -1088,29 +1090,6 @@ function unreadableHistory(): ServiceRefusal {
     "unreadable_record",
     "A stored version no longer reads as a valid record; it needs repair.",
   );
-}
-
-/**
- * The whole sites on which the person holds `permission` for every record
- * (D-074, D-079): a system manager every record (`"all"`); anyone else the
- * sites of their whole-catalog grants holding it (every site of the
- * organization for a grant on every site, never records on no site).
- * Scoped grants (a unit's subtree) don't count: filtering by subtree in the
- * query is a later task, and filtering a page afterwards would show, by a
- * short page, that hidden records matched.
- */
-async function wholeSites(
-  tx: Queryable,
-  organizationId: OrganizationId,
-  access: Access,
-  permission: Permission,
-): Promise<"all" | readonly string[]> {
-  if (access.systemManager) return "all";
-  const holding = access.grants.filter(
-    (g) => g.scope === null && grantPermissions(g).includes(permission),
-  );
-  if (holding.some((g) => g.siteId === null)) return organizationSiteIds(tx, organizationId);
-  return [...new Set(holding.map((g) => g.siteId as string))];
 }
 
 /**
@@ -5408,6 +5387,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
+    // The Authorities screen (T-138a, D-293).
+    ...authorityOperations(run, searchTimeoutMs),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

@@ -312,6 +312,20 @@ export type {
   StaleLinkLabelsReport,
 } from "./link-label-report.js";
 
+export {
+  AUTHORITY_ATTENTION,
+  AUTHORITY_KINDS,
+  AUTHORITY_URI_HOSTS,
+  authorityNameKey,
+  authorityUriPattern,
+  foldName,
+  isAuthorityAttention,
+  isAuthorityKind,
+  isAuthorityUri,
+  likelyDuplicates,
+} from "./authorities.js";
+export type { AuthorityAttention, AuthorityKind } from "./authorities.js";
+
 export { identifierFieldIssues } from "./identifier-fields.js";
 
 export {
@@ -431,6 +445,20 @@ export {
   indexLocations,
   isLocationIndex,
   storageLocation,
+  locationByBarcode,
+  calculateExtent,
+  profileCubicFeet,
+  containerProfile,
+  containerProfiles,
+  validateContainerProfile,
+  newContainerProfileId,
+  isContainerProfileId,
+  barcodeKey,
+  DEFAULT_CONTAINER_TYPES,
+  PROFILE_UNITS,
+  MAX_BARCODE_LENGTH,
+  MAX_POSITION_LENGTH,
+  MAX_CONTAINER_PROFILES,
   locationPath,
   locationLabel,
   locationChildren,
@@ -530,6 +558,10 @@ export type {
   StorageLevels,
   StorageLocation,
   StorageMove,
+  ContainerProfile,
+  ContainerProfileId,
+  ExtentFound,
+  ProfileUnit,
   LocationIndex,
   MoveLog,
   Whereabouts,

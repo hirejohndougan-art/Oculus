@@ -60,6 +60,21 @@
  * each item's move when that matters. `container` marks what can be labelled
  * and moved as a unit; nothing here refuses re-filing another location.
  * Nothing here throws on bad input.
+ *
+ * **Containers** (T-133a, D-290). A location marked `container` may also
+ * say what kind of container it is (`containerType`: Box, Folder, Map drawer
+ * or the organization's own word), its `indicator` ("12" in "Box 12"), a
+ * `barcode` (unique in the organization, ignoring case, so a scan finds one
+ * container) and the container profile it is made to (`profileId`). A
+ * **container profile** is a named size of container ("Hollinger 15 x 10 x
+ * 5", inside dimensions in inches or centimetres), kept with the
+ * organization's storage and used by the shelf report and "calculate
+ * extent". A move may say where in its container the record sits
+ * (`position`: "Folder 3", "Item 5"), so many records share one box, each
+ * with its own folder. A container is still a location: moving it is still
+ * an edit of its `parentId`, and every record inside reads its current
+ * location through it. Like the rest, containers, profiles and positions
+ * are staff-only.
  */
 import { randomUUID } from "node:crypto";
 import { types } from "node:util";
@@ -82,6 +97,11 @@ export type LocationId = string & { readonly [locationIdBrand]: true };
 
 /** A lowercase version 4 UUID that identifies one move forever. */
 export type MoveId = string & { readonly [moveIdBrand]: true };
+
+declare const profileIdBrand: unique symbol;
+
+/** A lowercase version 4 UUID that identifies one container profile forever. */
+export type ContainerProfileId = string & { readonly [profileIdBrand]: true };
 
 /**
  * `storage`: shelves, boxes, cabinets. `display`: exhibit cases and walls.
@@ -141,6 +161,40 @@ export const DEFAULT_STORAGE_LEVELS: readonly string[] = Object.freeze([
   "Folder",
 ]);
 
+/**
+ * The container types the admin suggests (ArchivesSpace's common ones). An
+ * organization may use its own words too: `containerType` is any one line.
+ */
+export const DEFAULT_CONTAINER_TYPES: readonly string[] = Object.freeze([
+  "Box",
+  "Folder",
+  "Oversize folder",
+  "Map drawer",
+  "Shelf",
+]);
+
+/** Units a container profile's inside dimensions are measured in. */
+export const PROFILE_UNITS = ["in", "cm"] as const;
+export type ProfileUnit = (typeof PROFILE_UNITS)[number];
+
+/**
+ * A named size of container, e.g. "Hollinger 15 x 10 x 5": its inside
+ * dimensions, so the shelf report can show space and "calculate extent" can
+ * add up a collection's boxes. Staff-only, like every location.
+ */
+export interface ContainerProfile {
+  readonly id: ContainerProfileId;
+  readonly organizationId: OrganizationId;
+  /** One line, unique in the organization (ignoring case). */
+  readonly name: string;
+  /** Inside width, height and depth, each more than 0 and at most `MAX_PROFILE_DIMENSION`. */
+  readonly width: number;
+  readonly height: number;
+  readonly depth: number;
+  readonly unit: ProfileUnit;
+  readonly note?: string;
+}
+
 /** An organization's storage level names, top down. */
 export interface StorageLevels {
   readonly organizationId: OrganizationId;
@@ -164,6 +218,18 @@ export interface StorageLocation {
   readonly parentId?: LocationId;
   /** True for something that can itself be moved: a box, a folder, a drawer. */
   readonly container?: true;
+  /** A container's kind, e.g. "Box" (see `DEFAULT_CONTAINER_TYPES`). Containers only. */
+  readonly containerType?: string;
+  /** A container's number or letter, e.g. "12" in "Box 12". Containers only. */
+  readonly indicator?: string;
+  /**
+   * A container's barcode: letters, digits, `.`, `_` and `-`, at most
+   * `MAX_BARCODE_LENGTH`; unique in the organization, ignoring case.
+   * Containers only.
+   */
+  readonly barcode?: string;
+  /** The container profile it is made to. Containers only. */
+  readonly profileId?: ContainerProfileId;
   /** For an `external` location: the agent record of who holds things there. */
   readonly agentId?: RecordId;
   /** Staff notes: access, security, environment. */
@@ -178,6 +244,8 @@ export interface StorageMove {
   readonly recordId: RecordId;
   /** Where it went. */
   readonly locationId: LocationId;
+  /** Where in that location it sits, e.g. "Folder 3" (T-133a). One line. */
+  readonly position?: string;
   /** The day it moved, `YYYY-MM-DD` (an EDTF day, D-008). */
   readonly movedOn: string;
   readonly reason: MoveReason;
@@ -211,6 +279,12 @@ export interface Whereabouts {
   readonly current: StorageLocation;
   /** The current location's path, e.g. "Archive room › Shelf A › Box 001". */
   readonly currentLabel: string;
+  /**
+   * Where in its current location it sits ("Folder 3"): the latest move's,
+   * or for a return that gives none, the one its normal location was given
+   * with. Null when none was given.
+   */
+  readonly position: string | null;
   /** The day it got there. */
   readonly since: string;
   /** Why it went there. */
@@ -242,6 +316,15 @@ export const MAX_STORAGE_LEVELS = 8;
 export const MAX_LEVEL_NAME_LENGTH = 60;
 export const MAX_LOCATION_NAME_LENGTH = 200;
 export const MAX_STORAGE_NOTE_LENGTH = 2000;
+export const MAX_CONTAINER_TYPE_LENGTH = 60;
+export const MAX_INDICATOR_LENGTH = 60;
+export const MAX_BARCODE_LENGTH = 64;
+export const MAX_POSITION_LENGTH = 100;
+export const MAX_PROFILE_NAME_LENGTH = 200;
+/** The largest inside dimension a profile may give (inches or centimetres). */
+export const MAX_PROFILE_DIMENSION = 10_000;
+/** The most container profiles one organization may have. */
+export const MAX_CONTAINER_PROFILES = 1000;
 /** The most locations one index may hold. */
 export const MAX_LOCATIONS = 200_000;
 /** The most moves one log may hold. */
@@ -255,6 +338,7 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ONE_LINE_BREAKS = /[\t\n\r\u2028\u2029]/;
+const BARCODE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 
 const FLAT_LIMITS = {
   maxDepth: 1,
@@ -279,7 +363,28 @@ const LOCATION_KEYS = [
   "level",
   "parentId",
   "container",
+  "containerType",
+  "indicator",
+  "barcode",
+  "profileId",
   "agentId",
+  "note",
+] as const;
+const CONTAINER_KEYS = ["containerType", "indicator", "barcode", "profileId"] as const;
+const CONTAINER_FIELD_NAMES: Readonly<Record<(typeof CONTAINER_KEYS)[number], string>> = {
+  containerType: "a container type",
+  indicator: "an indicator",
+  barcode: "a barcode",
+  profileId: "a container profile",
+};
+const PROFILE_KEYS = [
+  "id",
+  "organizationId",
+  "name",
+  "width",
+  "height",
+  "depth",
+  "unit",
   "note",
 ] as const;
 const MOVE_KEYS = [
@@ -287,6 +392,7 @@ const MOVE_KEYS = [
   "organizationId",
   "recordId",
   "locationId",
+  "position",
   "movedOn",
   "reason",
   "expectedReturnOn",
@@ -305,6 +411,30 @@ export function newLocationId(): LocationId {
 /** True if `value` is a well-formed location ID (lowercase version 4 UUID). */
 export function isLocationId(value: unknown): value is LocationId {
   return typeof value === "string" && UUID_V4.test(value);
+}
+
+/** Make a new random container profile ID. */
+export function newContainerProfileId(): ContainerProfileId {
+  return randomUUID() as ContainerProfileId;
+}
+
+/** True if `value` is a well-formed container profile ID (lowercase version 4 UUID). */
+export function isContainerProfileId(value: unknown): value is ContainerProfileId {
+  return typeof value === "string" && UUID_V4.test(value);
+}
+
+/**
+ * A barcode as compared and looked up: trimmed and upper-cased, so a scan
+ * finds a container whatever case its label was typed in. `undefined` when
+ * it isn't a well-formed barcode.
+ */
+export function barcodeKey(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_BARCODE_LENGTH || !BARCODE.test(trimmed)) {
+    return undefined;
+  }
+  return trimmed.toUpperCase();
 }
 
 /** Make a new random move ID. */
@@ -399,6 +529,17 @@ export function validateStorageLocation(input: unknown): Validated<StorageLocati
     if (!(LOCATION_KINDS as readonly unknown[]).includes(kind)) {
       issues.add(["kind"], "invalid_kind", `Kind must be one of: ${LOCATION_KINDS.join(", ")}.`);
     }
+    if (d.container !== true) {
+      for (const key of CONTAINER_KEYS) {
+        if (d[key] !== undefined) {
+          issues.add(
+            [key],
+            "not_a_container",
+            `Only a container (a box, a folder, a drawer) has ${CONTAINER_FIELD_NAMES[key]}.`,
+          );
+        }
+      }
+    }
     if (kind === "external") {
       if (d.level !== undefined) {
         issues.add(["level"], "external_level", "An outside location has no storage level.");
@@ -436,6 +577,7 @@ export function validateStorageLocation(input: unknown): Validated<StorageLocati
       if (d.container !== undefined && d.container !== true) {
         issues.add(["container"], "invalid_container", "container is true, or left out.");
       }
+      if (d.container === true) checkContainerFields(d, issues);
       if (d.agentId !== undefined) {
         issues.add(
           ["agentId"],
@@ -471,6 +613,9 @@ export function validateStorageMove(input: unknown): Validated<StorageMove> {
     }
     if (!isLocationId(d.locationId)) {
       issues.add(["locationId"], "invalid_id", "locationId must be a location ID.");
+    }
+    if (d.position !== undefined) {
+      checkLine(d.position, ["position"], "A position", MAX_POSITION_LENGTH, issues);
     }
     const reason = d.reason;
     const knownReason = (MOVE_REASONS as readonly unknown[]).includes(reason);
@@ -529,6 +674,48 @@ export function validateStorageMove(input: unknown): Validated<StorageMove> {
 }
 
 /**
+ * Check one container profile from untrusted input: an ID, the
+ * organization, a one-line name, three inside dimensions (numbers more than
+ * 0, at most `MAX_PROFILE_DIMENSION`) and their unit. Returns a fresh,
+ * frozen copy, or every problem found. Never throws.
+ */
+export function validateContainerProfile(input: unknown): Validated<ContainerProfile> {
+  return guarded(() => {
+    const issues = new IssueList();
+    const view = readTop(input, "A container profile must be a plain object.", FLAT_LIMITS, issues);
+    if (view === undefined) return { ok: false, issues: issues.items };
+    const d = view.data;
+    unknownKeys(d, PROFILE_KEYS, "a container profile", issues);
+    if (!isContainerProfileId(d.id)) {
+      issues.add(["id"], "invalid_id", "The profile ID must be a lowercase version 4 UUID.");
+    }
+    checkOrganization(d.organizationId, "Every container profile", issues);
+    checkOneLine(d.name, ["name"], "container profile", MAX_PROFILE_NAME_LENGTH, issues);
+    for (const key of ["width", "height", "depth"] as const) {
+      const value = d[key];
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        value <= 0 ||
+        value > MAX_PROFILE_DIMENSION
+      ) {
+        issues.add(
+          [key],
+          "invalid_dimension",
+          `The ${key} must be a number more than 0 and at most ${String(MAX_PROFILE_DIMENSION)}.`,
+        );
+      }
+    }
+    if (!(PROFILE_UNITS as readonly unknown[]).includes(d.unit)) {
+      issues.add(["unit"], "invalid_unit", `The unit must be one of: ${PROFILE_UNITS.join(", ")}.`);
+    }
+    checkNote(d.note, issues);
+    if (issues.count > 0) return { ok: false, issues: issues.items };
+    return { ok: true, value: view.copy as unknown as ContainerProfile };
+  }, "This container profile could not be read as plain data.");
+}
+
+/**
  * Make a new move with a fresh ID, recorded now, then validate it. `now` is
  * for tests; it defaults to the current time.
  */
@@ -571,6 +758,10 @@ interface IndexData {
   readonly byId: ReadonlyMap<LocationId, StorageLocation>;
   readonly children: ReadonlyMap<LocationId, readonly LocationId[]>;
   readonly labels: ReadonlyMap<LocationId, string>;
+  /** Containers by `barcodeKey`. */
+  readonly barcodes: ReadonlyMap<string, LocationId>;
+  /** The profiles given to `indexLocations`, by ID (empty when none were given). */
+  readonly profiles: ReadonlyMap<ContainerProfileId, ContainerProfile>;
 }
 
 const LOCATION_INDEXES = new WeakMap<object, IndexData>();
@@ -582,12 +773,20 @@ const LOCATION_INDEXES = new WeakMap<object, IndexData>();
  * no name, two siblings share a name (ignoring case), or anything belongs to
  * another organization (`mixed_organizations`). Never throws.
  */
-export function indexLocations(levels: unknown, locations: unknown): Validated<LocationIndex> {
+export function indexLocations(
+  levels: unknown,
+  locations: unknown,
+  profiles?: unknown,
+): Validated<LocationIndex> {
   try {
     const checkedLevels = validateStorageLevels(levels);
     if (!checkedLevels.ok) return prefixed(["levels"], checkedLevels.issues);
     const list = readList(locations, MAX_LOCATIONS, "locations");
     if (!list.ok) return list;
+    const checkedProfiles = profiles === undefined ? undefined : indexProfiles(profiles);
+    if (checkedProfiles !== undefined && !checkedProfiles.ok) {
+      return prefixed(["profiles"], checkedProfiles.issues);
+    }
     const issues = new IssueList();
     const valid: StorageLocation[] = [];
     list.value.forEach((given, i) => {
@@ -602,7 +801,8 @@ export function indexLocations(levels: unknown, locations: unknown): Validated<L
     });
     if (issues.count > 0) return { ok: false, issues: issues.items };
     const organizationId = checkedLevels.value.organizationId;
-    if (oneOrganization([checkedLevels.value, ...valid]) === "mixed") {
+    const profileList = checkedProfiles === undefined ? [] : [...checkedProfiles.value.values()];
+    if (oneOrganization([checkedLevels.value, ...valid, ...profileList]) === "mixed") {
       return { ok: false, issues: [mixedOrganizationsIssue([], "These locations and levels")] };
     }
     const levelNames = checkedLevels.value.levels;
@@ -618,7 +818,32 @@ export function indexLocations(levels: unknown, locations: unknown): Validated<L
     if (issues.count > 0) return { ok: false, issues: issues.items };
     const children = new Map<LocationId, LocationId[]>();
     const siblingNames = new Map<string, Set<string>>();
+    const barcodes = new Map<string, LocationId>();
     valid.forEach((loc, i) => {
+      if (loc.barcode !== undefined) {
+        // validateStorageLocation checked its form, so it has a key.
+        const key = barcodeKey(loc.barcode) ?? loc.barcode;
+        if (barcodes.has(key)) {
+          issues.add(
+            [i, "barcode"],
+            "duplicate_barcode",
+            `Two containers have the barcode ${shown(loc.barcode)}. Each barcode finds one container.`,
+          );
+        } else {
+          barcodes.set(key, loc.id);
+        }
+      }
+      if (
+        loc.profileId !== undefined &&
+        checkedProfiles !== undefined &&
+        !checkedProfiles.value.has(loc.profileId)
+      ) {
+        issues.add(
+          [i, "profileId"],
+          "unknown_profile",
+          `${shown(loc.name)} is made to a container profile that doesn't exist.`,
+        );
+      }
       if (loc.level !== undefined && loc.level >= levelNames.length) {
         issues.add(
           [i, "level"],
@@ -687,11 +912,161 @@ export function indexLocations(levels: unknown, locations: unknown): Validated<L
       byId,
       children: frozenChildren,
       labels,
+      barcodes,
+      profiles: checkedProfiles?.value ?? new Map(),
     });
     return { ok: true, value: index };
   } catch {
     return refused([], "unreadable", "The locations could not be read as plain data.");
   }
+}
+
+/** Check a list of container profiles: each valid, IDs and names (ignoring case) unique. */
+function indexProfiles(
+  input: unknown,
+): Validated<ReadonlyMap<ContainerProfileId, ContainerProfile>> {
+  const list = readList(input, MAX_CONTAINER_PROFILES, "container profiles");
+  if (!list.ok) return list;
+  const issues = new IssueList();
+  const byId = new Map<ContainerProfileId, ContainerProfile>();
+  const names = new Set<string>();
+  list.value.forEach((given, i) => {
+    if (issues.full) return;
+    const checked = validateContainerProfile(given);
+    if (!checked.ok) {
+      for (const found of checked.issues) issues.add([i, ...found.path], found.code, found.message);
+      return;
+    }
+    const profile = checked.value;
+    if (byId.has(profile.id)) {
+      issues.add([i, "id"], "duplicate_id", "Two container profiles have the same ID.");
+    }
+    const folded = fold(profile.name);
+    if (names.has(folded)) {
+      issues.add(
+        [i, "name"],
+        "duplicate_name",
+        `Two container profiles are called ${shown(profile.name)}.`,
+      );
+    }
+    names.add(folded);
+    byId.set(profile.id, profile);
+  });
+  if (issues.count > 0) return { ok: false, issues: issues.items };
+  if (oneOrganization([...byId.values()]) === "mixed") {
+    return { ok: false, issues: [mixedOrganizationsIssue([], "These container profiles")] };
+  }
+  return { ok: true, value: byId };
+}
+
+/**
+ * The container with this barcode (compared ignoring case and surrounding
+ * spaces, as a scanner or a person types it), or `undefined`.
+ */
+export function locationByBarcode(
+  index: LocationIndex,
+  barcode: unknown,
+): StorageLocation | undefined {
+  const data = indexData(index);
+  const key = barcodeKey(barcode);
+  if (data === undefined || key === undefined) return undefined;
+  const id = data.barcodes.get(key);
+  return id === undefined ? undefined : data.byId.get(id);
+}
+
+/** One container profile given to `indexLocations`, or `undefined`. */
+export function containerProfile(index: LocationIndex, id: unknown): ContainerProfile | undefined {
+  const data = indexData(index);
+  return data !== undefined && isContainerProfileId(id) ? data.profiles.get(id) : undefined;
+}
+
+/** Every container profile given to `indexLocations`, by name. */
+export function containerProfiles(index: LocationIndex): readonly ContainerProfile[] {
+  const data = indexData(index);
+  if (data === undefined) return Object.freeze([]);
+  return Object.freeze(
+    [...data.profiles.values()].sort(
+      (a, b) => a.name.localeCompare(b.name, "en", { numeric: true }) || (a.id < b.id ? -1 : 1),
+    ),
+  );
+}
+
+/** A container profile's inside volume in cubic feet (T-133f3). */
+export function profileCubicFeet(
+  profile: Pick<ContainerProfile, "width" | "height" | "depth" | "unit">,
+): number {
+  const inch = profile.unit === "cm" ? 1 / 2.54 : 1;
+  return (profile.width * inch * (profile.height * inch) * (profile.depth * inch)) / 1728;
+}
+
+/** "1 cubic foot", "2.5 cubic feet". */
+function feetWords(value: number): string {
+  return `${String(value)} cubic ${value === 1 ? "foot" : "feet"}`;
+}
+
+/** What "calculate extent" found (T-133f3, D-290). */
+export interface ExtentFound {
+  /** The outermost containers the records sit in. */
+  readonly containers: number;
+  /** Of those, how many have no profile, so their space is unknown. */
+  readonly withoutProfile: number;
+  /** The space the profiled ones take, in cubic feet, rounded to 0.01. */
+  readonly cubicFeet: number;
+  /** How many of the records have no current location in a container. */
+  readonly notInContainers: number;
+  /** A draft for the extent field, e.g. "3.5 cubic feet (12 boxes)", or null when nothing was found. */
+  readonly draft: string | null;
+}
+
+/**
+ * Calculate extent (ArchivesSpace's name): the outermost containers the
+ * given records are in now (folders count with their box), and the space
+ * their profiles take. Records not in any container are counted apart.
+ * Never throws.
+ */
+export function calculateExtent(log: MoveLog, recordIds: readonly RecordId[]): ExtentFound {
+  const data = logData(log);
+  const empty = { containers: 0, withoutProfile: 0, cubicFeet: 0, notInContainers: 0, draft: null };
+  if (data === undefined) return Object.freeze(empty);
+  const outer = new Set<LocationId>();
+  let loose = 0;
+  for (const recordId of new Set(recordIds)) {
+    const history = data.byRecord.get(recordId);
+    const last = history?.[history.length - 1];
+    let at = last === undefined ? undefined : data.index.byId.get(last.locationId);
+    let box: StorageLocation | undefined;
+    for (let i = 0; at !== undefined && i <= MAX_STORAGE_LEVELS; i += 1) {
+      if (at.container === true) box = at;
+      at = at.parentId === undefined ? undefined : data.index.byId.get(at.parentId);
+    }
+    if (box === undefined) loose += 1;
+    else outer.add(box.id);
+  }
+  let feet = 0;
+  let unknown = 0;
+  for (const id of outer) {
+    const box = data.index.byId.get(id);
+    const profile =
+      box?.profileId === undefined ? undefined : data.index.profiles.get(box.profileId);
+    if (profile === undefined) unknown += 1;
+    else feet += profileCubicFeet(profile);
+  }
+  const cubicFeet = Math.round(feet * 100) / 100;
+  const count = outer.size;
+  const boxes = `${String(count)} ${count === 1 ? "container" : "containers"}`;
+  const draft =
+    count === 0
+      ? null
+      : unknown === count
+        ? boxes
+        : `${feetWords(Math.max(Math.round(feet * 10) / 10, 0.1))} (${boxes}${unknown > 0 ? `, ${String(unknown)} of unknown size` : ""})`;
+  return Object.freeze({
+    containers: count,
+    withoutProfile: unknown,
+    cubicFeet,
+    notInContainers: loose,
+    draft,
+  });
 }
 
 /** True if `value` is an index made by `indexLocations`. */
@@ -809,11 +1184,12 @@ export function reindexLocations(
   log: MoveLog,
   levels: unknown,
   locations: unknown,
+  profiles?: unknown,
 ): Validated<{ readonly index: LocationIndex; readonly log: MoveLog }> {
   try {
     const data = logData(log);
     if (data === undefined) return notALog();
-    const index = indexLocations(levels, locations);
+    const index = indexLocations(levels, locations, profiles);
     if (!index.ok) return index;
     const next = indexData(index.value);
     if (next === undefined) return notAnIndex();
@@ -854,6 +1230,14 @@ function buildLog(
         [at, "locationId"],
         "unknown_location",
         "This move goes to a location that doesn't exist.",
+      );
+      continue;
+    }
+    if (move.position !== undefined && data.byId.get(move.locationId)?.kind === "external") {
+      issues.add(
+        [at, "position"],
+        "position_outside",
+        "A position is a place in one of the organization's own boxes or shelves, not outside.",
       );
       continue;
     }
@@ -1317,6 +1701,7 @@ function summarize(
     recordId,
     current,
     currentLabel,
+    position: positionOf(history, last),
     since: last.movedOn,
     reason: last.reason,
     normal: normal ?? null,
@@ -1325,6 +1710,23 @@ function summarize(
     expectedReturnOn: away ? state.due : null,
     lastMove: last,
   });
+}
+
+/**
+ * The latest move's position; for a `return` that gives none, the position
+ * of the placement or rehousing that made that location normal (a record
+ * coming back from a loan goes back into its own folder).
+ */
+function positionOf(history: readonly StorageMove[], last: StorageMove): string | null {
+  if (last.position !== undefined) return last.position;
+  if (last.reason !== "return") return null;
+  for (let i = history.length - 2; i >= 0; i -= 1) {
+    const move = history[i];
+    if (move !== undefined && NORMAL_LOCATION_REASONS.includes(move.reason)) {
+      return move.locationId === last.locationId ? (move.position ?? null) : null;
+    }
+  }
+  return null;
 }
 
 function makeLabel(loc: StorageLocation, byId: ReadonlyMap<LocationId, StorageLocation>): string {
@@ -1500,6 +1902,72 @@ function checkOneLine(
     );
   }
   return issues.count === before;
+}
+
+/** A one-line optional text field (not a name): trimmed, no breaks, not too long. */
+function checkLine(
+  value: JsonValue | undefined,
+  path: readonly (string | number)[],
+  what: string,
+  max: number,
+  issues: IssueList,
+): void {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    issues.add(
+      path,
+      "invalid_text",
+      `${what} is one line of text; leave it out when there is none.`,
+    );
+    return;
+  }
+  if (value !== value.trim()) {
+    issues.add(path, "untrimmed", `${what} starts or ends with spaces.`);
+  }
+  if (value.length > max) {
+    issues.add(path, "too_long", `${what} can be at most ${String(max)} characters.`);
+  }
+  if (ONE_LINE_BREAKS.test(value)) {
+    issues.add(
+      path,
+      "control_characters",
+      `${what} must be one line, with no tabs or line breaks.`,
+    );
+  }
+}
+
+/** A container's type, indicator, barcode and profile. */
+function checkContainerFields(
+  d: Readonly<Record<string, JsonValue | undefined>>,
+  issues: IssueList,
+): void {
+  if (d.containerType !== undefined) {
+    checkLine(
+      d.containerType,
+      ["containerType"],
+      "A container type",
+      MAX_CONTAINER_TYPE_LENGTH,
+      issues,
+    );
+  }
+  if (d.indicator !== undefined) {
+    checkLine(d.indicator, ["indicator"], "An indicator", MAX_INDICATOR_LENGTH, issues);
+  }
+  if (d.barcode !== undefined) {
+    if (
+      typeof d.barcode !== "string" ||
+      d.barcode !== d.barcode.trim() ||
+      barcodeKey(d.barcode) === undefined
+    ) {
+      issues.add(
+        ["barcode"],
+        "invalid_barcode",
+        `A barcode is letters and digits, with ".", "_" or "-" between them, at most ${String(MAX_BARCODE_LENGTH)} characters.`,
+      );
+    }
+  }
+  if (d.profileId !== undefined && !isContainerProfileId(d.profileId)) {
+    issues.add(["profileId"], "invalid_id", "profileId must be a container profile ID.");
+  }
 }
 
 export function checkNote(value: JsonValue | undefined, issues: IssueList): void {

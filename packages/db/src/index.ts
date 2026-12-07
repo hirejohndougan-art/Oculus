@@ -272,6 +272,20 @@ export {
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
 export {
+  MAX_AUTHORITIES,
+  MAX_LINKING_PAGE,
+  countAuthorities,
+  readAuthorities,
+  recordsLinkingTo,
+} from "./authorities.js";
+export type {
+  AuthorityRow,
+  AuthorityRows,
+  AuthoritySites,
+  LinkingRecord,
+  LinkingRecords,
+} from "./authorities.js";
+export {
   listRecords,
   listRecordTypes,
   MAX_LIST_LIMIT,
@@ -685,6 +699,7 @@ export {
   readStorage,
   saveStorageLevels,
   saveStorageLocation,
+  saveContainerProfile,
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";

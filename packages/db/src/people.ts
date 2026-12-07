@@ -881,6 +881,8 @@ export const DEFINITION_SUBJECTS = Object.freeze([
   // S-073: an install's themes, and a site's theme settings.
   "theme",
   "site_theme",
+  // T-133a: container profiles (0306).
+  "container_profile",
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 

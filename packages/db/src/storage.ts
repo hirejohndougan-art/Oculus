@@ -12,6 +12,8 @@
  * - `readStorage` reads the levels, every location and the whole move log.
  * - `saveStorageLevels`, `saveStorageLocation` (expected version; 0 makes
  *   one), `insertStorageMove` (moves are never changed or deleted).
+ * - `saveContainerProfile` (T-133a, D-290; `0306_container_profiles.sql`),
+ *   saved like a location; `readStorage` reads the profiles too.
  *
  * STAFF ONLY: nothing here may reach a public reply.
  */
@@ -24,6 +26,7 @@ export const STORAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]
   storage_levels: ["INSERT", "UPDATE"],
   storage_locations: ["INSERT", "UPDATE"],
   storage_moves: ["INSERT"],
+  storage_container_profiles: ["INSERT", "UPDATE"],
 });
 
 /** A stored, versioned definition (levels or a location). */
@@ -39,6 +42,8 @@ export interface StoredStorage {
   readonly levels: StoredDefinition | undefined;
   readonly locations: readonly StoredDefinition[];
   readonly moves: readonly unknown[];
+  /** Container profiles (T-133a), by ID. */
+  readonly profiles: readonly StoredDefinition[];
 }
 
 /** The organization's storage lock (D-115): every storage save takes it first. */
@@ -85,7 +90,7 @@ export async function readStorage(
   organizationId: OrganizationId,
 ): Promise<StoredStorage> {
   if (!isOrganizationId(organizationId)) {
-    return Object.freeze({ levels: undefined, locations: [], moves: [] });
+    return Object.freeze({ levels: undefined, locations: [], moves: [], profiles: [] });
   }
   // Shared: no save commits between the three reads (a save holds it exclusive).
   await lockStorage(db, organizationId, "shared");
@@ -100,16 +105,24 @@ export async function readStorage(
     SELECT definition FROM public.storage_moves
     WHERE organization_id = ${organizationId}::uuid
     ORDER BY recorded_at, id`);
+  const profiles = await db.rows<DefinitionRow>(sql`
+    SELECT definition, version, ${STAMP} AS updated_at FROM public.storage_container_profiles
+    WHERE organization_id = ${organizationId}::uuid
+    ORDER BY id`);
   return Object.freeze({
     levels: levels === undefined ? undefined : stored(levels),
     locations: Object.freeze(locations.map(stored)),
     moves: Object.freeze(moves.map((m) => m.definition)),
+    profiles: Object.freeze(profiles.map(stored)),
   });
 }
 
 export type StorageSaveOutcome =
   | { readonly ok: true; readonly value: StoredDefinition }
-  | { readonly ok: false; readonly code: "version_conflict" | "missing_record" };
+  | {
+      readonly ok: false;
+      readonly code: "version_conflict" | "missing_record" | "duplicate_barcode";
+    };
 
 function pgCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
@@ -175,8 +188,41 @@ export async function saveStorageLocation(
       : { ok: true, value: stored(row) };
   } catch (error) {
     if (pgCode(error) === "23503") return { ok: false, code: "missing_record" };
+    // storage_locations_barcode (0306): core refuses a taken barcode under the
+    // storage lock first, so this is only a last line.
+    if (pgCode(error) === "23505") return { ok: false, code: "duplicate_barcode" };
     throw error;
   }
+}
+
+/** Saves one container profile (a new one when `expectedVersion` is 0). */
+export async function saveContainerProfile(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  definition: unknown,
+  userId: string,
+  expectedVersion: number,
+): Promise<StorageSaveOutcome> {
+  const rows =
+    expectedVersion === 0
+      ? await db.rows<DefinitionRow>(sql`
+          INSERT INTO public.storage_container_profiles (organization_id, id, definition, updated_by)
+          VALUES (${organizationId}::uuid, ${id}::uuid, ${JSON.stringify(definition)}::jsonb,
+                  ${userId}::uuid)
+          ON CONFLICT (organization_id, id) DO NOTHING
+          RETURNING definition, version, ${STAMP} AS updated_at`)
+      : await db.rows<DefinitionRow>(sql`
+          UPDATE public.storage_container_profiles
+          SET definition = ${JSON.stringify(definition)}::jsonb, version = version + 1,
+              updated_by = ${userId}::uuid
+          WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
+            AND version = ${expectedVersion}
+          RETURNING definition, version, ${STAMP} AS updated_at`);
+  const [row] = rows;
+  return row === undefined
+    ? { ok: false, code: "version_conflict" }
+    : { ok: true, value: stored(row) };
 }
 
 /** Writes one move, written down at `recordedAt` (the move's own, from `storageNow`). */

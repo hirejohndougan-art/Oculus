@@ -22,6 +22,7 @@ import { Button, Note } from "../components/ui";
 import { AdminNav } from "../people/AdminNav";
 import { DonorNav } from "../accessions/DonorNav";
 import { LoanNav } from "../loans/LoanNav";
+import { StorageNav } from "../storage/StorageNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
@@ -339,6 +340,12 @@ export function Frame() {
                 Shared with this site
               </NavLink>
             </li>
+            <li>
+              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
+                <NavIcon id="address-book" />
+                Authorities
+              </NavLink>
+            </li>
             {abilities.data?.createKinds.includes("archival_unit") === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
@@ -388,6 +395,7 @@ export function Frame() {
         )}
         <DonorNav />
         <LoanNav />
+        <StorageNav />
         <AdminNav />
         {person.systemAdmin ? (
           <div className={styles.navGroup}>

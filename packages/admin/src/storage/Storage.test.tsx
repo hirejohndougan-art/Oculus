@@ -1,0 +1,343 @@
+// @vitest-environment jsdom
+// The Storage screen (T-133c1, D-290): rooms, shelves and containers as a
+// tree with each container's type, indicator, barcode and profile; a box
+// changed in place keeps the fields the form doesn't show and sends the
+// version read; a new container profile; the server's problem said in words;
+// the sidebar's link only for people who can read storage. Every place here
+// is invented.
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { locationToSave } from "./Storage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const A1 = {
+  siteId: SITE_1,
+  organizationId: ORG_A,
+  siteName: "Invented archive site",
+  organizationName: "Invented Archive",
+};
+const ROOM = "a1111111-1111-4111-8111-111111111111";
+const BOX = "a2222222-2222-4222-8222-222222222222";
+const PROFILE = "c1111111-1111-4111-8111-111111111111";
+
+const STORAGE = {
+  levels: { organizationId: ORG_A, levels: ["Room", "Shelf", "Box", "Folder"] },
+  levelsVersion: 0,
+  locations: [
+    {
+      location: {
+        id: ROOM,
+        organizationId: ORG_A,
+        kind: "storage",
+        name: "Invented Room",
+        level: 0,
+      },
+      version: 1,
+    },
+    {
+      location: {
+        id: BOX,
+        organizationId: ORG_A,
+        kind: "storage",
+        name: "Box 12",
+        level: 2,
+        parentId: ROOM,
+        container: true,
+        containerType: "Box",
+        indicator: "12",
+        barcode: "INV-12",
+        profileId: PROFILE,
+        note: "Invented note",
+      },
+      version: 3,
+    },
+  ],
+  profiles: [
+    {
+      profile: {
+        id: PROFILE,
+        organizationId: ORG_A,
+        name: "Invented carton",
+        width: 15,
+        height: 10,
+        depth: 5,
+        unit: "in",
+      },
+      version: 1,
+    },
+  ],
+};
+
+function server(routes: Record<string, Reply | ((s: unknown) => Reply)> = {}) {
+  return fakeServer({
+    "GET /api/me": [200, me([A1])],
+    "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+    "GET /api/storage": [200, STORAGE],
+    ...(routes as Record<string, Reply>),
+  });
+}
+
+describe("the Storage screen", () => {
+  it("shows rooms and boxes as a tree with each container's details", async () => {
+    server();
+    renderAt("/storage");
+    expect(await screen.findByRole("heading", { name: "Storage", level: 1 })).toBeTruthy();
+    const tree = await screen.findByRole("list", { name: "Locations" });
+    expect(within(tree).getByText("Invented Room", { selector: "a" })).toBeTruthy();
+    expect(within(tree).getByText("Box 12", { selector: "a" })).toBeTruthy();
+    expect(
+      within(tree).getByText(/Box · 12 · barcode INV-12 · Invented carton \(15 x 10 x 5 in\)/),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Rooms, shelves and boxes/ })).toBeTruthy();
+  });
+
+  it("changes a box in place, keeping what the form doesn't show, with the version read", async () => {
+    const sent = server({
+      [`PUT /api/storage/locations/${BOX}`]: [
+        200,
+        { location: STORAGE.locations[1]?.location, version: 4 },
+      ],
+    });
+    renderAt("/storage");
+    await userEvent.click(await screen.findByRole("button", { name: "Change Box 12" }));
+    const name = screen.getByRole("textbox", { name: /^Name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Box 12A");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v3"');
+    expect(put?.body).toEqual({
+      location: {
+        kind: "storage",
+        name: "Box 12A",
+        level: 2,
+        parentId: ROOM,
+        container: true,
+        containerType: "Box",
+        indicator: "12",
+        barcode: "INV-12",
+        profileId: PROFILE,
+        note: "Invented note",
+      },
+    });
+  });
+
+  it("says the server's problem in words", async () => {
+    server({
+      [`PUT /api/storage/locations/${BOX}`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["barcode"],
+              code: "duplicate_barcode",
+              message: "Another container has this barcode. Each barcode finds one container.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt("/storage");
+    await userEvent.click(await screen.findByRole("button", { name: "Change Box 12" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Another container has this barcode",
+    );
+  });
+
+  it("adds a container profile", async () => {
+    const sent = server({
+      "POST /api/storage/profiles": [201, { profile: STORAGE.profiles[0]?.profile, version: 1 }],
+    });
+    renderAt("/storage");
+    await userEvent.click(await screen.findByRole("button", { name: "Add a container profile" }));
+    const form = screen.getByRole("group", { name: "A new container profile" });
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Name/ }), "Invented flat box");
+    await userEvent.type(within(form).getByRole("textbox", { name: "Inside width" }), "20");
+    await userEvent.type(within(form).getByRole("textbox", { name: "Inside height" }), "16");
+    await userEvent.type(within(form).getByRole("textbox", { name: "Inside depth" }), "3");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "POST")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "POST")?.body).toEqual({
+      profile: { name: "Invented flat box", width: 20, height: 16, depth: 3, unit: "in" },
+    });
+  });
+
+  it("hides the sidebar link from people who can't read storage", async () => {
+    server({ "GET /api/storage": [403, { error: "not_permitted" }] });
+    renderAt("/storage");
+    expect(await screen.findByText(/You can't see storage/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Rooms, shelves and boxes/ })).toBeNull();
+  });
+});
+
+describe("locationToSave", () => {
+  const form = {
+    kind: "storage" as const,
+    name: " Shelf B ",
+    level: "1",
+    parentId: ROOM,
+    container: false,
+    containerType: "Box",
+    indicator: "1",
+    barcode: "X-1",
+    profileId: PROFILE,
+    note: "",
+  };
+
+  it("leaves a container's fields off a location that isn't one", () => {
+    expect(locationToSave(undefined, form)).toEqual({
+      kind: "storage",
+      name: "Shelf B",
+      level: 1,
+      parentId: ROOM,
+    });
+  });
+
+  it("keeps an outside location's agent, which the form doesn't show", () => {
+    const agentId = "e1111111-1111-4111-8111-111111111111";
+    expect(
+      locationToSave(
+        { id: BOX, kind: "external", name: "Invented studio", agentId },
+        { ...form, kind: "external", name: "Invented studio" },
+      ),
+    ).toEqual({ kind: "external", name: "Invented studio", agentId });
+  });
+});
+
+describe("a container's page (T-133c2)", () => {
+  const LETTERS = "e1111111-1111-4111-8111-111111111111";
+  const FOLDER = "a3333333-3333-4333-8333-333333333333";
+  const box = STORAGE.locations[1]?.location;
+  const contents = (records: unknown[]) => ({
+    location: box,
+    label: "Invented Room › Box 12",
+    profile: STORAGE.profiles[0]?.profile,
+    inside: [
+      {
+        location: { id: FOLDER, kind: "storage", name: "Folder 3", level: 3, parentId: BOX },
+        label: "Invented Room › Box 12 › Folder 3",
+      },
+    ],
+    records,
+  });
+
+  it("says what is in the box, with each record's folder and a link to it", async () => {
+    server({
+      [`GET /api/storage/locations/${BOX}/contents`]: [
+        200,
+        contents([{ recordId: LETTERS, locationId: BOX, position: "Folder 3" }]),
+      ],
+      [`GET /api/records/${LETTERS}`]: [
+        200,
+        { record: { id: LETTERS, title: "Invented letters", siteId: SITE_1 } },
+      ],
+    });
+    renderAt(`/storage/locations/${BOX}`);
+    expect(await screen.findByRole("heading", { name: "Box 12", level: 1 })).toBeTruthy();
+    expect(screen.getByText("Invented Room › Box 12")).toBeTruthy();
+    expect(screen.getByText("INV-12")).toBeTruthy();
+    expect(screen.getByText("Invented carton (15 x 10 x 5 in)")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Folder 3" }).getAttribute("href")).toBe(
+      `/storage/locations/${FOLDER}`,
+    );
+    const table = screen.getByRole("table", { name: "Records in Box 12" });
+    const link = await within(table).findByRole("link", { name: "Invented letters" });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${LETTERS}`);
+    expect(within(table).getByText("Folder 3")).toBeTruthy();
+  });
+
+  it("asks for everything inside when chosen", async () => {
+    const sent = server({
+      [`GET /api/storage/locations/${BOX}/contents`]: [200, contents([])],
+      [`GET /api/storage/locations/${BOX}/contents?within=true`]: [
+        200,
+        contents([{ recordId: LETTERS, locationId: FOLDER, position: null }]),
+      ],
+    });
+    renderAt(`/storage/locations/${BOX}`);
+    expect(await screen.findByText("No records you can see are here.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Show/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Also what is in/ }));
+    const table = await screen.findByRole("table", { name: "Records in Box 12" });
+    expect(within(table).getByText("A record")).toBeTruthy();
+    expect(sent.some((s) => s.path.endsWith("?within=true"))).toBe(true);
+  });
+
+  it("finds a box by its barcode, and says when none has it", async () => {
+    server({
+      "GET /api/storage/barcodes/inv-12": [
+        200,
+        { location: box, version: 3, label: "Invented Room › Box 12" },
+      ],
+      [`GET /api/storage/locations/${BOX}/contents`]: [200, contents([])],
+    });
+    const { router } = renderAt("/storage");
+    const field = await screen
+      .findByRole("searchbox", { name: /Find a container by barcode/ })
+      .catch(() => screen.getByRole("textbox", { name: /Find a container by barcode/ }));
+    await userEvent.type(field, "NOPE-1{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "No container has the barcode NOPE-1.",
+    );
+    await userEvent.clear(field);
+    await userEvent.type(field, "inv-12{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/storage/locations/${BOX}`);
+    });
+  });
+});
+
+describe("the shelf report (T-133c3)", () => {
+  it("lists each place with its boxes and the space they take", async () => {
+    server();
+    renderAt("/storage/shelf-report");
+    const table = await screen.findByRole("table", { name: "Containers on each shelf" });
+    const row = within(table).getByRole("row", { name: /Invented Room/ });
+    expect(within(row).getByRole("link", { name: "Invented Room" })).toBeTruthy();
+    // One 15 x 10 x 5 in carton: 750 cubic inches, about 0.4 cubic feet.
+    expect(within(row).getByText("0.4")).toBeTruthy();
+  });
+});
+
+describe("all containers at once (T-133f2)", () => {
+  it("lists boxes, downloads them as CSV with formulas made text, and changes the picked ones in one save", async () => {
+    const sent = server({
+      "POST /api/storage/location-changes": [200, { locations: [] }],
+    });
+    renderAt("/storage/containers");
+    const table = await screen.findByRole("table", { name: "All containers" });
+    expect(within(table).getByRole("link", { name: "Invented Room › Box 12" })).toBeTruthy();
+    await userEvent.click(
+      within(table).getByRole("checkbox", { name: "Pick Invented Room › Box 12" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Container profile/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "None" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change them" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "POST")).toBe(true);
+    });
+    const body = sent.find((s) => s.method === "POST")?.body as {
+      changes: { locationId: string; expectedVersion: number; location: Record<string, unknown> }[];
+    };
+    expect(body.changes).toHaveLength(1);
+    expect(body.changes[0]?.locationId).toBe(BOX);
+    expect(body.changes[0]?.expectedVersion).toBe(3);
+    expect(body.changes[0]?.location.profileId).toBeUndefined();
+    expect(body.changes[0]?.location.barcode).toBe("INV-12");
+    expect(body.changes[0]?.location.organizationId).toBeUndefined();
+    expect(await screen.findByText("Changed 1 container.")).toBeTruthy();
+  });
+});

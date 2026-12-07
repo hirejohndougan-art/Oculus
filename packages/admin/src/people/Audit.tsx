@@ -84,6 +84,7 @@ const SUBJECTS: Readonly<Record<string, string>> = {
   system_settings: "the System settings",
   theme: "the theme",
   site_theme: "the theme settings of the site",
+  container_profile: "the container profile",
 };
 
 const SHARE_STEPS: Readonly<Record<string, string>> = {

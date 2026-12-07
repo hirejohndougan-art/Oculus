@@ -36,6 +36,8 @@ import {
   SiteHome,
   SiteNewRecord,
   SiteBatchUpload,
+  SiteAuthorities,
+  SiteAuthority,
   SiteEadImport,
   SiteRecord,
   SiteReview,
@@ -51,6 +53,10 @@ import { DonorScreen, Donors } from "./accessions/Donors";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
+import { StorageScreen } from "./storage/Storage";
+import { ContainerScreen } from "./storage/Container";
+import { ShelfReportScreen } from "./storage/ShelfReport";
+import { BoxesScreen } from "./storage/Boxes";
 import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
@@ -187,6 +193,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
+          { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },
+          { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
@@ -213,6 +221,10 @@ export const ROUTES: RouteObject[] = [
           { path: "loans/overdue", element: <OverdueLoans /> },
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
+          { path: "storage", element: <StorageScreen /> },
+          { path: "storage/shelf-report", element: <ShelfReportScreen /> },
+          { path: "storage/containers", element: <BoxesScreen /> },
+          { path: "storage/locations/:locationId", element: <ContainerScreen /> },
           // Donor links (T-067d2) and signed forms (T-067f3), moved here from Intake (S-076).
           { path: "donor-links", element: <DonorLinks /> },
           { path: "signed-forms", element: <SignedForms /> },
