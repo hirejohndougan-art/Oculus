@@ -1,0 +1,59 @@
+# Backups: keeping copies, and putting one back
+
+For system managers. A backup is a copy of everything Oculus holds, so that a broken server, a mistake or a lost hosting account doesn't lose your collection's records.
+
+## What a backup holds
+
+- **A database backup** holds every record, every version of it, people's accounts, roles, donors, deeds' details and the settings you made in Oculus. It doesn't hold the files themselves (photos, scans, PDFs).
+- **A full backup** holds the database and every stored file: originals, deed scans, logos, thumbnails and zoom images, and the server's settings with every password and secret key left out. Once the collection's files are in, it can be many gigabytes.
+
+Every backup holds every private record, donor detail and person's account. Treat a downloaded backup like the donor files in a locked cabinet: keep it private, and never email it or put it in a shared folder.
+
+## Making backups on a schedule
+
+In **System settings › Backups**:
+
+1. Tick **Make backups on a schedule**, and choose every day or every week, the time and your time zone (such as `America/Chicago`).
+2. Choose **What to back up**. A full backup is refused when the server's disk would run short; **Work out its size now** says how big one would be and whether it fits.
+3. Choose how many backups to keep. When a new one is made, the oldest beyond that number is deleted from the server.
+4. **Save the schedule**. Oculus asks for your password and a two-step code first.
+
+The server's background job makes each backup (on shared hosting, the cron job your host runs every few minutes), so it may start a few minutes after the time you chose. **Back up now** asks for one at the next run. **Latest backups** shows each one and how it ended; a backup that failed, or one that started more than two hours late because the background job didn't run, also appears on the **Problems** list.
+
+If the tab says no connection for backups is set, or the server's PostgreSQL tools are too old, Oculus can't make backups on this server yet: whoever looks after the server can fix the first (see the admin guide), and until then keep your host's own backups (on SiteGround: Site Tools › Security › Backups).
+
+## Downloading a backup
+
+Next to each backup in **Latest backups**, **Download** asks for your password and a two-step code, then gives a link that:
+
+- works for 15 minutes, in your browser only (it is useless to anyone you might pass it to);
+- downloads the backup in parts of up to 128 MB, so a slow connection or a host's time limit doesn't cut off a large one. Download every part into the same folder. A part that stops halfway can be downloaded again; a part that finished can't, and once every part is downloaded the link is used up.
+
+Every link made and every download is in the change log (People › Audit trail).
+
+## Keep copies somewhere other than the server
+
+A backup that only lives on the server is lost with the server. Keep at least one copy elsewhere, and ideally follow the "3-2-1" habit archivists use: **three** copies, on **two** kinds of storage, **one** of them away from the building.
+
+- **Download a backup regularly**, for example a full backup once a month and a database backup once a week, on a day you will remember.
+- **Keep it on an encrypted drive or in encrypted storage** you control: a USB drive with BitLocker (Windows) or FileVault (Mac), or a cloud folder only your organization can open. A backup holds donors' details and people's accounts.
+- **Keep one copy off-site**: a drive kept by a board member at home, or your organization's own cloud storage, not just the office.
+- **Label each copy** with its date, and keep the older ones for a while: a mistake noticed late may only be undone from an older backup.
+- **Check now and then that a copy opens**: a full backup is an ordinary `.tar` file that any computer can list, and `npm run restore` checks every file in it before it changes anything.
+
+## Putting a backup back
+
+Restoring replaces everything with what the backup holds: anything changed since it was made is undone, and everyone is signed out. It is done on the server, usually by whoever installed Oculus, never from the admin.
+
+1. Copy the backup (every part, if it was downloaded in parts) to the server.
+2. Make an **empty** database for it, owned by a plain role, as the admin guide's restore steps say, and set `OCULUS_DATABASE_URL` to it.
+3. Run, for a full backup:
+
+   ```
+   npm run restore -- --files-into /path/to/an/empty/files-folder oculus-full-….oculus-full.tar
+   ```
+
+   For a database backup, leave out `--files-into`. For a backup in parts, name any one part: the parts are joined first, and every part must be there.
+
+4. Oculus checks the whole backup first: every file against the checksum the backup lists, and every original against its own name. If anything was damaged or changed, it stops and changes nothing. Then it restores the database, checks it, and writes the stored files into the empty folder.
+5. Set `OCULUS_FILES_DIR` to that folder, set again the settings the backup's `settings.txt` marks "left out" (passwords and keys are never in a backup), and start Oculus. Then check **People** before people sign in again.
