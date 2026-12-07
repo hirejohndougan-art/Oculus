@@ -816,7 +816,7 @@ export function definitionOperations(
           return refusal(
             ["key"],
             "invalid_key",
-            "A template key is lowercase letters, digits and hyphens, such as isadg-archival-unit.",
+            "A template key is 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter.",
           );
         }
         const label = own(input, "label");
