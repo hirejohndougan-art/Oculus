@@ -247,6 +247,7 @@ import type { DeedFormLinkMailInput } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
+import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -281,7 +282,10 @@ export interface ApiLogRecord {
     // Software updates (T-060): the step in `operation`, a version in `code`.
     | "update_event"
     // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.
-    | "oai_record_skipped";
+    | "oai_record_skipped"
+    // A look-up in an outside authority file failed (T-138f1): the source as
+    // `operation`, the reason as `code`; never the words looked up.
+    | "authority_lookup_failed";
   readonly operation?: string;
   readonly code?: string;
   readonly name?: string;
@@ -321,6 +325,8 @@ export interface StaffApiOptions {
   readonly backups?: BackupsApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
+  readonly authorityLookups?: AuthorityLookupOptions;
   /**
    * For donors' deed form links (T-067d2): each public site's origin, and
    * the mailer's sender for emailing a link.
@@ -2705,6 +2711,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),
+    ...authorityLookupApiRoutes({
+      log,
+      signedIn,
+      ...(options.authorityLookups === undefined ? {} : { lookups: options.authorityLookups }),
+    }),
     {
       method: "GET",
       path: "/api/templates",
