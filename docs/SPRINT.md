@@ -223,7 +223,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-327 (S-288 to S-289 released, unused) | E3 (2026-12-07; used, on main) | T-143e (D-327: a report as a printable PDF, its layout and limits); S-288 to S-289 follow-ups or questions for John |
 | migration 0327 (0322 released: G5 merged 0322 first), D-326 (S-282 to S-283 released, unused) | E3 (2026-12-07; used, on main) | T-143b (0327: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
 | D-325, S-280 to S-281 | E2 (2026-12-07) | T-135b (D-325: MARC import through the EAD import); S-280 to S-281 follow-ups or questions for John |
-| migration 0325 (0320 released: main reached 0321 first) | E1 (2026-12-07) | T-155b1 (relationship types) |
+| migration 0331 (0320 and 0325 released: main reached 0321, then 0327, first) | E1 (2026-12-07) | T-155b1 (relationship types) |
 | D-318 | E1 (2026-12-07) | T-155a (the flexible data model's shapes) |
 | D-317 | E1 (2026-12-07) | T-153a (duplicate a record: what is copied) |
 | migration 0328 (built as 0312: main reached 0322, and 0325 to 0327 were reserved), D-316, S-274 to S-275 | E4 (2026-12-07) | T-154a (0328: exhibitions and the objects shown; D-316: physical exhibitions, from Spectrum 5.1 and CollectionSpace); S-274 to S-275 follow-ups or questions for John |
