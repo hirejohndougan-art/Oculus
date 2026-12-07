@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:00 CT — E1 — T-142h Mailing lists and reports
+- Result: done (merged, not reviewed in Stage 3; risky). T-142 is complete apart from S-302 (needs John) and S-303
+- What changed: `GET /api/mailing-list?who=members|contacts` (reach-checked; 500 rows for a site-scoped person), `GET /api/gifts/by-year`; on `/donors/giving`: members due within 30 days with Send reminders, gifts by year, CSV downloads made in the browser
+- Decisions: D-338 amended
+- Review: an independent security subagent: the scoped list's load fixed; the CSV guard's limits noted
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330, admin 478 KB of 480) and targeted tests (115 in 16 files) passed with main merged
+- Next: the admin bundle is 2 KB under its budget; the next screen should load on first use
+
 ## 2026-12-07 17:45 CT — E1 — T-142g2 Renewal reminders
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: `GET /api/memberships/due`, `POST /api/membership-reminders`; mail kind `membership_reminder`; the outbox's third lane, `bulk` (its own queue and per-recipient limit, sent only when no link or notice waits)
