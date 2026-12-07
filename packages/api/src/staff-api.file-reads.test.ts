@@ -898,8 +898,10 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     const first = await send(fileUrl(asset, bigId, "thumbnail"), { as: "cataloger", to });
     expect(first.status).toBe(422);
     expect(first.json.error).toBe("thumbnail_not_here");
-    // Remembered only for a while (the host may change), and said again from the cache.
-    expect(existsSync(thumbPath(big, "timeout"))).toBe(true);
+    // Remembered only for a while (the host may change), and said again from
+    // the cache: under its own marker since S-172 (was the timeout's).
+    expect(existsSync(thumbPath(big, "nothere"))).toBe(true);
+    expect(existsSync(thumbPath(big, "timeout"))).toBe(false);
     expect(existsSync(thumbPath(big, "none"))).toBe(false);
     const again = await send(fileUrl(asset, bigId, "thumbnail"), { as: "cataloger", to });
     expect(again.json.error).toBe("thumbnail_not_here");
@@ -916,6 +918,30 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     expect(existsSync(thumbPath(bombs.small, "none"))).toBe(true);
     await here.close();
   }, 60_000);
+
+  it("never shows a decoder process's timeout, cached before a move in process, as too large here (S-172)", async () => {
+    // A decoder process that timed out: remembered for a while.
+    const slow: ThumbnailRenderer = {
+      render: () => Promise.resolve({ ok: false, code: "timeout" }),
+      processesStarted: () => 1,
+      close: () => Promise.resolve(),
+    };
+    const before = await serveAlso({ thumbnails: slow, thumbnailLimits: { perMinute: 1000 } });
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented slow photograph"));
+    const body = makeJpeg(52, 36);
+    const id = await add(asset, body, "slow.jpg");
+    const first = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger", to: before });
+    expect(first.json.error).toBe("no_thumbnail");
+    expect(existsSync(thumbPath(body, "timeout"))).toBe(true);
+    // Then the host moves images in process: the cached timeout still says
+    // only that there is no thumbnail for now, never "too large here".
+    const here = createInProcessRenderer();
+    const after = await serveAlso({ thumbnails: here, thumbnailLimits: { perMinute: 1000 } });
+    const again = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger", to: after });
+    expect(again.status).toBe(422);
+    expect(again.json.error).toBe("no_thumbnail");
+    await here.close();
+  });
 
   it("frees its slot and closes the copy when the renderer throws (review 2, B1)", async () => {
     let calls = 0;

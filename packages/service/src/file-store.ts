@@ -347,10 +347,14 @@ export interface FileStore {
     organizationId: OrganizationId,
     sha256: string,
     size: string,
-  ): Promise<Uint8Array | "none" | { readonly timedOutAt: number } | undefined>;
+  ): Promise<
+    Uint8Array | "none" | { readonly timedOutAt: number; readonly notHere?: true } | undefined
+  >;
   /**
    * Caches a thumbnail, `"none"` (the decoder refused it: never tried
-   * again) or `"timeout"` (too slow: tried again after a while): written
+   * again), `"timeout"` (too slow: tried again after a while) or
+   * `"not_here"` (too large to make in process, T-111f: tried again after
+   * a while, and said so meanwhile, S-172): written
    * to a temporary file, then renamed into place. Kept only while the
    * content's copy is in place: one written for a copy that has gone (to
    * the trash, say) is taken out again at once.
@@ -359,7 +363,7 @@ export interface FileStore {
     organizationId: OrganizationId,
     sha256: string,
     size: string,
-    jpeg: Uint8Array | "none" | "timeout",
+    jpeg: Uint8Array | "none" | "timeout" | "not_here",
   ): Promise<void>;
   /**
    * A cached IIIF rendering (T-058c2): the JPEG of one listed tile or size
@@ -1167,6 +1171,13 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       // was written by the decoder before it read large JPEGs, so it is
       // tried once more (and the old marker left to go with its copy).
       if (await plainFile(join(folder, `${sha256}.${REFUSAL_MARKER}`), 0)) return "none";
+      // Too large to make in process (S-172): its own marker, so a real
+      // timeout written before a move in process is never shown as this.
+      const notHere = join(folder, `${sha256}.v1.nothere`);
+      if (await plainFile(notHere, 0)) {
+        const info = await lstat(notHere);
+        return { timedOutAt: info.mtimeMs, notHere: true };
+      }
       const timeout = join(folder, `${sha256}.v1.timeout`);
       if (await plainFile(timeout, 0)) {
         const info = await lstat(timeout);
@@ -1255,7 +1266,9 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
             ? `${sha256}.${REFUSAL_MARKER}`
             : jpeg === "timeout"
               ? `${sha256}.v1.timeout`
-              : `${sha256}.${THUMBNAIL_JPEG}`;
+              : jpeg === "not_here"
+                ? `${sha256}.v1.nothere`
+                : `${sha256}.${THUMBNAIL_JPEG}`;
         await rename(temporaryPath, join(folder, name));
         placed = true;
         // A thumbnail (or marker) finished after its copy was trashed (a
