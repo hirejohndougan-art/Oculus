@@ -35,6 +35,7 @@
  * sign-in rate limits included; every request pays the server's start-up.
  */
 import { realpathSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { argon2OnMainThread } from "@oculus/core";
@@ -90,9 +91,10 @@ export interface CgiRequest {
    */
   readonly bodyFile?: unknown;
   /**
-   * The front sends a large answer's body from a file (S-199, D-282): true
-   * from an index.php that does, so an answer over 256 KiB comes back as
-   * `CgiAnswer.bodyFile`, never base64 in the JSON.
+   * The front sends a large answer's body from a file (S-199, D-282): its
+   * body folder, from an index.php that does; when it is this process's
+   * too, an answer over 256 KiB comes back as `CgiAnswer.bodyFile`, never
+   * base64 in the JSON.
    */
   readonly answerToFile?: unknown;
   /** The client's address as the web server saw it. */
@@ -424,12 +426,20 @@ export async function answerWithServer(
   };
 }
 
-/** The body folder for a request's answer, when its front takes answers in a file. */
+/**
+ * The body folder for a request's answer: only when its front takes answers
+ * in a file and names the same body folder as this process's (an
+ * always-running app with other settings answers inline instead, never in a
+ * file the front would refuse).
+ */
 export function answerDirFor(
   request: Pick<CgiRequest, "answerToFile">,
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  return request.answerToFile === true ? bodyDirOf(env) : undefined;
+  const own = bodyDirOf(env);
+  const front = request.answerToFile;
+  if (typeof front !== "string" || !isAbsolute(front) || !isAbsolute(own)) return undefined;
+  return resolve(front) === resolve(own) ? own : undefined;
 }
 
 async function readStdin(): Promise<string> {

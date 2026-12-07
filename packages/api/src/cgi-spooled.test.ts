@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { answerCgiRequest, answerWithServer, requestBodyFile } from "./cgi.js";
+import { answerCgiRequest, answerDirFor, answerWithServer, requestBodyFile } from "./cgi.js";
 import type { OculusRoute } from "./routes.js";
 import { openSpooledBody } from "./spooled-body.js";
 import { testServer } from "./test-server.fixtures.js";
@@ -206,5 +206,23 @@ describe("a large answer in one-request mode (S-199)", () => {
       chmodSync(dir, 0o700);
     }
     expect((await get(300 * 1024, "relative/bodies")).bodyFile).toBeUndefined();
+  });
+});
+
+describe("whether an answer may go back in a file", () => {
+  it("only when the front names this process's own body folder", () => {
+    const env = { OCULUS_BODY_DIR: "/home/u/.oculus-bodies" };
+    expect(answerDirFor({ answerToFile: "/home/u/.oculus-bodies" }, env)).toBe(
+      "/home/u/.oculus-bodies",
+    );
+    expect(answerDirFor({ answerToFile: "/home/u/./.oculus-bodies/" }, env)).toBe(
+      "/home/u/.oculus-bodies",
+    );
+    expect(answerDirFor({ answerToFile: "/home/other/.oculus-bodies" }, env)).toBeUndefined();
+    expect(answerDirFor({ answerToFile: true }, env)).toBeUndefined();
+    expect(answerDirFor({}, env)).toBeUndefined();
+    expect(
+      answerDirFor({ answerToFile: "relative" }, { OCULUS_BODY_DIR: "relative" }),
+    ).toBeUndefined();
   });
 });

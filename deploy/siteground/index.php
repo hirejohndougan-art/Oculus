@@ -141,8 +141,8 @@ $request = json_encode([
     'headers' => (object) $headers,
     'body' => base64_encode($bodyInline),
     'bodyFile' => $bodyFile,
-    // A large answer comes back in a file of the body folder (S-199).
-    'answerToFile' => true,
+    // A large answer comes back in a file of this body folder (S-199).
+    'answerToFile' => oculusBodyDir($env),
     'remoteAddress' => $_SERVER['REMOTE_ADDR'] ?? '',
     'https' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
     'phpLimits' => (object) $phpLimits,
@@ -222,8 +222,12 @@ function oculusBodyDir($env) {
 function oculusBodyDirUsable($dir) {
     if ($dir === '' || $dir[0] !== '/' || !is_dir($dir) || is_link($dir)) return false;
     clearstatcache(true, $dir);
-    if ((fileperms($dir) & 0022) !== 0) return false;
+    if ((fileperms($dir) & 0077) !== 0) return false;
     if (function_exists('posix_geteuid') && fileowner($dir) !== posix_geteuid()) return false;
+    // Never under the web server's folder, where a file could be fetched.
+    $real = realpath($dir);
+    $web = realpath(__DIR__);
+    if ($real === false || ($web !== false && ($real === $web || strpos($real . '/', $web . '/') === 0))) return false;
     return true;
 }
 
@@ -234,6 +238,7 @@ function oculusBodyDirUsable($dir) {
  */
 function oculusAnswerFile($path, $env) {
     if (!is_string($path) || !preg_match('#/body-[0-9a-f]{32}\.tmp$#', $path)) return null;
+    if (!oculusBodyDirUsable(oculusBodyDir($env))) return null;
     $dir = realpath(oculusBodyDir($env));
     if ($dir === false || realpath(dirname($path)) !== $dir) return null;
     $file = $dir . '/' . basename($path);
@@ -400,8 +405,16 @@ function oculusSend($answer, $env) {
         if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200 && $size <= 4 * 1024 * 1024) {
             oculusKeepCopy($mark, (string) file_get_contents($file), $env);
         }
-        if ($size !== false) header('Content-Length: ' . $size);
-        while (ob_get_level() > 0) ob_end_flush();
+        // With PHP's own compression on, its buffer compresses the file as
+        // it passes (no length, never ended here); otherwise the length is
+        // the file's and the bytes go straight out.
+        $zlib = strtolower(trim((string) ini_get('zlib.output_compression')));
+        if (in_array($zlib, ['', '0', 'off', 'false', 'no'], true)) {
+            if ($size !== false) header('Content-Length: ' . $size);
+            for ($level = ob_get_level(); $level > 0; $level--) {
+                if (!@ob_end_flush()) break;
+            }
+        }
         readfile($file);
         return;
     }

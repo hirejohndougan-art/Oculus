@@ -126,8 +126,8 @@ file. Create it only when you migrate or update, and delete it afterwards.
    request's body over 256 KiB (an upload) is copied by `index.php` in small
    pieces to a file of its own in `~/.oculus-bodies` (made mode 700; the
    file mode 600; `OCULUS_BODY_DIR` in `~/oculus.env` names another folder,
-   an absolute path outside `public_html` that only this account may write
-   to), and Oculus reads it from there; an answer over 256 KiB (a PDF, a
+   an absolute path outside `public_html`, a real folder and not a link,
+   that only this account may open (mode 700)), and Oculus reads it from there; an answer over 256 KiB (a PDF, a
    scan) comes back the same way. So `memory_limit` no longer limits
    uploads (an `index.php` from before S-199 held each upload in memory four
    times, and a 6 MB PDF ran out of memory). Each file is deleted when its

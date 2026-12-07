@@ -21,6 +21,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { phpLimitsFrom, phpUploadBytes } from "./php-limits.js";
 
@@ -188,8 +189,63 @@ describe.skipIf(!hasPhp())("index.php spools large bodies (S-199)", () => {
     const got = await post(Buffer.from("x"), "application/json", "/answer-file");
     expect(got.status).toBe(200);
     expect(got.text).toBe("q".repeat(600000));
-    expect(request().answerToFile).toBe(true);
+    expect(request().answerToFile).toBe(join(home, ".oculus-bodies"));
     expect(readdirSync(join(home, ".oculus-bodies"))).toEqual([]);
+  }, 20_000);
+
+  it("sends a file answer through PHP's own compression when that is on", async () => {
+    // A second PHP server with zlib.output_compression on.
+    const zport = await freePort();
+    const z = spawn(
+      "php",
+      [
+        "-d",
+        "zlib.output_compression=4096",
+        "-S",
+        `127.0.0.1:${String(zport)}`,
+        "-t",
+        web,
+        join(web, "index.php"),
+      ],
+      { env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, stdio: "ignore" },
+    );
+    try {
+      let text = "";
+      for (let i = 0; i < 100 && text === ""; i++) {
+        text = await new Promise<string>((resolve) => {
+          const req = httpRequest(
+            {
+              host: "127.0.0.1",
+              port: zport,
+              method: "POST",
+              path: "/answer-file",
+              headers: { "content-type": "application/json", "accept-encoding": "gzip" },
+            },
+            (res) => {
+              const chunks: Buffer[] = [];
+              res.on("data", (c: Buffer) => chunks.push(c));
+              res.on("end", () => {
+                const raw = Buffer.concat(chunks);
+                resolve(
+                  res.headers["content-encoding"] === "gzip"
+                    ? gunzipSync(raw).toString()
+                    : raw.toString(),
+                );
+              });
+            },
+          );
+          req.on("error", () => {
+            setTimeout(() => {
+              resolve("");
+            }, 50);
+          });
+          req.end("x");
+        });
+      }
+      expect(text).toBe("q".repeat(600000));
+    } finally {
+      z.kill();
+    }
   }, 20_000);
 
   it("never sends a file outside the body folder as an answer", async () => {

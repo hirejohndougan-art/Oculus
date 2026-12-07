@@ -182,7 +182,10 @@ describe.skipIf(!hasPhpCurl())("index.php and the always-running app (S-186b)", 
     expect(await run("POST", "/api/x")).toBe("from one-request mode");
     expect(nodeCalls()).toBe(before + 1);
     expect(existsSync(down())).toBe(false);
-    expect(seen[0]?.body).toMatchObject({ answerToFile: true, bodyFile: null });
+    expect(seen[0]?.body).toMatchObject({
+      answerToFile: join(home, ".oculus-bodies"),
+      bodyFile: null,
+    });
     behave = answer("from the always-running app");
     expect(await run("GET", "/")).toBe("from the always-running app");
   });

@@ -102,8 +102,8 @@ export async function openSpooledBody(path: unknown, bodyDir: string): Promise<S
   if (given !== dir) return refused("not in the body folder");
   try {
     const dirStats = await lstat(dir);
-    // Nobody else may put a file or a link here (mode 700 by the front).
-    if (!dirStats.isDirectory() || !ownedPrivately(dirStats, 0o022)) {
+    // Nobody else may list it or put a file or a link here (mode 700).
+    if (!dirStats.isDirectory() || !ownedPrivately(dirStats, 0o077)) {
       return refused("the body folder is not this account's alone");
     }
   } catch {
@@ -188,7 +188,7 @@ export async function spoolAnswer(bodyDir: string, bytes: Uint8Array): Promise<s
     await mkdir(bodyDir, { recursive: true, mode: 0o700 });
     const dir = await realpath(bodyDir);
     const stats = await lstat(dir);
-    if (!stats.isDirectory() || !ownedPrivately(stats, 0o022)) return undefined;
+    if (!stats.isDirectory() || !ownedPrivately(stats, 0o077)) return undefined;
     path = join(dir, `body-${randomBytes(16).toString("hex")}.tmp`);
     const handle = await open(
       path,
