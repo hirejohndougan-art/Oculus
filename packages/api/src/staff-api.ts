@@ -3317,6 +3317,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       method: "DELETE",
       path: "/api/records/:id/sites/:siteId",
       handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const result = await service.stopShowingOnSite(context, recordId(request), {
           siteId: request.params.siteId ?? "",
         });

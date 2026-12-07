@@ -147,7 +147,23 @@ interface Who {
   actor: string;
 }
 
-export function siteShowingOperations(run: Runner): SiteShowingOperations {
+export function siteShowingOperations(
+  run: Runner,
+  /**
+   * The deployment's `mayChangePublicOutput` (service.ts): asked too before a
+   * showing is started, or stopped by the record's own side, so a deployment
+   * that narrows who changes public output narrows this as well.
+   */
+  mayChangePublicOutput?: (
+    tx: Queryable,
+    request: {
+      readonly organizationId: OrganizationId;
+      readonly actor: string;
+      readonly recordId: RecordId;
+      readonly change: "publish" | "withdraw";
+    },
+  ) => Promise<ServiceRefusal | undefined>,
+): SiteShowingOperations {
   /**
    * The record under its row lock, and what the person may do with it: `view`
    * (edit or publish it), `publish` (`records.publish` at its home). Takes
@@ -303,6 +319,13 @@ export function siteShowingOperations(run: Runner): SiteShowingOperations {
         const site = await siteOf(tx, who, request);
         if (!site.ok) return site;
         if (!found.publishes || !publishesSite(found.access, site.siteId)) return NOT_PERMITTED();
+        const hook = await mayChangePublicOutput?.(tx, {
+          organizationId: who.organizationId,
+          actor: who.actor,
+          recordId: found.recordId,
+          change: "publish",
+        });
+        if (hook) return hook;
         if (!found.published) return NOT_PUBLISHED();
         if (site.siteId === found.homeSiteId) return HOME_SITE();
         try {
@@ -345,6 +368,15 @@ export function siteShowingOperations(run: Runner): SiteShowingOperations {
         if (!found.ok) return found;
         if (!found.publishes && !publishesSite(found.access, site.siteId)) return NOT_PERMITTED();
         if (site.siteId === found.homeSiteId) return HOME_SITE();
+        if (!publishesSite(found.access, site.siteId)) {
+          const hook = await mayChangePublicOutput?.(tx, {
+            organizationId: who.organizationId,
+            actor: who.actor,
+            recordId: found.recordId,
+            change: "withdraw",
+          });
+          if (hook) return hook;
+        }
         // Not shown there: nothing to stop.
         await deleteShowing(tx, who.organizationId, found.recordId, site.siteId, found.userId);
         return { ok: true, value: stopped };
@@ -358,9 +390,12 @@ export function siteShowingOperations(run: Runner): SiteShowingOperations {
         if (!isSiteId(siteId) || (await readSite(tx, who.organizationId, siteId)) === undefined) {
           return UNKNOWN_SITE();
         }
+        // Staff titles are listed: only someone who sees the whole of the
+        // site's catalog, and manages or publishes it, reads them.
         if (
-          !permits(access.value, "site.settings", { on: "site", siteId }) &&
-          !publishesSite(access.value, siteId)
+          (!permits(access.value, "site.settings", { on: "site", siteId }) &&
+            !publishesSite(access.value, siteId)) ||
+          !holdsForWholeCatalog(access.value, "records.view", siteId)
         ) {
           return UNKNOWN_SITE();
         }

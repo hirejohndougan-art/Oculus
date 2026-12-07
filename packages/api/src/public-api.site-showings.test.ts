@@ -380,6 +380,13 @@ describe("showing a published record on more than one site", () => {
       headers,
     });
     expect(stopped.statusCode).toBe(200);
+    const withBody = await app.inject({
+      method: "DELETE",
+      url: `/api/records/${id}/sites/${w.a2}`,
+      headers,
+      payload: { siteId: w.a2 },
+    });
+    expect(withBody.statusCode).toBe(400);
     await absentOn("[::1]", id);
     const noCsrf = await app.inject({
       method: "POST",
@@ -446,5 +453,35 @@ describe("the database's own rules (0298), for any writer", () => {
     ).toBe("record_site_showing_events_append_only");
     expect((await get("[::1]", `/records/${id}`)).statusCode).toBe(200);
     await absentOn("127.0.0.1:8003", id);
+  });
+});
+
+describe("a deployment's own rule for changing public output", () => {
+  it("is asked before a record is shown on another site", async () => {
+    const asked: string[] = [];
+    const narrow = await makeWorld({
+      mayChangePublicOutput: (_tx, request) => {
+        asked.push(request.change);
+        return Promise.resolve(
+          request.change === "publish" && asked.length > 1
+            ? { ok: false, issues: [{ path: [], code: "not_permitted", message: "No." }] }
+            : undefined,
+        );
+      },
+    });
+    try {
+      const made = await makeObject(narrow, narrow.a, narrow.a1, "An invented lantern, narrowed");
+      await publishAs(narrow, narrow.a, made.id);
+      const refused = await narrow.service.showOnSite(
+        { organizationId: narrow.a, actor: actorOf(narrow.root) },
+        made.id,
+        { siteId: narrow.a2 },
+      );
+      expect(codes(refused)).toEqual(["not_permitted"]);
+      expect(asked).toEqual(["publish", "publish"]);
+    } finally {
+      await narrow.db.close();
+      await narrow.testDb.drop();
+    }
   });
 });
