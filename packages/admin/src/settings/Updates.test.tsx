@@ -165,6 +165,50 @@ describe("the Updates screen", () => {
       }
     });
 
+    it("shows the versions in words, what the update brings, and one Update button (S-330)", async () => {
+      const user = userEvent.setup();
+      let asked = false;
+      const sent = fakeServer({
+        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+        "GET /api/people": [403, { error: "not_permitted" }],
+        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        "GET /api/system/update": () => [
+          200,
+          {
+            ...status({ ...checked, state: "waiting_for_build", latest: B }),
+            gitCheckRequestedAt: asked ? "2026-12-07T22:40:00Z" : null,
+            gitVersions: {
+              at: "2026-12-07T22:00:00Z",
+              running: { commit: A, version: "2026.12.07.1620", database: 351 },
+              latest: { commit: B, version: "2026.12.07.2205", database: 351 },
+              databaseChanges: 0,
+              changes: [
+                { id: "S-327", title: "Backups without any XML function" },
+                { id: "S-328", title: "A person's update run doesn't wait 30 minutes" },
+              ],
+              more: 3,
+            },
+          },
+        ],
+        "POST /api/system/update/git-check": () => {
+          asked = true;
+          return [200, { gitCheckRequestedAt: "2026-12-07T22:40:00Z" }];
+        },
+      });
+      renderAt("/settings/updates");
+      expect(
+        await screen.findByText(/website version 2026\.12\.07\.1620, database version 351/),
+      ).toBeTruthy();
+      expect(screen.getByText(/website version 2026\.12\.07\.2205/)).toBeTruthy();
+      expect(screen.getByText(/with no database changes/)).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "What the update brings" })).toBeTruthy();
+      expect(screen.getByText(/Backups without any XML function/)).toBeTruthy();
+      expect(screen.getByText("And 3 more.")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Update" }));
+      expect(await screen.findByText(/You can leave this page/)).toBeTruthy();
+      expect(sent.some((x) => x.path === "/api/system/update/git-check")).toBe(true);
+    });
+
     it("keeps the set-up message where the server isn't told about the script", async () => {
       server({ ...status(null) });
       renderAt("/settings/updates");

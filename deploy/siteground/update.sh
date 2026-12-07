@@ -65,6 +65,8 @@ REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-request"
 # password in it) and what this script tells the tab while installing it.
 DB_REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-db-request"
 DB_PROGRESS_FILE="$(dirname "$STATUS_FILE")/oculus-update-db-progress.json"
+# The readable versions were last worked out for this pair of commits (S-330).
+VERSIONS_KEY="$STATE/.oculus-update-versions-key"
 ENV_FILE="${OCULUS_ENV_FILE:-$HOME/oculus.env}"
 NODE="${OCULUS_NODE_BIN:-/usr/local/bin/node}"
 # The admin's Vite build is run by node itself, not through npm, so it can
@@ -217,17 +219,52 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     exit 0
   fi
 fi
-# This run answers any "Check for updates now" waiting.
+# This run answers any "Check for updates now" waiting. Asked for in the
+# admin, it is a person's run (S-328): no waiting for a published build, and
+# its progress goes to the tab (S-330).
+ASKED_IN_ADMIN=""
+[ -f "$REQUEST_FILE" ] && ASKED_IN_ADMIN=yes
 rm -f "$REQUEST_FILE"
 RESULT="" CUR="" NEW="" MIGRATIONS=0
 # From the admin (T-126): the owner's settings, in memory only.
 FROM_ADMIN="" OWNER_ENV="" STEP="" BACKUP_SHOWN=""
+# Progress for the tab (T-126, S-330): an install from the admin, or an
+# update without database changes asked for there ("Update now"). Each step
+# with when it began, and a heartbeat: the file is touched every 15 seconds
+# while the run works, so a long build or backup still shows it is alive.
+PROGRESS_CODE="" STARTED_AT="" STEPS_JSON="" LAST_STEP="" HEART=""
 db_progress() {
-  [ -n "$FROM_ADMIN" ] || return 0
-  printf '{"version":1,"at":"%s","state":"%s","commit":"%s","step":"%s","backup":"%s"}\n' \
-    "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$1" "$NEW" "${2:-}" "$BACKUP_SHOWN" \
+  [ -n "$FROM_ADMIN" ] || [ -n "$PROGRESS_CODE" ] || return 0
+  local now kind=database step="${2:-$1}"
+  now="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  [ -n "$STARTED_AT" ] || STARTED_AT="$now"
+  [ -n "$PROGRESS_CODE" ] && kind=code
+  case "$1" in
+    failed | updated) ;;
+    *)
+      case "$step" in
+        building | backing_up | migrating | granting | placing | switching)
+          if [ "$step" != "$LAST_STEP" ]; then
+            STEPS_JSON="${STEPS_JSON:+$STEPS_JSON,}{\"step\":\"$step\",\"at\":\"$now\"}"
+            LAST_STEP="$step"
+          fi
+          ;;
+      esac
+      ;;
+  esac
+  printf '{"version":1,"at":"%s","state":"%s","commit":"%s","step":"%s","backup":"%s","startedAt":"%s","kind":"%s","steps":[%s]}\n' \
+    "$now" "$1" "$NEW" "${2:-}" "$BACKUP_SHOWN" "$STARTED_AT" "$kind" "$STEPS_JSON" \
     > "$DB_PROGRESS_FILE.next" 2>/dev/null && chmod 600 "$DB_PROGRESS_FILE.next" \
     && mv -f "$DB_PROGRESS_FILE.next" "$DB_PROGRESS_FILE"
+  if [ -z "$HEART" ]; then
+    # A new bash, not a fork of this one: it holds none of this script's
+    # variables (the owner's settings above all), and nothing inherited, so
+    # whoever reads this run's output isn't kept waiting.
+    bash -c 'while sleep "$1"; do kill -0 "$2" 2>/dev/null || exit 0; touch -c "$3" 2>/dev/null; done' \
+      oculus-heartbeat "${OCULUS_PROGRESS_HEARTBEAT_SECONDS:-15}" "$$" "$DB_PROGRESS_FILE" \
+      </dev/null >/dev/null 2>&1 &
+    HEART=$!
+  fi
 }
 # The owner's settings to with-env.js: the file given with --migrate, or the
 # ones the admin sent, piped (never a file).
@@ -242,8 +279,10 @@ owner_text() {
   if [ -n "$FROM_ADMIN" ]; then printf '%s' "$OWNER_ENV"; else cat "$MIGRATE_ENV"; fi
 }
 finish_db() {
-  [ -n "$FROM_ADMIN" ] || return 0
-  [ "$RESULT" = updated ] || db_progress failed "$STEP"
+  if [ -n "$FROM_ADMIN" ] || [ -n "$PROGRESS_CODE" ]; then
+    [ "$RESULT" = updated ] || db_progress failed "$STEP"
+  fi
+  [ -n "$HEART" ] && kill "$HEART" 2>/dev/null
   OWNER_ENV=""
 }
 write_status() {
@@ -253,6 +292,19 @@ write_status() {
   printf '{"version":1,"checkedAt":"%s","state":"%s","branch":"%s","running":"%s","latest":"%s","migrations":%d}\n' \
     "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$RESULT" "$BRANCH" "$running" "${NEW:-$CUR}" "$MIGRATIONS" \
     > "$STATUS_FILE.next" 2>/dev/null && mv -f "$STATUS_FILE.next" "$STATUS_FILE"
+  # Readable versions and what the update brings, for the tab (S-330, D-349),
+  # when the pair of commits changed: by the running copy's own script.
+  local key="$running ${NEW:-$CUR}" copy script
+  if [ "$(cat "$VERSIONS_KEY" 2>/dev/null)" != "$key" ] ||
+    [ ! -f "$(dirname "$STATUS_FILE")/oculus-update-versions.json" ]; then
+    copy="$(readlink -f "$APP" 2>/dev/null)"
+    script="$copy/packages/api/dist/update-versions.js"
+    if [ -n "$copy" ] && [ -f "$script" ] &&
+      "$NODE" "$script" --repo "$copy" --running "$running" --latest "${NEW:-$CUR}" \
+        --status "$STATUS_FILE" >>"$LOG" 2>&1; then
+      printf '%s' "$key" > "$VERSIONS_KEY" 2>/dev/null
+    fi
+  fi
 }
 trap 'write_status; finish_db; rmdir "$LOCK" 2>/dev/null' EXIT
 
@@ -343,6 +395,9 @@ fi
 RESULT=failed
 # An admin request for an update with no database changes is moot.
 [ -z "$FROM_ADMIN" ] && [ "$MIGRATIONS" -eq 0 ] && rm -f "$DB_REQUEST_FILE"
+# "Update now" in the admin, for an update without database changes: the tab
+# shows its progress too (S-330).
+[ -z "$FROM_ADMIN" ] && [ -n "$ASKED_IN_ADMIN" ] && [ "$MIGRATIONS" -eq 0 ] && PROGRESS_CODE=yes
 STEP=building
 db_progress building
 say "update: building ${NEW:0:8} in $NEXT (now ${CUR:0:8})."
@@ -379,7 +434,7 @@ elif [ "$BASE" != off ]; then
       say "update: no usable published build of ${NEW:0:8} (code $GOT); building it here (this takes a few minutes)."
       break
     fi
-    if [ -z "$WHEN_DUE" ] || [ -n "$FROM_ADMIN" ]; then
+    if [ -z "$WHEN_DUE" ] || [ -n "$FROM_ADMIN" ] || [ -n "$ASKED_IN_ADMIN" ]; then
       # Asked for by a person (by hand, --migrate, the admin's Update button,
       # S-328): checked once, then built here at once rather than waited for.
       say "update: ${NEW:0:8}'s build isn't published on GitHub yet; building it here now instead of waiting (this takes a few minutes)."
@@ -460,6 +515,7 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
     exit 1
   fi
   STEP=granting
+  db_progress migrating granting
   if ! owner_run "$NODE" "$NEXT/packages/db/dist/grant-cli.js" "$WRITER" 2>&1 | tee -a "$LOG"; then
     say "update: granting the writer failed (above); the site stays on ${CUR:0:8}."
     exit 1
@@ -476,6 +532,7 @@ fi
 # (?v=…, S-186a, D-254), so it is copied too.
 OWNER_ENV=""
 STEP=placing
+db_progress switching placing
 WEB="${OCULUS_WEB_DIR:-}"
 if [ -z "$WEB" ] && [ -r "$ENV_FILE" ]; then
   WEB="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_WEB_DIR??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js")"
@@ -510,6 +567,7 @@ fi
 
 # Switch the link in one step (rename over the old link).
 STEP=switching
+db_progress switching
 if ! { ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"; }; then
   say "update: couldn't switch $APP to $NEXT; the site stays on ${CUR:0:8}."
   exit 1

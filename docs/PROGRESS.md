@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:42 CT — U1 — S-330 The Updates tab (John's 16:30 CT findings)
+- Result: done (merged, not reviewed in Stage 3; risky).
+- What changed: one Update button; a courier holds the owner's password in memory until the cron job listens, so the page may close (fallback: keep it open, said plainly); progress with steps, elapsed time and a heartbeat on the server; website and database versions in words with what the update brings; a notice when it ends.
+- Decisions: D-349 (amends D-308, D-229).
+- Review: two independent subagent reviews; first: the heartbeat fork held the owner's settings, the courier lacked the host's thread limits, a failing courier was respawned, couriers' states could mix, UI edge cases (all fixed); second: safe, three edge cases fixed.
+- Gate: not the full gate (2-CPU session); targeted tests (435 across update, update.sh, with-env, the tab and the frame), `npm run typecheck`, ESLint on the changed files, Prettier on the tree, `npm run build` and `npm run budgets` (admin 467 of 480 KB; one-request start-up 330 of 330, unchanged) passed.
+- Next: John checks the courier live after the SSH install of this release.
+
 ## 2026-12-07 18:00 CT — E1 — T-142h Mailing lists and reports
 - Result: done (merged, not reviewed in Stage 3; risky). T-142 is complete apart from S-302 (needs John) and S-303
 - What changed: `GET /api/mailing-list?who=members|contacts` (reach-checked; 500 rows for a site-scoped person), `GET /api/gifts/by-year`; on `/donors/giving`: members due within 30 days with Send reminders, gifts by year, CSV downloads made in the browser
