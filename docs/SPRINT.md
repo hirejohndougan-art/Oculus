@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0308, D-301, S-254 to S-255 | E2 (2026-12-07) | T-150a (0308: more than one system manager; D-301: who may make one and what guards the last); S-254 to S-255 follow-ups or questions for John |
 | D-300, S-252 to S-253 | E2 (2026-12-07) | T-145a (D-300: the installable admin, what its service worker may keep); S-252 to S-253 follow-ups or questions for John |
 | D-299, S-250 to S-251 | E3 (2026-12-07) | T-138f (D-299: look-ups in outside authority files: which hosts, what is sent, limits and the shared-hosting fallback); S-250 to S-251 follow-ups or questions for John |
 | D-298, S-248 to S-249 | E4 (2026-12-07) | T-138e1 (D-298: the Data Cleaning screen, what it reads and who sees it); S-248 to S-249 follow-ups or questions for John |
