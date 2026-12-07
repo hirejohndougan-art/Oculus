@@ -582,7 +582,15 @@ describe("images, scanning, email, outgoing connections", () => {
     ).toMatchObject({
       status: "warning",
     });
+    // As one of Oculus's checks on itself, still accepted: "Run the checks"
+    // keeps it off the Problems list too (S-308).
+    const none = of(await check({}), "scanning");
+    if (none === undefined) throw new Error("no scanning probe");
+    expect(hostSelfCheck(none)).toMatchObject({ ok: false, accepted: true });
     // One set up that doesn't answer is a real problem, listed.
+    const silent = of(await check(env, { clamdAnswers: () => Promise.resolve(false) }), "scanning");
+    if (silent === undefined) throw new Error("no scanning probe");
+    expect(hostSelfCheck(silent).accepted).toBeUndefined();
     expect(
       of(await check(env, { clamdAnswers: () => Promise.resolve(false) }), "scanning")?.accepted,
     ).toBeUndefined();

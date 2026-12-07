@@ -8,7 +8,10 @@
  *   type, "Shows" (its public subjects, each a search link), and the
  *   actions (Download, Share).
  * - **Two tabs** that are real links (`?tab=details`), so they work with
- *   scripts off and keep their place when shared: "About this <type>" (open
+ *   scripts off and keep their place when shared. Both panels are in the
+ *   page (the other one `hidden`), and /site/search.js switches between them
+ *   without a reload, keeping the address in step (John, 2026-12-07):
+ *   "About this <type>" (open
  *   by default: the other public fields and "Do you know more?") and
  *   "Technical details" (format, subjects, identifier, collection and the
  *   finding aid, rights, credit line, the files, a citation with Copy, and
@@ -241,8 +244,14 @@ export function itemTabs(
   const { about, details } = itemTabLabels(noun, labels);
   const link = (t: ItemTab, label: string, href: string) =>
     t === tab
-      ? html`<li><a href="${href}" aria-current="page">${label}</a></li>`
-      : html`<li><a href="${href}">${label}</a></li>`;
+      ? html`<li>
+          <a href="${href}" data-tab="${t}" aria-controls="item-panel-${t}" aria-current="page"
+            >${label}</a
+          >
+        </li>`
+      : html`<li>
+          <a href="${href}" data-tab="${t}" aria-controls="item-panel-${t}">${label}</a>
+        </li>`;
   return html`<nav class="item-tabs" aria-label="About this item">
     <ul class="tabs">
       ${link("about", about, `/records/${recordId}#item-tab`)}

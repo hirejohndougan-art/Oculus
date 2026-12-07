@@ -371,14 +371,6 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
-            {siteSettings.data !== undefined ? (
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/settings`}>
-                  <NavIcon id="compass" />
-                  Site settings
-                </NavLink>
-              </li>
-            ) : null}
             {abilities.data?.design === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
@@ -415,19 +407,6 @@ export function Frame() {
         <ExhibitionNav />
         <StorageNav />
         <AdminNav />
-        {person.systemAdmin ? (
-          <div className={styles.navGroup}>
-            <span className={styles.selectorLabel}>System</span>
-            <ul className={styles.navList}>
-              <li>
-                <NavLink className={styles.navLink} to="/settings">
-                  <NavIcon id="server" />
-                  System settings
-                </NavLink>
-              </li>
-            </ul>
-          </div>
-        ) : null}
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>
@@ -449,6 +428,43 @@ export function Frame() {
           </span>
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
+          {/* Settings, by the account's name (John, 2026-12-07): the site's
+              for its managers, System settings for system managers. */}
+          {person.systemAdmin || (here !== undefined && siteSettings.data !== undefined) ? (
+            <MenuTrigger>
+              <AriaButton className={styles.settingsButton} aria-label="Settings">
+                <svg
+                  className={styles.cog}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.3-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" />
+                </svg>
+              </AriaButton>
+              <Popover className={styles.popover} placement="bottom end">
+                <Menu
+                  className={styles.menu}
+                  onAction={(key) => {
+                    if (key === "site-settings" && here !== undefined)
+                      void navigate(`/sites/${here.siteId}/settings`);
+                    if (key === "system-settings") void navigate("/settings");
+                  }}
+                >
+                  {here !== undefined && locked === false && siteSettings.data !== undefined ? (
+                    <MenuItem id="site-settings" className={styles.menuItem}>
+                      {`Site settings: ${here.siteName}`}
+                    </MenuItem>
+                  ) : null}
+                  {person.systemAdmin ? (
+                    <MenuItem id="system-settings" className={styles.menuItem}>
+                      System settings
+                    </MenuItem>
+                  ) : null}
+                </Menu>
+              </Popover>
+            </MenuTrigger>
+          ) : null}
           <MenuTrigger>
             <AriaButton className={styles.account} aria-label={`Account: ${person.displayName}`}>
               <span className={styles.initials} aria-hidden="true">
