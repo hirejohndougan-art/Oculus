@@ -1,5 +1,5 @@
 -- The Collections screen's top-level list (S-310, D-341; S2). Built as 0336 and
--- renumbered 0358 at the merge (main reached 0355, and 0356 and 0357 are reserved). Its page reads
+-- renumbered 0360 at the merge (main reached 0355, and 0356 to 0359 are reserved). Its page reads
 -- a site's archival units filed in nothing; without this index that read
 -- went through `records_site` and filtered every record of the site, which a
 -- shared host pays for on every page (independent review of S-310). This

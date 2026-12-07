@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0358_records_top_units.sql";
+export const CATALOG_DETAIL_MIGRATION = "0360_records_top_units.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
