@@ -955,3 +955,81 @@ describe("calculate extent (T-133f3)", () => {
     ]);
   });
 });
+
+describe("box and folder text into containers (T-133e3)", () => {
+  it("plans, then makes the containers and places the record; refuses another site's cataloger", async () => {
+    await ready();
+    const w = await world();
+    const r = await room(w);
+    // As an EAD import or an older catalog leaves it: text in the storage-location field.
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-boxed",
+        organizationId: w.org,
+        label: "t-boxed",
+        appliesTo: ["object"],
+        fields: [
+          {
+            key: "storage_location",
+            label: "Storage location",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "staff",
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const letters = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: w.site },
+        {
+          kind: "object",
+          title: "Invented letters",
+          templateKey: "t-boxed",
+          fields: { storage_location: "Box 4; Folder 2" },
+        },
+      ),
+    ).record;
+    const link = { placeId: r.id, recordId: letters.id, movedOn: "2026-01-05" };
+    const dry = ok(await service.linkContainerText(ctx(w, w.cataloger), { ...link, apply: false }));
+    expect(dry).toEqual({
+      applied: false,
+      made: ["Invented Room 1 › Box 4", "Invented Room 1 › Box 4 › Folder 2"],
+      placed: [{ recordId: letters.id, label: "Invented Room 1 › Box 4 › Folder 2" }],
+      unplaced: [],
+    });
+    expect(ok(await service.readStorage(ctx(w, w.reader))).locations).toHaveLength(1);
+    expect(
+      codes(await service.linkContainerText(ctx(w, w.reader), { ...link, apply: true })),
+    ).toEqual(["not_permitted"]);
+    // Applying must name what the check said.
+    expect(
+      codes(
+        await service.linkContainerText(ctx(w, w.cataloger), {
+          ...link,
+          apply: true,
+          expect: { made: 1, placed: 1 },
+        }),
+      ),
+    ).toEqual(["plan_changed"]);
+    const done = ok(
+      await service.linkContainerText(ctx(w, w.cataloger), {
+        ...link,
+        apply: true,
+        expect: { made: 2, placed: 1 },
+      }),
+    );
+    expect(done.applied).toBe(true);
+    const where = ok(await service.recordStorage(ctx(w, w.reader), letters.id)).whereabouts;
+    expect(where?.currentLabel).toBe("Invented Room 1 › Box 4 › Folder 2");
+    expect(where?.reason).toBe("placement");
+    // Run again: the record has moved, so it is left alone.
+    const again = ok(
+      await service.linkContainerText(ctx(w, w.cataloger), { ...link, apply: false }),
+    );
+    expect(again.unplaced.map((u) => u.reason)).toEqual(["already_placed"]);
+    expect(again.made).toEqual([]);
+  });
+});

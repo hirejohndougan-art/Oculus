@@ -152,7 +152,9 @@
  * dry run) and `POST /api/ead-imports` (the import) take the file as a raw
  * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
  * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
- * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
+ * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`);
+ * `?from=marc` takes one MARC 21 record (MARCXML or `.mrc`) instead, read
+ * into EAD 2002 first (T-135b, D-325).
  * The same file again is `409 already_imported` unless `asCopy=1`. With a
  * virus scanner set up the file is scanned before anything is imported
  * (S-074): `422 infected_file`, `413 too_large_to_scan`, `503 scan_failed`.
@@ -202,6 +204,7 @@ import {
   type RecordId,
   grantPermissions,
   reportCsv,
+  MAX_MARC_UPLOAD_BYTES,
   STANDARD_PRESETS,
   agentToEacCpf,
   writeEacCpf,
@@ -240,8 +243,7 @@ import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
-import { loanApiRoutes } from "./loans-api.js";
-import { storageApiRoutes } from "./storage-api.js";
+import { loanApiRoutes, storageApiRoutes } from "./loans-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -1262,10 +1264,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     const identifierType = queryText(request, "identifierType");
     const fillMissing = flag("fillMissing");
     const asCopy = flag("asCopy");
+    // `?from=marc` (T-135b): the upload is one MARC record, not EAD; the
+    // service reads it into EAD and keeps the MARC file as the original.
+    const from = queryText(request, "from");
+    if (from !== undefined && from !== "marc") throw new Refusal(400, "bad_query");
     const fileName = uploadName(request);
     const declared = upload.declaredBytes;
     if (declared === 0) throw new Refusal(400, "empty_file");
-    if (declared !== undefined && declared > MAX_EAD_IMPORT_BYTES) {
+    if (
+      declared !== undefined &&
+      declared > (from === "marc" ? MAX_MARC_UPLOAD_BYTES : MAX_EAD_IMPORT_BYTES)
+    ) {
       throw new Refusal(413, "payload_too_large");
     }
     const may = await service.mayImportEad(context);
@@ -1293,6 +1302,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       input: {
         content: Buffer.concat(parts, size),
         fileName,
+        ...(from === undefined ? {} : { from }),
         templateKey: template,
         ...(identifierType === undefined ? {} : { identifierType }),
         ...(fillMissing === undefined ? {} : { fillMissing }),
@@ -2248,6 +2258,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           ...(body.reason === undefined ? {} : { reason: body.reason }),
         };
         const result = await service.createRecord(context, body.record, createOptions as never);
+        return answer(result, reply, (value) => {
+          reply
+            .status(201)
+            .header("etag", `"v${String(value.version)}"`)
+            .header("location", `/api/records/${value.record.id}`);
+          return { record: value.record, version: value.version };
+        });
+      }),
+    },
+    {
+      // "Duplicate this record" (T-153a): a new draft in the working site.
+      method: "POST",
+      path: "/api/records/:id/duplicate",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.duplicateRecord(context, request.params.id ?? "");
         return answer(result, reply, (value) => {
           reply
             .status(201)

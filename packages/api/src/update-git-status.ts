@@ -181,7 +181,7 @@ export function gitUpdateSelfCheck(status: GitUpdateStatus): {
       return {
         check,
         ok: false,
-        detail: `An update with database changes is waiting (${String(status.migrations)} new ${status.migrations === 1 ? "migration" : "migrations"}). Install it over SSH with update.sh --migrate, as deploy/siteground/README.md says.`,
+        detail: `An update with database changes is waiting (${String(status.migrations)} new ${status.migrations === 1 ? "migration" : "migrations"}). Install it in System settings > Updates with the database owner's password, or over SSH with update.sh --migrate, as deploy/siteground/README.md says.`,
       };
     case "failed":
       return {

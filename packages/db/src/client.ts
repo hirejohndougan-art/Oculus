@@ -512,10 +512,13 @@ export type ControlStatement =
 export async function openSession(
   connectionString: ConnectionTarget,
   applicationName = "oculus",
+  /** How long connecting may take (T-126's owner check); the driver's default (none) otherwise. */
+  connectTimeoutMs?: number,
 ): Promise<Session> {
   const client = new pg.Client({
     ...clientConfig(connectionString),
     application_name: applicationName,
+    ...(connectTimeoutMs === undefined ? {} : { connectionTimeoutMillis: connectTimeoutMs }),
   });
   // Errors after connecting (the server going away) surface on the next query.
   client.on("error", () => undefined);
