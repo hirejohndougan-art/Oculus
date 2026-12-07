@@ -36,6 +36,7 @@ const PHP_MODULE = phpModule();
 const CSS = "body{color:#123}";
 const VERSION = createHash("sha256").update(CSS).digest("hex").slice(0, 16);
 const SITE = "archives";
+const OWNER = "0123456789abcdef";
 
 let root: string;
 let port: number;
@@ -75,6 +76,8 @@ if (req.url === "/${SITE}/site.css?v=${VERSION}" || req.url === "/other/site.css
 } else if (req.url === "/${SITE}/items/1") {
   ans = { status: 200, headers: { "content-type": "text/html", "x-oculus-static": "fixed" }, body: b64("<p>page</p>") };
 }
+// Oculus names the site an answer under a path site's address is for (S-233).
+if (req.url.startsWith("/${SITE}/")) ans.headers["x-oculus-path-site"] = "${SITE} ${OWNER}";
 process.stdout.write(JSON.stringify(ans));
 `;
 
@@ -175,6 +178,7 @@ describe.skipIf(PHP_MODULE === undefined)(
       expect(first.status).toBe(200);
       expect(first.body).toBe(CSS);
       expect(first.headers.get("x-oculus-static")).toBeNull();
+      expect(first.headers.get("x-oculus-path-site")).toBeNull();
       expect(existsSync(join(web, "oculus-cache", SITE, "v", VERSION, "site.css"))).toBe(true);
       const before = reached().length;
       const second = await get(`/${SITE}/site.css?v=${VERSION}`);
@@ -201,7 +205,7 @@ describe.skipIf(PHP_MODULE === undefined)(
       expect(existsSync(join(web, "oculus-cache", SITE, "site", "fonts", "cookie.woff2"))).toBe(
         false,
       );
-      // A name that isn't one of OCULUS_PATH_SITES'.
+      // An answer that names no path site (S-233: the answer decides, not the file).
       await get(`/other/site.css?v=${VERSION}`);
       expect(existsSync(join(web, "oculus-cache", "other"))).toBe(false);
     });
@@ -219,6 +223,10 @@ describe.skipIf(PHP_MODULE === undefined)(
       await get(`/${SITE}/site/fonts/x.woff2?x=1`);
       expect(reached().length).toBe(before + 1);
       expect((await get("/oculus-cache/.htaccess")).status).toBe(403);
+      // The folder's owner (S-233) is never served, and never sent on.
+      expect(readFileSync(join(web, "oculus-cache", SITE, ".htowner"), "utf8")).toBe(OWNER);
+      expect((await get(`/oculus-cache/${SITE}/.htowner`)).status).toBe(403);
+      expect(again.headers.get("x-oculus-path-site")).toBeNull();
     });
 
     it("sends a copy whose file is gone back to Oculus", async () => {

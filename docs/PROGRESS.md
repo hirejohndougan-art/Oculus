@@ -2,6 +2,31 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 12:10 CT — G2 — S-233 and S-234 Path sites' fixed-file copies and the always-running app's stored addresses
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: cgi.ts's `answerWithServer` marks every answer under a path site `x-oculus-path-site: <name> <owner>` (only when index.php asks, `pathSiteMarks`; `none` when routed to no site); index.php keeps fixed-file copies for that name (stored names included), marks each folder's owner in `.htowner` and clears it when another site or none holds the name; always-on.ts re-reads `site_public_paths` at most every 5 s and at once after a non-GET, rebuilding its server (old one closed when idle). README updated.
+- Decisions: D-310
+- Review: two independent subagents. The first found a refused method (405) clearing any site's copies, an owner-file race, and the header reaching browsers through an older index.php: all fixed and tested. The second found a failed names read not remembered and a stale in-flight read cancelling "read again now": fixed; the rest accepted (D-310).
+- Gate: PASS (`npm run gate` on autopilot/S-234 over main as of 11:15 CT: 8564 tests); main then gained E2's, E3's, G5's and G6's merges, merged in with typecheck, lint, format and the affected tests (always-on, path sites, index.php's copies, site path names) passing. Baseline left at main's 8676 (not re-measured after the merge).
+- For John: copy the new `deploy/siteground/index.php` into public_html (as S-199 asked); the library site's fonts and icons are then served by Apache. With the always-running app set up, an address given in Settings › Sites works within 5 s, no restart.
+- Next: nothing for G2.
+
+## 2026-12-07 12:05 CT — G5 — S-190 A shared item's scans on the receiving site
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: migration 0322 (`shared_scan_home`, built as 0310, renumbered above E2's 0321), `readSharedScanFiles` (db), a third branch in the public file check (download and IIIF) and the shared item page's scans (api); 9 attack tests in public-api.shared-scans.test.ts
+- Decisions: D-314; S-270 (read budget, page cost, the home page's own scan list) and S-271 (needs John: a locked or restricted home site's shared items) filed
+- Review: two independent subagents: the first found a scan held back by its home site's publish check still sent on the receiving site (fixed: the scan's and the item's output must read first; tested); the second found every route closed
+- Gate: PASS (npm run gate on autopilot/S-190 with main as of 11:00 CT: tests_passing 8557); main then gained E3's and E2's batches and G6's S-222, merged in (migration renumbered, fingerprints regenerated) with typecheck, lint, Prettier and the public API, pages, files, IIIF, shares, scans, roles, migration and fingerprint tests (421, then 156 after the renumbering). Baseline left at main's 8676
+- Next: S-230 (scans follow showings), S-270
+
+## 2026-12-07 12:00 CT — G6 — S-222 A button for S-183's Omeka move in the admin
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: admin `settings/OmekaDetails.tsx` at `/settings/templates/:key/omeka-details`, linked from the template editor; tests in `OmekaDetails.test.tsx` (15). The server (S-183) is unchanged.
+- Decisions: D-306 (first reserved D-303 and S-258, already held by E4 and G4: moved to D-306 and S-261; S-261 released, unused)
+- Review: two independent subagents. First: ticks could change while the password form was open and the old list was sent (fixed: ticks locked from the confirmation, the confirmed ticks sent); unknown template and no staff notes field explained; issues listed; mapping-only move allowed; unchanged counted. Second: safe; minor fixes (unticks kept across plans, confirmation names records and terms, Move locked while confirming)
+- Gate: PASS on the branch (npm run gate, main as of 11:00 CT): tests_passing 8563 then; after merging later main (8676 floor, not raised here): typecheck, format, admin lint, settings tests
+- Next: John: deploy, then System settings › Templates › Item › "Omeka details in staff notes"
+
 ## 2026-12-07 11:56 CT — E2 — T-135a, T-143a, T-145a, T-150a, T-150c (MARC export, custom reports, the installable admin, more than one system manager)
 - Result: done (merged, not reviewed in Stage 3; T-135a, T-145a, T-150a and T-150c risky)
 - What changed: MARC export of a collection-level record (staff and public); custom reports over records with CSV; the admin's service worker and install; more than one system manager (migration 0321 (built as 0308)) with S-165's option B

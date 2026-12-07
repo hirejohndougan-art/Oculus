@@ -33,7 +33,12 @@ import {
 } from "./path-sites.js";
 import { makeWorld, type World } from "./staff-api.fixtures.js";
 import { answerWithServer } from "./cgi.js";
-import { STATIC_MARK_HEADER, assetVersion } from "./static-cache.js";
+import {
+  PATH_SITE_HEADER,
+  STATIC_MARK_HEADER,
+  assetVersion,
+  pathSiteMark,
+} from "./static-cache.js";
 
 const ADMIN = "https://oculus.example.org";
 const SITE = "0b8c1a52-4c1e-4f6a-9d4e-1f2a3b4c5d6e";
@@ -467,6 +472,41 @@ describe("a real site through /archives/ (D-230)", () => {
     );
     // The admin's own files are never a site's.
     expect((await answer("/favicon.ico")).headers[STATIC_MARK_HEADER]).toBeUndefined();
+  });
+
+  it("names the site holding the path on every answer under it, for index.php's copies (S-233)", async () => {
+    const answer = async (url: string) => {
+      const request = {
+        method: "GET",
+        url,
+        headers: { host: "oculus.example.org" },
+        pathSiteMarks: true,
+      };
+      return answerWithServer(app, p, routePathSite(p, url, request.headers), "GET", request);
+    };
+    const site = p.sites.find((s) => s.name === "archives");
+    expect(site).toBeDefined();
+    const mark = pathSiteMark(site ?? { name: "", siteId: "" });
+    expect(mark).toMatch(/^archives [0-9a-f]{16}$/);
+    // A page, a fixed file and a missing page of the site all say which site holds the name.
+    expect((await answer("/archives/")).headers[PATH_SITE_HEADER]).toBe(mark);
+    expect((await answer("/archives/favicon.ico")).headers[PATH_SITE_HEADER]).toBe(mark);
+    expect((await answer("/archives/no-such-page")).headers[PATH_SITE_HEADER]).toBe(mark);
+    // The admin's own answers say no path site holds the path.
+    expect((await answer("/favicon.ico")).headers[PATH_SITE_HEADER]).toBe("none");
+    expect((await answer("/no-such-page")).headers[PATH_SITE_HEADER]).toBe("none");
+    // A front that doesn't ask (an index.php before S-233) never gets it.
+    const old = { method: "GET", url: "/archives/", headers: { host: "oculus.example.org" } };
+    const plain = await answerWithServer(
+      app,
+      p,
+      routePathSite(p, old.url, old.headers),
+      "GET",
+      old,
+    );
+    expect(plain.headers[PATH_SITE_HEADER]).toBeUndefined();
+    // Another site's ID gives another owner.
+    expect(pathSiteMark({ name: "archives", siteId: "other" })).not.toBe(mark);
   });
 
   it("keeps the admin and the API where they were", async () => {
