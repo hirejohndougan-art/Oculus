@@ -215,16 +215,18 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| migration 0320 | E1 (2026-12-07) | T-155b (relationship types) |
+| migration 0322, D-326, S-282 to S-283 | E3 (2026-12-07) | T-143b (0322: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
+| D-325, S-280 to S-281 | E2 (2026-12-07) | T-135b (D-325: MARC import through the EAD import); S-280 to S-281 follow-ups or questions for John |
+| migration 0325 (0320 released: main reached 0321 first) | E1 (2026-12-07) | T-155b1 (relationship types) |
 | D-318 | E1 (2026-12-07) | T-155a (the flexible data model's shapes) |
 | D-317 | E1 (2026-12-07) | T-153a (duplicate a record: what is copied) |
 | migration 0312, D-316, S-274 to S-275 | E4 (2026-12-07) | T-154a (0312: exhibitions and the objects shown; D-316: physical exhibitions, from Spectrum 5.1 and CollectionSpace); S-274 to S-275 follow-ups or questions for John |
 | migration 0311, D-315, S-272 to S-273 | E3 (2026-12-07) | T-138d1 (0311: authority merges kept for undo; D-315: merging authorities, what moves, who may, and undo); S-272 to S-273 follow-ups or questions for John |
-| migration 0310, D-314, S-270 to S-271 | G5 (2026-12-07) | S-190 (0310: `shared_scan_home`, where a scan of an item shared into a public site lives; D-314: a shared item's scans on the receiving site); S-270 to S-271 follow-ups or questions for John |
+| migration 0322 (built as 0310; moved above E2's 0321 at the merge), D-314, S-270 to S-271 | G5 (2026-12-07) | S-190 (0322: `shared_scan_home`, where a scan of an item shared into a public site lives; D-314: a shared item's scans on the receiving site); S-270 (follow-ups) and S-271 (needs John: locked home sites' shared items); all used, on main |
 | D-310, S-265 to S-266 | G2 (2026-12-07) | S-233 and S-234 (D-310: fixed-file copies keyed by the site the answer names, cleared when a name changes hands; the always-running app re-reads the stored names); S-265 to S-266 follow-ups or questions for John |
 | D-312, D-313, S-268 to S-269 | G3 (2026-12-07) | S-224 (D-312: file answers streamed from the route to the body folder, never whole in Node) and S-188e (D-313 if needed: what one-request mode loads and runs per request); S-268 to S-269 follow-ups or questions for John |
 | D-308, D-309, S-262 to S-264 | G1 (2026-12-07) | T-126 (D-308: the waiting database update installed from the Updates tab, the owner's password handed to the update run in memory only) and S-188c (D-309: updates download a release built once); S-262 to S-264 follow-ups or questions for John |
-| D-306, S-261 | G6 (2026-12-07) | S-222 (D-306: the admin screen for S-183's Omeka move, what it shows and sends); S-261 a follow-up or question for John (first reserved D-303 and S-258, which E4 and G4 hold: moved) |
+| D-306 | G6 (2026-12-07) | S-222 (D-306: the admin screen for S-183's Omeka move; used, on main). First reserved D-303 and S-258, which E4 and G4 hold: moved; S-261 released, unused |
 | D-303, S-258 to S-259 | E4 (2026-12-07) | T-138e2 (D-303: reconciling free-text names, read on the server and saved through the record routes); S-258 to S-259 follow-ups or questions for John |
 | migration 0309, D-303 to D-305, S-258 (S-259 and S-260 released, unused) | G4 (2026-12-07; all used, on main) | S-195 (D-303: the starter page set a new site gets), S-214 (migration 0309 and D-304: sortable template fields in the public index), S-213 (D-305: the item page's tab labels); S-258 filed from S-188d (card pictures from the web server's copies) |
 | D-302, S-256 to S-257 | E3 (2026-12-07) | T-136a (D-302: EAC-CPF import and export, the mapping to the agent preset and what a public file may hold); S-256 to S-257 follow-ups or questions for John |

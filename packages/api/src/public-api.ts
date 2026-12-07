@@ -118,6 +118,7 @@ import {
   readPublicRecord,
   listScanCandidates,
   readPublicRecordFiles,
+  readSharedScanFiles,
   representedCandidate,
   readSharedPublicRecord,
   type Database,
@@ -850,7 +851,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const slowReads =
     options.slowReads ?? new SlowReads(options.clock === undefined ? {} : { clock: options.clock });
   /** A shared item's home site's public origin, when it is one of this server's public sites. */
-  const homeOrigin = (home: SharedHome): string | undefined =>
+  const homeOrigin = (home: Pick<SharedHome, "organizationId" | "siteId">): string | undefined =>
     options.sites.find((s) => s.siteId === home.siteId && s.organizationId === home.organizationId)
       ?.origin;
   const files = options.files;
@@ -1035,6 +1036,55 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     return listed.filter((f) => publicFileServed(f, files.scanLimitBytes));
   };
 
+  /**
+   * A scan's files when it represents an item shared into `site` (S-190,
+   * D-314), as its home site serves them; `undefined` otherwise. Beyond the
+   * database's rule (`shared_scan_home`: published, the share accepted, the
+   * item published at home), the scan's public output must read on its home
+   * site, as its home host asks before sending a file (the publish check:
+   * an unsigned deed or an access restriction in force, rights, the
+   * mapping), and, with `item`, the shared item's own output must read here
+   * (`readSharedPublicRecord`, the same check its page passes). The page
+   * has just read the item, so it leaves `item` out.
+   */
+  const sharedScanFiles = async (
+    site: PublicSite,
+    id: string,
+    check: { readonly item: boolean },
+  ): Promise<Awaited<ReturnType<typeof readSharedScanFiles>>> => {
+    if (files === undefined || !isRecordId(id)) return undefined;
+    const found = await readSharedScanFiles(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      id,
+      timeLimit,
+    );
+    if (found === undefined) return undefined;
+    const atHome = await readPublicRecord(
+      options.db,
+      found.home.organizationId,
+      found.home.siteId,
+      id,
+      { baseUrl: `${site.origin}/records/`, ...timeLimit },
+    );
+    if (!atHome.ok) return undefined;
+    if (check.item) {
+      const item = await readSharedPublicRecord(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        found.home.itemId,
+        { baseUrlFor: () => `${site.origin}/records/`, ...timeLimit },
+      );
+      if (!item.ok) return undefined;
+    }
+    return {
+      home: found.home,
+      files: found.files.filter((f) => publicFileServed(f, files.scanLimitBytes)),
+    };
+  };
+
   /** A file request's site, record and file IDs, checked; the unknown path's 404 otherwise. */
   const fileRequest = (
     request: OculusRequest,
@@ -1101,6 +1151,18 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           owner = shared.value.home.organizationId;
           origin = homeOrigin(shared.value.home) ?? site.origin;
           file = (await servedFiles(shared.value.home, id)).find((f) => f.id === fileId);
+        } else {
+          // A scan of an item shared into the site (S-190, D-314): its home
+          // site's files, while the item's share and both records' public
+          // state hold.
+          operation = "readSharedScanFiles";
+          const scan = await sharedScanFiles(site, id, { item: true });
+          if (scan !== undefined) {
+            owner = scan.home.organizationId;
+            // Named under this host, as the item page names them.
+            origin = site.origin;
+            file = scan.files.find((f) => f.id === fileId);
+          }
         }
       }
     } catch (error) {
@@ -1675,16 +1737,61 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           // Its files' URLs are its home site's when that is one of ours (one identity, D-111).
           const base = homeOrigin(home) ?? site.origin;
           if (pages !== undefined) {
+            const shownFiles: PublicItemView["files"][number][] = (listed ?? []).map((f) => ({
+              id: f.id,
+              url: `${base}/records/${id}/files/${f.id}`,
+              size: f.size,
+              mediaType: f.mediaType,
+            }));
+            // Its scans (S-190, D-314), as its home site's page shows them
+            // (S-182): the staff connection lists its home site's published
+            // scans of it as candidates only; each is read again through the
+            // public reader by the rule the file routes use here
+            // (`shared_scan_home`), so the page shows only what this host
+            // then serves. Named under this host: it sends them (and a
+            // picture from another host would meet its same-origin header).
+            if (staffDb !== undefined && files !== undefined) {
+              try {
+                let images = 0;
+                const scanIds = await listScanCandidates(
+                  staffDb,
+                  home.organizationId,
+                  home.siteId,
+                  id,
+                );
+                for (const scanId of scanIds) {
+                  const scan = await sharedScanFiles(site, scanId, { item: false });
+                  if (scan?.home.itemId !== id) continue;
+                  const store = { ...site, organizationId: scan.home.organizationId };
+                  for (const f of scan.files) {
+                    let image: PublicImageService | undefined;
+                    if (images < MAX_PAGE_IMAGES) {
+                      image = await imageServiceOf(store, scanId, f).catch(() => undefined);
+                      if (image !== undefined) images++;
+                    }
+                    shownFiles.push({
+                      id: f.id,
+                      url: `${site.origin}/records/${scanId}/files/${f.id}`,
+                      size: f.size,
+                      mediaType: f.mediaType,
+                      ...(image === undefined ? {} : { image }),
+                    });
+                  }
+                }
+              } catch (error) {
+                // The page still shows the item itself.
+                log({
+                  event: "service_error",
+                  operation: "sharedItemScans",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
+              }
+            }
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
               dublinCore: out.dublinCore,
-              files: (listed ?? []).map((f) => ({
-                id: f.id,
-                url: `${base}/records/${id}/files/${f.id}`,
-                size: f.size,
-                mediaType: f.mediaType,
-              })),
+              files: shownFiles,
               sharedFrom: { site: home.siteName, organization: home.organizationName },
               ...(tab === undefined ? {} : { tab }),
             });

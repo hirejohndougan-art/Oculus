@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 12:05 CT — G5 — S-190 A shared item's scans on the receiving site
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: migration 0322 (`shared_scan_home`, built as 0310, renumbered above E2's 0321), `readSharedScanFiles` (db), a third branch in the public file check (download and IIIF) and the shared item page's scans (api); 9 attack tests in public-api.shared-scans.test.ts
+- Decisions: D-314; S-270 (read budget, page cost, the home page's own scan list) and S-271 (needs John: a locked or restricted home site's shared items) filed
+- Review: two independent subagents: the first found a scan held back by its home site's publish check still sent on the receiving site (fixed: the scan's and the item's output must read first; tested); the second found every route closed
+- Gate: PASS (npm run gate on autopilot/S-190 with main as of 11:00 CT: tests_passing 8557); main then gained E3's and E2's batches and G6's S-222, merged in (migration renumbered, fingerprints regenerated) with typecheck, lint, Prettier and the public API, pages, files, IIIF, shares, scans, roles, migration and fingerprint tests (421, then 156 after the renumbering). Baseline left at main's 8676
+- Next: S-230 (scans follow showings), S-270
+
+## 2026-12-07 12:00 CT — G6 — S-222 A button for S-183's Omeka move in the admin
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: admin `settings/OmekaDetails.tsx` at `/settings/templates/:key/omeka-details`, linked from the template editor; tests in `OmekaDetails.test.tsx` (15). The server (S-183) is unchanged.
+- Decisions: D-306 (first reserved D-303 and S-258, already held by E4 and G4: moved to D-306 and S-261; S-261 released, unused)
+- Review: two independent subagents. First: ticks could change while the password form was open and the old list was sent (fixed: ticks locked from the confirmation, the confirmed ticks sent); unknown template and no staff notes field explained; issues listed; mapping-only move allowed; unchanged counted. Second: safe; minor fixes (unticks kept across plans, confirmation names records and terms, Move locked while confirming)
+- Gate: PASS on the branch (npm run gate, main as of 11:00 CT): tests_passing 8563 then; after merging later main (8676 floor, not raised here): typecheck, format, admin lint, settings tests
+- Next: John: deploy, then System settings › Templates › Item › "Omeka details in staff notes"
+
 ## 2026-12-07 11:56 CT — E2 — T-135a, T-143a, T-145a, T-150a, T-150c (MARC export, custom reports, the installable admin, more than one system manager)
 - Result: done (merged, not reviewed in Stage 3; T-135a, T-145a, T-150a and T-150c risky)
 - What changed: MARC export of a collection-level record (staff and public); custom reports over records with CSV; the admin's service worker and install; more than one system manager (migration 0321 (built as 0308)) with S-165's option B
