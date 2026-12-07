@@ -115,10 +115,12 @@ import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files
 import { EditorPasses } from "./editor-bar.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import { startCleanup } from "./cleanup-runner.js";
+import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
+import { partBytesFor } from "./backups-api.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { originsFromEnv } from "./origin.js";
 import { isProduction } from "./environment.js";
-import { MAIL_ENV, mailerFromEnv, type Mailer } from "./mail.js";
+import { mailerFromEnv, type Mailer } from "./mail.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
 import {
@@ -489,6 +491,10 @@ export interface HousekeepingTimes {
   readonly hostCheckFirstAfterMs?: number;
   /** How often it asks again; default an hour. A check is due daily and after an update. */
   readonly hostCheckEveryMs?: number;
+  /** When the first "is a backup due?" runs (T-130a); default 60 s. */
+  readonly backupFirstAfterMs?: number;
+  /** How often it asks again; default `BACKUP_CHECK_EVERY_MS` (5 minutes). */
+  readonly backupEveryMs?: number;
 }
 
 /** The default log: one JSON line on standard error. */
@@ -559,9 +565,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     }
     deliverReset = mailer.deliverReset;
   }
-  // Whether email really goes out (SMTP set up, not the development sender
-  // that only logs): emailed two-step codes need it (T-104b, D-215).
-  const realMail = mailer !== undefined && (env[MAIL_ENV.host]?.trim() ?? "") !== "";
+  // Whether email really goes out (SMTP or an email service over HTTPS, not
+  // the development sender that only logs): emailed two-step codes need it
+  // (T-104b, D-215). Decided by the mailer's transport alone (S-169, D-280).
+  const realMail = mailer?.realSender === true;
   const deliverInvitation = options.deliverInvitation ?? mailer?.deliverInvitation;
   const deliverEnrolment = options.deliverEnrolment ?? mailer?.deliverEnrolment;
 
@@ -1038,6 +1045,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(pathSites === undefined ? {} : { pathSites }),
       toolSetting,
       mailAvailable: realMail,
+      // Scheduled backups (T-130): the folder and connection from the settings;
+      // download parts sized for PHP's memory in one-request mode.
+      backups: {
+        env,
+        partBytes: partBytesFor(options.servingMode, options.phpLimits?.memoryLimitBytes),
+      },
       // The Claude connector (T-128, D-240): on the admin's origin only.
       ...(adminOrigin === undefined || adminOrigin === ""
         ? {}
@@ -1430,9 +1443,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   }
   let hostFirst: ReturnType<typeof setTimeout> | undefined;
   let hostEvery: ReturnType<typeof setInterval> | undefined;
+  let backups: BackupJob | undefined;
   if (options.housekeeping !== false) {
     const times: HousekeepingTimes =
       typeof options.housekeeping === "object" ? options.housekeeping : {};
+    // Scheduled backups (T-130a, D-284): made by this background job only,
+    // never inside a web request; failures go to the Problems list.
+    backups = startBackupJob({
+      db: options.db,
+      env,
+      log: jobLog,
+      ...(times.backupFirstAfterMs === undefined ? {} : { firstAfterMs: times.backupFirstAfterMs }),
+      ...(times.backupEveryMs === undefined ? {} : { everyMs: times.backupEveryMs }),
+    });
     cleanup = startCleanup({
       db: options.db,
       log: jobLog,
@@ -1463,11 +1486,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     hostEvery = setInterval(() => void dueCheck(), times.hostCheckEveryMs ?? 3_600_000);
     hostEvery.unref();
     // "Someone is guessing your two-step codes" (D-077, D-085), every minute,
-    // through the mailer's notice lane. Only with a real sender (SMTP): the
-    // development sender tells no one, and a notice it "sent" would hold
-    // that person's next one back a day, so the alerts wait until email is
-    // set up (S-063 review). With no mailer (tests) there is none either.
-    if (mailer !== undefined && (env[MAIL_ENV.host]?.trim() ?? "") !== "") {
+    // through the mailer's notice lane. Only with a real sender (SMTP or an
+    // email service over HTTPS, S-169, D-280): the development sender tells
+    // no one, and a notice it "sent" would hold that person's next one back
+    // a day, so the alerts wait until email is set up (S-063 review). With
+    // no mailer (tests) there is none either.
+    if (mailer !== undefined && realMail) {
       const outbox = mailer.outbox;
       notices = startAlertNotices({
         db: options.db,
@@ -1487,6 +1511,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     if (scans !== undefined) clearInterval(scans);
     if (hostFirst !== undefined) clearTimeout(hostFirst);
     if (hostEvery !== undefined) clearInterval(hostEvery);
+    backups?.stop();
     claim.release();
     void thumbnails?.close();
     void iiifRenderer?.close();

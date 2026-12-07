@@ -89,6 +89,7 @@ import {
   type SignInFailure,
   type VerifiedSignIn,
 } from "./accounts.js";
+import { cleanupBatches, deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import { isDatabaseFailure, isDatabaseTimeout, type Database, type Queryable } from "./client.js";
 import { readSystemSettings } from "./permissions.js";
 import {
@@ -1262,8 +1263,19 @@ export async function endUserSessions(
  * Lookups refuse them anyway; this only keeps the table small. Database
  * errors are thrown (the command reports only their SQLSTATE).
  */
-export async function deleteExpiredSessions(db: Queryable): Promise<number> {
-  return db.execute(sql`DELETE FROM public.sessions s WHERE NOT (${VALID})`);
+export async function deleteExpiredSessions(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<number> {
+  // In batches (S-170); the condition again outside the subquery (batched-delete.ts).
+  return deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.sessions s
+      WHERE s.id IN (SELECT s.id FROM public.sessions s WHERE NOT (${VALID}) LIMIT ${limit})
+        AND NOT (${VALID})`,
+    batches,
+  );
 }
 
 /**
@@ -1271,10 +1283,20 @@ export async function deleteExpiredSessions(db: Queryable): Promise<number> {
  * link ends at most an hour after it was made, used, revoked or expired, so
  * a day past its end it is only a record. Returns how many went.
  */
-export async function deleteOldPasswordResets(db: Queryable): Promise<number> {
-  return db.execute(sql`
-    DELETE FROM public.password_resets
-    WHERE expires_at < clock_timestamp() - interval '1 day'`);
+export async function deleteOldPasswordResets(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<number> {
+  const old = sql`r.expires_at < clock_timestamp() - interval '1 day'`;
+  // In batches (S-170).
+  return deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.password_resets r
+      WHERE r.id IN (SELECT r.id FROM public.password_resets r WHERE ${old} LIMIT ${limit})
+        AND ${old}`,
+    batches,
+  );
 }
 
 /** What `runCleanup` removed. */
@@ -1308,11 +1330,19 @@ export const UNEXPLAINED_TOLD_AFTER_SECONDS = 60 * 60;
  * longer needed (D-068) and reset links a day past their end (D-078). Run it
  * as the writer role.
  */
-export async function runCleanup(db: Queryable): Promise<CleanupResult> {
-  const sessions = await deleteExpiredSessions(db);
-  const signInThrottles = await deleteExpiredSignInThrottles(db);
+export async function runCleanup(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<CleanupResult> {
+  // Checked before anything is deleted.
+  const sizes = cleanupBatches(batches);
+  // The large tables' deletes go in batches of at most `CLEANUP_BATCH_ROWS`
+  // rows a statement (S-170): a first run on a large backlog stays within the
+  // statement limit and never holds many rows at once.
+  const sessions = await deleteExpiredSessions(db, sizes);
+  const signInThrottles = await deleteExpiredSignInThrottles(db, sizes);
   // T-111b: request counts whose window ended long ago.
-  await deleteOldRequestCounts(db);
+  await deleteOldRequestCounts(db, sizes);
   // T-128: the connector's expired requests, old grants and unused apps.
   await deleteOldConnectorRows(db);
   // core's SECOND_STEP_THROTTLE forgets a counter after a day without a
@@ -1384,7 +1414,12 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
   // counters: a delete in the table's own order could hold `wrong:` while
   // waiting on the same person's `user:`, which an attempt holds while
   // waiting on `wrong:`.
-  const secondStepThrottles = await db.execute(sql`
+  // In batches (S-170): each batch takes the first keys in order, locked in
+  // that order as before; FOR UPDATE re-checks the condition on a row it
+  // had to wait for.
+  const secondStepThrottles = await deleteInBatches(
+    db,
+    (limit) => sql`
     WITH gone AS (
       SELECT t.key FROM public.second_step_throttles t
       WHERE t.last_failure_at IS NULL
@@ -1393,18 +1428,27 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
              AND t.last_failure_at < clock_timestamp() - make_interval(secs => ${WRONG_CODE_MEMORY_SECONDS}))
          OR (t.key LIKE 'session:%' AND NOT EXISTS (
                SELECT 1 FROM public.sessions s WHERE 'session:' || s.id::text = t.key))
-      ORDER BY t.key FOR UPDATE OF t
+      ORDER BY t.key LIMIT ${limit} FOR UPDATE OF t
     )
-    DELETE FROM public.second_step_throttles t USING gone WHERE t.key = gone.key`);
-  const passwordResets = await deleteOldPasswordResets(db);
+    DELETE FROM public.second_step_throttles t USING gone WHERE t.key = gone.key`,
+    sizes,
+  );
+  const passwordResets = await deleteOldPasswordResets(db, sizes);
   // Visitors' site unlocks that have ended (T-080f2, D-152); lookups refuse them anyway.
-  const visitorUnlocks = await db.execute(sql`
-    DELETE FROM public.site_visitor_unlocks u
-    WHERE u.expires_at <= clock_timestamp()
+  const ended = sql`(u.expires_at <= clock_timestamp()
        OR NOT EXISTS (
          SELECT 1 FROM public.site_passwords p
          WHERE p.organization_id = u.organization_id AND p.site_id = u.site_id
-           AND p.password_hash IS NOT NULL AND p.version = u.password_version)`);
+           AND p.password_hash IS NOT NULL AND p.version = u.password_version))`;
+  const visitorUnlocks = await deleteInBatches(
+    db,
+    (limit) => sql`
+    DELETE FROM public.site_visitor_unlocks u
+    WHERE u.token_hash IN (
+        SELECT u.token_hash FROM public.site_visitor_unlocks u WHERE ${ended} LIMIT ${limit})
+      AND ${ended}`,
+    sizes,
+  );
   return Object.freeze({
     visitorUnlocks,
     sessions,

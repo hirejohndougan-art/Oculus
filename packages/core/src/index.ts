@@ -1224,3 +1224,18 @@ export {
   pathSiteNameIssue,
   suggestPathSiteName,
 } from "./site-path-names.js";
+
+export {
+  OMEKA_DETAIL_FIELDS,
+  omekaDetailFieldDefinition,
+  omekaDetailFieldNamed,
+  findOmekaDetailLines,
+  normalizedLabel as normalizedOmekaLabel,
+  planOmekaDetails,
+} from "./omeka-details.js";
+export type {
+  OmekaDetailField,
+  OmekaDetailLine,
+  OmekaDetailsPlan,
+  KeptReason as OmekaKeptReason,
+} from "./omeka-details.js";

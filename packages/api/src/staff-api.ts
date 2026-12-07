@@ -214,6 +214,7 @@ import {
 } from "@oculus/db";
 import {
   contextFromSession,
+  moveOmekaDetails,
   type FileStore,
   type RecordService,
   type ServiceContext,
@@ -234,6 +235,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -314,6 +316,8 @@ export interface StaffApiOptions {
   readonly people?: PeopleApiOptions;
   /** Software updates (T-060, update-api.ts); left out, those routes aren't served. */
   readonly updates?: UpdateApiOptions;
+  /** Scheduled backups (T-130, backups-api.ts): where they go and the connection. */
+  readonly backups?: BackupsApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
   /**
@@ -344,7 +348,7 @@ export interface StaffApiOptions {
   /** What Claude's connector tools may need to know about the install (S-198). */
   readonly toolSetting?: ToolSetting;
   /**
-   * Whether email really goes out (SMTP set up). The two-step rule "emailed
+   * Whether email really goes out (`Mailer.realSender`, D-280). The two-step rule "emailed
    * code only" is refused without it (T-104b, D-215: the rule never leaves
    * nobody a way to set up).
    */
@@ -2645,6 +2649,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       : updateApiRoutes(options.updates, { service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
+    // Scheduled backups (T-130, D-284): system managers only.
+    ...("transaction" in db
+      ? backupsApiRoutes(options.backups ?? {}, {
+          db: db as TransactionalDb,
+          service,
+          log,
+          signedIn,
+        })
+      : []),
     // Themes and each site's theme settings (T-079b, D-135).
     ...themeApiRoutes({
       service,
@@ -2751,6 +2764,36 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });
+      }),
+    },
+    // The Omeka details in a template's records' staff notes (S-183, D-281):
+    // the plan (nothing written), then the move from the plan's version.
+    // System managers only (the service checks `catalog.definitions`).
+    {
+      method: "GET",
+      path: "/api/templates/:key/omeka-details",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.planOmekaDetails(context, {
+          templateKey: request.params.key ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/templates/:key/omeka-details",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["expectedTemplateVersion", "records"], reply);
+        if (extra) return extra;
+        // It adds public fields and shows values on published records (S-060a).
+        recentSignIn(session);
+        const result = await moveOmekaDetails(service, context, {
+          templateKey: request.params.key ?? "",
+          expectedTemplateVersion: body.expectedTemplateVersion,
+          records: body.records,
+        });
+        return answer(result, reply, (value) => value);
       }),
     },
     // Saving a record type (T-047b1, D-037): those who may change

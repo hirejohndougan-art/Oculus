@@ -147,9 +147,13 @@ const COVERED = [
   // the connector's three new tables (connector-api.test.ts covers them).
   "0274_claude_connector.sql",
   // 0275 (T-111e) adds cron_runs, a new table; nothing older changes.
-  // 0300 (S-203, F1) adds the Research view's columns to
+  // 0301 (T-130a, L1; built as 0295) adds backup_settings and backup_runs and rewrites
+  // system_events' kind and shape checks for three backup kinds (the
+  // seed's events, which must still pass).
+  "0301_scheduled_backups.sql",
+  // 0305 (S-203, F1) adds the Research view's columns to
   // public_search_documents (newer than the seed): a test of its own below.
-  "0300_public_search_research.sql",
+  "0305_public_search_research.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1053,8 +1057,8 @@ describe("upgrading a database that holds data", () => {
     ).rejects.toThrow();
   });
 
-  it("keeps public search documents through 0300's Research columns, empty until the next pass", async () => {
-    const { db, url } = await migratedTo("0300");
+  it("keeps public search documents through 0305's Research columns, empty until the next pass", async () => {
+    const { db, url } = await migratedTo("0305");
     const org = randomUUID();
     const site = randomUUID();
     const record = randomUUID();
@@ -1072,7 +1076,7 @@ describe("upgrading a database that holds data", () => {
           to_tsvector('simple', 'invented harbour ledger'), ARRAY['Text'], ARRAY[1950])`);
     });
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0300_public_search_research.sql");
+    expect(result.applied).toContain("0305_public_search_research.sql");
     expect(
       await db.rows(sql`
         SELECT document::text AS document, types, decades, places, collections, has_image,

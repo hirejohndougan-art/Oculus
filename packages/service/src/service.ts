@@ -194,6 +194,7 @@ import {
 } from "./site-public-access.js";
 import { submissionOperations, type SubmissionOperations } from "./site-submissions.js";
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
+import { omekaDetailOperations, type OmekaDetailOperations } from "./omeka-details.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
@@ -748,6 +749,7 @@ export interface RecordService
     LoanOperations,
     EadImportOperations,
     CustomRoleOperations,
+    OmekaDetailOperations,
     DeedTemplateOperations,
     PaperDeedOperations,
     DeedSubmissionOperations,
@@ -5191,6 +5193,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...submissionOperations(run, clock),
     ...loanOperations(run),
     ...customRoleOperations(run),
+    // The Omeka details in staff notes, moved to public fields (S-183, D-281).
+    ...omekaDetailOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

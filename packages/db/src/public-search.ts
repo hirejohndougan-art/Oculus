@@ -280,7 +280,8 @@ export function publicSearchDocument(
     ]),
   ) as Record<SearchPart, string>;
   const sortTitle = sortKey(of("title")[0]);
-  const sortIdentifier = sortKey(of("identifier")[0]);
+  // The record's own number, not the page address Dublin Core also carries (S-183).
+  const sortIdentifier = sortKey(of("identifier").find((v) => !/^https?:\/\//i.test(v)));
   return Object.freeze({
     text: Object.values(dublinCore).flat().join("\n").slice(0, MAX_PUBLIC_SEARCH_TEXT),
     types: Object.freeze(facetValues(of("type"))),

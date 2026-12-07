@@ -2212,6 +2212,16 @@ function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
   </section>`;
 }
 
+/**
+ * A term's values as the item page lists them: the Identifier is the item's
+ * own number, never the page's address (S-183), which Dublin Core and
+ * OAI-PMH still carry; a record with no number shows no Identifier.
+ */
+function shownValues(term: string, values: unknown, address: string): unknown {
+  if (term !== "identifier" || !Array.isArray(values)) return values;
+  return (values as unknown[]).filter((v) => v !== address);
+}
+
 export function itemPage(
   look: Look,
   view: PublicItemView,
@@ -2226,7 +2236,13 @@ export function itemPage(
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
-  const dc = view.dublinCore as Readonly<Record<string, readonly string[] | undefined>>;
+  // The Identifier is the item's own number, never the page's address (S-183).
+  const dc = Object.fromEntries(
+    Object.entries(view.dublinCore).map(([term, values]) => [
+      term,
+      shownValues(term, values, view.id),
+    ]),
+  ) as Readonly<Record<string, readonly string[] | undefined>>;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
   const pictures = picturesOf(title, view);
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
@@ -3652,7 +3668,9 @@ export function publicPages(options: PublicPageOptions): {
     const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
     const type = dc.type?.[0];
     const date = dc.date?.[0] ?? dc.created?.[0];
-    const identifier = dc.identifier?.[0];
+    // The item's own number, never its page's address (S-183).
+    const address = `${site.origin}/records/${id}`;
+    const identifier = dc.identifier?.find((v) => v !== address);
     const place = dc.spatial?.[0] ?? dc.coverage?.[0];
     const collection = dc.isPartOf?.[0];
     return {

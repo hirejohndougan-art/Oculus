@@ -539,6 +539,7 @@ describe("the tool list", () => {
       "save_site_redirect",
       "save_news_post",
       "install_theme",
+      "move_omeka_details",
     ]) {
       expect(kinds[risky]).toBe("risky");
     }

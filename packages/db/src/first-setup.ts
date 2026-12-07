@@ -39,6 +39,8 @@ import {
   isDublinCoreTerm,
   validateDublinCoreMapping,
   validateTemplate,
+  OMEKA_DETAIL_FIELDS,
+  omekaDetailFieldDefinition,
   type DublinCoreEntry,
   type DublinCoreMapping,
   type FieldDefinition,
@@ -154,9 +156,11 @@ function field(
 }
 
 /**
- * The starter template's fields: a few Dublin Core elements (DCMI Metadata
- * Terms) that suit most objects, photographs and documents, and two
- * staff-only fields that never leave the staff catalog.
+ * The starter template's fields: the Dublin Core elements (DCMI Metadata
+ * Terms) that suit most objects, photographs and documents, among them
+ * those an Omeka S item carries (identifier, type, format, language,
+ * publisher, coverage, rights holder, LCSH subject addresses; S-183), and
+ * two staff-only fields that never leave the staff catalog.
  */
 export const STARTER_TEMPLATE_FIELDS: readonly FieldDefinition[] = Object.freeze([
   field("description", "Description", "long_text", "public", { standards: dc("description") }),
@@ -170,6 +174,8 @@ export const STARTER_TEMPLATE_FIELDS: readonly FieldDefinition[] = Object.freeze
     help: "A rightsstatements.org or Creative Commons address.",
     standards: dc("rights"),
   }),
+  // The rest of the Dublin Core details an Omeka item carries (S-183, D-281).
+  ...OMEKA_DETAIL_FIELDS.map(omekaDetailFieldDefinition),
   field("location", "Shelf location", "text", "staff"),
   field("staff_notes", "Staff notes", "long_text", "staff"),
 ]);

@@ -24,6 +24,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   ...RESERVED_PAGE_SEGMENTS,
   "accessions",
   "audit",
+  // System settings › Backups (T-130a).
+  "backups",
   "claude-connections",
   "connect-claude",
   "deed-templates",
