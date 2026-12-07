@@ -141,6 +141,23 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
     },
     {
       method: "GET",
+      path: "/api/mailing-list",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const who = (request.query as Record<string, unknown>).who ?? "members";
+        const result = await service.mailingList(context, who);
+        return result.ok ? { people: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/gifts/by-year",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.giftsByYear(context);
+        return result.ok ? { years: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
       path: "/api/memberships/due",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const days = Number((request.query as Record<string, unknown>).days ?? "30");

@@ -6006,6 +6006,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "membershipHistory",
         "membershipsDue",
         "reminderRecipients",
+        "mailingList",
       ],
     ),
     // Gifts, funds and campaigns (T-142c, D-338).
@@ -6020,6 +6021,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "listPledges",
         "savePledge",
         "pledgeHistory",
+        "giftsByYear",
       ],
     ),
     // Volunteers and their hours (T-142e, D-338).

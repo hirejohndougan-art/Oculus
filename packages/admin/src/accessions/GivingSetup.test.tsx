@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
+import { mailingListCsv } from "./GivingSetup";
 
 afterEach(() => {
   cleanup();
@@ -75,5 +76,23 @@ describe("giving setup", () => {
     await userEvent.type(within(levels).getByRole("textbox", { name: /Name/ }), "Life member");
     await userEvent.click(within(levels).getByRole("button", { name: "Add" }));
     expect(await within(levels).findByText(/your role doesn't include this/)).toBeTruthy();
+  });
+});
+
+describe("the mailing list's CSV (T-142h)", () => {
+  it("has a header, one line per person, addresses on one line, formulas made text", () => {
+    expect(
+      mailingListCsv([
+        {
+          name: '=HYPERLINK("x")',
+          level: "Family",
+          email: "ada@example.org",
+          phone: "+1 409 555 0100",
+          address: "1 Invented Lane\nDickinson, TX",
+        },
+      ]),
+    ).toBe(
+      'Name,Level,Email,Phone,Address\r\n"\'=HYPERLINK(""x"")",Family,ada@example.org,\'+1 409 555 0100,"1 Invented Lane, Dickinson, TX"\r\n',
+    );
   });
 });
