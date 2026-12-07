@@ -69,6 +69,15 @@ export interface ImageLimits {
    * `IN_PROCESS_LIMITS`).
    */
   readonly budgetBytes?: number;
+  /**
+   * The most block visits a JPEG's scans may add up to (`JpegLayout`'s
+   * `scanBlocks`), for a decode in Oculus's own process only (S-172,
+   * D-251): jpeg-js's whole decode of a progressive file has no work limit
+   * of its own, and in process nothing can stop it. Absent: no limit here
+   * (a decoder process has its time limit; the scaled decode its
+   * `JPEG_AC_WORK_LIMIT`). Past it: `too_large`.
+   */
+  readonly scanWork?: number;
 }
 
 /** What a thumbnail may be made from: 50 megapixels, 20,000 pixels a side. */
@@ -175,6 +184,12 @@ interface JpegLayout {
   readonly components: readonly JpegComponent[];
   /** A progressive frame (SOF2): its AC terms come in scans of their own (T-074b1). */
   readonly progressive?: boolean;
+  /**
+   * The blocks its scans visit, added up (S-172): each scan's components'
+   * blocks, padded to whole MCUs. What any decode of it reads at least
+   * (jpeg-js visits every block of every scan). Only with `whole`.
+   */
+  readonly scanBlocks?: number;
   /**
    * The file as jpeg-js is given it (T-072): SOI, every DQT, DHT, DRI, SOF
    * and SOS segment exactly as walked (each scan's entropy-coded data
@@ -329,6 +344,7 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
   let adobe: Uint8Array | undefined;
   let tables = 0;
   let scans = 0;
+  let scanBlocks = 0;
   let segments = 0;
   let i = 2;
   for (;;) {
@@ -337,7 +353,7 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
     const marker = b[i + 1] ?? 0;
     if (marker === 0xd9) {
       if (!scanned || frame === undefined) throw new ImageRefused("jpeg_truncated");
-      if (!rebuild) return frame;
+      if (!rebuild) return { ...frame, scanBlocks };
       keep(i, i + 2);
       let total = adobe?.length ?? 0;
       for (let k = 0; k < keptCount; k++) total += (kept[2 * k + 1] ?? 0) - (kept[2 * k] ?? 0);
@@ -353,7 +369,7 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
           at += adobe.length;
         }
       }
-      return { ...frame, canonical };
+      return { ...frame, scanBlocks, canonical };
     }
     if (!JPEG_FRAMES.has(marker) && marker !== 0xda && !JPEG_SEGMENTS.has(marker)) {
       // FF 00, fill bytes, RST, TEM, DNL and every other marker.
@@ -380,6 +396,7 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
     if (marker === 0xda) {
       scanned = true;
       if (!whole) return frame ?? { width: 0, height: 0, components: [] };
+      if (frame !== undefined) scanBlocks += blocksOfScan(frame, b, i + 4);
       // The entropy-coded data: up to the next marker that isn't stuffing or RST.
       let j = end;
       for (;;) {
@@ -399,6 +416,26 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
     if (marker < 0xe0) keep(i, end);
     i = end;
   }
+}
+
+/**
+ * The blocks one scan visits (S-172): for each of its components, that
+ * component's blocks padded to whole MCUs of the frame (an upper bound
+ * for a scan of one component, exact for an interleaved one).
+ */
+function blocksOfScan(frame: JpegLayout, b: Uint8Array, data: number): number {
+  const hMax = Math.max(...frame.components.map((c) => c.h));
+  const vMax = Math.max(...frame.components.map((c) => c.v));
+  const mcusX = Math.ceil(frame.width / (8 * hMax));
+  const mcusY = Math.ceil(frame.height / (8 * vMax));
+  const count = b[data] ?? 0;
+  let blocks = 0;
+  for (let k = 0; k < count; k++) {
+    const id = b[data + 1 + 2 * k] ?? 0;
+    const c = frame.components.find((o) => o.id === id);
+    if (c !== undefined) blocks += mcusX * c.h * mcusY * c.v;
+  }
+  return blocks;
 }
 
 function jpegDimensions(b: Uint8Array): { width: number; height: number } | undefined {
@@ -2222,6 +2259,11 @@ export function planDecode(
     }
   } else if (format === "image/jpeg") {
     const layout = walkJpeg(bytes, true);
+    // In process (S-172, D-251): scans that add up to more block visits than
+    // `scanWork` are too large here, whatever the scale, before any decode.
+    if (limits.scanWork !== undefined && !((layout.scanBlocks ?? 0) <= limits.scanWork)) {
+      throw new ImageRefused("too_large");
+    }
     jpegLayout = layout;
     ({ width, height } = layout);
     // jpeg-js's copy of the input, ours rebuilt from the walk, its blocks,
@@ -2575,7 +2617,14 @@ export function decodeImage(
       if (size?.scale !== undefined && canonical !== undefined) {
         // Too large to decode whole: at 1/8 from its DC terms (T-074a), or
         // at 1/4 or 1/2 from its lowest terms (T-074b1).
-        const small = decodeJpegDc(canonical, size.scale);
+        const small = decodeJpegDc(
+          canonical,
+          size.scale,
+          // In process, a smaller AC work limit to go with the scans' (S-172).
+          limits.scanWork === undefined
+            ? JPEG_AC_WORK_LIMIT
+            : Math.min(JPEG_AC_WORK_LIMIT, Math.max(0, limits.scanWork) * 8),
+        );
         if (
           small.width !== Math.ceil(size.width / size.scale) ||
           small.height !== Math.ceil(size.height / size.scale)

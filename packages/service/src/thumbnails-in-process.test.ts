@@ -23,6 +23,7 @@ import {
 } from "./thumbnails-in-process.js";
 import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
 import {
+  blockJpeg,
   decodeJpeg,
   flatJpeg,
   hugeGif,
@@ -34,7 +35,11 @@ import {
   makePng,
   makeWebp,
   pngBombs,
+  rawAcCode,
+  rawDcCode,
+  rawProgressiveJpeg,
   zeroPng,
+  type RawScan,
 } from "./images.fixtures.js";
 
 const MIB = 1024 * 1024;
@@ -310,6 +315,71 @@ describe("hostile and oversized images, made in process (T-111f)", () => {
     const job = r.render("image/jpeg", makeJpeg(64, 64), 32);
     await r.close();
     expect(codeOf(await job)).toBe("busy");
+  });
+});
+
+/** An EOB run over `blocks` blocks, in runs of at most 32,767 (T.81 G.1.2.2). */
+function eobRun(blocks: number): string {
+  let out = "";
+  for (let left = blocks; left > 0;) {
+    const take = Math.min(left, 32_767);
+    const r = Math.floor(Math.log2(take));
+    out += rawAcCode(r, 0) + (r === 0 ? "" : (take - (1 << r)).toString(2).padStart(r, "0"));
+    left -= take;
+  }
+  return out;
+}
+
+/**
+ * A grey progressive JPEG of `side` × `side` built for the slowest decode
+ * (S-172): 883 scans, every AC term on its own and refined bit by bit
+ * (63 × 14), each scan over every block, all in a few tens of KB.
+ */
+function manyScans(side: number): Buffer {
+  const blocks = Math.ceil(side / 8) ** 2;
+  const scans: RawScan[] = [
+    { comps: [0], ss: 0, se: 0, ah: 0, al: 0, bits: rawDcCode(0).repeat(blocks) },
+  ];
+  for (let k = 1; k <= 63; k++) {
+    scans.push({ comps: [0], ss: k, se: k, ah: 0, al: 13, bits: eobRun(blocks) });
+    for (let al = 12; al >= 0; al--) {
+      scans.push({ comps: [0], ss: k, se: k, ah: al + 1, al, bits: eobRun(blocks) });
+    }
+  }
+  return rawProgressiveJpeg({ width: side, height: side, scans });
+}
+
+describe("a progressive file's scans in process (S-172, D-251)", () => {
+  it("answers not_here for a file of many scans before decoding it, within milliseconds", async () => {
+    // 1,400² in 883 scans: about 27 million block visits, about a second of
+    // jpeg-js's whole decode (measured 2026-12-07), in under 20 KB.
+    const bytes = manyScans(1400);
+    expect(bytes.length).toBeLessThan(32 * 1024);
+    expect(() => planDecode("image/jpeg", bytes, IN_PROCESS_LIMITS)).toThrow("too_large");
+    const started = performance.now();
+    expect(codeOf(await fresh().render("image/jpeg", bytes, 480))).toBe("not_here");
+    expect(performance.now() - started).toBeLessThan(250);
+    // Where a decoder process can start, it is still made (its time limit holds it there).
+    expect(() => planDecode("image/jpeg", bytes, THUMBNAIL_LIMITS)).not.toThrow();
+  });
+
+  it("still makes real progressive photographs, whole and scaled", async () => {
+    const levels = (k: number, bx: number, by: number): number =>
+      (k * 70 + bx * 13 + by * 29) % 256;
+    for (const side of [640, 2000]) {
+      const photo = blockJpeg(side, side, levels, { progressive: true, successive: 1 });
+      expect(codeOf(await fresh().render("image/jpeg", photo, 480)), String(side)).toBe("ok");
+    }
+  });
+
+  it("can't have its scan limit widened, and a limit of 0 or not a number allows nothing", async () => {
+    const photo = blockJpeg(64, 64, () => 128, { progressive: true });
+    const wide = fresh({ limits: { ...IN_PROCESS_LIMITS, scanWork: 1e15 } });
+    expect(codeOf(await wide.render("image/jpeg", manyScans(1400), 480))).toBe("not_here");
+    for (const scanWork of [0, -1, Number.NaN]) {
+      const none = fresh({ limits: { ...IN_PROCESS_LIMITS, scanWork } });
+      expect(codeOf(await none.render("image/jpeg", photo, 32))).toBe("not_here");
+    }
   });
 });
 

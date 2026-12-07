@@ -44,6 +44,11 @@ export const IN_PROCESS_LIMITS: Required<ImageLimits> = Object.freeze({
   maxPixels: 16_000_000,
   maxSide: 10_000,
   budgetBytes: 64 * 1024 * 1024,
+  // 8,388,608 block visits, every scan's together (S-172, D-251): a real
+  // 16-megapixel progressive photograph visits about 3 million; a hostile
+  // file of 883 scans over a 1,500² image (25 KB) visited 31 million and
+  // held the event loop for about a second in jpeg-js's whole decode.
+  scanWork: 2 ** 23,
 });
 
 /** The largest file an image is made from in process (12 MiB): it is read whole. */
@@ -105,6 +110,12 @@ function narrower(a: Required<ImageLimits>, b: ImageLimits | undefined): Require
         ? a.budgetBytes
         : Number.isFinite(b.budgetBytes) && b.budgetBytes > 0
           ? Math.min(a.budgetBytes, b.budgetBytes)
+          : 0,
+    scanWork:
+      b.scanWork === undefined
+        ? a.scanWork
+        : Number.isFinite(b.scanWork) && b.scanWork > 0
+          ? Math.min(a.scanWork, b.scanWork)
           : 0,
   });
 }
