@@ -946,6 +946,15 @@ export {
   writeMarc21,
   writeMarcXml,
 } from "./marc-export.js";
+// Reading MARC 21 for the EAD import (T-135b, D-325).
+export {
+  MAX_MARC_FIELDS,
+  MAX_MARC_FILE_BYTES,
+  findingAidFromMarc,
+  marcToEad,
+  readMarcRecord,
+} from "./marc-read.js";
+export type { MarcRead } from "./marc-read.js";
 export type {
   MarcAudience,
   MarcControlField,
