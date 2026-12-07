@@ -60,6 +60,8 @@ import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
 import { ExhibitionList } from "./exhibitions/Exhibitions";
 import { ExhibitionScreen } from "./exhibitions/ExhibitionScreen";
+import { DeaccessionList } from "./deaccessions/Deaccessions";
+import { DeaccessionScreen } from "./deaccessions/DeaccessionScreen";
 import { StorageScreen } from "./storage/Storage";
 import { ContainerScreen } from "./storage/Container";
 import { ShelfReportScreen } from "./storage/ShelfReport";
@@ -238,6 +240,9 @@ export const ROUTES: RouteObject[] = [
           { path: "exhibitions", element: <ExhibitionList /> },
           { path: "exhibitions/new", element: <ExhibitionScreen isNew /> },
           { path: "exhibitions/:exhibitionId", element: <ExhibitionScreen /> },
+          { path: "deaccessions", element: <DeaccessionList /> },
+          { path: "deaccessions/new", element: <DeaccessionScreen isNew /> },
+          { path: "deaccessions/:deaccessionId", element: <DeaccessionScreen /> },
           { path: "storage", element: <StorageScreen /> },
           { path: "storage/shelf-report", element: <ShelfReportScreen /> },
           { path: "storage/containers", element: <BoxesScreen /> },

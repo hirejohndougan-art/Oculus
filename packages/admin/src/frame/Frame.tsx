@@ -23,6 +23,7 @@ import { AdminNav } from "../people/AdminNav";
 import { DonorNav } from "../accessions/DonorNav";
 import { LoanNav } from "../loans/LoanNav";
 import { ExhibitionNav } from "../exhibitions/Exhibitions";
+import { DeaccessionNav } from "../deaccessions/Deaccessions";
 import { StorageNav } from "../storage/StorageNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
@@ -405,6 +406,7 @@ export function Frame() {
         <DonorNav />
         <LoanNav />
         <ExhibitionNav />
+        <DeaccessionNav />
         <StorageNav />
         <AdminNav />
       </nav>
