@@ -420,3 +420,69 @@ export async function mailingListRows(
     ),
   );
 }
+
+// ---------------------------------------------------------------------------
+// Reminders sent (S-303, `0362_membership_reminders.sql`)
+
+/** Records a batch of reminders sent by `userId` (insert only; the note isn't kept). */
+export async function insertReminderBatch(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  userId: string,
+  membershipIds: readonly string[],
+): Promise<void> {
+  if (!isOrganizationId(organizationId) || !isMembershipId(id)) throw new TypeError("Bad batch.");
+  if (
+    membershipIds.length < 1 ||
+    membershipIds.length > 200 ||
+    !membershipIds.every((m) => isMembershipId(m))
+  ) {
+    throw new TypeError("A batch names 1 to 200 memberships.");
+  }
+  await db.execute(sql`
+    INSERT INTO public.membership_reminders (organization_id, id, sent_by, membership_ids)
+    VALUES (${organizationId}::uuid, ${id}::uuid, ${userId}::uuid, ${[...membershipIds]}::uuid[])`);
+}
+
+/** When each of `membershipIds` was last reminded, by ID (those never reminded left out). */
+export async function lastReminded(
+  db: Queryable,
+  organizationId: OrganizationId,
+  membershipIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(membershipIds)].filter((m) => isMembershipId(m)).slice(0, 1_000);
+  if (!isOrganizationId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; at: string }>(sql`
+    SELECT m.id::text AS id,
+           to_char(max(r.sent_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
+    FROM public.membership_reminders r
+    CROSS JOIN LATERAL unnest(r.membership_ids) AS m(id)
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.membership_ids && ${ids}::uuid[]
+      AND m.id = ANY(${ids}::uuid[])
+    GROUP BY m.id`);
+  return new Map(rows.map((r) => [r.id, r.at]));
+}
+
+/** The organization's latest batches (at most 50): who, when, how many. */
+export async function readReminderBatches(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<
+  readonly { readonly sentBy: string; readonly sentAt: string; readonly count: number }[]
+> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<{ sent_by: string; sent_at: string; n: number }>(sql`
+    SELECT u.display_name AS sent_by,
+           to_char(r.sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at,
+           cardinality(r.membership_ids) AS n
+    FROM public.membership_reminders r
+    JOIN public.users u ON u.id = r.sent_by
+    WHERE r.organization_id = ${organizationId}::uuid
+    ORDER BY r.sent_at DESC
+    LIMIT 50`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ sentBy: r.sent_by, sentAt: r.sent_at, count: r.n })),
+  );
+}

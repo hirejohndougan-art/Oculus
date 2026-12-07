@@ -158,6 +158,14 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
     },
     {
       method: "GET",
+      path: "/api/membership-reminders",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.reminderBatches(context);
+        return result.ok ? { batches: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
       path: "/api/memberships/due",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const days = Number((request.query as Record<string, unknown>).days ?? "30");
@@ -191,6 +199,7 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         let sent = 0;
         const skipped: { membershipId: string; why: string }[] = [];
+        const queued: string[] = [];
         // One reminder per address a request, however many memberships share it.
         const reached = new Set<string>();
         for (const r of result.value.recipients) {
@@ -217,9 +226,15 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
               ...(typeof note === "string" && note.trim() !== "" ? { note } : {}),
             });
             sent += 1;
+            queued.push(r.membershipId);
           } catch {
             skipped.push({ membershipId: r.membershipId, why: "not_sent" });
           }
+        }
+        // Who sent which (S-303): the memberships reminded now, never the note.
+        if (queued.length > 0) {
+          const recorded = await service.recordReminders(context, queued);
+          if (!recorded.ok) return refused(recorded, reply, log);
         }
         return { sent, skipped };
       }),

@@ -187,6 +187,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // deleted. Their history is the migration's trigger's.
   membership_levels: ["INSERT", "UPDATE"],
   memberships: ["INSERT", "UPDATE"],
+  // Renewal reminders sent (S-303): only ever added.
+  membership_reminders: ["INSERT"],
   // Gifts, funds and campaigns (T-142c, D-338): made and changed, never
   // deleted. A gift's history is the migration's trigger's.
   gift_designations: ["INSERT", "UPDATE"],
