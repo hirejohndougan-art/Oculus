@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 05:15 CT — J1 chat — S-174 EAD import in one-request mode without a worker thread
+- Result: done (merged, not reviewed in Stage 3; its own independent review done)
+- What changed: `eadOnCallingThread(true)` in cgi.ts and always-on.ts; the calling thread's 12 MB and 5,000-unit limits, units counted from the raw bytes before parsing; the worker checks its real heap limit; messages say "on this server". Branch autopilot/S-174.
+- Decisions: D-272
+- Review: independent subagent review: safe; fixed its findings (wrong advice to use a background import; a 12 MB file with 144,000 units parsed before the count; no test that cgi.ts turns the switch on)
+- Gate: no full gate; targeted tests 80 passed (1 skipped: the ceiling test, where NODE_OPTIONS sets the heap flag), typecheck, lint, Prettier
+- Next: a follow-up for refusing over-12 MB EAD uploads before receiving them on shared hosting
+
 ## 2026-12-07 05:10 CT — J1 chat — S-175 Backups on shared hosting when pg_dump is missing or older than the server
 - Result: done (merged, not reviewed in Stage 3; its own independent review done)
 - What changed: backup.ts `toolCandidates`/`findToolsAtLeast` (PATH, versioned install folders, PG_BIN alone when set); host check uses the server's version; update.sh --migrate backs up into ~/oculus-backups first, or stops unless --host-backup-confirmed; README and D-271. Branch autopilot/S-175.
