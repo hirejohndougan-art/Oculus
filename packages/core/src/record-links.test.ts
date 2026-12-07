@@ -437,6 +437,44 @@ describe("publicOutput: record links", () => {
     expect(JSON.stringify(o)).not.toContain("photographed");
   });
 
+  it("writes none of a link's details, and never its note (T-155c)", () => {
+    const { agent, event, place, item } = sample();
+    const detailed = {
+      ...item,
+      fields: {
+        ...item.fields,
+        creator: {
+          recordId: agent.id,
+          label: "Dickinson, John",
+          role: "SECRET-ROLE photographer",
+          date: "1921",
+          note: "SECRET-NOTE paid in cash",
+        },
+      },
+    } as CatalogRecord;
+    const records = [agent, event, place, detailed];
+    expect(check(detailed, checkersFor(records))).toEqual([]);
+    const o = ok(output(records, item.id, [item.id, agent.id, event.id, place.id]));
+    expect(o.jsonLd["dcterms:creator"]).toEqual({
+      "@id": BASE + agent.id,
+      "rdfs:label": "Dickinson, John",
+    });
+    expect(JSON.stringify(o)).not.toContain("SECRET");
+  });
+
+  it("refuses a link's date that isn't EDTF, and a blank note or role", () => {
+    const { agent, event, place, item } = sample();
+    const bad = (extra: Record<string, unknown>) =>
+      ({
+        ...item,
+        fields: { ...item.fields, creator: { recordId: agent.id, label: "X", ...extra } },
+      }) as CatalogRecord;
+    const all = (r: CatalogRecord) => checkersFor([agent, event, place, r]);
+    expect(check(bad({ date: "last spring" }), all(bad({})))).toEqual(["invalid_date"]);
+    expect(check(bad({ note: " " }), all(bad({})))).toEqual(["invalid_text"]);
+    expect(check(bad({ role: "" }), all(bad({})))).toEqual(["invalid_text"]);
+  });
+
   it("gives nothing for a link to an unpublished record, not even its label (D-045)", () => {
     const { agent, event, place, item, all } = sample();
     const o = ok(output(all, item.id, [item.id, place.id]));
