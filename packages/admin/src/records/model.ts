@@ -21,8 +21,20 @@ export const FIELD_KINDS = [
   "rights",
   "place",
   "record_link",
+  // T-155d (D-318): fields that repeat together, as one value.
+  "group",
 ] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
+
+/** One field inside a group (T-155d). */
+export interface GroupSubfield {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: "text" | "long_text" | "date" | "list";
+  readonly required?: boolean;
+  readonly options?: readonly { readonly value: string; readonly label: string }[];
+  readonly maxLength?: number;
+}
 
 export const RECORD_KINDS = [
   "object",
@@ -88,6 +100,8 @@ export interface FieldDefinition {
   readonly recordKinds?: readonly string[];
   /** The standard elements it maps to (Dublin Core's `date`, say), as the template says. */
   readonly standards?: readonly { readonly standard: string; readonly element: string }[];
+  /** `group` fields only (T-155d): the parts of one value. */
+  readonly subfields?: readonly GroupSubfield[];
 }
 
 export interface FieldTemplate {
@@ -340,16 +354,24 @@ export const PART_LABELS: Readonly<Record<string, string>> = {
   date: "Date of the link",
 };
 
-/** An empty single value for a field of this kind. */
-export function emptyPart(kind: FieldKind): PartValue {
-  const parts = PARTS[kind];
+/** The parts of one value of `field`: its kind's, or a group's subfields (T-155d). */
+export function partsOf(
+  field: Pick<FieldDefinition, "kind" | "subfields">,
+): readonly string[] | undefined {
+  if (field.kind === "group") return (field.subfields ?? []).map((sub) => sub.key);
+  return PARTS[field.kind];
+}
+
+/** An empty single value for a field. */
+export function emptyPart(field: Pick<FieldDefinition, "kind" | "subfields">): PartValue {
+  const parts = partsOf(field);
   if (parts === undefined) return "";
   return Object.fromEntries(parts.map((p) => [p, ""]));
 }
 
 /** A stored value as the form holds it (anything unexpected becomes text the person can see). */
-function partFrom(kind: FieldKind, value: unknown): PartValue {
-  const parts = PARTS[kind];
+function partFrom(field: Pick<FieldDefinition, "kind" | "subfields">, value: unknown): PartValue {
+  const parts = partsOf(field);
   if (parts === undefined) {
     return typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
   }
@@ -368,9 +390,9 @@ function partFrom(kind: FieldKind, value: unknown): PartValue {
 export function formValueOf(field: FieldDefinition, stored: unknown): FormValue {
   if (field.repeatable) {
     const list = Array.isArray(stored) ? stored : stored === undefined ? [] : [stored];
-    return list.length === 0 ? [emptyPart(field.kind)] : list.map((v) => partFrom(field.kind, v));
+    return list.length === 0 ? [emptyPart(field)] : list.map((v) => partFrom(field, v));
   }
-  return partFrom(field.kind, stored);
+  return partFrom(field, stored);
 }
 
 function isBlank(part: PartValue): boolean {

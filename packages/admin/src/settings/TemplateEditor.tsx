@@ -30,6 +30,7 @@ import { RecordLinks } from "./RecordLinks";
 import { Problems, RowButton } from "./Settings";
 import {
   KIND_NAMES,
+  SUBFIELD_KINDS,
   TEMPLATE_KEY,
   confirmationOf,
   issueLine,
@@ -41,6 +42,7 @@ import {
   templateFromDraft,
   type Confirmation,
   type FieldDraft,
+  type SubfieldDraft,
   type TemplateDraft,
 } from "./templateForm";
 import styles from "./Settings.module.css";
@@ -840,6 +842,7 @@ function FieldCard(props: {
         </div>
       ) : null}
       {field.kind === "list" ? <OptionsEditor field={field} onChange={onChange} /> : null}
+      {field.kind === "group" ? <SubfieldsEditor field={field} onChange={onChange} /> : null}
     </section>
   );
 }
@@ -894,6 +897,111 @@ function OptionsEditor(props: {
           }}
         >
           + Add a choice
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
+
+/** A group's parts (T-155d): key, label, kind, required, and a list part's choices. */
+function SubfieldsEditor(props: {
+  readonly field: FieldDraft;
+  readonly onChange: (next: Partial<FieldDraft>) => void;
+}) {
+  const { field, onChange } = props;
+  const set = (index: number, next: Partial<SubfieldDraft>) => {
+    onChange({
+      subfields: field.subfields.map((sub, i) => (i === index ? { ...sub, ...next } : sub)),
+    });
+  };
+  return (
+    <fieldset className={records.fieldset}>
+      <legend className={records.legend}>Parts of the group</legend>
+      <p className={records.meta}>
+        Each value of this field is these parts filled in together, such as a measurement&rsquo;s
+        dimension, value and unit.
+      </p>
+      {field.subfields.length === 0 ? <p className={records.meta}>No parts yet.</p> : null}
+      {field.subfields.map((sub, index) => {
+        const n = String(index + 1);
+        return (
+          <div key={index} className={records.fieldset}>
+            <div className={styles.row}>
+              <TextInput
+                className={styles.grow}
+                label={`Part ${n}: key`}
+                value={sub.key}
+                maxLength={64}
+                onChange={(v) => {
+                  set(index, { key: v });
+                }}
+                isRequired
+              />
+              <TextInput
+                className={styles.grow}
+                label={`Part ${n}: name`}
+                value={sub.label}
+                maxLength={200}
+                onChange={(v) => {
+                  set(index, { label: v });
+                }}
+                isRequired
+              />
+              <Choice
+                label={`Part ${n}: kind`}
+                value={sub.kind}
+                options={SUBFIELD_KINDS.map((k) => ({ id: k, label: KIND_NAMES[k] }))}
+                onChange={(v) => {
+                  set(index, { kind: v as SubfieldDraft["kind"] });
+                }}
+              />
+              <Choice
+                label={`Part ${n}: required`}
+                value={sub.required ? "yes" : "no"}
+                options={[
+                  { id: "no", label: "Optional" },
+                  { id: "yes", label: "Required" },
+                ]}
+                onChange={(v) => {
+                  set(index, { required: v === "yes" });
+                }}
+              />
+              <RowButton
+                label={`Remove part ${n}`}
+                onPress={() => {
+                  onChange({ subfields: field.subfields.filter((_, i) => i !== index) });
+                }}
+              >
+                Remove
+              </RowButton>
+            </div>
+            {sub.kind === "list" ? (
+              <TextInput
+                label={`Part ${n}: choices`}
+                value={sub.choices}
+                multiline
+                help="One per line: what is stored | what people see, e.g. height | Height."
+                onChange={(v) => {
+                  set(index, { choices: v });
+                }}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+      <div>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            onChange({
+              subfields: [
+                ...field.subfields,
+                { key: "", label: "", kind: "text", required: false, choices: "" },
+              ],
+            });
+          }}
+        >
+          + Add a part
         </Button>
       </div>
     </fieldset>

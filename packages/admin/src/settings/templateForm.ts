@@ -28,7 +28,22 @@ export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
   rights: "Rights statement",
   place: "Place",
   record_link: "Link to another record",
+  group: "Group of fields (filled in together)",
 };
+
+/** The kinds a group's part may be (T-155d). */
+export const SUBFIELD_KINDS = ["text", "long_text", "date", "list"] as const;
+export type SubfieldKind = (typeof SUBFIELD_KINDS)[number];
+
+/** One part of a group, as the editor holds it. */
+export interface SubfieldDraft {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: SubfieldKind;
+  readonly required: boolean;
+  /** A list part's choices, one per line: "stored | shown" (or one word for both). */
+  readonly choices: string;
+}
 
 /** The settings that belong to one field kind only, dropped when the kind changes. */
 const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
@@ -38,6 +53,7 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   maxLength: ["text", "long_text"],
   recordKinds: ["record_link"],
   sortable: ["date"],
+  subfields: ["group"],
 };
 
 type Plain = Readonly<Record<string, unknown>>;
@@ -67,6 +83,8 @@ export interface FieldDraft {
   readonly maxLength: string;
   /** `date` fields: offered as a sort on the public search (S-214); public fields only. */
   readonly sortable: boolean;
+  /** `group` fields: the parts of one value (T-155d). */
+  readonly subfields: readonly SubfieldDraft[];
 }
 
 export interface TemplateDraft {
@@ -116,7 +134,49 @@ export function fieldDraft(field: unknown): FieldDraft {
     options,
     maxLength: typeof f.maxLength === "number" ? String(f.maxLength) : "",
     sortable: f.sortable === true,
+    subfields: Array.isArray(f.subfields)
+      ? (f.subfields as unknown[]).filter(isPlain).map(subfieldDraft)
+      : [],
   };
+}
+
+function subfieldDraft(sub: Plain): SubfieldDraft {
+  const kind = (SUBFIELD_KINDS as readonly unknown[]).includes(sub.kind)
+    ? (sub.kind as SubfieldKind)
+    : "text";
+  const choices = Array.isArray(sub.options)
+    ? (sub.options as unknown[])
+        .filter(isPlain)
+        .map((o) => `${text(o.value)} | ${text(o.label)}`)
+        .join("\n")
+    : "";
+  return {
+    key: text(sub.key),
+    label: text(sub.label),
+    kind,
+    required: sub.required === true,
+    choices,
+  };
+}
+
+/** A group's part as the API takes it. */
+export function subfieldFromDraft(d: SubfieldDraft): Record<string, unknown> {
+  const out: Record<string, unknown> = { key: d.key.trim(), label: d.label.trim(), kind: d.kind };
+  if (d.required) out.required = true;
+  if (d.kind === "list") {
+    out.options = d.choices
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .map((line) => {
+        const [stored, shown] = line.split("|").map((x) => x.trim());
+        return {
+          value: stored ?? "",
+          label: shown === undefined || shown === "" ? (stored ?? "") : shown,
+        };
+      });
+  }
+  return out;
 }
 
 /** A new field: staff only until someone chooses otherwise, so nothing is published by default. */
@@ -136,6 +196,7 @@ export function newFieldDraft(): FieldDraft {
     options: [],
     maxLength: "",
     sortable: false,
+    subfields: [],
   };
 }
 
@@ -169,7 +230,14 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   const dropped = Object.entries(KIND_ONLY)
     .filter(([, kinds]) => !kinds.includes(d.kind))
     .map(([k]) => k);
-  const out = without(d.base, [...dropped, "help", "options", "maxLength", "sortable"]);
+  const out = without(d.base, [
+    ...dropped,
+    "help",
+    "options",
+    "maxLength",
+    "sortable",
+    "subfields",
+  ]);
   out.key = d.key.trim();
   out.label = d.label.trim();
   if (d.help.trim() !== "") out.help = d.help.trim();
@@ -183,6 +251,7 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   if (d.kind === "list") {
     out.options = d.options.map((o) => ({ value: o.value.trim(), label: o.label.trim() }));
   }
+  if (d.kind === "group") out.subfields = d.subfields.map(subfieldFromDraft);
   const length = d.maxLength.trim();
   if ((d.kind === "text" || d.kind === "long_text") && length !== "") {
     // Not a whole number: sent as typed, so the server says what's wrong.

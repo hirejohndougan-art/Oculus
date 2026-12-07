@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { Button, TextLink } from "../components/ui";
 import { Choice, TextInput } from "./controls";
 import {
-  PARTS,
+  partsOf,
   PART_LABELS,
   emptyPart,
   recordPath,
@@ -113,7 +113,7 @@ function OneValue(props: {
   readonly siteId: string;
 }) {
   const { field } = props;
-  const parts = PARTS[field.kind];
+  const parts = partsOf(field);
   if (parts === undefined || typeof props.value === "string") {
     const text = typeof props.value === "string" ? props.value : "";
     if (field.kind === "list") {
@@ -180,6 +180,45 @@ function OneValue(props: {
                   set(part, v);
                   props.onBlur();
                 }}
+              />
+            );
+          }
+          // A group's parts (T-155d): each by its own label and kind.
+          const sub =
+            field.kind === "group" ? field.subfields?.find((x) => x.key === part) : undefined;
+          if (sub !== undefined) {
+            const subLabel = sub.required === true ? `${sub.label} (required)` : sub.label;
+            if (sub.kind === "list") {
+              return (
+                <Choice
+                  key={part}
+                  label={subLabel}
+                  value={value[part] ?? ""}
+                  isDisabled={props.isReadOnly}
+                  onChange={(v) => {
+                    set(part, v);
+                    props.onBlur();
+                  }}
+                  options={[
+                    { id: "", label: "None" },
+                    ...(sub.options ?? []).map((o) => ({ id: o.value, label: o.label })),
+                  ]}
+                />
+              );
+            }
+            return (
+              <TextInput
+                key={part}
+                label={subLabel}
+                value={value[part] ?? ""}
+                onChange={(v) => {
+                  set(part, v);
+                }}
+                onBlur={props.onBlur}
+                multiline={sub.kind === "long_text"}
+                maxLength={sub.maxLength}
+                isReadOnly={props.isReadOnly}
+                {...(sub.kind === "date" ? { help: "A date such as 1921 or 1921-05-03." } : {})}
               />
             );
           }
@@ -279,7 +318,7 @@ function firstValue(value: FormValue, field: FieldDefinition): PartValue {
   if (typeof value === "string") return value;
   if (Array.isArray(value)) {
     const list = value as readonly PartValue[];
-    return list[0] ?? emptyPart(field.kind);
+    return list[0] ?? emptyPart(field);
   }
   return value as PartValue;
 }
@@ -303,7 +342,7 @@ export function FieldInput(props: FieldInputProps) {
       </p>
     ) : null;
   const wide =
-    field.kind === "long_text" || field.repeatable || PARTS[field.kind] !== undefined
+    field.kind === "long_text" || field.repeatable || partsOf(field) !== undefined
       ? styles.wide
       : "";
 
@@ -368,7 +407,7 @@ export function FieldInput(props: FieldInputProps) {
           <Button
             variant="secondary"
             onPress={() => {
-              props.onChange([...list, emptyPart(field.kind)]);
+              props.onChange([...list, emptyPart(field)]);
             }}
           >
             Add another {field.label}
