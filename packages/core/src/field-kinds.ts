@@ -21,6 +21,7 @@
  */
 import { types } from "node:util";
 import { IssueList, type JsonValue } from "./plain-data.js";
+import { convertedMeasurementText } from "./measurement.js";
 
 export const NEW_FIELD_KINDS = [
   "number",
@@ -267,7 +268,10 @@ export function newKindText(kind: NewFieldKind, value: JsonValue): string | unde
       ) {
         return undefined;
       }
-      return `${dims.map((d) => numberText(d)).join(" × ")} ${UNIT_WORDS[unit as MeasurementUnit]}`;
+      const asEntered = `${dims.map((d) => numberText(d)).join(" × ")} ${UNIT_WORDS[unit as MeasurementUnit]}`;
+      // And in the other system of units (T-192e, D-343), where it has one.
+      const other = convertedMeasurementText(value);
+      return other === undefined ? asEntered : `${asEntered} (${other})`;
     }
     case "money": {
       if (!isPlainRecord(value) || !finite(value.amount) || typeof value.currency !== "string") {
