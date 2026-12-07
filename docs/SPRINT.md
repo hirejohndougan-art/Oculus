@@ -215,11 +215,19 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0311, D-315, S-272 to S-273 | E3 (2026-12-07) | T-138d1 (0311: authority merges kept for undo; D-315: merging authorities, what moves, who may, and undo); S-272 to S-273 follow-ups or questions for John |
+| migration 0310, D-314, S-270 to S-271 | G5 (2026-12-07) | S-190 (0310: `shared_scan_home`, where a scan of an item shared into a public site lives; D-314: a shared item's scans on the receiving site); S-270 to S-271 follow-ups or questions for John |
+| D-310, S-265 to S-266 | G2 (2026-12-07) | S-233 and S-234 (D-310: fixed-file copies keyed by the site the answer names, cleared when a name changes hands; the always-running app re-reads the stored names); S-265 to S-266 follow-ups or questions for John |
+| D-312, D-313, S-268 to S-269 | G3 (2026-12-07) | S-224 (D-312: file answers streamed from the route to the body folder, never whole in Node) and S-188e (D-313 if needed: what one-request mode loads and runs per request); S-268 to S-269 follow-ups or questions for John |
+| D-308, D-309, S-262 to S-264 | G1 (2026-12-07) | T-126 (D-308: the waiting database update installed from the Updates tab, the owner's password handed to the update run in memory only) and S-188c (D-309: updates download a release built once); S-262 to S-264 follow-ups or questions for John |
+| D-306, S-261 | G6 (2026-12-07) | S-222 (D-306: the admin screen for S-183's Omeka move, what it shows and sends); S-261 a follow-up or question for John (first reserved D-303 and S-258, which E4 and G4 hold: moved) |
+| D-303, S-258 to S-259 | E4 (2026-12-07) | T-138e2 (D-303: reconciling free-text names, read on the server and saved through the record routes); S-258 to S-259 follow-ups or questions for John |
+| migration 0309, D-303 to D-305, S-258 to S-260 | G4 (2026-12-07) | S-195 (D-303: the starter page set a new site gets), S-214 (migration 0309 and D-304: template fields marked sortable and their sort keys in the public index), S-213 and S-188d (D-305 if needed); S-258 to S-260 follow-ups or questions for John |
 | D-302, S-256 to S-257 | E3 (2026-12-07) | T-136a (D-302: EAC-CPF import and export, the mapping to the agent preset and what a public file may hold); S-256 to S-257 follow-ups or questions for John |
 | migration 0308, D-301, S-254 to S-255 | E2 (2026-12-07) | T-150a (0308: more than one system manager; D-301: who may make one and what guards the last); S-254 to S-255 follow-ups or questions for John |
 | D-300, S-252 to S-253 | E2 (2026-12-07) | T-145a (D-300: the installable admin, what its service worker may keep); S-252 to S-253 follow-ups or questions for John |
 | D-299, S-250 to S-251 | E3 (2026-12-07) | T-138f (D-299: look-ups in outside authority files: which hosts, what is sent, limits and the shared-hosting fallback); S-250 to S-251 follow-ups or questions for John |
-| D-298, S-248 to S-249 | E4 (2026-12-07) | T-138e1 (D-298: the Data Cleaning screen, what it reads and who sees it); S-248 to S-249 follow-ups or questions for John |
+| D-298 (S-248 to S-249 released, unused) | E4 (2026-12-07) | T-138e1 (D-298: the Data Cleaning screen; used, on main) |
 | D-296, S-246 to S-247 | E2 (2026-12-07) | T-143a (D-296: report definitions, what a report may read and its limits); S-246 to S-247 follow-ups or questions for John |
 | D-295, D-297, S-244 to S-245 | E3 (2026-12-07) | T-138b1 (D-295: the ISAAR(CPF) agent preset and the name composer), T-138c1 (D-297: relationships between authorities as link fields, both sides in core); S-244 to S-245 follow-ups or questions for John |
 | D-294, S-243 | I1 (2026-12-07) | T-124a to T-124h (D-294: drawn icons replace colour variations, old ids kept as aliases; S-243: public sites load the drawings only for the icon route; both used, merged) |

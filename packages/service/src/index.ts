@@ -268,6 +268,7 @@ export type {
   AuthorityUses,
   ListedAuthority,
 } from "./authorities.js";
+export type { DataCleaningOperations, DataCleaningReport } from "./data-cleaning.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 // Loaded when a deed is made, not at start-up (S-188e).

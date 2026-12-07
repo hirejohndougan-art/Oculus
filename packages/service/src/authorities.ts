@@ -97,7 +97,7 @@ export interface AuthorityOperations {
 }
 
 /** service.ts's runner, with the working site it reads from the context. */
-type SiteRunner = <T>(
+export type SiteRunner = <T>(
   operation: string,
   context: unknown,
   work: (
@@ -117,7 +117,7 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 const MAX_QUERY_LENGTH = 200;
 const MAX_AFTER = 100_000;
 
-function readOptions(
+export function readOptions(
   options: unknown,
   allowed: readonly string[],
 ): ServiceResult<Readonly<Record<string, unknown>>> {
@@ -131,7 +131,7 @@ function readOptions(
   return { ok: true, value: options as Record<string, unknown> };
 }
 
-function readPage(
+export function readPage(
   opts: Readonly<Record<string, unknown>>,
 ): ServiceResult<{ offset: number; limit: number }> {
   const after = own(opts, "after");
@@ -157,7 +157,7 @@ function readPage(
  * refusal: `not_permitted` without `records.view` anywhere, `unknown_site`
  * for a working site they don't work on.
  */
-async function sitesFor(
+export async function sitesFor(
   tx: Queryable,
   who: {
     readonly organizationId: OrganizationId;

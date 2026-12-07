@@ -609,6 +609,34 @@ function Editor(props: EditorProps) {
     }
   }
 
+  /** "Duplicate this record" (T-153a): a new draft from the saved record, then open it. */
+  async function duplicate() {
+    if (reply === undefined) return;
+    setBusy(true);
+    try {
+      const made = await api<{ record: { id: string } }>(`${base}/duplicate`, {
+        method: "POST",
+        body: {},
+        site: siteId,
+      });
+      await queries.invalidateQueries({ queryKey: ["items", siteId] });
+      const path = recordPath(siteId, made.record.id);
+      if (path !== undefined) {
+        leaving.current = true;
+        await navigate(path, {
+          state: {
+            notice:
+              "This is a new draft copied from the saved record, without its identifiers or files.",
+          },
+        });
+      }
+    } catch (error) {
+      setStatus({ tone: "amber", text: problemText(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     if (reply === undefined) return;
     setBusy(true);
@@ -1038,6 +1066,22 @@ function Editor(props: EditorProps) {
             </>
           )}
 
+          {reply !== undefined && can.edit && reply.record.kind !== "digital_asset" ? (
+            <div className={styles.actions}>
+              <Button
+                variant="secondary"
+                isDisabled={busy}
+                onPress={() => {
+                  void duplicate();
+                }}
+              >
+                Duplicate this record
+              </Button>
+              <span className={styles.meta}>
+                A new draft with the same fields, without identifiers or files.
+              </span>
+            </div>
+          ) : null}
           {reply !== undefined && can.delete ? (
             <div className={styles.actions}>
               <Button

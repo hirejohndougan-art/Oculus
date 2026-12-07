@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 10:52 CT — E4 — T-138e1 The Data Cleaning screen
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: db data-cleaning.ts (LC terms with no URI, link labels that differ, in SQL from records' own fields); service data-cleaning.ts (scoped as the Authorities screen); `GET /api/data-cleaning`; the admin's Data cleaning page, linked from Authorities; stale-label spaces now match core's `\s` whatever the database's locale
+- Decisions: D-298
+- Review: an independent subagent: safe; two paging bugs (unstable order, a next page past the deepest) and the space-matching gap fixed with tests
+- Gate: PASS (npm run gate on autopilot/T-138e1 with main as of 10:03 CT: tests_passing 8498); main then gained E1's containers and I1's icons, merged in with typecheck, lint, format and the touched tests passing (full gate not re-run; baseline kept at main's 8509)
+- Next: T-138e2 (reconcile free-text names)
+
 ## 2026-12-07 10:36 CT — E1 — T-133a to T-133f3 Container management (all but labels and EAD import)
 - Result: done (merged, not reviewed in Stage 3; T-133a, T-133b, T-133f1 and T-133f3 risky)
 - What changed: containers on storage locations (type, indicator, barcode, profile), container profiles (migration 0306), a record's folder in its box, barcode look-up and box contents; staff API routes; the Storage screen, a container's page, the shelf report, All containers (bulk change, merge, CSV); calculate extent and a Storage panel on the record page

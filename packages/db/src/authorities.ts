@@ -45,6 +45,13 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
+/**
+ * Every character JavaScript's `\s` matches (core compares labels with it,
+ * D-055), as a PostgreSQL regular expression whatever the database's locale.
+ */
+const SPACES =
+  "[[:space:]\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+";
+
 /** The most authorities of one kind read at once; past it the list says it was cut short. */
 export const MAX_AUTHORITIES = 20_000;
 /** The most linking records `recordsLinkingTo` returns in one page. */
@@ -174,8 +181,8 @@ export async function readAuthorities(
            (count(*) FILTER (
               WHERE l.source <> a.id
                 AND l.label IS NOT NULL
-                AND btrim(regexp_replace(normalize(l.label, NFC), '[[:space:]]+', ' ', 'g'))
-                    <> btrim(regexp_replace(normalize(a.title, NFC), '[[:space:]]+', ' ', 'g'))
+                AND btrim(regexp_replace(normalize(l.label, NFC), ${SPACES}, ' ', 'g'))
+                    <> btrim(regexp_replace(normalize(a.title, NFC), ${SPACES}, ' ', 'g'))
            ))::integer AS stale
     FROM auth a
     LEFT JOIN links l ON l.target = a.id::text
