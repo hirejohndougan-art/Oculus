@@ -93,7 +93,7 @@ const VISIT_KEYS = ["id", "organizationId", "researcherId", ...VISIT_INPUT_KEYS]
 
 const LIMITS = {
   maxDepth: 1,
-  maxValues: 20,
+  maxValues: 40,
   maxStringLength: MAX_RESEARCHER_TEXT,
   maxKeyLength: 64,
   maxTotalChars: 8 * MAX_RESEARCHER_LINE + 2 * MAX_RESEARCHER_TEXT + 1_000,

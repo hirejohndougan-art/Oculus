@@ -34,11 +34,12 @@ describe("validateResearcher", () => {
       idCheckNote: "Driver's licence, Texas",
       note: "Prefers mornings.",
     });
-    expect(r.ok).toBe(true);
+    expect(r.ok ? [] : r.issues).toEqual([]);
   });
 
   it("refuses what isn't a researcher", () => {
-    expect(codes(validateResearcher({ ...base(), name: undefined }))).toContain("required");
+    const { name: _name, ...nameless } = base();
+    expect(codes(validateResearcher(nameless))).toContain("required");
     expect(codes(validateResearcher({ ...base(), name: " Ada" }))).toContain("untrimmed");
     expect(codes(validateResearcher({ ...base(), name: "A\nB" }))).toContain("line_break");
     expect(codes(validateResearcher({ ...base(), email: "nope" }))).toContain("invalid_email");

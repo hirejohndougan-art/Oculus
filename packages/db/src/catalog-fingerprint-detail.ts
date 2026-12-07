@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0339_system_manager_removals.sql";
+export const CATALOG_DETAIL_MIGRATION = "0343_researchers.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -88,6 +88,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "6e458494cafa1849",
     relationship_types: "77481e266ec85e66",
     request_counts: "5becc655640df233",
+    researcher_events: "acbde8a8f92f500f",
+    researcher_visits: "38ec04bcc3ebbc0d",
+    researchers: "f455cd75e8c792de",
     role_assignments: "356a00f2f8311164",
     saved_reports: "c10526de3c668328",
     second_factor_key_losses: "fa31178dc34117eb",
@@ -233,6 +236,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "5a4f3c7fbcb0563f",
     relationship_types: "4d487d6bc4ed66bd",
     request_counts: "467909bfc1ad3102",
+    researcher_events: "b4adaba8f79776de",
+    researcher_visits: "cae2ee4278ad65a5",
+    researchers: "995fce8942af868f",
     role_assignments: "2d7fd5db891eb823",
     saved_reports: "29ad369d03a9f209",
     second_factor_key_losses: "4eceddce0b638682",
@@ -322,7 +328,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     connector_requests: "cab83ed9fa9cf4dd",
     cron_runs: "2b71a919f93c9257",
     custom_role_events: "e52e05d6bffd3504",
-    custom_roles: "4199a5042b69f735",
+    custom_roles: "cd1a28a75eda7a94",
     deed_form_file_events: "5a716e9644a9b9be",
     deed_form_files: "6a043757ee52b5ab",
     deed_form_links: "f633bb489524360e",
@@ -377,6 +383,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "0a9adfebe390110d",
     relationship_types: "038e1812662bc969",
     request_counts: "7150ead68a6ff623",
+    researcher_events: "995ede91c0ca6976",
+    researcher_visits: "2998349f920f0151",
+    researchers: "6e3c41cb557613ab",
     role_assignments: "3afc87654b12904d",
     saved_reports: "80cf4fd134bbd9ae",
     second_factor_key_losses: "768ded89e49e0506",
@@ -519,6 +528,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "47c584c3948aa3dd",
     relationship_types: "bada1dd23ecbb518",
     request_counts: "dde7cac986439d7a",
+    researcher_events: "a12ffb0ea5e179b4",
+    researcher_visits: "2ef8a1b88f1572d7",
+    researchers: "cc928560cbe96057",
     role_assignments: "7da4160c3f7596bd",
     saved_reports: "e0c81f0e4bade545",
     second_factor_key_losses: "25a3cd1b3f7114d8",
@@ -706,10 +718,13 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_version_step: "7c0d3e99b96b7cd6",
     relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
+    researcher_events_stamp: "7c93a7e9b8e8c7c3",
+    researcher_visits_guard: "af53d7f13e182837",
+    researchers_guard: "72e946da4e0c05cf",
     role_assignments_check_grant: "a7440f131edf795e",
     role_assignments_check_new: "a252bf33686d2177",
     role_assignments_check_role: "24dc9bcfad470bcf",
-    role_permissions: "674cb942e8561467",
+    role_permissions: "81b85e251f207f10",
     saved_reports_guard: "7292a558048d6793",
     search_fold: "eb3dc7d38a3c6564",
     second_factor_key_loss_here: "220c7da033e4b81a",
@@ -866,6 +881,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_versions: "97dbc29141d7d182",
     records: "f7711f1a6cc6504d",
     relationship_types: "46fd7c02f7852222",
+    researcher_events: "8c371fe3fe5b52ce",
+    researcher_visits: "ad8743c547e70db7",
+    researchers: "eca6e0dfa4abac89",
     role_assignments: "e7a472389eb148cf",
     saved_reports: "11358ab98f198e48",
     second_factor_key_losses: "a99ac6c72477db38",
