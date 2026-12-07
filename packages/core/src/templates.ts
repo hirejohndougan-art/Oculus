@@ -133,8 +133,28 @@ export const FIELD_KINDS = [
   "rights",
   "place",
   "record_link",
+  // T-155d1 (D-318): fields that repeat together, as one value.
+  "group",
 ] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
+
+/** The kinds a group's subfields may be (T-155d1): plain values, never links (D-045). */
+export const GROUP_SUBFIELD_KINDS = ["text", "long_text", "date", "list"] as const;
+export type GroupSubfieldKind = (typeof GROUP_SUBFIELD_KINDS)[number];
+/** The most subfields one group may have. */
+export const MAX_SUBFIELDS = 20;
+
+/** One field inside a group (T-155d1): its key, label, kind and whether it is required. */
+export interface GroupSubfield {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: GroupSubfieldKind;
+  readonly required?: boolean;
+  /** `list` subfields only, and required there. */
+  readonly options?: readonly ListOption[];
+  /** `text` and `long_text` subfields only. */
+  readonly maxLength?: number;
+}
 
 export const FIELD_VISIBILITIES = ["public", "staff"] as const;
 /** `public`: may be published. `staff`: never leaves the staff catalog. */
@@ -187,6 +207,11 @@ export interface FieldDefinition {
    * not offered.
    */
   readonly sortable?: boolean;
+  /**
+   * `group` fields only, and required there (T-155d1, D-318): the fields
+   * that make up one value, e.g. a measurement's dimension, value and unit.
+   */
+  readonly subfields?: readonly GroupSubfield[];
 }
 
 export interface FieldTemplate {
@@ -229,7 +254,10 @@ export const MAX_TEMPLATE_OPTIONS = 10_000;
 // (50,000). Text: 10,000 options with two 200-character parts (4,000,000),
 // plus help text and labels on every field.
 const TEMPLATE_READ_LIMITS: ReadLimits = {
-  maxDepth: 6,
+  // 7: a group's subfield's list options sit one level deeper than a
+  // field's (template › fields › field › subfields › subfield › options ›
+  // option; T-155d1). The value and character caps are unchanged.
+  maxDepth: 7,
   maxValues: 150_000,
   maxStringLength: MAX_HELP_LENGTH,
   maxKeyLength: 64,
@@ -273,6 +301,7 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "maxLength",
   "recordKinds",
   "sortable",
+  "subfields",
 ]);
 /** The kinds a field may be marked sortable for (S-214, D-304). */
 export const SORTABLE_FIELD_KINDS: readonly FieldKind[] = Object.freeze(["date"]);
@@ -286,6 +315,7 @@ const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, rea
   ["identifierTypes", ["identifier"]],
   ["maxLength", ["text", "long_text"]],
   ["recordKinds", ["record_link"]],
+  ["subfields", ["group"]],
   // S-214: the kinds whose values sort (a number kind joins when T-192 adds one).
   ["sortable", SORTABLE_FIELD_KINDS],
 ]);
@@ -650,6 +680,7 @@ function checkField(
   }
   if (kind === "rights" || f.key === RIGHTS_FIELD_KEY) checkRightsField(f, kind, path, issues);
   if (kind === "list") checkOptions(f.options, [...path, "options"], issues);
+  if (kind === "group") checkSubfields(f.subfields, [...path, "subfields"], issues);
   if (kind === "controlled_term" && f.vocabularies !== undefined) {
     checkCodes(f.vocabularies, [...path, "vocabularies"], "vocabulary", issues);
     checkVocabularyCodes(f.vocabularies, [...path, "vocabularies"], issues);
@@ -679,6 +710,90 @@ function checkField(
     }
   }
   return key;
+}
+
+const SUBFIELD_PROPS: ReadonlySet<string> = new Set([
+  "key",
+  "label",
+  "kind",
+  "required",
+  "options",
+  "maxLength",
+]);
+
+/** A group's subfields (T-155d1): 1 to MAX_SUBFIELDS, keys unique, plain kinds only. */
+function checkSubfields(
+  value: JsonValue | undefined,
+  path: readonly (string | number)[],
+  issues: IssueList,
+): void {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_SUBFIELDS) {
+    issues.add(path, "invalid_subfields", `A group needs 1 to ${String(MAX_SUBFIELDS)} subfields.`);
+    return;
+  }
+  const keys = new Set<string>();
+  (value as readonly JsonValue[]).forEach((item, i) => {
+    const at = [...path, i];
+    if (!isPlainObject(item)) {
+      issues.add(at, "not_an_object", "Each subfield must be an object.");
+      return;
+    }
+    const f = ownOnly(item);
+    unknownProps(f, SUBFIELD_PROPS, at, "a subfield", issues);
+    if (!isFieldKey(f.key)) {
+      issues.add([...at, "key"], "invalid_field_key", "Subfield keys are like field keys.");
+    } else if (keys.has(f.key)) {
+      issues.add([...at, "key"], "duplicate_key", `Two subfields are called ${shown(f.key)}.`);
+    } else {
+      keys.add(f.key);
+    }
+    checkLabel(f.label, [...at, "label"], "Each subfield", issues);
+    if (!(GROUP_SUBFIELD_KINDS as readonly unknown[]).includes(f.kind)) {
+      issues.add(
+        [...at, "kind"],
+        "invalid_kind",
+        `A subfield's kind is one of: ${GROUP_SUBFIELD_KINDS.join(", ")}.`,
+      );
+    }
+    if (f.required !== undefined && typeof f.required !== "boolean") {
+      issues.add([...at, "required"], "required", "required must be true or false.");
+    }
+    if (f.kind === "list") checkOptions(f.options, [...at, "options"], issues);
+    else if (f.options !== undefined) {
+      issues.add([...at, "options"], "not_for_kind", "options are only for list subfields.");
+    }
+    if (f.maxLength !== undefined) {
+      const cap =
+        f.kind === "text" ? MAX_TEXT_LENGTH : f.kind === "long_text" ? MAX_LONG_TEXT_LENGTH : 0;
+      if (
+        typeof f.maxLength !== "number" ||
+        !Number.isInteger(f.maxLength) ||
+        f.maxLength < 1 ||
+        f.maxLength > cap
+      ) {
+        issues.add(
+          [...at, "maxLength"],
+          "invalid_number",
+          "maxLength is a whole number, for text subfields only.",
+        );
+      }
+    }
+  });
+}
+
+/** A subfield as a field definition of its own, to check its value with the field checks. */
+export function subfieldDefinition(group: FieldDefinition, sub: GroupSubfield): FieldDefinition {
+  return {
+    key: sub.key,
+    label: sub.label,
+    kind: sub.kind,
+    required: sub.required === true,
+    repeatable: false,
+    visibility: group.visibility,
+    inherited: false,
+    ...(sub.options === undefined ? {} : { options: sub.options }),
+    ...(sub.maxLength === undefined ? {} : { maxLength: sub.maxLength }),
+  };
 }
 
 /**
@@ -1554,6 +1669,31 @@ function checkShape(
       if (v.recordId !== undefined && !isRecordId(v.recordId)) {
         issues.add([...path, "recordId"], "invalid_id", "recordId must be a record ID.");
       }
+      return;
+    }
+    case "group": {
+      const subs = field.subfields ?? [];
+      const v = objectValue(
+        value,
+        subs.map((sub) => sub.key),
+        path,
+        label,
+        issues,
+      );
+      if (v === undefined) return;
+      let any = false;
+      for (const sub of subs) {
+        const item = v[sub.key];
+        if (item === undefined) {
+          if (sub.required === true) {
+            issues.add([...path, sub.key], "required", `${shown(sub.label)} is required.`);
+          }
+          continue;
+        }
+        any = true;
+        checkShape(item, subfieldDefinition(field, sub), [...path, sub.key], issues);
+      }
+      if (!any) issues.add(path, "empty_group", `${label} needs at least one value.`);
       return;
     }
     case "record_link": {

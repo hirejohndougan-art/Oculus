@@ -4031,6 +4031,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           value,
           staffOnly: !shown,
           ...(def?.options === undefined ? {} : { options: def.options }),
+          ...(def?.subfields === undefined ? {} : { subfields: def.subfields }),
         });
       }
       seen.add(record.id);

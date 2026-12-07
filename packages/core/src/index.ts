@@ -140,6 +140,9 @@ export type {
 
 export {
   FIELD_KINDS,
+  GROUP_SUBFIELD_KINDS,
+  MAX_SUBFIELDS,
+  subfieldDefinition,
   FIELD_VISIBILITIES,
   MAX_TEMPLATE_FIELDS,
   MAX_SORTABLE_FIELDS,
@@ -173,6 +176,8 @@ export type {
   StandardMapping,
   ListOption,
   FieldDefinition,
+  GroupSubfield,
+  GroupSubfieldKind,
   FieldTemplate,
   FieldProblem,
   FieldValueChecker,

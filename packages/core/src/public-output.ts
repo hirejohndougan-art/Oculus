@@ -200,6 +200,7 @@ import {
   checkRecordAgainstTemplate,
   isTemplateRegistry,
   storedTemplateKey,
+  subfieldDefinition,
   type TemplateRegistry,
   type FieldDefinition,
   type FieldTemplate,
@@ -1406,6 +1407,21 @@ function valueOf(
         return outValue(label, ctx.baseUrl + recordId, true);
       }
       return outValue(label);
+    }
+    case "group": {
+      // One value as "Label: value; Label: value" (T-155d1, D-318) until a
+      // standard mapping for groups is chosen. Subfields are plain kinds.
+      const subs = def.subfields ?? [];
+      const keys = new Set(subs.map((sub) => sub.key));
+      const group = props(value, keys, invalid);
+      const parts: string[] = [];
+      for (const sub of subs) {
+        const item = group.get(sub.key);
+        if (item === undefined) continue;
+        const out = valueOf(item as JsonValue, subfieldDefinition(def, sub), ctx, invalid);
+        if (out !== undefined) parts.push(`${sub.label}: ${out.text}`);
+      }
+      return parts.length === 0 ? invalid() : outValue(parts.join("; "));
     }
     case "record_link": {
       const link = props(value, RECORD_LINK_KEYS, invalid);

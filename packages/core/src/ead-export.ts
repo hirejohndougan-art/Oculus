@@ -69,6 +69,12 @@ export interface EadExportField {
   readonly staffOnly: boolean;
   /** A list field's options, to write labels rather than codes. */
   readonly options?: readonly { readonly value: string; readonly label: string }[];
+  /** A group's subfields (T-155d1), to write "Label: value" for each part. */
+  readonly subfields?: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly options?: readonly { readonly value: string; readonly label: string }[];
+  }[];
 }
 
 /** An archival unit to write. */
@@ -231,6 +237,17 @@ function textOf(field: EadExportField, value: FieldValue): string | undefined {
       return line(prop(value, "uri"));
     case "record_link":
       return undefined;
+    case "group": {
+      // "Label: value; Label: value" (T-155d1, D-318); a list part by its label.
+      const parts = (field.subfields ?? []).flatMap((sub) => {
+        const raw = prop(value, sub.key);
+        const code = line(raw);
+        if (code === undefined) return [];
+        const shownText = sub.options?.find((o) => o.value === code)?.label ?? code;
+        return [`${sub.label}: ${shownText}`];
+      });
+      return parts.length === 0 ? undefined : line(parts.join("; "));
+    }
   }
 }
 
