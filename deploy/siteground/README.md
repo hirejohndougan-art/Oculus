@@ -228,9 +228,18 @@ reaches the site within half an hour, without a review (D-003).
   `OCULUS_WRITER_ROLE`, `OCULUS_HOST_MANAGED_SCHEMA='on'`,
   `OCULUS_ALLOW_HOST_WRITER_CREATE='on'`; `chmod 600`) and run
   `bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env`.
-  It builds the update, runs its migrations and the writer's grants as the
-  owner, switches over, and you delete the file again. The owner's password
-  never stays on the server for cron.
+  It builds the update, backs up the database into `~/oculus-backups`, runs
+  its migrations and the writer's grants as the owner, switches over, and you
+  delete the file again. The owner's password never stays on the server for
+  cron.
+- **The backup before a database change** (D-271). If Oculus can't make it
+  (the host check's Backups line says so: no `pg_dump` as new as the
+  database), nothing changes. Make a backup yourself in Site Tools >
+  Security > Backups > Create (check that a backup's Restore Databases lists
+  your PostgreSQL database), then run the same command with
+  `--host-backup-confirmed` added at the end. If PostgreSQL's client tools
+  are installed somewhere Oculus doesn't look, put `PG_BIN='/their/bin'` in
+  the owner's settings file.
 - **In the admin:** System settings > Updates shows the version running,
   the last check and anything waiting for you, from the status file the
   script writes after every run (`~/oculus-update-status.json`). Tell the
