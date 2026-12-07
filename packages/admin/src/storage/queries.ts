@@ -5,10 +5,13 @@
  * not a site, and is staff-only. Everything stays in the Query cache, in
  * memory only.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import type { ReadRecordReply } from "../records/model";
 
 export const STORAGE_KEY = ["storage"] as const;
+
+export const STORAGE_NOT_PERMITTED = "You can't see storage: you need to view records on a site.";
 
 export interface StorageLocation {
   readonly id: string;
@@ -94,4 +97,64 @@ export function saveProfile(
 /** "15 x 10 x 5 in". */
 export function sizeText(p: Pick<ContainerProfile, "width" | "height" | "depth" | "unit">): string {
   return `${String(p.width)} x ${String(p.height)} x ${String(p.depth)} ${p.unit}`;
+}
+
+/** What is in a container (T-133c2): `GET /api/storage/locations/:id/contents`. */
+export interface ContainerContents {
+  readonly location: StorageLocation;
+  readonly label: string;
+  readonly profile: ContainerProfile | null;
+  readonly inside: readonly { readonly location: StorageLocation; readonly label: string }[];
+  readonly records: readonly {
+    readonly recordId: string;
+    readonly locationId: string;
+    readonly position: string | null;
+  }[];
+}
+
+export const contentsKey = (id: string, within: boolean) =>
+  ["storage", "contents", id, within] as const;
+
+export function useContents(id: string, within: boolean) {
+  return useQuery({
+    queryKey: contentsKey(id, within),
+    queryFn: () =>
+      api<ContainerContents>(
+        `/api/storage/locations/${enc(id)}/contents${within ? "?within=true" : ""}`,
+      ),
+  });
+}
+
+/** The container with this barcode (`404` when none has it). */
+export function findBarcode(
+  barcode: string,
+): Promise<{ location: StorageLocation; version: number; label: string }> {
+  return api(`/api/storage/barcodes/${enc(barcode.trim())}`);
+}
+
+/** Each record's title and home site, or null when the person may not open it. */
+export function useRecordHeads(
+  ids: readonly string[],
+): ReadonlyMap<string, { readonly title: string; readonly siteId: string | null } | null> {
+  const unique = [...new Set(ids)];
+  const results = useQueries({
+    queries: unique.map((id) => ({
+      queryKey: ["record-head", id] as const,
+      queryFn: async (): Promise<{ title: string; siteId: string | null } | null> => {
+        try {
+          const reply = await api<ReadRecordReply>(`/api/records/${enc(id)}`);
+          return { title: reply.record.title, siteId: reply.record.siteId ?? null };
+        } catch {
+          return null;
+        }
+      },
+      staleTime: 60_000,
+    })),
+  });
+  const heads = new Map<string, { title: string; siteId: string | null } | null>();
+  unique.forEach((id, i) => {
+    const data = results[i]?.data;
+    if (data !== undefined) heads.set(id, data);
+  });
+  return heads;
 }

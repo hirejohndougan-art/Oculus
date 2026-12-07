@@ -89,8 +89,8 @@ describe("the Storage screen", () => {
     renderAt("/storage");
     expect(await screen.findByRole("heading", { name: "Storage", level: 1 })).toBeTruthy();
     const tree = await screen.findByRole("list", { name: "Locations" });
-    expect(within(tree).getByText("Invented Room", { selector: "strong" })).toBeTruthy();
-    expect(within(tree).getByText("Box 12", { selector: "strong" })).toBeTruthy();
+    expect(within(tree).getByText("Invented Room", { selector: "a" })).toBeTruthy();
+    expect(within(tree).getByText("Box 12", { selector: "a" })).toBeTruthy();
     expect(
       within(tree).getByText(/Box · 12 · barcode INV-12 · Invented carton \(15 x 10 x 5 in\)/),
     ).toBeTruthy();
@@ -214,5 +214,88 @@ describe("locationToSave", () => {
         { ...form, kind: "external", name: "Invented studio" },
       ),
     ).toEqual({ kind: "external", name: "Invented studio", agentId });
+  });
+});
+
+describe("a container's page (T-133c2)", () => {
+  const LETTERS = "e1111111-1111-4111-8111-111111111111";
+  const FOLDER = "a3333333-3333-4333-8333-333333333333";
+  const box = STORAGE.locations[1]?.location;
+  const contents = (records: unknown[]) => ({
+    location: box,
+    label: "Invented Room › Box 12",
+    profile: STORAGE.profiles[0]?.profile,
+    inside: [
+      {
+        location: { id: FOLDER, kind: "storage", name: "Folder 3", level: 3, parentId: BOX },
+        label: "Invented Room › Box 12 › Folder 3",
+      },
+    ],
+    records,
+  });
+
+  it("says what is in the box, with each record's folder and a link to it", async () => {
+    server({
+      [`GET /api/storage/locations/${BOX}/contents`]: [
+        200,
+        contents([{ recordId: LETTERS, locationId: BOX, position: "Folder 3" }]),
+      ],
+      [`GET /api/records/${LETTERS}`]: [
+        200,
+        { record: { id: LETTERS, title: "Invented letters", siteId: SITE_1 } },
+      ],
+    });
+    renderAt(`/storage/locations/${BOX}`);
+    expect(await screen.findByRole("heading", { name: "Box 12", level: 1 })).toBeTruthy();
+    expect(screen.getByText("Invented Room › Box 12")).toBeTruthy();
+    expect(screen.getByText("INV-12")).toBeTruthy();
+    expect(screen.getByText("Invented carton (15 x 10 x 5 in)")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Folder 3" }).getAttribute("href")).toBe(
+      `/storage/locations/${FOLDER}`,
+    );
+    const table = screen.getByRole("table", { name: "Records in Box 12" });
+    const link = await within(table).findByRole("link", { name: "Invented letters" });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${LETTERS}`);
+    expect(within(table).getByText("Folder 3")).toBeTruthy();
+  });
+
+  it("asks for everything inside when chosen", async () => {
+    const sent = server({
+      [`GET /api/storage/locations/${BOX}/contents`]: [200, contents([])],
+      [`GET /api/storage/locations/${BOX}/contents?within=true`]: [
+        200,
+        contents([{ recordId: LETTERS, locationId: FOLDER, position: null }]),
+      ],
+    });
+    renderAt(`/storage/locations/${BOX}`);
+    expect(await screen.findByText("No records you can see are here.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Show/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Also what is in/ }));
+    const table = await screen.findByRole("table", { name: "Records in Box 12" });
+    expect(within(table).getByText("A record")).toBeTruthy();
+    expect(sent.some((s) => s.path.endsWith("?within=true"))).toBe(true);
+  });
+
+  it("finds a box by its barcode, and says when none has it", async () => {
+    server({
+      "GET /api/storage/barcodes/inv-12": [
+        200,
+        { location: box, version: 3, label: "Invented Room › Box 12" },
+      ],
+      [`GET /api/storage/locations/${BOX}/contents`]: [200, contents([])],
+    });
+    const { router } = renderAt("/storage");
+    const field = await screen
+      .findByRole("searchbox", { name: /Find a container by barcode/ })
+      .catch(() => screen.getByRole("textbox", { name: /Find a container by barcode/ }));
+    await userEvent.type(field, "NOPE-1{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "No container has the barcode NOPE-1.",
+    );
+    await userEvent.clear(field);
+    await userEvent.type(field, "inv-12{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/storage/locations/${BOX}`);
+    });
   });
 });

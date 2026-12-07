@@ -52,6 +52,7 @@ import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
 import { StorageScreen } from "./storage/Storage";
+import { ContainerScreen } from "./storage/Container";
 import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
@@ -215,6 +216,7 @@ export const ROUTES: RouteObject[] = [
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
           { path: "storage", element: <StorageScreen /> },
+          { path: "storage/locations/:locationId", element: <ContainerScreen /> },
           // Donor links (T-067d2) and signed forms (T-067f3), moved here from Intake (S-076).
           { path: "donor-links", element: <DonorLinks /> },
           { path: "signed-forms", element: <SignedForms /> },

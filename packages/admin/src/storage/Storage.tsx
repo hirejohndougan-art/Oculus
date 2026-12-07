@@ -11,14 +11,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { BarcodeFinder, containerPath } from "./Container";
 import {
   CONTAINER_TYPES,
   STORAGE_KEY,
+  STORAGE_NOT_PERMITTED,
   saveLocation,
   saveProfile,
   sizeText,
@@ -28,8 +30,6 @@ import {
   type StorageLocation,
   type StorageView,
 } from "./queries";
-
-export const STORAGE_NOT_PERMITTED = "You can't see storage: you need to view records on a site.";
 
 /** The server's problems as words: each issue's message, or the general text. */
 export function errorText(error: unknown): string {
@@ -89,6 +89,7 @@ export function StorageScreen() {
         ) : null
       ) : (
         <>
+          <BarcodeFinder />
           <h2 className={styles.sectionTitle}>Locations</h2>
           {view.locations.length === 0 && editing === null ? (
             <>
@@ -169,7 +170,9 @@ function LocationList(props: {
               />
             ) : (
               <div className={styles.entry}>
-                <strong>{l.name}</strong>{" "}
+                <strong>
+                  <TextLink href={containerPath(l.id)}>{l.name}</TextLink>
+                </strong>{" "}
                 <span className={styles.meta}>
                   {[
                     level ?? KIND_LABELS[l.kind],
