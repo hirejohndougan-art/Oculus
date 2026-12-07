@@ -250,6 +250,7 @@ import {
   loanApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
+import { membershipApiRoutes } from "./memberships-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -829,6 +830,10 @@ export function refused(
         // Another organization's exhibition, one naming a record out of sight
         // and a missing one alike (T-154b).
         (i.code === "unknown_exhibition" && onPath(i, "exhibitionId")) ||
+        // Another organization's membership, one of an agent out of reach,
+        // and a missing one alike; and so for an agent's list (T-142b).
+        (i.code === "unknown_membership" && onPath(i, "membershipId")) ||
+        (i.code === "unknown_member" && onPath(i, "agentId")) ||
         // Another organization's location, container profile or barcode
         // and a missing one alike (T-133b).
         (i.code === "unknown_location" && onPath(i, "locationId")) ||
@@ -2939,6 +2944,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
+    ...membershipApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).

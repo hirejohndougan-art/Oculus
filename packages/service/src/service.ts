@@ -196,6 +196,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
+import type { MembershipOperations } from "./memberships.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
@@ -835,6 +836,7 @@ export interface RecordService
     LoanOperations,
     ExhibitionOperations,
     DeaccessionOperations,
+    MembershipOperations,
     CollectionEventOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -5996,6 +5998,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "recordExhibitions",
         "installExhibition",
         "closeExhibition",
+      ],
+    ),
+    // Membership levels and memberships (T-142b, D-338).
+    ...onDemand<MembershipOperations>(
+      async () => (await import("./memberships.js")).membershipOperations(run),
+      [
+        "listMembershipLevels",
+        "saveMembershipLevel",
+        "listMemberships",
+        "saveMembership",
+        "membershipHistory",
       ],
     ),
     ...customRoleOperations(run),

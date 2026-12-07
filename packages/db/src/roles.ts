@@ -186,6 +186,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Deaccessions (T-146a, D-339): made and changed, never deleted. The
   // records they name and their history are the migration's trigger's.
   deaccessions: ["INSERT", "UPDATE"],
+  // Membership levels and memberships (T-142b, D-338): made and changed, never
+  // deleted. Their history is the migration's trigger's.
+  membership_levels: ["INSERT", "UPDATE"],
+  memberships: ["INSERT", "UPDATE"],
   // Collection management events (T-159a, D-331): only ever added.
   collection_events: ["INSERT"],
   // The change log of people and roles (T-048, D-084): insert only.
