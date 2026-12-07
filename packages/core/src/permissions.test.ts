@@ -280,7 +280,7 @@ describe("who may grant a role (mayManageRole, S-067)", () => {
         siteId: siteA,
         scope: null,
         permissions: ["records.view", "donors.view", "finances.view", "site.people"],
-      } as RoleGrant,
+      },
     ]);
     expect(mayManageRole(holder, "viewer", ["donors.view", "finances.view"], siteA)).toBe(false);
     expect(mayManageRole(holder, "viewer", ["donors.view"], siteA)).toBe(true);
