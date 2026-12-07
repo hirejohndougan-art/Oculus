@@ -76,6 +76,11 @@ describe("validateExhibition", () => {
     expect(codes(exhibition({ onlineExhibit: "//evil.example/x" }))).toEqual([
       "onlineExhibit:invalid_address",
     ]);
+    for (const address of ["https:example.org", "https:/evil.example", "http:\\\\evil.example"]) {
+      expect(codes(exhibition({ onlineExhibit: address })), address).toEqual([
+        "onlineExhibit:invalid_address",
+      ]);
+    }
     expect(codes(exhibition({ title: "Two\nlines" }))).toEqual(["title:line_break"]);
     expect(codes(exhibition({ secret: 1 }))).toEqual(["secret:unknown_property"]);
     expect(
@@ -134,5 +139,9 @@ describe("exhibitionOverlaps", () => {
       }),
     );
     expect(exhibitionOverlaps(rotated, [b])).toEqual([]);
+    // An exhibition with no dates yet warns of nothing.
+    const undated = ok(exhibition({ number: "EX-U" }));
+    expect(exhibitionOverlaps(undated, [a, b])).toEqual([]);
+    expect(exhibitionOverlaps(a, [undated])).toEqual([]);
   });
 });

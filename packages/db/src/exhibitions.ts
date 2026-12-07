@@ -175,7 +175,10 @@ export async function updateExhibition(
   }
 }
 
-/** An exhibition's saved versions, oldest first (empty for another organization's). */
+/** The most versions `readExhibitionHistory` reads (the newest). */
+export const MAX_EXHIBITION_VERSIONS = 200;
+
+/** An exhibition's latest saved versions (at most `MAX_EXHIBITION_VERSIONS`), oldest first (empty for another organization's). */
 export async function readExhibitionHistory(
   db: Queryable,
   organizationId: OrganizationId,
@@ -192,7 +195,9 @@ export async function readExhibitionHistory(
            to_char(saved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS saved_at
     FROM public.exhibition_versions
     WHERE organization_id = ${organizationId}::uuid AND exhibition_id = ${exhibitionId}::uuid
-    ORDER BY version`);
+    ORDER BY version DESC
+    LIMIT ${MAX_EXHIBITION_VERSIONS}::integer`);
+  rows.reverse();
   return Object.freeze(
     rows.map((r) =>
       Object.freeze({
@@ -220,6 +225,39 @@ export async function exhibitionsOfRecord(
                     AND x.record_id = ${recordId}::uuid AND x.role = 'object')
     ORDER BY e.created_at, e.id`);
   return Object.freeze(rows.map(stored));
+}
+
+/**
+ * Whether a planned or installed exhibition names the record (an object or
+ * a curator): such a record keeps its home site (D-316, as loans' S-020
+ * rule), since an exhibition shows only to people who may view every
+ * record it names.
+ */
+export async function onOpenExhibition(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const [row] = await db.rows<{ open: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM public.exhibition_records x
+      JOIN public.exhibitions e ON e.organization_id = x.organization_id AND e.id = x.exhibition_id
+      WHERE x.organization_id = ${organizationId}::uuid AND x.record_id = ${recordId}::uuid
+        AND e.definition ->> 'status' IN ('planned', 'installed')) AS open`);
+  return row?.open === true;
+}
+
+/** How many exhibitions the organization has. */
+export async function countExhibitions(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<number> {
+  if (!isOrganizationId(organizationId)) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.exhibitions
+    WHERE organization_id = ${organizationId}::uuid`);
+  return row?.n ?? 0;
 }
 
 /** Whether an exhibition shows the record, or names it as a curator (record deletion). */

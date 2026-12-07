@@ -39,6 +39,8 @@ import {
   type RolePermission,
 } from "@oculus/core";
 import {
+  MAX_EXHIBITIONS,
+  countExhibitions,
   exhibitionsOfRecord,
   insertExhibition,
   readExhibition,
@@ -148,6 +150,27 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     return { ok: true, access: access.value, userId: access.userId };
   }
 
+  /** Each transaction's record places, read once (as loans' third review). */
+  const placeCache = new WeakMap<
+    Queryable,
+    Map<string, Awaited<ReturnType<typeof readRecordPlace>>>
+  >();
+  async function placeOf(
+    tx: Queryable,
+    org: OrganizationId,
+    id: RecordId,
+  ): Promise<Awaited<ReturnType<typeof readRecordPlace>>> {
+    let cache = placeCache.get(tx);
+    if (cache === undefined) {
+      cache = new Map();
+      placeCache.set(tx, cache);
+    }
+    if (cache.has(id)) return cache.get(id);
+    const place = await readRecordPlace(tx, org, id);
+    cache.set(id, place);
+    return place;
+  }
+
   /** Whether the person may `permission` every record of `ids` on its home site. */
   async function mayAll(
     tx: Queryable,
@@ -158,7 +181,7 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
   ): Promise<boolean> {
     if (access.systemManager) return true;
     for (const id of new Set(ids)) {
-      const place = await readRecordPlace(tx, org, id);
+      const place = await placeOf(tx, org, id);
       if (place?.siteId == null || !holdsForWholeCatalog(access, permission, place.siteId)) {
         return false;
       }
@@ -299,16 +322,25 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         if (isNew && expected !== 0) return BAD_VERSION();
         if (!isNew && !isExhibitionId(exhibitionId)) return UNKNOWN_EXHIBITION();
         let before: Exhibition | undefined;
+        if (isNew && (await countExhibitions(tx, org)) >= MAX_EXHIBITIONS) {
+          return refusal(
+            ["exhibition"],
+            "too_many",
+            `An organization keeps at most ${String(MAX_EXHIBITIONS)} exhibitions.`,
+          );
+        }
         if (!isNew) {
           const stored = await readExhibition(tx, org, exhibitionId);
           before = stored === undefined ? undefined : readStored(stored);
-          if (before === undefined) return UNKNOWN_EXHIBITION();
+          if (stored === undefined || before === undefined) return UNKNOWN_EXHIBITION();
           if (!(await mayAll(tx, org, may.access, recordsOf(before), "records.view"))) {
             return UNKNOWN_EXHIBITION();
           }
           if (!(await mayAll(tx, org, may.access, recordsOf(before), "records.edit"))) {
             return NOT_PERMITTED();
           }
+          // Checked against the version it would overwrite, never an older one.
+          if (stored.version !== expected) return CONFLICT();
         }
         const named = input as Record<string, unknown>;
         // The ID and organization are the service's: a body naming others is refused.

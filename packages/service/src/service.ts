@@ -275,6 +275,7 @@ import {
   grantsScopedTo,
   hasRecordsBelow,
   onAgreedLoan,
+  onOpenExhibition,
   accessionUses,
   childrenOffSite,
   readWorkflowState,
@@ -1616,6 +1617,16 @@ async function moveIssues(
         ["siteId"],
         "on_agreed_loan",
         "An agreed loan names this record, so it stays on its site until the loan is closed.",
+      );
+    }
+    // A record a planned or installed exhibition names keeps its site too
+    // (D-316): an exhibition shows only to people who may view every record
+    // it names, so moving one would take it off its own site's lists.
+    if (await onOpenExhibition(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "in_open_exhibition",
+        "A planned or installed exhibition names this record, so it stays on its site until the exhibition closes.",
       );
     }
     // A record an accession names (as produced, or as its source) or an

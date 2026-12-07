@@ -310,7 +310,7 @@ export async function deleteRecord(
         issue(
           ["recordId"],
           "in_exhibition",
-          "An exhibition lists this record among the objects it shows. Exhibitions are kept for good, so the record is kept too.",
+          "An exhibition lists this record among the objects it shows. Take it off the exhibition first (an exhibition you can't open: ask someone who can).",
         ),
       );
     }
@@ -319,7 +319,7 @@ export async function deleteRecord(
         issue(
           ["recordId"],
           "exhibition_curator",
-          "An exhibition names this agent as a curator. Take it off the exhibition first.",
+          "An exhibition names this agent as a curator. Take it off the exhibition first (an exhibition you can't open: ask someone who can).",
         ),
       );
     }

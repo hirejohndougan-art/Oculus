@@ -331,4 +331,43 @@ describe("exhibitions (T-154a)", () => {
     });
     expect(codes(curatorGone)).toContain("exhibition_curator");
   });
+
+  it("keeps a record of an open exhibition on its site, and checks the version it overwrites", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root, w.s1);
+    const made = ok(await service.saveExhibition(root, null, draft(w), { expectedVersion: 0 }));
+    for (const id of [w.lantern, w.curator]) {
+      const read = ok(await service.readRecord(root, id));
+      const moved = await service.updateRecord(
+        root,
+        id,
+        { ...read.record, siteId: w.s2 },
+        { expectedVersion: read.version },
+      );
+      expect(codes(moved)).toEqual(["in_open_exhibition"]);
+    }
+    // Closed, it no longer holds them.
+    const closed = ok(
+      await service.saveExhibition(root, made.exhibition.id, draft(w, { status: "closed" }), {
+        expectedVersion: 1,
+      }),
+    );
+    expect(closed.version).toBe(2);
+    const read = ok(await service.readRecord(root, w.ledger));
+    ok(
+      await service.updateRecord(
+        root,
+        w.ledger,
+        { ...read.record, siteId: w.s2 },
+        { expectedVersion: read.version },
+      ),
+    );
+    // A save naming an old version is a conflict, whatever it sends.
+    expect(
+      codes(
+        await service.saveExhibition(root, made.exhibition.id, draft(w), { expectedVersion: 1 }),
+      ),
+    ).toEqual(["version_conflict"]);
+  });
 });

@@ -286,6 +286,9 @@ export type {
 export {
   EXHIBITION_TABLE_PRIVILEGES,
   MAX_EXHIBITIONS,
+  MAX_EXHIBITION_VERSIONS,
+  countExhibitions,
+  onOpenExhibition,
   exhibitionUses,
   exhibitionsOfRecord,
   insertExhibition,

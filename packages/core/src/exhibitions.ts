@@ -205,6 +205,7 @@ function checkDay(
 function isOnlineExhibit(value: string): boolean {
   if (value.length > MAX_ONLINE_EXHIBIT_LENGTH || /[\s<>"'`\\]/.test(value)) return false;
   if (/^\/(?!\/)[A-Za-z0-9._~!$&()*+,;=:@%/-]*$/.test(value)) return true;
+  if (!/^https?:\/\/[^/\\]/i.test(value)) return false;
   try {
     const url = new URL(value);
     return (
@@ -379,12 +380,16 @@ export function exhibitionOverlaps(
   others: readonly Exhibition[],
 ): readonly ExhibitionOverlap[] {
   if (exhibition.status === "cancelled") return [];
+  // Without any dates there is nothing to compare: no warning.
+  const dated = (e: Exhibition) => e.opensOn !== undefined || e.closesOn !== undefined;
+  if (!dated(exhibition)) return [];
   const out: ExhibitionOverlap[] = [];
   for (const other of others) {
     if (
       other.id === exhibition.id ||
       other.organizationId !== exhibition.organizationId ||
-      other.status === "cancelled"
+      other.status === "cancelled" ||
+      !dated(other)
     ) {
       continue;
     }
