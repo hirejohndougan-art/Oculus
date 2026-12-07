@@ -70,6 +70,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "time-zone",
   // Storage, containers and the shelf report (T-133c1, D-290).
   "storage",
+  // Settings › Relationships (T-155b2, D-318).
+  "relationship-types",
   "updates",
 ]);
 
