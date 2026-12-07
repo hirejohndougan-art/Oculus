@@ -23,6 +23,8 @@ import {
 } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 import { decodePart } from "./update-api.js";
+import { handoffPaths, receiveOwnerPassword } from "./update-owner-handoff.js";
+import { lstatSync } from "node:fs";
 import { UPLOAD_PART_BYTES, UpdateManager, type RunScript } from "./update-manager.js";
 import { tempDir, testKey, testPackage, writeTemp, type TestKey } from "./update.fixtures.js";
 import { Refusal } from "./errors.js";
@@ -288,6 +290,112 @@ describe("the status", () => {
     expect(noScript.status).toBe(503);
   });
 
+  it("installs a held database update from the tab: fresh entry, a ticket, the password handed over and never kept (T-126)", async () => {
+    const commit = "d".repeat(40);
+    const held = (latest: string) =>
+      writeFile(
+        gitStatusFile,
+        JSON.stringify({
+          version: 1,
+          checkedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+          state: "held",
+          branch: "main",
+          running: "c".repeat(40),
+          latest,
+          migrations: 5,
+        }),
+      );
+    await held(commit);
+    const before = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect(before.json.dbUpdate).toEqual({ request: null, progress: null });
+    const ask = (as: string, body: unknown) =>
+      call("POST", "/api/system/update/git-database", { as, server: offGit, body });
+    // System managers only, signed in again in the last 10 minutes.
+    expect((await ask("cataloger", { commit, hostBackupConfirmed: false })).status).toBe(403);
+    expect((await ask("manager", { commit, hostBackupConfirmed: false })).status).toBe(403);
+    const stale = await ask("stale", { commit, hostBackupConfirmed: false });
+    expect([stale.status, stale.json.error]).toEqual([403, "reauthentication_required"]);
+    // Only the commit that waits.
+    const other = await ask("root", { commit: "e".repeat(40), hostBackupConfirmed: false });
+    expect([other.status, other.json.error]).toEqual([409, "no_database_update_waiting"]);
+    expect((await ask("root", { commit, hostBackupConfirmed: "yes" })).status).toBe(400);
+    expect((await ask("root", { commit, hostBackupConfirmed: false, extra: 1 })).status).toBe(422);
+    const asked = await ask("root", { commit, hostBackupConfirmed: false });
+    expect(asked.status).toBe(200);
+    const ticket = asked.json.ticket as string;
+    expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const waiting = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect(waiting.json.dbUpdate).toMatchObject({
+      request: { commit, hostBackupConfirmed: false, mine: true },
+      progress: null,
+    });
+    expect(JSON.stringify(waiting.json)).not.toContain(ticket);
+
+    const PASSWORD = "Invented owner p@ss#1";
+    const give = (as: string, body: unknown) =>
+      call("POST", "/api/system/update/git-database/password", { as, server: offGit, body });
+    // The job hasn't taken it yet: the browser asks again later.
+    const early = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([early.status, early.json.error]).toEqual([409, "update_job_not_waiting"]);
+    // The attack: another signed-in person, or a guessed ticket.
+    expect(
+      (await give("cataloger", { ticket, owner: "oculus_owner", password: PASSWORD })).status,
+    ).toBe(403);
+    const guessed = await give("root", {
+      ticket: "z".repeat(43),
+      owner: "oculus_owner",
+      password: PASSWORD,
+    });
+    expect([guessed.status, guessed.json.error]).toEqual([403, "update_ticket_invalid"]);
+    expect((await give("root", { ticket, owner: "bad name", password: PASSWORD })).status).toBe(
+      422,
+    );
+    expect((await give("root", { ticket, owner: "oculus_owner", password: "" })).status).toBe(422);
+
+    // The update run starts listening (cron, in the real thing).
+    const run = receiveOwnerPassword({
+      statusFile: gitStatusFile,
+      siteEnv: { OCULUS_DATABASE_URL: "postgresql://oculus_writer:w@localhost/oculus" },
+      checkOwner: (url) =>
+        Promise.resolve(
+          decodeURIComponent(new URL(url).password) === PASSWORD ? "ok" : "wrong_password",
+        ),
+      log: () => undefined,
+    });
+    const { socket } = handoffPaths(gitStatusFile);
+    for (let i = 0; i < 200 && !(await isSocket(socket)); i++)
+      await new Promise((r) => setTimeout(r, 20));
+    const wrong = await give("root", { ticket, owner: "oculus_owner", password: "not it" });
+    expect([wrong.status, wrong.json.error]).toEqual([422, "owner_password_wrong"]);
+    const right = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([right.status, right.json]).toEqual([200, { accepted: true }]);
+    expect((await run).ok).toBe(true);
+    // Used once.
+    const again = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([again.status, again.json.error]).toEqual([409, "no_database_update_request"]);
+    // Never logged.
+    expect(JSON.stringify(logged)).not.toContain(PASSWORD);
+
+    // Withdrawing.
+    await ask("root", { commit, hostBackupConfirmed: true });
+    const withdrawn = await call("DELETE", "/api/system/update/git-database", {
+      as: "root",
+      server: offGit,
+    });
+    expect(withdrawn.status).toBe(200);
+    const after = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect((after.json.dbUpdate as { request: unknown }).request).toBeNull();
+    // Not on a server that installs signed packages.
+    expect(
+      (
+        await call("POST", "/api/system/update/git-database", {
+          as: "root",
+          body: { commit, hostBackupConfirmed: false },
+        })
+      ).status,
+    ).toBe(503);
+  });
+
   it("says when updates aren't set up, and refuses every change", async () => {
     const r = await call("GET", "/api/system/update", { as: "root", server: off });
     expect(r.json).toMatchObject({ configured: false, runningVersion: null });
@@ -396,3 +504,11 @@ describe("a whole update", () => {
     expect(unknown.json.error).toBe("unknown_upload");
   });
 });
+
+async function isSocket(path: string): Promise<boolean> {
+  try {
+    return lstatSync(path).isSocket();
+  } catch {
+    return false;
+  }
+}
