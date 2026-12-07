@@ -95,6 +95,8 @@ const SPEC_RANGE: ReadonlyMap<DublinCoreTerm, "literal" | "class" | "none"> = ne
   ["hasPart", "none"],
   ["isFormatOf", "none"],
   ["hasFormat", "none"],
+  ["replaces", "none"],
+  ["isReplacedBy", "none"],
 ]);
 
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
