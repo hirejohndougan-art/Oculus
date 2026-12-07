@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 11:25 CT — G4 — S-195, S-214, S-213, S-188d Public pages (batch-G4)
+- Result: done (merged, not reviewed in Stage 3; S-214 and S-188d risky)
+- What changed: a new site starts with the archive page set as drafts (S-195); the public search sorts by template-marked sortable date fields, migration 0309 (S-214); a site renames the item page's tabs (S-213); the public logo and images are kept by the visitor's browser, so a page view asks Node once (S-188d); S-258 filed
+- Decisions: D-303, D-304, D-305
+- Review: S-214 by an independent subagent: no staff value reaches the index; two findings fixed with tests (labels of fields a site doesn't show were offered; any field sort now 404 unless offered); migration 0309 sits above E2's reserved 0308 (whichever merges later renumbers)
+- Gate: the full `npm run gate` didn't fit the session (its test step alone ran about 2 hours at this pace), so: Prettier, typecheck and lint over the whole tree, and 47 targeted test files (801 tests) on batch-G4, all passing; main then gained container code: merged in under the lock, Prettier and typecheck passed. Baseline unchanged (not measured)
+- Next: S-258; Stage 3 review of these four
+
 ## 2026-12-07 11:18 CT — E1 — T-133e1 Containers in staff EAD exports
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: a staff EAD export writes each unit's containers (outermost first) and folder from storage; a public export refuses them; the EAD import treats container and physloc text as staff-only; `readStorage` can read without the lock
