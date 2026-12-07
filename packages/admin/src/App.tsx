@@ -55,6 +55,8 @@ import { DonorScreen, Donors } from "./accessions/Donors";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
+import { ExhibitionList } from "./exhibitions/Exhibitions";
+import { ExhibitionScreen } from "./exhibitions/ExhibitionScreen";
 import { StorageScreen } from "./storage/Storage";
 import { ContainerScreen } from "./storage/Container";
 import { ShelfReportScreen } from "./storage/ShelfReport";
@@ -225,6 +227,9 @@ export const ROUTES: RouteObject[] = [
           { path: "loans/overdue", element: <OverdueLoans /> },
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
+          { path: "exhibitions", element: <ExhibitionList /> },
+          { path: "exhibitions/new", element: <ExhibitionScreen isNew /> },
+          { path: "exhibitions/:exhibitionId", element: <ExhibitionScreen /> },
           { path: "storage", element: <StorageScreen /> },
           { path: "storage/shelf-report", element: <ShelfReportScreen /> },
           { path: "storage/containers", element: <BoxesScreen /> },

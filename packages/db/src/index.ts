@@ -303,6 +303,7 @@ export {
   readExhibition,
   readExhibitionHistory,
   readExhibitions,
+  recordTitles,
   updateExhibition,
 } from "./exhibitions.js";
 export type {

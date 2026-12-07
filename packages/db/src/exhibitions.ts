@@ -279,3 +279,21 @@ export async function exhibitionUses(
                 AND role = 'curator') AS curator`);
   return { shown: row?.shown === true, curator: row?.curator === true };
 }
+
+/**
+ * The titles of `recordIds` (at most 2,000) of the organization, by ID;
+ * missing ones are left out. STAFF ONLY: the caller has checked the person
+ * may view each.
+ */
+export async function recordTitles(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(recordIds)].filter((id) => isRecordId(id)).slice(0, 2_000);
+  if (!isOrganizationId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; title: string }>(sql`
+    SELECT id::text AS id, title FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND id = ANY(${ids}::uuid[])`);
+  return new Map(rows.map((r) => [r.id, r.title]));
+}
