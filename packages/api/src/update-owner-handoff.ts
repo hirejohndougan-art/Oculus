@@ -289,12 +289,10 @@ export async function readDbUpdateProgress(statusFile: string): Promise<DbUpdate
   const file = handoffPaths(statusFile).progress;
   const text = await readSmall(file, 4096);
   if (text === null) return null;
-  let heartbeat: string | null = null;
-  try {
-    heartbeat = iso((await lstat(file)).mtimeMs);
-  } catch {
-    heartbeat = null;
-  }
+  const heartbeat = await lstat(file).then(
+    (info) => iso(info.mtimeMs),
+    () => null,
+  );
   try {
     return dbUpdateProgressFrom(JSON.parse(text) as unknown, heartbeat);
   } catch {

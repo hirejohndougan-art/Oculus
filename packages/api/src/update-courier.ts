@@ -21,9 +21,8 @@
  */
 import { spawn } from "node:child_process";
 import { lstat, readFile, rename, writeFile } from "node:fs/promises";
-import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import {
   deliverOwnerPassword,
   OWNER_ROLE,
@@ -33,6 +32,7 @@ import {
   type HandoffMessage,
   type HandoffReason,
 } from "./update-owner-handoff.js";
+import { runAsCommand } from "./with-env.js";
 
 /** The courier's state, beside the status file. */
 export const COURIER_FILE = "oculus-update-db-courier.json";
@@ -287,7 +287,7 @@ async function readInput(stream: NodeJS.ReadableStream): Promise<string | null> 
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of stream) {
-    const buffer = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer);
+    const buffer = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
     size += buffer.length;
     if (size > MAX_INPUT) {
       buffer.fill(0);
@@ -306,6 +306,14 @@ async function readInput(stream: NodeJS.ReadableStream): Promise<string | null> 
   return text;
 }
 
+function parsedMessage(text: string): HandoffMessage | null {
+  try {
+    return courierMessageFrom(JSON.parse(text) as unknown);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * `node update-courier.js --status FILE`, started by the web request with the
  * message as one JSON line on standard input. Exit 0 when the job took it.
@@ -316,28 +324,14 @@ export async function runCourierCli(
 ): Promise<number> {
   const at = args.indexOf("--status");
   const statusFile = at < 0 ? undefined : args[at + 1];
-  if (statusFile === undefined || !statusFile.startsWith("/")) return 2;
+  if (statusFile?.startsWith("/") !== true) return 2;
   const text = await readInput(input);
-  let message: HandoffMessage | null = null;
-  try {
-    message = text === null ? null : courierMessageFrom(JSON.parse(text) as unknown);
-  } catch {
-    message = null;
-  }
+  const message = text === null ? null : parsedMessage(text);
   if (message === null) return 2;
   const ended = await runCourier({ statusFile, message });
   return ended === "delivered" ? 0 : 1;
 }
 
-if (
-  process.argv[1] !== undefined &&
-  !process.execArgv.some((a) => /^(-e|--eval|-p|--print)/.test(a))
-) {
-  let main = false;
-  try {
-    main = import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
-  } catch {
-    main = false;
-  }
-  if (main) process.exitCode = await runCourierCli(process.argv.slice(2), process.stdin);
+if (runAsCommand(process.argv, process.execArgv, import.meta.url)) {
+  process.exitCode = await runCourierCli(process.argv.slice(2), process.stdin);
 }

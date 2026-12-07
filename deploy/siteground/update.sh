@@ -262,7 +262,8 @@ db_progress() {
         kill -0 $$ 2>/dev/null || exit 0
         touch -c "$DB_PROGRESS_FILE" 2>/dev/null
       done
-    ) &
+      # Nothing inherited: whoever reads this run's output isn't kept waiting.
+    ) </dev/null >/dev/null 2>&1 &
     HEART=$!
   fi
 }

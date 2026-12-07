@@ -21,9 +21,8 @@
  */
 import { execFile } from "node:child_process";
 import { lstat, readFile, rename, writeFile } from "node:fs/promises";
-import { realpathSync } from "node:fs";
+import { runAsCommand } from "./with-env.js";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 export const VERSIONS_FILE = "oculus-update-versions.json";
 /** The most roadmap changes listed. */
@@ -97,6 +96,7 @@ export function taskOf(line: string): { id: string; title: string } | null {
     .replace(/^\(needs John\)\s*/i, "")
     .replace(/`/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -141,7 +141,7 @@ function git(repo: string, args: readonly string[], maxBuffer = 8 * 1024 * 1024)
       ["-C", repo, ...args],
       { encoding: "utf8", maxBuffer, timeout: 60_000, env: { ...process.env, GIT_PAGER: "cat" } },
       (error, stdout) => {
-        if (error) reject(error);
+        if (error) reject(new Error(error.message));
         else resolve(stdout);
       },
     );
@@ -296,23 +296,12 @@ export async function runVersionsCli(args: readonly string[]): Promise<number> {
   return 0;
 }
 
-if (
-  process.argv[1] !== undefined &&
-  !process.execArgv.some((a) => /^(-e|--eval|-p|--print)/.test(a))
-) {
-  let main = false;
+if (runAsCommand(process.argv, process.execArgv, import.meta.url)) {
   try {
-    main = import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
-  } catch {
-    main = false;
-  }
-  if (main) {
-    try {
-      process.exitCode = await runVersionsCli(process.argv.slice(2));
-    } catch (error) {
-      console.error(`update-versions: ${error instanceof Error ? error.message : String(error)}`);
-      process.exitCode = 1;
-    }
+    process.exitCode = await runVersionsCli(process.argv.slice(2));
+  } catch (error) {
+    console.error(`update-versions: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
   }
 }
 

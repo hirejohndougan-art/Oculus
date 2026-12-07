@@ -35,6 +35,14 @@ let off: FastifyInstance;
 /** Not set up, but told where shared hosting's update script writes (D-229). */
 let offGit: FastifyInstance;
 let gitStatusFile = "";
+/** The same, with a stand-in courier (S-330) in a folder of its own. */
+let offCourier: FastifyInstance;
+let courierStatusFile = "";
+let courierAnswer: { state: string; reason: string | null } | null = {
+  state: "holding",
+  reason: null,
+};
+const courierGot: { ticket: string; by: string; owner: string; password: string }[] = [];
 let home: string;
 let scratch: string;
 let key: TestKey;
@@ -72,6 +80,10 @@ beforeAll(async () => {
     manager: UpdateManager | undefined;
     runningRoot?: string;
     gitStatusFile?: string;
+    startCourier?: (
+      file: string,
+      message: { ticket: string; by: string; owner: string; password: string },
+    ) => Promise<{ state: string; reason: string | null } | null>;
   }) => staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r), updates });
   app = await buildServer({ env: TEST_ENV, routes: routes({ manager }) });
   off = await buildServer({
@@ -86,6 +98,20 @@ beforeAll(async () => {
   offGit = await buildServer({
     env: TEST_ENV,
     routes: routes({ manager: undefined, runningRoot: checkout, gitStatusFile }),
+  });
+  await mkdir(join(scratch, "courier"));
+  courierStatusFile = join(scratch, "courier", "oculus-update-status.json");
+  offCourier = await buildServer({
+    env: TEST_ENV,
+    routes: routes({
+      manager: undefined,
+      runningRoot: checkout,
+      gitStatusFile: courierStatusFile,
+      startCourier: (_file, message) => {
+        courierGot.push({ ...message });
+        return Promise.resolve(courierAnswer);
+      },
+    }),
   });
   const make = async (name: string, user: (typeof w)["root"]) => {
     const s = await fullSession(w.db, user, w.a);
@@ -104,6 +130,7 @@ afterAll(async () => {
   await app.close();
   await off.close();
   await offGit.close();
+  await offCourier.close();
   await w.db.close();
   await w.testDb.drop();
   await rm(home, { recursive: true, force: true });
@@ -307,7 +334,7 @@ describe("the status", () => {
       );
     await held(commit);
     const before = await call("GET", "/api/system/update", { as: "root", server: offGit });
-    expect(before.json.dbUpdate).toEqual({ request: null, progress: null });
+    expect(before.json.dbUpdate).toEqual({ request: null, progress: null, courier: null });
     const ask = (as: string, body: unknown) =>
       call("POST", "/api/system/update/git-database", { as, server: offGit, body });
     // System managers only, signed in again in the last 10 minutes.
@@ -424,6 +451,158 @@ describe("the status", () => {
         })
       ).status,
     ).toBe(503);
+  });
+
+  it("hands the password to a courier when the job isn't listening, so the page may close (S-330)", async () => {
+    const commit = "f".repeat(40);
+    const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    await writeFile(
+      courierStatusFile,
+      JSON.stringify({
+        version: 1,
+        checkedAt: now(),
+        state: "held",
+        branch: "main",
+        running: "c".repeat(40),
+        latest: commit,
+        migrations: 2,
+      }),
+    );
+    const asked = await call("POST", "/api/system/update/git-database", {
+      as: "root",
+      server: offCourier,
+      body: { commit, hostBackupConfirmed: false },
+    });
+    expect(asked.status).toBe(200);
+    const ticket = asked.json.ticket as string;
+    const PASSWORD = "Invented owner p@ss for the courier";
+    const give = (as: string, body: unknown) =>
+      call("POST", "/api/system/update/git-database/password", { as, server: offCourier, body });
+    // Checked first, as before: another person or a guessed ticket never reach a courier.
+    expect(
+      (await give("cataloger", { ticket, owner: "oculus_owner", password: PASSWORD })).status,
+    ).toBe(403);
+    expect(
+      (await give("root", { ticket: "z".repeat(43), owner: "oculus_owner", password: PASSWORD }))
+        .status,
+    ).toBe(403);
+    expect(courierGot).toEqual([]);
+    // The job isn't listening: a courier holds it, and the page is told it may close.
+    courierAnswer = { state: "holding", reason: null };
+    const held = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([held.status, held.json]).toEqual([202, { accepted: false, held: true }]);
+    expect(courierGot).toHaveLength(1);
+    expect(courierGot[0]).toMatchObject({ ticket, owner: "oculus_owner", password: PASSWORD });
+    // While that courier is alive, no second one.
+    const at = now();
+    await writeFile(
+      join(scratch, "courier", "oculus-update-db-courier.json"),
+      JSON.stringify({ version: 1, at, startedAt: at, state: "holding", commit, reason: "" }),
+    );
+    const twice = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([twice.status, twice.json.error]).toEqual([409, "update_password_held"]);
+    expect(courierGot).toHaveLength(1);
+    // The status says so, and never anything secret.
+    const status = await call("GET", "/api/system/update", { as: "root", server: offCourier });
+    expect((status.json.dbUpdate as { courier: unknown }).courier).toMatchObject({
+      state: "holding",
+      stale: false,
+    });
+    expect(JSON.stringify(status.json)).not.toContain(PASSWORD);
+    expect(JSON.stringify(status.json)).not.toContain(ticket);
+    // A courier that went quiet is replaced.
+    const old = "2026-01-01T00:00:00Z";
+    await writeFile(
+      join(scratch, "courier", "oculus-update-db-courier.json"),
+      JSON.stringify({ version: 1, at: old, startedAt: old, state: "holding", commit, reason: "" }),
+    );
+    // The host refuses child processes: the browser keeps offering, as before.
+    courierAnswer = null;
+    const refused = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([refused.status, refused.json.error]).toEqual([409, "update_job_not_waiting"]);
+    // The job listened at once and refused the password.
+    courierAnswer = { state: "refused", reason: "wrong_password" };
+    const wrong = await give("root", { ticket, owner: "oculus_owner", password: "not it" });
+    expect([wrong.status, wrong.json.error]).toEqual([422, "owner_password_wrong"]);
+    courierAnswer = { state: "delivered", reason: null };
+    const took = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([took.status, took.json]).toEqual([200, { accepted: true }]);
+    expect(JSON.stringify(logged)).not.toContain(PASSWORD);
+  });
+
+  it("shows readable versions, and a finished install as a notice until each system manager closes it (S-330)", async () => {
+    const dir = join(scratch, "courier");
+    const running = "c".repeat(40);
+    const latest = "f".repeat(40);
+    await writeFile(
+      join(dir, "oculus-update-versions.json"),
+      JSON.stringify({
+        version: 1,
+        at: "2026-12-07T22:00:00Z",
+        running: { commit: running, version: "2026.12.07.1620", database: 351 },
+        latest: { commit: latest, version: "2026.12.07.2200", database: 352 },
+        databaseChanges: 1,
+        changes: [{ id: "S-327", title: "Backups without any XML function" }],
+        more: 0,
+      }),
+    );
+    const status = await call("GET", "/api/system/update", { as: "root", server: offCourier });
+    expect(status.json.gitVersions).toMatchObject({
+      running: { version: "2026.12.07.1620", database: 351 },
+      latest: { version: "2026.12.07.2200", database: 352 },
+      databaseChanges: 1,
+      changes: [{ id: "S-327", title: "Backups without any XML function" }],
+    });
+    const at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    await writeFile(
+      join(dir, "oculus-update-db-progress.json"),
+      JSON.stringify({
+        version: 1,
+        at,
+        state: "updated",
+        commit: latest,
+        step: "",
+        backup: "",
+        startedAt: at,
+        kind: "database",
+        steps: [{ step: "building", at }],
+      }),
+    );
+    const notice = await call("GET", "/api/system/update/notice", {
+      as: "root",
+      server: offCourier,
+    });
+    expect(notice.json.install).toMatchObject({
+      state: "updated",
+      commit: latest,
+      version: "2026.12.07.2200",
+      at,
+    });
+    // Not for anyone else.
+    expect(
+      (await call("GET", "/api/system/update/notice", { as: "cataloger", server: offCourier }))
+        .status,
+    ).toBe(403);
+    const seen = await call("POST", "/api/system/update/notice/install-seen", {
+      as: "root",
+      server: offCourier,
+      body: { at },
+    });
+    expect(seen.status).toBe(200);
+    const after = await call("GET", "/api/system/update/notice", {
+      as: "root",
+      server: offCourier,
+    });
+    expect(after.json.install).toBeNull();
+    expect(
+      (
+        await call("POST", "/api/system/update/notice/install-seen", {
+          as: "root",
+          server: offCourier,
+          body: { at: "yesterday" },
+        })
+      ).status,
+    ).toBe(400);
   });
 
   it("says when updates aren't set up, and refuses every change", async () => {
