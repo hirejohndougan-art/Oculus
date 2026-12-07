@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 03:00 CT — S-186 run — S-186a Public sites' fixed files served by the web server
+- Result: part (a) merged, not reviewed; (b) to (e) (the always-running app) continue on autopilot/S-186
+- What changed: a site's stylesheet and scripts are linked at their content's version (`?v=`); the front marks answers the web server may copy (`x-oculus-static`); index.php keeps them in `public_html/oculus-cache/<site>/`; htaccess.txt serves the copies with Oculus's headers, else Oculus as before; react-aria.css linked at its version and copied by update.sh, which clears the fonts' and icons' copies after an update.
+- Decisions: D-254 (part a)
+- Review: not reviewed (REVIEW-LATER.md)
+- Gate: not run in full; targeted tests 169 passing on the merged commit (real Apache with mod_php for the .htaccess rules), typecheck, ESLint, Prettier
+- Next: S-186b to e on the same branch
+
 ## 2026-12-04 CT — O10 — T-111g The real upload limits in one-request mode
 - Result: merged, not reviewed (Stage 3 review later); T-111 marked [x], every part merged
 - What changed: php-limits.ts; index.php reads PHP's limits and passes them; the files cap per request; "Files up to … each" in the admin; the host check's Upload size; 413 from index.php over post_max_size. Branch autopilot/T-111g (base autopilot/T-111e).

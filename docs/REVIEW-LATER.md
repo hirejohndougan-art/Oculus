@@ -5,6 +5,7 @@ Merged by the merge trains without a per-task review (John, 2026-11-30 17:16 CT;
 Format: `- [ ] <id> · <title> · branch · risky or not · merged by, batch · unfixed findings, if any`
 
 ## Waiting for review
+- [ ] S-186a · Public sites' fixed files served by Apache from copies (oculus-cache), versioned links, react-aria.css copied · autopilot/S-186 · risky (what reaches the web folder; headers) · S-186 run, 2026-12-07 · no full gate (targeted tests: static-cache, path-sites, siteground-static with real Apache + mod_php, siteground-update, php-index, public pages; typecheck, ESLint, Prettier). Check: only marked answers of a listed path site are copied; a locked site's generic files stay served from copies; DOCUMENT_ROOT is public_html on SiteGround (if not, copies are written but never used: no harm, no gain)
 - [ ] S-189 · Home page "From the collection" (random records) and cards using an item's scan picture · main (claude.ai chat) · not risky (staff-listed candidates re-read publicly) · John's chat, 2026-12-04 · no full gate; adds up to 4 record reads and their picture lookups per home view (shared-hosting cost, S-188)
 - [ ] S-187 · Dates and DCMI types in words on public pages · main (claude.ai chat) · not risky · John's chat, 2026-12-04 · no full gate; seasons (21–24) and EDTF level 2 forms show as typed
 - [ ] S-185 · Pictures show the original file where images are made in process · main (claude.ai chat) · not risky · John's chat, 2026-12-04 · no full gate; large originals (up to the upload cap) now load whole on item pages there
