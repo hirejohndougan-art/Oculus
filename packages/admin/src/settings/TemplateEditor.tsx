@@ -368,6 +368,10 @@ function TemplateForm(props: {
                     <TextLink href={`/settings/templates/${stored.key}/dublin-core`}>
                       Dublin Core mapping
                     </TextLink>
+                    {" · "}
+                    <TextLink href={`/settings/templates/${stored.key}/omeka-details`}>
+                      Omeka details in staff notes
+                    </TextLink>
                   </>
                 ) : null}
               </p>
