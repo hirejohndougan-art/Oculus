@@ -23,6 +23,12 @@ import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import { when } from "../people/types";
+import {
+  DB_UPDATE_BUSY,
+  DatabaseUpdateInstall,
+  ProgressNote,
+  type DbUpdate,
+} from "./UpdatesDatabase";
 
 export const UPDATE_KEY = ["system", "update"] as const;
 
@@ -121,6 +127,8 @@ export interface UpdateStatus {
   readonly gitUpdates?: GitUpdates | null;
   /** "Check for updates now" pressed and not yet taken by the script (T-129). */
   readonly gitCheckRequestedAt?: string | null;
+  /** Installing a held database update from the tab (T-126): the request and the last install's progress. */
+  readonly dbUpdate?: DbUpdate | null;
 }
 
 /** The command that runs an update the script held for its database changes. */
@@ -135,6 +143,7 @@ function GitUpdatesPanel(props: {
   readonly running: string;
   readonly git: GitUpdates;
   readonly requestedAt: string | null;
+  readonly dbUpdate: DbUpdate | null;
 }) {
   const { git } = props;
   const check = <CheckNow requestedAt={props.requestedAt} />;
@@ -173,6 +182,15 @@ function GitUpdatesPanel(props: {
     );
   }
   const latest = git.latest.slice(0, 8);
+  // The last install from this tab, once it is over (T-126): while the site
+  // runs what it installed, or while the job's last run is that failure.
+  const lastInstall = props.dbUpdate?.progress ?? null;
+  const showLast =
+    lastInstall !== null &&
+    ((lastInstall.state === "updated" && lastInstall.commit === git.running) ||
+      (lastInstall.state === "failed" &&
+        git.state === "failed" &&
+        lastInstall.commit === git.latest));
   return (
     <>
       {intro}
@@ -186,13 +204,14 @@ function GitUpdatesPanel(props: {
       {git.state === "updated" ? (
         <Note tone="green">Updated to the latest version from GitHub at the last check.</Note>
       ) : null}
+      {showLast ? <ProgressNote progress={lastInstall} /> : null}
       {git.state === "held" ? (
-        <Note tone="amber">
-          A newer version (commit <code>{latest}</code>) changes the database (
-          {git.migrations === 1 ? "1 change" : `${String(git.migrations)} changes`}), so it waits
-          for you. On the server, with the owner&apos;s settings file in place, run:{" "}
-          <code>{HELD_UPDATE_COMMAND}</code>
-        </Note>
+        <DatabaseUpdateInstall
+          commit={git.latest}
+          migrations={git.migrations}
+          dbUpdate={props.dbUpdate}
+          command={HELD_UPDATE_COMMAND}
+        />
       ) : null}
       {git.state === "failed" ? (
         <Note tone="amber">
@@ -272,10 +291,14 @@ export function useUpdateStatus() {
     refetchInterval: (query) =>
       query.state.data?.job?.state === "running"
         ? 1000
-        : // Waiting for the update job to take "Check for updates now" (T-129).
-          typeof query.state.data?.gitCheckRequestedAt === "string"
-          ? 15_000
-          : false,
+        : // Installing a database update from the tab (T-126).
+          query.state.data?.dbUpdate?.request != null ||
+            DB_UPDATE_BUSY.has(query.state.data?.dbUpdate?.progress?.state ?? "")
+          ? 5000
+          : // Waiting for the update job to take "Check for updates now" (T-129).
+            typeof query.state.data?.gitCheckRequestedAt === "string"
+            ? 15_000
+            : false,
   });
 }
 
@@ -375,6 +398,7 @@ export function Updates() {
         running={running}
         git={s.gitUpdates}
         requestedAt={s.gitCheckRequestedAt ?? null}
+        dbUpdate={s.dbUpdate ?? null}
       />
     );
   }

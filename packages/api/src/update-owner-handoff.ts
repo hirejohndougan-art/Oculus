@@ -243,7 +243,7 @@ export function dbUpdateProgressFrom(value: unknown): DbUpdateProgress | null {
     state: state as DbProgressState,
     commit,
     step: s as DbFailedStep | null,
-    backup: b as string | null,
+    backup: b,
   };
 }
 
@@ -547,7 +547,7 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
           return;
         }
         const current = await readDbUpdateRequest(statusFile, now());
-        if (current === null || current.ticketHash !== request.ticketHash) {
+        if (current?.ticketHash !== request.ticketHash) {
           finish({ ok: false, reason: "cancelled" });
         }
       })();
@@ -577,8 +577,7 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
           message = null;
         }
         if (
-          message === null ||
-          message.version !== 1 ||
+          message?.version !== 1 ||
           typeof message.owner !== "string" ||
           !OWNER_ROLE.test(message.owner) ||
           !passwordAcceptable(message.password)

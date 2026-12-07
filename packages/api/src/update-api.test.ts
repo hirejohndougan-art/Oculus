@@ -363,8 +363,7 @@ describe("the status", () => {
       log: () => undefined,
     });
     const { socket } = handoffPaths(gitStatusFile);
-    for (let i = 0; i < 200 && !(await isSocket(socket)); i++)
-      await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < 200 && !isSocket(socket); i++) await new Promise((r) => setTimeout(r, 20));
     const wrong = await give("root", { ticket, owner: "oculus_owner", password: "not it" });
     expect([wrong.status, wrong.json.error]).toEqual([422, "owner_password_wrong"]);
     const right = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
@@ -505,7 +504,7 @@ describe("a whole update", () => {
   });
 });
 
-async function isSocket(path: string): Promise<boolean> {
+function isSocket(path: string): boolean {
   try {
     return lstatSync(path).isSocket();
   } catch {
