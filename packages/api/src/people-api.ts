@@ -250,17 +250,36 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
       service.setPersonDisabled(context, userId(request), false),
     ),
     {
-      // Makes the person a system manager (T-150a, D-301): `{ "confirm": true }`,
-      // system managers only, with a recent sign-in.
+      // Makes the person a system manager (T-150a, D-301): `{ "confirm":
+      // true, "code" | "recoveryCode" }`, system managers only, with a
+      // recent sign-in and a code from their authenticator app or a
+      // recovery code.
       method: "POST",
       path: "/api/people/:id/system-manager",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const read = bodyOf(request, reply, ["confirm"]);
-        if ("refusal" in read) return read.refusal;
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["confirm", "code", "recoveryCode"], reply);
+        if (extra) return extra;
+        const code = body.code;
+        const recoveryCode = body.recoveryCode;
+        if (
+          (code !== undefined && (typeof code !== "string" || code.length > 64)) ||
+          (recoveryCode !== undefined &&
+            (typeof recoveryCode !== "string" || recoveryCode.length > 64)) ||
+          (code !== undefined && recoveryCode !== undefined)
+        ) {
+          throw new Refusal(400, "bad_body");
+        }
         const result = await service.makeSystemManager(
           changeContext(request, context),
           userId(request),
-          read.body,
+          {
+            confirm: body.confirm,
+            ...(code === undefined ? {} : { code }),
+            ...(recoveryCode === undefined ? {} : { recoveryCode }),
+            source: sourceOf(request, log),
+          },
+          options.keys,
         );
         return answer(result, reply, (value) => value);
       }),

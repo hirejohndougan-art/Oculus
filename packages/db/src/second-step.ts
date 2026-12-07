@@ -76,7 +76,8 @@ export type CodePurpose = "sign_in" | "reauth" | "recovery_codes" | "admin_reset
  * Why a pass is written: a code's purposes. A `move` has two passes: the
  * emailed (or recovery) code, then the new authenticator app's code.
  */
-export type PassPurpose = CodePurpose;
+/** What a pass is for: a code's purposes, and making a system manager (T-150a; no emailed code has it). */
+export type PassPurpose = CodePurpose | "system_manager";
 
 /** A second step that passed, for one session. Opaque: only this module can make one. */
 export interface SecondStepProof {

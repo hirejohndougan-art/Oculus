@@ -14,7 +14,13 @@ import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
-import { fullSession, makeWorld, staleReauth, type World } from "./staff-api.fixtures.js";
+import {
+  fullSession,
+  makeWorld,
+  spareRecoveryCode,
+  staleReauth,
+  type World,
+} from "./staff-api.fixtures.js";
 import { grant } from "../../service/src/people.fixtures.js";
 import { testKeyring } from "../../db/src/second-factor.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
@@ -100,16 +106,24 @@ async function refusedEverywhere(statement: ReturnType<typeof sql>, constraint: 
 }
 
 describe("POST /api/people/:id/system-manager (T-150a)", () => {
-  it("refuses anyone but a system manager, a missing confirmation and a stale sign-in", async () => {
+  it("refuses anyone but a system manager, a missing confirmation or code, and a stale sign-in", async () => {
     const path = `/api/people/${deputy}/system-manager`;
-    expect((await post(path, "manager", { confirm: true })).status).toBe(403);
-    expect((await post(path, "deputy", { confirm: true })).status).toBe(403);
-    expect([400, 422]).toContain((await post(path, "root", {})).status);
-    expect([400, 422]).toContain((await post(path, "root", { confirm: "yes" })).status);
+    const code = () => spareRecoveryCode(w.root);
+    const manager = await post(path, "manager", { confirm: true, recoveryCode: "x" });
+    expect(manager.status, manager.body).toBe(403);
+    expect((await post(path, "deputy", { confirm: true, recoveryCode: "x" })).status).toBe(403);
+    expect([400, 422]).toContain((await post(path, "root", { recoveryCode: code() })).status);
+    expect([400, 422]).toContain(
+      (await post(path, "root", { confirm: "yes", recoveryCode: code() })).status,
+    );
     expect((await post(path, "root", { confirm: true, more: 1 })).status).toBeGreaterThanOrEqual(
       400,
     );
-    const stale = await post(path, "stale", { confirm: true });
+    expect([400, 422]).toContain((await post(path, "root", { confirm: true })).status);
+    expect(
+      (await post(path, "root", { confirm: true, code: "000000" })).status,
+    ).toBeGreaterThanOrEqual(400);
+    const stale = await post(path, "stale", { confirm: true, recoveryCode: code() });
     expect(stale.status).toBe(403);
     expect(stale.body).toContain("reauthentication_required");
     expect(await isSystemAdmin(deputy)).toBe(false);
@@ -118,7 +132,10 @@ describe("POST /api/people/:id/system-manager (T-150a)", () => {
   it("makes a member a system manager, logs it and ends their sessions", async () => {
     const before = await resolveSession(w.db, tokens.deputy ?? "", { activity: false });
     expect(before.ok).toBe(true);
-    const made = await post(`/api/people/${deputy}/system-manager`, "root", { confirm: true });
+    const made = await post(`/api/people/${deputy}/system-manager`, "root", {
+      confirm: true,
+      recoveryCode: spareRecoveryCode(w.root),
+    });
     expect(made.status).toBe(200);
     expect(await isSystemAdmin(deputy)).toBe(true);
     const after = await resolveSession(w.db, tokens.deputy ?? "", { activity: false });
@@ -133,7 +150,12 @@ describe("POST /api/people/:id/system-manager (T-150a)", () => {
     expect(grants).toEqual([{ by: w.root }]);
     // Again: already one.
     expect(
-      (await post(`/api/people/${deputy}/system-manager`, "root", { confirm: true })).status,
+      (
+        await post(`/api/people/${deputy}/system-manager`, "root", {
+          confirm: true,
+          recoveryCode: spareRecoveryCode(w.root),
+        })
+      ).status,
     ).toBe(409);
   });
 
@@ -170,17 +192,17 @@ describe("the database's guards on system managers (0308)", () => {
     ).rejects.toThrow();
   });
 
-  it("refuses a grant by a system manager with no recent sign-in", async () => {
-    // Every session of the root's but the stale one is aged too.
-    await staleReauth(w.db, sessionIds.root ?? "", 3600);
+  it("refuses a grant by a system manager who just signed in but passed no second step for it", async () => {
+    // A fresh sign-in (its password just given) alone is not enough: the review's attack.
+    const s = await fullSession(w.db, w.root, w.a);
+    tokens.root = s.token;
+    sessionIds.root = s.sessionId;
     await refusedEverywhere(
       sql`INSERT INTO public.system_manager_grants (id, user_id, granted_by)
           VALUES (${newRecordId()}::uuid, ${third}::uuid, ${w.root}::uuid)`,
       "system_manager_grants_by",
     );
-    const s = await fullSession(w.db, w.root, w.a);
-    tokens.root = s.token;
-    sessionIds.root = s.sessionId;
+    expect(await isSystemAdmin(third)).toBe(false);
   });
 
   it("refuses a grant for a disabled account or one already a system manager", async () => {
