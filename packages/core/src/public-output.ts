@@ -156,7 +156,7 @@
 import { types } from "node:util";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import { IssueList, shown, type JsonValue } from "./plain-data.js";
-import { checkNewKindValue, isNewFieldKind, newKindText } from "./field-kinds.js";
+import { checkNewKindValue, dataOnly, isNewFieldKind, newKindText } from "./field-kinds.js";
 import { publicViewOrigin } from "./effective-brand.js";
 import {
   MAX_RECORD_SET,
@@ -1353,10 +1353,13 @@ function valueOf(
     // Money, email and phone fields are staff only (D-335, S-296); should
     // one reach here (a template from before that rule), it puts out nothing.
     if (def.kind === "money" || def.kind === "email" || def.kind === "phone") return undefined;
-    if (types.isProxy(value)) return invalid();
+    // A copy of the data first (no getters, proxies or inherited keys, as
+    // `props` holds the other kinds to), so the value checked is the value written.
+    const copy = dataOnly(value, 0);
+    if (copy === undefined) return invalid();
     const issues = new IssueList(1);
-    checkNewKindValue(def.kind, value, def, [], "", issues);
-    const text = issues.count === 0 ? newKindText(def.kind, value) : undefined;
+    checkNewKindValue(def.kind, copy, def, [], "", issues);
+    const text = issues.count === 0 ? newKindText(def.kind, copy) : undefined;
     return text === undefined ? invalid() : outValue(text);
   }
   switch (def.kind) {

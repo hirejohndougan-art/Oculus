@@ -3,7 +3,7 @@
  * duration, coordinates, email and phone. Each value's shape and its checks
  * (`checkNewKindValue`, which the template check runs as it does the older
  * kinds' structure checks), and the words a person reads (`newKindText`:
- * what public output, exports and reports write).
+ * what public output, exports and reports write; the caller checks the value first with `checkNewKindValue`).
  *
  * Shapes, as stored in `record.fields`:
  * - `number`: a JSON number, finite; the field may set `min` and `max`.
@@ -19,8 +19,8 @@
  * - `phone`: digits with spaces, `+ - ( ) .` and an optional extension
  *   (`ext. 12`), 7 to 20 digits, at most 40 characters.
  */
-import type { IssueList } from "./plain-data.js";
-import type { JsonValue } from "./plain-data.js";
+import { types } from "node:util";
+import { IssueList, type JsonValue } from "./plain-data.js";
 
 export const NEW_FIELD_KINDS = [
   "number",
@@ -210,7 +210,12 @@ export function checkNewKindValue(
       return;
     }
     case "email":
-      if (typeof value !== "string" || value.length > 254 || !EMAIL.test(value)) {
+      if (
+        typeof value !== "string" ||
+        value.length > 254 ||
+        !EMAIL.test(value) ||
+        /^\.|\.\.|\.@/.test(value)
+      ) {
         issues.add(path, "invalid_email", `${label} must be an email address.`);
       }
       return;
@@ -221,6 +226,9 @@ export function checkNewKindValue(
         typeof value !== "string" ||
         value.length > 40 ||
         !PHONE.test(value) ||
+        // A number, not punctuation: no three marks in a row, and it starts with + ( or a digit.
+        /[ ().-]{3,}/.test(value) ||
+        !/^[+(0-9]/.test(value) ||
         digits.length < 7 ||
         digits.length > 20
       ) {
@@ -231,8 +239,12 @@ export function checkNewKindValue(
   }
 }
 
-function numberText(n: number): string {
-  return Number.isInteger(n) ? n.toLocaleString("en-US") : String(Number(n.toFixed(6)));
+/** A number as words: grouped, up to 15 significant digits, never exponent notation or -0. */
+function numberText(n: number, grouping = true): string {
+  return (n === 0 ? 0 : n).toLocaleString("en-US", {
+    maximumSignificantDigits: 15,
+    useGrouping: grouping,
+  });
 }
 
 /**
@@ -245,16 +257,24 @@ export function newKindText(kind: NewFieldKind, value: JsonValue): string | unde
       return finite(value) ? numberText(value) : undefined;
     case "measurement": {
       if (!isPlainRecord(value) || !Array.isArray(value.dimensions)) return undefined;
-      const dims = value.dimensions.filter(finite);
+      const dims = value.dimensions;
       const unit = value.unit;
-      if (dims.length === 0 || typeof unit !== "string" || !(unit in UNIT_WORDS)) return undefined;
-      return `${dims.map(numberText).join(" × ")} ${UNIT_WORDS[unit as MeasurementUnit]}`;
+      if (
+        dims.length === 0 ||
+        !dims.every(finite) ||
+        typeof unit !== "string" ||
+        !(MEASUREMENT_UNITS as readonly string[]).includes(unit)
+      ) {
+        return undefined;
+      }
+      return `${dims.map((d) => numberText(d)).join(" × ")} ${UNIT_WORDS[unit as MeasurementUnit]}`;
     }
     case "money": {
       if (!isPlainRecord(value) || !finite(value.amount) || typeof value.currency !== "string") {
         return undefined;
       }
-      return `${value.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${value.currency}`;
+      const amount = value.amount === 0 ? 0 : value.amount;
+      return `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${value.currency}`;
     }
     case "yes_no":
       return typeof value === "boolean" ? (value ? "Yes" : "No") : undefined;
@@ -270,10 +290,57 @@ export function newKindText(kind: NewFieldKind, value: JsonValue): string | unde
     }
     case "coordinates":
       return isPlainRecord(value) && finite(value.lat) && finite(value.lon)
-        ? `${String(value.lat)}, ${String(value.lon)}`
+        ? `${numberText(value.lat, false)}, ${numberText(value.lon, false)}`
         : undefined;
     case "email":
     case "phone":
       return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
   }
+}
+
+/**
+ * The words for a value only when it passes the kind's check (no min or max:
+ * those are the field's rule for saving, not for reading), else undefined.
+ * For exports and reports, which may meet a value a field edit stranded.
+ */
+export function checkedKindText(kind: NewFieldKind, value: unknown): string | undefined {
+  if (value === undefined || types.isProxy(value)) return undefined;
+  const copy = dataOnly(value, 0);
+  if (copy === undefined) return undefined;
+  const issues = new IssueList(1);
+  checkNewKindValue(kind, copy, {}, [], "", issues);
+  return issues.count === 0 ? newKindText(kind, copy) : undefined;
+}
+
+/**
+ * A copy of plain JSON data with no getters, proxies or inherited keys, or
+ * undefined when the value isn't such data (three levels at most: these
+ * kinds nest no deeper than `{ dimensions: [n] }`).
+ */
+export function dataOnly(value: unknown, depth: number): JsonValue | undefined {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "object" || depth > 2 || types.isProxy(value)) return undefined;
+  const proto: unknown = Object.getPrototypeOf(value);
+  const isArray = Array.isArray(value);
+  if (isArray ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) {
+    return undefined;
+  }
+  const out: JsonValue[] | Record<string, JsonValue> = isArray
+    ? []
+    : (Object.create(null) as Record<string, JsonValue>);
+  const keys = Reflect.ownKeys(value);
+  // No holes in an array: every index is an own data property.
+  if (isArray && keys.length !== (value as unknown[]).length + 1) return undefined;
+  for (const key of keys) {
+    if (typeof key !== "string") return undefined;
+    if (isArray && key === "length") continue;
+    const d = Object.getOwnPropertyDescriptor(value, key);
+    if (d === undefined || !("value" in d) || d.enumerable !== true) return undefined;
+    const v = dataOnly(d.value, depth + 1);
+    if (v === undefined) return undefined;
+    if (isArray) (out as JsonValue[])[Number(key)] = v;
+    else (out as Record<string, JsonValue>)[key] = v;
+  }
+  return out;
 }

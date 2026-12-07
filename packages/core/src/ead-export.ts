@@ -55,7 +55,7 @@ import { textProblem, withoutBadText } from "./plain-data.js";
 import type { RecordId } from "./record-id.js";
 import { ARCHIVAL_LEVELS, type ArchivalLevel, type FieldValue } from "./records.js";
 import { webUrlProblem, type FieldKind } from "./templates.js";
-import { isNewFieldKind, newKindText } from "./field-kinds.js";
+import { checkedKindText, isNewFieldKind } from "./field-kinds.js";
 
 /** For whom a finding aid is made. */
 export type EadAudience = "public" | "staff";
@@ -209,7 +209,7 @@ function each(value: FieldValue): FieldValue[] {
 /** A value as plain text, for a note: what a person reads in the catalog. */
 function textOf(field: EadExportField, value: FieldValue): string | undefined {
   // T-192a (D-335): numbers, measurements, money and the like as words.
-  if (isNewFieldKind(field.kind)) return line(newKindText(field.kind, value));
+  if (isNewFieldKind(field.kind)) return line(checkedKindText(field.kind, value));
   switch (field.kind) {
     case "text":
     case "long_text":

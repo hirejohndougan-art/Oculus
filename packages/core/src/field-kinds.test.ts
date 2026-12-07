@@ -4,6 +4,8 @@ import {
   checkRecordAgainstTemplate,
   durationParts,
   newKindText,
+  checkedKindText,
+  reportCellText,
   newOrganizationId,
   publicOutput,
   templateChanges,
@@ -277,5 +279,58 @@ describe("public output of the new kinds", () => {
     expect(out({ count: 30 }).ok).toBe(false);
     expect(out({ size: { dimensions: [8], unit: "furlong" } }).ok).toBe(false);
     expect(out({ length: "an hour" }).ok).toBe(false);
+  });
+});
+
+describe("review fixes", () => {
+  it("writes small, large and negative-zero numbers plainly", () => {
+    expect(newKindText("coordinates", { lat: 1e-7, lon: -0 })).toBe("0.0000001, 0");
+    expect(newKindText("number", 123456.125)).toBe("123,456.125");
+    expect(newKindText("money", { amount: -0, currency: "USD" })).toBe("0.00 USD");
+    expect(newKindText("measurement", { dimensions: [1e-7], unit: "mm" })).toBe("0.0000001 mm");
+  });
+
+  it("never reads an inherited name as a unit", () => {
+    for (const unit of ["constructor", "__proto__", "toString"]) {
+      expect(newKindText("measurement", { dimensions: [1], unit })).toBeUndefined();
+    }
+    expect(newKindText("measurement", { dimensions: [1, "x"], unit: "in" })).toBeUndefined();
+  });
+
+  it("checks before writing words for exports, and refuses getters and odd objects", () => {
+    expect(checkedKindText("measurement", { dimensions: [8, 10], unit: "in" })).toBe("8 × 10 in.");
+    expect(checkedKindText("money", { amount: 1.005, currency: "USD" })).toBeUndefined();
+    let reads = 0;
+    const tricky = {
+      get lat() {
+        reads += 1;
+        return reads === 1 ? 10 : 999;
+      },
+      lon: 0,
+    };
+    expect(checkedKindText("coordinates", tricky)).toBeUndefined();
+    expect(checkedKindText("coordinates", new Proxy({ lat: 1, lon: 1 }, {}))).toBeUndefined();
+    class Point {
+      lat = 1;
+      lon = 1;
+    }
+    expect(checkedKindText("coordinates", new Point())).toBeUndefined();
+    // eslint-disable-next-line no-sparse-arrays
+    expect(checkedKindText("measurement", { dimensions: [1, , 2], unit: "in" })).toBeUndefined();
+  });
+
+  it("refuses punctuation-only phones and malformed email local parts", () => {
+    expect(problems("phone", "-------1234567")).toEqual(["invalid_phone"]);
+    expect(problems("phone", "((((((((1234567")).toEqual(["invalid_phone"]);
+    expect(problems("email", ".a@example.org")).toEqual(["invalid_email"]);
+    expect(problems("email", "a..b@example.org")).toEqual(["invalid_email"]);
+    expect(problems("email", "a.@example.org")).toEqual(["invalid_email"]);
+  });
+
+  it("puts measurements and money in report cells as words", () => {
+    const size = { key: "size", label: "Size", kind: "measurement" } as const;
+    expect(reportCellText(size, { dimensions: [8, 10], unit: "in" })).toBe("8 × 10 in.");
+    const ok = { key: "ok", label: "OK", kind: "yes_no" } as const;
+    expect(reportCellText(ok, [true, false])).toBe("Yes; No");
   });
 });

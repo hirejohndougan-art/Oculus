@@ -187,6 +187,7 @@ export {
   durationParts,
   isNewFieldKind,
   newKindText,
+  checkedKindText,
   type NewFieldKind,
   type MeasurementUnit,
 } from "./field-kinds.js";

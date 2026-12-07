@@ -13,6 +13,7 @@
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import type { FieldKind } from "./templates.js";
+import { checkedKindText, isNewFieldKind } from "./field-kinds.js";
 import { WORKFLOW_STATES, type WorkflowState } from "./workflow.js";
 
 /** Columns every report may use besides the template's fields. */
@@ -275,6 +276,12 @@ function oneLine(text: string): string {
 /** One value as text a person reads. */
 function oneValue(field: ReportField | undefined, value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
+  // T-192a (D-335): numbers, measurements, money and the like as words; a
+  // value that doesn't fit its field shows as it is stored, below.
+  if (field !== undefined && isNewFieldKind(field.kind)) {
+    const text = checkedKindText(field.kind, value);
+    if (text !== undefined) return text;
+  }
   if (typeof value === "string") {
     if (field?.kind === "list") {
       return field.options?.find((o) => o.value === value)?.label ?? value;
