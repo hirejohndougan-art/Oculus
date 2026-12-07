@@ -323,7 +323,7 @@ BEGIN
           AND p.target_user_id = OLD.user_id AND public.second_step_pass_here(p)
           AND a.system_admin AND a.disabled_at IS NULL
           -- T-104d's review: an emailed code never resets an authenticator;
-          -- S-309: nor does the password alone (0337's pass guard checks it
+          -- S-309: nor does the password alone (0347's pass guard checks it
           -- first; this holds if a move confirms one meanwhile).
           AND NOT (OLD.kind = 'totp' AND p.method IN ('email', 'password'))) THEN
       NEW.revoked_at := clock_timestamp();

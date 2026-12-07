@@ -67,7 +67,7 @@ export type PassMaterial =
     }
   | {
       /**
-       * The password alone (S-309, 0337): only while the stored sign-in
+       * The password alone (S-309, 0347): only while the stored sign-in
        * rule allows it, for someone with no two-step set-up in use; the
        * database refuses it otherwise.
        */

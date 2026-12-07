@@ -83,6 +83,12 @@ import {
   sendPasswordReset,
   setAccountDisabled,
   makeSystemManagerWithSecondStep,
+  confirmSystemManagerRemovalWithSecondStep,
+  cancelRemovalRequest,
+  insertRemovalRequest,
+  listOpenRemovals,
+  type ConfirmedRemoval,
+  type OpenRemoval,
   databaseNow,
   invitationMadeSince,
   type AuditPage,
@@ -211,6 +217,37 @@ export interface PeopleOperations {
     },
     keys: SecretKeyring,
   ): Promise<ServiceResult<{ readonly userId: UserId }>>;
+  /**
+   * Asks for a system manager (a member of the organization) to be demoted
+   * or disabled (T-150b, D-330): system managers only, with a recent
+   * re-entry and `confirm: true`. Nothing changes until another system
+   * manager confirms (`confirmSystemManagerRemoval`). A line in the change log.
+   */
+  askSystemManagerRemoval(
+    context: PeopleContext,
+    userId: unknown,
+    input: { readonly action: unknown; readonly confirm: unknown },
+  ): Promise<ServiceResult<{ readonly removalId: string }>>;
+  /** The open requests to demote or disable a system manager (system managers only). */
+  listSystemManagerRemovals(
+    context: ServiceContext,
+  ): Promise<ServiceResult<readonly OpenRemoval[]>>;
+  /** Cancels an open request (system managers only, recent re-entry); a line in the change log. */
+  cancelSystemManagerRemoval(
+    context: PeopleContext,
+    removalId: unknown,
+  ): Promise<ServiceResult<{ readonly cancelled: true }>>;
+  /**
+   * Confirms another system manager's request and makes the change, with a
+   * code from the confirmer's authenticator app or a recovery code (never
+   * by the one who asked). A line in the change log.
+   */
+  confirmSystemManagerRemoval(
+    context: PeopleContext,
+    removalId: unknown,
+    input: { readonly code?: string; readonly recoveryCode?: string; readonly source: string },
+    keys: SecretKeyring,
+  ): Promise<ServiceResult<ConfirmedRemoval>>;
   /** `grantRole` with a recent re-entry and a line in the change log. */
   grantPersonRole(context: PeopleContext, request: unknown): Promise<ServiceResult<RoleAssignment>>;
   /** `revokeRole` with a recent re-entry and a line in the change log. */
@@ -796,6 +833,109 @@ export function peopleOperations(
         kind: "system_manager_made",
       });
       return made;
+    },
+
+    async askSystemManagerRemoval(context, userId, input) {
+      const action = input.action;
+      if (action !== "demote" && action !== "disable") {
+        return refusal(["action"], "invalid_request", "The action is demote or disable.");
+      }
+      if (input.confirm !== true) {
+        return refusal(
+          ["confirm"],
+          "confirmation_required",
+          action === "demote"
+            ? "Confirm that this person should stop being a system manager."
+            : "Confirm that this system manager's account should be disabled.",
+        );
+      }
+      return run("askSystemManagerRemoval", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        const member = await visibleMember(tx, who.organizationId, viewer.value, userId);
+        if (member === undefined) return unknownPerson();
+        const stale = await notRecent<{ readonly removalId: string }>(tx, context, who);
+        if (stale) return stale;
+        const asked = await insertRemovalRequest(tx, viewer.value.userId, member.userId, action);
+        if (!asked.ok) return asked;
+        await insertPeopleEvent(tx, {
+          id: newRecordId(),
+          organizationId: who.organizationId,
+          actorId: viewer.value.userId,
+          subjectId: member.userId,
+          kind: "system_manager_removal_asked",
+        });
+        return { ok: true, value: Object.freeze({ removalId: asked.value.id }) };
+      });
+    },
+
+    async listSystemManagerRemovals(context) {
+      return run("listSystemManagerRemovals", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        return { ok: true, value: await listOpenRemovals(tx) };
+      });
+    },
+
+    async cancelSystemManagerRemoval(context, removalId) {
+      return run("cancelSystemManagerRemoval", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        const stale = await notRecent<{ readonly cancelled: true }>(tx, context, who);
+        if (stale) return stale;
+        if (typeof removalId !== "string") {
+          return refusal(["removalId"], "unknown_removal", "There is no such request.");
+        }
+        const cancelled = await cancelRemovalRequest(tx, removalId, viewer.value.userId);
+        if (!cancelled.ok) return cancelled;
+        // The change log is the organization's: the line is written where the
+        // person belongs to this organization (system managers act on every one).
+        if (
+          (await visibleMember(tx, who.organizationId, viewer.value, cancelled.value.userId)) !==
+          undefined
+        ) {
+          await insertPeopleEvent(tx, {
+            id: newRecordId(),
+            organizationId: who.organizationId,
+            actorId: viewer.value.userId,
+            subjectId: cancelled.value.userId,
+            kind: "system_manager_removal_cancelled",
+          });
+        }
+        return { ok: true, value: Object.freeze({ cancelled: true as const }) };
+      });
+    },
+
+    async confirmSystemManagerRemoval(context, removalId, input, keys) {
+      const actor = await run("confirmSystemManagerRemoval", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        return { ok: true, value: viewer.value.userId };
+      });
+      if (!actor.ok) return actor;
+      const done = await confirmSystemManagerRemovalWithSecondStep(
+        db,
+        keys,
+        context.sessionToken,
+        removalId,
+        {
+          ...(input.code === undefined ? {} : { code: input.code }),
+          ...(input.recoveryCode === undefined ? {} : { recoveryCode: input.recoveryCode }),
+          source: input.source,
+        },
+        { onError: report("confirmSystemManagerRemoval"), memberOf: context.organizationId },
+      );
+      if (!done.ok) return fromDatabase(done);
+      await logAfter(context, "confirmSystemManagerRemoval", {
+        actorId: actor.value,
+        subjectId: done.value.userId,
+        kind: done.value.action === "demote" ? "system_manager_demoted" : "account_disabled",
+      });
+      return done;
     },
 
     async grantPersonRole(context, request) {

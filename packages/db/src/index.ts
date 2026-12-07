@@ -99,6 +99,9 @@ export {
   MAX_SHOWN_OFFSET,
   oaiRepository,
   oaiStoredStamp,
+  isOaiCollection,
+  listOaiCollections,
+  MAX_OAI_SET_DEPTH,
   writeOaiStamps,
   MAX_OAI_CANDIDATES,
   MAX_OAI_RESTAMPS,
@@ -278,6 +281,7 @@ export {
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
 export type { NamedRecord, NamedRecords } from "./free-text-names.js";
+export type { StoredCollectionEvent } from "./collection-events.js";
 export type {
   CleaningPage,
   CleaningSites,
@@ -443,6 +447,7 @@ export {
   secondFactorStatus,
   resetSecondFactor,
   makeSystemManagerWithSecondStep,
+  confirmSystemManagerRemovalWithSecondStep,
   emailManagerMayNot,
   resealSecondFactorSecrets,
   sendSecondStepCode,
@@ -479,6 +484,7 @@ export type {
   EmailCodeDelivery,
   EmailCodeMessage,
   EmailCodeSent,
+  ConfirmedRemoval,
 } from "./second-factor.js";
 export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
@@ -1338,6 +1344,15 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+export {
+  REMOVAL_ACTIONS,
+  REMOVAL_OPEN_DAYS,
+  SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES,
+  cancelRemovalRequest,
+  insertRemovalRequest,
+  listOpenRemovals,
+} from "./people.js";
+export type { OpenRemoval, RemovalAction } from "./people.js";
 
 export {
   readRelationshipTypes,

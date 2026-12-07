@@ -180,6 +180,17 @@ export type {
   TemplateRegistry,
   LegacyTemplateProblem,
 } from "./templates.js";
+export {
+  NEW_FIELD_KINDS,
+  MEASUREMENT_UNITS,
+  MAX_FIELD_NUMBER,
+  durationParts,
+  isNewFieldKind,
+  newKindText,
+  checkedKindText,
+  type NewFieldKind,
+  type MeasurementUnit,
+} from "./field-kinds.js";
 
 export {
   MAX_RECORD_TYPES,
@@ -341,6 +352,17 @@ export type {
   ExhibitedObject,
 } from "./exhibitions.js";
 
+export {
+  COLLECTION_EVENT_TYPES,
+  isCollectionEventId,
+  newCollectionEventId,
+  validateCollectionEvent,
+} from "./collection-events.js";
+export type {
+  CollectionEvent,
+  CollectionEventId,
+  CollectionEventType,
+} from "./collection-events.js";
 export {
   AUTHORITY_ATTENTION,
   AUTHORITY_KINDS,
@@ -776,6 +798,7 @@ export {
 export type { OtpauthLabel } from "./totp.js";
 export {
   CATALOG_PERMISSIONS,
+  FINANCE_PERMISSIONS,
   ORGANIZATION_PERMISSIONS,
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,
@@ -1422,3 +1445,27 @@ export {
   MAX_RELATIONSHIP_TYPES,
 } from "./record-links.js";
 export type { RelationshipType } from "./record-links.js";
+export {
+  MAX_AGENT_MEMBERSHIPS,
+  MAX_LEVEL_MONTHS,
+  MAX_MEMBERSHIP_LEVELS,
+  MAX_MEMBERSHIP_LINE,
+  MEMBERSHIP_STATUSES,
+  checkMoney,
+  dueToRenew,
+  holdsLongNumber,
+  isLevelKey,
+  isMembershipId,
+  levelWithoutDues,
+  newMembershipId,
+  termEnds,
+  validateMembership,
+  validateMembershipLevel,
+} from "./memberships.js";
+export type {
+  Membership,
+  MembershipId,
+  MembershipLevel,
+  MembershipStatus,
+  Money,
+} from "./memberships.js";

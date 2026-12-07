@@ -1,4 +1,4 @@
-// Sign-in rules with the password alone (S-309, D-342, 0337): while the
+// Sign-in rules with the password alone (S-309, D-342, 0347): while the
 // stored rule allows `password`, someone with no two-step set-up signs in
 // and re-enters the password without a code; someone who set one up still
 // uses it; once the rule no longer allows it, the database refuses every

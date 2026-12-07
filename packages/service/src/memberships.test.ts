@@ -1,0 +1,427 @@
+// Membership levels and memberships through the service (T-142b, D-338),
+// over a fresh database as the writer role: levels changed by system
+// managers only, their dues shown only with finances.view; an agent's
+// memberships read and saved only where the person's donor sites reach the
+// agent, an agent out of reach answering like a missing one; a member never
+// changed; a retired level kept but never newly chosen; no card number kept.
+// Every person, site and record here is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  newOrganizationId,
+  newRecordId,
+  type Issue,
+  type OrganizationId,
+  type SiteId,
+  type UserId,
+  type Validated,
+} from "@oculus/core";
+import {
+  grantWriterRole,
+  insertOrganization,
+  insertTemplateVersion,
+  migrate,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import {
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
+import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
+
+interface Setup {
+  testDb: TestDatabase;
+  owner: Database;
+  writer: Database;
+  roles: string[];
+}
+
+let setup: Promise<Setup> | undefined;
+let s: Setup;
+let service: RecordService;
+let folks: People;
+let peopleReady: Promise<People> | undefined;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+async function ready(): Promise<void> {
+  setup ??= (async () => {
+    const testDb = await freshDatabase();
+    await migrate({ connectionString: testDb.url });
+    const role = `oculus_t142b_writer_${newRecordId().slice(0, 8)}`;
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", role));
+    } finally {
+      await server.close();
+    }
+    const owner = openDatabase(testDb.url, { max: 4 });
+    await owner.transaction((q) => grantWriterRole(q, role));
+    const u = new URL(testDb.url);
+    u.username = role;
+    return { testDb, owner, writer: openDatabase(u.toString(), { max: 6 }), roles: [role] };
+  })();
+  s = await setup;
+  service = createService(s.writer);
+  peopleReady ??= (async () => {
+    const holding = newOrganizationId();
+    ok(await insertOrganization(s.owner, { id: holding, name: "Invented Holding Society" }));
+    return people(s.owner, holding);
+  })();
+  folks = await peopleReady;
+}
+
+beforeAll(() => ready().catch(() => undefined));
+
+afterAll(async () => {
+  const done = await setup?.catch(() => undefined);
+  if (!done) return;
+  for (const pool of [done.writer, done.owner]) await pool.close();
+  await done.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    for (const role of done.roles) {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", role));
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
+  if (result === undefined) throw new Error("not found");
+  if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+}
+
+function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
+  return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+const at = (organizationId: OrganizationId, userId: UserId) => ({
+  organizationId,
+  actor: actorOf(userId),
+});
+
+let count = 0;
+
+async function world() {
+  await ready();
+  count += 1;
+  const tag = String(count);
+  const org = newOrganizationId();
+  ok(await insertOrganization(s.owner, { id: org, name: `Invented Members Society ${tag}` }));
+  ok(
+    await insertTemplateVersion(s.owner, {
+      key: "t-agent",
+      organizationId: org,
+      label: "People",
+      appliesTo: ["agent", "object"],
+      fields: [
+        {
+          key: "note",
+          label: "Note",
+          kind: "text",
+          required: false,
+          repeatable: false,
+          visibility: "public",
+          inherited: false,
+        },
+      ],
+    }),
+  );
+  const root = folks.root;
+  const s1 = await makeSite(service, root, org, `Invented members one ${tag}`);
+  const s2 = await makeSite(service, root, org, `Invented members two ${tag}`);
+  const donor1 = await folks.member(org, `donor1-${tag}`);
+  await grant(service, root, org, { userId: donor1, role: "donor_relations", siteId: s1 });
+  const manager2 = await folks.member(org, `manager2-${tag}`);
+  await grant(service, root, org, { userId: manager2, role: "site_manager", siteId: s2 });
+  const cataloger = await folks.member(org, `cataloger-${tag}`);
+  await grant(service, root, org, { userId: cataloger, role: "cataloger", siteId: s1 });
+  await s.owner.execute(sql`
+    INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+    VALUES (${org}::uuid, 'treasurer', 'Invented treasurer',
+            ARRAY['donors.view', 'donors.edit', 'finances.view', 'finances.edit'],
+            ${root}::uuid)`);
+  const treasurer = await folks.member(org, `treasurer-${tag}`);
+  await grant(service, root, org, { userId: treasurer, role: "treasurer", siteId: s1 });
+  const make = async (siteId: SiteId, kind: string, title: string) =>
+    ok(
+      await service.createRecord(
+        { organizationId: org, actor: actorOf(root), siteId },
+        kind === "agent"
+          ? { kind, agentType: "person", title, templateKey: "t-agent", fields: {} }
+          : { kind, title, templateKey: "t-agent", fields: {} },
+      ),
+    ).record.id;
+  const ada = await make(s1, "agent", "Invented Ada Member");
+  const bob = await make(s2, "agent", "Invented Bob Member");
+  const vase = await make(s1, "object", "Invented vase");
+  return { org, root, s1, s2, donor1, manager2, cataloger, treasurer, ada, bob, vase };
+}
+
+const LEVEL = { label: "Family", dues: { amount: "35.00", currency: "USD" }, months: 12 };
+
+describe("membership levels", () => {
+  it("are made by system managers only, and their dues shown only with finances.view", async () => {
+    const w = await world();
+    expect(
+      codes(
+        await service.saveMembershipLevel(at(w.org, w.donor1), "family", LEVEL, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(
+        await service.saveMembershipLevel(at(w.org, w.manager2), "family", LEVEL, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    const made = ok(
+      await service.saveMembershipLevel(at(w.org, w.root), "family", LEVEL, { expectedVersion: 0 }),
+    );
+    expect(made.version).toBe(1);
+    expect(made.level.dues).toEqual({ amount: "35.00", currency: "USD" });
+    // Making it again is a conflict, and a stale change too.
+    expect(
+      codes(
+        await service.saveMembershipLevel(at(w.org, w.root), "family", LEVEL, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      codes(
+        await service.saveMembershipLevel(
+          at(w.org, w.root),
+          "family",
+          { ...LEVEL, label: "Families" },
+          { expectedVersion: 5 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    // Donor relations reads the levels, without amounts; the treasurer with them.
+    const seen = ok(await service.listMembershipLevels(at(w.org, w.donor1)));
+    expect(seen.map((l) => l.level.key)).toEqual(["family"]);
+    expect(JSON.stringify(seen)).not.toContain("35.00");
+    const paid = ok(await service.listMembershipLevels(at(w.org, w.treasurer)));
+    expect(paid[0]?.level.dues?.amount).toBe("35.00");
+    // A site manager holds donors.view but not finances.view.
+    expect(
+      JSON.stringify(ok(await service.listMembershipLevels(at(w.org, w.manager2)))),
+    ).not.toContain("35.00");
+    // A cataloger holds no donor permission at all.
+    expect(codes(await service.listMembershipLevels(at(w.org, w.cataloger)))).toEqual([
+      "not_permitted",
+    ]);
+    // Anything else in a level is refused, and so is a bad key.
+    expect(
+      codes(
+        await service.saveMembershipLevel(
+          at(w.org, w.root),
+          "family",
+          { ...LEVEL, organizationId: newOrganizationId() },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["invalid_request"]);
+    expect(
+      codes(
+        await service.saveMembershipLevel(at(w.org, w.root), "Family!", LEVEL, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["invalid_key"]);
+  });
+});
+
+describe("memberships", () => {
+  async function withLevels(w: Awaited<ReturnType<typeof world>>) {
+    ok(
+      await service.saveMembershipLevel(at(w.org, w.root), "family", LEVEL, { expectedVersion: 0 }),
+    );
+    ok(
+      await service.saveMembershipLevel(
+        at(w.org, w.root),
+        "old",
+        { label: "Old", retired: true },
+        { expectedVersion: 0 },
+      ),
+    );
+  }
+  const input = (agentId: string, extra: Record<string, unknown> = {}) => ({
+    agentId,
+    levelKey: "family",
+    joinedOn: "2026-03-01",
+    expiresOn: "2027-02-28",
+    status: "active",
+    ...extra,
+  });
+
+  it("are saved and read only where the person's donor sites reach the agent", async () => {
+    const w = await world();
+    await withLevels(w);
+    const made = ok(
+      await service.saveMembership(at(w.org, w.donor1), null, input(w.ada), { expectedVersion: 0 }),
+    );
+    expect(made.version).toBe(1);
+    expect(made.membership.organizationId).toBe(w.org);
+    // Bob is on s2: out of donor1's reach, answered as a missing agent.
+    expect(
+      codes(
+        await service.saveMembership(at(w.org, w.donor1), null, input(w.bob), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_agent"]);
+    expect(codes(await service.listMemberships(at(w.org, w.donor1), w.bob))).toEqual([
+      "unknown_member",
+    ]);
+    // s2's site manager can't see Ada's, nor read or change her membership.
+    expect(codes(await service.listMemberships(at(w.org, w.manager2), w.ada))).toEqual([
+      "unknown_member",
+    ]);
+    expect(
+      codes(await service.membershipHistory(at(w.org, w.manager2), made.membership.id)),
+    ).toEqual(["unknown_membership"]);
+    expect(
+      codes(
+        await service.saveMembership(
+          at(w.org, w.manager2),
+          made.membership.id,
+          input(w.ada, { status: "cancelled" }),
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["unknown_membership"]);
+    // An object isn't a member; a malformed ID neither; nor another organization's.
+    expect(
+      codes(
+        await service.saveMembership(at(w.org, w.root), null, input(w.vase), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_agent"]);
+    expect(codes(await service.listMemberships(at(w.org, w.root), "x"))).toEqual([
+      "unknown_member",
+    ]);
+    const other = await world();
+    expect(codes(await service.listMemberships(at(other.org, other.root), w.ada))).toEqual([
+      "unknown_member",
+    ]);
+    expect(
+      codes(await service.membershipHistory(at(other.org, other.root), made.membership.id)),
+    ).toEqual(["unknown_membership"]);
+    // A cataloger: no donor permission.
+    expect(codes(await service.listMemberships(at(w.org, w.cataloger), w.ada))).toEqual([
+      "not_permitted",
+    ]);
+    // Read back, and changed at its version, with its history.
+    const list = ok(await service.listMemberships(at(w.org, w.donor1), w.ada));
+    expect(list.map((m) => m.membership.id)).toEqual([made.membership.id]);
+    const renewed = ok(
+      await service.saveMembership(
+        at(w.org, w.donor1),
+        made.membership.id,
+        input(w.ada, { renewedOn: "2027-03-01", expiresOn: "2028-02-29" }),
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(renewed.version).toBe(2);
+    expect(
+      codes(
+        await service.saveMembership(at(w.org, w.donor1), made.membership.id, input(w.ada), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    const history = ok(await service.membershipHistory(at(w.org, w.donor1), made.membership.id));
+    expect(history.map((v) => v.version)).toEqual([1, 2]);
+  });
+
+  it("never changes its member, never newly takes a retired level, and keeps no card number", async () => {
+    const w = await world();
+    await withLevels(w);
+    const made = ok(
+      await service.saveMembership(at(w.org, w.root), null, input(w.ada), { expectedVersion: 0 }),
+    );
+    expect(
+      codes(
+        await service.saveMembership(at(w.org, w.root), made.membership.id, input(w.bob), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["member_changed"]);
+    expect(
+      codes(
+        await service.saveMembership(at(w.org, w.root), null, input(w.bob, { levelKey: "old" }), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_level"]);
+    expect(
+      codes(
+        await service.saveMembership(at(w.org, w.root), null, input(w.bob, { levelKey: "none" }), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_level"]);
+    expect(
+      codes(
+        await service.saveMembership(
+          at(w.org, w.root),
+          null,
+          input(w.bob, { note: "Card 4111 1111 1111 1111" }),
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["card_number"]);
+    expect(
+      codes(
+        await service.saveMembership(
+          at(w.org, w.root),
+          null,
+          { ...input(w.bob), id: made.membership.id },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["invalid_request"]);
+    // A level retired after joining stays on the membership.
+    ok(
+      await service.saveMembershipLevel(
+        at(w.org, w.root),
+        "family",
+        { ...LEVEL, retired: true },
+        { expectedVersion: 1 },
+      ),
+    );
+    ok(
+      await service.saveMembership(
+        at(w.org, w.root),
+        made.membership.id,
+        input(w.ada, { status: "lapsed" }),
+        { expectedVersion: 1 },
+      ),
+    );
+    // The agent can't be deleted while it has a membership.
+    const deleted = await service.deleteRecord(
+      { organizationId: w.org, actor: actorOf(w.root), siteId: w.s1 },
+      w.ada,
+      { expectedVersion: 1 },
+    );
+    expect(codes(deleted)).toContain("has_memberships");
+  });
+});
