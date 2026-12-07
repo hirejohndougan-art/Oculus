@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 15:03 CT — E1 — T-153b, T-155a, T-155b1, T-155b2, T-155b3a, T-155c
+- Result: done (merged, not reviewed in Stage 3; T-155b1 and T-155c risky)
+- What changed: the rapid entry grid; D-318 (the flexible data model's shapes); relationship types (migration 0331, built as 0320, then 0325), checked on every record save, a settings screen, a picker on the link and the other side's label on the Authorities screen; a link's role, date and staff note
+- Decisions: D-317 (amended), D-318
+- Review: an independent subagent on T-155b1: findings fixed with tests
+- Gate: PASS (npm run gate on batch-E1-3, 2026-12-07 15:05 CT): tests_passing 8916, budgets 326 of 330; main then gained the exhibitions work (0328): merged in under the lock, fingerprints regenerated, typecheck, Prettier, budgets (323) and targeted tests (125) passed
+- Next: T-155b3b waits for the page builder; T-155d, T-155e
+
+## 2026-12-07 14:50 CT — E4 — T-138e2, T-154a, T-154b, T-154c Link typed names; physical exhibitions
+- Result: done (merged, not reviewed in Stage 3; T-138e2, T-154a and T-154c risky)
+- What changed: T-138e2 "Link typed names" (server groups names typed in a text field; the admin saves each record through the record routes). T-154a to c: exhibitions (core, migration 0328, service, routes, admin list/form/record history, installing and closing as storage moves). The batch also loads those screens' code on demand (one-request start-up 337 → 324 modules, S-188's budget), adds the admin typecheck path for @oculus/db/owner-check (main's clean checkout failed without a built dist), and keeps "exhibitions" from site path names
+- Decisions: D-319 (renumbered from D-303, which G4 had taken), D-316; S-274, S-275, S-276 filed
+- Review: independent subagents: T-138e2 twice, T-154a, T-154c: every finding fixed (see each decision); T-154b light
+- Gate: PASS (npm run gate on batch-E4 with main as of 13:50 CT): tests_passing 8903
+- Next: T-159a (built on autopilot/T-159a-2), then T-159b
+
+## 2026-12-07 15:20 CT — E2 — T-136c2 The public EAC-CPF file of a published agent
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: `GET /records/:id/eac-cpf?version=2|1` on a public site; `readPublicAgent` in db finding-aids.ts (kept in an existing module so one-request start-up doesn't grow); `publicRecordIn` gives the agent type
+- Decisions: D-328; S-284 filed
+- Review: independent subagent (fixes made: no per-request naming scan, relations from the public output's own links, ambiguity refused)
+- Gate: npm run gate on autopilot/T-136c2 before main's latest 72 commits: every step passed except the start-up budget (331 of 330), fixed by moving the reader into finding-aids.ts, then build, budgets, e2e, audit, licences and baseline re-run and passed (tests_passing 8851). After merging main: typecheck, lint, format, build, budgets (326) and the API/db/core EAC tests re-run (targeted, not a second full gate)
+- Next: T-192a (built on autopilot/T-192a, reviewed, fixes made)
+
 ## 2026-12-07 14:15 CT — E3 — T-138d1, T-138d2, S-241, S-242, T-143b, T-143c, T-143e, T-145b Merging authorities; saved reports, the Reports screen and PDF; quick capture from a phone
 - Result: done (merged, not reviewed in Stage 3; T-138d1, S-241 and T-143b risky, see REVIEW-LATER)
 - What changed: authority merges and undo (migration 0326, `POST /api/authorities/:id/merge`, `POST /api/authority-merges/:id/undo`, the merge panel); saved reports (migration 0327, `/api/reports/saved`), the Reports screen (`/sites/:siteId/reports`), `?format=pdf` on `/api/reports/run`; quick capture (`/sites/:siteId/capture`, "Take photos" with the back camera); the sidebar's Authorities and Reports items only with records.view

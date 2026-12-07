@@ -160,7 +160,7 @@ describe("POST /api/people/:id/system-manager (T-150a)", () => {
   });
 
   it("disables a system manager only through a second one's confirmation (T-150b)", async () => {
-    // Disabling one now needs a confirmed request (0329, D-330): see
+    // Disabling one now needs a confirmed request (0333, D-330): see
     // system-manager-removals.test.ts.
     const two = await w.db.transaction((q) => setAccountDisabled(q, deputy, true));
     expect(two.ok).toBe(false);

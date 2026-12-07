@@ -321,6 +321,27 @@ export type {
 } from "./link-label-report.js";
 
 export {
+  EXHIBITION_STATUSES,
+  EXHIBITION_TYPES,
+  MAX_EXHIBITION_CURATORS,
+  MAX_EXHIBITION_OBJECTS,
+  displayDays,
+  exhibitionNumberKey,
+  exhibitionOverlaps,
+  isExhibitionId,
+  newExhibitionId,
+  validateExhibition,
+} from "./exhibitions.js";
+export type {
+  Exhibition,
+  ExhibitionId,
+  ExhibitionOverlap,
+  ExhibitionStatus,
+  ExhibitionType,
+  ExhibitedObject,
+} from "./exhibitions.js";
+
+export {
   AUTHORITY_ATTENTION,
   AUTHORITY_KINDS,
   AUTHORITY_URI_HOSTS,
@@ -1383,3 +1404,12 @@ export type {
 } from "./eac-cpf.js";
 export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
 export type { StarterPageKey, StarterSite } from "./starter-site.js";
+
+export {
+  validateRelationshipType,
+  indexRelationshipTypes,
+  isRelationshipKey,
+  RELATIONSHIP_KEY,
+  MAX_RELATIONSHIP_TYPES,
+} from "./record-links.js";
+export type { RelationshipType } from "./record-links.js";

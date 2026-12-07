@@ -904,6 +904,8 @@ export const DEFINITION_SUBJECTS = Object.freeze([
   "site_theme",
   // T-133a: container profiles (0306).
   "container_profile",
+  // T-155b1: relationship types (0331).
+  "relationship_type",
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 
@@ -1762,18 +1764,18 @@ export async function readAuditTrail(
 
 // ---------------------------------------------------------------------------
 // Requests to demote or disable a system manager (T-150b, D-330; migration
-// 0329). One system manager asks; another confirms with a second step
+// 0333). One system manager asks; another confirms with a second step
 // (`confirmSystemManagerRemovalWithSecondStep`, second-factor.ts), which
 // makes the change; or someone cancels. The database checks who may ask,
 // cancel and confirm for every writer. Install-wide, as system managers
 // are (D-019): the list is shown to system managers only. Here rather than
 // in a module of its own: one-request mode's start-up budget.
 
-/** What the writer needs on 0329's table, beyond SELECT: asked, then confirmed or cancelled once. */
+/** What the writer needs on 0333's table, beyond SELECT: asked, then confirmed or cancelled once. */
 export const SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({ system_manager_removals: Object.freeze(["INSERT", "UPDATE"]) });
 
-/** How long a request stays open (0329). */
+/** How long a request stays open (0333). */
 export const REMOVAL_OPEN_DAYS = 7;
 
 export const REMOVAL_ACTIONS = Object.freeze(["demote", "disable"] as const);

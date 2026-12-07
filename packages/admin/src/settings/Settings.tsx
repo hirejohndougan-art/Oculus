@@ -163,6 +163,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/relationship-types">
+              Relationships
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/roles">
               Custom roles
             </NavLink>

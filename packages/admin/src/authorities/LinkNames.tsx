@@ -1,0 +1,470 @@
+/**
+ * Link names typed as text (T-138e2, D-319): choose a template, the text
+ * field where names were typed (a creator imported as plain text, say) and
+ * the link field to fill; Oculus groups the names that are likely one
+ * person, family, organization, place or event, and suggests authorities
+ * of the same name. Linking a group saves each of its records through the
+ * ordinary record routes, one at a time, from the version read just before:
+ * `PUT /api/records/:id`, or, while the approval step holds a published
+ * record, a proposed change for review. Nothing else changes in the record:
+ * the typed name stays, and becomes the link's label.
+ *
+ * STAFF ONLY: names and titles of unpublished records.
+ */
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api, problemText } from "../api";
+import { Button, Note, TextLink } from "../components/ui";
+import { Choice, TextInput } from "../records/controls";
+import {
+  isRecordId,
+  recordPath,
+  type FieldDefinition,
+  type ReadRecordReply,
+} from "../records/model";
+import { proposeChange, useTemplates } from "../records/queries";
+import styles from "../records/Records.module.css";
+
+interface GroupRecord {
+  readonly recordId: string;
+  readonly title: string;
+  readonly state: string;
+  readonly version: number;
+  readonly linked: readonly string[];
+  readonly name: string;
+}
+
+interface NameGroup {
+  readonly key: string;
+  readonly names: readonly { readonly name: string; readonly records: number }[];
+  readonly records: readonly GroupRecord[];
+  readonly recordCount: number;
+  readonly suggestions: readonly { readonly recordId: string; readonly title: string }[];
+}
+
+interface NameGroupsReply {
+  readonly groups: readonly NameGroup[];
+  readonly next: string | null;
+  readonly truncated: boolean;
+  readonly linkKinds: readonly string[];
+}
+
+/** What linking one group did. */
+export interface LinkOutcome {
+  readonly saved: number;
+  readonly proposed: number;
+  /** Records whose single link field already links to another record. */
+  readonly skipped: number;
+  /** Records whose text changed since the list was read: left as they are. */
+  readonly changedSince: number;
+  readonly failed: readonly { readonly title: string; readonly problem: string }[];
+}
+
+/**
+ * The record with `authorityId` added to its link field `field` (labelled
+ * `label`), or `undefined` when there is nothing to do (it already links
+ * there) or the single field already links elsewhere (`"elsewhere"`).
+ */
+export function withLink(
+  record: ReadRecordReply["record"],
+  field: FieldDefinition,
+  authorityId: string,
+  label: string,
+): ReadRecordReply["record"] | "same" | "elsewhere" {
+  const fields = record.fields;
+  const current = Object.hasOwn(fields, field.key) ? fields[field.key] : undefined;
+  const link = { recordId: authorityId, label };
+  const links = (value: unknown): readonly unknown[] =>
+    value === undefined ? [] : Array.isArray(value) ? value : [value];
+  const has = links(current).some(
+    (v) =>
+      typeof v === "object" && v !== null && (v as { recordId?: unknown }).recordId === authorityId,
+  );
+  if (has) return "same";
+  let next: unknown;
+  if (field.repeatable) next = [...links(current), link];
+  else if (current === undefined) next = link;
+  else return "elsewhere";
+  return { ...record, fields: { ...fields, [field.key]: next } };
+}
+
+/** Whether the record's text field still holds the name (one value, or an entry of a list). */
+export function stillNamed(
+  record: ReadRecordReply["record"],
+  textField: string,
+  name: string,
+): boolean {
+  const fields = record.fields;
+  if (!Object.hasOwn(fields, textField)) return false;
+  const value = fields[textField];
+  const values = Array.isArray(value) ? (value as unknown[]) : [value];
+  return values.some((v) => typeof v === "string" && v.trim() === name);
+}
+
+/**
+ * Links each record of the group, one at a time, through the record routes.
+ * The link's label is the authority's own name (never the typed text,
+ * which may sit in a staff-only field while the link is public). A record
+ * whose text no longer holds the name it was grouped by is left as it is.
+ */
+export async function linkGroup(
+  siteId: string,
+  records: readonly GroupRecord[],
+  field: FieldDefinition,
+  textField: string,
+  authority: { readonly recordId: string; readonly title: string },
+): Promise<LinkOutcome> {
+  let saved = 0;
+  let proposed = 0;
+  let skipped = 0;
+  let changedSince = 0;
+  const failed: { title: string; problem: string }[] = [];
+  for (const r of records) {
+    const base = `/api/records/${encodeURIComponent(r.recordId)}`;
+    try {
+      const reply = await api<ReadRecordReply>(base, { site: siteId });
+      if (!reply.can.edit) {
+        failed.push({ title: r.title, problem: "You may not edit this record." });
+        continue;
+      }
+      if (!stillNamed(reply.record, textField, r.name)) {
+        changedSince += 1;
+        continue;
+      }
+      const changed = withLink(reply.record, field, authority.recordId, authority.title);
+      if (changed === "same") continue;
+      if (changed === "elsewhere") {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await api(base, {
+          method: "PUT",
+          body: { record: changed },
+          ifMatch: reply.version,
+          site: siteId,
+        });
+        saved += 1;
+      } catch (error) {
+        // The approval step holds this published record's changes (D-140).
+        if (error instanceof ApiError && error.code === "review_required") {
+          await proposeChange(
+            siteId,
+            r.recordId,
+            changed,
+            reply.version,
+            "Linked a name typed as text to its authority (Link typed names).",
+          );
+          proposed += 1;
+        } else {
+          throw error;
+        }
+      }
+    } catch (error) {
+      failed.push({ title: r.title, problem: problemText(error) });
+    }
+  }
+  return { saved, proposed, skipped, changedSince, failed };
+}
+
+function outcomeText(o: LinkOutcome): string {
+  const parts: string[] = [];
+  if (o.saved > 0) parts.push(`${String(o.saved)} saved`);
+  if (o.proposed > 0) parts.push(`${String(o.proposed)} sent for review`);
+  if (o.skipped > 0)
+    parts.push(`${String(o.skipped)} left as they were (they already link to another record)`);
+  if (o.changedSince > 0) {
+    parts.push(
+      `${String(o.changedSince)} left as they were (their name was changed since the list was read)`,
+    );
+  }
+  if (o.failed.length > 0) parts.push(`${String(o.failed.length)} not saved`);
+  return parts.length === 0 ? "Nothing needed changing." : `${parts.join(", ")}.`;
+}
+
+function GroupCard(props: {
+  readonly siteId: string;
+  readonly group: NameGroup;
+  readonly field: FieldDefinition;
+  readonly textField: string;
+  readonly onDone: () => void;
+}) {
+  const { group } = props;
+  const [choice, setChoice] = useState(group.suggestions[0]?.recordId ?? "");
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<LinkOutcome | undefined>(undefined);
+  const target = choice === "other" ? typed.trim() : choice;
+  const valid = isRecordId(target);
+  return (
+    <section className={styles.panel} aria-label={group.names[0]?.name ?? group.key}>
+      <h2>{group.names[0]?.name ?? group.key}</h2>
+      <p className={styles.meta}>
+        Typed as {group.names.map((n) => `“${n.name}” (${String(n.records)})`).join(", ")} on{" "}
+        {group.recordCount === 1 ? "1 record" : `${String(group.recordCount)} records`}
+        {group.recordCount > group.records.length
+          ? `; the first ${String(group.records.length)} are linked at a time`
+          : ""}
+        .
+      </p>
+      <ul>
+        {group.records.slice(0, 5).map((r) => {
+          const href = recordPath(props.siteId, r.recordId);
+          return (
+            <li key={r.recordId}>
+              {href === undefined ? r.title : <TextLink href={href}>{r.title}</TextLink>}
+            </li>
+          );
+        })}
+        {group.records.length > 5 ? <li>and {String(group.records.length - 5)} more</li> : null}
+      </ul>
+      <Choice
+        label="Link them to"
+        value={choice}
+        onChange={setChoice}
+        options={[
+          ...group.suggestions.map((s) => ({ id: s.recordId, label: s.title })),
+          { id: "other", label: "Another record (paste its ID)" },
+          ...(group.suggestions.length === 0 ? [{ id: "", label: "Choose…" }] : []),
+        ]}
+      />
+      {choice === "other" ? (
+        <TextInput
+          label="The record's ID"
+          help="Open the authority and copy the ID from its address."
+          value={typed}
+          onChange={setTyped}
+        />
+      ) : null}
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          isDisabled={!valid || busy}
+          onPress={() => {
+            setBusy(true);
+            setOutcome(undefined);
+            const suggested = group.suggestions.find((x) => x.recordId === target);
+            // A pasted ID: its own name, as the record routes give it to this person.
+            const authority =
+              suggested === undefined
+                ? api<ReadRecordReply>(`/api/records/${encodeURIComponent(target)}`, {
+                    site: props.siteId,
+                  }).then((reply) => ({ recordId: target, title: reply.record.title }))
+                : Promise.resolve(suggested);
+            void authority
+              .then((a) => linkGroup(props.siteId, group.records, props.field, props.textField, a))
+              .then(
+                (o) => {
+                  setOutcome(o);
+                  props.onDone();
+                },
+                (error: unknown) => {
+                  setOutcome({
+                    saved: 0,
+                    proposed: 0,
+                    skipped: 0,
+                    changedSince: 0,
+                    failed: [{ title: "The record to link to", problem: problemText(error) }],
+                  });
+                },
+              )
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+        >
+          {busy
+            ? "Linking…"
+            : `Link ${group.records.length === 1 ? "this record" : `these ${String(group.records.length)} records`}`}
+        </Button>
+      </div>
+      {outcome === undefined ? null : (
+        <div role="status">
+          <Note tone={outcome.failed.length > 0 ? "amber" : "green"}>{outcomeText(outcome)}</Note>
+          {outcome.failed.length === 0 ? null : (
+            <ul>
+              {outcome.failed.map((f, i) => (
+                <li key={String(i)}>
+                  {f.title}: {f.problem}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The groups' query string: what is chosen, never in the page's address. */
+function groupsQuery(template: string, text: string, linkField: string, after: string | undefined) {
+  const query = new URLSearchParams();
+  query.set("template", template);
+  query.set("text", text);
+  query.set("link", linkField);
+  query.set("limit", "20");
+  if (after !== undefined) query.set("after", after);
+  return query.toString();
+}
+
+export function LinkNames(props: { readonly siteId: string; readonly siteName: string }) {
+  const { siteId } = props;
+  const templates = useTemplates(siteId);
+  const queries = useQueryClient();
+  const [templateKey, setTemplateKey] = useState("");
+  const [textField, setTextField] = useState("");
+  const [linkField, setLinkField] = useState("");
+  const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
+  const template = templates.data?.find((t) => t.key === templateKey);
+  const fields = template?.template.fields ?? [];
+  const textFields = fields.filter((f) => f.kind === "text");
+  const linkFields = fields.filter((f) => f.kind === "record_link");
+  const linkDef = linkFields.find((f) => f.key === linkField);
+  const ready =
+    template !== undefined && textFields.some((f) => f.key === textField) && linkDef !== undefined;
+  const after = pages.at(-1);
+  const groups = useQuery({
+    queryKey: ["name-groups", siteId, templateKey, textField, linkField, after],
+    queryFn: () =>
+      api<NameGroupsReply>(
+        `/api/name-groups?${groupsQuery(templateKey, textField, linkField, after)}`,
+        { site: siteId },
+      ),
+    enabled: ready,
+  });
+  const reset = () => {
+    setPages([undefined]);
+  };
+
+  return (
+    <>
+      <div className={styles.header}>
+        <div>
+          <h1 className={styles.pageTitle}>Link typed names</h1>
+          <p className={styles.lead}>
+            Names typed as plain text on {props.siteName}&apos;s records, grouped when they are
+            likely one person, family, organization, place or event. Link each group to its
+            authority: every record is saved as an ordinary edit, with its history, and sent for
+            review where your organization asks for it. The link shows the authority&apos;s own
+            name; the typed text stays as it is.
+          </p>
+        </div>
+        <div className={styles.actions}>
+          <TextLink href={`/sites/${siteId}/authorities`}>Back to authorities</TextLink>
+        </div>
+      </div>
+
+      <div className={styles.filters}>
+        <Choice
+          label="Template"
+          value={templateKey}
+          onChange={(v) => {
+            setTemplateKey(v);
+            setTextField("");
+            setLinkField("");
+            reset();
+          }}
+          options={[
+            { id: "", label: "Choose…" },
+            ...(templates.data ?? []).map((t) => ({ id: t.key, label: t.template.label })),
+          ]}
+        />
+        <Choice
+          label="Names typed in"
+          value={textField}
+          isDisabled={template === undefined}
+          onChange={(v) => {
+            setTextField(v);
+            reset();
+          }}
+          options={[
+            { id: "", label: "Choose…" },
+            ...textFields.map((f) => ({ id: f.key, label: f.label })),
+          ]}
+        />
+        <Choice
+          label="Link them in"
+          value={linkField}
+          isDisabled={template === undefined}
+          onChange={(v) => {
+            setLinkField(v);
+            reset();
+          }}
+          options={[
+            { id: "", label: "Choose…" },
+            ...linkFields.map((f) => ({ id: f.key, label: f.label })),
+          ]}
+        />
+      </div>
+
+      {template !== undefined && linkFields.length === 0 ? (
+        <Note tone="amber">
+          This template has no link field to fill. Add one in Templates (a link to authorities)
+          first.
+        </Note>
+      ) : null}
+
+      {!ready ? (
+        <p>Choose a template, the field where names were typed, and the link field to fill.</p>
+      ) : groups.isPending ? (
+        <p role="status">Loading names…</p>
+      ) : groups.isError ? (
+        <Note tone="amber" alert>
+          The names couldn&apos;t be loaded. {problemText(groups.error)}
+        </Note>
+      ) : groups.data.groups.length === 0 ? (
+        <p>No names left to link in this field: every record with one already links somewhere.</p>
+      ) : (
+        <>
+          {groups.data.truncated ? (
+            <Note tone="amber">
+              This template has more records than are read at once: link these, then look again.
+            </Note>
+          ) : null}
+          {groups.data.groups.map((g) => (
+            <GroupCard
+              key={`${templateKey}\u0000${textField}\u0000${linkField}\u0000${g.key}`}
+              siteId={siteId}
+              group={g}
+              field={linkDef}
+              textField={textField}
+              onDone={() => {
+                void queries.invalidateQueries({ queryKey: ["authorities", siteId] });
+                void queries.invalidateQueries({ queryKey: ["name-groups", siteId] });
+              }}
+            />
+          ))}
+          <nav className={styles.pager} aria-label="Pages">
+            <Button
+              variant="secondary"
+              isDisabled={pages.length <= 1}
+              onPress={() => {
+                setPages(pages.slice(0, -1));
+              }}
+            >
+              Previous page
+            </Button>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                void groups.refetch();
+              }}
+            >
+              Look again
+            </Button>
+            <Button
+              variant="secondary"
+              isDisabled={groups.data.next === null}
+              onPress={() => {
+                const next = groups.data.next;
+                if (next !== null) setPages([...pages, next]);
+              }}
+            >
+              Next page
+            </Button>
+          </nav>
+        </>
+      )}
+    </>
+  );
+}

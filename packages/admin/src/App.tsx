@@ -41,8 +41,10 @@ import {
   SiteQuickCapture,
   SiteAuthority,
   SiteDataCleaning,
+  SiteLinkNames,
   SiteEadImport,
   SiteRecord,
+  SiteRapidEntry,
   SiteReview,
   SiteShared,
   SiteSharedItem,
@@ -56,6 +58,8 @@ import { DonorScreen, Donors } from "./accessions/Donors";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
+import { ExhibitionList } from "./exhibitions/Exhibitions";
+import { ExhibitionScreen } from "./exhibitions/ExhibitionScreen";
 import { StorageScreen } from "./storage/Storage";
 import { ContainerScreen } from "./storage/Container";
 import { ShelfReportScreen } from "./storage/ShelfReport";
@@ -88,6 +92,7 @@ import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { OmekaDetailsScreen } from "./settings/OmekaDetails";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
+import { RelationshipTypes } from "./settings/RelationshipTypes";
 import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
 import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
@@ -202,7 +207,9 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
+          { path: "sites/:siteId/link-names", element: <SiteLinkNames /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
+          { path: "sites/:siteId/records/:recordId/rapid-entry", element: <SiteRapidEntry /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
@@ -228,6 +235,9 @@ export const ROUTES: RouteObject[] = [
           { path: "loans/overdue", element: <OverdueLoans /> },
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
+          { path: "exhibitions", element: <ExhibitionList /> },
+          { path: "exhibitions/new", element: <ExhibitionScreen isNew /> },
+          { path: "exhibitions/:exhibitionId", element: <ExhibitionScreen /> },
           { path: "storage", element: <StorageScreen /> },
           { path: "storage/shelf-report", element: <ShelfReportScreen /> },
           { path: "storage/containers", element: <BoxesScreen /> },
@@ -269,6 +279,8 @@ export const ROUTES: RouteObject[] = [
               { path: "identifier-types", element: <IdentifierTypeList /> },
               { path: "identifier-types/:key", element: <IdentifierTypeScreen /> },
               { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
+              // Relationship types (T-155b2, D-318).
+              { path: "relationship-types", element: <RelationshipTypes /> },
               // The organization's own roles (T-041g1).
               { path: "roles", element: <CustomRoleList /> },
               { path: "roles/:key", element: <CustomRoleScreen /> },

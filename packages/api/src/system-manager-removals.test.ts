@@ -1,5 +1,5 @@
 // Removing a system manager needs a second one (T-150b, D-330, migration
-// 0329; Q-9), over HTTP and against the database directly: one system
+// 0333; Q-9), over HTTP and against the database directly: one system
 // manager asks to demote or disable another (or themselves), with a recent
 // sign-in and a confirmation; a different system manager confirms with
 // their own code, which makes the change, ends the person's sessions and
@@ -214,7 +214,7 @@ describe("asking for a system manager's removal (T-150b)", () => {
   });
 });
 
-describe("the database's guards on removals (0329)", () => {
+describe("the database's guards on removals (0333)", () => {
   it("refuses the flag turned off or a system manager disabled by hand, for every writer", async () => {
     await refusedEverywhere(
       sql`UPDATE public.users SET system_admin = false WHERE id = ${deputy}::uuid`,
@@ -295,7 +295,7 @@ describe("the database's guards on removals (0329)", () => {
     }
   });
 
-  it("has every 0329 trigger enabled ALWAYS", async () => {
+  it("has every 0333 trigger enabled ALWAYS", async () => {
     const rows = await w.db.rows<{ enabled: string }>(sql`
       SELECT tgenabled AS enabled FROM pg_catalog.pg_trigger
       WHERE tgname IN ('system_manager_removals_check_new', 'system_manager_removals_check_change',

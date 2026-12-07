@@ -28,15 +28,18 @@ import {
   checkRecordAgainstTemplate,
   checkRecordType,
   identifierFieldIssues,
+  isOrganizationId,
   isRecordId,
   issue,
   makeIdentifierChecker,
   makeRecordLinkChecker,
+  indexRelationshipTypes,
   sameJson,
   type ArchivalLevel,
   type CatalogRecord,
   type FieldTemplate,
   type Issue,
+  type OrganizationId,
   type RecordId,
 } from "@oculus/core";
 import { lockDefinition, readRecordType, readRecordsForChecks, readTemplate } from "./catalog.js";
@@ -182,11 +185,17 @@ export async function recordCheckIssues(
     const types = await readIdentifierTypes(db, org);
     const identifier = types.ok ? makeIdentifierChecker(types.value, org) : types;
     const hidden = options.hiddenLinks;
+    // A link's relation is checked against the organization's types (T-155b1, D-318).
+    const relations = indexRelationshipTypes(
+      (await readRelationshipTypes(db, org, { lock: true })).map((t) => t.definition),
+    );
+    if (!relations.ok) problems.push(...fixedMessages(relations.issues, ["relationshipTypes"]));
     const links = makeRecordLinkChecker(
       hidden === undefined || hidden.size === 0
         ? others
         : others.filter((r) => !hidden.has(r.id as RecordId)),
       org,
+      relations.ok ? relations.value : new Map(),
     );
     if (!identifier.ok || !links.ok) {
       // Without the checkers the fields can't be checked; say why, and go on
@@ -439,4 +448,76 @@ async function arrangementIssues(
     );
   }
   return problems;
+}
+
+// ---------------------------------------------------------------------------
+// Stored relationship types (T-155b1, D-318), kept here (the record checks
+// read them) so one-request mode loads no module more (D-273).
+/**
+ * Stored relationship types (T-155b1, D-318): the rows of
+ * `0331_relationship_types.sql`. Core checks each type and the whole list
+ * (`validateRelationshipType`, `indexRelationshipTypes`); who may change
+ * them is the service's. These functions only read and write, in the
+ * caller's transaction, within one organization.
+ */
+
+/** The writer's privileges (roles.ts): types are made and changed, never deleted. */
+export const RELATIONSHIP_TYPE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({ relationship_types: ["INSERT", "UPDATE"] });
+
+export interface StoredRelationshipType {
+  readonly definition: unknown;
+  readonly version: number;
+}
+
+/** The organization's types, by key, as stored. */
+export async function readRelationshipTypes(
+  db: Queryable,
+  organizationId: OrganizationId,
+  options: {
+    /** Keep them as read until the transaction ends (a record save checks links against them). */
+    readonly lock?: boolean;
+  } = {},
+): Promise<readonly StoredRelationshipType[]> {
+  if (!isOrganizationId(organizationId)) return [];
+  const rows = await db.rows<{ definition: unknown; version: number }>(
+    options.lock === true
+      ? sql`
+          SELECT definition, version FROM public.relationship_types
+          WHERE organization_id = ${organizationId}::uuid
+          ORDER BY key COLLATE "C"
+          FOR SHARE`
+      : sql`
+          SELECT definition, version FROM public.relationship_types
+          WHERE organization_id = ${organizationId}::uuid
+          ORDER BY key COLLATE "C"`,
+  );
+  return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
+}
+
+/** Saves one type (a new one when `expectedVersion` is 0); `undefined` on a version conflict. */
+export async function saveRelationshipType(
+  db: Queryable,
+  organizationId: OrganizationId,
+  key: string,
+  definition: unknown,
+  userId: string,
+  expectedVersion: number,
+): Promise<number | undefined> {
+  const rows =
+    expectedVersion === 0
+      ? await db.rows<{ version: number }>(sql`
+          INSERT INTO public.relationship_types (organization_id, key, definition, updated_by)
+          VALUES (${organizationId}::uuid, ${key}, ${JSON.stringify(definition)}::jsonb,
+                  ${userId}::uuid)
+          ON CONFLICT (organization_id, key) DO NOTHING
+          RETURNING version`)
+      : await db.rows<{ version: number }>(sql`
+          UPDATE public.relationship_types
+          SET definition = ${JSON.stringify(definition)}::jsonb, version = version + 1,
+              updated_by = ${userId}::uuid
+          WHERE organization_id = ${organizationId}::uuid AND key = ${key}
+            AND version = ${expectedVersion}
+          RETURNING version`);
+  return rows[0]?.version;
 }

@@ -1,4 +1,5 @@
--- Removing a system manager needs a second system manager (T-150b, D-330;
+-- Removing a system manager needs a second system manager (T-150b, D-330; built
+-- as 0329, renumbered 0333 at the merge: main reached 0331;
 -- Q-9, John 2026-11-24: "disabling it must need a second system manager to
 -- go through a confirming step"; E3).
 --

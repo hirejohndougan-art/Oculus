@@ -1,0 +1,35 @@
+/**
+ * The database reads and writes only some staff screens need, loaded with
+ * `import("@oculus/db/on-demand")` when used, never at one-request start-up
+ * (S-188's budget, D-273): the Authorities and Data Cleaning screens
+ * (T-138a, T-138e1), linking typed names (T-138e2) and exhibitions
+ * (T-154a). The service's own modules for them are loaded the same way.
+ */
+export {
+  MAX_AUTHORITIES,
+  MAX_LINKING_PAGE,
+  MAX_RELATED_AGENTS,
+  agentsRelatedTo,
+  countAuthorities,
+  readAuthorities,
+  recordsLinkingTo,
+} from "./authorities.js";
+export {
+  MAX_CLEANING_OFFSET,
+  MAX_CLEANING_PAGE,
+  lcTermsWithoutUri,
+  staleLinkLabels,
+} from "./data-cleaning.js";
+export { MAX_NAME_RECORDS, recordsWithNames } from "./free-text-names.js";
+export {
+  MAX_EXHIBITIONS,
+  MAX_EXHIBITION_VERSIONS,
+  countExhibitions,
+  exhibitionsOfRecord,
+  insertExhibition,
+  readExhibition,
+  readExhibitionHistory,
+  readExhibitions,
+  recordTitles,
+  updateExhibition,
+} from "./exhibitions.js";

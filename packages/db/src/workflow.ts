@@ -76,6 +76,7 @@ import {
   type WorkflowAction,
   type WorkflowState,
   withoutHiddenFields,
+  type AgentType,
 } from "@oculus/core";
 import {
   inSavepoint,
@@ -1521,6 +1522,8 @@ export async function readSharedPublicRecord(
 /** One record's public output, with the view and template it was made from (`publicRecordIn`). */
 export interface PublicRecordRead {
   readonly output: PublicOutput;
+  /** An agent's kind of agent (person, organization, family), from the same snapshot (T-136c2). */
+  readonly agentType?: AgentType;
   readonly view: PublicRecord;
   readonly template: FieldTemplate;
   readonly mapping: unknown;
@@ -1610,5 +1613,14 @@ export async function publicRecordIn(
     accessions: s.accessions,
   });
   if (!output.ok) return output;
-  return { ok: true, value: Object.freeze({ output: output.value, view, template, mapping }) };
+  return {
+    ok: true,
+    value: Object.freeze({
+      output: output.value,
+      view,
+      template,
+      mapping,
+      ...(record.kind === "agent" ? { agentType: record.agentType } : {}),
+    }),
+  };
 }
