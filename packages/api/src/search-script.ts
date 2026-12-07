@@ -12,6 +12,11 @@
  *   others, and Escape closes the open one and returns focus to its "?".
  * - A citation's Copy button (S-204) appears only with the script, and
  *   copies the citation's text.
+ * - The item page's two tabs (S-204) switch without a reload: both panels
+ *   are in the page; a click shows its panel, hides the other, moves
+ *   `aria-current` and puts the tab's own address in the address bar
+ *   (`replaceState`), so a shared link still opens the same tab. A click
+ *   with a modifier key (new tab or window) is left to the browser.
  *
  * Only its own origin is asked (`connect-src 'self'`); answers are kept per
  * page, so typing back and forth asks once per word. Without the script the
@@ -134,6 +139,27 @@ export const SEARCH_SCRIPT = `"use strict";
       box.appendChild(b);
       box.appendChild(said);
     })(cites[m]);
+  }
+  var tabs = document.querySelectorAll(".item-tabs a[data-tab]");
+  function showTab(name) {
+    var panels = document.querySelectorAll(".tab-panel[data-panel]");
+    for (var p = 0; p < panels.length; p++) {
+      panels[p].hidden = panels[p].getAttribute("data-panel") !== name;
+    }
+    for (var t = 0; t < tabs.length; t++) {
+      if (tabs[t].getAttribute("data-tab") === name) tabs[t].setAttribute("aria-current", "page");
+      else tabs[t].removeAttribute("aria-current");
+    }
+  }
+  for (var q = 0; q < tabs.length; q++) {
+    tabs[q].addEventListener("click", function (event) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var name = this.getAttribute("data-tab") || "";
+      if (!document.querySelector('.tab-panel[data-panel="' + name + '"]')) return;
+      event.preventDefault();
+      showTab(name);
+      if (window.history && history.replaceState) history.replaceState(null, "", this.getAttribute("href"));
+    });
   }
 })();
 `;

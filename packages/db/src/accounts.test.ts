@@ -103,7 +103,7 @@ afterAll(async () => {
 async function disableLastAdmin(id: string): Promise<void> {
   await db.transaction(async (q) => {
     await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_last_system_admin`);
-    // And 0333's (T-150b): a system manager is disabled only through a confirmed removal.
+    // And 0334's (T-150b): a system manager is disabled only through a confirmed removal.
     await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_system_admin_disabled`);
     await q.execute(sql`UPDATE public.users SET disabled_at = now() WHERE id = ${id}::uuid`);
     await q.execute(sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_last_system_admin`);

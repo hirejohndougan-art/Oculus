@@ -126,27 +126,36 @@ describe("every published value (S-204's review)", () => {
 });
 
 describe("the item page's tabs (S-204)", () => {
-  it("are links that work with scripts off, the open one marked", () => {
+  it("are links that work with scripts off, the open one marked; both panels are drawn", () => {
     const about = page({ title: ["x"], format: ["Glass plate"], language: ["English"] });
-    expect(about).toContain(`<a href="/records/${RECORD}#item-tab" aria-current="page">`);
-    expect(about).toContain(`<a href="/records/${RECORD}?tab=details#item-tab">`);
+    const tab = (t: string, href: string, current: boolean) =>
+      new RegExp(
+        `<a\\s+href="${href.replace(/[?]/g, "\\?")}"\\s+data-tab="${t}"\\s+aria-controls="item-panel-${t}"${current ? '\\s+aria-current="page"' : ""}\\s*>`,
+      );
+    expect(about).toMatch(tab("about", `/records/${RECORD}#item-tab`, true));
+    expect(about).toMatch(tab("details", `/records/${RECORD}?tab=details#item-tab`, false));
     expect(about).toContain("Language");
-    expect(about).not.toContain("Glass plate");
-    expect(about).not.toMatch(/<script/i);
+    // The other tab's panel is in the page, hidden, for switching without a reload (John, 2026-12-07).
+    expect(about).toContain("Glass plate");
+    expect(about).toMatch(
+      /id="item-panel-about"[^>]*data-panel="about"[^>]*aria-labelledby="item-heading-about"\s*>/,
+    );
+    expect(about).toMatch(/id="item-panel-details"[^>]*\shidden\s*>/);
     const details = page(
       { title: ["x"], format: ["Glass plate"], language: ["English"] },
       "details",
     );
-    expect(details).toContain(
-      `<a href="/records/${RECORD}?tab=details#item-tab" aria-current="page">`,
-    );
+    expect(details).toMatch(tab("details", `/records/${RECORD}?tab=details#item-tab`, true));
+    expect(details).toMatch(/id="item-panel-about"[^>]*\shidden\s*>/);
     expect(details).toContain("Glass plate");
     expect(details).toContain('id="cite"');
     expect(details).toContain(`href="/records/${RECORD}?format=json"`);
-    // Only the server's own script, for Copy: the citation reads without it.
-    expect(
-      details.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
-    ).not.toMatch(/<script/i);
+    // Only the server's own script, for the tabs and Copy: the page reads without it.
+    for (const body of [about, details]) {
+      expect(
+        body.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
+      ).not.toMatch(/<script/i);
+    }
     expect(itemTabOf("details")).toBe("details");
     expect(itemTabOf("secret")).toBe("about");
   });
@@ -199,7 +208,7 @@ describe("the item page's tab labels as a site renames them (S-213)", () => {
     expect(tabs).not.toContain("Technical details");
     // The open panel's heading follows the label.
     expect(renamed({ details: "Catalog data" }, "details")).toMatch(
-      /id="item-tab-heading">\s*Catalog data/,
+      /id="item-heading-details">\s*Catalog data/,
     );
   });
 

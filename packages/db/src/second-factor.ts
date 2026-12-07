@@ -2821,12 +2821,12 @@ export interface ConfirmedRemoval {
 
 /**
  * Confirms another system manager's open request to demote or disable
- * someone (`system_manager_removals`, 0333) and makes the change, in one
+ * someone (`system_manager_removals`, 0334) and makes the change, in one
  * transaction: the confirming system manager's session (full, live,
  * password given in the last 10 minutes), a code from their authenticator
  * or a recovery code passed for it (`system_manager`, naming the person, as
  * making one does), the removal marked confirmed, then the flag turned off
- * or the account disabled (0333 checks all of it for every writer). Never
+ * or the account disabled (0334 checks all of it for every writer). Never
  * by the one who asked. With `memberOf`, the person must belong to that
  * organization. The person's sessions end (0010).
  */
@@ -2948,7 +2948,7 @@ export async function confirmSystemManagerRemovalWithSecondStep(
           : tx.execute(sql`
               UPDATE public.users
               SET disabled_at = clock_timestamp(),
-                  -- Demoted too (0333), but for the first account: enabling
+                  -- Demoted too (0334), but for the first account: enabling
                   -- them again later makes an ordinary account.
                   system_admin = bootstrap
               WHERE id = ${target}::uuid AND disabled_at IS NULL`));

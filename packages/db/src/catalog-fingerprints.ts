@@ -1516,8 +1516,8 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     sequences: "18016999256a4670b25a2e9caf92dc056066578260e517c86bf2f412b1b1c89a",
   },
-  "0333_system_manager_removals.sql": {
-    file: "7294cdd6e58196fb9b2d1161839841275e0987005274010cc58d2ca6abb59a4c",
+  "0334_system_manager_removals.sql": {
+    file: "c0a311553206769ea70ee3c8ad06e6b16fbfe7f31454771735155bd865da3fde",
     tables: "ab750e5f62b2db6e47e648cee7536f989dddee7413a9c57fb764f1dcfa1a4555",
     columns: "0dbd41ff975d788a65625bfd8e35126a197f7f538fda0d4ec53352ab2d9ae4f7",
     constraints: "34644db8a031d488d32ebdb571c9c2884120cceee80e765f066bfd8ab16c287b",

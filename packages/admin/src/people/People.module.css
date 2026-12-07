@@ -150,6 +150,13 @@
   font: 600 var(--size-small) var(--font-body);
   text-decoration: none;
 }
+/* The page's own link colour is dark: on the dark sidebar the hovered link
+   stays white, as the Frame's own sidebar links do (John, 2026-12-07). */
+.navLink:hover,
+.navLink[data-hovered] {
+  color: #ffffff;
+  background: var(--nav-active);
+}
 .navLink[data-focus-visible] {
   outline: 3px solid #ffffff;
   outline-offset: 2px;
