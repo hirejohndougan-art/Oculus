@@ -262,11 +262,7 @@ export type {
   UnexplainedLoanMoves,
 } from "./loans.js";
 export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
-export type {
-  ExhibitionOperations,
-  ExhibitionVersion,
-  ExhibitionView,
-} from "./exhibitions.js";
+export type { ExhibitionOperations, ExhibitionVersion, ExhibitionView } from "./exhibitions.js";
 export type {
   AuthorityList,
   AuthorityOperations,
