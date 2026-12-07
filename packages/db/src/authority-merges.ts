@@ -113,15 +113,15 @@ export async function readMerge(
     kept_id: string;
     merged_id: string;
     merged_by: string;
-    merged_at: Date;
+    merged_at: string;
     changes: unknown;
-    undone_at: Date | null;
+    undone_at: string | null;
   }>(
     options.lock === true
-      ? sql`SELECT id::text, kept_id::text, merged_id::text, merged_by::text, merged_at, changes, undone_at
+      ? sql`SELECT id::text, kept_id::text, merged_id::text, merged_by::text, to_char(merged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS merged_at, changes, to_char(undone_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS undone_at
             FROM public.authority_merges
             WHERE organization_id = ${organizationId}::uuid AND id = ${mergeId}::uuid FOR UPDATE`
-      : sql`SELECT id::text, kept_id::text, merged_id::text, merged_by::text, merged_at, changes, undone_at
+      : sql`SELECT id::text, kept_id::text, merged_id::text, merged_by::text, to_char(merged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS merged_at, changes, to_char(undone_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS undone_at
             FROM public.authority_merges
             WHERE organization_id = ${organizationId}::uuid AND id = ${mergeId}::uuid`,
   );
@@ -134,9 +134,9 @@ export async function readMerge(
     keptId: row.kept_id,
     mergedId: row.merged_id,
     mergedBy: row.merged_by,
-    mergedAt: row.merged_at.toISOString(),
+    mergedAt: row.merged_at,
     changes: Object.freeze(readChanges(row.changes)),
-    undoneAt: row.undone_at === null ? null : row.undone_at.toISOString(),
+    undoneAt: row.undone_at,
   });
 }
 

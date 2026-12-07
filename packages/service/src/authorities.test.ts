@@ -512,3 +512,138 @@ describe("dataCleaning (T-138e1)", () => {
     expect(codes(await service.dataCleaning(at(w.org, w.reader2, w.s1)))).toEqual(["unknown_site"]);
   });
 });
+
+describe("merging authorities (T-138d1, D-315)", () => {
+  it("moves every link to the kept record, keeps the names, and can be undone", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const read = async (id: RecordId) => ok(await service.readRecord(root, id));
+    const kept = await read(w.smith);
+    const gone = await read(w.smithAgain);
+    const before = await read(w.o2);
+    const c = at(w.org, w.cataloger, w.s1);
+    const merge = ok(
+      await service.mergeAuthorities(c, {
+        keptId: w.smith,
+        mergedId: w.smithAgain,
+        keptVersion: kept.version,
+        mergedVersion: gone.version,
+      }),
+    );
+    expect(merge).toMatchObject({ keptId: w.smith, mergedId: w.smithAgain, moved: 1 });
+    const after = await read(w.o2);
+    expect(after.version).toBe(before.version + 1);
+    expect(JSON.stringify(after.record.fields)).not.toContain(w.smithAgain);
+    // The label stays as it was typed.
+    expect(after.record.fields.subjects).toEqual(
+      (before.record.fields.subjects as { recordId: string; label: string }[]).map((v) => ({
+        ...v,
+        recordId: w.smith,
+      })),
+    );
+    // Nothing links to the merged record now, so it can be deleted.
+    const none = await service.authorityUses(c, w.smithAgain);
+    expect(ok(none).records).toEqual([]);
+    // Undo: every record back as it was, as a new version.
+    const undone = ok(await service.undoAuthorityMerge(c, merge.mergeId));
+    expect(undone.undone).toBe(true);
+    const back = await read(w.o2);
+    expect(back.version).toBe(after.version + 1);
+    expect(back.record.fields).toEqual(before.record.fields);
+    expect(codes(await service.undoAuthorityMerge(c, merge.mergeId))).toEqual(["already_undone"]);
+  });
+
+  it("refuses, naming nothing, when a record the person can't change links to it (S-241)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const read = async (id: RecordId) => ok(await service.readRecord(root, id));
+    const c = at(w.org, w.cataloger, w.s1);
+    const kept = await read(w.smithAgain);
+    const gone = await read(w.smith);
+    const o3 = await read(w.o3);
+    const r = await service.mergeAuthorities(c, {
+      keptId: w.smithAgain,
+      mergedId: w.smith,
+      keptVersion: kept.version,
+      mergedVersion: gone.version,
+    });
+    expect(codes(r)).toEqual(["links_you_cannot_change"]);
+    expect(JSON.stringify(r)).not.toMatch(/site two|photograph|o3/i);
+    // All or nothing: no record changed.
+    expect((await read(w.o1)).version).toBe(1);
+    expect((await read(w.o3)).version).toBe(o3.version);
+  });
+
+  it("refuses stale versions, two kinds, itself, and undo after a later change", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const read = async (id: RecordId) => ok(await service.readRecord(root, id));
+    const c = at(w.org, w.cataloger, w.s1);
+    const kept = await read(w.smith);
+    const gone = await read(w.smithAgain);
+    const base = { keptId: w.smith, mergedId: w.smithAgain };
+    expect(
+      codes(
+        await service.mergeAuthorities(c, {
+          ...base,
+          keptVersion: kept.version + 1,
+          mergedVersion: gone.version,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      codes(
+        await service.mergeAuthorities(c, {
+          keptId: w.smith,
+          mergedId: w.depot,
+          keptVersion: kept.version,
+          mergedVersion: 1,
+        }),
+      ),
+    ).toEqual(["not_same_kind"]);
+    expect(
+      codes(
+        await service.mergeAuthorities(c, {
+          keptId: w.smith,
+          mergedId: w.smith,
+          keptVersion: 1,
+          mergedVersion: 1,
+        }),
+      ),
+    ).toEqual(["same_record"]);
+    expect(
+      codes(
+        await service.mergeAuthorities(c, { ...base, keptVersion: 1, mergedVersion: 1, other: 1 }),
+      ),
+    ).toEqual(["unknown_property"]);
+    const merge = ok(
+      await service.mergeAuthorities(c, {
+        ...base,
+        keptVersion: kept.version,
+        mergedVersion: gone.version,
+      }),
+    );
+    // A later edit of a changed record: the merge can't be undone any more.
+    const o2 = await read(w.o2);
+    ok(
+      await service.updateRecord(
+        c,
+        w.o2,
+        { ...o2.record, title: "Invented ledger, renamed" },
+        {
+          expectedVersion: o2.version,
+        },
+      ),
+    );
+    expect(codes(await service.undoAuthorityMerge(c, merge.mergeId))).toEqual(["changed_since"]);
+    // A reader can't merge or undo.
+    const reader = at(w.org, w.reader2, w.s2);
+    expect(codes(await service.undoAuthorityMerge(reader, merge.mergeId))).toEqual([
+      "unknown_merge",
+    ]);
+    expect(codes(await service.undoAuthorityMerge(c, "not-a-merge"))).toEqual(["unknown_merge"]);
+  });
+});

@@ -4570,7 +4570,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             }
           }
           for (const change of merge.changes) {
-            const restored = await restoreVersionIn(tx, who, change.recordId, change.version - 1, {
+            // The record as it was just before the merge, written as its next
+            // version with every check an edit gets.
+            const prior = await readVersion(tx, org, change.recordId, change.version - 1);
+            if (!prior?.ok) return missing;
+            const restored = await updateRecordIn(tx, who, change.recordId, prior.value.record, {
               expectedVersion: change.version,
               reason: "Authority merge undone.",
             });
