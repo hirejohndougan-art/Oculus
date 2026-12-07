@@ -142,7 +142,10 @@ function publishesSite(access: Access, site: SiteId): boolean {
   return holdsForWholeCatalog(access, "records.publish", site);
 }
 
-type Who = { organizationId: OrganizationId; actor: string };
+interface Who {
+  organizationId: OrganizationId;
+  actor: string;
+}
 
 export function siteShowingOperations(run: Runner): SiteShowingOperations {
   /**
