@@ -117,10 +117,23 @@ file. Create it only when you migrate or update, and delete it afterwards.
    `~/oculus.env`, so the warning waits for three of those.
 
    PHP's own limits apply to every request first (T-111g): uploads can be no
-   larger than `post_max_size`, nor than about a quarter of `memory_limit`.
-   Oculus reads them with each request and shows staff the smaller limit;
-   System settings › Health shows them. To allow larger files, raise both in
-   Site Tools › Devs › PHP Manager › PHP Variables.
+   larger than `post_max_size`. Oculus reads it with each request and shows
+   staff the smaller of it and Oculus's own limit; System settings › Health
+   shows it. To allow larger files, raise it in Site Tools › Devs › PHP
+   Manager › PHP Variables.
+
+   **Large files go through a folder, not memory (S-199, D-282).** A
+   request's body over 256 KiB (an upload) is copied by `index.php` in small
+   pieces to a file of its own in `~/.oculus-bodies` (made mode 700; the
+   file mode 600; `OCULUS_BODY_DIR` in `~/oculus.env` names another folder,
+   an absolute path outside `public_html` that only this account may write
+   to), and Oculus reads it from there; an answer over 256 KiB (a PDF, a
+   scan) comes back the same way. So `memory_limit` no longer limits
+   uploads (an `index.php` from before S-199 held each upload in memory four
+   times, and a 6 MB PDF ran out of memory). Each file is deleted when its
+   request ends; cron deletes any left behind (older than six hours). The
+   folder needs free space for the largest upload twice over while it
+   arrives (PHP's own copy and this one).
 6. **The page cache.** SiteGround's Dynamic Cache once served the same answer
    to two requests. `index.php` now marks every answer `Cache-Control:
    private, no-store` unless Oculus says it is public, but also turn the
@@ -355,9 +368,10 @@ unavailable", and "Something went wrong" in the admin). So:
 
 - **Limits on SiteGround's shared plans:** about 80 processes for the
   account (each page is one Node process while it runs), about 0.6–0.7 s and
-  130 MB of memory per request, and PHP's upload limits
-  (`upload_max_filesize`, `post_max_size`, `max_execution_time`) cap the
-  size of a file staff can upload, below Oculus's own.
+  130 MB of memory per request, and PHP's `post_max_size` caps the size of
+  a file staff can upload, below Oculus's own (`upload_max_filesize` isn't
+  used; since S-199 `memory_limit` isn't either). An answer Oculus sends is
+  still held once in Node's memory while it is made (S-224).
 - Every request starts the server again, so pages are slower than a normal
   install. The writer check (D-067) runs alongside that start each time,
   adding about one query.
