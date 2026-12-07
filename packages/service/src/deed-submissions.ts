@@ -61,7 +61,7 @@ import {
   type Queryable,
 } from "@oculus/db";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
-import { signedDeedPdf } from "./signed-deed-pdf.js";
+import { signedDeedPdf } from "./deed-pdf-load.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceContext, ServiceRefusal, ServiceResult } from "./service.js";
 import type { FileStore } from "./file-store.js";

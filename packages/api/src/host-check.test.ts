@@ -431,6 +431,20 @@ describe("the upload size in one-request mode (T-111g)", () => {
     expect(big.detail).toContain("post_max_size none");
   });
 
+  it("counts only post_max_size when index.php spools bodies (S-199), and says so", () => {
+    const p = uploadsProbe(
+      {
+        env: {},
+        phpLimits: { postMaxBytes: 64 * MIB, memoryLimitBytes: 128 * MIB, spoolsBodies: true },
+      },
+      oneRequest,
+    );
+    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 64 MiB a file" });
+    expect(p.detail).toContain("memory_limit 128 MiB (not used for uploads");
+    expect(p.fix).toContain("post_max_size");
+    expect(p.fix).not.toContain("memory_limit");
+  });
+
   it("is in the whole check, after the files folder", async () => {
     const r = await check({}, {}, { mode: "one-request" });
     const at = r.findIndex((p) => p.feature === "uploads");
@@ -471,6 +485,24 @@ describe("the database", () => {
     expect(of(old, "backups")?.detail).toContain("older than the database");
     const ok = await check({}, {}, { db: fakeDb("170002") });
     expect(of(ok, "backups")).toMatchObject({ status: "ok", using: "pg_dump and pg_restore 17" });
+  });
+
+  it("asks for tools at least as new as the server, and says what a database update needs without them (S-175)", async () => {
+    const asked: number[] = [];
+    await check(
+      {},
+      {
+        pgTools: (_env, minMajor) => {
+          asked.push(minMajor);
+          return Promise.resolve({ major: 17 });
+        },
+      },
+      { db: fakeDb("170002") },
+    );
+    expect(asked).toEqual([17]);
+    const missing = await check({}, { pgTools: fail("ENOENT") }, { db: fakeDb("170002") });
+    expect(of(missing, "backups")?.detail).toContain("confirms the host's own backup");
+    expect(of(missing, "backups")?.fix).toContain("Site Tools, Security, Backups");
   });
 });
 

@@ -43,6 +43,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { argon2OnMainThread } from "@oculus/core";
+import { eadOnCallingThread } from "@oculus/service";
 import { openDatabase, type Database } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { writerConnectionRefusal } from "./admin-cli.js";
@@ -50,11 +51,13 @@ import type { AdminFiles } from "./admin-files.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import {
   METHODS,
+  answerDirFor,
   answerWithServer,
   cgiLog,
   errorAnswer,
   frontServerEnv,
   frontServerOptions,
+  requestBodyFile,
   type CgiAnswer,
   type CgiRequest,
 } from "./cgi.js";
@@ -63,6 +66,7 @@ import { pathSitesFromEnv, routePathSite, type PathSites } from "./path-sites.js
 import { phpLimitsFrom } from "./php-limits.js";
 import { publicPoolOptions } from "./public-api.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
+import type { SpooledBody } from "./spooled-body.js";
 import { staffPoolOptions } from "./staff-pool.js";
 import { parseEnvFile } from "./with-env.js";
 import {
@@ -84,8 +88,13 @@ export * from "./always-on-settings.js";
 const DEFAULT_MAX_AT_ONCE = 16;
 /** The database connections the writer's pool keeps. */
 const ALWAYS_ON_POOL_SIZE = 4;
-/** The largest envelope taken (a base64 body inside JSON): PHP's own limits come first. */
-export const DEFAULT_MAX_ENVELOPE_BYTES = 768 * 1024 * 1024;
+/**
+ * The largest envelope taken. The front spools any body over 256 KiB to a
+ * file and sends its path (S-199, D-282), so an envelope is small; a larger
+ * one (a front of another version) is answered 413 and the front falls back
+ * to one-request mode. Sixteen at once stay a few MiB.
+ */
+export const DEFAULT_MAX_ENVELOPE_BYTES = 4 * 1024 * 1024;
 
 /** What the front sends besides one-request mode's request: who it is. */
 export interface AlwaysOnEnvelope extends CgiRequest {
@@ -169,6 +178,8 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
   // One request per process in one-request mode; here, the same reason
   // holds for every request: shared hosting may refuse a worker thread (D-241).
   argon2OnMainThread(true);
+  // EAD files too, with smaller limits (S-174, D-272).
+  eadOnCallingThread(true);
   const url = env.OCULUS_DATABASE_URL?.trim() ?? "";
   const paths: PathSites | undefined = pathSitesFromEnv(env);
   const serverEnv = frontServerEnv(env, paths);
@@ -205,7 +216,10 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
     return app;
   };
 
-  const answer = async (envelope: AlwaysOnEnvelope): Promise<CgiAnswer> => {
+  const answer = async (
+    envelope: AlwaysOnEnvelope,
+    spooled: SpooledBody | undefined,
+  ): Promise<CgiAnswer> => {
     const method = envelope.method.toUpperCase();
     if (!METHODS.has(method)) return errorAnswer(405, "Method not allowed");
     if (db === undefined) {
@@ -233,7 +247,15 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
         err(`Oculus refused this request: ${refusal}`);
         return errorAnswer(503, "Oculus can't answer until its database account is fixed.");
       }
-      return await answerWithServer(app, paths, route, method, envelope);
+      return await answerWithServer(
+        app,
+        paths,
+        route,
+        method,
+        envelope,
+        spooled,
+        answerDirFor(envelope, env),
+      );
     } catch (error) {
       defaultLog({
         event: "service_error",
@@ -314,7 +336,19 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
           send(response, 409, { error: "files_mismatch" });
           return;
         }
-        send(response, 200, await answer(envelope));
+        // A body the front spooled to a file (S-199, D-282): one this app
+        // can't open (another body folder, a failed check) is left to the
+        // front's one-request mode, as anything else it can't take.
+        const spooled = await requestBodyFile(envelope, env, err);
+        if (spooled === "refused") {
+          send(response, 409, { error: "body_file_unusable" });
+          return;
+        }
+        try {
+          send(response, 200, await answer(envelope, spooled));
+        } finally {
+          await spooled?.close();
+        }
       } finally {
         inFlight--;
       }
