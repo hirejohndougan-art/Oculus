@@ -313,6 +313,27 @@ export type {
 } from "./link-label-report.js";
 
 export {
+  EXHIBITION_STATUSES,
+  EXHIBITION_TYPES,
+  MAX_EXHIBITION_CURATORS,
+  MAX_EXHIBITION_OBJECTS,
+  displayDays,
+  exhibitionNumberKey,
+  exhibitionOverlaps,
+  isExhibitionId,
+  newExhibitionId,
+  validateExhibition,
+} from "./exhibitions.js";
+export type {
+  Exhibition,
+  ExhibitionId,
+  ExhibitionOverlap,
+  ExhibitionStatus,
+  ExhibitionType,
+  ExhibitedObject,
+} from "./exhibitions.js";
+
+export {
   AUTHORITY_ATTENTION,
   AUTHORITY_KINDS,
   AUTHORITY_URI_HOSTS,
