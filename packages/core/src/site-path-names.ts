@@ -49,6 +49,24 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "sites",
   "two-step",
   "units",
+  // The admin's other screens (S-197: names are chosen in the admin now,
+  // so every first segment of its routes is kept from sites; a test reads
+  // the admin's routes and checks).
+  "claude",
+  "finding-aids",
+  "identifier-types",
+  "maps",
+  "new-identifier-type",
+  "new-record-type",
+  "new-role",
+  "new-template",
+  "problems",
+  "publishing",
+  "record-types",
+  "removed-files",
+  "templates",
+  "time-zone",
+  "updates",
 ]);
 
 /** Whether `name` is well formed (shape and length only, not reserved). */

@@ -224,7 +224,9 @@ export async function loadPathSites(
   } catch (error) {
     const code =
       typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
-    err(`Oculus could not read the sites' public addresses${code === "" ? "" : ` (${code})`}; using ${PATH_SITES_ENV} alone.`);
+    err(
+      `Oculus could not read the sites' public addresses${code === "" ? "" : ` (${code})`}; using ${PATH_SITES_ENV} alone.`,
+    );
     return fromEnv;
   }
 }

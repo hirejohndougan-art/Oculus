@@ -831,10 +831,10 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     name: "set_site_public_path",
     description:
       "Gives a site its public address on shared hosting (<admin address>/<publicPath>/), or takes it away with null (system managers only). Old links to its former name are sent on to the new one.",
-    input_schema: schema(
-      { siteId: SITE_ID, publicPath: { type: ["string", "null"] } },
-      ["siteId", "publicPath"],
-    ),
+    input_schema: schema({ siteId: SITE_ID, publicPath: { type: ["string", "null"] } }, [
+      "siteId",
+      "publicPath",
+    ]),
     kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input, setting) =>
