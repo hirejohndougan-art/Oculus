@@ -18,6 +18,11 @@
  * - `PUT /api/storage/locations/:id` `{ location }` with `If-Match`: the
  *   whole location again (send every field read, or it is cleared).
  *   Moving a box to another shelf is a change of its `parentId`.
+ * - `POST /api/storage/location-changes` `{ changes }`: many locations
+ *   changed in one save (T-133f1), each `{ locationId, expectedVersion,
+ *   location }`, all or none: `{ locations }` with their new versions.
+ * - `POST /api/storage/merges` `{ merge: { from, into, movedOn, note? } }`:
+ *   empty one container into another (T-133f1): `{ moved, rehoused }`.
  * - `GET /api/storage/locations/:id/contents[?within=true]`: what is in it
  *   ("what's in this box?"): `{ location, label, profile, inside, records }`.
  * - `GET /api/storage/barcodes/:barcode`: the container with that barcode,
@@ -150,6 +155,29 @@ export function storageApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return locationRefused(result, reply, log);
         reply.header("etag", tag(result.value.version));
         return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/storage/location-changes",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["changes"], reply);
+        if (extra) return extra;
+        const result = await service.saveStorageLocations(context, body.changes);
+        if (!result.ok) return locationRefused(result, reply, log);
+        return { locations: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/storage/merges",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["merge"], reply);
+        if (extra) return extra;
+        const result = await service.mergeContainers(context, body.merge);
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {

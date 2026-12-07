@@ -675,3 +675,221 @@ describe("containers through the service (T-133a)", () => {
     ).rejects.toThrow(/permission denied/);
   });
 });
+
+describe("many containers at once, and merging two (T-133f1)", () => {
+  async function shelfWithBoxes(w: World) {
+    const r = await room(w);
+    const make = async (name: string, extra: Record<string, unknown> = {}) =>
+      ok(
+        await service.saveStorageLocation(
+          ctx(w, w.cataloger),
+          null,
+          { kind: "storage", name, level: 2, parentId: r.id, container: true, ...extra },
+          { expectedVersion: 0 },
+        ),
+      );
+    return { r, a: await make("Invented Box A"), b: await make("Invented Box B") };
+  }
+
+  it("changes many boxes in one save, all or none", async () => {
+    await ready();
+    const w = await world();
+    const { r, a, b } = await shelfWithBoxes(w);
+    const profile = ok(
+      await service.saveContainerProfile(
+        ctx(w, w.cataloger),
+        null,
+        { name: "Invented carton", width: 15, height: 10, depth: 12, unit: "in" },
+        { expectedVersion: 0 },
+      ),
+    ).profile;
+    const strip = (l: typeof a.location) =>
+      Object.fromEntries(
+        Object.entries(l).filter(([key]) => key !== "id" && key !== "organizationId"),
+      );
+    const saved = ok(
+      await service.saveStorageLocations(ctx(w, w.cataloger), [
+        {
+          locationId: a.location.id,
+          expectedVersion: 1,
+          location: { ...strip(a.location), profileId: profile.id },
+        },
+        {
+          locationId: b.location.id,
+          expectedVersion: 1,
+          location: { ...strip(b.location), profileId: profile.id },
+        },
+      ]),
+    );
+    expect(saved.map((s) => s.version)).toEqual([2, 2]);
+    // One stale version or a taken barcode: nothing is saved.
+    const before = ok(await service.readStorage(ctx(w, w.reader)));
+    expect(
+      codes(
+        await service.saveStorageLocations(ctx(w, w.cataloger), [
+          {
+            locationId: a.location.id,
+            expectedVersion: 2,
+            location: { ...strip(a.location), barcode: "X-1" },
+          },
+          { locationId: b.location.id, expectedVersion: 1, location: strip(b.location) },
+        ]),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      codes(
+        await service.saveStorageLocations(ctx(w, w.cataloger), [
+          {
+            locationId: a.location.id,
+            expectedVersion: 2,
+            location: { ...strip(a.location), barcode: "X-1" },
+          },
+          {
+            locationId: b.location.id,
+            expectedVersion: 2,
+            location: { ...strip(b.location), barcode: "x-1" },
+          },
+        ]),
+      ),
+    ).toEqual(["duplicate_barcode"]);
+    expect(ok(await service.readStorage(ctx(w, w.reader)))).toEqual(before);
+    expect(
+      codes(
+        await service.saveStorageLocations(ctx(w, w.reader), [
+          {
+            locationId: r.id,
+            expectedVersion: 1,
+            location: { kind: "storage", name: "X", level: 0 },
+          },
+        ]),
+      ),
+    ).toEqual(["not_permitted"]);
+  });
+
+  it("merges one box into another: records keep their folders, folders move too", async () => {
+    await ready();
+    const w = await world();
+    const { a, b } = await shelfWithBoxes(w);
+    const folder = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        {
+          kind: "storage",
+          name: "Invented Folder 1",
+          level: 3,
+          parentId: a.location.id,
+          container: true,
+        },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.vase.id,
+        locationId: a.location.id,
+        position: "Folder 3",
+        movedOn: "2026-01-02",
+        reason: "placement",
+      }),
+    );
+    expect(
+      codes(
+        await service.mergeContainers(ctx(w, w.reader), {
+          from: a.location.id,
+          into: b.location.id,
+          movedOn: "2026-01-03",
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(
+        await service.mergeContainers(ctx(w, w.cataloger), {
+          from: a.location.id,
+          into: folder.id,
+          movedOn: "2026-01-03",
+        }),
+      ),
+    ).toEqual(["inside_itself"]);
+    const done = ok(
+      await service.mergeContainers(ctx(w, w.cataloger), {
+        from: a.location.id,
+        into: b.location.id,
+        movedOn: "2026-01-03",
+      }),
+    );
+    expect(done).toEqual({ moved: 1, rehoused: 1 });
+    const where = ok(await service.recordStorage(ctx(w, w.reader), w.vase.id)).whereabouts;
+    expect(where?.current.id).toBe(b.location.id);
+    expect(where?.normal?.id).toBe(b.location.id);
+    expect(where?.position).toBe("Folder 3");
+    const inB = ok(await service.containerContents(ctx(w, w.reader), b.location.id));
+    expect(inB.inside.map((i) => i.location.id)).toEqual([folder.id]);
+    expect(ok(await service.containerContents(ctx(w, w.reader), a.location.id)).records).toEqual(
+      [],
+    );
+  });
+
+  it("won't empty a box whose records are out, and won't move records the person may not edit", async () => {
+    await ready();
+    const w = await world();
+    const { a, b } = await shelfWithBoxes(w);
+    const studio = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        { kind: "external", name: "Invented studio", agentId: w.conservator.id },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    for (const [locationId, reason, movedOn] of [
+      [a.location.id, "placement", "2026-01-02"],
+      [studio.id, "conservation", "2026-01-03"],
+    ] as const) {
+      ok(
+        await service.recordMove(ctx(w, w.cataloger), {
+          recordId: w.vase.id,
+          locationId,
+          movedOn,
+          reason,
+        }),
+      );
+    }
+    expect(
+      codes(
+        await service.mergeContainers(ctx(w, w.cataloger), {
+          from: a.location.id,
+          into: b.location.id,
+          movedOn: "2026-01-04",
+        }),
+      ),
+    ).toEqual(["records_away"]);
+    // A cataloger of another site only: may change shelves, not move these records.
+    const w2 = await world();
+    const boxes = await shelfWithBoxes(w2);
+    ok(
+      await service.recordMove(ctx(w2, w2.cataloger), {
+        recordId: w2.vase.id,
+        locationId: boxes.a.location.id,
+        movedOn: "2026-01-02",
+        reason: "placement",
+      }),
+    );
+    const elsewhere = await makeSite(service, w2.root, w2.org, "Invented other site");
+    const outsider = await folks.member(w2.org, `merger-${String(count)}`);
+    await grant(service, w2.root, w2.org, {
+      userId: outsider,
+      role: "cataloger",
+      siteId: elsewhere,
+    });
+    expect(
+      codes(
+        await service.mergeContainers(ctx(w2, outsider), {
+          from: boxes.a.location.id,
+          into: boxes.b.location.id,
+          movedOn: "2026-01-03",
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+  });
+});

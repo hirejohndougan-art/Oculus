@@ -335,4 +335,57 @@ describe("storage over the staff API (T-133b)", () => {
     const unsigned = await send("/api/storage");
     expect(unsigned.status).toBe(401);
   });
+
+  it("changes boxes in one batch and merges one into another (T-133f1)", async () => {
+    const second = await send("/api/storage/locations", {
+      as: "cataloger",
+      method: "POST",
+      body: {
+        location: {
+          kind: "storage",
+          name: "Box 20",
+          level: 2,
+          parentId: at("room"),
+          container: true,
+        },
+      },
+    });
+    expect(second.status).toBe(201);
+    const box20 = (second.json.location as { id: string }).id;
+    const batch = await send("/api/storage/location-changes", {
+      as: "cataloger",
+      method: "POST",
+      body: {
+        changes: [
+          {
+            locationId: box20,
+            expectedVersion: 1,
+            location: {
+              kind: "storage",
+              name: "Box 20",
+              level: 2,
+              parentId: at("room"),
+              container: true,
+              profileId: at("profile"),
+            },
+          },
+        ],
+      },
+    });
+    expect(batch.status, JSON.stringify(batch.json)).toBe(200);
+    expect((batch.json.locations as { version: number }[])[0]?.version).toBe(2);
+    const merged = await send("/api/storage/merges", {
+      as: "root",
+      method: "POST",
+      body: { merge: { from: at("box"), into: box20, movedOn: "2026-12-02" } },
+    });
+    expect(merged.status, JSON.stringify(merged.json)).toBe(200);
+    expect(merged.json).toEqual({ moved: 2, rehoused: 0 });
+    const theirs = await send("/api/storage/merges", {
+      as: "bRoot",
+      method: "POST",
+      body: { merge: { from: at("box"), into: box20, movedOn: "2026-12-02" } },
+    });
+    expect(theirs.status).toBe(404);
+  });
 });
