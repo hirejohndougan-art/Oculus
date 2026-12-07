@@ -40,6 +40,40 @@ import { MAX_STORAGE_NOTE_LENGTH, guarded, isIsoDay, readTop, unknownKeys } from
 
 declare const giftIdBrand: unique symbol;
 export type GiftId = string & { readonly [giftIdBrand]: true };
+declare const pledgeIdBrand: unique symbol;
+export type PledgeId = string & { readonly [pledgeIdBrand]: true };
+
+export const PLEDGE_SCHEDULES = ["once", "monthly", "quarterly", "yearly"] as const;
+export type PledgeSchedule = (typeof PLEDGE_SCHEDULES)[number];
+export const PLEDGE_STATUSES = ["open", "fulfilled", "cancelled"] as const;
+export type PledgeStatus = (typeof PLEDGE_STATUSES)[number];
+/** The most payments one pledge is spread over. */
+export const MAX_PLEDGE_INSTALLMENTS = 120;
+/** The most pledges one agent's list reads (the newest). */
+export const MAX_AGENT_PLEDGES = 200;
+
+/**
+ * A promised gift (T-142d): a total, paid at once or in instalments on a
+ * schedule from the first due day; gifts recorded against it (their
+ * `pledgeId`) pay it off. Behind `finances.view` for its amounts (D-338).
+ */
+export interface Pledge {
+  readonly id: PledgeId;
+  readonly organizationId: OrganizationId;
+  readonly agentId: RecordId;
+  /** `YYYY-MM-DD`: when it was promised. */
+  readonly pledgedOn: string;
+  readonly total: Money;
+  readonly schedule: PledgeSchedule;
+  /** How many payments (1 for `once`). */
+  readonly installments: number;
+  /** The first payment's day, not before the promise. */
+  readonly firstDueOn: string;
+  readonly fundKey?: string;
+  readonly campaignKey?: string;
+  readonly status: PledgeStatus;
+  readonly note?: string;
+}
 
 export const GIFT_METHODS = [
   "cash",
@@ -102,6 +136,8 @@ export interface Gift {
   readonly anonymous?: true;
   /** Recorded in error: kept, but counted in no total. */
   readonly voided?: true;
+  /** The pledge this gift pays towards (T-142d): the same giver's, in the same currency. */
+  readonly pledgeId?: PledgeId;
   readonly note?: string;
 }
 
@@ -129,6 +165,7 @@ const GIFT_KEYS = [
   "acknowledgedOn",
   "anonymous",
   "voided",
+  "pledgeId",
   "note",
 ] as const;
 
@@ -141,6 +178,14 @@ const LIMITS = {
 } as const;
 
 const CHEQUE = /^[A-Za-z0-9-]{1,20}$/;
+
+export function newPledgeId(): PledgeId {
+  return randomUUID() as PledgeId;
+}
+
+export function isPledgeId(value: unknown): value is PledgeId {
+  return isRecordId(value);
+}
 
 export function newGiftId(): GiftId {
   return randomUUID() as GiftId;
@@ -286,6 +331,9 @@ export function validateGift(input: unknown): Validated<Gift> {
         issues.add([flag], "invalid_flag", `${flag} is true, or left out.`);
       }
     }
+    if (d.pledgeId !== undefined && !isPledgeId(d.pledgeId)) {
+      issues.add(["pledgeId"], "invalid_id", "pledgeId is the ID of one of the giver's pledges.");
+    }
     checkDonorNote(d.note, ["note"], "The note", issues);
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: Object.freeze(view.copy) as unknown as Gift };
@@ -328,4 +376,184 @@ export function totalsByCurrency(amounts: readonly Money[]): readonly Money[] {
         }),
       ),
   );
+}
+
+const PLEDGE_KEYS = [
+  "id",
+  "organizationId",
+  "agentId",
+  "pledgedOn",
+  "total",
+  "schedule",
+  "installments",
+  "firstDueOn",
+  "fundKey",
+  "campaignKey",
+  "status",
+  "note",
+] as const;
+
+/** Checks one pledge whole (T-142d, D-338); its giver, fund and campaign are the service's to check. */
+export function validatePledge(input: unknown): Validated<Pledge> {
+  return guarded(() => {
+    const issues = new IssueList();
+    const view = readTop(input, "A pledge must be a plain object.", LIMITS, issues);
+    if (view === undefined) return { ok: false, issues: issues.items };
+    const d = view.data;
+    unknownKeys(d, PLEDGE_KEYS, "a pledge", issues);
+    if (!isPledgeId(d.id)) {
+      issues.add(["id"], "invalid_id", "The pledge ID must be a lowercase version 4 UUID.");
+    }
+    if (!isOrganizationId(d.organizationId)) {
+      issues.add(
+        ["organizationId"],
+        "invalid_organization",
+        "Every pledge belongs to one organization: organizationId must be an organization ID.",
+      );
+    }
+    if (!isRecordId(d.agentId)) {
+      issues.add(["agentId"], "invalid_id", "agentId must be the record ID of an agent.");
+    }
+    checkDonorDay(d.pledgedOn, ["pledgedOn"], true, issues);
+    checkMoney(d.total, ["total"], issues);
+    const amount = (d.total as { amount?: unknown } | undefined)?.amount;
+    if (typeof amount === "string" && Number(amount) === 0) {
+      issues.add(["total", "amount"], "zero_amount", "A pledge is more than nothing.");
+    }
+    if (!(PLEDGE_SCHEDULES as readonly unknown[]).includes(d.schedule)) {
+      issues.add(
+        ["schedule"],
+        "invalid_schedule",
+        `schedule is one of: ${PLEDGE_SCHEDULES.join(", ")}.`,
+      );
+    }
+    const n = d.installments;
+    if (
+      typeof n !== "number" ||
+      !Number.isInteger(n) ||
+      n < 1 ||
+      n > MAX_PLEDGE_INSTALLMENTS ||
+      (d.schedule === "once" && n !== 1)
+    ) {
+      issues.add(
+        ["installments"],
+        "invalid_installments",
+        `A pledge is paid in 1 to ${String(MAX_PLEDGE_INSTALLMENTS)} payments (1 when it is paid at once).`,
+      );
+    }
+    checkDonorDay(d.firstDueOn, ["firstDueOn"], true, issues);
+    if (isIsoDay(d.pledgedOn) && isIsoDay(d.firstDueOn) && d.firstDueOn < d.pledgedOn) {
+      issues.add(
+        ["firstDueOn"],
+        "due_before_pledged",
+        "The first payment is due before the promise.",
+      );
+    }
+    if (d.fundKey !== undefined && !isLevelKey(d.fundKey)) {
+      issues.add(["fundKey"], "invalid_key", "fundKey is one of the organization's fund keys.");
+    }
+    if (d.campaignKey !== undefined && !isLevelKey(d.campaignKey)) {
+      issues.add(
+        ["campaignKey"],
+        "invalid_key",
+        "campaignKey is one of the organization's campaign keys.",
+      );
+    }
+    if (!(PLEDGE_STATUSES as readonly unknown[]).includes(d.status)) {
+      issues.add(["status"], "invalid_status", `status is one of: ${PLEDGE_STATUSES.join(", ")}.`);
+    }
+    checkDonorNote(d.note, ["note"], "The note", issues);
+    if (issues.count > 0) return { ok: false, issues: issues.items };
+    return { ok: true, value: Object.freeze(view.copy) as unknown as Pledge };
+  }, "The pledge could not be read as plain data.");
+}
+
+function cents(amount: string): bigint {
+  const [whole = "0", part = ""] = amount.split(".");
+  return BigInt(whole) * 100n + BigInt((part + "00").slice(0, 2));
+}
+
+function money(value: bigint, currency: string): Money {
+  const sign = value < 0n ? "-" : "";
+  const abs = value < 0n ? -value : value;
+  return Object.freeze({
+    amount: `${sign}${String(abs / 100n)}.${String(abs % 100n).padStart(2, "0")}`,
+    currency,
+  });
+}
+
+/** The day `count` periods of `schedule` after `from` (the same day of the month, or the month's last). */
+function addPeriods(from: string, schedule: PledgeSchedule, count: number): string {
+  const months =
+    schedule === "monthly"
+      ? count
+      : schedule === "quarterly"
+        ? 3 * count
+        : schedule === "yearly"
+          ? 12 * count
+          : 0;
+  const [y, m, d] = from.split("-").map(Number) as [number, number, number];
+  const total = m - 1 + months;
+  const year = y + Math.floor(total / 12);
+  const month = total % 12;
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/** Where a pledge stands on `today`, from the gifts paid towards it. */
+export interface PledgeStanding {
+  /** Paid so far: the gifts (not voided) in the pledge's currency. */
+  readonly paid: Money;
+  /** Still to pay, never below nothing. */
+  readonly remaining: Money;
+  /** Due by `today` but not yet paid (the instalments whose day has come, less what was paid). */
+  readonly overdue: Money;
+  /** The next instalment's day, if any is still to come and something remains. */
+  readonly nextDueOn?: string;
+}
+
+/**
+ * A pledge's standing (T-142d): instalments are the total split evenly, the
+ * first taking the cents left over; exact in hundredths. Gifts in another
+ * currency, or voided, count for nothing here.
+ */
+export function pledgeStanding(
+  pledge: Pick<Pledge, "total" | "schedule" | "installments" | "firstDueOn" | "status">,
+  gifts: readonly Pick<Gift, "amount" | "voided">[],
+  today: string,
+): PledgeStanding {
+  const currency = pledge.total.currency;
+  const total = cents(pledge.total.amount);
+  let paid = 0n;
+  for (const g of gifts) {
+    if (g.voided !== true && g.amount.currency === currency) paid += cents(g.amount.amount);
+  }
+  const remaining = total > paid ? total - paid : 0n;
+  const n = BigInt(Math.max(1, pledge.installments));
+  const each = total / n;
+  const first = total - each * (n - 1n);
+  let dueByToday = 0n;
+  let nextDueOn: string | undefined;
+  for (let i = 0; i < pledge.installments; i += 1) {
+    const day = addPeriods(pledge.firstDueOn, pledge.schedule, i);
+    if (day <= today) dueByToday += i === 0 ? first : each;
+    else {
+      nextDueOn = day;
+      break;
+    }
+  }
+  const overdue = pledge.status === "open" && dueByToday > paid ? dueByToday - paid : 0n;
+  return Object.freeze({
+    paid: money(paid, currency),
+    remaining: money(pledge.status === "cancelled" ? 0n : remaining, currency),
+    overdue: money(overdue, currency),
+    ...(nextDueOn !== undefined && remaining > 0n && pledge.status === "open" ? { nextDueOn } : {}),
+  });
+}
+
+/** A pledge as someone without `finances.view` reads it: no total (D-338). */
+export function pledgeWithoutTotal(pledge: Pledge): Omit<Pledge, "total"> {
+  const copy: Record<string, unknown> = { ...pledge };
+  delete copy.total;
+  return Object.freeze(copy) as unknown as Omit<Pledge, "total">;
 }
