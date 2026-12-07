@@ -172,3 +172,57 @@ describe("a record link's relationship (T-155b3a)", () => {
     );
   });
 });
+
+describe("the new kinds' inputs (T-192b)", () => {
+  function renderKind(field: FieldDefinition, value: unknown, onChange = vi.fn()) {
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queries}>
+        <FieldInput
+          field={field}
+          value={value as never}
+          onChange={onChange}
+          onBlur={() => undefined}
+          errors={undefined}
+          inherited={undefined}
+          siteId={SITE}
+          isReadOnly={false}
+        />
+      </QueryClientProvider>,
+    );
+    return onChange;
+  }
+  const of = (kind: FieldDefinition["kind"], extra: Partial<FieldDefinition> = {}) =>
+    ({
+      ...RIGHTS,
+      key: kind,
+      label: `Invented ${kind}`,
+      kind,
+      required: false,
+      ...extra,
+    }) as FieldDefinition;
+
+  it("offers yes or no as a choice", async () => {
+    const onChange = renderKind(of("yes_no"), "");
+    await userEvent.click(screen.getByRole("button", { name: /Invented yes_no/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Yes" }));
+    expect(onChange).toHaveBeenCalledWith("yes");
+  });
+
+  it("asks a measurement for its sizes and a unit from the list", async () => {
+    const onChange = renderKind(of("measurement"), { d1: "8", d2: "", d3: "", unit: "" });
+    expect(screen.getByRole("textbox", { name: "Size" })).toBeTruthy();
+    expect(screen.getByText(/One to three sizes/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Unit/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "inches (in.)" }));
+    expect(onChange).toHaveBeenCalledWith({ d1: "8", d2: "", d3: "", unit: "in" });
+  });
+
+  it("says a number field's range, and a staff-only kind's mark", () => {
+    renderKind(of("number", { min: 0, max: 10 }), "");
+    expect(screen.getByText(/From 0 to 10\./)).toBeTruthy();
+    cleanup();
+    renderKind(of("email", { visibility: "staff" }), "");
+    expect(screen.getByText("Staff only")).toBeTruthy();
+  });
+});
