@@ -82,10 +82,7 @@ function ownedPrivately(stats: Stats, bits: number): boolean {
  * Opens the spooled body the front named, after every check above. Never
  * throws: a refusal says why in words for the log, never with the path.
  */
-export async function openSpooledBody(
-  path: unknown,
-  bodyDir: string,
-): Promise<SpooledBodyResult> {
+export async function openSpooledBody(path: unknown, bodyDir: string): Promise<SpooledBodyResult> {
   if (typeof path !== "string" || path.length > 4096 || !isAbsolute(path)) {
     return refused("not an absolute path");
   }
