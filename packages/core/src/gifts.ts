@@ -442,6 +442,17 @@ export function validatePledge(input: unknown): Validated<Pledge> {
       );
     }
     checkDonorDay(d.firstDueOn, ["firstDueOn"], true, issues);
+    if (
+      isIsoDay(d.firstDueOn) &&
+      typeof n === "number" &&
+      Number.isInteger(n) &&
+      n >= 1 &&
+      n <= MAX_PLEDGE_INSTALLMENTS &&
+      (PLEDGE_SCHEDULES as readonly unknown[]).includes(d.schedule) &&
+      !/^\d{4}-/.test(addPeriods(d.firstDueOn, d.schedule as PledgeSchedule, n - 1))
+    ) {
+      issues.add(["installments"], "too_late", "The last payment falls after the year 9999.");
+    }
     if (isIsoDay(d.pledgedOn) && isIsoDay(d.firstDueOn) && d.firstDueOn < d.pledgedOn) {
       issues.add(
         ["firstDueOn"],

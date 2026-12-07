@@ -70,6 +70,7 @@ export {
   designationTotals,
   insertGift,
   insertPledge,
+  lockPledge,
   pledgePayments,
   readPledge,
   readPledgeHistory,

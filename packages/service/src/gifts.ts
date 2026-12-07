@@ -59,6 +59,7 @@ import {
   designationTotals,
   insertGift,
   insertPledge,
+  lockPledge,
   pledgePayments,
   readPledge,
   readPledgeHistory,
@@ -495,6 +496,7 @@ export function giftOperations(run: Runner): GiftOperations {
         // open (or the pledge it already paid).
         const pledgeId = checked.value.pledgeId;
         if (pledgeId !== undefined) {
+          await lockPledge(tx, who.organizationId, pledgeId);
           const row = await readPledge(tx, who.organizationId, pledgeId);
           const pledge = row?.definition as Pledge | undefined;
           if (

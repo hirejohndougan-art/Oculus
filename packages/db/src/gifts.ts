@@ -452,7 +452,7 @@ export async function readPledgeHistory(
 /**
  * The gifts paying each of `pledgeIds` (at most 1,000 pledges), by pledge:
  * each gift's amount and whether it was voided, read through the
- * `gifts_pledge` index.
+ * `gifts_pledge` index; only gifts of the pledge's own giver count.
  */
 export async function pledgePayments(
   db: Queryable,
@@ -463,15 +463,31 @@ export async function pledgePayments(
   const out = new Map<string, { amount: Money; voided?: true }[]>();
   if (!isOrganizationId(organizationId) || ids.length === 0) return out;
   const rows = await db.rows<{ pledge: string; amount: Money; voided: boolean }>(sql`
-    SELECT definition ->> 'pledgeId' AS pledge, definition -> 'amount' AS amount,
-           coalesce((definition ->> 'voided')::boolean, false) AS voided
-    FROM public.gifts
-    WHERE organization_id = ${organizationId}::uuid AND definition ? 'pledgeId'
-      AND (definition ->> 'pledgeId') = ANY(${ids}::text[])`);
+    SELECT g.definition ->> 'pledgeId' AS pledge, g.definition -> 'amount' AS amount,
+           coalesce((g.definition ->> 'voided')::boolean, false) AS voided
+    FROM public.gifts g
+    JOIN public.pledges p
+      ON p.organization_id = g.organization_id AND p.id::text = g.definition ->> 'pledgeId'
+         AND p.agent_id = g.agent_id
+    WHERE g.organization_id = ${organizationId}::uuid AND g.definition ? 'pledgeId'
+      AND (g.definition ->> 'pledgeId') = ANY(${ids}::text[])`);
   for (const r of rows) {
     const list = out.get(r.pledge) ?? [];
     list.push(r.voided ? { amount: r.amount, voided: true } : { amount: r.amount });
     out.set(r.pledge, list);
   }
   return out;
+}
+
+/** Holds the pledge's row against a change until this transaction ends (a gift paying it). */
+export async function lockPledge(
+  db: Queryable,
+  organizationId: OrganizationId,
+  pledgeId: string,
+): Promise<void> {
+  if (!isOrganizationId(organizationId) || !isPledgeId(pledgeId)) return;
+  await db.rows(sql`
+    SELECT 1 FROM public.pledges
+    WHERE organization_id = ${organizationId}::uuid AND id = ${pledgeId}::uuid
+    FOR SHARE`);
 }

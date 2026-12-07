@@ -146,6 +146,18 @@ describe("pledges (T-142d)", () => {
       "zero_amount",
     ]);
     expect(codes(validatePledge(pledge({ status: "paid" })))).toEqual(["invalid_status"]);
+    expect(
+      codes(
+        validatePledge(
+          pledge({
+            pledgedOn: "9990-01-01",
+            firstDueOn: "9990-01-01",
+            schedule: "yearly",
+            installments: 120,
+          }),
+        ),
+      ),
+    ).toEqual(["too_late"]);
     const checked = validatePledge(pledge());
     if (!checked.ok) throw new Error("invalid");
     expect(JSON.stringify(pledgeWithoutTotal(checked.value))).not.toContain("1000");
