@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-268, D-269, S-212 to S-214 | F1 (2026-12-07) | S-203 (D-268: public search views, fine-tuning after the search, chip counts) and S-204 (D-269: the public item page's facts and tabs); S-212 to S-214 for follow-ups or questions for John |
 | D-254 | S-186 run (2026-12-07) | S-186: static files served by Apache, and the always-running Node.js app on SiteGround with one-request mode as the fallback |
 | T-197 to T-198 | Claude chat with John (2026-12-04) | Track record and support (T-197), reading-room researchers and checkouts (T-198) (used, on main) |
 | T-196 | Claude chat with John (2026-12-04) | Messages from the public: more information and problem reports (used, on main) |
