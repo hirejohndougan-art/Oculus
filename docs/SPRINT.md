@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Number | Reserved by | For |
 |---|---|---|
 | D-328, S-284 to S-285 | E2 (2026-12-07) | T-136c2 (D-328: the public EAC-CPF file, what it may hold); S-284 to S-285 follow-ups or questions for John |
+| migration 0329, D-330, S-290 to S-291 | E3 (2026-12-07) | T-150b (0329: removals of system managers, asked by one and confirmed by another; D-330: who may ask, who may confirm, and what the database checks); S-290 to S-291 follow-ups or questions for John |
 | D-329, S-286 to S-287 | E3 (2026-12-07) | T-145b (D-329: the quick capture screen, which fields are quick and how photos reach a record); S-286 to S-287 follow-ups or questions for John |
 | D-327, S-288 to S-289 | E3 (2026-12-07) | T-143e (D-327: a report as a printable PDF, its layout and limits); S-288 to S-289 follow-ups or questions for John |
 | migration 0327 (0322 released: G5 merged 0322 first), D-326, S-282 to S-283 | E3 (2026-12-07) | T-143b (0327: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
