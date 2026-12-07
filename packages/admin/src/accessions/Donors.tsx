@@ -9,7 +9,7 @@
  * to staff with Donor relations only (D-036). Below them, the donor's
  * memberships, gifts, pledges and volunteering (T-142f1, Giving.tsx).
  */
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
@@ -29,8 +29,7 @@ import {
   useDonors,
 } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
-// Loaded on first use (the admin bundle's budget): memberships, gifts, pledges and volunteering.
-const Giving = lazy(async () => ({ default: (await import("./Giving")).Giving }));
+import { Giving } from "./Giving";
 
 const STAFF_ONLY = "Contact details are visible to staff with the Donor relations role only.";
 
@@ -368,9 +367,7 @@ export function DonorScreen() {
         </section>
       )}
       {/* Memberships, gifts, pledges and volunteering (T-142f1, D-338). */}
-      <Suspense fallback={<p role="status">Loading…</p>}>
-        <Giving agentId={agentId} />
-      </Suspense>
+      <Giving agentId={agentId} />
     </>
   );
 }
