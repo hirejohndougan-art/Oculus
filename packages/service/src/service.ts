@@ -743,6 +743,12 @@ export interface SiteAbilities {
    * (D-293); the admin shows its link only then (S-242).
    */
   readonly view: boolean;
+  /**
+   * The roles they hold on the working site (T-155e), so a new record's
+   * form can start on the template's screen for them; empty for a system
+   * manager (always the full form) and with no working site.
+   */
+  readonly roles: readonly string[];
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -5959,6 +5965,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                       g.scope === null &&
                       grantPermissions(g).includes("records.view"),
                   )),
+              roles: Object.freeze(
+                site === null || access.value.systemManager
+                  ? []
+                  : [
+                      ...new Set(
+                        access.value.grants
+                          .filter((g) => g.siteId === null || g.siteId === site)
+                          .map((g) => g.role),
+                      ),
+                    ],
+              ),
             }),
           };
         },

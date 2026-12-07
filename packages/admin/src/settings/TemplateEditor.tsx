@@ -27,9 +27,11 @@ import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
 import { RecordLinks } from "./RecordLinks";
+import { ROLE_NAMES } from "../people/types";
 import { Problems, RowButton } from "./Settings";
 import {
   KIND_NAMES,
+  MAX_SCREENS,
   SUBFIELD_KINDS,
   TEMPLATE_KEY,
   confirmationOf,
@@ -37,11 +39,13 @@ import {
   issuesOf,
   moved,
   newFieldDraft,
+  newScreenDraft,
   newTemplateDraft,
   templateDraft,
   templateFromDraft,
   type Confirmation,
   type FieldDraft,
+  type ScreenDraft,
   type SubfieldDraft,
   type TemplateDraft,
 } from "./templateForm";
@@ -461,7 +465,7 @@ function TemplateForm(props: {
 
   const lines =
     error instanceof ApiError && error.code === "invalid"
-      ? issuesOf(error.body).map((i) => issueLine(i, draft.fields))
+      ? issuesOf(error.body).map((i) => issueLine(i, draft.fields, draft.screens))
       : [];
 
   return (
@@ -589,6 +593,15 @@ function TemplateForm(props: {
               + Add a field
             </Button>
           </div>
+
+          <ScreensEditor
+            organizationId={organizationId}
+            fields={draft.fields}
+            screens={draft.screens}
+            onChange={(screens) => {
+              change({ screens });
+            }}
+          />
         </div>
 
         <div className={records.panel}>
@@ -1005,5 +1018,127 @@ function SubfieldsEditor(props: {
         </Button>
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * Screens for roles (T-155e, D-319): a simpler record form for some roles,
+ * listing the fields they see. The roles offered are the built-in ones and
+ * the organization's custom roles (when this person may read them), and any
+ * a screen already names. A required field stays on every screen.
+ */
+function ScreensEditor(props: {
+  readonly organizationId: string;
+  readonly fields: readonly FieldDraft[];
+  readonly screens: readonly ScreenDraft[];
+  readonly onChange: (screens: readonly ScreenDraft[]) => void;
+}) {
+  const { fields, screens, onChange } = props;
+  const custom = useQuery({
+    queryKey: ["custom-roles", props.organizationId] as const,
+    queryFn: async () =>
+      (await api<{ roles: { key: string; label: string }[] }>("/api/custom-roles")).roles,
+    retry: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+  });
+  const roleNames = new Map<string, string>(Object.entries(ROLE_NAMES));
+  for (const role of custom.data ?? []) roleNames.set(role.key, role.label);
+  for (const sc of screens)
+    for (const role of sc.roles) if (!roleNames.has(role)) roleNames.set(role, role);
+  const set = (index: number, next: Partial<ScreenDraft>) => {
+    onChange(screens.map((sc, i) => (i === index ? { ...sc, ...next } : sc)));
+  };
+  return (
+    <>
+      <h3 className={records.sectionTitle}>Screens for roles</h3>
+      <p className={records.meta}>
+        A simpler record form for some roles, such as volunteers or scanners: they see only the
+        fields listed here, and can still show every field. It is not a permission: every save is
+        checked in full, and fields they don&rsquo;t see keep their values. A role has at most one
+        screen per template, and someone holding a role no screen lists sees the full form.
+      </p>
+      {screens.length === 0 ? <p className={records.meta}>No screens.</p> : null}
+      {screens.map((sc, index) => {
+        const n = String(index + 1);
+        const name = sc.label.trim() || `Screen ${n}`;
+        return (
+          <fieldset key={sc.uid} className={records.fieldset}>
+            <legend className={records.legend}>{name}</legend>
+            <div className={styles.row}>
+              <TextInput
+                className={styles.grow}
+                label={`Screen ${n}: name`}
+                value={sc.label}
+                maxLength={200}
+                onChange={(v) => {
+                  set(index, { label: v });
+                }}
+                isRequired
+              />
+              <RowButton
+                label={`Remove screen ${n}`}
+                onPress={() => {
+                  onChange(screens.filter((_, i) => i !== index));
+                }}
+              >
+                Remove
+              </RowButton>
+            </div>
+            <fieldset className={records.fieldset}>
+              <legend className={records.legend}>{`Roles using ${name}`}</legend>
+              {[...roleNames].map(([role, label]) => {
+                const owner = screens.findIndex((other) => other.roles.includes(role));
+                return (
+                  <Check
+                    key={role}
+                    label={label}
+                    isSelected={sc.roles.includes(role)}
+                    // A role already on another screen is chosen there.
+                    isDisabled={owner !== -1 && owner !== index}
+                    onChange={(on) => {
+                      set(index, {
+                        roles: on ? [...sc.roles, role] : sc.roles.filter((r) => r !== role),
+                      });
+                    }}
+                  />
+                );
+              })}
+            </fieldset>
+            <fieldset className={records.fieldset}>
+              <legend className={records.legend}>{`Fields on ${name}`}</legend>
+              {fields.length === 0 ? <p className={records.meta}>No fields yet.</p> : null}
+              {fields.map((field, f) => (
+                <Check
+                  key={field.uid}
+                  label={`${field.label.trim() || field.key.trim() || `Field ${String(f + 1)}`}${field.required ? " (required)" : ""}`}
+                  isSelected={field.required || sc.fieldUids.includes(field.uid)}
+                  isDisabled={field.required}
+                  onChange={(on) => {
+                    set(index, {
+                      fieldUids: on
+                        ? [...sc.fieldUids, field.uid]
+                        : sc.fieldUids.filter((u) => u !== field.uid),
+                    });
+                  }}
+                />
+              ))}
+            </fieldset>
+          </fieldset>
+        );
+      })}
+      {screens.length < MAX_SCREENS ? (
+        <div>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              onChange([...screens, newScreenDraft(screens, fields)]);
+            }}
+          >
+            + Add a screen
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }

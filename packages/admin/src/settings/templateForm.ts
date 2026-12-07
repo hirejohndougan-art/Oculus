@@ -93,6 +93,24 @@ export interface TemplateDraft {
   readonly description: string;
   readonly appliesTo: readonly string[];
   readonly fields: readonly FieldDraft[];
+  /** Simpler forms for some roles (T-155e). */
+  readonly screens: readonly ScreenDraft[];
+}
+
+/** The most screens a template may have (core's `MAX_TEMPLATE_SCREENS`). */
+export const MAX_SCREENS = 10;
+
+/**
+ * A screen in the form (T-155e). Its fields are named by the field rows'
+ * `uid`s, so renaming a field keeps it on the screen and removing one takes
+ * it off.
+ */
+export interface ScreenDraft {
+  readonly uid: string;
+  readonly key: string;
+  readonly label: string;
+  readonly roles: readonly string[];
+  readonly fieldUids: readonly string[];
 }
 
 function isPlain(value: unknown): value is Plain {
@@ -202,20 +220,60 @@ export function newFieldDraft(): FieldDraft {
 
 export function templateDraft(template: unknown): TemplateDraft {
   const t = isPlain(template) ? template : {};
+  const fields = Array.isArray(t.fields) ? (t.fields as unknown[]).map(fieldDraft) : [];
+  const uidOf = new Map(fields.map((f) => [f.key, f.uid]));
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? (value as unknown[]).filter((v): v is string => typeof v === "string")
+      : [];
+  const screens = Array.isArray(t.screens)
+    ? (t.screens as unknown[]).filter(isPlain).map((sc): ScreenDraft => ({
+        uid: nextUid(),
+        key: text(sc.key),
+        label: text(sc.label),
+        roles: strings(sc.roles),
+        fieldUids: strings(sc.fields)
+          .map((k) => uidOf.get(k))
+          .filter((u): u is string => u !== undefined),
+      }))
+    : [];
   return {
     base: t,
     label: text(t.label),
     description: text(t.description),
-    appliesTo: Array.isArray(t.appliesTo)
-      ? (t.appliesTo as unknown[]).filter((k): k is string => typeof k === "string")
-      : [],
-    fields: Array.isArray(t.fields) ? (t.fields as unknown[]).map(fieldDraft) : [],
+    appliesTo: strings(t.appliesTo),
+    fields,
+    screens,
   };
 }
 
 /** A new template's form: no fields yet. */
 export function newTemplateDraft(organizationId: string): TemplateDraft {
-  return { base: { organizationId }, label: "", description: "", appliesTo: [], fields: [] };
+  return {
+    base: { organizationId },
+    label: "",
+    description: "",
+    appliesTo: [],
+    fields: [],
+    screens: [],
+  };
+}
+
+/** A new screen (T-155e): every required field already on it, so its roles can save. */
+export function newScreenDraft(
+  existing: readonly ScreenDraft[],
+  fields: readonly FieldDraft[],
+): ScreenDraft {
+  const used = new Set(existing.map((s) => s.key));
+  let n = existing.length + 1;
+  while (used.has(`screen_${String(n)}`)) n += 1;
+  return {
+    uid: nextUid(),
+    key: `screen_${String(n)}`,
+    label: "",
+    roles: [],
+    fieldUids: fields.filter((f) => f.required).map((f) => f.uid),
+  };
 }
 
 function without(source: Plain, keys: readonly string[]): Record<string, unknown> {
@@ -267,6 +325,20 @@ export function templateFromDraft(d: TemplateDraft): Record<string, unknown> {
   if (d.description.trim() !== "") out.description = d.description.trim();
   out.appliesTo = RECORD_KINDS.filter((k) => d.appliesTo.includes(k));
   out.fields = d.fields.map(fieldFromDraft);
+  delete out.screens;
+  if (d.screens.length > 0) {
+    const keyOf = new Map(d.fields.map((f) => [f.uid, f.key.trim()]));
+    // In the template's field order, so the screen reads as the full form does.
+    out.screens = d.screens.map((sc) => ({
+      key: sc.key.trim(),
+      label: sc.label.trim(),
+      roles: sc.roles,
+      fields: d.fields
+        // A required field is always on: the screen's roles must be able to save.
+        .filter((f) => f.required || sc.fieldUids.includes(f.uid))
+        .map((f) => keyOf.get(f.uid) ?? f.key),
+    }));
+  }
   return out;
 }
 
@@ -304,8 +376,18 @@ export function issuesOf(body: Readonly<Record<string, unknown>>): readonly Issu
 }
 
 /** A problem as one line, naming the field it is about when it is about one. */
-export function issueLine(issue: Issue, fields: readonly FieldDraft[]): string {
+export function issueLine(
+  issue: Issue,
+  fields: readonly FieldDraft[],
+  screens: readonly ScreenDraft[] = [],
+): string {
   const [first, index] = issue.path;
+  if (first === "screens" && typeof index === "number") {
+    const sc = screens[index];
+    const label = sc === undefined ? "" : sc.label.trim();
+    const name = label === "" ? `Screen ${String(index + 1)}` : label;
+    return `${name}: ${issue.message}`;
+  }
   if (first === "fields" && typeof index === "number") {
     const field = fields[index];
     const name = field === undefined ? `Field ${String(index + 1)}` : field.label || field.key;

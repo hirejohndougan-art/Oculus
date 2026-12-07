@@ -110,6 +110,39 @@ export interface FieldTemplate {
   readonly description?: string;
   readonly appliesTo: readonly string[];
   readonly fields: readonly FieldDefinition[];
+  /** Simpler forms for some roles (T-155e). */
+  readonly screens?: readonly TemplateScreen[];
+}
+
+/** A template's simpler form (T-155e): the roles it is for and the fields they see. */
+export interface TemplateScreen {
+  readonly key: string;
+  readonly label: string;
+  readonly roles: readonly string[];
+  readonly fields: readonly string[];
+}
+
+/**
+ * The screen for a new record (T-155e), as the server chooses one for a
+ * saved record (core `screenFor`): the one screen listing every role the
+ * person holds on the working site; none for no roles (a system manager),
+ * a role no screen lists, or roles of two screens.
+ */
+export function screenForRoles(
+  template: FieldTemplate | undefined,
+  roles: readonly string[] | undefined,
+): RecordScreen | undefined {
+  const screens = template?.screens ?? [];
+  if (screens.length === 0 || roles === undefined || roles.length === 0) return undefined;
+  let found: TemplateScreen | undefined;
+  for (const role of roles) {
+    const screen = screens.find((s) => s.roles.includes(role));
+    if (screen === undefined || (found !== undefined && found !== screen)) return undefined;
+    found = screen;
+  }
+  return found === undefined
+    ? undefined
+    : { key: found.key, label: found.label, fields: found.fields };
 }
 
 export interface TemplateSummary {
@@ -171,6 +204,42 @@ export interface ReadRecordReply {
    * (S-096b, D-188). Left out otherwise.
    */
   readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
+  /**
+   * The simpler form the template has for the person's roles (T-155e):
+   * the fields it shows, in order. Left out for the full form. Never a
+   * permission: the form can always show every field.
+   */
+  readonly screen?: RecordScreen;
+}
+
+/** A template's simpler form for some roles, as a record read names it (T-155e). */
+export interface RecordScreen {
+  readonly key: string;
+  readonly label: string;
+  readonly fields: readonly string[];
+}
+
+/**
+ * The fields a form shows (T-155e): with a screen and not asked for all of
+ * them, the screen's fields in its order, then any other field that has an
+ * error, so a problem is never hidden; otherwise every field.
+ */
+export function fieldsShown<F extends { readonly key: string }>(
+  fields: readonly F[],
+  screen: RecordScreen | undefined,
+  showAll: boolean,
+  withErrors: ReadonlySet<string> = new Set(),
+): readonly F[] {
+  if (screen === undefined || showAll) return fields;
+  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const out: F[] = [];
+  for (const key of screen.fields) {
+    const f = byKey.get(key);
+    if (f !== undefined) out.push(f);
+  }
+  const listed = new Set(screen.fields);
+  for (const f of fields) if (!listed.has(f.key) && withErrors.has(f.key)) out.push(f);
+  return out;
 }
 
 export interface ListedRecord {
@@ -207,6 +276,8 @@ export interface SiteAbilities {
   readonly design?: boolean;
   /** Whether they see the whole working site, for the Authorities link (S-242); absent from an older server. */
   readonly view?: boolean;
+  /** The roles they hold on the working site, for a new record's screen (T-155e); absent from an older server. */
+  readonly roles?: readonly string[];
 }
 
 export interface Issue {
