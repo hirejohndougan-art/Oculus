@@ -271,6 +271,7 @@ export type {
   MembershipVersion,
   MembershipView,
 } from "./memberships.js";
+export type { GiftDesignationView, GiftOperations, GiftVersion, GiftView } from "./gifts.js";
 export type {
   AuthorityList,
   AuthorityOperations,

@@ -1,6 +1,6 @@
 /**
  * Deaccessioning through the service (T-146a, D-339; core:
- * deaccessions.ts; db: deaccessions.ts, 0344).
+ * deaccessions.ts; db: deaccessions.ts, 0348).
  *
  * **Who.** Reading deaccessions takes `records.view` from a whole-catalog
  * grant on any site, and shows only deaccessions whose every record the
@@ -15,7 +15,7 @@
  * may view but not edit every record get a brief view; the proceeds are
  * shown only with `finances.view` and changed only with `finances.edit`
  * (D-338). System managers may do everything but approve their own
- * proposal. The database checks the steps again (0344).
+ * proposal. The database checks the steps again (0348).
  *
  * **Before approval** (Spectrum's research step): no record may be on an
  * agreed loan or in a planned or installed exhibition; when an accession

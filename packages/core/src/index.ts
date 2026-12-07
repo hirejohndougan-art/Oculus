@@ -1483,3 +1483,26 @@ export type {
   MembershipStatus,
   Money,
 } from "./memberships.js";
+export {
+  GIFT_METHODS,
+  MAX_AGENT_GIFTS,
+  MAX_CHEQUE_NUMBER,
+  MAX_GIFT_CAMPAIGNS,
+  MAX_GIFT_FUNDS,
+  campaignWithoutGoal,
+  giftWithoutAmount,
+  isGiftId,
+  newGiftId,
+  totalsByCurrency,
+  validateGift,
+  validateGiftCampaign,
+  validateGiftFund,
+} from "./gifts.js";
+export type {
+  Gift,
+  GiftCampaign,
+  GiftDesignationKind,
+  GiftFund,
+  GiftId,
+  GiftMethod,
+} from "./gifts.js";
