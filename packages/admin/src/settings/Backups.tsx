@@ -57,6 +57,13 @@ export interface BackupsView {
   };
 }
 
+/** How big a full backup would be now (T-130c). */
+export interface FullEstimate {
+  readonly bytes: number;
+  readonly files: number;
+  readonly freeBytes: number | null;
+}
+
 /** What `POST /api/system/backups/:id/link` answers (T-130b). */
 export interface DownloadLink {
   readonly expiresAt: string;
@@ -145,6 +152,7 @@ export function Backups() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [saved, setSaved] = useState<string>();
+  const [estimate, setEstimate] = useState<FullEstimate>();
   const [download, setDownload] = useState<DownloadLink & { readonly runId: string }>();
   const read = useQuery({
     queryKey: BACKUPS_KEY,
@@ -231,6 +239,21 @@ export function Backups() {
     });
   }
 
+  function workOutSize() {
+    setEstimate(undefined);
+    setProblem(undefined);
+    void api<BackupsView & { readonly estimate: FullEstimate }>(
+      "/api/system/backups?estimate=full",
+    ).then(
+      (answer) => {
+        setEstimate(answer.estimate);
+      },
+      (error: unknown) => {
+        setProblem(problemText(error));
+      },
+    );
+  }
+
   function getLink(runId: string) {
     setDownload(undefined);
     void send(async () => {
@@ -256,9 +279,9 @@ export function Backups() {
       <div>
         {title}
         <p>
-          A backup is a copy of the whole database in one file, made on this server by the
-          background job and kept in a private folder outside the public website. Keep copies
-          somewhere other than this server too.
+          A backup is a copy of the whole database in one file (or, for a full backup, the database
+          and every stored file), made on this server by the background job and kept in a private
+          folder outside the public website. Keep copies somewhere other than this server too.
         </p>
       </div>
 
@@ -350,6 +373,43 @@ export function Backups() {
               }}
             />
           </div>
+          <div className={styles.label}>
+            <label htmlFor="backup-kind">What to back up</label>
+            <select
+              id="backup-kind"
+              value={shown.kind}
+              onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+                set({ kind: event.target.value === "full" ? "full" : "database" });
+              }}
+            >
+              <option value="database">The database (records, people, settings)</option>
+              <option value="full">Everything: the database and every stored file</option>
+            </select>
+          </div>
+          {shown.kind === "full" ? (
+            <p className={styles.muted}>
+              A full backup also holds every original, deed scan, thumbnail and zoom image, so it
+              can be many gigabytes. It is refused when the disk would run short.{" "}
+              <Button variant="link" isDisabled={busy} onPress={workOutSize}>
+                Work out its size now
+              </Button>
+            </p>
+          ) : null}
+          {estimate === undefined ? null : (
+            <Note
+              tone={
+                estimate.freeBytes !== null && estimate.freeBytes < estimate.bytes * 1.1
+                  ? "amber"
+                  : "blue"
+              }
+            >
+              A full backup now would be about {size(estimate.bytes)} ({String(estimate.files)}{" "}
+              stored file{estimate.files === 1 ? "" : "s"}).
+              {estimate.freeBytes === null
+                ? ""
+                : ` The backup folder's disk has ${size(estimate.freeBytes)} free${estimate.freeBytes < estimate.bytes * 1.1 ? ": not enough, so it would be refused." : "."}`}
+            </Note>
+          )}
           <div className={styles.label}>
             <label htmlFor="backup-keep">Backups to keep (the oldest are deleted)</label>
             <input

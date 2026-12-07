@@ -1191,6 +1191,30 @@ export {
   type TransactionalDb as BackupDb,
 } from "./scheduled-backups.js";
 export {
+  ARCHIVE_END,
+  ArchiveError,
+  archivePathOk,
+  entryHeader,
+  hashEntry,
+  listArchive,
+  padding as archivePadding,
+  type ArchiveEntry,
+} from "./backup-archive.js";
+export {
+  estimateFullBackup,
+  fullBackup,
+  FullBackupError,
+  FULL_FORMAT,
+  FULL_FORMAT_VERSION,
+  FULL_ROOT,
+  settingsText,
+  storedFiles,
+  STORE_AREAS,
+  type FullBackupOptions,
+  type FullManifest,
+  type ManifestEntry,
+} from "./full-backup.js";
+export {
   BACKUP_LINK_MINUTES,
   BACKUP_LINK_TABLE_PRIVILEGES,
   createBackupLink,

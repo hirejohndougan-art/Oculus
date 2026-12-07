@@ -38,6 +38,8 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   backup as databaseBackup,
   BackupError,
+  fullBackup,
+  FullBackupError,
   backupFileName,
   backupsBeyond,
   claimBackupRun,
@@ -205,12 +207,32 @@ export type MakeBackup = (input: {
   readonly signal: AbortSignal;
 }) => Promise<{ readonly bytes: number }>;
 
-/** The database backup (backup.ts); a full one is T-130c's. */
+/** The database backup (backup.ts). */
 export const makeDatabaseBackup: MakeBackup = async ({ file, connectionString, signal }) => {
   const result = await databaseBackup({ connectionString, file, signal });
   const stat = await lstat(result.file);
   return { bytes: stat.size };
 };
+
+/**
+ * A backup of `kind`: the database alone, or the full system backup
+ * (full-backup.ts, T-130c): the database, every stored file and the
+ * settings without secrets.
+ */
+export function makeBackupFor(env: Readonly<Record<string, string | undefined>>): MakeBackup {
+  return async (input) => {
+    if (input.kind === "database") return makeDatabaseBackup(input);
+    const filesDir = env[FILES_DIR_ENV]?.trim() ?? "";
+    const result = await fullBackup({
+      connectionString: input.connectionString,
+      file: input.file,
+      ...(filesDir === "" ? {} : { filesDir }),
+      env,
+      signal: input.signal,
+    });
+    return { bytes: result.bytes };
+  };
+}
 
 export interface BackupJobOptions {
   /** The writer's pool (the runs and the schedule). */
@@ -232,7 +254,10 @@ const ERROR_CODE = /^[a-z_]{1,40}$/;
 
 function codeOf(error: unknown): string {
   if (error instanceof BackupError && ERROR_CODE.test(error.code)) return error.code;
+  if (error instanceof FullBackupError && ERROR_CODE.test(error.code)) return error.code;
   if (error instanceof Error && error.name === "AbortError") return "interrupted";
+  const system = (error as { code?: unknown } | null)?.code;
+  if (system === "ENOSPC" || system === "EDQUOT") return "not_enough_space";
   return "failed";
 }
 
@@ -281,7 +306,7 @@ export async function runDueBackup(
   if ("problem" in place) return fail(place.problem);
   const name = backupFileName(run.kind, now, randomBytes(4).toString("hex"));
   const file = join(place.dir, name);
-  const make = options.make ?? makeDatabaseBackup;
+  const make = options.make ?? makeBackupFor(env);
   let bytes: number;
   try {
     bytes = (await make({ kind: run.kind, file, connectionString, signal })).bytes;

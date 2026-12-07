@@ -13,6 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -235,4 +236,27 @@ describe("the background job", () => {
     const runs = await w.db.rows<{ outcome: string }>(sql`SELECT outcome FROM public.backup_runs`);
     expect(runs).toEqual([{ outcome: "interrupted" }]);
   });
+
+  it("makes a real full backup: the database and the stored files (T-130c)", async () => {
+    const org = "0c0c0c0c-0000-4000-8000-000000000002";
+    const files = join(home, "files");
+    mkdirSync(join(files, org, "sha256", "ab"), { recursive: true });
+    writeFileSync(join(files, org, "sha256", "ab", "ab" + "0".repeat(62)), "invented");
+    await requestBackup(db, "full", root());
+    const tick = await runDueBackup({
+      db,
+      env: { ...env(), OCULUS_BACKUP_DATABASE_URL: w.testDb.url },
+      log: (r) => logged.push(r),
+      appDir: appDir(),
+    });
+    expect(problems()).toEqual([]);
+    expect(tick).toMatchObject({ ran: true, outcome: "ok" });
+    const [name] = readdirSync(join(home, "backups"));
+    expect(name).toMatch(/^oculus-full-.*\.oculus-full\.tar$/);
+    const list = execFileSync("tar", ["-tf", join(home, "backups", name ?? "")], {
+      encoding: "utf8",
+    });
+    expect(list).toContain("oculus-full/database.oculus-backup");
+    expect(list).toContain(`oculus-full/files/${org}/sha256/ab/ab${"0".repeat(62)}`);
+  }, 120_000);
 });

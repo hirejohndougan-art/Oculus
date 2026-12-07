@@ -182,6 +182,24 @@ describe("Backups", () => {
     expect(screen.getByText(/Download all 2 parts/)).toBeTruthy();
   });
 
+  it("offers a full backup and says its size before it runs", async () => {
+    const user = userEvent.setup();
+    server(VIEW, {
+      "GET /api/system/backups?estimate=full": [
+        200,
+        { ...VIEW, estimate: { bytes: 5 * 1024 ** 3, files: 1200, freeBytes: 2 * 1024 ** 3 } },
+      ],
+    });
+    renderAt("/settings/backups");
+    await user.selectOptions(await screen.findByLabelText("What to back up"), "full");
+    await user.click(screen.getByRole("button", { name: "Work out its size now" }));
+    expect(
+      await screen.findByText(
+        /about 5\.0 GB \(1200 stored files\).*not enough, so it would be refused/,
+      ),
+    ).toBeTruthy();
+  });
+
   it("says when backups can't run here", async () => {
     server({
       ...VIEW,

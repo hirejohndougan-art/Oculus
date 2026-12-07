@@ -1,0 +1,392 @@
+/**
+ * A full system backup (T-130c, D-286): the database backup (backup.ts),
+ * every stored file and the settings without passwords or keys, in one tar
+ * archive with a manifest of checksums:
+ *
+ *     oculus-full/README.txt                what this is and how to restore it
+ *     oculus-full/database.oculus-backup    the database (D-064's own file, checked by itself)
+ *     oculus-full/settings.txt              OCULUS_ settings, secrets left out
+ *     oculus-full/files/<org>/<area>/…      every stored file: originals (sha256),
+ *                                           thumbnails and zoom images (iiif)
+ *     oculus-full/MANIFEST.json             last: every entry's size and SHA-256
+ *
+ * Originals, deed scans, site logos and media are all in the store's
+ * `sha256` area (named by their own SHA-256, which a restore checks again);
+ * the `incoming` uploads in progress and the `trash` of removed files are
+ * left out, as are the store's own marker files (a restored store is bound
+ * again by `npm run files:adopt`).
+ *
+ * The size is worked out first (the database's size on the server plus
+ * every file's) and the backup refused with `not_enough_space` when the
+ * backup folder's disk has less free than that and a margin. The archive is
+ * written to a temporary file (0600) next to the destination, synced, then
+ * hard-linked into place, so the destination either doesn't exist or is
+ * complete, and is never overwritten.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
+import { link, lstat, open, readdir, rm, statfs, type FileHandle } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { ARCHIVE_END, entryHeader, padding } from "./backup-archive.js";
+import { backup as databaseBackup, BackupError } from "./backup.js";
+import { openDatabase } from "./client.js";
+import { sql } from "./sql.js";
+
+/** A full backup's own refusal (a database backup's are BackupError's). */
+export class FullBackupError extends Error {
+  constructor(
+    readonly code: "not_enough_space" | "bad_archive" | "files_not_empty" | "bad_file",
+    message: string,
+  ) {
+    super(message);
+    this.name = "FullBackupError";
+  }
+}
+
+export const FULL_FORMAT = "oculus-full-backup";
+export const FULL_FORMAT_VERSION = 1;
+export const FULL_ROOT = "oculus-full";
+
+/** The store's areas a full backup holds (file-store.ts's layout). */
+export const STORE_AREAS = Object.freeze(["sha256", "thumbnails", "iiif"] as const);
+
+const ORG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
+
+/** The most stored files a full backup lists (a guard against a runaway folder). */
+export const MAX_FULL_FILES = 5_000_000;
+/** Free space kept on top of the estimate: 10 % and 256 MiB. */
+const MARGIN_BYTES = 256 * 1024 * 1024;
+
+export interface ManifestEntry {
+  readonly path: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
+export interface FullManifest {
+  readonly format: typeof FULL_FORMAT;
+  readonly formatVersion: number;
+  readonly createdAt: string;
+  readonly entries: readonly ManifestEntry[];
+  /** Stored files left out because they weren't plain files (a link, say). */
+  readonly skipped: number;
+}
+
+interface StoredFile {
+  /** Relative to the files folder, with `/`. */
+  readonly rel: string;
+  readonly abs: string;
+  readonly bytes: number;
+}
+
+/**
+ * Every stored file to back up, under `<org>/<area>/…`: plain files only,
+ * names of the store's own shape; links and anything else are counted as
+ * skipped, never followed.
+ */
+export async function storedFiles(
+  filesDir: string,
+  signal?: AbortSignal,
+): Promise<{ files: StoredFile[]; skipped: number }> {
+  const files: StoredFile[] = [];
+  let skipped = 0;
+  const walk = async (abs: string, rel: string, depth: number): Promise<void> => {
+    signal?.throwIfAborted();
+    const entries = await readdir(abs, { withFileTypes: true });
+    for (const e of entries) {
+      if (!NAME.test(e.name)) {
+        skipped++;
+        continue;
+      }
+      const childAbs = join(abs, e.name);
+      const childRel = `${rel}/${e.name}`;
+      if (e.isDirectory() && depth < 6) {
+        await walk(childAbs, childRel, depth + 1);
+      } else if (e.isFile()) {
+        const stat = await lstat(childAbs);
+        if (!stat.isFile()) {
+          skipped++;
+          continue;
+        }
+        files.push({ rel: childRel, abs: childAbs, bytes: stat.size });
+        if (files.length > MAX_FULL_FILES) throw new BackupError("write_failed", "too many files");
+      } else {
+        skipped++;
+      }
+    }
+  };
+  let orgs;
+  try {
+    orgs = await readdir(filesDir, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { files, skipped };
+    throw error;
+  }
+  for (const org of orgs) {
+    if (!org.isDirectory() || !ORG.test(org.name)) continue;
+    for (const area of STORE_AREAS) {
+      const abs = join(filesDir, org.name, area);
+      let stat;
+      try {
+        stat = await lstat(abs);
+      } catch {
+        continue;
+      }
+      if (!stat.isDirectory()) {
+        skipped++;
+        continue;
+      }
+      await walk(abs, `${org.name}/${area}`, 0);
+    }
+  }
+  files.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+  return { files, skipped };
+}
+
+/** Names of settings whose value may be a password, a key or a connection with one. */
+const SECRET_NAME =
+  /(URL|PASSWORD|PASS|SECRET|KEY|TOKEN|CREDENTIAL|AUTH|USER|DSN|COOKIE|SALT|PRIVATE|SMTP|MAIL)/i;
+
+/**
+ * The OCULUS_ settings as `NAME=value` lines, with the value of every one
+ * that may hold a password, a key or a connection string left out (its name
+ * kept, so the restorer knows to set it again).
+ */
+export function settingsText(env: Readonly<Record<string, string | undefined>>): string {
+  const lines = [
+    "# Oculus's settings when this backup was made. Passwords, secret keys,",
+    "# connection strings and mail settings are left out (marked below): set",
+    "# them again on the server you restore to.",
+  ];
+  for (const name of Object.keys(env).sort()) {
+    if (!/^OCULUS_[A-Z0-9_]{1,64}$/.test(name)) continue;
+    const value = env[name] ?? "";
+    const plain =
+      !SECRET_NAME.test(name) &&
+      !value.includes("://") &&
+      !value.includes("@") &&
+      /^[\x20-\x7e]{0,500}$/.test(value);
+    lines.push(plain ? `${name}=${value}` : `${name}=(left out: may hold a password or secret)`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+const README = `This is a full backup of an Oculus install: the database, every stored
+file and the settings without passwords or secret keys.
+
+It holds every private record, donor detail and account of the install. Keep it
+private, and keep a copy somewhere other than the server.
+
+To put it back on a server with Oculus installed (an empty database and an empty
+files folder), see "Restoring a backup" in Oculus's staff guide:
+
+    npm run restore -- <this file> --files-into <empty files folder>
+
+MANIFEST.json lists every file in this archive with its size and SHA-256.
+`;
+
+export interface FullBackupOptions {
+  /** The owner's connection (backup.ts). */
+  readonly connectionString: string;
+  /** The destination; must not exist. */
+  readonly file: string;
+  /** The stored files' folder (`OCULUS_FILES_DIR`); left out: no files. */
+  readonly filesDir?: string;
+  /** The settings written to settings.txt (secrets left out). */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly signal?: AbortSignal;
+  /** The database's size in bytes (tests); default asked of the server. */
+  readonly databaseBytes?: number;
+  /** Free bytes on the destination's disk (tests); default from statfs. */
+  readonly freeBytes?: number;
+  /** Makes the database backup (tests). */
+  readonly makeDatabase?: (file: string, signal?: AbortSignal) => Promise<void>;
+}
+
+/** The estimated size of a full backup, in bytes, and what it holds. */
+export async function estimateFullBackup(
+  connectionString: string | undefined,
+  filesDir: string | undefined,
+  databaseBytes?: number,
+): Promise<{ bytes: number; files: number; databaseBytes: number }> {
+  let dbBytes = databaseBytes ?? 0;
+  if (databaseBytes === undefined && connectionString !== undefined) {
+    const db = openDatabase(connectionString, { max: 1 });
+    try {
+      const rows = await db.rows<{ n: string }>(
+        sql`SELECT pg_catalog.pg_database_size(pg_catalog.current_database())::text AS n`,
+      );
+      dbBytes = Number(rows[0]?.n ?? "0");
+    } finally {
+      await db.close();
+    }
+  }
+  const { files } = filesDir === undefined ? { files: [] } : await storedFiles(filesDir);
+  const fileBytes = files.reduce((sum, f) => sum + f.bytes + 3 * 512, 0);
+  return { bytes: dbBytes + fileBytes + 64 * 1024, files: files.length, databaseBytes: dbBytes };
+}
+
+/** Writes all of `data` at the handle's position, tracking the hash and the count. */
+class ArchiveWriter {
+  written = 0;
+  constructor(private readonly handle: FileHandle) {}
+  async write(data: Buffer): Promise<void> {
+    let done = 0;
+    while (done < data.length) {
+      const { bytesWritten } = await this.handle.write(
+        data,
+        done,
+        data.length - done,
+        this.written,
+      );
+      done += bytesWritten;
+      this.written += bytesWritten;
+    }
+  }
+}
+
+/** Copies exactly `bytes` of `source` into the archive, returning its SHA-256. */
+async function copyEntry(
+  out: ArchiveWriter,
+  source: FileHandle,
+  bytes: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  const hash = createHash("sha256");
+  const chunk = Buffer.alloc(1024 * 1024);
+  let at = 0;
+  while (at < bytes) {
+    signal?.throwIfAborted();
+    const { bytesRead } = await source.read(chunk, 0, Math.min(chunk.length, bytes - at), at);
+    if (bytesRead === 0)
+      throw new BackupError("write_failed", "a stored file got shorter while it was copied");
+    const piece = chunk.subarray(0, bytesRead);
+    hash.update(piece);
+    await out.write(piece);
+    at += bytesRead;
+  }
+  await out.write(Buffer.alloc(padding(bytes)));
+  return hash.digest("hex");
+}
+
+async function addBytes(out: ArchiveWriter, path: string, data: Buffer, entries: ManifestEntry[]) {
+  await out.write(entryHeader(path, data.length));
+  await out.write(data);
+  await out.write(Buffer.alloc(padding(data.length)));
+  entries.push({
+    path,
+    bytes: data.length,
+    sha256: createHash("sha256").update(data).digest("hex"),
+  });
+}
+
+async function addFile(
+  out: ArchiveWriter,
+  path: string,
+  abs: string,
+  entries: ManifestEntry[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const source = await open(abs, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  try {
+    const stat = await source.stat();
+    if (!stat.isFile()) throw new BackupError("write_failed", "a stored file isn't a plain file");
+    await out.write(entryHeader(path, stat.size));
+    const sha256 = await copyEntry(out, source, stat.size, signal);
+    entries.push({ path, bytes: stat.size, sha256 });
+  } finally {
+    await source.close();
+  }
+}
+
+/** Makes a full backup at `options.file`. */
+export async function fullBackup(
+  options: FullBackupOptions,
+): Promise<{ file: string; manifest: FullManifest; bytes: number }> {
+  const { file, signal } = options;
+  const dir = dirname(file);
+  const stamp = randomBytes(6).toString("hex");
+  const temp = join(dir, `.${basename(file)}.${stamp}.partial`);
+  const dbTemp = join(dir, `.${basename(file)}.${stamp}.database`);
+  try {
+    await lstat(file);
+    throw new BackupError("exists", "a file with that name already exists");
+  } catch (error) {
+    if (error instanceof BackupError) throw error;
+  }
+  const { files, skipped } =
+    options.filesDir === undefined
+      ? { files: [], skipped: 0 }
+      : await storedFiles(options.filesDir, signal);
+  const estimate = await estimateFullBackup(
+    options.connectionString,
+    undefined,
+    options.databaseBytes,
+  );
+  const needed = estimate.bytes + files.reduce((sum, f) => sum + f.bytes + 3 * 512, 0);
+  let free = options.freeBytes;
+  if (free === undefined) {
+    const disk = await statfs(dir);
+    free = Number(disk.bavail) * Number(disk.bsize);
+  }
+  if (free < needed * 1.1 + MARGIN_BYTES) {
+    throw new FullBackupError("not_enough_space", "not enough free space for the full backup");
+  }
+  let handle: FileHandle | undefined;
+  try {
+    const makeDatabase =
+      options.makeDatabase ??
+      (async (target: string, s?: AbortSignal) => {
+        await databaseBackup({
+          connectionString: options.connectionString,
+          file: target,
+          ...(s === undefined ? {} : { signal: s }),
+        });
+      });
+    await makeDatabase(dbTemp, signal);
+    handle = await open(temp, "wx", 0o600);
+    const out = new ArchiveWriter(handle);
+    const entries: ManifestEntry[] = [];
+    await addBytes(out, `${FULL_ROOT}/README.txt`, Buffer.from(README, "utf8"), entries);
+    await addFile(out, `${FULL_ROOT}/database.oculus-backup`, dbTemp, entries, signal);
+    await addBytes(
+      out,
+      `${FULL_ROOT}/settings.txt`,
+      Buffer.from(settingsText(options.env ?? {}), "utf8"),
+      entries,
+    );
+    for (const f of files) {
+      await addFile(out, `${FULL_ROOT}/files/${f.rel}`, f.abs, entries, signal);
+    }
+    const manifest: FullManifest = {
+      format: FULL_FORMAT,
+      formatVersion: FULL_FORMAT_VERSION,
+      createdAt: new Date().toISOString(),
+      entries,
+      skipped,
+    };
+    const manifestBytes = Buffer.from(JSON.stringify(manifest), "utf8");
+    await out.write(entryHeader(`${FULL_ROOT}/MANIFEST.json`, manifestBytes.length));
+    await out.write(manifestBytes);
+    await out.write(Buffer.alloc(padding(manifestBytes.length)));
+    await out.write(ARCHIVE_END);
+    await handle.sync();
+    await handle.close();
+    handle = undefined;
+    try {
+      await link(temp, file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        throw new BackupError("exists", "a file with that name already exists");
+      }
+      throw new BackupError("write_failed", "the backup couldn't be put in place");
+    }
+    const stat = await lstat(file);
+    return { file, manifest, bytes: stat.size };
+  } finally {
+    await handle?.close().catch(() => undefined);
+    await rm(temp, { force: true });
+    await rm(dbTemp, { force: true });
+  }
+}

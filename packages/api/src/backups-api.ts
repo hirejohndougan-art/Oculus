@@ -8,6 +8,9 @@
  *   when the next backup is due (`next`), the latest runs, and whether
  *   backups can run here (`config`: the folder or its problem, and whether
  *   a connection for backups is set).
+ *   With `?estimate=full` (T-130c), also `estimate`: how big a full backup
+ *   would be now (the database's size and every stored file's) and the
+ *   free space in the backup folder, so the tab can say it before one runs.
  * - `PUT /api/system/backups` `{ enabled, frequency, weekday, minuteOfDay,
  *   timeZone, keep, kind }`, with `If-Match: "v<version>"`; a schedule never
  *   saved (version 0) is saved without `If-Match`.
@@ -26,12 +29,14 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { open, type FileHandle } from "node:fs/promises";
+import { open, statfs, type FileHandle } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import { isUserId, type UserId } from "@oculus/core";
 import {
   backupSettingsProblem,
   BACKUP_KINDS,
+  estimateFullBackup,
+  sql,
   createBackupLink,
   hasActiveSecondFactor,
   markBackupPartSent,
@@ -209,8 +214,27 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
         const next = settings.enabled
           ? nextScheduledAt(settings, options.now?.() ?? new Date())
           : undefined;
+        let estimate: Record<string, number | null> | undefined;
+        if (request.query.estimate === "full") {
+          const sizes = await db.rows<{ n: string }>(
+            sql`SELECT pg_catalog.pg_database_size(pg_catalog.current_database())::text AS n`,
+          );
+          const filesDir = env.OCULUS_FILES_DIR?.trim() ?? "";
+          const full = await estimateFullBackup(
+            undefined,
+            filesDir === "" ? undefined : filesDir,
+            Number(sizes[0]?.n ?? "0"),
+          );
+          let free: number | null = null;
+          if (!("problem" in config.place)) {
+            const disk = await statfs(config.place.dir).catch(() => undefined);
+            if (disk !== undefined) free = Number(disk.bavail) * Number(disk.bsize);
+          }
+          estimate = { bytes: full.bytes, files: full.files, freeBytes: free };
+        }
         reply.header("etag", `"v${String(settings.version)}"`);
         return {
+          ...(estimate === undefined ? {} : { estimate }),
           settings: settingsJson(settings),
           next: next?.toISOString() ?? null,
           runs: runs.map(runJson),

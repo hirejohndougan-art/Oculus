@@ -131,6 +131,17 @@ describe("the Backups tab's routes", () => {
     });
   });
 
+  it("says how big a full backup would be before it runs (T-130c)", async () => {
+    const read = await call("GET", "/api/system/backups?estimate=full", { as: "root" });
+    expect(read.status).toBe(200);
+    const estimate = read.json.estimate as { bytes: number; files: number };
+    expect(estimate.files).toBe(0);
+    expect(estimate.bytes).toBeGreaterThan(1024 * 1024);
+    expect((await call("GET", "/api/system/backups?estimate=full", { as: "manager" })).status).toBe(
+      403,
+    );
+  });
+
   it("asks a system manager to sign in again before changing anything", async () => {
     const put = await call("PUT", "/api/system/backups", { as: "stale", body: schedule });
     expect([put.status, put.json.error]).toEqual([403, "reauthentication_required"]);
