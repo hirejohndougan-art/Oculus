@@ -85,6 +85,8 @@ const ALL_TABLES = [
   "public_submissions",
   "record_identifiers",
   "record_shares",
+  "record_site_showing_events",
+  "record_site_showings",
   "record_term_index",
   "record_terms",
   "record_type_versions",
