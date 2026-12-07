@@ -1194,6 +1194,15 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         throw new Refusal(503, "unavailable");
       default:
         // Not an image, past the decoders' limits, or one the decoder refuses.
+        // A decoder's refusal is logged with its reason (S-308): the visitor
+        // still gets the 404, the install's log says why.
+        if (result.problem === "unrenderable") {
+          log({
+            event: "service_error",
+            operation: "iiif",
+            name: `unrenderable:${result.renderCode ?? "unknown"}`,
+          });
+        }
         throw NOT_FOUND();
     }
   };

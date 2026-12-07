@@ -167,6 +167,31 @@
   color: var(--text);
   cursor: pointer;
 }
+.settingsButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  cursor: pointer;
+}
+.settingsButton[data-hovered] {
+  background: var(--surface-soft);
+}
+.settingsButton[data-focus-visible] {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.cog {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
 .account[data-focus-visible] {
   outline: 3px solid var(--link);
   outline-offset: 2px;
