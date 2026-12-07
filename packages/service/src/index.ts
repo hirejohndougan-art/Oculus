@@ -272,6 +272,12 @@ export type {
 } from "./memberships.js";
 export type { GiftDesignationView, GiftOperations, GiftVersion, GiftView } from "./gifts.js";
 export type {
+  ResearcherOperations,
+  ResearcherView,
+  ResearcherVisitView,
+  ResearcherHistoryEntry,
+} from "./researchers.js";
+export type {
   AuthorityList,
   AuthorityOperations,
   AuthorityUses,
