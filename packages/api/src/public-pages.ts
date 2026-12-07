@@ -265,6 +265,18 @@ import type { DeedCopyMailInput } from "./mail-messages.js";
 import { assetVersion } from "./static-cache.js";
 import { searchAndItemCss } from "./public-search-css.js";
 import {
+  aboutPanel,
+  detailsPanel,
+  itemActions,
+  itemAside,
+  itemFacts,
+  itemKind,
+  itemNoun,
+  itemRights,
+  itemStory,
+  itemTabs,
+} from "./public-item-parts.js";
+import {
   MAX_CHIP_COUNTS,
   MAX_RESULTS_PAGE,
   RESULTS_PAGE_SIZE,
@@ -2200,87 +2212,86 @@ export function itemPage(
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
-  const terms = Object.entries(view.dublinCore).filter(
-    (entry): entry is [string, readonly string[]] =>
-      entry[0] !== "title" &&
-      Object.hasOwn(TERM_LABELS, entry[0]) &&
-      Array.isArray(entry[1]) &&
-      entry[1].length > 0,
-  );
-  const fields =
-    terms.length === 0
-      ? html``
-      : html`<dl class="fields">
-          ${terms.map(
-            ([term, values]) =>
-              html`<dt>${TERM_LABELS[term] ?? term}</dt>
-                ${values.map((v) => html`<dd>${termValueHtml(term, v)}</dd>`)}`,
-          )}
-        </dl>`;
+  const dc = view.dublinCore as Readonly<Record<string, readonly string[] | undefined>>;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
   const pictures = picturesOf(title, view);
-  const files =
-    view.files.length === 0
-      ? html``
-      : html`<section class="panel" aria-labelledby="item-files">
-          <h2 id="item-files">Files</h2>
-          <ul class="files">
-            ${view.files.map(
-              (f, n) =>
-                html`<li>
-                  <a href="${f.url}" download>Download file ${n + 1}</a>
-                  <span class="muted">(${kindText(f.mediaType)}, ${sizeText(f.size)})</span>
-                </li>`,
-            )}
-          </ul>
-          ${
-            images
-              ? html`<p>
-                  <a href="/iiif/${view.recordId}/manifest">IIIF manifest</a>
-                  <span class="muted">for viewers that show IIIF images</span>
-                </p>`
-              : ""
-          }
-        </section>`;
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
   // Shared and listed by its own address and description (T-088c2).
   const about = view.dublinCore.description?.find((v) => v.trim() !== "");
   // Shared with its first picture (T-088c4b): the one the page shows first.
   const image = origin === undefined ? undefined : sharedImageOf(origin, title, view);
+  const ownUrl = /^https?:\/\//.test(view.id) ? view.id : undefined;
   const shareParts = {
-    ...(/^https?:\/\//.test(view.id) ? { url: view.id } : {}),
+    ...(ownUrl === undefined ? {} : { url: ownUrl }),
     ...(about === undefined ? {} : { description: about }),
     ...(image === undefined ? {} : { image }),
   };
   const share = Object.keys(shareParts).length === 0 ? undefined : shareParts;
+  // S-204 (D-269): who, when, where and what first; technical details in a tab.
+  const noun = itemNoun(dc);
+  const kind = itemKind(dc);
+  const tab = view.tab ?? "about";
+  const contact = contactOf(look);
+  const panel =
+    tab === "details"
+      ? detailsPanel({
+          dc,
+          recordId: view.recordId,
+          siteName: look.siteName,
+          ...(ownUrl === undefined ? {} : { url: ownUrl }),
+          ...(view.partOf === undefined ? {} : { partOf: view.partOf }),
+          files: view.files.map((f) => ({
+            url: f.url,
+            kind: kindText(f.mediaType),
+            size: sizeText(f.size),
+          })),
+          manifest: images,
+          ead:
+            contents !== undefined ||
+            (dc.type ?? []).includes("http://purl.org/dc/dcmitype/Collection"),
+        })
+      : aboutPanel(dc, noun, contact);
+  const hasScript = view.files.some((f) => f.image !== undefined) || tab === "details";
   return pageReply(
     200,
     layout(look, {
       title,
       ...(share === undefined ? {} : { share }),
       main: html`<article class="item layout-${layoutName}">
-        <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
-        ${
-          view.sharedFrom === undefined
-            ? ""
-            : html`<p class="muted">
-                Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
-              </p>`
-        }
-        ${
-          view.partOf === undefined
-            ? ""
-            : html`<p class="part-of">
-                Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
-              </p>`
-        }
-        ${pictures}
-        <div class="item-body">
-          <section class="panel" aria-labelledby="item-about">
-            <h2 id="item-about">About this item</h2>
-            ${terms.length === 0 ? html`<p class="muted">No description has been published.</p>` : fields}
-          </section>
-          ${files}
+        <div class="item-top${pictures === "" ? "" : " has-picture"}">
+          ${pictures}
+          <div class="item-head">
+            ${kind === undefined ? "" : html`<p class="item-kind">${kind}</p>`}
+            <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
+            ${
+              view.sharedFrom === undefined
+                ? ""
+                : html`<p class="muted">
+                    Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
+                  </p>`
+            }
+            ${
+              view.partOf === undefined
+                ? ""
+                : html`<p class="part-of">
+                    Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
+                  </p>`
+            }
+            ${itemFacts(dc)} ${itemStory(dc)} ${itemActions(title, ownUrl, view.files[0])}
+            ${itemRights(dc)}
+          </div>
+        </div>
+        <div class="item-lower">
+          <div class="item-tabbed" id="item-tab">
+            ${itemTabs(view.recordId, tab, noun)}
+            <section
+              class="tab-panel"
+              aria-label="${tab === "details" ? "Technical details" : `About this ${noun}`}"
+            >
+              ${panel}
+            </section>
+          </div>
+          ${itemAside(dc, contact)}
         </div>
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
@@ -2289,10 +2300,19 @@ export function itemPage(
             ? html`<script src="/site/zoom.js?v=${ZOOM_VERSION}"></script>`
             : ""
         }
+        ${tab === "details" ? html`<script src="/site/search.js?v=${SEARCH_VERSION}"></script>` : ""}
       </article>`,
     }),
-    { script: view.files.some((f) => f.image !== undefined) },
+    { script: hasScript },
   );
+}
+
+/** The site's contact page, when its menus link one (S-203, S-204): a path on the site. */
+export function contactOf(look: Look): string | undefined {
+  return [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].find(
+    (link) =>
+      /contact/i.test(link.label) && link.href.startsWith("/") && !link.href.startsWith("//"),
+  )?.href;
 }
 
 /** The widest picture an item page shows before zooming (T-058d): a listed size. */
@@ -3591,9 +3611,7 @@ export function publicPages(options: PublicPageOptions): {
       decades = [];
     }
     const siteFacets = await siteFacetsOf();
-    const contact = [...(look.menus?.main ?? []), ...(look.menus?.footer ?? [])].find(
-      (link) => /contact/i.test(link.label) && link.href.startsWith("/"),
-    )?.href;
+    const contact = contactOf(look);
     return {
       ...(suggestion === undefined ? {} : { suggestion }),
       subjects: [...subjects]

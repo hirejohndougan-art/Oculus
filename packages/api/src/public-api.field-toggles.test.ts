@@ -127,7 +127,8 @@ describe("a site's field toggles on its public pages", () => {
   it("leave a hidden field out of the page, the JSON and the JSON-LD, on that site only", async () => {
     const before = await get(`/records/${onA1}`, BROWSER);
     expect(before.statusCode).toBe(200);
-    expect(before.body).toContain("<dt>Description</dt>");
+    // The description reads first, in larger type (S-204).
+    expect(before.body).toContain('<div class="item-description">');
     expect(before.body).toContain("Tin.");
 
     await hideOnA1({ "t-object": ["note"] });
@@ -136,7 +137,7 @@ describe("a site's field toggles on its public pages", () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("An invented toggled lantern");
     expect(page.body).not.toContain("Tin.");
-    expect(page.body).not.toContain("<dt>Description</dt>");
+    expect(page.body).not.toContain('<div class="item-description">');
     // The rights statement always shows (it can't be hidden, D-164).
     expect(page.body).toContain("rightsstatements.org/vocab/InC/1.0/");
     const data = await get(`/records/${onA1}`, "application/json");

@@ -419,7 +419,8 @@ describe("a public record's page", () => {
     expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
     expect(String(r.headers["content-security-policy"])).not.toContain("script-src");
     expect(r.body).toContain("<h1>An invented &lt;lantern&gt; &amp; lamp</h1>");
-    expect(r.body).toContain("<dt>Description</dt>");
+    // The description reads first, in larger type (S-204).
+    expect(r.body).toContain('<div class="item-description">');
     expect(r.body).toContain("Tin.");
     expect(r.body).toContain('<a href="http://rightsstatements.org/vocab/InC/1.0/">');
     expect(r.body).not.toContain("Back room.");
@@ -435,7 +436,13 @@ describe("a public record's page", () => {
   });
 
   it("lists a digital asset's files by number and type, never by name, with its IIIF manifest", async () => {
-    const r = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    // In the Technical details tab (S-204); the first block has one Download.
+    const first = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    expect(first.body).toContain(
+      `href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download>Download</a>`,
+    );
+    expect(first.body).not.toContain("Private");
+    const r = await get(`/records/${ids.asset ?? ""}?tab=details`, BROWSER);
     expect(r.statusCode).toBe(200);
     expect(r.body).toContain(
       `href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download`,

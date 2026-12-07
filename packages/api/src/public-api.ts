@@ -206,6 +206,8 @@ export interface PublicItemView {
   readonly partOf?: { readonly url: string; readonly title: string };
   /** The page of its contents asked for (`?page=`, from 1), for an archival unit (T-080c). */
   readonly contentsPage?: number;
+  /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
+  readonly tab?: "about" | "details";
 }
 
 /** A file's IIIF image service as an item page shows it (T-058d, D-163). */
@@ -1444,7 +1446,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         } finally {
           slots.give();
         }
-        const pages = wantsPage(request.headers.accept) ? options.pages : undefined;
+        // `?format=json` (S-204's "JSON-LD and Dublin Core" link): the
+        // record's public JSON, as for a request that doesn't ask for a page.
+        const asJson = request.query.format === "json";
+        const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
+        const tab = request.query.tab === "details" ? ("details" as const) : undefined;
         if (result.ok) {
           const out = result.value;
           if (pages !== undefined) {
@@ -1541,6 +1547,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               contentsPage: contentsPageOf(request),
               dublinCore: out.dublinCore,
               files: shownFiles,
+              ...(tab === undefined ? {} : { tab }),
               ...(partOf === undefined ? {} : { partOf }),
             });
             if (shown !== undefined) return shown;
@@ -1579,6 +1586,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 mediaType: f.mediaType,
               })),
               sharedFrom: { site: home.siteName, organization: home.organizationName },
+              ...(tab === undefined ? {} : { tab }),
             });
             if (shown !== undefined) return shown;
           }

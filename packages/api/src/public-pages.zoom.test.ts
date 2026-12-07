@@ -83,6 +83,7 @@ describe("the item page's pictures (T-058d)", () => {
     expect(plain.script ?? false).toBe(false);
     expect(plain.body).not.toMatch(/<script/i);
     expect(plain.body).not.toContain('class="zoom"');
-    expect(plain.body).toContain("Download file 1");
+    // One Download in the first block (S-204); the numbered list is in Technical details.
+    expect(plain.body).toContain(">Download</a>");
   });
 });
