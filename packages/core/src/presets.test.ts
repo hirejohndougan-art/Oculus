@@ -3,6 +3,9 @@ import {
   DACS_ARCHIVAL_UNIT_PRESET,
   DCTERMS_NAMESPACE,
   DIGITAL_ASSET_PRESET,
+  EAD_DACS_FIELDS,
+  ISADG_ARCHIVAL_UNIT_PRESET,
+  RAD_ARCHIVAL_UNIT_PRESET,
   RIGHTS_FIELD_KEY,
   SPECTRUM_OBJECT_PRESET,
   STANDARD_PRESETS,
@@ -64,9 +67,11 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  it("lists the three presets", () => {
+  it("lists the five presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
+      "isadg-archival-unit",
+      "rad-archival-unit",
       "spectrum-object",
       "dublin-core-digital-asset",
     ]);
@@ -166,11 +171,15 @@ describe("standard presets", () => {
     expect(DIGITAL_ASSET_PRESET.appliesTo).toEqual(["digital_asset"]);
   });
 
-  it("can be used side by side by one organization (distinct keys and kinds)", () => {
+  // T-137a changed this test: the ISAD(G) and RAD presets are a choice
+  // beside DACS for archival units, so kinds are no longer one per preset.
+  it("can be used side by side by one organization (distinct keys; one preset per kind but archival units)", () => {
     const keys = new Set(STANDARD_PRESETS.map((p) => p.key));
     expect(keys.size).toBe(STANDARD_PRESETS.length);
-    const kinds = STANDARD_PRESETS.flatMap((p) => p.appliesTo);
+    const kinds = STANDARD_PRESETS.flatMap((p) => p.appliesTo).filter((k) => k !== "archival_unit");
     expect(new Set(kinds).size).toBe(kinds.length);
+    expect(ISADG_ARCHIVAL_UNIT_PRESET.appliesTo).toEqual(["archival_unit"]);
+    expect(RAD_ARCHIVAL_UNIT_PRESET.appliesTo).toEqual(["archival_unit"]);
   });
 
   it("no preset is for one organization", () => {
@@ -183,6 +192,8 @@ describe("standard presets", () => {
     expect(standardPreset("dacs-archival-unit")).toBe(DACS_ARCHIVAL_UNIT_PRESET);
     expect(standardPreset("spectrum-object")).toBe(SPECTRUM_OBJECT_PRESET);
     expect(standardPreset("dublin-core-digital-asset")).toBe(DIGITAL_ASSET_PRESET);
+    expect(standardPreset("isadg-archival-unit")).toBe(ISADG_ARCHIVAL_UNIT_PRESET);
+    expect(standardPreset("rad-archival-unit")).toBe(RAD_ARCHIVAL_UNIT_PRESET);
     for (const key of ["constructor", "__proto__", "toString", "DACS-archival-unit", "", 1, null]) {
       expect(standardPreset(key)).toBeUndefined();
     }
@@ -325,6 +336,27 @@ describe("visibility", () => {
       "comments",
     ]);
     expect(staff(DIGITAL_ASSET_PRESET)).toEqual(["source", "rights_holder", "digitization_notes"]);
+    expect(staff(ISADG_ARCHIVAL_UNIT_PRESET)).toEqual([
+      "custodial_history",
+      "acquisition_source",
+      "appraisal",
+      "originals_location",
+      "copies_location",
+      "notes",
+      "description_control",
+      "description_rules",
+      "description_dates",
+      "storage_location",
+    ]);
+    expect(staff(RAD_ARCHIVAL_UNIT_PRESET)).toEqual([
+      "custodial_history",
+      "acquisition_source",
+      "originals_location",
+      "copies_location",
+      "notes",
+      "description_control",
+      "storage_location",
+    ]);
   });
 
   it("anything about provenance, custody, owners, sources, donors, location, valuation or notes is staff", () => {
@@ -463,5 +495,144 @@ describe("records checked against the presets", () => {
         own(DIGITAL_ASSET_PRESET),
       ).map((i) => i.code),
     ).toEqual(["wrong_template"]);
+  });
+});
+
+describe("ISAD(G) and RAD presets (T-137a, D-292)", () => {
+  const dacs = new Map(DACS_ARCHIVAL_UNIT_PRESET.fields.map((f) => [f.key, f]));
+
+  it("cites all 26 ISAD(G) elements by number, the title and level being the record's own", () => {
+    const cited = new Set(
+      ISADG_ARCHIVAL_UNIT_PRESET.fields
+        .flatMap((f) => f.standards ?? [])
+        .filter((s) => s.standard === "isadg")
+        .map((s) => /^(3\.\d\.\d) /.exec(s.element)?.[1])
+        .filter((n): n is string => n !== undefined),
+    );
+    const all = [
+      ["3.1", 5],
+      ["3.2", 4],
+      ["3.3", 4],
+      ["3.4", 5],
+      ["3.5", 4],
+      ["3.6", 1],
+      ["3.7", 3],
+    ].flatMap(([area, n]) =>
+      Array.from({ length: n as number }, (_, i) => `${area as string}.${String(i + 1)}`),
+    );
+    expect(all).toHaveLength(26);
+    // 3.1.2 Title and 3.1.4 Level of description are the record's title and level.
+    expect(all.filter((n) => !cited.has(n))).toEqual(["3.1.2", "3.1.4"]);
+  });
+
+  it("RAD fields cite chapter 1 rules, or ISAD(G) where RAD has no rule", () => {
+    for (const f of RAD_ARCHIVAL_UNIT_PRESET.fields) {
+      for (const s of f.standards ?? []) {
+        if (s.standard === "rad")
+          expect(s.element, f.key).toMatch(/^(1\.\d+[A-Z]\d*[a-z]? \S.*|Access points)$/);
+        else expect(["isadg", "spectrum"], f.key).toContain(s.standard);
+      }
+    }
+    expect(fieldOf(RAD_ARCHIVAL_UNIT_PRESET, "scope_and_content").standards).toEqual([
+      { standard: "rad", element: "1.7D Scope and content" },
+    ]);
+  });
+
+  it.each([ISADG_ARCHIVAL_UNIT_PRESET, RAD_ARCHIVAL_UNIT_PRESET].map((p) => [p.key, p] as const))(
+    "%s keeps DACS's key, kind, repetition and inheritance for every element they share",
+    (_key, preset) => {
+      for (const f of preset.fields) {
+        const d = dacs.get(f.key);
+        if (d === undefined) continue;
+        expect([f.kind, f.repeatable, f.inherited, f.visibility], f.key).toEqual([
+          d.kind,
+          d.repeatable,
+          d.inherited,
+          d.visibility,
+        ]);
+      }
+    },
+  );
+
+  it.each([ISADG_ARCHIVAL_UNIT_PRESET, RAD_ARCHIVAL_UNIT_PRESET].map((p) => [p.key, p] as const))(
+    "%s fields reach EAD through the same keys DACS uses",
+    (_key, preset) => {
+      const keys = new Set(preset.fields.map((f) => f.key));
+      const mapped = EAD_DACS_FIELDS.filter((m) => keys.has(m.field)).map((m) => m.field);
+      for (const k of [
+        "reference_code",
+        "date",
+        "extent",
+        "creators",
+        "admin_bio_history",
+        "custodial_history",
+        "scope_and_content",
+        "arrangement",
+        "access_conditions",
+        "reproduction_and_use",
+        "languages",
+        "acquisition_source",
+        "originals_location",
+        "copies_location",
+        "related_materials",
+        "accruals",
+        "notes",
+        "subjects",
+        "places",
+        "description_control",
+      ]) {
+        expect(mapped, k).toContain(k);
+      }
+    },
+  );
+
+  it("only ISAD(G)'s two description control elements are new keys", () => {
+    const fresh = (p: TemplatePreset) => p.fields.map((f) => f.key).filter((k) => !dacs.has(k));
+    expect(fresh(ISADG_ARCHIVAL_UNIT_PRESET)).toEqual(["description_rules", "description_dates"]);
+    expect(fresh(RAD_ARCHIVAL_UNIT_PRESET)).toEqual([]);
+  });
+
+  it("a DACS record passes the ISAD(G) and RAD templates unchanged", () => {
+    const made = makeIdentifierChecker(
+      [
+        {
+          key: "call_number",
+          label: "Call number",
+          organizationId: ORG,
+          uniqueness: "current",
+          public: true,
+        },
+      ],
+      ORG,
+    );
+    if (!made.ok) throw new Error(JSON.stringify(made.issues));
+    const fields = {
+      reference_code: { type: "call_number", value: "MS-0001.1" },
+      repository: "An invented historical society, Example Town",
+      date: "1909",
+      extent: ["1 photograph"],
+      scope_and_content: "A photograph of the station and park.",
+      access_conditions: "Open to researchers.",
+      languages: [{ label: "English" }],
+      [RIGHTS_FIELD_KEY]: RIGHTS,
+      acquisition_source: "Invented donor, 2001.",
+    };
+    for (const preset of [ISADG_ARCHIVAL_UNIT_PRESET, RAD_ARCHIVAL_UNIT_PRESET]) {
+      expect(
+        checkRecordAgainstTemplate(record("archival_unit", fields, preset.key), own(preset), {
+          checkers: { identifier: made.value },
+        }),
+        preset.key,
+      ).toEqual([]);
+      const missing = checkRecordAgainstTemplate(
+        record("archival_unit", { scope_and_content: "Only this." }, preset.key),
+        own(preset),
+      );
+      expect(missing.map((i) => i.path.join(".")).sort(), preset.key).toEqual([
+        "fields.date",
+        "fields.extent",
+        "fields.reference_code",
+      ]);
+    }
   });
 });
