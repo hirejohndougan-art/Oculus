@@ -34,10 +34,8 @@ import { isAbsolute, join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
 import nodemailer from "nodemailer";
 import {
-  executable,
-  findTools,
+  findToolsAtLeast,
   readCronRuns,
-  toolMajor,
   sql,
   type CronRuns,
   type Queryable,
@@ -93,8 +91,12 @@ export interface HostCheckDeps {
   readonly tryListen: () => Promise<void>;
   /** Starts `node -e ""` and waits for it. */
   readonly tryChild: () => Promise<void>;
-  /** The PostgreSQL client tools' folder and major version, or why not. */
-  readonly pgTools: (env: Env) => Promise<{ readonly major: number }>;
+  /**
+   * The major version of the PostgreSQL client tools: the first found at
+   * least `minMajor` (the server's), else the newest found (S-175), or why
+   * there are none.
+   */
+  readonly pgTools: (env: Env, minMajor: number) => Promise<{ readonly major: number }>;
   /** Whether clamd answers. */
   readonly clamdAnswers: (env: Env) => Promise<boolean>;
   /** Connects to the mail server, starts TLS and signs in, sending nothing. */
@@ -179,22 +181,11 @@ export const defaultHostCheckDeps: HostCheckDeps = {
         else reject(error instanceof Error ? error : new Error("failed"));
       });
     }),
-  pgTools: async (env) => {
-    const dir = await findTools({ ...env }, ["pg_dump", "pg_restore"]);
-    const text = await new Promise<string>((resolve, reject) => {
-      execFile(
-        join(dir, executable("pg_dump")),
-        ["--version"],
-        { timeout: PROBE_TIMEOUT_MS, env: { PATH: env.PATH ?? "/usr/bin:/bin", LC_ALL: "C" } },
-        (error, stdout) => {
-          if (error === null) resolve(stdout);
-          else reject(error instanceof Error ? error : new Error("failed"));
-        },
-      );
-    });
-    const major = toolMajor(text);
-    if (major === undefined) throw new Error("unreadable version");
-    return { major };
+  pgTools: async (env, minMajor) => {
+    // pg_dump's version stands for the pair: toolCandidates only lists
+    // folders that hold both.
+    const found = await findToolsAtLeast({ ...env }, ["pg_dump", "pg_restore"], minMajor);
+    return { major: found.major };
   },
   clamdAnswers: async (env) => {
     const settings = scannerFromEnv(env);
@@ -518,7 +509,7 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
   );
   // Backups: pg_dump and pg_restore of the server's version or newer.
   try {
-    const tools = await withTimeout(deps.pgTools(input.env));
+    const tools = await withTimeout(deps.pgTools(input.env, major));
     out.push(
       tools.major >= major
         ? {
@@ -533,8 +524,8 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
             label: "Backups",
             status: "warning",
             using: "none",
-            detail: `pg_dump is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up.`,
-            fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder.`,
+            detail: `The newest pg_dump found is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).`,
+            fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.`,
           },
     );
   } catch {
@@ -544,8 +535,8 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
       status: "warning",
       using: "none",
       detail:
-        "pg_dump and pg_restore weren't found, so Oculus can't make backups or the backup before an update here.",
-      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder), or ask your host for its database backups and keep them.",
+        "pg_dump and pg_restore weren't found, so Oculus can't make backups or the backup before an update here. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).",
+      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder). Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.",
     });
   }
   return out;

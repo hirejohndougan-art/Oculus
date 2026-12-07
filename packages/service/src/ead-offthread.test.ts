@@ -13,6 +13,9 @@ import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { planInThread, runEadPlan, type EadPlanJob } from "./ead-offthread.js";
 
 const root = join(import.meta.dirname, "..", "..", "..");
+const heapFlagSet = `${process.env.NODE_OPTIONS ?? ""} ${process.execArgv.join(" ")}`.includes(
+  "--max-old-space-size",
+);
 let built = "";
 let coreModule = "";
 
@@ -102,17 +105,25 @@ describe("the worker", () => {
     expect(next.ok).toBe(true);
   });
 
-  it("ends a worker that runs out of memory, refusing only that file", async () => {
-    const result = await runEadPlan(job(many(3000)), {
-      coreModule,
-      noFallback: true,
-      heapMb: 8,
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok && "issues" in result) expect(result.issues[0]?.code).toBe("unreadable");
-    const next = await runEadPlan(job(EAD2002_SAMPLE), { coreModule, noFallback: true });
-    expect(next.ok).toBe(true);
-  });
+  // A process-wide --max-old-space-size (NODE_OPTIONS, as some hosts and
+  // sandboxes set) overrides a worker's own memory limit, so there is no
+  // ceiling to hit: this test can only pass without one. That case has its
+  // own tests in ead-offthread-shared.test.ts (S-174, D-272). Changed because
+  // the test was wrong where NODE_OPTIONS sets the flag (it failed on main).
+  it.skipIf(heapFlagSet)(
+    "ends a worker that runs out of memory, refusing only that file",
+    async () => {
+      const result = await runEadPlan(job(many(3000)), {
+        coreModule,
+        noFallback: true,
+        heapMb: 8,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok && "issues" in result) expect(result.issues[0]?.code).toBe("unreadable");
+      const next = await runEadPlan(job(EAD2002_SAMPLE), { coreModule, noFallback: true });
+      expect(next.ok).toBe(true);
+    },
+  );
 
   it("leaves the event loop free while a large file is read", async () => {
     let ticks = 0;

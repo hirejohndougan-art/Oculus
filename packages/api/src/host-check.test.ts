@@ -472,6 +472,24 @@ describe("the database", () => {
     const ok = await check({}, {}, { db: fakeDb("170002") });
     expect(of(ok, "backups")).toMatchObject({ status: "ok", using: "pg_dump and pg_restore 17" });
   });
+
+  it("asks for tools at least as new as the server, and says what a database update needs without them (S-175)", async () => {
+    const asked: number[] = [];
+    await check(
+      {},
+      {
+        pgTools: (_env, minMajor) => {
+          asked.push(minMajor);
+          return Promise.resolve({ major: 17 });
+        },
+      },
+      { db: fakeDb("170002") },
+    );
+    expect(asked).toEqual([17]);
+    const missing = await check({}, { pgTools: fail("ENOENT") }, { db: fakeDb("170002") });
+    expect(of(missing, "backups")?.detail).toContain("confirms the host's own backup");
+    expect(of(missing, "backups")?.fix).toContain("Site Tools, Security, Backups");
+  });
 });
 
 describe("images, scanning, email, outgoing connections", () => {
