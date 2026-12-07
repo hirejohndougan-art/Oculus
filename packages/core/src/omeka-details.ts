@@ -162,23 +162,41 @@ export function omekaDetailFieldDefinition(field: OmekaDetailField): FieldDefini
   });
 }
 
+/** The longest label read; a longer one names no field. */
+const MAX_LABEL = 80;
+/** The longest value text read; longer lines stay (no field takes more). */
+const MAX_VALUE = 2100;
+
 /**
  * A label as compared: lower case, `dcterms:`/`dc:` and a leading `Omeka`
  * dropped, `_` and `-` as spaces. `alsoInBrackets` keeps what is in
  * brackets ("Subject (LCSH)" → "subject lcsh"); without it, bracketed text
  * is dropped ("Rights holder (dcterms:rightsHolder)" → "rights holder").
+ * Labels are at most MAX_LABEL characters, so these patterns stay cheap.
  */
 export function normalizedLabel(label: string, alsoInBrackets: boolean): string {
-  let s = label.toLowerCase();
+  let s = label.slice(0, MAX_LABEL).toLowerCase();
   s = alsoInBrackets ? s.replace(/[()[\]]/g, " ") : s.replace(/\([^)]*\)|\[[^\]]*\]/g, " ");
   s = s.replace(/\b(?:dcterms|dc)\s*[:.]\s*/g, " ");
   s = s.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
   return s.replace(/^omeka(?: s)?(?: item)? /, "");
 }
 
-/** The field a note's label names, if any. */
+/** A bracket holding only a Dublin Core term's name, such as `(dcterms:rightsHolder)`. */
+const TERM_IN_BRACKETS = /^\s*(?:dcterms|dc)\s*[:.]\s*[a-z]+\s*$/i;
+
+/**
+ * The field a note's label names, if any. Bracketed text is dropped only
+ * when every bracket names a Dublin Core term: "Identifier (internal, do
+ * not publish)" names no field.
+ */
 export function omekaDetailFieldNamed(label: string): OmekaDetailField | undefined {
-  return BY_NAME.get(normalizedLabel(label, true)) ?? BY_NAME.get(normalizedLabel(label, false));
+  if (label.length > MAX_LABEL) return undefined;
+  const whole = BY_NAME.get(normalizedLabel(label, true));
+  if (whole !== undefined) return whole;
+  const brackets = [...label.matchAll(/\(([^)]*)\)|\[([^\]]*)\]/g)].map((m) => m[1] ?? m[2] ?? "");
+  if (brackets.length === 0 || !brackets.every((b) => TERM_IN_BRACKETS.test(b))) return undefined;
+  return BY_NAME.get(normalizedLabel(label, false));
 }
 
 /** One line of a note that names a field. */
@@ -190,34 +208,68 @@ export interface OmekaDetailLine {
   readonly values: readonly JsonValue[] | undefined;
 }
 
-const LINE =
-  /^\s*(?:[-*•]\s*)?((?:(?:dcterms|dc)\s*:\s*)?(?:[^:()]|\([^():]{0,40}:?[^():]{0,40}\)){1,80}?)\s*:\s*(.*?)\s*$/i;
 /** Control characters (but tab), lone surrogates and non-characters: never moved (public output refuses them). */
 const NOT_PLAIN =
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
   /[\u0000-\u0008\u000a-\u001f\u007f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const URL = /https?:\/\/[^\s<>"'()[\]]+/gi;
+/** Another `Label:` inside a value ("DS1 Rights: In Copyright"): the line stays. */
+const ANOTHER_LABEL = /[A-Za-z)\]]\s?:(?:\s|$)/;
+
+/**
+ * A line's label and value, read by hand (no backtracking pattern runs on
+ * the whole line, S-183 review): an optional bullet, an optional
+ * `dcterms:`/`dc:`, then the label up to the first `:` outside brackets.
+ */
+function splitLine(text: string): { label: string; value: string } | undefined {
+  let s = text.trim();
+  if (s.length === 0 || s.length > MAX_LABEL + MAX_VALUE + 20) return undefined;
+  if (s.startsWith("-") || s.startsWith("*") || s.startsWith("•")) s = s.slice(1).trimStart();
+  let prefix = "";
+  for (const p of ["dcterms:", "dc:"]) {
+    if (s.slice(0, p.length).toLowerCase() === p) {
+      prefix = p;
+      s = s.slice(p.length).trimStart();
+      break;
+    }
+  }
+  let depth = 0;
+  let at = -1;
+  for (let i = 0; i < Math.min(s.length, MAX_LABEL + 1); i++) {
+    const c = s[i];
+    if (c === "(" || c === "[") depth++;
+    else if ((c === ")" || c === "]") && depth > 0) depth--;
+    else if (c === ":" && depth === 0) {
+      at = i;
+      break;
+    }
+  }
+  if (at <= 0) return undefined;
+  return { label: prefix + s.slice(0, at).trim(), value: s.slice(at + 1).trim() };
+}
 
 /** The lines of a note that name a detail field, with their values. */
 export function findOmekaDetailLines(notes: string): readonly OmekaDetailLine[] {
   const out: OmekaDetailLine[] = [];
   const lines = notes.split(/\r\n|\r|\n/);
   lines.forEach((text, line) => {
-    const m = LINE.exec(text);
-    if (m === null) return;
-    const field = omekaDetailFieldNamed(m[1] ?? "");
+    const parts = splitLine(text);
+    if (parts === undefined) return;
+    const field = omekaDetailFieldNamed(parts.label);
     if (field === undefined) return;
-    out.push(Object.freeze({ line, field, values: valuesOf(field, m[2] ?? "") }));
+    out.push(Object.freeze({ line, field, values: valuesOf(field, parts.value) }));
   });
   return Object.freeze(out);
 }
 
 function valuesOf(field: OmekaDetailField, text: string): readonly JsonValue[] | undefined {
+  if (text.length === 0 || text.length > MAX_VALUE || NOT_PLAIN.test(text)) return undefined;
+  if (ANOTHER_LABEL.test(text.replace(URL, " "))) return undefined;
   const parts = text
-    .split(/\s*;\s*|\s+\|\s+/)
+    .split(/;|\s\|\s/)
     .map((p) => p.trim())
     .filter((p) => p !== "");
-  if (parts.length === 0 || NOT_PLAIN.test(text)) return undefined;
+  if (parts.length === 0) return undefined;
   if (field.kind === "text") return Object.freeze(parts);
   const links: JsonValue[] = [];
   for (const part of parts) {
@@ -332,6 +384,11 @@ export function planOmekaDetails(
       }
       const current = Object.hasOwn(next, def.key) ? next[def.key] : undefined;
       if (def.repeatable) {
+        if (current !== undefined && current !== null && !Array.isArray(current)) {
+          // One value where a list belongs (stored before the field took several): never replaced.
+          keep("has_value");
+          continue;
+        }
         const list = Array.isArray(current) ? [...(current as JsonValue[])] : [];
         const fresh = values.filter(
           (v, i) => !list.some((x) => same(x, v)) && values.findIndex((y) => same(y, v)) === i,

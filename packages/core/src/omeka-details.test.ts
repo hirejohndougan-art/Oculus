@@ -227,4 +227,48 @@ describe("planOmekaDetails", () => {
     const plan = planOmekaDetails({ staff_notes: "Format: a\u0000b" }, template(), "staff_notes");
     expect(plan.changed).toBe(false);
   });
+
+  it("never moves a bracketed label that isn't a term's name, or a line with another label on it", () => {
+    expect(omekaDetailFieldNamed("Identifier (internal, do not publish)")).toBeUndefined();
+    expect(omekaDetailFieldNamed("Rights holder (dcterms:rightsHolder)")?.key).toBe(
+      "rights_holder",
+    );
+    const plan = planOmekaDetails(
+      {
+        staff_notes:
+          "Identifier (internal, do not publish): X1\nIdentifier: DS24 Rights: In Copyright\nFormat: Photograph",
+      },
+      template(),
+      "staff_notes",
+    );
+    expect(plan.fields.identifier).toBeUndefined();
+    expect(plan.fields.format).toEqual(["Photograph"]);
+    expect(plan.fields.staff_notes).toBe(
+      "Identifier (internal, do not publish): X1\nIdentifier: DS24 Rights: In Copyright",
+    );
+  });
+
+  it("never replaces a single value stored where a list belongs", () => {
+    const plan = planOmekaDetails(
+      { format: "Print", staff_notes: "Format: Photograph" },
+      template(),
+      "staff_notes",
+    );
+    expect(plan.changed).toBe(false);
+    expect(plan.kept[0]?.reason).toBe("has_value");
+  });
+
+  it("reads hostile notes in linear time", () => {
+    const hostile = [
+      " ".repeat(100_000) + "(",
+      "Identifier:" + " ".repeat(90_000) + "x",
+      "LCSH: " + " ".repeat(50_000) + ";",
+      "(".repeat(50_000),
+      "a".repeat(99_000) + ":",
+    ];
+    const started = Date.now();
+    for (const notes of hostile)
+      planOmekaDetails({ staff_notes: notes }, template(), "staff_notes");
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });

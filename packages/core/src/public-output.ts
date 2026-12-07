@@ -112,11 +112,9 @@
  *
  * Three forms come out of one call, from the same checked values:
  * - `dublinCore`: term → list of text, using the DCMI Metadata Terms names
- *   (`title`, `created`, `spatial` …). It starts with the title, the
- *   record's own mapped identifiers and then its public URL as `identifier`
- *   (so the first identifier is the item's number when it has one, S-183),
- *   and its DCMI type as a `type` (when the kind has one), then the other
- *   mapped values. It is text only: terms and places
+ *   (`title`, `created`, `spatial` …). It starts with the title, the record's
+ *   public URL as an `identifier` and its DCMI type as a `type` (when the
+ *   kind has one), then the mapped values. It is text only: terms and places
  *   by label, links and rights by URL.
  * - `jsonLd` (and `jsonLdText`): a compacted JSON-LD document with an inline
  *   `@context` for `dcterms:`, `dcmitype:` and `rdfs:`, `@id` from the
@@ -1534,9 +1532,6 @@ function dublinCoreValues(
     else list.push(text);
   };
   for (const v of terms.get("title") ?? []) add("title", v.text);
-  // The record's own numbers first, its address last (S-183): a page or a
-  // citation that shows one identifier shows the item's number.
-  for (const v of terms.get("identifier") ?? []) add("identifier", v.text);
   add("identifier", recordUrl);
   // The DCMI Type Vocabulary types only; Agent and Location are classes, not types.
   for (const type of types) {
@@ -1546,7 +1541,7 @@ function dublinCoreValues(
   }
   let chars = 0;
   for (const [term, values] of terms) {
-    if (term === "title" || term === "identifier") continue;
+    if (term === "title") continue;
     for (const v of values) add(term, v.text);
   }
   for (const list of lists.values()) for (const text of list) chars += text.length;
