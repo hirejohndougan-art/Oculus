@@ -169,10 +169,10 @@ const COVERED = [
   // 0331 (T-155b1, E1) adds the subject `relationship_type` to
   // definition_events' subject check: the 0128 test above covers it.
   "0331_relationship_types.sql",
-  // 0332 (T-142a, E1) lets a custom role hold the Finances permissions:
+  // 0335 (T-142a, E1) lets a custom role hold the Finances permissions:
   // custom_roles' permissions check is dropped and added again, wider. Its
   // rows are written and upgraded by a test of their own below.
-  "0332_finances_permission.sql",
+  "0335_finances_permission.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -708,8 +708,8 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
   });
 
-  it("keeps custom roles through 0332, which then may hold the Finances permissions", async () => {
-    const { db, url } = await migratedTo("0332");
+  it("keeps custom roles through 0335, which then may hold the Finances permissions", async () => {
+    const { db, url } = await migratedTo("0335");
     const org = randomUUID();
     const user = randomUUID();
     await db.transaction(async (q) => {
@@ -735,7 +735,7 @@ describe("upgrading a database that holds data", () => {
       db.execute(treasurer("treasurer", "{donors.view,finances.view,finances.edit}")),
     ).rejects.toThrow();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0332_finances_permission.sql");
+    expect(result.applied).toContain("0335_finances_permission.sql");
     expect(await rows()).toEqual(before);
     await db.execute(treasurer("treasurer", "{donors.view,finances.view,finances.edit}"));
     // Amounts only with donors.view, and recording them only with seeing them.

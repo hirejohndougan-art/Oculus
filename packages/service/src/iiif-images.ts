@@ -78,7 +78,16 @@ export type IiifProblem =
 
 export type IiifResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly problem: IiifProblem }
+  | {
+      readonly ok: false;
+      readonly problem: IiifProblem;
+      /**
+       * Why the decoder didn't make it, for the server's log only (`killed`,
+       * `refused`, `not_here`, `failed`, …): a 404 alone said nothing on the
+       * live site, where every rendering failed (S-308).
+       */
+      readonly renderCode?: string;
+    }
   | {
       readonly ok: false;
       readonly problem: "bad_request";
@@ -251,7 +260,11 @@ export async function iiifImage(
         until: forGood ? Infinity : Date.now() + RETRY_FAILED_MS,
       });
     }
-    return { ok: false, problem: forGood || notHere ? "unrenderable" : "busy" };
+    return {
+      ok: false,
+      problem: forGood || notHere ? "unrenderable" : "busy",
+      renderCode: result.code,
+    };
   }
   // Kept only while the disk has room above the uploads' reserve (S-079b):
   // a rendering is never worth an upload refused for space.

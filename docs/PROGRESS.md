@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 15:50 CT — E2 — T-192a The new field kinds in core
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: packages/core/src/field-kinds.ts (number, measurement, money, yes_no, duration, coordinates, email, phone: shapes, checks, words); templates.ts (the kinds, `min`/`max` on numbers, `kind_staff_only` for public money, email and phone); public output, EAD notes and report cells write the words; `number_range_narrowed` template change; admin keeps the new kinds as stored (offered from T-192b)
+- Decisions: D-335; S-296 filed (needs John: a public opt-in for money, email or phone?)
+- Review: independent subagent (fixes made: admin no longer rewrites the kinds, reports and EAD use checked words, data-only copies, number words, stricter phone and email)
+- Gate: PASS (npm run gate on autopilot/T-192a with main as of 14:30 CT, tests_passing 8928); after merging main again: typecheck, lint, format, build, budgets (324) and the core, admin and template tests re-run (targeted)
+- Next: T-192b to T-192e (deps met)
+
+## 2026-12-07 15:37 CT — E4 — T-159a Collection management events
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: events of a record (processed, rehoused, digitized, conserved, appraised, restrictions reviewed, cataloged, other), never changed, corrections by later events; migration 0330; `GET`/`POST /api/records/:id/events`; loaded on demand
+- Decisions: D-331
+- Review: an independent subagent: safe; one speed-up made
+- Gate: PASS (npm run gate on autopilot/T-159a-2 with main as of 14:55 CT): tests_passing 8937
+- Next: T-159b (the record page's events and events added by the actions that cause them)
+
+## 2026-12-07 15:32 CT — J1 chat — S-304 to S-308 John's requests from the live site
+- Result: done (merged, not reviewed in Stage 3; S-304 and S-308 risky)
+- What changed: theme cards get Apply (publishes the theme part only) and a preview picture; public menu and footer centred; item page tabs switch without a reload; admin sidebar hover readable and settings moved to a cog by the account's name; Health's database role check honours D-226, accepted host warnings stay off the Problems list, unrenderable IIIF images log why
+- Decisions: none new
+- Review: none separate
+- Gate: full gate on the branch before main moved (8878 passing; the 4 failures were tests expecting the old sidebar link and script-free item pages, fixed and rerun); after rebasing on main: build, typecheck, Prettier, ESLint and 943 targeted tests (75 files, with a throwaway database) passed
+- Next: S-309 sign-in rules (password only, email, app); S-310 Collections screen waits on John
+
 ## 2026-12-07 15:03 CT — E1 — T-153b, T-155a, T-155b1, T-155b2, T-155b3a, T-155c
 - Result: done (merged, not reviewed in Stage 3; T-155b1 and T-155c risky)
 - What changed: the rapid entry grid; D-318 (the flexible data model's shapes); relationship types (migration 0331, built as 0320, then 0325), checked on every record save, a settings screen, a picker on the link and the other side's label on the Authorities screen; a link's role, date and staff note

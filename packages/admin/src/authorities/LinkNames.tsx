@@ -46,7 +46,25 @@ interface NameGroupsReply {
   readonly groups: readonly NameGroup[];
   readonly next: string | null;
   readonly truncated: boolean;
+  /** Records left out while a change of theirs waits for review (S-276). */
+  readonly waitingForReview?: number;
   readonly linkKinds: readonly string[];
+}
+
+/** A pasted record that isn't of a kind the link field takes (S-276): checked once, before linking. */
+class WrongKind extends Error {}
+
+const KIND_WORDS: Readonly<Record<string, string>> = {
+  agent: "a person, family or organization",
+  place: "a place",
+  event: "an event",
+  object: "an object",
+  archival_unit: "an archival description",
+  digital_asset: "a digital file record",
+};
+
+function kindWords(kind: string): string {
+  return KIND_WORDS[kind] ?? `a record of kind “${kind}”`;
 }
 
 /** What linking one group did. */
@@ -187,6 +205,7 @@ function GroupCard(props: {
   readonly group: NameGroup;
   readonly field: FieldDefinition;
   readonly textField: string;
+  readonly linkKinds: readonly string[];
   readonly onDone: () => void;
 }) {
   const { group } = props;
@@ -244,12 +263,20 @@ function GroupCard(props: {
             setBusy(true);
             setOutcome(undefined);
             const suggested = group.suggestions.find((x) => x.recordId === target);
-            // A pasted ID: its own name, as the record routes give it to this person.
+            // A pasted ID: its own name, as the record routes give it to this person,
+            // and its kind checked once here rather than refused for every record (S-276).
             const authority =
               suggested === undefined
                 ? api<ReadRecordReply>(`/api/records/${encodeURIComponent(target)}`, {
                     site: props.siteId,
-                  }).then((reply) => ({ recordId: target, title: reply.record.title }))
+                  }).then((reply) => {
+                    if (!props.linkKinds.includes(reply.record.kind)) {
+                      throw new WrongKind(
+                        `“${reply.record.title}” is ${kindWords(reply.record.kind)}; this field links to ${props.linkKinds.map(kindWords).join(" or ")}. Nothing was changed.`,
+                      );
+                    }
+                    return { recordId: target, title: reply.record.title };
+                  })
                 : Promise.resolve(suggested);
             void authority
               .then((a) => linkGroup(props.siteId, group.records, props.field, props.textField, a))
@@ -264,7 +291,12 @@ function GroupCard(props: {
                     proposed: 0,
                     skipped: 0,
                     changedSince: 0,
-                    failed: [{ title: "The record to link to", problem: problemText(error) }],
+                    failed: [
+                      {
+                        title: "The record to link to",
+                        problem: error instanceof WrongKind ? error.message : problemText(error),
+                      },
+                    ],
                   });
                 },
               )
@@ -293,6 +325,19 @@ function GroupCard(props: {
         </div>
       )}
     </section>
+  );
+}
+
+/** Records left out because a change of theirs is waiting for review (S-276). */
+function WaitingNote(props: { readonly count: number }) {
+  if (props.count === 0) return null;
+  return (
+    <Note tone="amber">
+      {props.count === 1
+        ? "1 record with a name to link is left out: a change of it is waiting for review."
+        : `${String(props.count)} records with a name to link are left out: a change of each is waiting for review.`}{" "}
+      Approve, reject or withdraw those changes, then look again.
+    </Note>
   );
 }
 
@@ -413,9 +458,13 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
           The names couldn&apos;t be loaded. {problemText(groups.error)}
         </Note>
       ) : groups.data.groups.length === 0 ? (
-        <p>No names left to link in this field: every record with one already links somewhere.</p>
+        <>
+          <p>No names left to link in this field: every record with one already links somewhere.</p>
+          <WaitingNote count={groups.data.waitingForReview ?? 0} />
+        </>
       ) : (
         <>
+          <WaitingNote count={groups.data.waitingForReview ?? 0} />
           {groups.data.truncated ? (
             <Note tone="amber">
               This template has more records than are read at once: link these, then look again.
@@ -428,6 +477,7 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
               group={g}
               field={linkDef}
               textField={textField}
+              linkKinds={groups.data.linkKinds}
               onDone={() => {
                 void queries.invalidateQueries({ queryKey: ["authorities", siteId] });
                 void queries.invalidateQueries({ queryKey: ["name-groups", siteId] });

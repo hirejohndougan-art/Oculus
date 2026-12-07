@@ -884,6 +884,22 @@ export function siteCss(look: Look): string {
         ]
       : []),
     `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
+    // The main menu and the footer centred, for every site (John, 2026-12-07;
+    // the default layout, not one site's setting). Bar and plain headers keep
+    // the name on the left and centre the menu across the page from 48rem up
+    // (a three-column grid); below that, name and menu stack, both centred.
+    // The sidebar header keeps its column; the centred style already centres.
+    `.site-brand{display:flex;align-items:center;gap:${unit(0.75)}}`,
+    look.header.style === "sidebar"
+      ? ".site-footer .site-nav ul{justify-content:center}"
+      : ".site-nav ul{justify-content:center}",
+    ".site-footer{text-align:center}.site-footer .site-blocks{margin-left:auto;margin-right:auto}",
+    "@media (max-width:47.99rem){.site-header{justify-content:center;text-align:center}.site-header .site-nav{flex-basis:100%}.site-header .site-nav ul{justify-content:center}}",
+    ...(look.header.style === "bar" || look.header.style === "plain"
+      ? [
+          "@media (min-width:48rem){.site-header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.site-header .site-brand{grid-column:1;justify-self:start}.site-header .site-nav{grid-column:2}.site-header .site-blocks{grid-column:1/-1}}",
+        ]
+      : []),
     // The search's two views, fine-tuning, chips and help notes (S-203), and the item page's facts and tabs (S-204).
     ...searchAndItemCss({
       color: (v) => color(v),
@@ -1027,7 +1043,7 @@ export function layout(
         }
         <div class="site-shell">
           <header class="site-header" role="banner">
-            ${logo}<a href="/">${look.siteName}</a
+            <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
             >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
             ${blocksHtml(look.headerFooter?.header)}
           </header>
@@ -2262,13 +2278,13 @@ export function itemPage(
   const pictures = picturesOf(title, view);
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
   // Shared and listed by its own address and description (T-088c2).
-  const about = view.dublinCore.description?.find((v) => v.trim() !== "");
+  const summary = view.dublinCore.description?.find((v) => v.trim() !== "");
   // Shared with its first picture (T-088c4b): the one the page shows first.
   const image = origin === undefined ? undefined : sharedImageOf(origin, title, view);
   const ownUrl = /^https?:\/\//.test(view.id) ? view.id : undefined;
   const shareParts = {
     ...(ownUrl === undefined ? {} : { url: ownUrl }),
-    ...(about === undefined ? {} : { description: about }),
+    ...(summary === undefined ? {} : { description: summary }),
     ...(image === undefined ? {} : { image }),
   };
   const share = Object.keys(shareParts).length === 0 ? undefined : shareParts;
@@ -2277,25 +2293,26 @@ export function itemPage(
   const kind = itemKind(dc);
   const tab = view.tab ?? "about";
   const contact = contactOf(look);
-  const panel =
-    tab === "details"
-      ? detailsPanel({
-          dc,
-          recordId: view.recordId,
-          siteName: look.siteName,
-          ...(ownUrl === undefined ? {} : { url: ownUrl }),
-          ...(view.partOf === undefined ? {} : { partOf: view.partOf }),
-          files: view.files.map((f) => ({
-            url: f.url,
-            kind: kindText(f.mediaType),
-            size: sizeText(f.size),
-          })),
-          manifest: images,
-          // Only an archival unit's page has contents; only units have an EAD.
-          ead: contents !== undefined,
-        })
-      : aboutPanel(dc, noun, contact);
-  const hasScript = view.files.some((f) => f.image !== undefined) || tab === "details";
+  // Both tabs' panels are drawn; the one not asked for is hidden until the
+  // script switches to it (John, 2026-12-07).
+  const details = detailsPanel({
+    dc,
+    recordId: view.recordId,
+    siteName: look.siteName,
+    ...(ownUrl === undefined ? {} : { url: ownUrl }),
+    ...(view.partOf === undefined ? {} : { partOf: view.partOf }),
+    files: view.files.map((f) => ({
+      url: f.url,
+      kind: kindText(f.mediaType),
+      size: sizeText(f.size),
+    })),
+    manifest: images,
+    // Only an archival unit's page has contents; only units have an EAD.
+    ead: contents !== undefined,
+  });
+  const about = aboutPanel(dc, noun, contact);
+  const tabLabels = itemTabLabels(noun, look.itemTabs);
+  const hasScript = true;
   return pageReply(
     200,
     layout(look, {
@@ -2328,11 +2345,25 @@ export function itemPage(
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
             ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
-            <section class="tab-panel" aria-labelledby="item-tab-heading">
-              <h2 class="visually-hidden" id="item-tab-heading">
-                ${itemTabLabels(noun, look.itemTabs)[tab === "details" ? "details" : "about"]}
-              </h2>
-              ${panel}
+            <section
+              class="tab-panel"
+              id="item-panel-about"
+              data-panel="about"
+              aria-labelledby="item-heading-about"
+              ${tab === "about" ? "" : "hidden"}
+            >
+              <h2 class="visually-hidden" id="item-heading-about">${tabLabels.about}</h2>
+              ${about}
+            </section>
+            <section
+              class="tab-panel"
+              id="item-panel-details"
+              data-panel="details"
+              aria-labelledby="item-heading-details"
+              ${tab === "details" ? "" : "hidden"}
+            >
+              <h2 class="visually-hidden" id="item-heading-details">${tabLabels.details}</h2>
+              ${details}
             </section>
           </div>
           ${itemAside(dc, contact)}
@@ -2344,7 +2375,7 @@ export function itemPage(
             ? html`<script src="/site/zoom.js?v=${ZOOM_VERSION}"></script>`
             : ""
         }
-        ${tab === "details" ? html`<script src="/site/search.js?v=${SEARCH_VERSION}"></script>` : ""}
+        <script src="/site/search.js?v=${SEARCH_VERSION}"></script>
       </article>`,
     }),
     { script: hasScript },
