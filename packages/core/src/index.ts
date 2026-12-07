@@ -344,6 +344,27 @@ export {
   newExhibitionId,
   validateExhibition,
 } from "./exhibitions.js";
+export {
+  INTAKE_METHODS,
+  INTAKE_REASONS,
+  INTAKE_STATUSES,
+  MAX_INTAKE_OBJECTS,
+  intakeNumberKey,
+  intakeOverdue,
+  intakeRecords,
+  isIntakeId,
+  newIntakeId,
+  validateIntake,
+} from "./intakes.js";
+export type {
+  Intake,
+  IntakeId,
+  IntakeMethod,
+  IntakeObject,
+  IntakeParty,
+  IntakeReason,
+  IntakeStatus,
+} from "./intakes.js";
 export type {
   Exhibition,
   ExhibitionId,
