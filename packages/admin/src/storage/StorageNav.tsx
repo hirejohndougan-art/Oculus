@@ -21,6 +21,12 @@ export function StorageNav() {
             Rooms, shelves and boxes
           </NavLink>
         </li>
+        <li>
+          <NavLink className={styles.navLink} to="/storage/shelf-report">
+            <NavIcon id="barcode-label" />
+            Shelf report
+          </NavLink>
+        </li>
       </ul>
     </div>
   );

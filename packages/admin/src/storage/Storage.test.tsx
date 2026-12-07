@@ -299,3 +299,15 @@ describe("a container's page (T-133c2)", () => {
     });
   });
 });
+
+describe("the shelf report (T-133c3)", () => {
+  it("lists each place with its boxes and the space they take", async () => {
+    server();
+    renderAt("/storage/shelf-report");
+    const table = await screen.findByRole("table", { name: "Containers on each shelf" });
+    const row = within(table).getByRole("row", { name: /Invented Room/ });
+    expect(within(row).getByRole("link", { name: "Invented Room" })).toBeTruthy();
+    // One 15 x 10 x 5 in carton: 750 cubic inches, about 0.4 cubic feet.
+    expect(within(row).getByText("0.4")).toBeTruthy();
+  });
+});
