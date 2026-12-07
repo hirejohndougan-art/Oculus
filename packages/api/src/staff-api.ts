@@ -241,6 +241,7 @@ import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import { loanApiRoutes } from "./loans-api.js";
+import { collectionEventApiRoutes } from "./collection-events-api.js";
 import { storageApiRoutes } from "./storage-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
@@ -2821,6 +2822,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
+    // Collection management events (T-159a, D-331).
+    ...collectionEventApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).
     ...authorityApiRoutes({ service, log, signedIn }),
