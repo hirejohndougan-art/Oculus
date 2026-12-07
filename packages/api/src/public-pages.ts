@@ -119,6 +119,7 @@ import {
   validateThemeAdjustments,
   validateSiteSearchSettings,
   DEFAULT_SITE_SEARCH,
+  type ItemTabLabels,
   type SiteSearchSettings,
   type HeaderFooterBlock,
   type MenuItem,
@@ -279,6 +280,7 @@ import {
   itemNoun,
   itemRights,
   itemStory,
+  itemTabLabels,
   itemTabs,
 } from "./public-item-parts.js";
 import {
@@ -379,6 +381,8 @@ export interface Look {
   };
   /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
   readonly notice?: string;
+  /** The item page's tab labels as the site renamed them (S-213, D-305): plain text. */
+  readonly itemTabs?: ItemTabLabels;
   /** Whether the footer ends with "Powered by Oculus" (T-108, D-218); shown unless `false`. */
   readonly poweredBy?: boolean;
 }
@@ -427,6 +431,13 @@ function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
   const checked = validateSiteHeaderFooter(stored.headerFooter);
   if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
   return checked.value.notice?.text;
+}
+
+/** The item page's tab labels as the site renamed them (S-213); none when core refuses the document. */
+function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  return checked.ok ? checked.value.itemTabs : undefined;
 }
 
 /**
@@ -638,6 +649,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
   const menus = menusOf(stored);
   const headerFooter = headerFooterOf(stored);
   const notice = noticeOf(stored, now);
+  const itemTabs = itemTabsOf(stored);
   const legal = legalOf(stored);
   const base = {
     siteName: stored.siteName,
@@ -645,6 +657,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
     ...(menus === undefined ? {} : { menus }),
     ...(headerFooter === undefined ? {} : { headerFooter }),
     ...(notice === undefined ? {} : { notice }),
+    ...(itemTabs === undefined ? {} : { itemTabs }),
     ...(legal.length === 0 ? {} : { legal }),
     search: searchOf(stored),
     // On unless the site turned it off (T-108, D-218).
@@ -2312,10 +2325,10 @@ export function itemPage(
         </div>
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
-            ${itemTabs(view.recordId, tab, noun)}
+            ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
             <section class="tab-panel" aria-labelledby="item-tab-heading">
               <h2 class="visually-hidden" id="item-tab-heading">
-                ${tab === "details" ? "Technical details" : `About this ${noun}`}
+                ${itemTabLabels(noun, look.itemTabs)[tab === "details" ? "details" : "about"]}
               </h2>
               ${panel}
             </section>

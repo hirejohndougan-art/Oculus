@@ -3500,3 +3500,9 @@ D-075 left "Show on these sites" to Phase 5 as (record, site) rows beside the re
 - **Same rules as core, read in SQL.** The reports follow `findLcTermsWithoutUri` and `findStaleLinkLabels`, but read records' own fields in SQL (as D-293) so they never load a site's records into memory: a term is any value or list entry with a string `label`, an LC `vocabulary` and no `uri`; a link is any value or list entry with a string `recordId`. Inherited values count on the record holding them.
 - **Who sees what.** As D-293: the whole sites the person sees every record of, narrowed to the working site. A stale link is listed only when the record holding it *and* the record it names are both on those sites, so the name of a record the person can't see is never shown.
 - **Rejected:** loading every record and running core's functions (memory and time on shared hosting grow with the collection); using the term-use index (it counts every site's records and keeps no labels of links).
+
+## D-305 — A site renames the item page's tabs in its header and footer document (S-213; 2026-12-07, G4)
+
+- **Status:** accepted (built by G4 from S-213's roadmap line; amends D-269's fixed labels).
+- **Where it lives.** An optional `itemTabs: { about?, details? }` in the site's header and footer document (D-149's `header_footer` part, `validateSiteHeaderFooter`), edited on Site Design's Headers and Footers tab as "Item page tabs" and drafted and published with it. Rejected: a new design part or table (a migration and a new draft kind for two words); the field-display document (read by a database function for hiding fields only).
+- **The text.** Plain text, 1 to 60 characters each (the menus' rule: NFC, trimmed, no control or format characters), drawn escaped; a label left out or empty keeps the default. In the first, `{type}` stands for the item's type in words ("About this {type}" is the default). The open panel's heading follows the label.

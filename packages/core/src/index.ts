@@ -1153,6 +1153,7 @@ export {
   MAX_HEADER_FOOTER_BLOCKS,
   headerFooterLinks,
   MAX_NOTICE_TEXT,
+  MAX_ITEM_TAB_LABEL,
   noticeInstant,
   noticeRunning,
   validateSiteHeaderFooter,
@@ -1160,6 +1161,7 @@ export {
 export type {
   HeaderFooterBlock,
   HeaderFooterPart,
+  ItemTabLabels,
   SiteHeaderFooter,
   SiteNotice,
 } from "./site-header-footer.js";
