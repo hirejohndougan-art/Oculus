@@ -377,7 +377,8 @@ export function intakeOperations(run: Runner): IntakeOperations {
           place === undefined ||
           (!got.access.systemManager &&
             (place.siteId === null ||
-              !holdsForWholeCatalog(got.access, "records.view", place.siteId)))
+              (!holdsForWholeCatalog(got.access, "records.view", place.siteId) &&
+                !holdsForWholeCatalog(got.access, "donors.view", place.siteId))))
         ) {
           return UNKNOWN_RECORD(["recordId"]);
         }

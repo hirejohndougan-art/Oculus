@@ -354,6 +354,20 @@ export async function deleteRecord(
         ),
       );
     }
+    // Intakes (T-168a, D-351): a record an intake names (an object, an
+    // owner or a depositor) is kept; the foreign key would refuse anyway.
+    const [inIntake] = await db.rows<{ named: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.intake_records
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS named`);
+    if (inIntake?.named === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_intake",
+          "An intake names this record. Take it off the intake first (an intake you can't open: ask someone who works with donors).",
+        ),
+      );
+    }
     const storage = await storageUses(db, org, recordId);
     if (storage.moves) {
       problems.push(
