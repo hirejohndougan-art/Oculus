@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   DACS_ARCHIVAL_UNIT_PRESET,
   DACS_DUBLIN_CORE,
+  ISADG_DUBLIN_CORE,
+  AGENT_DUBLIN_CORE,
+  ISAAR_CPF_AGENT_PRESET,
+  RAD_DUBLIN_CORE,
+  ISADG_ARCHIVAL_UNIT_PRESET,
+  RAD_ARCHIVAL_UNIT_PRESET,
   DIGITAL_ASSET_DUBLIN_CORE,
   DIGITAL_ASSET_PRESET,
   DUBLIN_CORE_TERMS,
@@ -30,6 +36,9 @@ function codes(result: Validated<unknown>): string[] {
 
 const PAIRS: readonly (readonly [DublinCoreMappingPreset, TemplatePreset])[] = [
   [DACS_DUBLIN_CORE, DACS_ARCHIVAL_UNIT_PRESET],
+  [ISADG_DUBLIN_CORE, ISADG_ARCHIVAL_UNIT_PRESET],
+  [RAD_DUBLIN_CORE, RAD_ARCHIVAL_UNIT_PRESET],
+  [AGENT_DUBLIN_CORE, ISAAR_CPF_AGENT_PRESET],
   [SPECTRUM_DUBLIN_CORE, SPECTRUM_OBJECT_PRESET],
   [DIGITAL_ASSET_DUBLIN_CORE, DIGITAL_ASSET_PRESET],
 ];
@@ -325,6 +334,22 @@ describe("mappingForTemplate", () => {
       ]);
     } finally {
       delete (Object.prototype as Record<string, unknown>).entries;
+    }
+  });
+});
+
+describe("preset mappings and rights (T-137b)", () => {
+  // Making a template from a preset saves its mapping without the manual
+  // save's rights_not_mapped check: every built-in mapping must map rights.
+  it.each(PAIRS.map(([m]) => [m.template, m] as const))(
+    "%s maps the rights field to rights",
+    (_k, m) => {
+      expect(m.entries.some((e) => e.field === RIGHTS_FIELD_KEY && e.term === "rights")).toBe(true);
+    },
+  );
+  it("every built-in preset has a mapping", () => {
+    for (const preset of STANDARD_PRESETS) {
+      expect(presetDublinCoreMapping(preset.key), preset.key).toBeDefined();
     }
   });
 });

@@ -61,7 +61,13 @@ import {
 } from "./path-sites.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { phpLimitsFrom, type PhpLimits } from "./php-limits.js";
-import { STATIC_MARK_HEADER, VERSIONED_CACHE_CONTROL, staticMarkOf } from "./static-cache.js";
+import {
+  PATH_SITE_HEADER,
+  STATIC_MARK_HEADER,
+  VERSIONED_CACHE_CONTROL,
+  pathSiteMark,
+  staticMarkOf,
+} from "./static-cache.js";
 import { publicPoolOptions } from "./public-api.js";
 import {
   INLINE_BODY_BYTES,
@@ -109,6 +115,12 @@ export interface CgiRequest {
   readonly https?: boolean;
   /** PHP's limits, as index.php read them (T-111g); checked before use. */
   readonly phpLimits?: unknown;
+  /**
+   * The front takes `x-oculus-path-site` off and keeps its copies by it
+   * (S-233, D-310); only then is it set, so an older index.php never sends
+   * it on to a browser.
+   */
+  readonly pathSiteMarks?: unknown;
 }
 
 export interface CgiAnswer {
@@ -226,7 +238,11 @@ export async function answerCgiRequest(
   }
   const db = openDatabase(url, cgiPoolOptions());
   // With the names kept in Oculus (S-197, D-289): one small query.
-  const paths = await loadPathSites(env, envPaths, db, err);
+  const names = { unread: false };
+  const paths = await loadPathSites(env, envPaths, db, (line) => {
+    names.unread = true;
+    err(line);
+  });
   const route: PathRoute =
     paths === undefined ? { kind: "other" } : routePathSite(paths, request.url, request.headers);
   if (route.kind === "redirect") {
@@ -272,7 +288,8 @@ export async function answerCgiRequest(
       paths,
       route,
       method,
-      request,
+      // Names that couldn't be read say nothing about who holds a name (S-233).
+      names.unread ? { ...request, pathSiteMarks: false } : request,
       spooled,
       answerDirFor(request, env),
     );
@@ -437,15 +454,21 @@ export async function answerWithServer(
           body: taken.kind === "bytes" ? taken.body : taken.head,
         })
       : undefined;
-  // Only the mark decides the web server's copy, whatever the server said.
+  // Only the marks decide the web server's copy, whatever the server said.
   const outHeaders: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(replyHeaders)) {
     const lower = name.toLowerCase();
-    if (lower === STATIC_MARK_HEADER) continue;
+    if (lower === STATIC_MARK_HEADER || lower === PATH_SITE_HEADER) continue;
     if (mark === "versioned" && lower === "cache-control") continue;
     outHeaders[name] = value;
   }
   if (mark !== undefined) outHeaders[STATIC_MARK_HEADER] = mark;
+  // Which site holds this name now, for the web server's copies (S-233,
+  // D-310): index.php keeps them by it and clears them when it changes;
+  // "none" when the request was routed and no path site holds its path.
+  if (request.pathSiteMarks === true) {
+    outHeaders[PATH_SITE_HEADER] = route.kind === "site" ? pathSiteMark(route.site) : "none";
+  }
   if (mark === "versioned") outHeaders["cache-control"] = VERSIONED_CACHE_CONTROL;
   const whole = taken.kind === "bytes" ? taken.body : Buffer.alloc(0);
   const answer =

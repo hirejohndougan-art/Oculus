@@ -4,6 +4,7 @@ import {
   DEFAULT_STORAGE_LEVELS,
   barcodeKey,
   calculateExtent,
+  containerTrail,
   containerProfile,
   containerProfiles,
   createStorageMove,
@@ -324,5 +325,32 @@ describe("calculate extent (T-133f3)", () => {
     expect(found.draft).toBe("1.4 cubic feet (3 containers, 1 of unknown size)");
     expect(calculateExtent(log, [e]).draft).toBeNull();
     expect(calculateExtent(log, [d]).draft).toBe("1 container");
+  });
+});
+
+describe("container trail for EAD (T-133e1)", () => {
+  it("gives the containers outermost first, then the position", () => {
+    const index = ok(indexLocations(LEVELS, ALL, [hollinger]));
+    const unit = newRecordId();
+    const move = ok(
+      createStorageMove(
+        {
+          organizationId: ORG,
+          recordId: unit,
+          locationId: folder3.id,
+          position: "Item 5",
+          movedOn: "2026-12-07",
+          reason: "placement",
+        },
+        new Date("2026-12-07T14:00:00.000Z"),
+      ),
+    );
+    const log = ok(indexMoves(index, [move]));
+    expect(containerTrail(log, unit)).toEqual([
+      { type: "Box", value: "12" },
+      { type: "Folder", value: "3" },
+      { value: "Item 5" },
+    ]);
+    expect(containerTrail(log, newRecordId())).toEqual([]);
   });
 });

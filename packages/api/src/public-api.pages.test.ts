@@ -285,6 +285,11 @@ describe("the site's stylesheet and logo", () => {
     expect(logo.statusCode).toBe(200);
     expect(logo.headers["content-type"]).toBe("image/png");
     expect(logo.rawPayload.equals(png)).toBe(true);
+    // S-188d: the current version is kept a day by the visitor's browser
+    // only; any other address for it is never kept.
+    expect(logo.headers["cache-control"]).toBe("private, max-age=86400");
+    expect((await get("/site/logo?v=0")).headers["cache-control"]).toBe("private, no-store");
+    expect((await get("/site/logo")).headers["cache-control"]).toBe("private, no-store");
   });
 
   it("neither shows nor sends a logo released from quarantine until a scan finds it clean", async () => {

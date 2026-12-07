@@ -46,8 +46,10 @@ import {
   isRecordId,
   isSiteId,
   issue,
+  parseEdtf,
   termUriKey,
   validateDublinCoreMapping,
+  type FieldTemplate,
   type FieldValue,
   type OrganizationId,
   type RecordId,
@@ -57,7 +59,11 @@ import {
 import type { Database, Queryable } from "./client.js";
 import { sql } from "./sql.js";
 import { publicRecordIn } from "./workflow.js";
-import { publicSearchDocument, type PublicSearchDocument } from "./public-search.js";
+import {
+  MAX_SORT_FIELDS,
+  publicSearchDocument,
+  type PublicSearchDocument,
+} from "./public-search.js";
 
 /** At most this many records public on one site are counted (more refuses). */
 export const MAX_PUBLIC_COUNT_RECORDS = 10_000;
@@ -301,6 +307,7 @@ async function countIn(
     const fingerprints = new Map<string, string>();
     const searchDocuments = new Map<string, PublicSearchDocument>();
     const shownDublinCore = new Map<string, Readonly<Record<string, readonly string[]>>>();
+    const sortKeys = new Map<string, Readonly<Record<string, number>>>();
     const leftOut = new Map<string, number>();
     for (const id of ids) {
       if (shouldStop?.() === true) return refused([], "stopped", "The count was stopped.");
@@ -321,6 +328,13 @@ async function countIn(
       shownDublinCore.set(id, output.dublinCore);
       const mapped = validateDublinCoreMapping(mapping, template);
       if (!mapped.ok) continue;
+      // S-214: the sortable fields' keys, from what this site's output shows.
+      const sorts = fieldSortKeys(
+        template,
+        new Set(mapped.value.entries.map((e) => e.field)),
+        view.entries,
+      );
+      if (sorts !== undefined) sortKeys.set(id, sorts);
       const shownFields = new Set(
         mapped.value.entries
           .filter((e) => terms === undefined || terms.has(e.term))
@@ -375,7 +389,14 @@ async function countIn(
     }
     for (const [id, dublinCore] of shownDublinCore) {
       // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
-      searchDocuments.set(id, publicSearchDocument(dublinCore, { hasImage: pictured.has(id) }));
+      const sortFields = sortKeys.get(id);
+      searchDocuments.set(
+        id,
+        publicSearchDocument(dublinCore, {
+          hasImage: pictured.has(id),
+          ...(sortFields === undefined ? {} : { sortFields }),
+        }),
+      );
     }
     const counts = [...tallies.values()].map((t) => {
       const [label = "", uri = ""] = mostShown(t.shown).split("\u0000");
@@ -509,4 +530,46 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
          FROM public.record_site_showings WHERE organization_id = ${org}::uuid)
     ) AS marker`);
   return row?.marker ?? "";
+}
+
+/**
+ * A record's sort keys for its template's sortable fields (S-214, D-304):
+ * for each public `date` field marked `sortable` that the site's Dublin Core
+ * mapping shows (`shown`: after the site's hidden fields, T-082b), the EDTF
+ * sort key of its earliest value in the record's public view. A field with
+ * no readable date puts nothing. Undefined when there are none.
+ */
+export function fieldSortKeys(
+  template: FieldTemplate,
+  shown: ReadonlySet<string>,
+  entries: readonly { readonly key: string; readonly value: FieldValue }[],
+): Readonly<Record<string, number>> | undefined {
+  const sortable = new Set(
+    template.fields
+      .filter(
+        (f) =>
+          f.sortable === true && f.kind === "date" && f.visibility === "public" && shown.has(f.key),
+      )
+      .map((f) => f.key),
+  );
+  if (sortable.size === 0) return undefined;
+  const keys: Record<string, number> = {};
+  let count = 0;
+  for (const entry of entries) {
+    if (!sortable.has(entry.key) || count >= MAX_SORT_FIELDS) continue;
+    const values: readonly unknown[] = Array.isArray(entry.value) ? entry.value : [entry.value];
+    let least: number | undefined;
+    for (const value of values) {
+      const parsed = parseEdtf(value);
+      const key = parsed.ok ? parsed.value.sortKey : null;
+      if (key !== null && Number.isSafeInteger(key) && (least === undefined || key < least)) {
+        least = key;
+      }
+    }
+    if (least === undefined) continue;
+    if (!Object.hasOwn(keys, entry.key)) count += 1;
+    const before = Object.hasOwn(keys, entry.key) ? keys[entry.key] : undefined;
+    keys[entry.key] = before === undefined ? least : Math.min(before, least);
+  }
+  return count === 0 ? undefined : Object.freeze(keys);
 }

@@ -88,12 +88,21 @@ function stored(row: DefinitionRow): StoredDefinition {
 export async function readStorage(
   db: Queryable,
   organizationId: OrganizationId,
+  options: {
+    /**
+     * False for a long read that only shows where things are (a staff EAD
+     * export, T-133e1): no lock held for the rest of its transaction, so
+     * storage saves don't wait on it. A save committed between the reads
+     * can make the result unreadable; the caller then shows none of it.
+     */
+    readonly lock?: boolean;
+  } = {},
 ): Promise<StoredStorage> {
   if (!isOrganizationId(organizationId)) {
     return Object.freeze({ levels: undefined, locations: [], moves: [], profiles: [] });
   }
   // Shared: no save commits between the three reads (a save holds it exclusive).
-  await lockStorage(db, organizationId, "shared");
+  if (options.lock !== false) await lockStorage(db, organizationId, "shared");
   const [levels] = await db.rows<DefinitionRow>(sql`
     SELECT definition, version, ${STAMP} AS updated_at FROM public.storage_levels
     WHERE organization_id = ${organizationId}::uuid`);
