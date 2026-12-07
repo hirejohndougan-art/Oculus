@@ -1,4 +1,4 @@
-// Sites' public path names kept in Oculus (S-197, D-270): merged with the
+// Sites' public path names kept in Oculus (S-197, D-283): merged with the
 // settings file's `OCULUS_PATH_SITES` (which wins on a clash), former
 // names sent on, and the one-request front reading them from the database.
 import { mkdtempSync } from "node:fs";

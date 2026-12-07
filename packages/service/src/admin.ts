@@ -155,7 +155,7 @@ export interface AdminOperations {
   /**
    * Makes a site (system managers): in `organizationId`, or the session's
    * organization. `publicPath` is its public path name on shared hosting
-   * (D-230, D-270): a name, `null` for none, or left out to have one
+   * (D-230, D-283): a name, `null` for none, or left out to have one
    * suggested from the site's name (S-197).
    */
   createSite(
@@ -165,7 +165,7 @@ export interface AdminOperations {
   ): Promise<ServiceResult<Site & { readonly publicPath: string | null }>>;
   /**
    * Gives a site its public path name, or takes it away (`null`), for
-   * system managers (S-197, D-270). The old name keeps sending old links on.
+   * system managers (S-197, D-283). The old name keeps sending old links on.
    */
   setSitePublicPath(
     context: ServiceContext,
@@ -524,7 +524,7 @@ export async function revokeRoleIn(
   return { ok: true, value: found };
 }
 
-/** A site's public path name (S-197, D-270). */
+/** A site's public path name (S-197, D-283). */
 export interface SitePublicPath {
   readonly organizationId: OrganizationId;
   readonly siteId: SiteId;

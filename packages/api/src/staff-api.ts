@@ -3021,7 +3021,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
       }),
     },
-    // Sites' public path names on shared hosting (S-197, D-270): every
+    // Sites' public path names on shared hosting (S-197, D-283): every
     // site's, for system managers, with where the names go (`base`, null
     // when this install serves no path sites) and the settings file's own.
     {

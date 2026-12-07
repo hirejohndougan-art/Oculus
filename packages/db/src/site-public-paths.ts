@@ -1,5 +1,5 @@
 /**
- * Each site's public path name (S-197, D-270; migration 0292): the name a
+ * Each site's public path name (S-197, D-283; migration 0292): the name a
  * site is served under on shared hosting, `<admin origin>/<name>/` (D-230).
  * The service checks the name with core (`pathSiteNameIssue`) and decides
  * who may change it (system managers, D-087); this file only stores and

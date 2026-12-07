@@ -31,9 +31,9 @@ import { realpathSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { argon2OnMainThread } from "@oculus/core";
 import { pathToFileURL } from "node:url";
-import { openDatabase, type DatabaseOptions } from "@oculus/db";
+import { openDatabase, type Database, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
-import { buildAdminServer, defaultLog } from "./admin-server.js";
+import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import {
   loadPathSites,
@@ -48,7 +48,7 @@ import {
   type PathSites,
 } from "./path-sites.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
-import { phpLimitsFrom } from "./php-limits.js";
+import { phpLimitsFrom, type PhpLimits } from "./php-limits.js";
 import { STATIC_MARK_HEADER, VERSIONED_CACHE_CONTROL, staticMarkOf } from "./static-cache.js";
 import { publicPoolOptions } from "./public-api.js";
 import type { ApiLogRecord } from "./staff-api.js";
@@ -85,9 +85,17 @@ export interface CgiAnswer {
 }
 
 type InjectMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
-const METHODS = new Set<string>(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+export const METHODS: ReadonlySet<string> = new Set<string>([
+  "GET",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+]);
 
-function errorAnswer(status: number, text: string): CgiAnswer {
+export function errorAnswer(status: number, text: string): CgiAnswer {
   return {
     status,
     headers: { "content-type": "text/plain; charset=utf-8" },
@@ -99,9 +107,56 @@ function errorAnswer(status: number, text: string): CgiAnswer {
  * The log for one request: everything but the start-up record that no
  * scanner is set up, which `cgi-cron.js` gives instead (D-225).
  */
-function cgiLog(record: ApiLogRecord): void {
+export function cgiLog(record: ApiLogRecord): void {
   if (record.event === "startup_warning" && record.code === "files_not_scanned") return;
   defaultLog(record);
+}
+
+/**
+ * The server's settings behind the PHP front: it sits in front like a proxy
+ * on loopback, and path sites' stand-in origins are added (D-230).
+ */
+export function frontServerEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  paths: PathSites | undefined,
+): Record<string, string | undefined> {
+  return {
+    OCULUS_TRUSTED_PROXY: "loopback",
+    ...(paths === undefined ? env : withPathSites(env, paths)),
+  };
+}
+
+/**
+ * The server behind the PHP front, as one-request mode builds it and the
+ * always-running app (S-186b) too: no housekeeping (the host's cron runs it),
+ * the limits that must hold across requests in the database (D-236), PHP's
+ * upload limits (D-245).
+ */
+export function frontServerOptions(input: {
+  readonly db: Database;
+  readonly serverEnv: Readonly<Record<string, string | undefined>>;
+  readonly mailer: Mailer;
+  readonly phpLimits: PhpLimits | undefined;
+  readonly paths: PathSites | undefined;
+  readonly publicDb: Database | undefined;
+}): AdminServerOptions {
+  const { db, paths, phpLimits, publicDb } = input;
+  return {
+    db,
+    env: input.serverEnv,
+    logger: false,
+    mailer: input.mailer,
+    log: cgiLog,
+    warn: () => undefined,
+    servingMode: "one-request",
+    housekeeping: false,
+    // PHP's limits cap uploads first here (T-111g, D-245).
+    ...(phpLimits === undefined ? {} : { phpLimits }),
+    ...(paths === undefined
+      ? {}
+      : { publicAddress: (origin: string) => replaceStandIns(paths, origin) }),
+    ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
+  };
 }
 
 /** Answers one request with a freshly built server, then closes it. */
@@ -133,7 +188,7 @@ export async function answerCgiRequest(
     return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
   }
   const db = openDatabase(url, cgiPoolOptions());
-  // With the names kept in Oculus (S-197, D-270): one small query.
+  // With the names kept in Oculus (S-197, D-283): one small query.
   const paths = await loadPathSites(env, envPaths, db, err);
   const route: PathRoute =
     paths === undefined ? { kind: "other" } : routePathSite(paths, request.url, request.headers);
@@ -145,11 +200,7 @@ export async function answerCgiRequest(
       body: "",
     };
   }
-  // The PHP front sits in front of this process like a proxy on loopback.
-  const serverEnv: Record<string, string | undefined> = {
-    OCULUS_TRUSTED_PROXY: "loopback",
-    ...(paths === undefined ? env : withPathSites(env, paths)),
-  };
+  const serverEnv = frontServerEnv(env, paths);
   const phpLimits = phpLimitsFrom(request.phpLimits);
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
   const publicDb =
@@ -163,22 +214,7 @@ export async function answerCgiRequest(
     // The writer check (S-062, D-067) alongside the build: one query's time.
     const [refusal, built] = await Promise.allSettled([
       writerConnectionRefusal(db, env),
-      buildAdminServer({
-        db,
-        env: serverEnv,
-        logger: false,
-        mailer,
-        log: cgiLog,
-        warn: () => undefined,
-        servingMode: "one-request",
-        housekeeping: false,
-        // PHP's limits cap uploads first here (T-111g, D-245).
-        ...(phpLimits === undefined ? {} : { phpLimits }),
-        ...(paths === undefined
-          ? {}
-          : { publicAddress: (origin: string) => replaceStandIns(paths, origin) }),
-        ...(publicDb === undefined ? {} : { publicDb, countsDb: db, oaiDb: db }),
-      }),
+      buildAdminServer(frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb })),
     ]);
     if (built.status === "fulfilled") app = built.value;
     // The refusal first, even if the build failed too.
