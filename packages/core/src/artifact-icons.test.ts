@@ -8,18 +8,14 @@ import {
   artifactIconSvg,
   isArtifactIconId,
 } from "./artifact-icons.js";
-import {
-  ARTIFACT_ICON_ALIASES,
-  ARTIFACT_ICON_DRAWINGS,
-  ARTIFACT_ICON_PALETTES,
-} from "./artifact-icons-data.js";
+import { ARTIFACT_ICON_ALIASES, ARTIFACT_ICON_DRAWINGS } from "./artifact-icons-data.js";
 
 describe("artifact icons (T-124)", () => {
-  it("has 1,100 icons with unique ids: the first 321 drawings, the nightly batches' and variations", () => {
+  it("has 1,100 icons with unique ids, all drawings: the first 321 and the nightly batches' 779", () => {
     expect(ARTIFACT_ICONS).toHaveLength(1100);
     expect(new Set(ARTIFACT_ICONS.map((icon) => icon.id)).size).toBe(1100);
     const drawn = ARTIFACT_ICONS.filter((icon) => icon.palette === "");
-    expect(drawn.length).toBeGreaterThanOrEqual(421);
+    expect(drawn).toHaveLength(1100);
     expect(Object.keys(ARTIFACT_ICON_DRAWINGS)).toHaveLength(drawn.length);
     expect(Object.keys(ARTIFACT_ICON_ALIASES)).toHaveLength(drawn.length - 321);
   });
@@ -72,23 +68,11 @@ describe("artifact icons (T-124)", () => {
     expect(artifactIconSvg("letter", 100000)).toContain('width="48"');
   });
 
-  it("paints a variation in its palette's colours", () => {
-    // The batches replace variations teal first, so test whichever is left
-    // (one whose drawing uses the ink colour; a few, like the ring, don't).
-    const variation = ARTIFACT_ICONS.find(
-      (icon) =>
-        icon.palette !== "" && (ARTIFACT_ICON_DRAWINGS[icon.drawing] ?? "").includes("#1d3461"),
-    );
-    expect(variation).toBeDefined();
-    if (variation === undefined) return;
-    const swap = (ARTIFACT_ICON_PALETTES as Readonly<Record<string, { ink: string }>>)[
-      variation.palette
-    ];
-    const own = artifactIconSvg(variation.drawing);
-    const painted = artifactIconSvg(variation.id);
-    expect(own).toContain("#1d3461");
-    expect(painted).not.toContain("#1d3461");
-    expect(painted).toContain(swap?.ink);
+  it("is all drawings now: no icon is a recoloured copy, and no two drawings are the same (T-124h)", () => {
+    expect(ARTIFACT_ICONS.filter((icon) => icon.palette !== "")).toEqual([]);
+    for (const icon of ARTIFACT_ICONS) expect(icon.drawing, icon.id).toBe(icon.id);
+    const markups = Object.values(ARTIFACT_ICON_DRAWINGS);
+    expect(new Set(markups).size).toBe(markups.length);
   });
 
   it("falls back to the catalog card for an unknown id", () => {

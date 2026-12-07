@@ -24,8 +24,7 @@ export const BUDGETS = {
   // 2026-12-07: 430 KB of JavaScript and 8 KB of CSS, gzipped.
   adminJsGzipBytes: 480 * 1024,
   adminCssGzipBytes: 12 * 1024,
-  // 2026-12-07: the artifact icons' drawings, 621 of the 1,100 drawn (55 KB);
-  // all 1,100 will measure about 97 KB (D-294).
+  // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,
   // 2026-12-07: 297 of Oculus's own modules for cgi.js and always-on.js.
   startupModules: 330,
