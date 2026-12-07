@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 13:26 CT — E2 — T-135b, T-135c (MARC import; the WorldCat guide)
+- Result: done (merged, not reviewed in Stage 3; T-135b risky)
+- What changed: one MARC record imported through the EAD import (the MARC file kept and scanned as the original); MARC as `@oculus/core/marc`, loaded where used, which also brings one-request mode's start-up from main's 331 modules back to its budget of 330; a staff guide page on MARC and WorldCat
+- Decisions: D-325; S-281, S-285 filed
+- Review: independent subagent on T-135b: every finding fixed with tests
+- Gate: npm run gate on autopilot/T-135b before the entry-point change: everything passed but one test, DeedTemplates.test.tsx, which fails only under the gate's load and passed alone (S-285); then the entry-point change: build, budgets (330 of 330), typecheck, the whole lint and the MARC, EAD import and EAD tests passed. Build, budgets, e2e (12), audit and licences passed on the first run; floor kept at main's
+- Next: T-136c2 (built, waiting for its gate), T-145b, T-150b, T-150d
+
+## 2026-12-07 12:25 CT — G1 — T-126 Install a waiting database update from the admin
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: update-owner-handoff.ts (the request with a one-time ticket's hash, the run's private socket, the owner check, the owner's settings printed for update.sh), db owner-check.ts (`@oculus/db/owner-check`), with-env.js `-` (settings from standard input), update.sh's admin path (waits up to 15 minutes for the password, installs exactly the commit shown, progress file naming the backup; a failed switch now stops the run), three routes on `/api/system/update/git-database`, the Updates tab's install form (UpdatesDatabase.tsx); Problems text; README.
+- Decisions: D-308
+- Review: two independent subagents (the first on the whole change): eight findings fixed with tests; the socket's limit stated
+- Gate: PASS (npm run gate on autopilot/T-126 at a80edad8 with main as of 11:15 CT: tests_passing 8579); main then gained much (G2, G4, G5, E1 to E4): merged in with typecheck, lint, Prettier, the build and the updates, shared-hosting, always-on and cgi tests (392). `npm run budgets` fails on main itself (331 of 330 modules at one-request start-up, from other merges; T-126 adds none): filed S-262. Baseline unchanged (main's floor 8676 is higher).
+- Next: S-188c (G1, built on autopilot/S-188c, merging next); on the live server, install this release over SSH once, then use the tab
+
 ## 2026-12-07 12:10 CT — G2 — S-233 and S-234 Path sites' fixed-file copies and the always-running app's stored addresses
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: cgi.ts's `answerWithServer` marks every answer under a path site `x-oculus-path-site: <name> <owner>` (only when index.php asks, `pathSiteMarks`; `none` when routed to no site); index.php keeps fixed-file copies for that name (stored names included), marks each folder's owner in `.htowner` and clears it when another site or none holds the name; always-on.ts re-reads `site_public_paths` at most every 5 s and at once after a non-GET, rebuilding its server (old one closed when idle). README updated.

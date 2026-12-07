@@ -215,14 +215,18 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0330, D-331, S-292 to S-293 | E4 (2026-12-07) | T-159a (0330: collection management events; D-331: what an event is, who adds and reads one); S-292 to S-293 follow-ups or questions for John |
 | D-328, S-284 to S-285 | E2 (2026-12-07) | T-136c2 (D-328: the public EAC-CPF file, what it may hold); S-284 to S-285 follow-ups or questions for John |
-| migration 0322, D-326, S-282 to S-283 | E3 (2026-12-07) | T-143b (0322: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
+| migration 0329, D-330, S-290 to S-291 | E3 (2026-12-07) | T-150b (0329: removals of system managers, asked by one and confirmed by another; D-330: who may ask, who may confirm, and what the database checks); S-290 to S-291 follow-ups or questions for John |
+| D-329, S-286 to S-287 | E3 (2026-12-07) | T-145b (D-329: the quick capture screen, which fields are quick and how photos reach a record); S-286 to S-287 follow-ups or questions for John |
+| D-327, S-288 to S-289 | E3 (2026-12-07) | T-143e (D-327: a report as a printable PDF, its layout and limits); S-288 to S-289 follow-ups or questions for John |
+| migration 0327 (0322 released: G5 merged 0322 first), D-326, S-282 to S-283 | E3 (2026-12-07) | T-143b (0327: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
 | D-325, S-280 to S-281 | E2 (2026-12-07) | T-135b (D-325: MARC import through the EAD import); S-280 to S-281 follow-ups or questions for John |
 | migration 0325 (0320 released: main reached 0321 first) | E1 (2026-12-07) | T-155b1 (relationship types) |
 | D-318 | E1 (2026-12-07) | T-155a (the flexible data model's shapes) |
 | D-317 | E1 (2026-12-07) | T-153a (duplicate a record: what is copied) |
-| migration 0312, D-316, S-274 to S-275 | E4 (2026-12-07) | T-154a (0312: exhibitions and the objects shown; D-316: physical exhibitions, from Spectrum 5.1 and CollectionSpace); S-274 to S-275 follow-ups or questions for John |
-| migration 0311, D-315, S-272 to S-273 | E3 (2026-12-07) | T-138d1 (0311: authority merges kept for undo; D-315: merging authorities, what moves, who may, and undo); S-272 to S-273 follow-ups or questions for John |
+| migration 0328 (built as 0312: main reached 0322, and 0325 to 0327 were reserved), D-316, S-274 to S-275 | E4 (2026-12-07) | T-154a (0328: exhibitions and the objects shown; D-316: physical exhibitions, from Spectrum 5.1 and CollectionSpace); S-274 to S-275 follow-ups or questions for John |
+| migration 0326 (built as 0311; main reached 0322 first), D-315, S-272 to S-273 | E3 (2026-12-07) | T-138d1 (0326: authority merges kept for undo; D-315: merging authorities, what moves, who may, and undo); S-272 to S-273 follow-ups or questions for John |
 | migration 0322 (built as 0310; moved above E2's 0321 at the merge), D-314, S-270 to S-271 | G5 (2026-12-07) | S-190 (0322: `shared_scan_home`, where a scan of an item shared into a public site lives; D-314: a shared item's scans on the receiving site); S-270 (follow-ups) and S-271 (needs John: locked home sites' shared items); all used, on main |
 | D-310, S-265 to S-266 | G2 (2026-12-07) | S-233 and S-234 (D-310: fixed-file copies keyed by the site the answer names, cleared when a name changes hands; the always-running app re-reads the stored names); S-265 to S-266 follow-ups or questions for John |
 | D-312, D-313, S-268 to S-269 | G3 (2026-12-07) | S-224 (D-312: file answers streamed from the route to the body folder, never whole in Node) and S-188e (D-313 if needed: what one-request mode loads and runs per request); S-268 to S-269 follow-ups or questions for John |
