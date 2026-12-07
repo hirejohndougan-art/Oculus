@@ -216,6 +216,49 @@ describe("An authority's page", () => {
     ]);
   });
 
+  it("merges a duplicate found by name into this one, then undoes it (T-138d2)", async () => {
+    const DUP = "66666666-6666-4666-8666-666666666666";
+    const sent = server({
+      [`GET /api/authorities/${AGENT_ID}/uses?limit=50`]: [
+        200,
+        { authority: AUTHORITY, records: [], next: null },
+      ],
+      "GET /api/authorities?kind=agent&q=Teller&limit=50": [
+        200,
+        {
+          ...LIST,
+          authorities: [
+            AUTHORITY,
+            { ...AUTHORITY, recordId: DUP, title: "Teller, Ada", version: 3, linkedRecords: 4 },
+          ],
+        },
+      ],
+      [`POST /api/authorities/${AGENT_ID}/merge`]: [
+        201,
+        { mergeId: "m-1", moved: 4, undone: false },
+      ],
+      "POST /api/authority-merges/m-1/undo": [200, { mergeId: "m-1", moved: 4, undone: true }],
+    });
+    renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Merge a duplicate into this one" }),
+    );
+    await userEvent.type(screen.getByRole("textbox", { name: /Find the duplicate/ }), "Teller");
+    await userEvent.click(screen.getByRole("button", { name: "Find" }));
+    // Itself isn't offered.
+    const offered = await screen.findAllByRole("button", { name: /^Merge .* into this one$/ });
+    expect(offered.map((b) => b.textContent)).toEqual(["Merge Teller, Ada into this one"]);
+    await userEvent.click(offered[0] as HTMLElement);
+    await userEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(await screen.findByText(/4 records' links moved/)).toBeTruthy();
+    const merge = sent.find((s) => s.method === "POST" && s.path.endsWith("/merge"));
+    expect(merge?.body).toEqual({ mergedId: DUP, keptVersion: 1, mergedVersion: 3 });
+    await userEvent.click(screen.getByRole("button", { name: "Undo the merge" }));
+    await vi.waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/authority-merges/m-1/undo")).toBe(true);
+    });
+  });
+
   it("offers a new person, family or organization from the list (T-138b2)", async () => {
     server();
     renderAt(`/sites/${SITE_1}/authorities`);
