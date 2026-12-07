@@ -312,6 +312,35 @@ try {
       }),
     ),
   );
+  // S-310's Collections screen: an archival template and one invented fonds
+  // with a series holding an item.
+  must(
+    await insertTemplateVersion(db, {
+      key: "unit",
+      organizationId,
+      label: "Archival description",
+      appliesTo: ["archival_unit"],
+      fields: [field("scope", "Scope and content", "long_text")],
+    }),
+  );
+  const collectionTitle = "Invented Depot Company records";
+  const unit = async (title, level, parentId) =>
+    must(
+      await service.createRecord(
+        { ...actor, siteId: site.id },
+        {
+          kind: "archival_unit",
+          title,
+          level,
+          templateKey: "unit",
+          fields: {},
+          ...(parentId === undefined ? {} : { parentId }),
+        },
+      ),
+    ).record.id;
+  const fondsId = await unit(collectionTitle, "fonds");
+  const seriesId = await unit("Invented timetables", "series", fondsId);
+  await unit("Invented timetable, 1909", "item", seriesId);
   const origin = `http://localhost:${String(port)}`;
   app = await buildAdminServer({
     db,
@@ -341,6 +370,7 @@ try {
       siteName: "Invented Archive",
       recordTitle,
       assetTitle,
+      collectionTitle,
       // T-048's people screens: the system manager signs in too.
       rootEmail: "root@example.org",
       organizationName: "Invented Historical Society",

@@ -12,7 +12,9 @@
  *   again and saved through the ordinary `PUT /api/records/:id` with only
  *   its `parentId` changed, at the version just read, so the service makes
  *   every check a save makes (D-007, D-019, D-072, D-074, D-140) and says
- *   why when it refuses.
+ *   why when it refuses. While the organization reviews changes of
+ *   published records, a published unit's move is proposed for review
+ *   instead (`POST /api/records/:id/proposals`), as the editor does.
  *
  * Focus moves to a form's heading when it opens; Escape closes it (not
  * while it is saving).
@@ -63,6 +65,17 @@ export function issuesText(error: unknown): string {
     }
   }
   return problemText(error);
+}
+
+/** Whether a refusal names `code` among its issues. */
+function hasIssue(error: ApiError, code: string): boolean {
+  const issues = error.body.issues;
+  return (
+    Array.isArray(issues) &&
+    issues.some(
+      (i) => typeof i === "object" && i !== null && (i as { code?: unknown }).code === code,
+    )
+  );
 }
 
 function Panel(props: {
@@ -300,18 +313,31 @@ export function MovePanel(props: {
         Object.entries(read.record).filter(([key]) => key !== "parentId"),
       );
       if (target !== TOP) record.parentId = target;
-      await api(`/api/records/${encodeURIComponent(unit.recordId)}`, {
-        method: "PUT",
-        body: { record },
-        ifMatch: read.version,
-        site: siteId,
-      });
+      const where = target === TOP ? "the top level" : `"${targetTitle ?? "the unit chosen"}"`;
+      const base = `/api/records/${encodeURIComponent(unit.recordId)}`;
+      let proposed = false;
+      try {
+        await api(base, { method: "PUT", body: { record }, ifMatch: read.version, site: siteId });
+      } catch (error) {
+        // The organization reviews changes of published records (D-140): the
+        // same change is proposed for review instead, as the editor does.
+        if (!(error instanceof ApiError) || !hasIssue(error, "review_required")) throw error;
+        await api(`${base}/proposals`, {
+          method: "POST",
+          body: { record },
+          ifMatch: read.version,
+          site: siteId,
+        });
+        proposed = true;
+      }
       await refreshLists(queries, siteId);
       await queries.invalidateQueries({ queryKey: recordKey(unit.recordId) });
       props.onMoved(
-        target === TOP
-          ? `Moved "${unit.title}" to the top level.`
-          : `Moved "${unit.title}" into "${targetTitle ?? "the unit chosen"}".`,
+        proposed
+          ? `The move of "${unit.title}" to ${where} waits for review: it is made when someone who may publish approves it.`
+          : target === TOP
+            ? `Moved "${unit.title}" to the top level.`
+            : `Moved "${unit.title}" into ${where}.`,
       );
     } catch (error) {
       setProblem(issuesText(error));

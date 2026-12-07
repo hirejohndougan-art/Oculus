@@ -328,6 +328,54 @@ describe("A unit and its tree", () => {
     expect(put?.body).toEqual({ record: { ...stored, parentId: OTHER } });
   });
 
+  it("proposes the move for review when the organization reviews published changes", async () => {
+    const stored = {
+      id: SERIES,
+      kind: "archival_unit",
+      title: "Invented correspondence",
+      parentId: FONDS,
+    };
+    const sent = server({
+      "GET /api/collections?targets=1&limit=20": [
+        200,
+        { collections: [FONDS_ROW, OTHER_ROW], next: null },
+      ],
+      [`GET /api/records/${SERIES}`]: [
+        200,
+        {
+          record: stored,
+          version: 3,
+          state: "published",
+          can: { edit: true, history: true, publish: false, delete: false },
+          inherited: [],
+        },
+      ],
+      [`PUT /api/records/${SERIES}`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            { path: ["recordId"], code: "review_required", message: "Invented review words." },
+          ],
+        },
+      ],
+      [`POST /api/records/${SERIES}/proposals`]: [201, { change: { id: "c1" } }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/collections/${FONDS}`);
+    await user.click(await screen.findByRole("button", { name: "Move Invented correspondence" }));
+    const form = await screen.findByRole("form", { name: "Move Invented correspondence" });
+    await user.click(await within(form).findByRole("radio", { name: /The top level/ }));
+    await user.click(within(form).getByRole("button", { name: "Move it" }));
+    expect(await screen.findByText(/waits for review/)).toBeTruthy();
+    const proposal = sent.find((s) => s.path === `/api/records/${SERIES}/proposals`);
+    expect(proposal?.method).toBe("POST");
+    expect(proposal?.headers["if-match"]).toBe('"v3"');
+    const { parentId: _gone, ...rest } = stored;
+    expect(_gone).toBe(FONDS);
+    expect(proposal?.body).toEqual({ record: rest });
+  });
+
   it("says so, and sends nothing, when the person may not change the unit", async () => {
     const sent = server({
       "GET /api/collections?targets=1&limit=20": [
