@@ -35,11 +35,12 @@ export function itemTabOf(value: unknown): ItemTab {
 type Values = Readonly<Record<string, readonly string[] | undefined>>;
 
 function valuesOf(dc: Values, ...terms: string[]): string[] {
-  return terms.flatMap((t) =>
-    Object.hasOwn(dc, t) && Array.isArray(dc[t])
-      ? (dc[t] ?? []).filter((v) => typeof v === "string" && v.trim() !== "")
-      : [],
-  );
+  return terms.flatMap((t) => {
+    const values: unknown = Object.hasOwn(dc, t) ? dc[t] : undefined;
+    return Array.isArray(values)
+      ? values.filter((v): v is string => typeof v === "string" && v.trim() !== "")
+      : [];
+  });
 }
 
 const DCMI_TYPE = "http://purl.org/dc/dcmitype/";
@@ -296,7 +297,7 @@ function fieldList(dc: Values, terms: readonly string[], extra: SafeHtml[] = [])
       ? []
       : [
           html`<dt>${DETAIL_LABELS[term] ?? term}</dt>
-            ${values.map((v) => html`<dd>${valueHtml(v)}</dd>`)}`,
+            ${values.map((v) => html`<dd>${term === "temporal" ? dateHtml(v) : valueHtml(v)}</dd>`)}`,
         ];
   });
   if (rows.length === 0 && extra.length === 0) return "";

@@ -234,7 +234,7 @@ import {
   type PublicItemView,
   type PublicPageHooks,
 } from "./public-api.js";
-import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
+import { MANIFEST_IMAGE_TYPES } from "./iiif.js";
 import { dateWords, typeWords } from "./public-words.js";
 import {
   FONT_FILE_NAMES,
@@ -2031,30 +2031,6 @@ export function notFoundPage(look: Look): PageReply {
  * loads the logo with a page, but never without end.
  */
 export const MAX_LOGO_STREAMS = 16;
-
-/** A value as the page shows it: a link for an http(s) address, else text. */
-/** A field's value on the item page: dates and DCMI types in words (S-187), links as links. */
-function termValueHtml(term: string, value: string): SafeHtml {
-  if (term === "date" || term === "created" || term === "issued" || term === "modified") {
-    const words = dateWords(value);
-    if (words === value) return valueHtml(value);
-    // HTML's datetime takes only a plain year, month or day, never EDTF's marks or ranges.
-    return /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value)
-      ? html`<time datetime="${value}">${words}</time>`
-      : html`${words}`;
-  }
-  if (term === "type") {
-    const words = typeWords(value);
-    if (words !== value) return html`${words}`;
-  }
-  return valueHtml(value);
-}
-
-function valueHtml(value: string): SafeHtml {
-  return /^https?:\/\/[^\s"<>]+$/i.test(value)
-    ? html`<a href="${value}">${value}</a>`
-    : html`${value}`;
-}
 
 /** "14 KB", "3.1 MB": a file's size for people. */
 function sizeText(bytes: number): string {
