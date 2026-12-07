@@ -223,6 +223,10 @@ describe("the Omeka details screen", () => {
     // Nothing is sent before the confirmation.
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(0);
     expect(screen.getByText(/gains 3 public fields: Identifier, Place covered/)).toBeTruthy();
+    expect(screen.getByText(/Dublin Core gains Identifier as identifier/)).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Records to move" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Move them" }));
     expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
     await user.type(screen.getByLabelText("Your password"), "invented password");
@@ -383,6 +387,11 @@ describe("the Omeka details screen", () => {
 });
 
 describe("the move's parts", () => {
+  it("doesn't tick again a record the person unticked", () => {
+    expect([...firstSelection(PLAN, new Set([R1]))]).toEqual([]);
+    expect([...firstSelection(PLAN)]).toEqual([R1]);
+  });
+
   it("names the nine fields as core does", () => {
     expect(Object.fromEntries(OMEKA_DETAIL_FIELDS.map((f) => [f.key, f.label]))).toEqual(
       OMEKA_FIELD_LABELS,

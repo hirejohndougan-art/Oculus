@@ -137,12 +137,16 @@ export const movable = (r: OmekaRecordPlan): boolean => r.changes && !r.waitingF
 /**
  * The records ticked at first: movable ones whose notes mention Omeka, up
  * to the limit. One whose notes don't is likely not a copied item (D-281),
- * so the person ticks it themselves after reading its values.
+ * so the person ticks it themselves after reading its values. A record the
+ * person unticked stays unticked when the plan is made again.
  */
-export function firstSelection(plan: OmekaPlan): ReadonlySet<string> {
+export function firstSelection(
+  plan: OmekaPlan,
+  unticked: ReadonlySet<string> = new Set(),
+): ReadonlySet<string> {
   return new Set(
     plan.records
-      .filter((r) => movable(r) && r.mentionsOmeka)
+      .filter((r) => movable(r) && r.mentionsOmeka && !unticked.has(r.recordId))
       .slice(0, OMEKA_MOVE_LIMIT)
       .map((r) => r.recordId),
   );
@@ -175,6 +179,8 @@ export function OmekaDetailsScreen() {
   const known = TEMPLATE_KEY.test(key);
   // Kept here: the form is made again for each new plan, so its own state goes.
   const [moved, setMoved] = useState<OmekaMoved>();
+  // Records the person unticked on this screen: not ticked again by a new plan.
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<unknown>();
   const plan = useQuery({
     queryKey: planKey(me.organizationId, key),
@@ -221,6 +227,13 @@ export function OmekaDetailsScreen() {
       moved={moved}
       onMoved={setMoved}
       problem={problem}
+      unticked={unticked}
+      onUntick={(id, off) => {
+        const next = new Set(unticked);
+        if (off) next.add(id);
+        else next.delete(id);
+        setUnticked(next);
+      }}
       onProblem={setProblem}
     />
   );
@@ -264,10 +277,14 @@ function MoveForm(props: {
   /** Kept above the form, which is made again for the new plan after a move. */
   readonly problem: unknown;
   readonly onProblem: (problem: unknown) => void;
+  readonly unticked: ReadonlySet<string>;
+  readonly onUntick: (recordId: string, unticked: boolean) => void;
 }) {
   const { organizationId, plan } = props;
   const queries = useQueryClient();
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => firstSelection(plan));
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() =>
+    firstSelection(plan, props.unticked),
+  );
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const { problem } = props;
@@ -428,6 +445,7 @@ function MoveForm(props: {
                     const next = new Set(selected);
                     if (on) next.add(r.recordId);
                     else next.delete(r.recordId);
+                    props.onUntick(r.recordId, !on);
                     setSelected(next);
                   }}
                 />
@@ -447,7 +465,7 @@ function MoveForm(props: {
             <Button
               variant="primary"
               isDisabled={
-                busy ||
+                locked ||
                 (body.records.length === 0 &&
                   plan.fieldsToAdd.length === 0 &&
                   plan.mappingToAdd.length === 0)
@@ -486,6 +504,21 @@ function MoveForm(props: {
                 ? "No record is moved."
                 : `${String(body.records.length)} ${body.records.length === 1 ? "record moves" : "records move"} the values listed, as the plan shows them now; anything changed since is left alone.`}
             </p>
+            {plan.mappingToAdd.length === 0 ? null : (
+              <p>
+                Dublin Core gains{" "}
+                {plan.mappingToAdd.map((e) => `${fieldName(e.field)} as ${e.term}`).join(", ")}.
+              </p>
+            )}
+            {body.records.length === 0 ? null : (
+              <ul aria-label="Records to move">
+                {plan.records
+                  .filter((r) => body.records.some((b) => b.recordId === r.recordId))
+                  .map((r) => (
+                    <li key={r.recordId}>{r.title === "" ? r.recordId : r.title}</li>
+                  ))}
+              </ul>
+            )}
           </ConfirmPanel>
         </div>
       </div>
