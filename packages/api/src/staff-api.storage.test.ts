@@ -27,6 +27,11 @@ let w: World;
 let app: FastifyInstance;
 const tokens: Record<string, string> = {};
 const ids: Record<string, string> = {};
+const at = (name: string): string => {
+  const value = ids[name];
+  if (value === undefined) throw new Error(`${name} isn't made yet`);
+  return value;
+};
 
 interface Reply {
   status: number;
@@ -117,7 +122,7 @@ describe("storage over the staff API (T-133b)", () => {
     expect(room.status, JSON.stringify(room.json)).toBe(201);
     expect(room.headers.etag).toBe('"v1"');
     ids.room = (room.json.location as { id: string }).id;
-    expect(room.headers.location).toBe(`/api/storage/locations/${ids.room}`);
+    expect(room.headers.location).toBe(`/api/storage/locations/${at("room")}`);
 
     const profile = await send("/api/storage/profiles", {
       as: "cataloger",
@@ -222,13 +227,13 @@ describe("storage over the staff API (T-133b)", () => {
       barcode: "INV-12",
       profileId: ids.profile,
     };
-    const noVersion = await send(`/api/storage/locations/${ids.box}`, {
+    const noVersion = await send(`/api/storage/locations/${at("box")}`, {
       as: "cataloger",
       method: "PUT",
       body: { location: box },
     });
     expect(noVersion.status).toBe(428);
-    const renamed = await send(`/api/storage/locations/${ids.box}`, {
+    const renamed = await send(`/api/storage/locations/${at("box")}`, {
       as: "cataloger",
       method: "PUT",
       headers: { "if-match": '"v1"' },
@@ -236,7 +241,7 @@ describe("storage over the staff API (T-133b)", () => {
     });
     expect(renamed.status, JSON.stringify(renamed.json)).toBe(200);
     expect(renamed.headers.etag).toBe('"v2"');
-    const stale = await send(`/api/storage/locations/${ids.box}`, {
+    const stale = await send(`/api/storage/locations/${at("box")}`, {
       as: "cataloger",
       method: "PUT",
       headers: { "if-match": '"v1"' },
@@ -291,28 +296,28 @@ describe("storage over the staff API (T-133b)", () => {
       },
     });
     expect(far.status, JSON.stringify(far.json)).toBe(201);
-    const where = await send(`/api/records/${ids.letters}/storage`, { as: "reader" });
+    const where = await send(`/api/records/${at("letters")}/storage`, { as: "reader" });
     expect(where.status).toBe(200);
     expect((where.json.whereabouts as { position: string }).position).toBe("Folder 3");
 
-    const seen = await send(`/api/storage/locations/${ids.box}/contents`, { as: "reader" });
+    const seen = await send(`/api/storage/locations/${at("box")}/contents`, { as: "reader" });
     expect(seen.status).toBe(200);
     expect(seen.json.records).toEqual([
       { recordId: ids.letters, locationId: ids.box, position: "Folder 3" },
     ]);
-    const byRoot = await send(`/api/storage/locations/${ids.room}/contents?within=true`, {
+    const byRoot = await send(`/api/storage/locations/${at("room")}/contents?within=true`, {
       as: "root",
     });
     expect((byRoot.json.records as unknown[]).length).toBe(2);
     expect(
-      (await send(`/api/storage/locations/${ids.box}/contents?within=maybe`, { as: "reader" }))
+      (await send(`/api/storage/locations/${at("box")}/contents?within=maybe`, { as: "reader" }))
         .status,
     ).toBe(400);
   });
 
   it("answers another organization's location, profile and barcode like missing ones", async () => {
     for (const path of [
-      `/api/storage/locations/${ids.bRoom}/contents`,
+      `/api/storage/locations/${at("bRoom")}/contents`,
       `/api/storage/locations/${MISSING}/contents`,
       "/api/storage/barcodes/INV-12",
       "/api/storage/barcodes/NOPE-1",
@@ -321,7 +326,7 @@ describe("storage over the staff API (T-133b)", () => {
       expect(r.status, path).toBe(404);
       expect(r.json).toEqual({ error: "not_found" });
     }
-    const theirs = await send(`/api/storage/profiles/${ids.profile ?? ""}`, {
+    const theirs = await send(`/api/storage/profiles/${at("profile")}`, {
       as: "bRoot",
       method: "PUT",
       headers: { "if-match": '"v1"' },
