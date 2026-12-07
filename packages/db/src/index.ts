@@ -733,7 +733,14 @@ export {
 } from "./reseal-secrets-cli.js";
 export type { ResealOptions, ResealReport } from "./reseal-secrets-cli.js";
 export type { Ask } from "./setup-cli.js";
-export { backup, BackupError, executable, findTools, toolMajor } from "./backup.js";
+export {
+  backup,
+  BackupError,
+  executable,
+  findTools,
+  findToolsAtLeast,
+  toolMajor,
+} from "./backup.js";
 export {
   RESTORE_MARK_SCHEMA,
   RESTORE_UNFINISHED_MESSAGE,
@@ -1165,3 +1172,12 @@ export {
   type CronOutcome,
   type CronRuns,
 } from "./cron-runs.js";
+export {
+  MAX_STORED_PATH_SITES,
+  SITE_PUBLIC_PATH_TABLE_PRIVILEGES,
+  listStoredPathSites,
+  readSitePublicPath,
+  storedPathSiteNames,
+  writeSitePublicPath,
+  type StoredPathSite,
+} from "./site-public-paths.js";

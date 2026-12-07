@@ -2,7 +2,16 @@
 // PHP front, answering only with the shared token, only for the front's own
 // version and files folder, with the writer check before every request.
 // Over a fresh database and throwaway login roles. Every value is invented.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -328,4 +337,52 @@ describe("the always-running app behind the front (S-186b)", () => {
     expect(Buffer.from(String(refused.json.body), "base64").toString()).not.toMatch(/superuser/);
     expect(said.join(" ")).toMatch(/must connect as the plain writer role.*superuser/);
   });
+
+  it("takes a body the front spooled to a file, and leaves any other to the front (S-199)", async () => {
+    const bodies = mkdtempSync(join(tmpdir(), "oculus-always-bodies-"));
+    chmodSync(bodies, 0o700);
+    try {
+      const said: string[] = [];
+      const { base } = await start({ OCULUS_BODY_DIR: bodies }, VERSION, (l) => said.push(l));
+      const good = join(bodies, `body-${"ab".repeat(16)}.tmp`);
+      writeFileSync(good, Buffer.alloc(300 * 1024, 0x20), { mode: 0o600 });
+      const post = (bodyFile: unknown, extra: Record<string, unknown> = {}) =>
+        ask(
+          base,
+          envelope("/api/me", {
+            method: "POST",
+            headers: { host: "localhost", "content-type": "application/octet-stream" },
+            body: "",
+            bodyFile,
+            ...extra,
+          }),
+        );
+      // Opened and answered (the route itself then refuses: no session).
+      const taken = await post(good);
+      expect(taken.status).toBe(200);
+      expect(taken.json.status).not.toBe(503);
+      // The file is the front's to delete, never the app's.
+      expect(readdirSync(bodies)).toEqual([`body-${"ab".repeat(16)}.tmp`]);
+      // Anything else is answered 409, so the front answers it itself.
+      const outside = join(filesDir, `body-${"cd".repeat(16)}.tmp`);
+      writeFileSync(outside, "x", { mode: 0o600 });
+      for (const bodyFile of [outside, join(filesDir, ".oculus-store-id"), "relative", 5]) {
+        expect(await post(bodyFile), String(bodyFile)).toEqual({
+          status: 409,
+          json: { error: "body_file_unusable" },
+        });
+      }
+      expect(await post(good, { body: "eA==" })).toEqual({
+        status: 409,
+        json: { error: "body_file_unusable" },
+      });
+      for (const line of said) expect(line).not.toContain(filesDir);
+      rmSync(outside);
+      // An envelope with a large body inline is refused (a front of another version).
+      const big = await ask(base, envelope("/api/me", { body: "A".repeat(5 * 1024 * 1024) }));
+      expect(big.status).toBe(413);
+    } finally {
+      rmSync(bodies, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

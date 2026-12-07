@@ -2,9 +2,11 @@
  * PHP's limits in one-request mode (T-111g, D-245). On shared hosting every
  * request reaches Oculus through deploy/siteground/index.php, so PHP's own
  * limits apply before Oculus sees a byte: a POST body over `post_max_size`
- * is thrown away by PHP, and index.php holds the body in memory several
- * times over (the body, its base64, the JSON request it is written into)
- * within `memory_limit`. index.php reads its limits with `ini_get` and
+ * is thrown away by PHP. An index.php from before S-199 also held the body
+ * in memory several times over (the body, its base64, the JSON request it
+ * is written into) within `memory_limit`; since S-199 (D-282) it spools any
+ * large body to a file in small pieces and says so (`spoolsBodies`), and
+ * `memory_limit` no longer limits uploads. index.php reads its limits with `ini_get` and
  * passes them with the request (`phpLimits`); this turns them into the
  * largest upload that can really arrive, which then becomes the files cap
  * for that request, so staff see the real limit and an upload over it is
@@ -26,12 +28,17 @@ export interface PhpLimits {
   readonly memoryLimitBytes?: number;
   /** `max_execution_time` in seconds; 0 means none. */
   readonly maxExecutionSeconds?: number;
+  /**
+   * True when index.php spools large bodies to a file (S-199, D-282): PHP's
+   * memory then holds none of an upload, so `memory_limit` caps nothing.
+   */
+  readonly spoolsBodies?: boolean;
 }
 
 /**
- * How many copies of an upload index.php holds at once (the body, its
- * base64, the JSON request; then base64 of the answer's body is small), and
- * what PHP itself needs besides.
+ * How many copies of an upload an index.php from before S-199 holds at once
+ * (the body, its base64, the JSON request; then base64 of the answer's body
+ * is small), and what PHP itself needs besides.
  */
 export const PHP_BODY_COPIES = 4;
 export const PHP_MEMORY_RESERVE_BYTES = 8 * 1024 * 1024;
@@ -56,11 +63,13 @@ export function phpLimitsFrom(value: unknown): PhpLimits | undefined {
   const upload = whole(v.uploadMaxBytes, 0);
   const memory = v.memoryLimitBytes === -1 ? -1 : whole(v.memoryLimitBytes, 0);
   const seconds = whole(v.maxExecutionSeconds, 0);
+  const spools = v.spoolsBodies === true;
   const limits: PhpLimits = {
     ...(post === undefined ? {} : { postMaxBytes: post }),
     ...(upload === undefined ? {} : { uploadMaxBytes: upload }),
     ...(memory === undefined ? {} : { memoryLimitBytes: memory }),
     ...(seconds === undefined ? {} : { maxExecutionSeconds: seconds }),
+    ...(spools ? { spoolsBodies: true } : {}),
   };
   return Object.keys(limits).length === 0 ? undefined : Object.freeze(limits);
 }
@@ -74,7 +83,12 @@ export function phpUploadBytes(limits: PhpLimits | undefined): number | undefine
   if (limits === undefined) return undefined;
   const caps: number[] = [];
   if (limits.postMaxBytes !== undefined && limits.postMaxBytes > 0) caps.push(limits.postMaxBytes);
-  if (limits.memoryLimitBytes !== undefined && limits.memoryLimitBytes >= 0) {
+  // An older index.php holds the body in memory (S-199): a share of memory_limit.
+  if (
+    limits.spoolsBodies !== true &&
+    limits.memoryLimitBytes !== undefined &&
+    limits.memoryLimitBytes >= 0
+  ) {
     caps.push(Math.floor((limits.memoryLimitBytes - PHP_MEMORY_RESERVE_BYTES) / PHP_BODY_COPIES));
   }
   if (caps.length === 0) return undefined;

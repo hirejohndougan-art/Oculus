@@ -41,6 +41,7 @@ import {
   toolDefinitions,
   type AssistantTool,
   type ToolOutcome,
+  type ToolSetting,
 } from "./assistant-tools.js";
 
 /** The Messages API version this module speaks. */
@@ -146,6 +147,8 @@ export interface AgentOptions {
   readonly transport?: ClaudeTransport;
   /** The tools (tests pass fewer). */
   readonly tools?: readonly AssistantTool[];
+  /** What the tools may need to know about the install (S-197). */
+  readonly setting?: ToolSetting;
 }
 
 export type AgentResult = ServiceResult<TurnResult>;
@@ -381,7 +384,7 @@ export function createAgent(options: AgentOptions): Agent {
     }
     let result: ToolOutcome;
     try {
-      result = await tool.run(service, claudeContext(context), call.input);
+      result = await tool.run(service, claudeContext(context), call.input, options.setting);
     } catch {
       result = { ok: false, code: "error", issues: [] };
     }

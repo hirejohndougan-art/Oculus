@@ -1,0 +1,162 @@
+// `npm run budgets` (S-188b, D-273): what Oculus costs a shared host, checked
+// by the gate after the build, so a change that makes it heavier fails.
+//
+// 1. The admin's bundle: its JavaScript and CSS, gzipped (what a browser
+//    downloads on a first visit), against budgets with headroom over today.
+// 2. What one-request mode loads to answer any request (SH-1: every request
+//    starts Oculus afresh): the static import graph of packages/api/dist/
+//    cgi.js and always-on.js. Packages only some requests need (deed PDFs)
+//    must not be in it; they are loaded with `import()` when used. The
+//    number of Oculus's own modules loaded is held to a budget too.
+// 3. For information, not checked (it depends on the machine): how long
+//    loading cgi.js takes.
+//
+// `checkBudgets(root)` returns the problems; the command prints them.
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
+
+export const BUDGETS = {
+  // 2026-12-07: 430 KB of JavaScript and 8 KB of CSS, gzipped.
+  adminJsGzipBytes: 480 * 1024,
+  adminCssGzipBytes: 12 * 1024,
+  // 2026-12-07: 297 of Oculus's own modules for cgi.js and always-on.js.
+  startupModules: 330,
+};
+
+/** Packages that must be loaded only when used, never at start-up. */
+export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit"];
+
+/** Gzipped sizes of the admin's built JavaScript and CSS. */
+export function adminBundle(root) {
+  const assets = join(root, "packages", "admin", "dist", "assets");
+  const sizes = { js: 0, css: 0, files: 0 };
+  for (const name of readdirSync(assets)) {
+    const kind = name.endsWith(".js") ? "js" : name.endsWith(".css") ? "css" : undefined;
+    if (kind === undefined) continue;
+    sizes[kind] += gzipSync(readFileSync(join(assets, name)), { level: 9 }).length;
+    sizes.files += 1;
+  }
+  return sizes;
+}
+
+// Static imports and re-exports only: `import("x")` is loaded when used.
+const STATIC = /(?:^|[\n;])\s*(?:import|export)\s*(?:[^'";]*?\sfrom\s*)?["']([^"']+)["']/g;
+
+function resolveOwn(root, from, spec) {
+  if (spec.startsWith(".")) return resolve(dirname(from), spec);
+  const own = /^@oculus\/([a-z-]+)$/.exec(spec);
+  if (own) return join(root, "packages", own[1], "dist", "index.js");
+  return undefined;
+}
+
+function packageName(spec) {
+  const parts = spec.split("/");
+  return spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+}
+
+/** The modules a file loads before it runs: Oculus's own files, and the packages they name. */
+export function startupGraph(root, entries) {
+  const own = new Set();
+  const packages = new Set();
+  const queue = [...entries];
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (own.has(file)) continue;
+    own.add(file);
+    const text = readFileSync(file, "utf8");
+    for (const match of text.matchAll(STATIC)) {
+      const spec = match[1];
+      if (spec.startsWith("node:")) continue;
+      const target = resolveOwn(root, file, spec);
+      if (target !== undefined) queue.push(target);
+      else packages.add(packageName(spec));
+    }
+  }
+  return { own, packages };
+}
+
+/** Every budget the build breaks, as lines to print (empty when all hold). */
+export function checkBudgets(root, budgets = BUDGETS) {
+  const problems = [];
+  const facts = [];
+  const bundle = adminBundle(root);
+  facts.push(
+    `admin bundle: ${String(Math.round(bundle.js / 1024))} KB of JavaScript and ${String(Math.round(bundle.css / 1024))} KB of CSS, gzipped (budgets ${String(budgets.adminJsGzipBytes / 1024)} KB and ${String(budgets.adminCssGzipBytes / 1024)} KB)`,
+  );
+  if (bundle.js > budgets.adminJsGzipBytes) {
+    problems.push(
+      `The admin's JavaScript is ${String(Math.round(bundle.js / 1024))} KB gzipped, over its budget of ${String(budgets.adminJsGzipBytes / 1024)} KB: load the new screens with import() (code splitting), or raise the budget in scripts/check-budgets.mjs with a reason in the commit.`,
+    );
+  }
+  if (bundle.css > budgets.adminCssGzipBytes) {
+    problems.push(
+      `The admin's CSS is ${String(Math.round(bundle.css / 1024))} KB gzipped, over its budget of ${String(budgets.adminCssGzipBytes / 1024)} KB.`,
+    );
+  }
+  const entries = ["cgi.js", "always-on.js"]
+    .map((name) => join(root, "packages", "api", "dist", name))
+    .filter((file) => existsSync(file));
+  if (entries.length === 0) {
+    problems.push("packages/api/dist/cgi.js isn't built: run the build first.");
+    return { problems, facts };
+  }
+  const graph = startupGraph(root, entries);
+  facts.push(
+    `one-request start-up: ${String(graph.own.size)} of Oculus's modules (budget ${String(budgets.startupModules)}); packages: ${[...graph.packages].sort().join(", ")}`,
+  );
+  for (const name of LOAD_WHEN_USED) {
+    if (graph.packages.has(name)) {
+      problems.push(
+        `${name} is loaded by every request in one-request mode: load it with import() where it is used (see packages/service/src/deed-pdf-load.ts).`,
+      );
+    }
+  }
+  if (graph.own.size > budgets.startupModules) {
+    problems.push(
+      `One-request mode loads ${String(graph.own.size)} of Oculus's modules at start-up, over its budget of ${String(budgets.startupModules)}: load what only some requests need with import().`,
+    );
+  }
+  return { problems, facts };
+}
+
+function loadTimeMs(root) {
+  const cgi = pathToFileURL(join(root, "packages", "api", "dist", "cgi.js")).href;
+  const times = [];
+  for (let i = 0; i < 3; i += 1) {
+    const out = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const t = performance.now(); await import(${JSON.stringify(cgi)}); process.stdout.write(String(Math.round(performance.now() - t)));`,
+      ],
+      {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH ?? "" },
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    times.push(Number(out));
+  }
+  return times.sort((a, b) => a - b)[1];
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const root = process.cwd();
+  const { problems, facts } = checkBudgets(root);
+  for (const line of facts) console.log(line);
+  if (problems.length === 0) {
+    try {
+      console.log(
+        `loading cgi.js: about ${String(loadTimeMs(root))} ms on this machine (not checked)`,
+      );
+    } catch {
+      // Information only.
+    }
+  }
+  for (const line of problems) console.error(`Budget: ${line}`);
+  process.exit(problems.length === 0 ? 0 : 1);
+}
