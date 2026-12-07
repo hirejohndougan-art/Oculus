@@ -316,6 +316,19 @@ reaches the site within half an hour, without a review (D-003).
   its migrations and the writer's grants as the owner, switches over, and you
   delete the file again. The owner's password never stays on the server for
   cron.
+- **Or install it from the admin** (T-126, D-308). In System settings >
+  Updates, a waiting database update has an "Install the database update"
+  button. You sign in again (your password and code), give the database
+  owner's user name and password, and keep the page open: within 5 minutes
+  the update job (cron) takes the password over a private socket, uses it in
+  memory for the backup, the migrations and the writer's grants, switches
+  over, and forgets it. Nothing is written to a file or the log; the tab
+  shows each step, and if anything fails the site stays on its version and
+  the tab names the backup. The cron job must run `update.sh --when-due`
+  every 5 minutes. Anyone who can run code as your hosting account could
+  intercept the password (as they could read `~/oculus-owner.env` during an
+  SSH install), and the first install of a version with this button still
+  goes over SSH. If your browser offers to save the owner's password, say no.
 - **The backup before a database change** (D-271). If Oculus can't make it
   (no `pg_dump` as new as the database; the command says so), nothing
   changes. Make a backup yourself in Site Tools >
