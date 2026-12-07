@@ -7,7 +7,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { SITE_1, fakeServer, me, renderAt, type Reply, type Sent } from "../testing.fixtures";
 import { A1, RECORD_ID } from "../records/records.fixtures";
 
 afterEach(() => {
@@ -40,7 +40,7 @@ const LIST = {
   truncated: false,
 };
 
-function server(routes: Record<string, Reply> = {}) {
+function server(routes: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
@@ -96,6 +96,24 @@ describe("Authorities", () => {
     server({ "GET /api/authorities?kind=agent&limit=50": [500, { error: "internal" }] });
     renderAt(`/sites/${SITE_1}/authorities`);
     expect(await screen.findByText(/The authorities couldn't be loaded/)).toBeTruthy();
+  });
+});
+
+describe("the sidebar's Authorities link (S-242)", () => {
+  it("shows for someone who sees the whole site, and not for someone who doesn't", async () => {
+    server({ "GET /api/working-site": [200, { createKinds: [], review: false, view: true }] });
+    const nav = async () => within(await screen.findByRole("navigation", { name: "Oculus" }));
+    const first = renderAt(`/sites/${SITE_1}`);
+    expect(await (await nav()).findByRole("link", { name: "Authorities" })).toBeTruthy();
+    first.unmount();
+    vi.unstubAllGlobals();
+    server({ "GET /api/working-site": [200, { createKinds: [], review: false, view: false }] });
+    renderAt(`/sites/${SITE_1}`);
+    const links = await nav();
+    await screen.findByRole("link", { name: "Item records" });
+    await vi.waitFor(() => {
+      expect(links.queryByRole("link", { name: "Authorities" })).toBeNull();
+    });
   });
 });
 
@@ -214,6 +232,56 @@ describe("An authority's page", () => {
       "/api/eac-cpf/plan?template=t-agent",
       "/api/eac-cpf?template=t-agent",
     ]);
+  });
+
+  it("merges a duplicate found by name into this one, then undoes it (T-138d2)", async () => {
+    const DUP = "66666666-6666-4666-8666-666666666666";
+    let reads = 0;
+    const sent = server({
+      // The kept record's version goes up with the merge: the panel stays.
+      [`GET /api/authorities/${AGENT_ID}/uses?limit=50`]: () => {
+        reads += 1;
+        return [
+          200,
+          { authority: { ...AUTHORITY, version: reads > 1 ? 2 : 1 }, records: [], next: null },
+        ];
+      },
+      "GET /api/authorities?kind=agent&q=Teller&limit=50": [
+        200,
+        {
+          ...LIST,
+          authorities: [
+            AUTHORITY,
+            { ...AUTHORITY, recordId: DUP, title: "Teller, Ada", version: 3, linkedRecords: 4 },
+          ],
+        },
+      ],
+      [`POST /api/authorities/${AGENT_ID}/merge`]: [
+        201,
+        { mergeId: "m-1", moved: 4, undone: false },
+      ],
+      "POST /api/authority-merges/m-1/undo": [200, { mergeId: "m-1", moved: 4, undone: true }],
+    });
+    renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Merge a duplicate into this one" }),
+    );
+    await userEvent.type(screen.getByRole("textbox", { name: /Find the duplicate/ }), "Teller");
+    await userEvent.click(screen.getByRole("button", { name: "Find" }));
+    // Itself isn't offered.
+    const offered = await screen.findAllByRole("button", { name: /^Merge .* into this one$/ });
+    expect(offered.map((b) => b.textContent)).toEqual(["Merge Teller, Ada into this one"]);
+    const first = offered[0];
+    if (first === undefined) throw new Error("none offered");
+    await userEvent.click(first);
+    await userEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(await screen.findByText(/4 records' links moved/)).toBeTruthy();
+    const merge = sent.find((s) => s.method === "POST" && s.path.endsWith("/merge"));
+    expect(merge?.body).toEqual({ mergedId: DUP, keptVersion: 1, mergedVersion: 3 });
+    await userEvent.click(screen.getByRole("button", { name: "Undo the merge" }));
+    await vi.waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/authority-merges/m-1/undo")).toBe(true);
+    });
   });
 
   it("offers a new person, family or organization from the list (T-138b2)", async () => {
