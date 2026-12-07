@@ -195,6 +195,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
+import type { MembershipOperations } from "./memberships.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
 import type { NameOperations } from "./free-text-names.js";
@@ -832,6 +833,7 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    MembershipOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -5975,6 +5977,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "recordExhibitions",
         "installExhibition",
         "closeExhibition",
+      ],
+    ),
+    // Membership levels and memberships (T-142b, D-338).
+    ...onDemand<MembershipOperations>(
+      async () => (await import("./memberships.js")).membershipOperations(run),
+      [
+        "listMembershipLevels",
+        "saveMembershipLevel",
+        "listMemberships",
+        "saveMembership",
+        "membershipHistory",
       ],
     ),
     ...customRoleOperations(run),

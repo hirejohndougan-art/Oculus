@@ -1414,3 +1414,27 @@ export {
   MAX_RELATIONSHIP_TYPES,
 } from "./record-links.js";
 export type { RelationshipType } from "./record-links.js";
+export {
+  MAX_AGENT_MEMBERSHIPS,
+  MAX_LEVEL_MONTHS,
+  MAX_MEMBERSHIP_LEVELS,
+  MAX_MEMBERSHIP_LINE,
+  MEMBERSHIP_STATUSES,
+  checkMoney,
+  dueToRenew,
+  holdsLongNumber,
+  isLevelKey,
+  isMembershipId,
+  levelWithoutDues,
+  newMembershipId,
+  termEnds,
+  validateMembership,
+  validateMembershipLevel,
+} from "./memberships.js";
+export type {
+  Membership,
+  MembershipId,
+  MembershipLevel,
+  MembershipStatus,
+  Money,
+} from "./memberships.js";

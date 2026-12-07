@@ -1,0 +1,300 @@
+/**
+ * Stored membership levels and memberships (T-142b, D-338): the rows of
+ * `0335_memberships.sql`. Core checks each (memberships.ts); who may do what
+ * is the service's (packages/service `memberships.ts`). These functions only
+ * read and write, each in the caller's transaction, always within one
+ * organization. Loaded on demand (`@oculus/db/on-demand`, S-188's start-up
+ * budget).
+ *
+ * - `readMembershipLevels` reads the organization's levels (at most
+ *   `MAX_MEMBERSHIP_LEVELS`, by key); `saveMembershipLevel` makes or changes
+ *   one at an expected version (0 for a new one).
+ * - `readMemberships` reads an agent's memberships, `readMembership` one;
+ *   `insertMembership` and `updateMembership` (expected version) save one; a
+ *   level or agent gone meanwhile is `missing_reference`.
+ * - `readMembershipHistory` reads one's saved versions, oldest first.
+ * - `memberAgents` says which of some agents have a membership (record
+ *   deletion's check is in record-delete.ts).
+ *
+ * STAFF ONLY: nothing here may reach a public reply. Dues are amounts of
+ * money: the service strips them for people without `finances.view`.
+ */
+import {
+  MAX_AGENT_MEMBERSHIPS,
+  MAX_MEMBERSHIP_LEVELS,
+  isLevelKey,
+  isMembershipId,
+  isOrganizationId,
+  isRecordId,
+  type Membership,
+  type MembershipLevel,
+  type OrganizationId,
+  type RecordId,
+} from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql } from "./sql.js";
+
+/** A stored level: its core definition and its version. */
+export interface StoredMembershipLevel {
+  readonly definition: unknown;
+  readonly version: number;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+}
+
+/** A stored membership: its core definition and its row's bookkeeping. */
+export interface StoredMembership {
+  readonly definition: unknown;
+  readonly version: number;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+}
+
+/** One saved version of a membership. */
+export interface StoredMembershipVersion {
+  readonly version: number;
+  readonly definition: unknown;
+  readonly savedBy: string;
+  readonly savedAt: string;
+}
+
+export type MembershipSaveOutcome<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly code: "version_conflict" | "missing_reference" };
+
+const LEVEL_COLUMNS = sql`definition, version, updated_by::text AS updated_by,
+  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at`;
+
+const MEMBERSHIP_COLUMNS = sql`definition, version, created_by::text AS created_by,
+  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+  updated_by::text AS updated_by,
+  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at`;
+
+interface LevelRow {
+  definition: unknown;
+  version: number;
+  updated_by: string;
+  updated_at: string;
+}
+
+interface MembershipRow extends LevelRow {
+  created_by: string;
+  created_at: string;
+}
+
+function storedLevel(row: LevelRow): StoredMembershipLevel {
+  return Object.freeze({
+    definition: row.definition,
+    version: row.version,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  });
+}
+
+function storedMembership(row: MembershipRow): StoredMembership {
+  return Object.freeze({
+    definition: row.definition,
+    version: row.version,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  });
+}
+
+function refused<T>(error: unknown): MembershipSaveOutcome<T> {
+  // A level or agent gone meanwhile (the foreign keys).
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "23503"
+  ) {
+    return { ok: false, code: "missing_reference" };
+  }
+  throw error;
+}
+
+/** The organization's levels, by key (at most `MAX_MEMBERSHIP_LEVELS`). */
+export async function readMembershipLevels(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly StoredMembershipLevel[]> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<LevelRow>(sql`
+    SELECT ${LEVEL_COLUMNS} FROM public.membership_levels
+    WHERE organization_id = ${organizationId}::uuid
+    ORDER BY key
+    LIMIT ${MAX_MEMBERSHIP_LEVELS + 1}::integer`);
+  return Object.freeze(rows.slice(0, MAX_MEMBERSHIP_LEVELS).map(storedLevel));
+}
+
+/** How many levels the organization has. */
+export async function countMembershipLevels(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<number> {
+  if (!isOrganizationId(organizationId)) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.membership_levels
+    WHERE organization_id = ${organizationId}::uuid`);
+  return row?.n ?? 0;
+}
+
+/**
+ * Makes the level (`expectedVersion` 0) or replaces it if its version is
+ * still `expectedVersion`. A level already there when making one, or a
+ * changed version, is `version_conflict`.
+ */
+export async function saveMembershipLevel(
+  db: Queryable,
+  level: MembershipLevel,
+  userId: string,
+  expectedVersion: number,
+): Promise<MembershipSaveOutcome<StoredMembershipLevel>> {
+  const definition = JSON.stringify(level);
+  const rows =
+    expectedVersion === 0
+      ? await db.rows<LevelRow>(sql`
+          INSERT INTO public.membership_levels (organization_id, key, definition, updated_by)
+          VALUES (${level.organizationId}::uuid, ${level.key}, ${definition}::jsonb,
+                  ${userId}::uuid)
+          ON CONFLICT (organization_id, key) DO NOTHING
+          RETURNING ${LEVEL_COLUMNS}`)
+      : await db.rows<LevelRow>(sql`
+          UPDATE public.membership_levels
+          SET definition = ${definition}::jsonb, version = version + 1,
+              updated_by = ${userId}::uuid
+          WHERE organization_id = ${level.organizationId}::uuid AND key = ${level.key}
+            AND version = ${expectedVersion}
+          RETURNING ${LEVEL_COLUMNS}`);
+  const [row] = rows;
+  return row === undefined
+    ? { ok: false, code: "version_conflict" }
+    : { ok: true, value: storedLevel(row) };
+}
+
+/** An agent's memberships, newest joined first (at most `MAX_AGENT_MEMBERSHIPS`). */
+export async function readMemberships(
+  db: Queryable,
+  organizationId: OrganizationId,
+  agentId: RecordId,
+): Promise<readonly StoredMembership[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(agentId)) return Object.freeze([]);
+  const rows = await db.rows<MembershipRow>(sql`
+    SELECT ${MEMBERSHIP_COLUMNS} FROM public.memberships
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${agentId}::uuid
+    ORDER BY definition ->> 'joinedOn' DESC, created_at DESC, id
+    LIMIT ${MAX_AGENT_MEMBERSHIPS}::integer`);
+  return Object.freeze(rows.map(storedMembership));
+}
+
+/** How many memberships an agent has. */
+export async function countMemberships(
+  db: Queryable,
+  organizationId: OrganizationId,
+  agentId: RecordId,
+): Promise<number> {
+  if (!isOrganizationId(organizationId) || !isRecordId(agentId)) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.memberships
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${agentId}::uuid`);
+  return row?.n ?? 0;
+}
+
+/** One membership, or undefined (another organization's is undefined too). */
+export async function readMembership(
+  db: Queryable,
+  organizationId: OrganizationId,
+  membershipId: string,
+): Promise<StoredMembership | undefined> {
+  if (!isOrganizationId(organizationId) || !isMembershipId(membershipId)) return undefined;
+  const [row] = await db.rows<MembershipRow>(sql`
+    SELECT ${MEMBERSHIP_COLUMNS} FROM public.memberships
+    WHERE organization_id = ${organizationId}::uuid AND id = ${membershipId}::uuid`);
+  return row === undefined ? undefined : storedMembership(row);
+}
+
+/** Saves a new membership. */
+export async function insertMembership(
+  db: Queryable,
+  membership: Membership,
+  userId: string,
+): Promise<MembershipSaveOutcome<StoredMembership>> {
+  if (!isLevelKey(membership.levelKey)) throw new TypeError("Not a level key.");
+  try {
+    const [row] = await db.rows<MembershipRow>(sql`
+      INSERT INTO public.memberships
+        (organization_id, id, agent_id, level_key, definition, created_by, updated_by)
+      VALUES (${membership.organizationId}::uuid, ${membership.id}::uuid,
+              ${membership.agentId}::uuid, ${membership.levelKey},
+              ${JSON.stringify(membership)}::jsonb, ${userId}::uuid, ${userId}::uuid)
+      RETURNING ${MEMBERSHIP_COLUMNS}`);
+    if (row === undefined) throw new Error("the membership was not saved");
+    return { ok: true, value: storedMembership(row) };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Replaces the membership's definition if its version is still `expectedVersion`. */
+export async function updateMembership(
+  db: Queryable,
+  membership: Membership,
+  userId: string,
+  expectedVersion: number,
+): Promise<MembershipSaveOutcome<StoredMembership>> {
+  try {
+    const [row] = await db.rows<MembershipRow>(sql`
+      UPDATE public.memberships
+      SET definition = ${JSON.stringify(membership)}::jsonb, level_key = ${membership.levelKey},
+          version = version + 1, updated_by = ${userId}::uuid
+      WHERE organization_id = ${membership.organizationId}::uuid
+        AND id = ${membership.id}::uuid AND agent_id = ${membership.agentId}::uuid
+        AND version = ${expectedVersion}
+      RETURNING ${MEMBERSHIP_COLUMNS}`);
+    return row === undefined
+      ? { ok: false, code: "version_conflict" }
+      : { ok: true, value: storedMembership(row) };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** The most versions `readMembershipHistory` reads (the newest). */
+export const MAX_MEMBERSHIP_VERSIONS = 200;
+
+/** A membership's latest saved versions, oldest first (empty for another organization's). */
+export async function readMembershipHistory(
+  db: Queryable,
+  organizationId: OrganizationId,
+  membershipId: string,
+): Promise<readonly StoredMembershipVersion[]> {
+  if (!isOrganizationId(organizationId) || !isMembershipId(membershipId)) {
+    return Object.freeze([]);
+  }
+  const rows = await db.rows<{
+    version: number;
+    definition: unknown;
+    saved_by: string;
+    saved_at: string;
+  }>(sql`
+    SELECT version, definition, saved_by::text AS saved_by,
+           to_char(saved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS saved_at
+    FROM public.membership_versions
+    WHERE organization_id = ${organizationId}::uuid AND membership_id = ${membershipId}::uuid
+    ORDER BY version DESC
+    LIMIT ${MAX_MEMBERSHIP_VERSIONS}::integer`);
+  rows.reverse();
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        version: r.version,
+        definition: r.definition,
+        savedBy: r.saved_by,
+        savedAt: r.saved_at,
+      }),
+    ),
+  );
+}

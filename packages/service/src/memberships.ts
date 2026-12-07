@@ -1,0 +1,418 @@
+/**
+ * Membership levels and memberships through the service (T-142b, D-338;
+ * core: memberships.ts; db: memberships.ts). Loaded when first used (D-273).
+ *
+ * **Who.** Levels are the organization's definitions: anyone holding
+ * `donors.view` for the whole catalog somewhere reads them; only system
+ * managers make or change them (as templates and vocabularies, D-072). A
+ * level's dues are an amount of money: left out for anyone without
+ * `finances.view` for the whole catalog somewhere (D-338).
+ *
+ * An agent's memberships are read with `donors.view` and saved with
+ * `donors.edit`, scoped as the donor register's contact details are
+ * (S-059a): the agent's home site, or a site of a record named by an
+ * accession the agent is the source of, must be one where the person holds
+ * the permission for the whole catalog. An agent out of reach, another
+ * organization's, a record that isn't an agent, and a malformed ID all
+ * answer alike (`unknown_member` when listing, `unknown_agent` when
+ * saving); a membership out of reach answers as a missing one
+ * (`unknown_membership`).
+ *
+ * A new membership names a level that is offered (not retired); a saved one
+ * may keep the retired level it has. Its member never changes. Memberships
+ * are never deleted: one that ended is lapsed or cancelled.
+ *
+ * STAFF ONLY: nothing here is ever public.
+ */
+import {
+  MAX_AGENT_MEMBERSHIPS,
+  MAX_MEMBERSHIP_LEVELS,
+  isLevelKey,
+  isMembershipId,
+  isRecordId,
+  issue,
+  levelWithoutDues,
+  newMembershipId,
+  validateMembership,
+  validateMembershipLevel,
+  type Access,
+  type Membership,
+  type MembershipLevel,
+  type OrganizationId,
+  type RecordId,
+  type RolePermission,
+} from "@oculus/core";
+import { readRecordPlace, recordsNamedWithSource, sitesBelow, type Queryable } from "@oculus/db";
+import {
+  countMembershipLevels,
+  countMemberships,
+  insertMembership,
+  readMembership,
+  readMembershipHistory,
+  readMembershipLevels,
+  readMemberships,
+  saveMembershipLevel,
+  updateMembership,
+  type StoredMembership,
+} from "@oculus/db/on-demand";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { donorSites, holdsDonorPermission } from "./accessions.js";
+import { hasOnly, own, type Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** A level as staff see it: the dues only for those who may see amounts. */
+export interface MembershipLevelView {
+  readonly level: MembershipLevel;
+  readonly version: number;
+  readonly updatedAt: string;
+}
+
+/** A membership as staff see it. */
+export interface MembershipView {
+  readonly membership: Membership;
+  readonly version: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** One saved version of a membership. */
+export interface MembershipVersion {
+  readonly version: number;
+  readonly membership: Membership;
+  readonly savedBy: string;
+  readonly savedAt: string;
+}
+
+export interface MembershipOperations {
+  /** The organization's levels, by key (dues only with `finances.view`). */
+  listMembershipLevels(context: unknown): Promise<ServiceResult<readonly MembershipLevelView[]>>;
+  /**
+   * Makes a level (`expectedVersion` 0) or changes it (its version): system
+   * managers only. `level` is the core level without `organizationId` and
+   * `key`, which come from the organization and `key`.
+   */
+  saveMembershipLevel(
+    context: unknown,
+    key: unknown,
+    level: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<MembershipLevelView>>;
+  /** An agent's memberships, newest joined first. */
+  listMemberships(
+    context: unknown,
+    agentId: unknown,
+  ): Promise<ServiceResult<readonly MembershipView[]>>;
+  /**
+   * Makes a membership (`membershipId` null, `expectedVersion` 0; the
+   * service gives it its ID and organization) or changes one (its version).
+   * `membership` is the core membership without `id` and `organizationId`.
+   */
+  saveMembership(
+    context: unknown,
+    membershipId: unknown,
+    membership: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<MembershipView>>;
+  /** A membership's saved versions, oldest first. */
+  membershipHistory(
+    context: unknown,
+    membershipId: unknown,
+  ): Promise<ServiceResult<readonly MembershipVersion[]>>;
+}
+
+type Refusal = ServiceRefusal;
+
+function refusal(path: (string | number)[], code: string, message: string): Refusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN_AGENT = (): Refusal =>
+  refusal(
+    ["membership", "agentId"],
+    "unknown_agent",
+    "A membership belongs to an agent record you can see.",
+  );
+const UNKNOWN_MEMBERSHIP = (): Refusal =>
+  refusal(["membershipId"], "unknown_membership", "There is no such membership here.");
+const BAD_VERSION = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "invalid_version",
+    "Give the version you edited (a whole number; 0 for a new one) as expectedVersion.",
+  );
+
+const LEVEL_INPUT_KEYS = ["label", "description", "dues", "months", "retired"] as const;
+const MEMBERSHIP_INPUT_KEYS = [
+  "agentId",
+  "levelKey",
+  "joinedOn",
+  "renewedOn",
+  "expiresOn",
+  "status",
+  "note",
+] as const;
+
+function expectedOf(options: unknown): number | undefined {
+  const value = own(options, "expectedVersion");
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** Whether someone may see amounts of money anywhere: `finances.view` for the whole catalog somewhere. */
+function seesAmounts(access: Access): boolean {
+  return holdsDonorPermission(access, "finances.view");
+}
+
+export function membershipOperations(run: Runner): MembershipOperations {
+  async function accessOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    permission: RolePermission,
+  ): Promise<{ ok: true; access: Access; userId: string } | Refusal> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    if (!holdsDonorPermission(access.value, permission)) return NOT_PERMITTED();
+    return { ok: true, access: access.value, userId: access.userId };
+  }
+
+  /**
+   * Whether `agentId` is one of the organization's agents within the
+   * person's reach for `permission` (S-059a's rule for contact details).
+   */
+  async function reaches(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    permission: RolePermission,
+    agentId: unknown,
+  ): Promise<boolean> {
+    if (typeof agentId !== "string" || !isRecordId(agentId)) return false;
+    const place = await readRecordPlace(tx, org, agentId);
+    if (place?.kind !== "agent") return false;
+    const sites = donorSites(access, permission);
+    if (sites === "all") return true;
+    if (sites.size === 0) return false;
+    const named = [agentId, ...(await recordsNamedWithSource(tx, org, agentId))];
+    for (const site of await sitesBelow(tx, org, named)) {
+      if (site !== null && sites.has(site)) return true;
+    }
+    return false;
+  }
+
+  function levelView(
+    stored: { definition: unknown; version: number; updatedAt: string },
+    amounts: boolean,
+  ): MembershipLevelView {
+    const level = stored.definition as MembershipLevel;
+    return Object.freeze({
+      level: amounts ? level : levelWithoutDues(level),
+      version: stored.version,
+      updatedAt: stored.updatedAt,
+    });
+  }
+
+  function membershipView(stored: StoredMembership): MembershipView {
+    return Object.freeze({
+      membership: stored.definition as Membership,
+      version: stored.version,
+      createdAt: stored.createdAt,
+      updatedAt: stored.updatedAt,
+    });
+  }
+
+  return {
+    async listMembershipLevels(context) {
+      return run("listMembershipLevels", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.view");
+        if (!may.ok) return may;
+        const amounts = seesAmounts(may.access);
+        const levels = await readMembershipLevels(tx, who.organizationId);
+        return { ok: true, value: Object.freeze(levels.map((l) => levelView(l, amounts))) };
+      });
+    },
+
+    async saveMembershipLevel(context, key, level, options) {
+      return run("saveMembershipLevel", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!access.value.systemManager) return NOT_PERMITTED();
+        const expected = expectedOf(options);
+        if (expected === undefined) return BAD_VERSION();
+        if (!isLevelKey(key)) {
+          return refusal(
+            ["key"],
+            "invalid_key",
+            "A level's key is 1 to 40 lower case letters, digits and underscores, starting with a letter.",
+          );
+        }
+        if (!hasOnly(level, LEVEL_INPUT_KEYS)) {
+          return refusal(
+            ["level"],
+            "invalid_request",
+            `A level is ${LEVEL_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        const candidate: Record<string, unknown> = { organizationId: who.organizationId, key };
+        for (const k of LEVEL_INPUT_KEYS) {
+          const value = own(level, k);
+          if (value !== undefined) candidate[k] = value;
+        }
+        const checked = validateMembershipLevel(candidate);
+        if (!checked.ok) return checked;
+        if (
+          expected === 0 &&
+          (await countMembershipLevels(tx, who.organizationId)) >= MAX_MEMBERSHIP_LEVELS
+        ) {
+          return refusal(
+            ["key"],
+            "too_many",
+            `An organization keeps at most ${String(MAX_MEMBERSHIP_LEVELS)} levels: retire one and change it instead.`,
+          );
+        }
+        const saved = await saveMembershipLevel(tx, checked.value, access.userId, expected);
+        if (!saved.ok) {
+          return refusal(
+            ["options", "expectedVersion"],
+            "version_conflict",
+            expected === 0
+              ? "There is already a level with this key. Read the levels again."
+              : "The level was changed by someone else since you opened it. Read it again.",
+          );
+        }
+        return { ok: true, value: levelView(saved.value, true) };
+      });
+    },
+
+    async listMemberships(context, agentId) {
+      return run("listMemberships", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.view");
+        if (!may.ok) return may;
+        if (!(await reaches(tx, who.organizationId, may.access, "donors.view", agentId))) {
+          // As a missing record: the API answers 404.
+          return refusal(["agentId"], "unknown_member", "There is no such agent here.");
+        }
+        const rows = await readMemberships(tx, who.organizationId, agentId as RecordId);
+        return { ok: true, value: Object.freeze(rows.map(membershipView)) };
+      });
+    },
+
+    async saveMembership(context, membershipId, input, options) {
+      return run("saveMembership", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.edit");
+        if (!may.ok) return may;
+        const expected = expectedOf(options);
+        if (expected === undefined) return BAD_VERSION();
+        if (!hasOnly(input, MEMBERSHIP_INPUT_KEYS)) {
+          return refusal(
+            ["membership"],
+            "invalid_request",
+            `A membership is ${MEMBERSHIP_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        const making = membershipId === null;
+        if (making !== (expected === 0)) return BAD_VERSION();
+        let before: StoredMembership | undefined;
+        if (!making) {
+          if (typeof membershipId !== "string" || !isMembershipId(membershipId)) {
+            return UNKNOWN_MEMBERSHIP();
+          }
+          before = await readMembership(tx, who.organizationId, membershipId);
+          if (before === undefined) return UNKNOWN_MEMBERSHIP();
+          const was = before.definition as Membership;
+          // One out of reach is missing to them, even to change.
+          if (!(await reaches(tx, who.organizationId, may.access, "donors.edit", was.agentId))) {
+            return UNKNOWN_MEMBERSHIP();
+          }
+          if (own(input, "agentId") !== was.agentId) {
+            return refusal(
+              ["membership", "agentId"],
+              "member_changed",
+              "A membership's member never changes: make a new membership instead.",
+            );
+          }
+        }
+        const agentId = own(input, "agentId");
+        if (!(await reaches(tx, who.organizationId, may.access, "donors.edit", agentId))) {
+          return UNKNOWN_AGENT();
+        }
+        const candidate: Record<string, unknown> = {
+          id: making ? newMembershipId() : membershipId,
+          organizationId: who.organizationId,
+        };
+        for (const k of MEMBERSHIP_INPUT_KEYS) {
+          const value = own(input, k);
+          if (value !== undefined) candidate[k] = value;
+        }
+        const checked = validateMembership(candidate);
+        if (!checked.ok) return checked;
+        const levels = await readMembershipLevels(tx, who.organizationId);
+        const level = levels
+          .map((l) => l.definition as MembershipLevel)
+          .find((l) => l.key === checked.value.levelKey);
+        const keeps =
+          before !== undefined &&
+          (before.definition as Membership).levelKey === checked.value.levelKey;
+        if (level === undefined || (level.retired === true && !keeps)) {
+          return refusal(
+            ["membership", "levelKey"],
+            "unknown_level",
+            "Choose one of the levels your organization offers.",
+          );
+        }
+        if (making) {
+          const count = await countMemberships(tx, who.organizationId, checked.value.agentId);
+          if (count >= MAX_AGENT_MEMBERSHIPS) {
+            return refusal(
+              ["membership", "agentId"],
+              "too_many",
+              `An agent keeps at most ${String(MAX_AGENT_MEMBERSHIPS)} memberships: change one instead.`,
+            );
+          }
+        }
+        const saved = making
+          ? await insertMembership(tx, checked.value, may.userId)
+          : await updateMembership(tx, checked.value, may.userId, expected);
+        if (!saved.ok) {
+          return saved.code === "missing_reference"
+            ? UNKNOWN_AGENT()
+            : refusal(
+                ["options", "expectedVersion"],
+                "version_conflict",
+                "The membership was changed by someone else since you opened it. Read it again.",
+              );
+        }
+        return { ok: true, value: membershipView(saved.value) };
+      });
+    },
+
+    async membershipHistory(context, membershipId) {
+      return run("membershipHistory", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.view");
+        if (!may.ok) return may;
+        if (typeof membershipId !== "string" || !isMembershipId(membershipId)) {
+          return UNKNOWN_MEMBERSHIP();
+        }
+        const row = await readMembership(tx, who.organizationId, membershipId);
+        if (row === undefined) return UNKNOWN_MEMBERSHIP();
+        const agentId = (row.definition as Membership).agentId;
+        if (!(await reaches(tx, who.organizationId, may.access, "donors.view", agentId))) {
+          return UNKNOWN_MEMBERSHIP();
+        }
+        const versions = await readMembershipHistory(tx, who.organizationId, membershipId);
+        return {
+          ok: true,
+          value: Object.freeze(
+            versions.map((v) =>
+              Object.freeze({
+                version: v.version,
+                membership: v.definition as Membership,
+                savedBy: v.savedBy,
+                savedAt: v.savedAt,
+              }),
+            ),
+          ),
+        };
+      });
+    },
+  };
+}
