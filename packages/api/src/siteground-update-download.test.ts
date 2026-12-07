@@ -122,7 +122,14 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
       mkdirSync(origin);
       mkdirSync(builds);
       git(origin, "init", "-q", "-b", "main");
-      commit({ "deploy/siteground/index.php": "<?php // Oculus\n" }, "one");
+      commit(
+        {
+          "deploy/siteground/index.php": "<?php // Oculus\n",
+          "packages/api/package.json": '{ "name": "@oculus/api" }\n',
+          "packages/admin/package.json": '{ "name": "@oculus/admin" }\n',
+        },
+        "one",
+      );
       git(home, "clone", "-q", origin, join(home, "oculus-src"));
       git(home, "clone", "-q", origin, join(home, "oculus-b"));
       symlinkSync(join(home, "oculus-src"), join(home, "oculus-app"));
@@ -171,9 +178,13 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
       ],
     ];
     for (const [what, options] of refused) {
-      it(`refuses ${what}, and builds here instead`, () => {
+      it(`refuses ${what}, waits, then builds here instead`, () => {
         publish(next, options);
-        const r = runUpdate();
+        const first = runUpdate();
+        expect(first.status).toBe(0);
+        expect(builtHere()).toBe(false);
+        expect(running()).toBe(join(home, "oculus-src"));
+        const r = runUpdate({ OCULUS_BUILD_WAIT_MINUTES: "0" });
         expect(r.status).toBe(0);
         expect(builtHere()).toBe(true);
         expect(running()).toBe(join(home, "oculus-b"));
@@ -192,6 +203,15 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
       expect(running()).toBe(join(home, "oculus-src"));
       expect(builtHere()).toBe(false);
       expect(log()).toContain("isn't published yet");
+      // The tab says so (and the wait counts from when this server first saw it).
+      const status = JSON.parse(readFileSync(join(home, "oculus-update-status.json"), "utf8")) as {
+        state: string;
+        latest: string;
+      };
+      expect(status).toMatchObject({ state: "waiting_for_build", latest: next });
+      expect(readFileSync(join(home, ".oculus-build-wait"), "utf8")).toMatch(
+        new RegExp(`^${next} \\d+\n$`),
+      );
       const later = runUpdate({ OCULUS_BUILD_WAIT_MINUTES: "0" });
       expect(later.status).toBe(0);
       expect(builtHere()).toBe(true);

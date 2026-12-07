@@ -102,70 +102,73 @@ build_base() {
 }
 
 # Downloads, checks and unpacks NEW's built archive into NEXT (S-188c).
-# 0 done; 1 not published (yet); 2 no curl, sha256sum or tar; 3 refused (bad
-# checksum, an entry outside the allowed folders, a link, another commit).
+# 0 done; 1 not there (not published yet, or the network); 2 no curl,
+# sha256sum or tar; 3 refused (bad checksum, an entry outside the build's
+# folders, a link, another commit's). The download folder never stays.
 download_build() {
-  local base="$1" dir name proto expected actual p sub
+  local dir="$STATE/.oculus-build-download" code
   command -v curl >/dev/null 2>&1 && command -v sha256sum >/dev/null 2>&1 &&
     command -v tar >/dev/null 2>&1 || return 2
+  rm -rf "$dir" && (umask 077 && mkdir -p "$dir") || return 2
+  download_into "$1" "$dir"
+  code=$?
+  rm -rf "$dir"
+  return "$code"
+}
+download_into() {
+  local base="$1" dir="$2" name proto expected actual d p sub
   proto='=https'
   [[ "$base" == file://* ]] && proto='=file'
-  dir="$STATE/.oculus-build-download"
-  rm -rf "$dir" && (umask 077 && mkdir -p "$dir") || return 2
   name="oculus-build-$NEW.tar.gz"
-  if ! curl -fsSL --proto "$proto" --max-time 60 -o "$dir/$name.sha256" "$base/$name.sha256" 2>>"$LOG"; then
-    rm -rf "$dir"
-    return 1
-  fi
-  if ! curl -fsSL --proto "$proto" --max-time 900 --retry 2 -o "$dir/$name" "$base/$name" 2>>"$LOG"; then
-    rm -rf "$dir"
-    return 1
-  fi
+  curl -fsSL --proto "$proto" --max-time 60 --max-filesize 1024 \
+    -o "$dir/$name.sha256" "$base/$name.sha256" 2>>"$LOG" || return 1
+  curl -fsSL --proto "$proto" --max-time 900 --retry 2 --max-filesize 524288000 \
+    -o "$dir/$name" "$base/$name" 2>>"$LOG" || return 1
   expected="$(head -c 64 "$dir/$name.sha256")"
   actual="$(sha256sum "$dir/$name" | head -c 64)"
   if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || [ "$expected" != "$actual" ]; then
     log "update: the downloaded build of ${NEW:0:8} doesn't match its checksum; refused."
-    rm -rf "$dir"
     return 3
   fi
   # Only plain files and folders, only where a build goes, nothing climbing out.
   if ! tar -tzvf "$dir/$name" > "$dir/list" 2>>"$LOG" || grep -qv '^[-d]' "$dir/list" ||
     ! tar -tzf "$dir/$name" > "$dir/names" 2>>"$LOG" ||
-    grep -Evq '^(\./)?(oculus-build\.json|node_modules(/.*)?|packages/(core|db|service|api|admin)/(dist|node_modules)(/.*)?)$' "$dir/names" ||
+    grep -Evq '^(\./)?(oculus-build\.json|node_modules(/.*)?|packages/[a-z][a-z0-9-]*/(dist|node_modules)(/.*)?)$' "$dir/names" ||
     grep -Eq '(^|/)\.\.(/|$)' "$dir/names"; then
     log "update: the downloaded build of ${NEW:0:8} holds something other than built files; refused."
-    rm -rf "$dir"
     return 3
   fi
-  mkdir "$dir/x" &&
-    tar -xzf "$dir/$name" -C "$dir/x" --no-same-owner --no-same-permissions 2>>"$LOG" || {
-    rm -rf "$dir"
-    return 3
-  }
+  mkdir "$dir/x" && tar -xzf "$dir/$name" -C "$dir/x" --no-same-owner --no-same-permissions 2>>"$LOG" || return 3
   if ! grep -q "\"commit\":\"$NEW\"" "$dir/x/oculus-build.json" 2>/dev/null ||
     [ ! -d "$dir/x/node_modules" ] || [ ! -f "$dir/x/packages/api/dist/cgi.js" ]; then
     log "update: the downloaded build isn't ${NEW:0:8}'s, or is incomplete; refused."
-    rm -rf "$dir"
     return 3
   fi
-  rm -rf "$NEXT/node_modules" "$NEXT"/packages/*/dist "$NEXT"/packages/*/node_modules
+  # Only for packages this commit has.
+  for d in "$dir"/x/packages/*/; do
+    p="$(basename "$d")"
+    if [ ! -f "$NEXT/packages/$p/package.json" ]; then
+      log "update: the downloaded build has a package ($p) this commit doesn't; refused."
+      return 3
+    fi
+  done
+  rm -rf "$NEXT/node_modules" "$NEXT"/packages/*/dist "$NEXT"/packages/*/node_modules || return 3
   mv "$dir/x/node_modules" "$NEXT/node_modules" || return 3
-  for p in core db service api admin; do
+  for d in "$dir"/x/packages/*/; do
+    p="$(basename "$d")"
     for sub in dist node_modules; do
-      if [ -d "$dir/x/packages/$p/$sub" ]; then
-        mkdir -p "$NEXT/packages/$p" && mv "$dir/x/packages/$p/$sub" "$NEXT/packages/$p/$sub" || return 3
-      fi
+      if [ -d "$d$sub" ]; then mv "$d$sub" "$NEXT/packages/$p/$sub" || return 3; fi
     done
   done
   # The links the archive leaves out: the workspaces, and tsc for npm scripts.
   mkdir -p "$NEXT/node_modules/@oculus" "$NEXT/node_modules/.bin" || return 3
-  for p in core db service api admin; do
-    ln -sfn "../../packages/$p" "$NEXT/node_modules/@oculus/$p" || return 3
+  for d in "$NEXT"/packages/*/; do
+    p="$(basename "$d")"
+    [ -f "$d/package.json" ] && { ln -sfn "../../packages/$p" "$NEXT/node_modules/@oculus/$p" || return 3; }
   done
   if [ -f "$NEXT/node_modules/typescript/bin/tsc" ]; then
     ln -sfn ../typescript/bin/tsc "$NEXT/node_modules/.bin/tsc"
   fi
-  rm -rf "$dir"
   return 0
 }
 
@@ -343,27 +346,42 @@ if ! { git fetch -q origin "$BRANCH" && git checkout -q --force --detach "$NEW";
   exit 1
 fi
 # Built once, elsewhere (S-188c, D-309): the archive for this commit, when
-# GitHub has published it.
+# GitHub has published it. The wait for it is counted from when this server
+# first saw the commit.
 DOWNLOADED=""
 BASE="$(build_base)"
-if [ -n "$BASE" ] && [ "$BASE" != off ]; then
-  download_build "$BASE"
-  GOT=$?
-  if [ "$GOT" -eq 0 ]; then
-    DOWNLOADED=yes
-    log "update: downloaded ${NEW:0:8}'s build and checked it; nothing built here."
-  elif [ "$GOT" -eq 1 ] && [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ]; then
-    # Not published yet: a cron run waits for it a while rather than build.
-    AGE_MIN=$(( ($(date +%s) - $(git -C "$NEXT" log -1 --format=%ct "$NEW" 2>/dev/null || echo 0)) / 60 ))
-    if [ "$AGE_MIN" -lt "${OCULUS_BUILD_WAIT_MINUTES:-30}" ]; then
-      log "update: ${NEW:0:8}'s build isn't published yet; trying again at the next run."
-      RESULT=""
+if [ -z "$BASE" ]; then
+  log "update: the copy's origin isn't a GitHub repository this script knows; building here (set OCULUS_BUILD_DOWNLOAD for another address)."
+elif [ "$BASE" != off ]; then
+  WAIT_FILE="$STATE/.oculus-build-wait"
+  SEEN="$(cat "$WAIT_FILE" 2>/dev/null)"
+  if [ "${SEEN%% *}" != "$NEW" ] || ! [[ "${SEEN##* }" =~ ^[0-9]+$ ]]; then
+    SEEN="$NEW $(date +%s)"
+    printf '%s\n' "$SEEN" > "$WAIT_FILE" 2>/dev/null
+  fi
+  WAIT_UNTIL=$(( ${SEEN##* } + 60 * ${OCULUS_BUILD_WAIT_MINUTES:-30} ))
+  while :; do
+    download_build "$BASE"
+    GOT=$?
+    if [ "$GOT" -eq 0 ]; then
+      DOWNLOADED=yes
+      rm -f "$WAIT_FILE"
+      log "update: downloaded ${NEW:0:8}'s build and checked it; nothing built here."
+      break
+    fi
+    if [ "$GOT" -eq 2 ] || [ "$(date +%s)" -ge "$WAIT_UNTIL" ]; then
+      log "update: no usable published build of ${NEW:0:8} (code $GOT); building here."
+      break
+    fi
+    if [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ]; then
+      # A cron run: say so, and try again at the next run.
+      log "update: ${NEW:0:8}'s build isn't published yet (code $GOT); trying again at the next run."
+      RESULT=waiting_for_build
       exit 0
     fi
-    log "update: no published build of ${NEW:0:8}; building here."
-  else
-    log "update: couldn't use a published build of ${NEW:0:8} (code $GOT); building here."
-  fi
+    # Asked for by a person (--migrate, the admin): wait here a little.
+    sleep "${OCULUS_BUILD_RETRY_SECONDS:-60}"
+  done
 fi
 # The admin's build is the heaviest step (Vite; it has run out of memory
 # under cron, 2026-12-04). When nothing it is built from changed and the
