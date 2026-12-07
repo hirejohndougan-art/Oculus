@@ -215,7 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| D-270, S-215 to S-216 | D1 (2026-12-07) | S-169 to S-171 (D-270: "a real sender" decided in one place by the mail transport; the cleanup's deletes in batches; hashing an existing copy before the file lock); S-215 to S-216 for follow-ups or questions for John, released if unused |
+| D-280, S-220 to S-221 | D1 (2026-12-07) | S-169 to S-171 (D-280: "a real sender" decided in one place by the mail transport; the cleanup's deletes in batches; hashing an existing copy before the file lock); S-220 to S-221 for follow-ups or questions for John, released if unused |
 | migrations 0293 to 0294, D-271 to D-273 | J1 chat (2026-12-07) | S-175 (backups without pg_dump), S-174 (EAD import on the calling thread), and S-188 / T-126 if they reach a claim |
 | migration 0292, D-270, S-215 to S-216 | C3 (2026-12-07) | S-197 (migration 0292: each site's public path name in the database; D-270: path sites from the database as well as `OCULUS_PATH_SITES`, amends D-230) and S-198; S-215 to S-216 for follow-ups or questions for John (released if unused) |
 | D-250, D-251, D-270, S-215, S-216 | D2 (2026-12-07) | S-191 (D-250), S-172 (D-251) and S-194 (D-270, card-size pictures made in the background job); D-250 and D-251 taken over from H1's stale reservation; S-215 and S-216 for follow-ups or questions for John (released if unused) |
