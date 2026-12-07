@@ -2983,19 +2983,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
-<<<<<<< HEAD
     // Members, gifts, pledges and volunteers (T-142b to T-142e, D-338): their
     // module loaded on first use.
     ...lazyRoutes(GIVING_ROUTES, async () =>
       (await import("./memberships-api.js")).givingApiRoutes({ service, log, signedIn }),
     ),
-=======
-    ...membershipApiRoutes({ service, log, signedIn }),
-    ...giftApiRoutes({ service, log, signedIn }),
-    ...volunteerApiRoutes({ service, log, signedIn }),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...researcherApiRoutes({ service, log, signedIn }),
->>>>>>> lockbr
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).
