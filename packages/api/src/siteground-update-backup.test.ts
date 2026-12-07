@@ -1,0 +1,170 @@
+// deploy/siteground/update.sh --migrate run for real against local git
+// copies, with stand-ins for the built tools (with-env.js, backup-cli.js,
+// migrate-cli.js, grant-cli.js): the database is backed up before any change,
+// and without a backup nothing changes unless the person confirms their host's
+// own backup (S-175, D-271). Skipped where bash or git is missing. Every value
+// is invented.
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const UPDATE = fileURLToPath(new URL("../../../deploy/siteground/update.sh", import.meta.url));
+
+function has(command: string): boolean {
+  try {
+    execFileSync(command, ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// CommonJS stand-ins (the test copies have no package.json, so .js is CommonJS).
+const WITH_ENV = `const fs = require("fs");
+const { spawnSync } = require("child_process");
+exports.parseEnvFile = (t) =>
+  Object.fromEntries(t.split("\\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+if (require.main === module) {
+  const a = process.argv.slice(2);
+  const env = { ...process.env, ...exports.parseEnvFile(fs.readFileSync(a[0], "utf8")) };
+  const r = spawnSync(a[2], a.slice(3), { stdio: "inherit", env });
+  process.exit(r.status === null ? 1 : r.status);
+}
+`;
+const BACKUP_CLI = `const fs = require("fs");
+if (process.env.FAKE_BACKUP !== "ok") { console.error("Backup refused (no_tools): Could not find pg_dump."); process.exit(1); }
+fs.writeFileSync(process.argv[3], "backup of " + process.env.OCULUS_DATABASE_URL_LABEL, { mode: 0o600, flag: "wx" });
+console.log("Backed up.");
+`;
+const MIGRATE_CLI = `require("fs").writeFileSync(process.env.HOME + "/migrated", "yes");
+console.log("Done: 1 applied");
+`;
+const GRANT_CLI = `process.exit(0);\n`;
+
+let home: string;
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.org", ...args], {
+    cwd,
+    encoding: "utf8",
+  });
+
+function commit(origin: string, files: Record<string, string>, message: string): void {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(origin, name, ".."), { recursive: true });
+    writeFileSync(join(origin, name), text);
+  }
+  git(origin, "add", "-A");
+  git(origin, "commit", "-q", "-m", message);
+}
+
+function runUpdate(args: string[], env: Record<string, string> = {}) {
+  return spawnSync("bash", [UPDATE, ...args], {
+    env: {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      HOME: home,
+      OCULUS_NODE_BIN: process.execPath,
+      OCULUS_ENV_FILE: join(home, "missing.env"),
+      OCULUS_UPDATE_BUILD:
+        "mkdir -p packages/api/dist packages/admin/dist && : > packages/api/dist/cgi.js && echo '<html></html>' > packages/admin/dist/index.html",
+      ...env,
+    },
+    encoding: "utf8",
+  });
+}
+
+const running = () => readlinkSync(join(home, "oculus-app"));
+const backups = () => {
+  const dir = join(home, "oculus-backups");
+  return existsSync(dir) ? readdirSync(dir) : [];
+};
+
+describe.skipIf(!has("git") || !has("bash"))("update.sh --migrate backs up first (S-175)", () => {
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "oculus-update-backup-"));
+    const origin = join(home, "origin");
+    mkdirSync(origin);
+    git(origin, "init", "-q", "-b", "main");
+    commit(
+      origin,
+      {
+        "deploy/siteground/index.php": "<?php // Oculus\n",
+        "packages/api/dist/with-env.js": WITH_ENV,
+        "packages/db/dist/backup-cli.js": BACKUP_CLI,
+        "packages/db/dist/migrate-cli.js": MIGRATE_CLI,
+        "packages/db/dist/grant-cli.js": GRANT_CLI,
+        "packages/db/migrations/0001_first.sql": "-- first\n",
+      },
+      "one",
+    );
+    git(home, "clone", "-q", origin, join(home, "oculus-src"));
+    git(home, "clone", "-q", origin, join(home, "oculus-b"));
+    symlinkSync(join(home, "oculus-src"), join(home, "oculus-app"));
+    // A database change arrives.
+    commit(origin, { "packages/db/migrations/0002_second.sql": "-- second\n" }, "two");
+    writeFileSync(
+      join(home, "owner.env"),
+      "OCULUS_DATABASE_URL_LABEL=the-owner\nOCULUS_WRITER_ROLE=writer\n",
+    );
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("backs up into a private folder, then migrates and switches over", () => {
+    const r = runUpdate(["--migrate", join(home, "owner.env")], { FAKE_BACKUP: "ok" });
+    expect(r.stdout).toContain("the database is backed up in");
+    expect(r.status).toBe(0);
+    const files = backups();
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^before-[0-9a-f]{8}-\d{8}T\d{6}Z\.oculus-backup$/);
+    // The backup ran with the owner's settings.
+    expect(readFileSync(join(home, "oculus-backups", files[0] ?? ""), "utf8")).toBe(
+      "backup of the-owner",
+    );
+    expect(statSync(join(home, "oculus-backups")).mode & 0o777).toBe(0o700);
+    expect(existsSync(join(home, "migrated"))).toBe(true);
+    expect(running()).toBe(join(home, "oculus-b"));
+  });
+
+  it("without a backup, changes nothing and says how to go on", () => {
+    const r = runUpdate(["--migrate", join(home, "owner.env")]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain("couldn't back up the database");
+    expect(r.stdout).toContain("--host-backup-confirmed");
+    expect(existsSync(join(home, "migrated"))).toBe(false);
+    expect(running()).toBe(join(home, "oculus-src"));
+    expect(backups()).toEqual([]);
+  });
+
+  it("without a backup, goes on only when the person confirms their host's backup", () => {
+    const r = runUpdate(["--migrate", join(home, "owner.env"), "--host-backup-confirmed"]);
+    expect(r.stdout).toContain("you confirmed your host's own backup");
+    expect(r.status).toBe(0);
+    expect(existsSync(join(home, "migrated"))).toBe(true);
+    expect(running()).toBe(join(home, "oculus-b"));
+    expect(readFileSync(join(home, "oculus-update.log"), "utf8")).toContain(
+      "--host-backup-confirmed",
+    );
+  });
+
+  it("refuses anything else after the settings file", () => {
+    const r = runUpdate(["--migrate", join(home, "owner.env"), "--yes"]);
+    expect(r.status).toBe(2);
+    expect(existsSync(join(home, "migrated"))).toBe(false);
+  });
+});

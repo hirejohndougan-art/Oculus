@@ -1,0 +1,31 @@
+# What Oculus costs a shared host (S-188a)
+
+John, 2026-12-04: "this whole program should be able to run on hosting like siteground shared hosting out of the box and it should be optimized to run on shared and dedicated hosting using efficient builds so it doesn't overtax shared hosting." That is a standing rule in [AUTOPILOT.md](AUTOPILOT.md). This page measures where the costs are, largest first, and lists a roadmap part for each fix (S-188b to S-188e). The gate checks the budgets in `scripts/check-budgets.mjs` (S-188b, D-273).
+
+## How it was measured (2026-12-07)
+
+- In the build sandbox, not on the live install (nothing live is touched): Node 22, PostgreSQL 16, a database set up with `npm run setup`, the server run as SiteGround's PHP front runs it in one-request mode, `node packages/api/dist/cgi.js` with one request as JSON on standard input, `NODE_ENV=production`.
+- Memory is the process's peak resident set (RSS); times are wall-clock for the whole process, three to five runs each.
+- The sandbox's CPU is faster than a shared host's: the live install measured 1 to 1.5 s per request on 2026-12-04 (D-254), where this measured about 0.9 s before the first fix.
+
+## The costs, largest first
+
+1. **Building updates on the server.** `update.sh` runs `npm ci` and the build on the server. The server's build took 36 s at 412 MB peak; the admin's Vite build 8 s at 527 MB, and it ran out of memory on SiteGround (S-179, S-180, S-184). S-184 copies the admin's build when the admin hasn't changed; when it has, it is still built there. **Fix: S-188c**, a release built once (GitHub Actions) that update.sh downloads and checks, building only when none matches.
+2. **Every request starts Oculus afresh (one-request mode).** Before the first fix: about 0.9 s and 155 MB per request, of which loading Oculus's modules was about 0.8 s (Fastify 90 ms, core 105 ms, db 110 ms, service 380 ms, the rest 80 ms; Node itself starts in 30 ms and 37 MB). pdf-lib and its font kit alone were about 250 ms, loaded by every request for the deed PDFs only a few need.
+   - **Done (S-188e's first fix):** the deed PDFs load when one is made (`deed-pdf-load.ts`). Service now loads in 175 ms; a request takes about 0.75 s and 130 MB. The gate keeps pdf-lib out of start-up and holds the number of Oculus's modules loaded at start (297) to a budget.
+   - **Done elsewhere:** S-186 (D-254) runs Oculus as an always-running app on SiteGround, with one-request mode only as the fallback; there each request pays none of this.
+   - **Still open (S-188e):** the remaining start-up (bundling the server into one file, or loading the staff API's rarely used parts when used) needs measuring part by part.
+3. **The admin's first load.** One JavaScript file of 1.6 MB (430 KB gzipped) and 44 KB of CSS (8 KB gzipped), plus icons and five font files. Served by the web server since D-228, so it costs the host's bandwidth, not Node. Vite warns about the chunk's size. **Budget (S-188b):** 480 KB and 12 KB gzipped; splitting the screens with `import()` is the way to stay under it.
+4. **Requests per public page.** The page itself (Node, or the always-running app), `site.css`, `search.js` and, on item pages, `zoom.js`, the site's icons and fonts, and one picture per card on browse pages. Since S-186a the stylesheet, scripts, fonts and icons are served by the web server from copies (no Node), and since S-185 pictures go straight to their files. **Fix: S-188d**, if a live page still shows more than one request reaching Node.
+5. **Memory and threads per request.** Worker threads are refused on SiteGround (D-241): passwords (D-241) and EAD files (S-174, D-272) now run on the calling thread there; thumbnails run in process (D-243). libuv's pool and V8's own threads are held small (`UV_THREADPOOL_SIZE`, `--v8-pool-size=1`). **Fix: S-188e** for what remains.
+
+## Budgets the gate checks (S-188b)
+
+| What | Today (2026-12-07) | Budget |
+|---|---|---|
+| The admin's JavaScript, gzipped | 430 KB | 480 KB |
+| The admin's CSS, gzipped | 8 KB | 12 KB |
+| Oculus's modules loaded at start-up in one-request mode | 297 | 330 |
+| Packages loaded only when used | pdf-lib, @pdf-lib/fontkit | never at start-up |
+
+The time to load `cgi.js` is printed (about 400 ms here) but not checked: it depends on the machine. A change that needs more raises the budget in `scripts/check-budgets.mjs`, with the reason in its commit.

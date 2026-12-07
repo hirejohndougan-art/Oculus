@@ -24,6 +24,7 @@
  * A tool's `summary` is what the action log keeps: IDs, kinds and field
  * names, never field values (D-210).
  */
+import type { PathSiteSettings } from "./path-sites.js";
 import { randomUUID } from "node:crypto";
 import type { RecordId } from "@oculus/core";
 import { moveOmekaDetails } from "@oculus/service";
@@ -61,7 +62,45 @@ export interface AssistantTool {
     service: RecordService,
     context: ServiceContext,
     input: Readonly<Record<string, unknown>>,
+    setting?: ToolSetting,
   ): Promise<ToolOutcome>;
+}
+
+/** What a tool may need to know about the install (S-197, S-198). */
+export interface ToolSetting {
+  /** Public sites at a path on the admin's host (D-230): behind the PHP front only. */
+  readonly pathSites?: PathSiteSettings;
+  /** A site's public origin as "View public site" opens it, or null when it has none. */
+  readonly publicOrigin?: (organizationId: string, siteId: string) => string | null;
+}
+
+/**
+ * A site's public address for Claude (S-198), or that it has none and what
+ * to do: a missing address must never look like a broken site.
+ */
+export function addressFor(
+  setting: ToolSetting | undefined,
+  organizationId: string,
+  siteId: string,
+  publicPath?: string | null,
+): { readonly publicAddress: string | null; readonly noAddress?: string } {
+  if (publicPath !== undefined && publicPath !== null && setting?.pathSites !== undefined) {
+    return { publicAddress: `${setting.pathSites.base}${publicPath}/` };
+  }
+  // Given no name where names are kept in Oculus: none, whatever this
+  // request's server was built with a moment ago.
+  const origin =
+    publicPath === null && setting?.pathSites !== undefined
+      ? null
+      : (setting?.publicOrigin?.(organizationId, siteId) ?? null);
+  if (origin !== null) return { publicAddress: origin.endsWith("/") ? origin : `${origin}/` };
+  return {
+    publicAddress: null,
+    noAddress:
+      setting?.pathSites !== undefined
+        ? "This site has no public address yet, so visitors can't see it. A system manager gives it one with set_site_public_path (or under System settings › Sites in the admin)."
+        : "This site has no public address yet, so visitors can't see it. On this install each public site needs a host of its own, listed in the server's OCULUS_PUBLIC_SITES setting by whoever runs the server.",
+  };
 }
 
 /** The context a tool runs in: the person's, marked as Claude's. */
@@ -140,11 +179,18 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   },
   {
     name: "list_sites",
-    description: "The sites you may work on, with their IDs and names.",
+    description:
+      "The sites you may work on, with their IDs, names and public addresses (publicAddress, or null with noAddress saying what to do).",
     input_schema: schema({}),
     kind: "read",
     summary: () => ({}),
-    run: async (service, context) => outcome(await service.listMySites(context)),
+    run: async (service, context, _input, setting) =>
+      outcome(await service.listMySites(context), (sites) =>
+        sites.map((site) => ({
+          ...site,
+          ...addressFor(setting, site.organizationId, site.siteId),
+        })),
+      ),
   },
   {
     name: "search_records",
@@ -851,15 +897,67 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   // -- Sites (System settings: system managers' only, as for people) --------
   {
     name: "create_site",
-    description: "Makes a new site in the organization (system managers only).",
-    input_schema: schema({ name: { type: "string" } }, ["name"]),
+    description:
+      "Makes a new site in the organization (system managers only). publicPath is the name in its public address on shared hosting (<admin address>/<publicPath>/): lower-case letters, digits and single hyphens, at most 40; left out, one is made from the site's name; null for none.",
+    input_schema: schema(
+      {
+        name: { type: "string" },
+        publicPath: { type: ["string", "null"] },
+      },
+      ["name"],
+    ),
     kind: "risky",
     summary: () => ({}),
-    run: async (service, context, input) =>
+    run: async (service, context, input, setting) =>
       outcome(
-        await service.createSite(context, {
-          organizationId: context.organizationId,
-          name: str(input, "name"),
+        await service.createSite(
+          context,
+          {
+            organizationId: context.organizationId,
+            name: str(input, "name"),
+            ...(input.publicPath === undefined ? {} : { publicPath: input.publicPath }),
+          },
+          {
+            fixed: setting?.pathSites?.fixed ?? [],
+            suggest: setting?.pathSites !== undefined,
+          },
+        ),
+        // Where visitors find it, or that it has none and what to do (S-198).
+        (site) => ({
+          ...site,
+          ...addressFor(setting, site.organizationId, site.id, site.publicPath),
+        }),
+      ),
+  },
+  {
+    name: "set_site_public_path",
+    description:
+      "Gives a site its public address on shared hosting (<admin address>/<publicPath>/), or takes it away with null (system managers only). Old links to its former name are sent on to the new one.",
+    input_schema: schema({ siteId: SITE_ID, publicPath: { type: ["string", "null"] } }, [
+      "siteId",
+      "publicPath",
+    ]),
+    kind: "risky",
+    // No values in the log (D-210); whether the address is taken away is shown.
+    summary: (input) => ({
+      siteId: str(input, "siteId"),
+      removesAddress: input.publicPath === null,
+    }),
+    run: async (service, context, input, setting) =>
+      outcome(
+        await service.setSitePublicPath(
+          context,
+          {
+            organizationId: context.organizationId,
+            siteId: str(input, "siteId"),
+            // Left out is refused by the service, never read as "take it away".
+            ...(input.publicPath === undefined ? {} : { publicPath: input.publicPath }),
+          },
+          { fixed: setting?.pathSites?.fixed ?? [] },
+        ),
+        (value) => ({
+          ...value,
+          ...addressFor(setting, value.organizationId, value.siteId, value.publicPath),
         }),
       ),
   },

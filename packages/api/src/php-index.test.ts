@@ -79,10 +79,17 @@ describe.skipIf(!hasPhp())("index.php and PHP's limits (T-111g)", () => {
       uploadMaxBytes: 2 * 1024 * 1024,
       memoryLimitBytes: 256 * 1024 * 1024,
       maxExecutionSeconds: 120,
+      spoolsBodies: true,
     });
     const limits = phpLimitsFrom(request?.phpLimits);
-    // The smaller of post_max_size and a quarter of what memory_limit leaves.
-    expect(phpUploadBytes(limits)).toBe(Math.floor((248 * 1024 * 1024) / 4));
+    // Since S-199 index.php spools large bodies to a file, so memory_limit
+    // no longer caps uploads: post_max_size alone (D-282).
+    expect(phpUploadBytes(limits)).toBe(64 * 1024 * 1024);
+    // An index.php from before S-199 (no spoolsBodies): the smaller of
+    // post_max_size and a quarter of what memory_limit leaves.
+    expect(phpUploadBytes({ ...limits, spoolsBodies: false })).toBe(
+      Math.floor((248 * 1024 * 1024) / 4),
+    );
   });
 
   it("reads no limit as none, and shorthand in G and K", () => {
@@ -117,6 +124,19 @@ describe("PHP's limits as Oculus reads them (T-111g)", () => {
       memoryLimitBytes: -1,
     });
     expect(phpLimitsFrom({ postMaxBytes: 2 ** 60 })).toBeUndefined();
+    // Spooling is said only with true (S-199).
+    expect(phpLimitsFrom({ spoolsBodies: true })).toEqual({ spoolsBodies: true });
+    expect(phpLimitsFrom({ spoolsBodies: "true", postMaxBytes: 5 })).toEqual({ postMaxBytes: 5 });
+    expect(phpLimitsFrom({ spoolsBodies: 1 })).toBeUndefined();
+  });
+
+  it("leaves memory_limit out of the cap when index.php spools bodies (S-199)", () => {
+    const MIB = 1024 * 1024;
+    expect(phpUploadBytes({ postMaxBytes: 256 * MIB, memoryLimitBytes: 128 * MIB })).toBe(30 * MIB);
+    expect(
+      phpUploadBytes({ postMaxBytes: 256 * MIB, memoryLimitBytes: 128 * MIB, spoolsBodies: true }),
+    ).toBe(256 * MIB);
+    expect(phpUploadBytes({ memoryLimitBytes: 128 * MIB, spoolsBodies: true })).toBeUndefined();
   });
 
   it("takes the smaller of post_max_size and memory, never below 1, none when neither applies", () => {

@@ -4,6 +4,7 @@
 #   bash ~/oculus-app/deploy/siteground/update.sh --when-due      (cron, every 5 min)
 #   bash ~/oculus-app/deploy/siteground/update.sh                 (now, by hand)
 #   bash ~/oculus-app/deploy/siteground/update.sh --migrate FILE  (you, by hand)
+#   ... --migrate FILE --host-backup-confirmed  (when Oculus can't back up)
 #
 # Two copies of Oculus take turns: ~/oculus-src and ~/oculus-b (change with
 # OCULUS_SLOT_A / OCULUS_SLOT_B). ~/oculus-app is a link to the one in use;
@@ -19,6 +20,10 @@
 #   owner's settings file. That runs the migrations and the writer's grants
 #   as the owner (with-env.js), then switches over. The owner's password is
 #   only needed then, never kept for cron.
+# - Before any database change, the database is backed up (D-271) to
+#   OCULUS_BACKUP_DIR (default ~/oculus-backups). If no backup can be made
+#   (no pg_dump as new as the database here), nothing changes unless you add
+#   --host-backup-confirmed, saying you made one with your host yourself.
 # - One run at a time (a lock folder); everything goes to ~/oculus-update.log.
 set -uo pipefail
 
@@ -62,10 +67,17 @@ log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }
 
 MIGRATE_ENV=""
+HOST_BACKUP_CONFIRMED=""
 if [ "${1:-}" = "--migrate" ]; then
   MIGRATE_ENV="${2:-}"
   if [ -z "$MIGRATE_ENV" ] || [ ! -r "$MIGRATE_ENV" ]; then
-    echo "Usage: update.sh --migrate <owner's settings file, e.g. ~/oculus-owner.env>" >&2
+    echo "Usage: update.sh --migrate <owner's settings file, e.g. ~/oculus-owner.env> [--host-backup-confirmed]" >&2
+    exit 2
+  fi
+  if [ "${3:-}" = "--host-backup-confirmed" ]; then
+    HOST_BACKUP_CONFIRMED=yes
+  elif [ -n "${3:-}" ]; then
+    echo "Usage: update.sh --migrate <owner's settings file> [--host-backup-confirmed]" >&2
     exit 2
   fi
 elif [ "${1:-}" = "--when-due" ]; then
@@ -186,6 +198,21 @@ if [ -n "$MIGRATE_ENV" ]; then
     say "update: $MIGRATE_ENV doesn't name OCULUS_WRITER_ROLE; nothing changed."
     exit 1
   fi
+  # A backup first (D-271), made by the new copy's tools as the owner, into
+  # a private folder. Without one, nothing changes unless the person said
+  # they made one with their host.
+  BACKUP_DIR="${OCULUS_BACKUP_DIR:-$HOME/oculus-backups}"
+  BACKUP_FILE="$BACKUP_DIR/before-${NEW:0:8}-$(date -u '+%Y%m%dT%H%M%SZ').oculus-backup"
+  if (umask 077 && mkdir -p "$BACKUP_DIR") && chmod 700 "$BACKUP_DIR" &&
+    "$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/backup-cli.js" backup "$BACKUP_FILE" >>"$LOG" 2>&1 &&
+    [ -s "$BACKUP_FILE" ]; then
+    say "update: the database is backed up in $BACKUP_FILE."
+  elif [ -n "$HOST_BACKUP_CONFIRMED" ]; then
+    say "update: Oculus couldn't back up the database (details in $LOG); going on because you confirmed your host's own backup (--host-backup-confirmed)."
+  else
+    say "update: Oculus couldn't back up the database (details in $LOG), so the database changes didn't run and the site stays on ${CUR:0:8}. Make a backup with your host (SiteGround: Site Tools > Security > Backups > Create), then run this again with --host-backup-confirmed added at the end; or install PostgreSQL client tools as new as the database and set PG_BIN in the owner's settings file."
+    exit 1
+  fi
   say "update: running ${NEW:0:8}'s database changes as the owner."
   MIGRATED="$("$NODE" "$NEXT/packages/api/dist/with-env.js" "$MIGRATE_ENV" -- "$NODE" "$NEXT/packages/db/dist/migrate-cli.js" 2>&1)"
   STATUS=$?
@@ -246,6 +273,28 @@ fi
 ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP" && RESULT=updated
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
+
+# The always-running app (S-186d, D-254), when one is set up: it must run
+# the new version too. Until it does, index.php sees the versions differ and
+# answers each request in one-request mode, so nothing breaks meanwhile.
+# Running from ~/oculus-app in this account, it left its process id here:
+# SIGHUP makes it finish what it is answering and start again from the link
+# (if it can't start itself again, the host's Node.js app manager must).
+ALWAYS_URL="${OCULUS_ALWAYS_ON_URL:-}"
+if [ -z "$ALWAYS_URL" ] && [ -r "$ENV_FILE" ]; then
+  ALWAYS_URL="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_ALWAYS_ON_URL??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js" 2>/dev/null)"
+fi
+PID_FILE="${OCULUS_ALWAYS_ON_PID_FILE:-$HOME/.oculus-always-on.pid}"
+ALWAYS_PID="$(tr -dc '0-9' < "$PID_FILE" 2>/dev/null | head -c 10)"
+if [ -n "$ALWAYS_PID" ] && kill -0 "$ALWAYS_PID" 2>/dev/null; then
+  if kill -HUP "$ALWAYS_PID" 2>/dev/null; then
+    say "update: asked the always-running app (process $ALWAYS_PID) to restart on ${NEW:0:8}; requests are answered in one-request mode until it is back."
+  else
+    say "update: couldn't ask the always-running app to restart. Restart it in Site Tools > Devs > Node.js; until then each request starts Oculus (slower, nothing breaks)."
+  fi
+elif [ -n "$ALWAYS_URL" ]; then
+  say "update: the always-running app isn't one this script can restart. Restart it (or let the host deploy ${NEW:0:8}) in Site Tools > Devs > Node.js; until it runs ${NEW:0:8}, each request starts Oculus (slower, nothing breaks)."
+fi
 
 # The public sites' copies (S-186a, D-254), kept by index.php in
 # oculus-cache: fonts and icons are asked for by a name that doesn't change,

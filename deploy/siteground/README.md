@@ -117,10 +117,23 @@ file. Create it only when you migrate or update, and delete it afterwards.
    `~/oculus.env`, so the warning waits for three of those.
 
    PHP's own limits apply to every request first (T-111g): uploads can be no
-   larger than `post_max_size`, nor than about a quarter of `memory_limit`.
-   Oculus reads them with each request and shows staff the smaller limit;
-   System settings › Health shows them. To allow larger files, raise both in
-   Site Tools › Devs › PHP Manager › PHP Variables.
+   larger than `post_max_size`. Oculus reads it with each request and shows
+   staff the smaller of it and Oculus's own limit; System settings › Health
+   shows it. To allow larger files, raise it in Site Tools › Devs › PHP
+   Manager › PHP Variables.
+
+   **Large files go through a folder, not memory (S-199, D-282).** A
+   request's body over 256 KiB (an upload) is copied by `index.php` in small
+   pieces to a file of its own in `~/.oculus-bodies` (made mode 700; the
+   file mode 600; `OCULUS_BODY_DIR` in `~/oculus.env` names another folder,
+   an absolute path outside `public_html`, a real folder and not a link,
+   that only this account may open (mode 700)), and Oculus reads it from there; an answer over 256 KiB (a PDF, a
+   scan) comes back the same way. So `memory_limit` no longer limits
+   uploads (an `index.php` from before S-199 held each upload in memory four
+   times, and a 6 MB PDF ran out of memory). Each file is deleted when its
+   request ends; cron deletes any left behind (older than six hours). The
+   folder needs free space for the largest upload twice over while it
+   arrives (PHP's own copy and this one).
 6. **The page cache.** SiteGround's Dynamic Cache once served the same answer
    to two requests. `index.php` now marks every answer `Cache-Control:
    private, no-store` unless Oculus says it is public, but also turn the
@@ -193,6 +206,77 @@ To check it: open a public page, then in the browser's developer tools
 (Network) reload; `site.css` should answer in a few milliseconds, and the
 folder `public_html/oculus-cache/` should hold the site's name.
 
+## The always-running app (faster pages; optional)
+
+Without it, every request starts Oculus anew: about a second each, and only
+about six at once (S-186, D-254). SiteGround's GoGeek plan can keep up to ten
+Node.js apps running. With Oculus kept running as one of them, `index.php`
+hands each request to it instead, and pages answer in a fraction of a
+second. If the app stops, or is a different version from the site (just
+after an update), `index.php` simply starts Oculus for each request as
+before: the site never goes dark.
+
+**1. Settings (over SSH, once).** Make a long random token:
+
+    openssl rand -hex 32
+
+and add three lines to `~/oculus.env` (the token is a password: never put it
+anywhere else):
+
+    OCULUS_ALWAYS_ON_TOKEN='<the 64 letters and digits it printed>'
+    OCULUS_ALWAYS_ON_PORT='3186'
+    OCULUS_ALWAYS_ON_URL='http://127.0.0.1:3186'
+
+**2. The app (Site Tools > Devs > Node.js).** Create an application:
+
+- **Folder** (application root): `/home/<your user>/oculus-app`, the folder
+  update.sh keeps on the version in use. (If the screen won't take it, use
+  `/home/<your user>/oculus-src`; then restart the app there after each
+  update.)
+- **Start command** (or startup file): `node packages/api/dist/always-on.js`
+  (startup file `packages/api/dist/always-on.js`; `npm start` runs the same).
+- **Node.js version:** 22 or newer.
+- **Port:** `3186`, the same as in the settings. If the screen chooses the
+  port itself, put that number in `OCULUS_ALWAYS_ON_PORT` and
+  `OCULUS_ALWAYS_ON_URL` instead.
+- **No build command and no other settings:** update.sh builds it, and the
+  app reads `~/oculus.env` itself. (Only if the screen asks: `HOME` is
+  `/home/<your user>`.)
+
+Start it. If SiteGround offers only a "Node.js project" from GitHub
+(Client Area > Websites > Node.js Projects) rather than an app in your own
+folder: repository `hirejohndougan-art/Oculus`, branch `main`, build command
+`npm ci --no-audit --no-fund && npm run build:server`, start command
+`npm start`, and every line of `~/oculus.env` as its environment variables
+(the same files folder, `OCULUS_FILES_DIR`), with `OCULUS_ALWAYS_ON_URL` in
+`~/oculus.env` set to the project's address. Such a project deploys `main` by
+itself, so it is used only while it is the same version as the site.
+
+**3. Check it.** In the admin, System settings > Health, press "Check now":
+**Always-running app** should say OK, "the always-running app". Anything
+else names what is wrong (not answering, another version, another files
+folder, the token) and the fix. From SSH:
+
+    curl -s -H "x-oculus-always-on-token: <token>" http://127.0.0.1:3186/oculus-always-on/health
+
+answers `{"oculus":"always-on","version":"…",…}`.
+
+**How to tell it is working:** pages and the admin answer in well under a
+second; `~/.oculus-always-on-down` doesn't exist (index.php leaves that note
+for 30 seconds whenever the app didn't take a request, saying why).
+
+**After an update,** update.sh asks the app to restart on the new version
+(its log says "asked the always-running app … to restart"); meanwhile
+requests are answered the old way. If the app runs somewhere update.sh can't
+reach, the log says to restart it in Site Tools.
+
+**To turn it off,** remove `OCULUS_ALWAYS_ON_URL` from `~/oculus.env` and stop
+the app.
+
+The app answers only requests carrying the token: anything else, even its
+own health check, gets "not found". It listens on 127.0.0.1 unless the host
+gives it a port (`PORT`) or `OCULUS_ALWAYS_ON_HOST` says otherwise.
+
 ## The Claude connector (T-128, D-240)
 
 Claude's apps reach Oculus at `https://oculus.example.org/api/mcp` and sign
@@ -228,9 +312,21 @@ reaches the site within half an hour, without a review (D-003).
   `OCULUS_WRITER_ROLE`, `OCULUS_HOST_MANAGED_SCHEMA='on'`,
   `OCULUS_ALLOW_HOST_WRITER_CREATE='on'`; `chmod 600`) and run
   `bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env`.
-  It builds the update, runs its migrations and the writer's grants as the
-  owner, switches over, and you delete the file again. The owner's password
-  never stays on the server for cron.
+  It builds the update, backs up the database into `~/oculus-backups`, runs
+  its migrations and the writer's grants as the owner, switches over, and you
+  delete the file again. The owner's password never stays on the server for
+  cron.
+- **The backup before a database change** (D-271). If Oculus can't make it
+  (no `pg_dump` as new as the database; the command says so), nothing
+  changes. Make a backup yourself in Site Tools >
+  Security > Backups > Create (check that a backup's Restore Databases lists
+  your PostgreSQL database), then run the same command with
+  `--host-backup-confirmed` added at the end. If PostgreSQL's client tools
+  are installed somewhere Oculus doesn't look, put `PG_BIN='/their/bin'` in
+  the owner's settings file (and in `~/oculus.env`, which the Health
+  screen's Backups line reads). Each backup stays in `~/oculus-backups`
+  until you remove it: keep the last few and delete older ones, as your
+  account's disk space allows.
 - **In the admin:** System settings > Updates shows the version running,
   the last check and anything waiting for you, from the status file the
   script writes after every run (`~/oculus-update-status.json`). Tell the
@@ -284,9 +380,10 @@ unavailable", and "Something went wrong" in the admin). So:
 
 - **Limits on SiteGround's shared plans:** about 80 processes for the
   account (each page is one Node process while it runs), about 0.6–0.7 s and
-  130 MB of memory per request, and PHP's upload limits
-  (`upload_max_filesize`, `post_max_size`, `max_execution_time`) cap the
-  size of a file staff can upload, below Oculus's own.
+  130 MB of memory per request, and PHP's `post_max_size` caps the size of
+  a file staff can upload, below Oculus's own (`upload_max_filesize` isn't
+  used; since S-199 `memory_limit` isn't either). An answer Oculus sends is
+  still held once in Node's memory while it is made (S-224).
 - Every request starts the server again, so pages are slower than a normal
   install. The writer check (D-067) runs alongside that start each time,
   adding about one query.

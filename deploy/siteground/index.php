@@ -80,6 +80,9 @@ foreach ([
 }
 $seconds = trim((string) ini_get('max_execution_time'));
 if (preg_match('/^\d{1,9}$/', $seconds)) $phpLimits['maxExecutionSeconds'] = (int) $seconds;
+// This front copies large bodies to a file (S-199, below): memory_limit
+// then limits no upload, and Oculus counts only post_max_size.
+$phpLimits['spoolsBodies'] = true;
 
 // A body over post_max_size is thrown away by PHP before this script runs:
 // say so plainly, as Oculus would, instead of handing Oculus an empty body.
@@ -107,15 +110,60 @@ if (isset($_SERVER['CONTENT_LENGTH'])) $headers['content-length'] = $_SERVER['CO
 // Headers the web server's own proxying may have added are not the client's.
 unset($headers['x-forwarded-for'], $headers['x-forwarded-proto'], $headers['x-forwarded-host'], $headers['x-real-ip']);
 
+// The body (S-199, D-282): up to 256 KiB goes inline, base64 in the
+// request. A larger one is copied in small pieces to a file of its own in
+// the body folder (outside public_html; the folder mode 700, the file 600)
+// and only its path is passed, so neither PHP nor Node ever holds a whole
+// upload in memory (a 6 MB PDF ran the host's memory out, 2026-12-04).
+// The file is deleted when this script ends, however it ends; cron
+// deletes any left behind by a script that was killed.
+$inlineMax = 256 * 1024;
+$bodyInline = '';
+$bodyFile = null;
+$input = @fopen('php://input', 'rb');
+if ($input !== false) {
+    $bodyInline = (string) stream_get_contents($input, $inlineMax + 1);
+    if (strlen($bodyInline) > $inlineMax) {
+        $bodyFile = oculusSpoolBody(oculusBodyDir($env), $bodyInline, $input);
+        $bodyInline = '';
+        if ($bodyFile === null) {
+            fclose($input);
+            fail(503, 'Oculus could not take this upload just now (no room to keep it for a moment). Try again later.');
+        }
+    }
+    fclose($input);
+}
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $request = json_encode([
-    'method' => $_SERVER['REQUEST_METHOD'] ?? 'GET',
+    'method' => $method,
     'url' => $_SERVER['REQUEST_URI'] ?? '/',
     'headers' => (object) $headers,
-    'body' => base64_encode(file_get_contents('php://input')),
+    'body' => base64_encode($bodyInline),
+    'bodyFile' => $bodyFile,
+    // A large answer comes back in a file of this body folder (S-199).
+    'answerToFile' => oculusBodyDir($env),
     'remoteAddress' => $_SERVER['REMOTE_ADDR'] ?? '',
     'https' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
     'phpLimits' => (object) $phpLimits,
+    // Who this front is, for the always-running app (S-186b): it answers
+    // only for the same Oculus version and the same files folder.
+    'frontVersion' => oculusCodeVersion($app),
+    'filesId' => oculusFilesId($env['OCULUS_FILES_DIR'] ?? ''),
 ]);
+
+// The always-running app (S-186b, D-254), when one is set up: the request
+// goes to it, and only if it can't take it (not running, not ready, another
+// version or files folder) does this script start Oculus for it as below.
+$alwaysUrl = trim((string) ($env['OCULUS_ALWAYS_ON_URL'] ?? ''));
+$alwaysToken = trim((string) ($env['OCULUS_ALWAYS_ON_TOKEN'] ?? ''));
+if ($alwaysUrl !== '' && $alwaysToken !== '' && function_exists('curl_init')) {
+    $answer = oculusAlwaysOn($alwaysUrl, $alwaysToken, $request, $home, $method);
+    if ($answer !== null) {
+        oculusSend($answer, $env);
+        exit;
+    }
+}
 
 // At most OCULUS_MAX_PROCESSES (default 6) copies of Oculus at once, each
 // holding a lock on one slot file; others wait their turn (up to 25 s), so a
@@ -157,6 +205,161 @@ if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no a
 oculusSend($answer, $env);
 
 /**
+ * The body folder (S-199, D-282): OCULUS_BODY_DIR, else .oculus-bodies in
+ * the home folder; the same rule as Oculus's spooled-body.ts.
+ */
+function oculusBodyDir($env) {
+    $own = trim((string) ($env['OCULUS_BODY_DIR'] ?? ''));
+    if ($own !== '') return $own;
+    return rtrim((string) $env['HOME'], '/') . '/.oculus-bodies';
+}
+
+/**
+ * Whether the body folder can be used, by the same rule as Oculus's
+ * spooled-body.ts: an absolute path to a real folder (not a link), this
+ * account's, that nobody else may write to.
+ */
+function oculusBodyDirUsable($dir) {
+    if ($dir === '' || $dir[0] !== '/' || !is_dir($dir) || is_link($dir)) return false;
+    clearstatcache(true, $dir);
+    if ((fileperms($dir) & 0077) !== 0) return false;
+    if (function_exists('posix_geteuid') && fileowner($dir) !== posix_geteuid()) return false;
+    // Never under the web server's folder, where a file could be fetched.
+    $real = realpath($dir);
+    $web = realpath(__DIR__);
+    if ($real === false || ($web !== false && ($real === $web || strpos($real . '/', $web . '/') === 0))) return false;
+    return true;
+}
+
+/**
+ * The path of an answer's body file Oculus wrote (S-199), checked: a file
+ * named like Oculus's, directly in the body folder, a plain file and not a
+ * link. Null otherwise.
+ */
+function oculusAnswerFile($path, $env) {
+    if (!is_string($path) || !preg_match('#/body-[0-9a-f]{32}\.tmp$#', $path)) return null;
+    if (!oculusBodyDirUsable(oculusBodyDir($env))) return null;
+    $dir = realpath(oculusBodyDir($env));
+    if ($dir === false || realpath(dirname($path)) !== $dir) return null;
+    $file = $dir . '/' . basename($path);
+    if (is_link($file) || !is_file($file)) return null;
+    return $file;
+}
+
+/**
+ * Copies a body into a new file in $dir: $head (already read), then the
+ * rest of $input in small pieces. The file's path, or null when it can't be
+ * written whole (no room, no folder). The file is deleted when this script
+ * ends. Made with mode 600 by a new random name, never over another file
+ * or through a link (fopen 'x').
+ */
+function oculusSpoolBody($dir, $head, $input) {
+    $mask = umask(0077);
+    if ($dir !== '' && $dir[0] === '/' && !is_dir($dir)) @mkdir($dir, 0700, true);
+    if (!oculusBodyDirUsable($dir)) {
+        umask($mask);
+        return null;
+    }
+    $path = rtrim($dir, '/') . '/body-' . bin2hex(random_bytes(16)) . '.tmp';
+    $out = @fopen($path, 'xb');
+    umask($mask);
+    if ($out === false) return null;
+    register_shutdown_function(function () use ($path) {
+        @unlink($path);
+    });
+    $ok = @fwrite($out, $head) === strlen($head);
+    if ($ok) $ok = @stream_copy_to_stream($input, $out) !== false;
+    $ok = @fclose($out) && $ok;
+    if (!$ok) {
+        @unlink($path);
+        return null;
+    }
+    return $path;
+}
+
+/**
+ * The commit this front's copy of Oculus is at: .git/HEAD (detached, as
+ * update.sh leaves it) or the branch it names; null if neither says.
+ */
+function oculusCodeVersion($app) {
+    $head = trim((string) @file_get_contents($app . '/.git/HEAD'));
+    if (preg_match('/^[0-9a-f]{40}$/', $head)) return $head;
+    if (preg_match('#^ref: (refs/[A-Za-z0-9._/-]{1,200})$#', $head, $m) && strpos($m[1], '..') === false) {
+        $sha = trim((string) @file_get_contents($app . '/.git/' . $m[1]));
+        if (preg_match('/^[0-9a-f]{40}$/', $sha)) return $sha;
+        foreach (preg_split('/\r?\n/', (string) @file_get_contents($app . '/.git/packed-refs')) as $line) {
+            $parts = explode(' ', trim($line));
+            if (count($parts) === 2 && $parts[1] === $m[1] && preg_match('/^[0-9a-f]{40}$/', $parts[0])) return $parts[0];
+        }
+    }
+    return null;
+}
+
+/** Which install the files folder belongs to: 16 hex digits of its marker, null without one. */
+function oculusFilesId($dir) {
+    if (trim((string) $dir) === '') return null;
+    $marker = @file_get_contents(rtrim($dir, '/') . '/.oculus-store-id');
+    if (!is_string($marker) || $marker === '' || strlen($marker) > 4096) return null;
+    return substr(hash('sha256', $marker), 0, 16);
+}
+
+/**
+ * Hands the request to the always-running app. Its answer, or null when it
+ * did nothing with the request (not reachable, or it answered other than
+ * 200: not ready, busy, another version or files folder), and the app is
+ * then skipped for 30 seconds (a file in the home folder says since when).
+ * A request cut off after it was sent is tried again here only when it
+ * changes nothing (GET, HEAD); anything else would risk doing it twice.
+ */
+function oculusAlwaysOn($url, $token, $body, $home, $method) {
+    $down = $home . '/.oculus-always-on-down';
+    $since = @filemtime($down);
+    if ($since !== false && $since > time() - 30) return null;
+    $ch = curl_init(rtrim($url, '/') . '/oculus-always-on/answer');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-Oculus-Always-On-Token: ' . $token,
+            'Expect:',
+        ],
+        CURLOPT_CONNECTTIMEOUT_MS => 800,
+        CURLOPT_TIMEOUT => 300,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_PROXY => '',
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+    ]);
+    $out = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $sent = (float) curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0;
+    curl_close($ch);
+    if ($errno === 0 && $code === 200) {
+        $answer = json_decode((string) $out, true);
+        if (is_array($answer) && isset($answer['status']) && is_array($answer['headers'] ?? null)) {
+            if ($since !== false) @unlink($down);
+            return $answer;
+        }
+        fail(502, 'Oculus gave no answer.');
+    }
+    // A body file the app couldn't take (S-199): one-request mode takes it;
+    // the app itself is fine, so it isn't skipped for the next requests.
+    if ($errno === 0 && $code === 409 && strpos((string) $out, '"body_file_unusable"') !== false) {
+        return null;
+    }
+    if ($errno === 0 || !$sent || $method === 'GET' || $method === 'HEAD') {
+        @file_put_contents($down, $errno === 0 ? 'status ' . $code : 'error ' . $errno);
+        @touch($down);
+        return null;
+    }
+    @file_put_contents($down, 'error ' . $errno);
+    fail(502, 'Oculus gave no answer.');
+}
+
+/**
  * Sends Oculus's answer: its status and headers (the host's page cache kept
  * off unless Oculus says public and sets no cookie, D-225), and its body.
  * An answer Oculus marks as a public site's fixed file (x-oculus-static) is
@@ -186,6 +389,34 @@ function oculusSend($answer, $env) {
     if (!$cachePublic || $setsCookie) {
         header_remove('Cache-Control');
         header('Cache-Control: private, no-store');
+    }
+    // A large answer in a file Oculus wrote (S-199, D-282): sent a piece at
+    // a time and deleted, never held whole here.
+    if (isset($answer['bodyFile'])) {
+        $file = oculusAnswerFile($answer['bodyFile'], $env);
+        if ($file === null) {
+            header_remove();
+            fail(502, 'Oculus gave no answer.');
+        }
+        register_shutdown_function(function () use ($file) {
+            @unlink($file);
+        });
+        $size = filesize($file);
+        if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200 && $size <= 4 * 1024 * 1024) {
+            oculusKeepCopy($mark, (string) file_get_contents($file), $env);
+        }
+        // With PHP's own compression on, its buffer compresses the file as
+        // it passes (no length, never ended here); otherwise the length is
+        // the file's and the bytes go straight out.
+        $zlib = strtolower(trim((string) ini_get('zlib.output_compression')));
+        if (in_array($zlib, ['', '0', 'off', 'false', 'no'], true)) {
+            if ($size !== false) header('Content-Length: ' . $size);
+            for ($level = ob_get_level(); $level > 0; $level--) {
+                if (!@ob_end_flush()) break;
+            }
+        }
+        readfile($file);
+        return;
     }
     $body = base64_decode((string) ($answer['body'] ?? ''));
     if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200) {

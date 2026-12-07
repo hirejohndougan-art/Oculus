@@ -34,10 +34,8 @@ import { isAbsolute, join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
 import nodemailer from "nodemailer";
 import {
-  executable,
-  findTools,
+  findToolsAtLeast,
   readCronRuns,
-  toolMajor,
   sql,
   type CronRuns,
   type Queryable,
@@ -45,6 +43,15 @@ import {
 } from "@oculus/db";
 import { pingClamd } from "@oculus/service";
 import { writerConnectionRefusal } from "./admin-cli.js";
+import {
+  ALWAYS_ON_HEALTH_PATH,
+  ALWAYS_ON_TOKEN_HEADER,
+  ALWAYS_ON_URL_ENV,
+  RUNNING_ROOT,
+  alwaysOnToken,
+  codeVersionOf,
+  filesIdOf,
+} from "./always-on-settings.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { MailConfigError, smtpConfigFromEnv, type SmtpConfig } from "./mail.js";
 import { bytesText, phpUploadBytes, type PhpLimits } from "./php-limits.js";
@@ -84,8 +91,12 @@ export interface HostCheckDeps {
   readonly tryListen: () => Promise<void>;
   /** Starts `node -e ""` and waits for it. */
   readonly tryChild: () => Promise<void>;
-  /** The PostgreSQL client tools' folder and major version, or why not. */
-  readonly pgTools: (env: Env) => Promise<{ readonly major: number }>;
+  /**
+   * The major version of the PostgreSQL client tools: the first found at
+   * least `minMajor` (the server's), else the newest found (S-175), or why
+   * there are none.
+   */
+  readonly pgTools: (env: Env, minMajor: number) => Promise<{ readonly major: number }>;
   /** Whether clamd answers. */
   readonly clamdAnswers: (env: Env) => Promise<boolean>;
   /** Connects to the mail server, starts TLS and signs in, sending nothing. */
@@ -96,6 +107,13 @@ export interface HostCheckDeps {
   readonly freeBytes: (dir: string) => Promise<number>;
   /** When the host's cron last ran (T-111e); never: undefined. */
   readonly cronRuns: (db: Queryable) => Promise<CronRuns | undefined>;
+  /** The always-running app's health answer (S-186c): its HTTP status and JSON. */
+  readonly alwaysOnHealth: (
+    url: string,
+    token: string,
+  ) => Promise<{ readonly status: number; readonly body: unknown }>;
+  /** This copy's commit, to compare with the always-running app's. */
+  readonly ownVersion: () => string | null;
 }
 
 export interface HostCheckInput {
@@ -163,22 +181,11 @@ export const defaultHostCheckDeps: HostCheckDeps = {
         else reject(error instanceof Error ? error : new Error("failed"));
       });
     }),
-  pgTools: async (env) => {
-    const dir = await findTools({ ...env }, ["pg_dump", "pg_restore"]);
-    const text = await new Promise<string>((resolve, reject) => {
-      execFile(
-        join(dir, executable("pg_dump")),
-        ["--version"],
-        { timeout: PROBE_TIMEOUT_MS, env: { PATH: env.PATH ?? "/usr/bin:/bin", LC_ALL: "C" } },
-        (error, stdout) => {
-          if (error === null) resolve(stdout);
-          else reject(error instanceof Error ? error : new Error("failed"));
-        },
-      );
-    });
-    const major = toolMajor(text);
-    if (major === undefined) throw new Error("unreadable version");
-    return { major };
+  pgTools: async (env, minMajor) => {
+    // pg_dump's version stands for the pair: toolCandidates only lists
+    // folders that hold both.
+    const found = await findToolsAtLeast({ ...env }, ["pg_dump", "pg_restore"], minMajor);
+    return { major: found.major };
   },
   clamdAnswers: async (env) => {
     const settings = scannerFromEnv(env);
@@ -226,6 +233,22 @@ export const defaultHostCheckDeps: HostCheckDeps = {
     return s.bavail * s.bsize;
   },
   cronRuns: (db) => readCronRuns(db),
+  alwaysOnHealth: async (url, token) => {
+    const response = await fetch(`${url.replace(/\/+$/, "")}${ALWAYS_ON_HEALTH_PATH}`, {
+      headers: { [ALWAYS_ON_TOKEN_HEADER]: token },
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    });
+    const text = await response.text();
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    return { status: response.status, body };
+  },
+  ownVersion: () => codeVersionOf(RUNNING_ROOT, process.env),
 };
 
 // ---------------------------------------------------------------- probes
@@ -486,7 +509,7 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
   );
   // Backups: pg_dump and pg_restore of the server's version or newer.
   try {
-    const tools = await withTimeout(deps.pgTools(input.env));
+    const tools = await withTimeout(deps.pgTools(input.env, major));
     out.push(
       tools.major >= major
         ? {
@@ -501,8 +524,8 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
             label: "Backups",
             status: "warning",
             using: "none",
-            detail: `pg_dump is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up.`,
-            fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder.`,
+            detail: `The newest pg_dump found is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).`,
+            fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.`,
           },
     );
   } catch {
@@ -512,8 +535,8 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
       status: "warning",
       using: "none",
       detail:
-        "pg_dump and pg_restore weren't found, so Oculus can't make backups or the backup before an update here.",
-      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder), or ask your host for its database backups and keep them.",
+        "pg_dump and pg_restore weren't found, so Oculus can't make backups or the backup before an update here. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).",
+      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder). Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.",
     });
   }
   return out;
@@ -785,6 +808,11 @@ function configuredFileBytes(env: Env): number {
 /** Below this, uploads are too small to be much use (a scan, a photograph): a warning. */
 export const SMALL_UPLOAD_BYTES = 8 * 1024 * 1024;
 
+/** The fix when index.php spools bodies (S-199, D-282): only post_max_size counts. */
+const PHP_POST_FIX =
+  "Raise post_max_size in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
+
+/** The fix for an index.php from before S-199, which holds uploads in memory. */
 const PHP_FIX =
   "Raise post_max_size, and memory_limit to about four times that, in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
 
@@ -824,7 +852,7 @@ export function uploadsProbe(
       : `post_max_size ${limits.postMaxBytes === 0 ? "none" : bytesText(limits.postMaxBytes)}`,
     limits.memoryLimitBytes === undefined
       ? undefined
-      : `memory_limit ${limits.memoryLimitBytes < 0 ? "none" : bytesText(limits.memoryLimitBytes)}`,
+      : `memory_limit ${limits.memoryLimitBytes < 0 ? "none" : bytesText(limits.memoryLimitBytes)}${limits.spoolsBodies === true ? " (not used for uploads: they are copied to a file in small pieces)" : ""}`,
     limits.uploadMaxBytes === undefined
       ? undefined
       : `upload_max_filesize ${bytesText(limits.uploadMaxBytes)} (not used: Oculus sends files as the request's body)`,
@@ -846,7 +874,111 @@ export function uploadsProbe(
     status: php < SMALL_UPLOAD_BYTES ? "warning" : "fallback",
     using: `PHP's limit, ${bytesText(php)} a file`,
     detail: `${found} So the largest file that can be uploaded here is ${bytesText(php)} (Oculus's own limit is ${bytesText(own)}); staff are shown that limit, and a larger file is refused before it is sent.`,
-    fix: PHP_FIX,
+    fix: limits.spoolsBodies === true ? PHP_POST_FIX : PHP_FIX,
+  };
+}
+
+/** The steps to set up the always-running app, for the health screen (S-186c). */
+export const ALWAYS_ON_SETUP =
+  'Set it up once (deploy/siteground/README.md, "The always-running app"): put a long random OCULUS_ALWAYS_ON_TOKEN, OCULUS_ALWAYS_ON_PORT and OCULUS_ALWAYS_ON_URL (http://127.0.0.1:<that port>) in ~/oculus.env; then in Site Tools > Devs > Node.js add an app in the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js" and that port, and start it';
+
+/**
+ * The always-running app (S-186c, D-254), in one-request mode only: whether
+ * one is set up, answers, and is the same Oculus with the same files folder
+ * as this front. Whatever is wrong, the site keeps answering in one-request
+ * mode, so this is never a stop.
+ */
+export async function alwaysOnProbe(
+  input: Pick<HostCheckInput, "env" | "mode">,
+  deps: Pick<HostCheckDeps, "alwaysOnHealth" | "ownVersion"> = defaultHostCheckDeps,
+): Promise<HostProbe | undefined> {
+  if (input.mode !== "one-request") return undefined;
+  const base = { feature: "always-on", label: "Always-running app" };
+  const url = (input.env[ALWAYS_ON_URL_ENV] ?? "").trim();
+  const tokenText = (input.env.OCULUS_ALWAYS_ON_TOKEN ?? "").trim();
+  if (url === "" && tokenText === "") {
+    return {
+      ...base,
+      status: "fallback",
+      using: "none: each request starts Oculus",
+      detail:
+        "No always-running app is set up, so every request starts Oculus anew (about a second each) and only a few can run at once.",
+      fix: ALWAYS_ON_SETUP,
+    };
+  }
+  const token = alwaysOnToken(input.env);
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = undefined;
+  }
+  if ("problem" in token || parsed === undefined || !/^https?:$/.test(parsed.protocol)) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail:
+        "problem" in token
+          ? `The always-running app's settings are incomplete: ${token.problem}.`
+          : `${ALWAYS_ON_URL_ENV} isn't an http or https address.`,
+      fix: ALWAYS_ON_SETUP,
+    };
+  }
+  let health: { readonly status: number; readonly body: unknown };
+  try {
+    health = await withTimeout(deps.alwaysOnHealth(url, token.token));
+  } catch (error) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail: `The always-running app doesn't answer (${codeOf(error)}). Until it does, each request starts Oculus.`,
+      fix: "Start or restart it in Site Tools > Devs > Node.js. If it won't stay running, its log there says why.",
+    };
+  }
+  const body = (typeof health.body === "object" && health.body !== null ? health.body : {}) as {
+    readonly oculus?: unknown;
+    readonly version?: unknown;
+    readonly filesId?: unknown;
+  };
+  if (health.status !== 200 || body.oculus !== "always-on") {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail: `Something answers at ${ALWAYS_ON_URL_ENV}, but not Oculus's always-running app with this token (status ${String(health.status)}).`,
+      fix: "Check that OCULUS_ALWAYS_ON_URL is the app's address and OCULUS_ALWAYS_ON_TOKEN is the same in ~/oculus.env and in the app's settings, then restart the app.",
+    };
+  }
+  const own = deps.ownVersion();
+  const theirs = typeof body.version === "string" ? body.version : null;
+  if (own === null || theirs === null || own !== theirs) {
+    const short = (v: string | null) => (v === null ? "unknown" : v.slice(0, 8));
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail: `The always-running app runs version ${short(theirs)}, the site ${short(own)}. Until they match, each request starts Oculus (an update switches the site first).`,
+      fix: "Restart the app in Site Tools > Devs > Node.js (after an update, update.sh asks it to restart itself; if this stays, restart it by hand).",
+    };
+  }
+  const ownFiles = filesIdOf(input.env.OCULUS_FILES_DIR);
+  if (ownFiles === null || body.filesId !== ownFiles) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail:
+        "The always-running app doesn't use the same files folder as the site, so it is not used.",
+      fix: "Give the app the same OCULUS_FILES_DIR as ~/oculus.env (the app reads ~/oculus.env itself when it runs in the same account), then restart it.",
+    };
+  }
+  return {
+    ...base,
+    status: "ok",
+    using: "the always-running app",
+    detail: `Requests are answered by the always-running app (version ${own.slice(0, 8)}); if it stops, each request starts Oculus until it is back.`,
   };
 }
 
@@ -958,6 +1090,7 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     safe("email", "Email", () => email(input, deps)),
     safe("files", "Files folder", () => filesFolder(input, deps)),
     safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
+    safe("always-on", "Always-running app", async () => (await alwaysOnProbe(input, deps)) ?? []),
   ]);
   return Object.freeze(
     [

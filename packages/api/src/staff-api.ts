@@ -187,6 +187,8 @@
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
+import type { PathSiteSettings } from "./path-sites.js";
+import type { ToolSetting } from "./assistant-tools.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
@@ -335,6 +337,13 @@ export interface StaffApiOptions {
   readonly problems?: ProblemsApiOptions;
   /** The Claude connector (T-128, D-240): the admin's origin and Oculus's version. */
   readonly connector?: ConnectorOptions;
+  /**
+   * Public sites at a path on the admin's host (D-230, S-197): where the
+   * names go and the settings file's own names. Only behind the PHP front.
+   */
+  readonly pathSites?: PathSiteSettings;
+  /** What Claude's connector tools may need to know about the install (S-198). */
+  readonly toolSetting?: ToolSetting;
   /**
    * Whether email really goes out (SMTP set up). The two-step rule "emailed
    * code only" is refused without it (T-104b, D-215: the rule never leaves
@@ -2655,6 +2664,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       ? connectorRoutes(
           {
             ...(options.connector ?? {}),
+            ...(options.toolSetting === undefined ? {} : { toolSetting: options.toolSetting }),
             mailAvailable: options.mailAvailable === true,
             // The connector's upload tools (T-128d).
             ...(options.files === undefined ? {} : { files: options.files }),
@@ -3032,14 +3042,48 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/sites",
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["organizationId", "name"], reply);
+        const extra = onlyKeys(body, ["organizationId", "name", "publicPath"], reply);
         if (extra) return extra;
         recentSignIn(session);
-        const result = await service.createSite(context, body);
+        const result = await service.createSite(context, body, {
+          fixed: options.pathSites?.fixed ?? [],
+          suggest: options.pathSites !== undefined,
+        });
         return answer(result, reply, (site) => {
           reply.status(201);
           return { site };
         });
+      }),
+    },
+    // Sites' public path names on shared hosting (S-197, D-289): every
+    // site's, for system managers, with where the names go (`base`, null
+    // when this install serves no path sites) and the settings file's own.
+    {
+      method: "GET",
+      path: "/api/sites/public-paths",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listSitePublicPaths(context);
+        return answer(result, reply, (paths) => ({
+          base: options.pathSites?.base ?? null,
+          paths,
+          fixed: options.pathSites?.fixed ?? [],
+        }));
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/public-path",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["organizationId", "publicPath"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.setSitePublicPath(
+          context,
+          { ...body, siteId: request.params.id ?? "" },
+          { fixed: options.pathSites?.fixed ?? [] },
+        );
+        return answer(result, reply, (value) => value);
       }),
     },
     {

@@ -46,6 +46,7 @@
  * written into the page as markup or style except a colour swatch, whose
  * value must be `#rrggbb` (checked here again, D-132).
  */
+import { NoPublicAddressNote } from "../frame/ViewPublicSite";
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { NavLink, Navigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -166,6 +167,9 @@ export function SiteDesign() {
   return (
     <>
       {heading}
+      {site === undefined ? null : (
+        <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
+      )}
       {theme.data === undefined ? null : <OpenSiteButton siteId={siteId} />}
       {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
       <nav aria-label="Design">

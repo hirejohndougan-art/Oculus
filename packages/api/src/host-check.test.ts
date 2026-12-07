@@ -45,6 +45,8 @@ const good: HostCheckDeps = {
   freeBytes: () => Promise.resolve(50 * 1024 ** 3),
   cronRuns: () =>
     Promise.resolve({ sinceStartSeconds: 60, sinceFinishSeconds: 10, outcome: "ok", runs: 9 }),
+  alwaysOnHealth: () => Promise.reject(Object.assign(new Error("x"), { code: "ECONNREFUSED" })),
+  ownVersion: () => null,
 };
 
 /** A database that answers the version (and fails the writer check, as no real writer). */
@@ -113,6 +115,103 @@ describe("serving and background jobs", () => {
     );
     expect(tried).toBe(false);
     expect(of(r, "serving")?.status).toBe("fallback");
+  });
+});
+
+describe("the always-running app (S-186c)", () => {
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  const TOKEN = "test-token-not-a-secret-0123456789abcdef";
+  const URL_SET = { OCULUS_ALWAYS_ON_URL: "http://127.0.0.1:3000", OCULUS_ALWAYS_ON_TOKEN: TOKEN };
+  async function filesWithMarker(): Promise<{ dir: string; id: string }> {
+    const dir = await folder("files");
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(join(dir, ".oculus-store-id"), "v2.invented\n");
+    const { filesIdOf } = await import("./always-on-settings.js");
+    return { dir, id: filesIdOf(dir) ?? "" };
+  }
+  const healthy = (version: string, filesId: string) => () =>
+    Promise.resolve({ status: 200, body: { oculus: "always-on", version, filesId } });
+
+  it("isn't checked on a port of its own", async () => {
+    expect(of(await check({}), "always-on")).toBeUndefined();
+    expect(of(await check(URL_SET, {}, { mode: "port" }), "always-on")).toBeUndefined();
+  });
+
+  it("is a fallback with the setup steps when none is set up", async () => {
+    const r = of(await check({}, {}, { mode: "one-request" }), "always-on");
+    expect(r).toMatchObject({ status: "fallback", using: "none: each request starts Oculus" });
+    expect(r?.fix).toContain("Site Tools > Devs > Node.js");
+    expect(r?.fix).toContain("node packages/api/dist/always-on.js");
+    expect(r?.fix).toContain("OCULUS_ALWAYS_ON_TOKEN");
+  });
+
+  it("warns when its settings are incomplete or it doesn't answer, naming no value", async () => {
+    const short = of(
+      await check({ ...URL_SET, OCULUS_ALWAYS_ON_TOKEN: "short" }, {}, { mode: "one-request" }),
+      "always-on",
+    );
+    expect(short?.status).toBe("warning");
+    expect(JSON.stringify(short)).not.toContain('short"');
+    const badUrl = of(
+      await check({ ...URL_SET, OCULUS_ALWAYS_ON_URL: "ftp://x" }, {}, { mode: "one-request" }),
+      "always-on",
+    );
+    expect(badUrl?.status).toBe("warning");
+    const down = of(await check(URL_SET, {}, { mode: "one-request" }), "always-on");
+    expect(down).toMatchObject({ status: "warning" });
+    expect(down?.detail).toContain("ECONNREFUSED");
+    expect(down?.fix).toContain("restart");
+    expect(JSON.stringify(down)).not.toContain(TOKEN);
+  });
+
+  it("is ok only for the same version and files folder", async () => {
+    const files = await filesWithMarker();
+    const env = { ...URL_SET, OCULUS_FILES_DIR: files.dir };
+    const ok = of(
+      await check(
+        env,
+        { alwaysOnHealth: healthy(SHA, files.id), ownVersion: () => SHA },
+        { mode: "one-request" },
+      ),
+      "always-on",
+    );
+    expect(ok).toMatchObject({ status: "ok", using: "the always-running app" });
+    const older = of(
+      await check(
+        env,
+        { alwaysOnHealth: healthy("f".repeat(40), files.id), ownVersion: () => SHA },
+        { mode: "one-request" },
+      ),
+      "always-on",
+    );
+    expect(older?.status).toBe("warning");
+    expect(older?.detail).toContain("ffffffff");
+    expect(older?.detail).toContain("01234567");
+    const unknown = of(
+      await check(env, { alwaysOnHealth: healthy(SHA, files.id) }, { mode: "one-request" }),
+      "always-on",
+    );
+    expect(unknown?.status).toBe("warning");
+    const otherFiles = of(
+      await check(
+        env,
+        { alwaysOnHealth: healthy(SHA, "0".repeat(16)), ownVersion: () => SHA },
+        { mode: "one-request" },
+      ),
+      "always-on",
+    );
+    expect(otherFiles?.status).toBe("warning");
+    expect(otherFiles?.detail).toContain("files folder");
+    const notOculus = of(
+      await check(
+        env,
+        { alwaysOnHealth: () => Promise.resolve({ status: 404, body: { error: "not_found" } }) },
+        { mode: "one-request" },
+      ),
+      "always-on",
+    );
+    expect(notOculus?.status).toBe("warning");
+    expect(notOculus?.detail).toContain("404");
   });
 });
 
@@ -332,6 +431,20 @@ describe("the upload size in one-request mode (T-111g)", () => {
     expect(big.detail).toContain("post_max_size none");
   });
 
+  it("counts only post_max_size when index.php spools bodies (S-199), and says so", () => {
+    const p = uploadsProbe(
+      {
+        env: {},
+        phpLimits: { postMaxBytes: 64 * MIB, memoryLimitBytes: 128 * MIB, spoolsBodies: true },
+      },
+      oneRequest,
+    );
+    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 64 MiB a file" });
+    expect(p.detail).toContain("memory_limit 128 MiB (not used for uploads");
+    expect(p.fix).toContain("post_max_size");
+    expect(p.fix).not.toContain("memory_limit");
+  });
+
   it("is in the whole check, after the files folder", async () => {
     const r = await check({}, {}, { mode: "one-request" });
     const at = r.findIndex((p) => p.feature === "uploads");
@@ -372,6 +485,24 @@ describe("the database", () => {
     expect(of(old, "backups")?.detail).toContain("older than the database");
     const ok = await check({}, {}, { db: fakeDb("170002") });
     expect(of(ok, "backups")).toMatchObject({ status: "ok", using: "pg_dump and pg_restore 17" });
+  });
+
+  it("asks for tools at least as new as the server, and says what a database update needs without them (S-175)", async () => {
+    const asked: number[] = [];
+    await check(
+      {},
+      {
+        pgTools: (_env, minMajor) => {
+          asked.push(minMajor);
+          return Promise.resolve({ major: 17 });
+        },
+      },
+      { db: fakeDb("170002") },
+    );
+    expect(asked).toEqual([17]);
+    const missing = await check({}, { pgTools: fail("ENOENT") }, { db: fakeDb("170002") });
+    expect(of(missing, "backups")?.detail).toContain("confirms the host's own backup");
+    expect(of(missing, "backups")?.fix).toContain("Site Tools, Security, Backups");
   });
 });
 

@@ -23,8 +23,13 @@
  * uploaded files being served sandboxed (`FILE_CSP`). D-052's separate host
  * is still the default everywhere else.
  */
-import { isSiteId } from "@oculus/core";
-import { RESERVED_PAGE_SEGMENTS } from "@oculus/core";
+import {
+  MAX_PATH_SITE_NAME,
+  RESERVED_PATH_SITE_NAMES,
+  isPathSiteNameShape,
+  isSiteId,
+} from "@oculus/core";
+import { listStoredPathSites, type Queryable } from "@oculus/db";
 
 export const PATH_SITES_ENV = "OCULUS_PATH_SITES";
 const ADMIN_ORIGIN_ENV = "OCULUS_ADMIN_ORIGIN";
@@ -32,44 +37,8 @@ const ADMIN_ORIGIN_ENV = "OCULUS_ADMIN_ORIGIN";
 /** The stand-in hosts' shared ending: `.invalid` never resolves (RFC 6761). */
 export const PATH_SITE_HOST_SUFFIX = ".path-site.invalid";
 
-/** A site's name in the address: lower case letters and digits, joined by single hyphens. */
-const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const MAX_NAME = 40;
-
-/**
- * Names a site may not take: the admin's own first segments (its pages and
- * files), the server's, and what public pages already reserve.
- */
-export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
-  ...RESERVED_PAGE_SEGMENTS,
-  "accessions",
-  "audit",
-  "claude-connections",
-  "connect-claude",
-  "deed-templates",
-  "deeds",
-  "donor-links",
-  "donors",
-  "forgot",
-  "health",
-  "icon-192",
-  "icon-512",
-  "icon-maskable-512",
-  "index",
-  "invitation",
-  "loans",
-  // public_html's copies of the sites' fixed files (S-186a, D-254).
-  "oculus-cache",
-  "manifest",
-  "react-aria",
-  "reset",
-  "roles",
-  "settings",
-  "signed-forms",
-  "sites",
-  "two-step",
-  "units",
-]);
+/** The name rules (shape, length, reserved names) are core's (D-289). */
+export { RESERVED_PATH_SITE_NAMES };
 
 export interface PathSite {
   /** The name in the address (`archives`). */
@@ -81,9 +50,94 @@ export interface PathSite {
   readonly base: string;
 }
 
+/** A former name (S-197): links under it are sent on to the site's name now. */
+export interface PathSiteFormer {
+  readonly name: string;
+  readonly to: PathSite;
+}
+
 export interface PathSites {
   readonly adminOrigin: string;
   readonly sites: readonly PathSite[];
+  /** Former names kept in Oculus (S-197, D-289); none from the settings file. */
+  readonly formers?: readonly PathSiteFormer[];
+}
+
+/** A name as Oculus stores it (`site_public_paths`, S-197): current, or a former one. */
+export interface StoredPathSiteName {
+  readonly name: string;
+  readonly siteId: string;
+  readonly current: boolean;
+}
+
+/** The admin's own https origin from `OCULUS_ADMIN_ORIGIN`, or undefined. */
+export function adminOriginForPaths(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const text = env[ADMIN_ORIGIN_ENV]?.trim() ?? "";
+  try {
+    const url = new URL(text);
+    return url.origin === text && url.protocol === "https:" ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function pathSite(adminOrigin: string, name: string, siteId: string): PathSite {
+  return Object.freeze({
+    name,
+    siteId,
+    standIn: `https://${name}${PATH_SITE_HOST_SUFFIX}`,
+    base: `${adminOrigin}/${name}`,
+  });
+}
+
+/**
+ * The settings file's path sites with the names kept in Oculus added
+ * (S-197, D-289). The settings file wins on a clash: a stored name it
+ * lists, or a stored name for a site it lists, is left out. A stored name
+ * that breaks the rules (a name Oculus has since reserved, say) is left
+ * out too, never served. Former names are kept only while they point at a
+ * site served here and no site's name now is the same. Without
+ * `OCULUS_ADMIN_ORIGIN` there is nothing to put the names under, so the
+ * stored ones are left out.
+ */
+export function withStoredPathSites(
+  env: Readonly<Record<string, string | undefined>>,
+  fromEnv: PathSites | undefined,
+  stored: readonly StoredPathSiteName[],
+): PathSites | undefined {
+  const adminOrigin = fromEnv?.adminOrigin ?? adminOriginForPaths(env);
+  if (adminOrigin === undefined || stored.length === 0) return fromEnv;
+  const sites: PathSite[] = [...(fromEnv?.sites ?? [])];
+  const names = new Set(sites.map((s) => s.name));
+  const siteIds = new Set(sites.map((s) => s.siteId));
+  const usable = (n: string): boolean =>
+    isPathSiteNameShape(n) && !RESERVED_PATH_SITE_NAMES.has(n) && !names.has(n);
+  for (const row of stored) {
+    if (!row.current || !usable(row.name) || !isSiteId(row.siteId) || siteIds.has(row.siteId)) {
+      continue;
+    }
+    sites.push(pathSite(adminOrigin, row.name, row.siteId));
+    names.add(row.name);
+    siteIds.add(row.siteId);
+  }
+  const formers: PathSiteFormer[] = [];
+  for (const row of stored) {
+    if (row.current || !usable(row.name)) continue;
+    // Only to a name Oculus keeps: a site the settings file lists is moved there.
+    const to = sites.find(
+      (s) => s.siteId === row.siteId && !(fromEnv?.sites ?? []).some((e) => e.name === s.name),
+    );
+    if (to === undefined) continue;
+    formers.push(Object.freeze({ name: row.name, to }));
+    names.add(row.name);
+  }
+  return Object.freeze({
+    adminOrigin,
+    sites: Object.freeze(sites),
+    formers: Object.freeze(formers),
+  });
 }
 
 /** `OCULUS_PATH_SITES`, checked; undefined when it isn't set. Throws when it is wrong. */
@@ -92,14 +146,7 @@ export function pathSitesFromEnv(
 ): PathSites | undefined {
   const raw = env[PATH_SITES_ENV];
   if (raw === undefined || raw.trim() === "") return undefined;
-  const adminText = env[ADMIN_ORIGIN_ENV]?.trim() ?? "";
-  let adminOrigin: string | undefined;
-  try {
-    const url = new URL(adminText);
-    if (url.origin === adminText && url.protocol === "https:") adminOrigin = url.origin;
-  } catch {
-    adminOrigin = undefined;
-  }
+  const adminOrigin = adminOriginForPaths(env);
   if (adminOrigin === undefined) {
     throw new Error(
       `${PATH_SITES_ENV} needs ${ADMIN_ORIGIN_ENV} set to the admin's own https origin: the sites live under it.`,
@@ -111,9 +158,9 @@ export function pathSitesFromEnv(
     const at = entry.lastIndexOf("=");
     const name = at < 0 ? "" : entry.slice(0, at).trim();
     const siteId = at < 0 ? "" : entry.slice(at + 1).trim();
-    if (!NAME.test(name) || name.length > MAX_NAME || !isSiteId(siteId)) {
+    if (!isPathSiteNameShape(name) || !isSiteId(siteId)) {
       throw new Error(
-        `${PATH_SITES_ENV} entries are <name>=<site id>: the name lower case letters and digits joined by hyphens (at most ${String(MAX_NAME)}), the site ID a lowercase UUID; refusing ${JSON.stringify(entry)}`,
+        `${PATH_SITES_ENV} entries are <name>=<site id>: the name lower case letters and digits joined by hyphens (at most ${String(MAX_PATH_SITE_NAME)}), the site ID a lowercase UUID; refusing ${JSON.stringify(entry)}`,
       );
     }
     if (RESERVED_PATH_SITE_NAMES.has(name)) {
@@ -123,16 +170,82 @@ export function pathSitesFromEnv(
     }
     if (seen.has(name)) throw new Error(`${PATH_SITES_ENV}: "${name}" is listed twice`);
     seen.add(name);
-    sites.push(
-      Object.freeze({
-        name,
-        siteId,
-        standIn: `https://${name}${PATH_SITE_HOST_SUFFIX}`,
-        base: `${adminOrigin}/${name}`,
-      }),
-    );
+    sites.push(pathSite(adminOrigin, name, siteId));
   }
   return Object.freeze({ adminOrigin, sites: Object.freeze(sites) });
+}
+
+/**
+ * What the admin and the connector need to know about path sites (S-197,
+ * S-198): where the names go (`<admin origin>/`), and the names the
+ * settings file holds, which win on a clash. Only behind the PHP front
+ * (one-request mode), the only place path sites are served (D-230).
+ */
+export interface PathSiteSettings {
+  /** `<admin origin>/`: a site named `library` is at `<base>library/`. */
+  readonly base: string;
+  readonly fixed: readonly { readonly name: string; readonly siteId: string }[];
+}
+
+/**
+ * Whether names kept in Oculus can be served here: the admin's own https
+ * origin to put them under, and the public reader every public site needs
+ * (D-080). The settings file's names follow their own rules (D-230).
+ */
+export function servesPathSites(env: Readonly<Record<string, string | undefined>>): boolean {
+  return (
+    adminOriginForPaths(env) !== undefined && (env[PUBLIC_READER_URL_ENV]?.trim() ?? "") !== ""
+  );
+}
+
+/** The public reader's connection setting (public-sites.ts's `PUBLIC_DATABASE_URL_ENV`). */
+const PUBLIC_READER_URL_ENV = "OCULUS_PUBLIC_DATABASE_URL";
+
+export function pathSiteSettings(
+  env: Readonly<Record<string, string | undefined>>,
+  servingMode: string | undefined,
+): PathSiteSettings | undefined {
+  if (servingMode !== "one-request" || !servesPathSites(env)) return undefined;
+  const origin = adminOriginForPaths(env);
+  if (origin === undefined) return undefined;
+  let fixed: PathSiteSettings["fixed"] = [];
+  try {
+    fixed = (pathSitesFromEnv(env)?.sites ?? []).map((s) =>
+      Object.freeze({ name: s.name, siteId: s.siteId }),
+    );
+  } catch {
+    // A wrong setting stops every request before this is read (cgi.ts).
+  }
+  return Object.freeze({ base: `${origin}/`, fixed: Object.freeze(fixed) });
+}
+
+/**
+ * The path sites for one request or cron run (S-197, D-289): the settings
+ * file's, with the names kept in Oculus read from `db` (one small query).
+ * When they can't be read (the database update that adds them isn't
+ * installed yet, say) the settings file's are used alone and the reason
+ * goes to `err` (the host's log), never to a visitor.
+ */
+export async function loadPathSites(
+  env: Readonly<Record<string, string | undefined>>,
+  fromEnv: PathSites | undefined,
+  db: Queryable,
+  err: (line: string) => void,
+): Promise<PathSites | undefined> {
+  // Without a public reader the server refuses to start with any public
+  // site listed (D-080), so stored names would stop every request, the
+  // admin's too: they are served only where the reader is set up.
+  if (!servesPathSites(env)) return fromEnv;
+  try {
+    return withStoredPathSites(env, fromEnv, await listStoredPathSites(db));
+  } catch (error) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+    err(
+      `Oculus could not read the sites' public addresses${code === "" ? "" : ` (${code})`}; using ${PATH_SITES_ENV} alone.`,
+    );
+    return fromEnv;
+  }
 }
 
 /**
@@ -204,6 +317,13 @@ export function routePathSite(
     }
     out.host = new URL(site.standIn).host;
     return { kind: "site", site, url: url.slice(prefix.length), headers: out };
+  }
+  // A former name (S-197): the same path under the site's name now.
+  for (const former of paths.formers ?? []) {
+    const prefix = `/${former.name}`;
+    if (path !== prefix && !path.startsWith(`${prefix}/`)) continue;
+    const below = path === prefix ? "/" : path.slice(prefix.length);
+    return { kind: "redirect", location: `/${former.to.name}${below}${rest}` };
   }
   return { kind: "other" };
 }
