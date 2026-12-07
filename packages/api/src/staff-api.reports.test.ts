@@ -73,13 +73,13 @@ afterAll(async () => {
 async function post(
   as: string | undefined,
   body: unknown,
-  { site = w.a1 as string | undefined, csrf = true, query = "" } = {},
+  { site = w.a1, csrf = true, query = "" } = {},
 ) {
   const headers: Record<string, string> = {
     origin: SAME_ORIGIN.origin,
     "content-type": "application/json",
   };
-  if (site !== undefined) headers[SITE_HEADER] = site;
+  headers[SITE_HEADER] = site;
   const token = as === undefined ? undefined : tokens[as];
   if (token !== undefined) {
     headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
