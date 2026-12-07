@@ -358,6 +358,23 @@ describe("deaccessions (T-146a)", () => {
         ),
       ),
     ).toEqual(["second_person"]);
+    // Nor may someone else change what was proposed, then approve it.
+    expect(
+      codes(
+        await service.saveDeaccession(
+          r2,
+          made.deaccession.id,
+          { ...base, recordIds: [w.ledger] },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["proposer_only"]);
+    await expect(
+      s.writer.execute(sql`UPDATE public.deaccessions
+        SET definition = ${JSON.stringify({ ...made.deaccession, reason: "hazardous" })}::jsonb,
+            version = version + 1, updated_by = ${w.reviewer2}::uuid
+        WHERE organization_id = ${w.org}::uuid AND id = ${made.deaccession.id}::uuid`),
+    ).rejects.toThrow(/proposed/);
     // The approving save can't swap what was proposed.
     expect(
       codes(

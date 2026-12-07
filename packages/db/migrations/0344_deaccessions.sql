@@ -142,6 +142,15 @@ BEGIN
     RAISE EXCEPTION 'what was proposed and approved is fixed'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'deaccessions_approved_fixed';
   END IF;
+  -- While proposed, only the proposer changes what is proposed, so the one
+  -- who approves never chose it.
+  IF before_status = 'proposed' AND NEW.updated_by <> OLD.created_by AND (
+       NEW.definition -> 'recordIds' IS DISTINCT FROM OLD.definition -> 'recordIds'
+       OR NEW.definition -> 'reason' IS DISTINCT FROM OLD.definition -> 'reason'
+       OR NEW.definition -> 'reasonNote' IS DISTINCT FROM OLD.definition -> 'reasonNote') THEN
+    RAISE EXCEPTION 'only the one who proposed it changes what is proposed'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'deaccessions_proposer_only';
+  END IF;
   IF after_status = 'approved' AND before_status = 'proposed' THEN
     -- The approval is recorded by the user saving it, never the one who
     -- proposed it (a second person's approval, or a board decision recorded
