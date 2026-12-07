@@ -530,7 +530,9 @@ if [ -z "$ALWAYS_URL" ] && [ -r "$ENV_FILE" ]; then
   ALWAYS_URL="$("$NODE" -e 'import(process.argv[2]).then(m=>{const v=m.parseEnvFile(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(v.OCULUS_ALWAYS_ON_URL??"")})' "$ENV_FILE" "$NEXT/packages/api/dist/with-env.js" 2>/dev/null)"
 fi
 PID_FILE="${OCULUS_ALWAYS_ON_PID_FILE:-$HOME/.oculus-always-on.pid}"
-ALWAYS_PID="$(tr -dc '0-9' < "$PID_FILE" 2>/dev/null | head -c 10)"
+# No file (no always-running app here) is the usual case: say nothing (S-329).
+ALWAYS_PID=""
+[ -r "$PID_FILE" ] && ALWAYS_PID="$(tr -dc '0-9' 2>/dev/null < "$PID_FILE" | head -c 10)"
 if [ -n "$ALWAYS_PID" ] && kill -0 "$ALWAYS_PID" 2>/dev/null; then
   if kill -HUP "$ALWAYS_PID" 2>/dev/null; then
     say "update: asked the always-running app (process $ALWAYS_PID) to restart on ${NEW:0:8}; requests are answered in one-request mode until it is back."
