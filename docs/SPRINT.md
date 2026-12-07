@@ -215,6 +215,10 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-295, S-244 to S-245 | E3 (2026-12-07) | T-138b1 (D-295: the ISAAR(CPF) agent preset and the name composer); S-244 to S-245 follow-ups or questions for John |
+| D-294, S-243 | I1 (2026-12-07) | T-124a to T-124h (D-294: drawn icons replace colour variations, old ids kept as aliases; S-243 a follow-up or question for John) |
+| migration 0307, D-293, S-241 to S-242 | E4 (2026-12-07) | T-138a (0307 only if the screen needs an index or view; D-293: the Authorities screen, what "needs attention" means and who sees it); S-241 to S-242 follow-ups or questions for John |
+| D-292, S-239 to S-240 | E3 (2026-12-07) | T-137a (D-292: the ISAD(G) and RAD presets share DACS's field keys where the element is the same); S-239 to S-240 follow-ups or questions for John |
 | D-291, S-237 to S-238 | E2 (2026-12-07) | T-135a (D-291: MARC export, the DACS-to-MARC mapping and what the public file may hold); S-237 to S-238 follow-ups or questions for John |
 | migration 0306, D-290, S-235 to S-236 | E1 (2026-12-07) | T-133a (0306: container profiles and the barcode index; D-290: containers, profiles and positions); S-235 to S-236 follow-ups or questions for John |
 | migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 follow-ups (all used, on main) |
