@@ -20,6 +20,20 @@ export const SAVED_REPORT_TABLE_PRIVILEGES: Readonly<Record<string, readonly str
 
 /** At most this many saved reports are listed for one person. */
 export const MAX_LISTED_REPORTS = 500;
+/** At most this many reports one person keeps (fewer than are listed). */
+export const MAX_OWN_REPORTS = 200;
+
+/** How many reports the person owns in the organization. */
+export async function countOwnReports(
+  db: Queryable,
+  organizationId: OrganizationId,
+  ownerId: UserId,
+): Promise<number> {
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.saved_reports
+    WHERE organization_id = ${organizationId}::uuid AND owner_id = ${ownerId}::uuid`);
+  return row?.n ?? 0;
+}
 
 export interface StoredReport {
   readonly id: string;
@@ -110,15 +124,16 @@ export async function insertSavedReport(
     readonly name: string;
     readonly definition: unknown;
   },
-): Promise<StoredReport> {
+): Promise<StoredReport | undefined> {
   const [row] = await db.rows<Row>(sql`
     INSERT INTO public.saved_reports
       (organization_id, id, owner_id, shared_site_id, name, definition, version)
     VALUES (${report.organizationId}::uuid, ${report.id}::uuid, ${report.ownerId}::uuid,
             ${report.sharedSiteId}::uuid, ${report.name}, ${JSON.stringify(report.definition)}::jsonb, 1)
+    ON CONFLICT (organization_id, id) DO NOTHING
     RETURNING ${COLUMNS}`);
-  if (row === undefined) throw new Error("The report wasn't saved.");
-  return stored(row);
+  // Another save of the same new ID got there first: the caller says so.
+  return row === undefined ? undefined : stored(row);
 }
 
 export async function updateSavedReport(

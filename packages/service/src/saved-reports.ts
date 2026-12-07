@@ -21,6 +21,8 @@ import {
   type UserId,
 } from "@oculus/core";
 import {
+  MAX_OWN_REPORTS,
+  countOwnReports,
   deleteSavedReport,
   insertSavedReport,
   listSavedReports,
@@ -169,6 +171,13 @@ export function savedReportOperations(run: SiteRunner): SavedReportOperations {
         const existing = await readSavedReport(tx, who.organizationId, id, { lock: true });
         if (existing === undefined) {
           if (expected !== 0) return MISSING();
+          if ((await countOwnReports(tx, who.organizationId, user)) >= MAX_OWN_REPORTS) {
+            return refusal(
+              ["id"],
+              "too_many_reports",
+              `You keep ${String(MAX_OWN_REPORTS)} reports already: delete one first.`,
+            );
+          }
           const made = await insertSavedReport(tx, {
             organizationId: who.organizationId,
             id,
@@ -177,6 +186,13 @@ export function savedReportOperations(run: SiteRunner): SavedReportOperations {
             name,
             definition: definition.value,
           });
+          if (made === undefined) {
+            return refusal(
+              ["expectedVersion"],
+              "version_conflict",
+              "The report was saved since you opened it.",
+            );
+          }
           return { ok: true, value: Object.freeze({ ...made, mine: true }) };
         }
         if (!visible(existing, user, sites.value)) return MISSING();

@@ -1326,7 +1326,9 @@ export {
 } from "./backup-links.js";
 export {
   MAX_LISTED_REPORTS,
+  MAX_OWN_REPORTS,
   SAVED_REPORT_TABLE_PRIVILEGES,
+  countOwnReports,
   deleteSavedReport,
   insertSavedReport,
   listSavedReports,
