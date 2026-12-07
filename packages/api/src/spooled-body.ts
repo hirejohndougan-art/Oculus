@@ -25,7 +25,8 @@
  * another file (the settings file, the files folder) as an upload.
  */
 import { constants, type Stats } from "node:fs";
-import { lstat, open, readdir, realpath, unlink, type FileHandle } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { lstat, mkdir, open, readdir, realpath, unlink, type FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { Readable } from "node:stream";
@@ -169,4 +170,39 @@ export async function sweepSpooledBodies(
     }
   }
   return removed;
+}
+
+/**
+ * Writes a large answer's body to a new private file in the body folder
+ * (S-199, D-282), for index.php to send a piece at a time and delete: the
+ * answer then never goes base64 into JSON, in Node or in PHP. The file's
+ * path, or undefined when it can't be written (the answer then goes inline,
+ * as before). The folder is made mode 700 when missing, and used only when
+ * it is this account's alone; the file is new (never over another, never
+ * through a link) and mode 600.
+ */
+export async function spoolAnswer(bodyDir: string, bytes: Uint8Array): Promise<string | undefined> {
+  if (!isAbsolute(bodyDir)) return undefined;
+  let path: string | undefined;
+  try {
+    await mkdir(bodyDir, { recursive: true, mode: 0o700 });
+    const dir = await realpath(bodyDir);
+    const stats = await lstat(dir);
+    if (!stats.isDirectory() || !ownedPrivately(stats, 0o022)) return undefined;
+    path = join(dir, `body-${randomBytes(16).toString("hex")}.tmp`);
+    const handle = await open(
+      path,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+      0o600,
+    );
+    try {
+      await handle.writeFile(bytes);
+    } finally {
+      await handle.close();
+    }
+    return path;
+  } catch {
+    if (path !== undefined) await unlink(path).catch(() => undefined);
+    return undefined;
+  }
 }

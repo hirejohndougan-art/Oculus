@@ -8,11 +8,14 @@
  * closed again.
  *
  * Request (stdin):  { method, url, headers, body (base64) or bodyFile, remoteAddress, https, phpLimits }
- * Answer (stdout):  { status, headers, body (base64) }
+ * Answer (stdout):  { status, headers, body (base64) or bodyFile }
  *
  * A body over 256 KiB comes as `bodyFile` instead of `body`: the path of a
  * file index.php spooled it to, which is checked and streamed into the
- * route, never read whole (S-199, D-282, spooled-body.ts).
+ * route, never read whole (S-199, D-282, spooled-body.ts). Likewise, when
+ * the front says `answerToFile`, an answer's body over 256 KiB is written to
+ * a file in the same folder and its path given as `bodyFile`; index.php
+ * sends it a piece at a time and deletes it.
  *
  * The background jobs (cleanup, two-step alert notices) are off here; the
  * host's cron runs them with `cgi-cron.js` instead.
@@ -55,7 +58,13 @@ import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { phpLimitsFrom, type PhpLimits } from "./php-limits.js";
 import { STATIC_MARK_HEADER, VERSIONED_CACHE_CONTROL, staticMarkOf } from "./static-cache.js";
 import { publicPoolOptions } from "./public-api.js";
-import { bodyDirOf, openSpooledBody, type SpooledBody } from "./spooled-body.js";
+import {
+  INLINE_BODY_BYTES,
+  bodyDirOf,
+  openSpooledBody,
+  spoolAnswer,
+  type SpooledBody,
+} from "./spooled-body.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
 
@@ -80,6 +89,12 @@ export interface CgiRequest {
    * the body folder. Never together with `body`.
    */
   readonly bodyFile?: unknown;
+  /**
+   * The front sends a large answer's body from a file (S-199, D-282): true
+   * from an index.php that does, so an answer over 256 KiB comes back as
+   * `CgiAnswer.bodyFile`, never base64 in the JSON.
+   */
+  readonly answerToFile?: unknown;
   /** The client's address as the web server saw it. */
   readonly remoteAddress?: string;
   /** Whether the client used HTTPS. */
@@ -92,6 +107,8 @@ export interface CgiAnswer {
   readonly status: number;
   readonly headers: Record<string, string | string[]>;
   readonly body: string;
+  /** The body in a file of the body folder instead (`answerToFile`); `body` is then empty. */
+  readonly bodyFile?: string;
 }
 
 type InjectMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
@@ -237,7 +254,15 @@ export async function answerCgiRequest(
     if (refusal.status === "rejected") throw refusal.reason;
     if (built.status === "rejected") throw built.reason;
     if (app === undefined) throw new Error("The server was not built.");
-    return await answerWithServer(app, paths, route, method, request, spooled);
+    return await answerWithServer(
+      app,
+      paths,
+      route,
+      method,
+      request,
+      spooled,
+      answerDirFor(request, env),
+    );
   } catch (error) {
     defaultLog({
       event: "service_error",
@@ -292,6 +317,8 @@ export async function answerWithServer(
   request: CgiRequest,
   /** The body spooled to a file (S-199, D-282), already opened; then `request.body` is unused. */
   spooled?: SpooledBody,
+  /** The body folder, when a large answer may go back in a file (`answerToFile`). */
+  answerDir?: string,
 ): Promise<CgiAnswer> {
   // The admin host's own robots.txt gathers the sites' (S-173): crawlers
   // read only the root one, never /<name>/robots.txt.
@@ -382,11 +409,27 @@ export async function answerWithServer(
           headers: outHeaders,
           body: reply.rawPayload,
         });
+  // A large answer (a PDF, a scan) goes back in a file the front sends a
+  // piece at a time (S-199, D-282); inline if the file can't be written.
+  if (answerDir !== undefined && answer.body.length > INLINE_BODY_BYTES) {
+    const bodyFile = await spoolAnswer(answerDir, answer.body);
+    if (bodyFile !== undefined) {
+      return { status: answer.status, headers: answer.headers, body: "", bodyFile };
+    }
+  }
   return {
     status: answer.status,
     headers: answer.headers,
     body: answer.body.toString("base64"),
   };
+}
+
+/** The body folder for a request's answer, when its front takes answers in a file. */
+export function answerDirFor(
+  request: Pick<CgiRequest, "answerToFile">,
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  return request.answerToFile === true ? bodyDirOf(env) : undefined;
 }
 
 async function readStdin(): Promise<string> {

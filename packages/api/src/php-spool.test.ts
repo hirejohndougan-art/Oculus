@@ -53,14 +53,18 @@ let php: ChildProcess | undefined;
 let port = 0;
 const kept = () => join(home, "kept");
 
-function post(body: Buffer, type = "application/pdf"): Promise<{ status: number; text: string }> {
+function post(
+  body: Buffer,
+  type = "application/pdf",
+  path = "/api/files",
+): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
       {
         host: "127.0.0.1",
         port,
         method: "POST",
-        path: "/api/files",
+        path,
         headers: { "content-type": type, "content-length": String(body.length) },
       },
       (res) => {
@@ -94,6 +98,12 @@ describe.skipIf(!hasPhp())("index.php spools large bodies (S-199)", () => {
         'cat > "$k/request.json"',
         `f=$(sed -n 's/.*"bodyFile":"\\([^"]*\\)".*/\\1/p' "$k/request.json" | sed 's#\\\\/#/#g')`,
         'if [ -n "$f" ]; then cp "$f" "$k/body"; stat -c %a "$f" > "$k/file-mode"; stat -c %a "$(dirname "$f")" > "$k/dir-mode"; fi',
+        // An answer in a file (S-199): written where Oculus would, or elsewhere.
+        `d='${join(home, ".oculus-bodies")}'`,
+        `a="$d/body-${"9".repeat(32)}.tmp"`,
+        `o='${join(home, `body-${"8".repeat(32)}.tmp`)}'`,
+        `if grep -qF 'answer-file' "$k/request.json"; then mkdir -p -m 700 "$d"; head -c 600000 /dev/zero | tr '\\000' q > "$a"; chmod 600 "$a"; printf '{"status":200,"headers":{"content-type":"application/pdf"},"body":"","bodyFile":"%s"}' "$a"; exit 0; fi`,
+        `if grep -qF 'answer-outside' "$k/request.json"; then printf 'secret' > "$o"; printf '{"status":200,"headers":{},"body":"","bodyFile":"%s"}' "$o"; exit 0; fi`,
         `printf '{"status":200,"headers":{"content-type":"text/plain"},"body":"b2s="}'`,
         "",
       ].join("\n"),
@@ -171,6 +181,23 @@ describe.skipIf(!hasPhp())("index.php spools large bodies (S-199)", () => {
     const limits = phpLimitsFrom(r.phpLimits);
     expect(limits).toMatchObject({ spoolsBodies: true, memoryLimitBytes: 16 * 1024 * 1024 });
     expect(phpUploadBytes(limits)).toBe(8 * 1024 * 1024);
+  }, 20_000);
+
+  it("sends a large answer from Oculus's file a piece at a time, then deletes it", async () => {
+    clearKept();
+    const got = await post(Buffer.from("x"), "application/json", "/answer-file");
+    expect(got.status).toBe(200);
+    expect(got.text).toBe("q".repeat(600000));
+    expect(request().answerToFile).toBe(true);
+    expect(readdirSync(join(home, ".oculus-bodies"))).toEqual([]);
+  }, 20_000);
+
+  it("never sends a file outside the body folder as an answer", async () => {
+    clearKept();
+    const got = await post(Buffer.from("x"), "application/json", "/answer-outside");
+    expect(got.status).toBe(502);
+    expect(got.text).not.toContain("secret");
+    expect(existsSync(join(home, `body-${"8".repeat(32)}.tmp`))).toBe(true);
   }, 20_000);
 
   it("still answers 413 for a body over post_max_size, never starting Oculus", async () => {

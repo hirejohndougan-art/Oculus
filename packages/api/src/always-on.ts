@@ -50,6 +50,7 @@ import type { AdminFiles } from "./admin-files.js";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import {
   METHODS,
+  answerDirFor,
   answerWithServer,
   cgiLog,
   errorAnswer,
@@ -243,7 +244,15 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
         err(`Oculus refused this request: ${refusal}`);
         return errorAnswer(503, "Oculus can't answer until its database account is fixed.");
       }
-      return await answerWithServer(app, paths, route, method, envelope, spooled);
+      return await answerWithServer(
+        app,
+        paths,
+        route,
+        method,
+        envelope,
+        spooled,
+        answerDirFor(envelope, env),
+      );
     } catch (error) {
       defaultLog({
         event: "service_error",

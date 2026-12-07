@@ -3,7 +3,15 @@
 // into the route a piece at a time. The route's own limits still hold: the
 // upload cap (413) and the type list (415). A bad path is refused before
 // any server or database is started. No database; every file is invented.
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -41,7 +49,12 @@ beforeAll(async () => {
       return { bytes, type: upload.contentType };
     },
   };
-  ({ app } = await testServer({}, [route]));
+  const big: OculusRoute = {
+    method: "GET",
+    path: "/big",
+    handler: (request) => ({ pad: "z".repeat(Number(request.query.n ?? "0")) }),
+  };
+  ({ app } = await testServer({}, [route, big]));
 });
 
 afterAll(async () => {
@@ -154,5 +167,44 @@ describe("a body file index.php didn't make", () => {
       "Oculus could not read this request's body.",
     );
     expect(lines).toEqual(["Oculus refused a request's body file: not a body file's name."]);
+  });
+});
+
+describe("a large answer in one-request mode (S-199)", () => {
+  const get = (n: number, answerDir?: string) =>
+    answerWithServer(
+      app,
+      undefined,
+      { kind: "other" },
+      "GET",
+      { method: "GET", url: `/big?n=${String(n)}`, headers: { host: "localhost" } },
+      undefined,
+      answerDir,
+    );
+
+  it("goes back in a private file of the body folder when the front takes one", async () => {
+    const n = 3 * 1024 * 1024;
+    const answer = await get(n, dir);
+    expect(answer.status).toBe(200);
+    expect(answer.body).toBe("");
+    const file = String(answer.bodyFile);
+    expect(file.startsWith(`${dir}/body-`)).toBe(true);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ pad: "z".repeat(n) });
+    rmSync(file);
+  });
+
+  it("stays inline when small, when the front takes no file, or the folder isn't private", async () => {
+    expect((await get(10, dir)).bodyFile).toBeUndefined();
+    const old = await get(300 * 1024);
+    expect(old.bodyFile).toBeUndefined();
+    expect(Buffer.from(old.body, "base64").length).toBeGreaterThan(300 * 1024);
+    chmodSync(dir, 0o777);
+    try {
+      expect((await get(300 * 1024, dir)).bodyFile).toBeUndefined();
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+    expect((await get(300 * 1024, "relative/bodies")).bodyFile).toBeUndefined();
   });
 });
