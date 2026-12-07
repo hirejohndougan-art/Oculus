@@ -271,11 +271,10 @@ function MoveForm(props: {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const { problem } = props;
-  // The move reads the ticks when it is sent (after a password form too), and
-  // the ticks are locked from the confirmation until the move is answered, so
-  // what is sent is what the person last saw (S-222 review).
+  // The ticks are kept when the confirmation opens and locked until it
+  // closes, so the move (after a password form too) sends what the person
+  // confirmed and nothing ticked or unticked since (S-222 review).
   const ticks = useRef(selected);
-  ticks.current = selected;
   const locked = busy || asking;
   const reauth = useReauthenticated("To move the Omeka details to public fields");
   const key = plan.templateKey;
@@ -454,6 +453,7 @@ function MoveForm(props: {
                   plan.mappingToAdd.length === 0)
               }
               onPress={() => {
+                ticks.current = selected;
                 props.onProblem(undefined);
                 setAsking(true);
               }}
