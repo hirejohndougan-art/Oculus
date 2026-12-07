@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 11:18 CT — E1 — T-133e1 Containers in staff EAD exports
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: a staff EAD export writes each unit's containers (outermost first) and folder from storage; a public export refuses them; the EAD import treats container and physloc text as staff-only; `readStorage` can read without the lock
+- Decisions: D-290 (amended)
+- Review: an independent subagent: no public leak; three findings fixed with tests
+- Gate: PASS (npm run gate on autopilot/T-133e1, 2026-12-07 11:20 CT): tests_passing 8547; main then gained the Authorities' Data Cleaning work: merged in under the lock, typecheck, Prettier, lint and targeted tests (373) passed
+- Next: T-133e3 (with T-133e2) and T-153a, built, in batch-E1-2
+
 ## 2026-12-07 10:52 CT — E4 — T-138e1 The Data Cleaning screen
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: db data-cleaning.ts (LC terms with no URI, link labels that differ, in SQL from records' own fields); service data-cleaning.ts (scoped as the Authorities screen); `GET /api/data-cleaning`; the admin's Data cleaning page, linked from Authorities; stale-label spaces now match core's `\s` whatever the database's locale
