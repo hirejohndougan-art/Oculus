@@ -20,6 +20,7 @@ import {
 } from "@oculus/db";
 import {
   createService,
+  createInProcessRenderer,
   createThumbnailRenderer,
   openFileStore,
   type FileStore,
@@ -672,5 +673,55 @@ describe("the IIIF reply makers (T-058c3)", () => {
     expect(reply.headers["content-type"]).toBe("image/jpeg");
     // A copy is not one.
     expect(isIiifReply({ ...reply })).toBe(false);
+  });
+});
+
+describe("no image service where images are made in process (S-172, D-251)", () => {
+  it("answers every image service address 404 as for a file with none, and never decodes", async () => {
+    // The public renderer as admin-server.ts makes it in process: no regions.
+    const inProcess = createInProcessRenderer({ maxQueued: 8, regions: false });
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const here = await buildServer({
+      env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+      logger: false,
+      routes: publicApiRoutes({ db: reader, sites, files: { store, iiif: inProcess } }),
+    });
+    try {
+      const unknown = await here.inject({
+        method: "GET",
+        url: "/no-such-path",
+        headers: { host: "127.0.0.1" },
+      });
+      const at = base(ids.published ?? "", ids.image ?? "");
+      for (const path of [
+        at,
+        `${at}/info.json`,
+        `${at}/full/max/0/default.jpg`,
+        `${at}/full/650,/0/default.jpg`,
+        `${at}/0,0,512,512/256,/0/default.jpg`,
+      ]) {
+        const r = await here.inject({ method: "GET", url: path, headers: { host: "127.0.0.1" } });
+        expect(r.statusCode, path).toBe(404);
+        expect(r.body, path).toBe(unknown.body);
+      }
+      // The file itself and the manifest (painted with the files) are still served.
+      const file = await here.inject({
+        method: "GET",
+        url: `/records/${ids.published ?? ""}/files/${ids.image ?? ""}`,
+        headers: { host: "127.0.0.1" },
+      });
+      expect(file.statusCode).toBe(200);
+      const manifest = await here.inject({
+        method: "GET",
+        url: `/iiif/${ids.published ?? ""}/manifest`,
+        headers: { host: "127.0.0.1" },
+      });
+      expect(manifest.statusCode).toBe(200);
+      expect(manifest.body).not.toContain('/iiif"');
+      expect(manifest.body).not.toContain("ImageService");
+    } finally {
+      await here.close();
+      await inProcess.close();
+    }
   });
 });

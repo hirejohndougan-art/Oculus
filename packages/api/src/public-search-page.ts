@@ -858,7 +858,7 @@ function researchTable(entries: readonly ResultEntry[]): SafeHtml {
               e.fileId === undefined
                 ? html`<span class="rt-empty" aria-hidden="true"></span>`
                 : html`<img
-                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}"
+                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"
                     alt=""
                     loading="lazy"
                     width="64"

@@ -1023,6 +1023,19 @@ export {
   type StoredFooterCredit,
 } from "./site-footer-credit.js";
 export {
+  MAX_SHOWINGS_LIST,
+  RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
+  SHOWING_HOME_SITE,
+  SHOWING_NOT_PUBLISHED,
+  deleteShowing,
+  insertShowing,
+  showingsOfRecord,
+  showingsOfSite,
+  sitesOfOrganization,
+  type SiteShowingEntry,
+  type StoredShowing,
+} from "./record-site-showings.js";
+export {
   SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES,
   readRightsChoices,
   writeRightsChoices,

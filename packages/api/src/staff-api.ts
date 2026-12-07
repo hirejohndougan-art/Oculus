@@ -188,6 +188,7 @@
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
 import type { PathSiteSettings } from "./path-sites.js";
+import type { ToolSetting } from "./assistant-tools.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
@@ -340,6 +341,8 @@ export interface StaffApiOptions {
    * names go and the settings file's own names. Only behind the PHP front.
    */
   readonly pathSites?: PathSiteSettings;
+  /** What Claude's connector tools may need to know about the install (S-198). */
+  readonly toolSetting?: ToolSetting;
   /**
    * Whether email really goes out (SMTP set up). The two-step rule "emailed
    * code only" is refused without it (T-104b, D-215: the rule never leaves
@@ -2660,7 +2663,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       ? connectorRoutes(
           {
             ...(options.connector ?? {}),
-            ...(options.pathSites === undefined ? {} : { pathSites: options.pathSites }),
+            ...(options.toolSetting === undefined ? {} : { toolSetting: options.toolSetting }),
             mailAvailable: options.mailAvailable === true,
             // The connector's upload tools (T-128d).
             ...(options.files === undefined ? {} : { files: options.files }),
@@ -3328,6 +3331,49 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           sharePage(request),
         );
         return answer(result, reply, (page) => ({ shares: page.shares, next: page.next }));
+      }),
+    },
+    // Showing a published record on more of the organization's sites (T-122,
+    // D-288): the service decides every permission; a record out of sight
+    // and another organization's site answer as missing ones (404).
+    {
+      method: "GET",
+      path: "/api/records/:id/sites",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordSites(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/sites",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["siteId"], reply);
+        if (extra) return extra;
+        const result = await service.showOnSite(context, recordId(request), {
+          siteId: body.siteId,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/records/:id/sites/:siteId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.stopShowingOnSite(context, recordId(request), {
+          siteId: request.params.siteId ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/showings",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteShowings(context, request.params.id ?? "");
+        return answer(result, reply, (value) => value);
       }),
     },
     {

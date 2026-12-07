@@ -503,7 +503,10 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
          FROM public.former_identifiers WHERE organization_id = ${org}::uuid),
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
-         FROM public.terms WHERE organization_id = ${org}::uuid)
+         FROM public.terms WHERE organization_id = ${org}::uuid),
+      -- T-122 (D-288): which other sites a record shows on.
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.record_site_showings WHERE organization_id = ${org}::uuid)
     ) AS marker`);
   return row?.marker ?? "";
 }

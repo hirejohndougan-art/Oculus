@@ -1155,6 +1155,17 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       release();
     }
   };
+  /**
+   * Whether this server offers visitors an image service at all (S-172,
+   * D-251): not where images are made in Oculus's own process, which makes
+   * no zoom regions for visitors (T-111f) and, since S-191, no whole image
+   * either. There the service's addresses answer 404 as for a file with
+   * none, so an outside IIIF viewer isn't offered tiles that all fail; the
+   * item page shows the original file (S-185), and the manifest paints its
+   * canvases with the files themselves.
+   */
+  const imageServiceHere = async (): Promise<boolean> =>
+    (await iiif?.where?.().catch(() => undefined)) !== "in-process";
   const iiifRoutes: OculusRoute[] =
     files === undefined || iiif === undefined
       ? []
@@ -1166,6 +1177,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             imageService: true,
             handler: async (request, reply) => {
               const { site, id, fileId } = fileRequest(request, "iiif");
+              if (!(await imageServiceHere())) throw NOT_FOUND();
               const { file } = await iiifFile(request, site, id, fileId);
               reply.status(303);
               reply.header("location", `/records/${id}/files/${file.id}/iiif/info.json`);
@@ -1178,6 +1190,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             imageService: true,
             handler: async (request, reply) => {
               const { site, id, fileId } = fileRequest(request, "iiif");
+              if (!(await imageServiceHere())) throw NOT_FOUND();
               const { file, owner, origin } = await iiifFile(request, site, id, fileId);
               const info = await iiifInformation(
                 files.store,
@@ -1208,6 +1221,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               // (S-089b2); one already decoding runs to its end, and stays
               // this address's until it has.
               const { site, id, fileId } = fileRequest(request, "iiif");
+              if (!(await imageServiceHere())) throw NOT_FOUND();
               const client = `client:${clientKey(request.ip)}`;
               if (renderings.count(client) >= iiifPerClient) {
                 throw new Refusal(429, "too_many_downloads");
