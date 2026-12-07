@@ -28,6 +28,14 @@ export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
   rights: "Rights statement",
   place: "Place",
   record_link: "Link to another record",
+  number: "Number",
+  measurement: "Measurement",
+  money: "Money (staff only)",
+  yes_no: "Yes or no",
+  duration: "Length of time",
+  coordinates: "Map coordinates",
+  email: "Email address (staff only)",
+  phone: "Phone number (staff only)",
 };
 
 /** The settings that belong to one field kind only, dropped when the kind changes. */
@@ -38,6 +46,8 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   maxLength: ["text", "long_text"],
   recordKinds: ["record_link"],
   sortable: ["date"],
+  min: ["number"],
+  max: ["number"],
 };
 
 type Plain = Readonly<Record<string, unknown>>;

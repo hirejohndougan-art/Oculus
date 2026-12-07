@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0332_finances_permission.sql";
+export const CATALOG_DETAIL_MIGRATION = "0335_finances_permission.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -25,6 +25,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "f155a0b5f02e5d55",
     backup_runs: "24b3d58f779859e6",
     backup_settings: "335faa3aa1569f19",
+    collection_events: "d01cbb569e67a5bc",
     condition_checks: "39230d24af15afea",
     connector_clients: "d14fb0c73f7fc1d7",
     connector_grants: "10db1e1d4487f4bb",
@@ -169,6 +170,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "c68b5010a077d386",
     backup_runs: "110596bfacb1e25d",
     backup_settings: "658b5dcc47808038",
+    collection_events: "37ad8827be2eb769",
     condition_checks: "bbd9e16cede1e3fd",
     connector_clients: "4d639664aa734161",
     connector_grants: "2f6c26d6809db623",
@@ -311,6 +313,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "6511612c76b821b6",
     backup_runs: "70cb444ad8bb79ac",
     backup_settings: "a0dead2db148ea28",
+    collection_events: "694025beb24ad87f",
     condition_checks: "087d1d9df350391b",
     connector_clients: "40dd6a15f8c87d34",
     connector_grants: "12308e2a2d5e55c2",
@@ -451,6 +454,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     backup_links: "8354053865de9ad9",
     backup_runs: "7aa89f494a4906a5",
     backup_settings: "5e80f6b29c6e218f",
+    collection_events: "cca7861ae4da0099",
     condition_checks: "cee4ad2c16789d5c",
     connector_clients: "086efed1c911b085",
     connector_grants: "57e6336c2b081e68",
@@ -590,6 +594,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     arrangement_require_read_committed: "484f935cb3238ddb",
     authority_merges_guard: "1a7a66f156a29a8f",
     catalog_keep_identity: "ec9e712a9aed5ff7",
+    collection_events_guard: "e47fa6db305eae05",
     condition_checks_guard: "cac13267c6a24df7",
     custom_role_events_append_only: "479e5b71251dfc80",
     custom_role_events_check_new: "20326be5995f7dd7",
@@ -697,7 +702,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_version_step: "7c0d3e99b96b7cd6",
     relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
-    role_assignments_check_grant: "b67b0ab680e53d65",
+    role_assignments_check_grant: "2c45f1397682e734",
     role_assignments_check_new: "a252bf33686d2177",
     role_assignments_check_role: "24dc9bcfad470bcf",
     role_permissions: "674cb942e8561467",
@@ -808,6 +813,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_actions: "c85b319d7fd5a308",
     assistant_events: "fb2e23851e35542c",
     authority_merges: "43f273493acdfaad",
+    collection_events: "6a2055b46f30bdca",
     condition_checks: "159d5c73c4061135",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",

@@ -195,6 +195,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
+import type { CollectionEventOperations } from "./collection-events.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
 import type { NameOperations } from "./free-text-names.js";
@@ -832,6 +833,7 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    CollectionEventOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -5987,6 +5989,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
+    // Collection management events (T-159a, D-331).
+    ...onDemand<CollectionEventOperations>(
+      async () => (await import("./collection-events.js")).collectionEventOperations(run),
+      ["collectionEvents", "addCollectionEvent"],
+    ),
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
       ["listAuthorities", "authorityUses"],

@@ -1651,7 +1651,7 @@ describe("the database backs up who may grant a role (S-022)", () => {
     );
     expect(await refusedAs({ by: gone })).toBe(byGrant);
     // A role holding a Finances permission: only a system manager grants it
-    // (0332, D-338), never a site manager, on their own site or every site.
+    // (0335, D-338), never a site manager, on their own site or every site.
     await s.owner.execute(sql`
       INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
       VALUES (${w.a}::uuid, 'treasurer', 'Invented treasurer',
