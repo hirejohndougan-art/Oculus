@@ -24,6 +24,17 @@ import {
 } from "./model";
 import { RIGHTS_HELP, offeredRights, rightsOptions } from "./rightsChoices";
 import { ChosenRights, RightsGuide, useRightsChoices } from "./RightsGuide";
+import { AuthorityLookup } from "./AuthorityLookup";
+
+const LC_SOURCES = ["lcsh", "lcnaf", "lcgft"] as const;
+
+/** The look-up sources a field offers (T-138f2): LC files for terms, every source for links. */
+function lookupSources(field: FieldDefinition): readonly string[] {
+  if (field.kind === "link") return [...LC_SOURCES, "wikidata"];
+  if (field.kind !== "controlled_term") return [];
+  if (field.vocabularies === undefined) return LC_SOURCES;
+  return field.vocabularies.filter((v) => (LC_SOURCES as readonly string[]).includes(v));
+}
 import styles from "./Records.module.css";
 
 const DATE_HELP = "An EDTF date: 1909, 1909-04-25, 1909~ for about 1909, 195X for the 1950s.";
@@ -203,6 +214,33 @@ function OneValue(props: {
           );
         })}
       </div>
+      {lookupSources(field).length === 0 ? null : (
+        <AuthorityLookup
+          fieldLabel={field.label}
+          sources={lookupSources(field)}
+          words={value.label ?? ""}
+          isReadOnly={props.isReadOnly}
+          onPick={(pick) => {
+            if (field.kind === "link") {
+              props.onChange({
+                ...value,
+                url: pick.uri,
+                label: (value.label ?? "") === "" ? pick.label : (value.label ?? ""),
+              });
+            } else {
+              const vocabularyFits =
+                field.vocabularies === undefined || field.vocabularies.includes(pick.source);
+              props.onChange({
+                ...value,
+                label: pick.label,
+                uri: pick.uri,
+                ...(vocabularyFits ? { vocabulary: pick.source } : {}),
+              });
+            }
+            props.onBlur();
+          }}
+        />
+      )}
       {/* The record linked to, such as a creator on the Authorities list (T-138a). */}
       {parts.includes("recordId") &&
       recordPath(props.siteId, (value.recordId ?? "").trim()) !== undefined ? (

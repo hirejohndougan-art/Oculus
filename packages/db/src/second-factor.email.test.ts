@@ -902,12 +902,12 @@ describe("attacks", () => {
   });
 });
 
-// S-165's option B (T-150c, D-301, 0308): while another active system
+// S-165's option B (T-150c, D-301, 0321): while another active system
 // manager isn't on email, one on email resets no one's authenticator, no
 // system manager's two-step (their own included) and makes no system
 // manager, by any code; the database refuses the writer's pass too.
 describe("a system manager on email, beside one who isn't (T-150c)", () => {
-  /** Makes someone a system manager as the owner, past 0308's grant check (system-managers.test.ts tests it). */
+  /** Makes someone a system manager as the owner, past 0321's grant check (system-managers.test.ts tests it). */
   async function promote(userId: UserId): Promise<void> {
     await db.transaction(async (q) => {
       await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_system_admin_change`);

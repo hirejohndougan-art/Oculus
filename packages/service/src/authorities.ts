@@ -22,6 +22,10 @@
  * public.
  */
 import {
+  AUTHORITY_RELATIONS,
+  authorityRelations,
+  type AuthorityRelation,
+  type FieldValue,
   AUTHORITY_ATTENTION,
   foldName,
   holdsAnywhere,
@@ -36,6 +40,7 @@ import {
   type SiteId,
 } from "@oculus/core";
 import {
+  agentsRelatedTo,
   countAuthorities,
   readAuthorities,
   readRecordPlace,
@@ -71,6 +76,16 @@ export interface AuthorityList {
 
 export interface AuthorityUses {
   readonly authority: ListedAuthority;
+  /**
+   * An agent's relationships to other agents, from both sides (T-138c2,
+   * D-297), each named from this agent's side; only agents on the sites the
+   * person sees here. Left out for places and events.
+   */
+  readonly relations?: {
+    readonly list: readonly AuthorityRelation[];
+    /** More related agents than are read at once, or listed, exist. */
+    readonly truncated: boolean;
+  };
   readonly records: readonly LinkingRecord[];
   /** Present when there are more: pass it back as `after`. */
   readonly next?: string;
@@ -97,7 +112,7 @@ export interface AuthorityOperations {
 }
 
 /** service.ts's runner, with the working site it reads from the context. */
-type SiteRunner = <T>(
+export type SiteRunner = <T>(
   operation: string,
   context: unknown,
   work: (
@@ -117,7 +132,7 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 const MAX_QUERY_LENGTH = 200;
 const MAX_AFTER = 100_000;
 
-function readOptions(
+export function readOptions(
   options: unknown,
   allowed: readonly string[],
 ): ServiceResult<Readonly<Record<string, unknown>>> {
@@ -131,7 +146,7 @@ function readOptions(
   return { ok: true, value: options as Record<string, unknown> };
 }
 
-function readPage(
+export function readPage(
   opts: Readonly<Record<string, unknown>>,
 ): ServiceResult<{ offset: number; limit: number }> {
   const after = own(opts, "after");
@@ -157,7 +172,7 @@ function readPage(
  * refusal: `not_permitted` without `records.view` anywhere, `unknown_site`
  * for a working site they don't work on.
  */
-async function sitesFor(
+export async function sitesFor(
   tx: Queryable,
   who: {
     readonly organizationId: OrganizationId;
@@ -336,10 +351,48 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
             sites.value,
             page.value,
           );
+          let relations: AuthorityUses["relations"];
+          if (place.kind === "agent") {
+            // An extra: on a statement timeout the page shows without it,
+            // behind a savepoint so the transaction stays usable.
+            await tx.execute(sql`SAVEPOINT relations`);
+            const related = await agentsRelatedTo(
+              tx,
+              who.organizationId,
+              recordId,
+              sites.value,
+              AUTHORITY_RELATIONS.map((k) => k.field),
+            ).then(
+              async (value) => {
+                await tx.execute(sql`RELEASE SAVEPOINT relations`);
+                return value;
+              },
+              async (error: unknown) => {
+                if (!timedOut(error)) throw error;
+                await tx.execute(sql`ROLLBACK TO SAVEPOINT relations`);
+                return undefined;
+              },
+            );
+            const rows = (related?.agents ?? []).map((a) => ({
+              ...a,
+              fields: a.fields as Readonly<Record<string, FieldValue>>,
+            }));
+            const me = rows.find((a) => a.id === recordId);
+            if (related === undefined) {
+              relations = Object.freeze({ list: Object.freeze([]), truncated: true });
+            } else if (me !== undefined) {
+              const listed = authorityRelations(me, rows);
+              relations = Object.freeze({
+                list: listed.relations,
+                truncated: related.truncated || listed.truncated,
+              });
+            }
+          }
           return {
             ok: true,
             value: Object.freeze({
               authority,
+              ...(relations === undefined ? {} : { relations }),
               records: found.records,
               ...(found.next === undefined ? {} : { next: String(found.next) }),
             }),

@@ -37,6 +37,7 @@ import {
 } from "./ead-model.js";
 import type {
   EadAccessPoint,
+  EadContainer,
   EadDate,
   EadExtent,
   EadHeader,
@@ -78,6 +79,12 @@ export interface EadExportUnit {
   readonly level: ArchivalLevel;
   readonly title: string;
   readonly fields: readonly EadExportField[];
+  /**
+   * Where the unit is now (T-133e1, D-290): its containers, outermost first,
+   * then its folder or position. Staff exports only (storage is staff-only):
+   * a public export given any refuses with `staff_value_in_public`.
+   */
+  readonly containers?: readonly EadContainer[];
 }
 
 export interface EadExportOptions {
@@ -90,6 +97,18 @@ export interface EadExportOptions {
   readonly publicIdentifierTypes?: ReadonlySet<string>;
   /** The file's identifier when the top unit has no reference code (its record ID otherwise). */
   readonly fileId?: string;
+}
+
+/** A unit's containers, for a staff file only. */
+function containersOf(unit: EadExportUnit, staff: boolean): readonly EadContainer[] {
+  const given: readonly EadContainer[] = unit.containers ?? [];
+  if (given.length > 0 && !staff) throw new StaffInPublic();
+  return given.flatMap((c) => {
+    const value = line(c.value);
+    if (value === undefined) return [];
+    const type = c.type === undefined ? undefined : line(c.type);
+    return [type === undefined ? { value } : { type, value }];
+  });
 }
 
 /** Notes made on the way: values left out, and why (field keys and labels only). */
@@ -317,7 +336,7 @@ export function findingAidFromUnits(
       creators: b.creators,
       languages: b.languages,
       ...(b.repository === undefined ? {} : { repository: b.repository }),
-      containers: [],
+      containers: containersOf(unit, staff),
       physicalLocations: b.physicalLocations,
       abstracts: [],
       notes: b.notes,

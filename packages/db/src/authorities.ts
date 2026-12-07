@@ -45,6 +45,13 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
+/**
+ * Every character JavaScript's `\s` matches (core compares labels with it,
+ * D-055), as a PostgreSQL regular expression whatever the database's locale.
+ */
+const SPACES =
+  "[[:space:]\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+";
+
 /** The most authorities of one kind read at once; past it the list says it was cut short. */
 export const MAX_AUTHORITIES = 20_000;
 /** The most linking records `recordsLinkingTo` returns in one page. */
@@ -174,8 +181,8 @@ export async function readAuthorities(
            (count(*) FILTER (
               WHERE l.source <> a.id
                 AND l.label IS NOT NULL
-                AND btrim(regexp_replace(normalize(l.label, NFC), '[[:space:]]+', ' ', 'g'))
-                    <> btrim(regexp_replace(normalize(a.title, NFC), '[[:space:]]+', ' ', 'g'))
+                AND btrim(regexp_replace(normalize(l.label, NFC), ${SPACES}, ' ', 'g'))
+                    <> btrim(regexp_replace(normalize(a.title, NFC), ${SPACES}, ' ', 'g'))
            ))::integer AS stale
     FROM auth a
     LEFT JOIN links l ON l.target = a.id::text
@@ -305,5 +312,101 @@ export async function recordsLinkingTo(
   return Object.freeze({
     records: Object.freeze(records),
     ...(rows.length > limit ? { next: offset + limit } : {}),
+  });
+}
+
+/** The most agents `agentsRelatedTo` reads; past it the list says it was cut short. */
+export const MAX_RELATED_AGENTS = 2000;
+
+/** An agent record with only its relationship fields (T-138c2). */
+export interface RelatedAgentRow {
+  readonly id: RecordId;
+  readonly kind: "agent";
+  readonly organizationId: OrganizationId;
+  readonly title: string;
+  /** Only the keys asked for, those the record holds. */
+  readonly fields: Readonly<Record<string, unknown>>;
+}
+
+export interface RelatedAgentRows {
+  readonly agents: readonly RelatedAgentRow[];
+  readonly truncated: boolean;
+}
+
+/**
+ * The agent `recordId` and the agents on `sites` it links to, or that link
+ * to it, through the fields `keys` (T-138c2, D-297), each with only those
+ * fields: what core's `authorityRelations` reads. Staff only. A linked or
+ * linking agent on a site not given is left out, so nothing is said about a
+ * record the person can't see; `recordId` itself must be checked by the
+ * caller. At most `MAX_RELATED_AGENTS`.
+ */
+export async function agentsRelatedTo(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  sites: AuthoritySites,
+  keys: readonly string[],
+): Promise<RelatedAgentRows> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (!isRecordId(recordId)) throw new TypeError("Not a record ID.");
+  if (!checkSites(sites)) throw new TypeError('sites is "all" or a list of site IDs.');
+  if (
+    keys.length === 0 ||
+    keys.length > 50 ||
+    !keys.every((k) => /^[a-z][a-z0-9_]{0,63}$/.test(k))
+  ) {
+    throw new TypeError("Not a list of field keys.");
+  }
+  const all = sites === "all";
+  const rows = await db.rows<{
+    id: string;
+    title: string;
+    fields: Record<string, unknown> | null;
+  }>(sql`
+    WITH me AS (
+      SELECT r.fields FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid
+        AND r.kind = 'agent'
+    ),
+    targets AS (
+      SELECT v ->> 'recordId' AS id
+      FROM me
+      CROSS JOIN LATERAL jsonb_each(me.fields) AS f(key, value)
+      CROSS JOIN LATERAL jsonb_path_query(
+        f.value, 'lax $[*] ? (@.recordId.type() == "string")'::jsonpath
+      ) AS v
+      WHERE f.key = ANY(${[...keys]}::text[])
+    )
+    SELECT r.id::text AS id, r.title,
+           (SELECT jsonb_object_agg(k, r.fields -> k)
+              FROM unnest(${[...keys]}::text[]) AS k WHERE r.fields ? k) AS fields
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.kind = 'agent'
+      AND (
+        r.id = ${recordId}::uuid
+        OR ((${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+            AND (r.id::text IN (SELECT id FROM targets)
+                 OR EXISTS (
+                   SELECT 1 FROM unnest(${[...keys]}::text[]) AS k
+                   WHERE jsonb_path_exists(r.fields -> k, 'lax $[*] ? (@.recordId == $id)'::jsonpath,
+                                           jsonb_build_object('id', ${recordId}::text)))))
+      )
+    ORDER BY (r.id = ${recordId}::uuid) DESC, lower(r.title), r.id
+    LIMIT ${MAX_RELATED_AGENTS + 1}::integer`);
+  const agents = rows.slice(0, MAX_RELATED_AGENTS).map((row): RelatedAgentRow => {
+    if (!isRecordId(row.id)) throw new Error("A stored record row doesn't read as a record.");
+    return Object.freeze({
+      id: row.id,
+      kind: "agent",
+      organizationId,
+      title: row.title,
+      fields: Object.freeze({ ...(row.fields ?? {}) }),
+    });
+  });
+  return Object.freeze({
+    agents: Object.freeze(agents),
+    truncated: rows.length > MAX_RELATED_AGENTS,
   });
 }

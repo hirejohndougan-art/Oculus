@@ -124,6 +124,10 @@ export {
   SEARCH_PARTS,
   SEARCH_SORTS,
   MAX_SORT_KEY,
+  MAX_SORT_FIELDS,
+  MAX_SORT_CHOICES,
+  isSortFieldKey,
+  sortableFieldsOf,
   publicSearchDocument,
   searchShownOnSite,
   writePublicSearchDocuments,
@@ -144,6 +148,8 @@ export type {
   SearchFacets,
   SearchPart,
   SearchSort,
+  FieldSort,
+  SortableField,
   SearchCondition,
   SearchQuery,
   SearchWords,
@@ -272,13 +278,29 @@ export {
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
 export {
+  MAX_CLEANING_OFFSET,
+  MAX_CLEANING_PAGE,
+  lcTermsWithoutUri,
+  staleLinkLabels,
+} from "./data-cleaning.js";
+export type {
+  CleaningPage,
+  CleaningSites,
+  StaleLinkRow,
+  TermWithoutUriRow,
+} from "./data-cleaning.js";
+export {
   MAX_AUTHORITIES,
   MAX_LINKING_PAGE,
+  MAX_RELATED_AGENTS,
+  agentsRelatedTo,
   countAuthorities,
   readAuthorities,
   recordsLinkingTo,
 } from "./authorities.js";
 export type {
+  RelatedAgentRow,
+  RelatedAgentRows,
   AuthorityRow,
   AuthorityRows,
   AuthoritySites,

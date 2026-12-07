@@ -383,7 +383,7 @@ async function visibleMember(
   return holdsRoleOn(all, new Set(viewer.sites)) ? { ...member, roleless: false } : undefined;
 }
 
-/** Whether a system manager on email has another beside them with an authenticator of their own (0308). */
+/** Whether a system manager on email has another beside them with an authenticator of their own (0321). */
 async function emailManagerRestricted(tx: Queryable, userId: UserId): Promise<boolean> {
   const rows = await tx.rows<{ on: boolean }>(
     sql`SELECT public.system_manager_restricted(${userId}::uuid) AS on`,
@@ -391,7 +391,7 @@ async function emailManagerRestricted(tx: Queryable, userId: UserId): Promise<bo
   return rows[0]?.on === true;
 }
 
-/** Whether a person's two-step set-up in use came from email (0308's `system_manager_on_email`). */
+/** Whether a person's two-step set-up in use came from email (0321's `system_manager_on_email`). */
 async function emailManagerOnly(tx: Queryable, userId: UserId): Promise<boolean> {
   const rows = await tx.rows<{ on: boolean }>(
     sql`SELECT public.system_manager_on_email(${userId}::uuid) AS on`,

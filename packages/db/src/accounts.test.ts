@@ -2073,7 +2073,7 @@ describe("the database's own guards", () => {
       await expect(db.execute(change)).rejects.toMatchObject({ code: "23000" });
     }
     // Only the bootstrap account is a system admin at birth, even on INSERT
-    // (since 0308 the check is a trigger: a system manager is otherwise made
+    // (since 0321 the check is a trigger: a system manager is otherwise made
     // only through a recorded grant, system-managers.test.ts).
     const inv = await invite(org, email());
     await expect(
@@ -2117,7 +2117,7 @@ describe("the database's own guards", () => {
       // 0015 (T-039): the password change time only moves forward.
       "users.users_password_changed_at",
       "users.users_sessions_valid_after",
-      // 0308 (T-150a): a system manager is made only through a recorded grant.
+      // 0321 (T-150a): a system manager is made only through a recorded grant.
       "users.users_system_admin_at_birth",
       "users.users_system_admin_change",
       "users.zzzz_users_keep_identity",

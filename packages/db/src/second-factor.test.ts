@@ -2346,7 +2346,7 @@ describe("the database promotes only with a real second step", () => {
       "second_factors.zzzz_second_factors_keep_identity",
       "second_step_passes.second_step_passes_append_only",
       "second_step_passes.second_step_passes_check_new",
-      // 0308 (T-150c): S-165's option B, beside the pass guard.
+      // 0321 (T-150c): S-165's option B, beside the pass guard.
       "second_step_passes.second_step_passes_check_reset_manager",
       "second_step_passes.second_step_passes_no_delete",
       "second_step_passes.second_step_passes_no_truncate",

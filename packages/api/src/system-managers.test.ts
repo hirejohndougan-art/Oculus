@@ -1,4 +1,4 @@
-// More than one system manager (T-150a, D-301, migration 0308), over HTTP
+// More than one system manager (T-150a, D-301, migration 0321), over HTTP
 // and against the database directly: only a system manager with a recent
 // sign-in makes another, with a confirmation, in the change log; the
 // person's sessions end; and the database refuses every other way in, for
@@ -170,7 +170,7 @@ describe("POST /api/people/:id/system-manager (T-150a)", () => {
   });
 });
 
-describe("the database's guards on system managers (0308)", () => {
+describe("the database's guards on system managers (0321)", () => {
   it("refuses the flag set by hand, without a grant, for every writer", async () => {
     await refusedEverywhere(
       sql`UPDATE public.users SET system_admin = true WHERE id = ${third}::uuid`,
@@ -239,7 +239,7 @@ describe("the database's guards on system managers (0308)", () => {
     }
   });
 
-  it("has every 0308 trigger enabled ALWAYS", async () => {
+  it("has every 0321 trigger enabled ALWAYS", async () => {
     const rows = await w.db.rows<{ name: string; enabled: string }>(sql`
       SELECT tgname AS name, tgenabled AS enabled FROM pg_catalog.pg_trigger
       WHERE tgname IN ('system_manager_grants_check_new', 'system_manager_grants_append_only',

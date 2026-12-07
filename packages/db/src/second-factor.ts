@@ -469,12 +469,12 @@ async function liveFactor(q: Queryable, userId: UserId): Promise<FactorRow | und
 }
 
 /**
- * S-165's option B (T-150c, D-301), as 0308's pass guard says it: true when
+ * S-165's option B (T-150c, D-301), as 0321's pass guard says it: true when
  * `managerId` is "on email" (their set-up in use came from email: an email
  * factor, or an authenticator from a move) while another active system
  * manager has an authenticator of their own, and the action is resetting a
  * system manager's two-step or anyone's authenticator; and for making a
- * system manager, whenever their set-up came from email (0308's grant
+ * system manager, whenever their set-up came from email (0321's grant
  * check: the writer can pass a second step for someone on email, D-215).
  */
 export async function emailManagerMayNot(
@@ -483,7 +483,7 @@ export async function emailManagerMayNot(
   action: { readonly make: true } | { readonly resetOf: UserId },
 ): Promise<boolean> {
   if ("make" in action) {
-    // Making one needs an authenticator of the maker's own (0308's grant
+    // Making one needs an authenticator of the maker's own (0321's grant
     // check), whoever else there is.
     const rows = await q.rows<{ refused: boolean }>(
       sql`SELECT public.system_manager_on_email(${managerId}::uuid) AS refused`,
@@ -2673,7 +2673,7 @@ export async function resetSecondFactor(
  * session (full, live, password given in the last 10 minutes), a code from
  * their authenticator or a recovery code passed for this (`system_manager`,
  * naming the person), and, in that transaction, the grant and the flag
- * (0308 checks the pass, the maker and the person for every writer). With
+ * (0321 checks the pass, the maker and the person for every writer). With
  * `memberOf`, the person must belong to that organization. The person's
  * sessions end (0010). Refused for someone on email while another system
  * manager isn't (S-165's option B, `not_permitted`).

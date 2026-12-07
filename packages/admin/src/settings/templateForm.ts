@@ -37,6 +37,7 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   identifierTypes: ["identifier"],
   maxLength: ["text", "long_text"],
   recordKinds: ["record_link"],
+  sortable: ["date"],
 };
 
 type Plain = Readonly<Record<string, unknown>>;
@@ -64,6 +65,8 @@ export interface FieldDraft {
   readonly options: readonly OptionDraft[];
   /** A whole number as typed, or "" for the default. */
   readonly maxLength: string;
+  /** `date` fields: offered as a sort on the public search (S-214); public fields only. */
+  readonly sortable: boolean;
 }
 
 export interface TemplateDraft {
@@ -112,6 +115,7 @@ export function fieldDraft(field: unknown): FieldDraft {
     inherited: f.inherited === true,
     options,
     maxLength: typeof f.maxLength === "number" ? String(f.maxLength) : "",
+    sortable: f.sortable === true,
   };
 }
 
@@ -131,6 +135,7 @@ export function newFieldDraft(): FieldDraft {
     inherited: false,
     options: [],
     maxLength: "",
+    sortable: false,
   };
 }
 
@@ -164,7 +169,7 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   const dropped = Object.entries(KIND_ONLY)
     .filter(([, kinds]) => !kinds.includes(d.kind))
     .map(([k]) => k);
-  const out = without(d.base, [...dropped, "help", "options", "maxLength"]);
+  const out = without(d.base, [...dropped, "help", "options", "maxLength", "sortable"]);
   out.key = d.key.trim();
   out.label = d.label.trim();
   if (d.help.trim() !== "") out.help = d.help.trim();
@@ -173,6 +178,8 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   out.repeatable = d.repeatable;
   out.visibility = d.visibility;
   out.inherited = d.inherited;
+  // Sent only when on, and only for a public field (S-214: the server refuses it otherwise).
+  if (d.kind === "date" && d.sortable && d.visibility === "public") out.sortable = true;
   if (d.kind === "list") {
     out.options = d.options.map((o) => ({ value: o.value.trim(), label: o.label.trim() }));
   }
