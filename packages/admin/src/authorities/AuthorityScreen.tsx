@@ -95,7 +95,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
                       <TextLink href={href}>{r.otherTitle}</TextLink>
                     )}
                     {r.recordedOn === "other" ? (
-                      <span className={styles.meta}> (recorded on {r.otherTitle})</span>
+                      <span className={styles.meta}> (recorded on their record)</span>
                     ) : null}
                   </li>
                 );
@@ -104,7 +104,8 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
           )}
           {relations.truncated ? (
             <Note tone="amber">
-              Not every relationship could be listed here: there are too many.
+              Not every relationship could be listed here: there are too many, or reading them took
+              too long.
             </Note>
           ) : null}
         </section>

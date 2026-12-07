@@ -381,8 +381,10 @@ export async function agentsRelatedTo(
         r.id = ${recordId}::uuid
         OR ((${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
             AND (r.id::text IN (SELECT id FROM targets)
-                 OR jsonb_path_exists(r.fields, ${LINKS_TO}::jsonpath,
-                                      jsonb_build_object('id', ${recordId}::text))))
+                 OR EXISTS (
+                   SELECT 1 FROM unnest(${[...keys]}::text[]) AS k
+                   WHERE jsonb_path_exists(r.fields -> k, 'lax $[*] ? (@.recordId == $id)'::jsonpath,
+                                           jsonb_build_object('id', ${recordId}::text)))))
       )
     ORDER BY (r.id = ${recordId}::uuid) DESC, lower(r.title), r.id
     LIMIT ${MAX_RELATED_AGENTS + 1}::integer`);
