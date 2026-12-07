@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 16:34 CT — E1 — T-142d Pledges
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validatePledge`, `pledgeStanding`, `pledgeWithoutTotal`, a gift's `pledgeId`; migration 0347 (`pledges`, `pledge_versions`, an index on gifts' pledge); `GET /api/records/:id/pledges`, `POST /api/pledges`, `PUT /api/pledges/:id`, `GET /api/pledges/:id/history`
+- Decisions: D-338 amended
+- Review: an independent security subagent: no security finding; fixed instalments after 9999, a join on the giver in the standing's read, the pledge held while a gift pays it
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (148 in 10 files) passed with main merged. Budgets not measured
+- Next: T-142e (volunteers), then T-142f (screens)
+
 ## 2026-12-07 16:21 CT — E1 — T-142c Gifts, funds and campaigns
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core `validateGift`, `validateGiftFund`, `validateGiftCampaign`, `giftWithoutAmount`, `campaignWithoutGoal`, exact `totalsByCurrency`; migration 0346 (`gift_designations`, `gifts`, `gift_versions`); the service's operations on demand; `/api/gift-funds`, `/api/gift-campaigns`, `GET /api/records/:id/gifts`, `POST /api/gifts`, `PUT /api/gifts/:id`, `GET /api/gifts/:id/history`; an agent with a gift can't be deleted
