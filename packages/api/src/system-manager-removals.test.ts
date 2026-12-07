@@ -380,4 +380,27 @@ describe("confirming a removal (T-150b)", () => {
     expect(last.ok).toBe(false);
     if (!last.ok) expect(last.issues[0]?.code).toBe("last_system_manager");
   });
+
+  it("confirms two requests at once by the same system manager, with no deadlock (S-291)", async () => {
+    const four = await w.member(w.a, "Fourth");
+    const five = await w.member(w.a, "Fifth");
+    const six = await w.member(w.a, "Sixth");
+    for (const user of [four, five, six]) await makeManager(user);
+    await signIn("four", four);
+    await signIn("root", w.root);
+    const first = await ask("four", five, "disable");
+    const second = await ask("four", six, "demote");
+    const codes = [spareRecoveryCode(w.root), spareRecoveryCode(w.root)];
+    const [a, b] = await Promise.all([
+      send("POST", `/api/system-manager-removals/${first}/confirm`, "root", {
+        recoveryCode: codes[0],
+      }),
+      send("POST", `/api/system-manager-removals/${second}/confirm`, "root", {
+        recoveryCode: codes[1],
+      }),
+    ]);
+    expect([a.status, b.status], `${a.body} ${b.body}`).toEqual([200, 200]);
+    expect(await state(five)).toEqual({ admin: false, disabled: true });
+    expect(await state(six)).toEqual({ admin: false, disabled: false });
+  }, 60_000);
 });
