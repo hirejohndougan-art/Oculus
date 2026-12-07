@@ -8,8 +8,9 @@
  * data. Another site's intake, another organization's and a missing one
  * answer alike (`unknown_intake`). The records an intake names (the
  * owner's and depositor's agent records, the catalogued objects) must be
- * records the person may view (`records.view` on their home site), or name
- * as Donor relations does in accessions (`donors.edit` there); the
+ * records the person may name as accessions do (`donors.edit` on their home
+ * site; ones the stored intake names already stay); a reader sees a named
+ * record's ID only when they may see that record; the
  * parties must be agents, the objects not authorities. A save checks the
  * stored version first, and the person must be allowed on the site before
  * and after (an intake isn't moved to a site they can't reach).
@@ -160,7 +161,53 @@ export function intakeOperations(run: Runner): IntakeOperations {
     return row?.today ?? new Date().toISOString().slice(0, 10);
   }
 
-  function viewOf(intake: Intake, stored: StoredIntake, day: string): IntakeView {
+  /**
+   * The intake as this person sees it: a named record's ID only when they
+   * may see that record (`records.view` or `donors.view` on its home site;
+   * review of T-168a), as accessions hide what is out of sight.
+   */
+  async function viewOf(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    raw: Intake,
+    stored: StoredIntake,
+    day: string,
+  ): Promise<IntakeView> {
+    const sees = async (id: RecordId | undefined): Promise<boolean> => {
+      if (id === undefined || access.systemManager) return true;
+      const place = await readRecordPlace(tx, org, id);
+      return (
+        place?.siteId != null &&
+        (holdsForWholeCatalog(access, "records.view", place.siteId) ||
+          holdsForWholeCatalog(access, "donors.view", place.siteId))
+      );
+    };
+    const party = async (p: Intake["owner"]): Promise<Intake["owner"]> => {
+      if (p === undefined || (await sees(p.recordId))) return p;
+      return Object.freeze(p.name === undefined ? {} : { name: p.name });
+    };
+    const objects = [];
+    for (const o of raw.objects) {
+      if (await sees(o.recordId)) objects.push(o);
+      else {
+        objects.push(
+          Object.freeze({
+            description: o.description,
+            ...(o.count === undefined ? {} : { count: o.count }),
+            ...(o.condition === undefined ? {} : { condition: o.condition }),
+          }),
+        );
+      }
+    }
+    const owner = await party(raw.owner);
+    const depositor = await party(raw.depositor);
+    const intake: Intake = Object.freeze({
+      ...raw,
+      ...(owner === undefined ? {} : { owner }),
+      ...(depositor === undefined ? {} : { depositor }),
+      objects: Object.freeze(objects),
+    });
     return Object.freeze({
       intake,
       version: stored.version,
@@ -175,7 +222,19 @@ export function intakeOperations(run: Runner): IntakeOperations {
     org: OrganizationId,
     access: Access,
     intake: Intake,
+    before: Intake | undefined,
   ): Promise<Refusal | undefined> {
+    // Records the stored intake names already stay as they are, whoever
+    // named them (review of T-168a); a newly named one is checked.
+    const already = new Set<string>(
+      before === undefined
+        ? []
+        : [
+            before.owner?.recordId,
+            before.depositor?.recordId,
+            ...before.objects.map((o) => o.recordId),
+          ].filter((id): id is RecordId => id !== undefined),
+    );
     const named: [RecordId, (string | number)[], "agent" | "object"][] = [];
     if (intake.owner?.recordId !== undefined) {
       named.push([intake.owner.recordId, ["intake", "owner", "recordId"], "agent"]);
@@ -190,14 +249,19 @@ export function intakeOperations(run: Runner): IntakeOperations {
     });
     for (const [id, path, role] of named) {
       const place = await readRecordPlace(tx, org, id);
+      if (place === undefined) return UNKNOWN_RECORD(path);
+      // Naming a record keeps it from being deleted, so, as accessions do,
+      // a new one takes `donors.edit` on its home site (review of T-168a).
       if (
-        place === undefined ||
-        (!access.systemManager &&
-          (place.siteId === null ||
-            (!holdsForWholeCatalog(access, "records.view", place.siteId) &&
-              !holdsForWholeCatalog(access, "donors.edit", place.siteId))))
+        !already.has(id) &&
+        !access.systemManager &&
+        (place.siteId === null || !holdsForWholeCatalog(access, "donors.edit", place.siteId))
       ) {
-        return UNKNOWN_RECORD(path);
+        return place.siteId !== null &&
+          (holdsForWholeCatalog(access, "records.view", place.siteId) ||
+            holdsForWholeCatalog(access, "donors.view", place.siteId))
+          ? refusal(path, "not_permitted", NOT_PERMITTED_MESSAGE)
+          : UNKNOWN_RECORD(path);
       }
       if (role === "agent" && place.kind !== "agent") {
         return refusal(
@@ -228,7 +292,9 @@ export function intakeOperations(run: Runner): IntakeOperations {
         const out: IntakeView[] = [];
         for (const stored of await readIntakes(tx, who.organizationId, sites)) {
           const intake = readStored(stored);
-          if (intake !== undefined) out.push(viewOf(intake, stored, day));
+          if (intake !== undefined) {
+            out.push(await viewOf(tx, who.organizationId, got.access, intake, stored, day));
+          }
         }
         return { ok: true, value: Object.freeze(out.reverse()) };
       });
@@ -243,7 +309,17 @@ export function intakeOperations(run: Runner): IntakeOperations {
         const intake = stored === undefined ? undefined : readStored(stored);
         if (stored === undefined || intake === undefined) return UNKNOWN();
         if (!may(got.access, "donors.view", intake.siteId)) return UNKNOWN();
-        return { ok: true, value: viewOf(intake, stored, await today(tx, who.organizationId)) };
+        return {
+          ok: true,
+          value: await viewOf(
+            tx,
+            who.organizationId,
+            got.access,
+            intake,
+            stored,
+            await today(tx, who.organizationId),
+          ),
+        };
       });
     },
 
@@ -264,9 +340,10 @@ export function intakeOperations(run: Runner): IntakeOperations {
         const isNew = intakeId === null;
         if (isNew && expected !== 0) return BAD_VERSION();
         if (!isNew && !isIntakeId(intakeId)) return UNKNOWN();
+        let before: Intake | undefined;
         if (!isNew) {
           const stored = await readIntake(tx, org, intakeId);
-          const before = stored === undefined ? undefined : readStored(stored);
+          before = stored === undefined ? undefined : readStored(stored);
           if (stored === undefined || before === undefined) return UNKNOWN();
           if (!may(got.access, "donors.view", before.siteId)) return UNKNOWN();
           if (!may(got.access, "donors.edit", before.siteId)) return NOT_PERMITTED();
@@ -300,7 +377,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
         if (!may(got.access, "donors.edit", next.siteId)) {
           return refusal(["intake", "siteId"], "not_permitted", NOT_PERMITTED_MESSAGE);
         }
-        const refused = await checkRecords(tx, org, got.access, next);
+        const refused = await checkRecords(tx, org, got.access, next, before);
         if (refused !== undefined) return refused;
         const key = intakeNumberKey(next.number);
         const saved = isNew
@@ -332,7 +409,10 @@ export function intakeOperations(run: Runner): IntakeOperations {
               return CONFLICT();
           }
         }
-        return { ok: true, value: viewOf(next, saved.value, await today(tx, org)) };
+        return {
+          ok: true,
+          value: await viewOf(tx, org, got.access, next, saved.value, await today(tx, org)),
+        };
       });
     },
 
@@ -387,7 +467,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
         for (const stored of await intakesOfRecord(tx, org, recordId)) {
           const intake = readStored(stored);
           if (intake !== undefined && may(got.access, "donors.view", intake.siteId)) {
-            out.push(viewOf(intake, stored, day));
+            out.push(await viewOf(tx, org, got.access, intake, stored, day));
           }
         }
         return { ok: true, value: Object.freeze(out) };

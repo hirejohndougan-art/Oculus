@@ -319,4 +319,35 @@ describe("intakes (T-168a)", () => {
       s.writer.execute(sql`UPDATE public.intakes SET version = version + 5 WHERE id = ${id}::uuid`),
     ).rejects.toThrow();
   });
+
+  it("shows a named record's ID only to those who may see it, and keeps what others named", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const made = ok(
+      await service.saveIntake(
+        root,
+        null,
+        intake(w, { objects: [{ description: "Invented far object", recordId: w.onTwo }] }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const d = at(w.org, w.donors1, w.s1);
+    const seen = ok(await service.readIntake(d, made.intake.id));
+    expect(seen.intake.objects[0]?.recordId).toBeUndefined();
+    expect(JSON.stringify(seen)).not.toContain(w.onTwo);
+    // Donor relations at the intake's site can still mark it returned: the
+    // stored record stays named (they send back what the server keeps).
+    const back = await service.saveIntake(
+      d,
+      made.intake.id,
+      intake(w, {
+        objects: [{ description: "Invented far object", recordId: w.onTwo }],
+        status: "returned",
+        returnedOn: "2026-11-20",
+      }),
+      { expectedVersion: 1 },
+    );
+    expect(back.ok).toBe(true);
+  });
 });
