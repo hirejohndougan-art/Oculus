@@ -1291,3 +1291,23 @@ export {
   lookupWords,
 } from "./authority-lookup.js";
 export type { LookupResult, LookupSource, LookupSourceInfo } from "./authority-lookup.js";
+export {
+  EAC_CPF_1_NS,
+  EAC_CPF_2_NS,
+  EAC_RELATION_FIELDS,
+  MAX_EAC_CPF_BYTES,
+  agentToEacCpf,
+  eacCpfToAgentDraft,
+  readEacCpf,
+  writeEacCpf,
+} from "./eac-cpf.js";
+export type {
+  AgentDraft,
+  AgentForEacCpf,
+  EacCpf,
+  EacCpfNotice,
+  EacCpfRead,
+  EacCpfRelation,
+  EacCpfWriteOptions,
+  EacRelationField,
+} from "./eac-cpf.js";
