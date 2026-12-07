@@ -186,7 +186,8 @@ describe("receive, place and discard", () => {
     await store.discard(first.file);
     const again = await store.receive(org, chunksOf(body));
     if (!again.ok) throw new Error(again.code);
-    expect(await store.place(again.file)).toBe("already_stored");
+    // Kept by the hash taken before the lock (S-171: place hashes nothing).
+    expect(await store.place(again.file, await store.inspect(again.file))).toBe("already_stored");
     await store.discard(again.file);
 
     const target = store.pathFor(org, sha(body));
@@ -1008,6 +1009,36 @@ describe("the S-052 second review's store changes", () => {
     expect(readFileSync(await current(dir), "utf8")).toBe("another-host\n12\ntheirs\n");
     // (Released for the next tests, as its holder would.)
     writeFileSync(await current(dir), "released\n");
+  });
+
+  // S-171: nothing is hashed under the organization's file lock.
+  it("S-171: without a hash from before the lock, place replaces the copy there and never reads it", async () => {
+    const other = newOrganizationId();
+    const body = randomBytes(4096);
+    const first = await store.receive(other, chunksOf(body));
+    if (!first.ok) throw new Error(first.code);
+    // Nothing there yet when the second attach inspects…
+    const second = await store.receive(other, chunksOf(body));
+    if (!second.ok) throw new Error(second.code);
+    expect(await store.inspect(second.file)).toBeUndefined();
+    // …then the first attach places it before the second takes the lock.
+    expect(await store.place(first.file)).toBe("stored");
+    await store.discard(first.file);
+    const path = store.pathFor(other, sha(body));
+    const before = statSync(path, { bigint: true }).ino;
+    // A copy no one may read: a place that hashed it would fail (as root, the
+    // mode is ignored, so the inode is what shows it was replaced, not read).
+    chmodSync(path, 0o000);
+    try {
+      expect(await store.place(second.file, undefined)).toBe("stored");
+    } finally {
+      chmodSync(path, 0o600);
+    }
+    await store.discard(second.file);
+    expect(statSync(path, { bigint: true }).ino).not.toBe(before);
+    expect(readFileSync(path).equals(body)).toBe(true);
+    expect(statSync(path).nlink).toBe(1);
+    rmSync(join(dir, other), { recursive: true, force: true });
   });
 
   it("L2: place trusts the hash taken before the lock only while the copy is the one hashed", async () => {
