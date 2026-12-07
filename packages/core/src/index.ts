@@ -776,6 +776,7 @@ export {
 export type { OtpauthLabel } from "./totp.js";
 export {
   CATALOG_PERMISSIONS,
+  FINANCE_PERMISSIONS,
   ORGANIZATION_PERMISSIONS,
   SITE_PERMISSIONS,
   SYSTEM_PERMISSIONS,
