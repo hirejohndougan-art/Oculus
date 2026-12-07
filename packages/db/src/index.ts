@@ -429,6 +429,8 @@ export {
   regenerateRecoveryCodes,
   secondFactorStatus,
   resetSecondFactor,
+  makeSystemManagerWithSecondStep,
+  emailManagerMayNot,
   resealSecondFactorSecrets,
   sendSecondStepCode,
   startEmailEnrolment,

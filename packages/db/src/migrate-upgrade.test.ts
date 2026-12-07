@@ -158,6 +158,11 @@ const COVERED = [
   // definition_events' subject check (newer than the seed): the 0128 test
   // above migrates that table's rows through it to the newest file.
   "0306_container_profiles.sql",
+  // 0308 (T-150a, E2) drops users' system_admin = bootstrap check (adding
+  // users_bootstrap_system_admin, which the seed's bootstrap account
+  // passes) and rewrites people_events' kind check with one more kind (the
+  // seed's events, which must still pass).
+  "0308_system_managers.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

@@ -76,7 +76,8 @@ export type CodePurpose = "sign_in" | "reauth" | "recovery_codes" | "admin_reset
  * Why a pass is written: a code's purposes. A `move` has two passes: the
  * emailed (or recovery) code, then the new authenticator app's code.
  */
-export type PassPurpose = CodePurpose;
+/** What a pass is for: a code's purposes, and making a system manager (T-150a; no emailed code has it). */
+export type PassPurpose = CodePurpose | "system_manager";
 
 /** A second step that passed, for one session. Opaque: only this module can make one. */
 export interface SecondStepProof {
@@ -176,6 +177,8 @@ export function secondStepGuardRefused(error: unknown): boolean {
   return (
     (code === "23000" || code === "23514") &&
     typeof constraint === "string" &&
+    // S-165's option B (0308) is a refusal of its own, not a lost race.
+    constraint !== "second_step_passes_reset_by_email_manager" &&
     /^(second_step_passes_|second_factors_|second_step_recovery_codes_|second_step_email_codes_use|sessions_second_step_pass|sessions_reauth_pass)/.test(
       constraint,
     )

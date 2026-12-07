@@ -2072,7 +2072,9 @@ describe("the database's own guards", () => {
     ]) {
       await expect(db.execute(change)).rejects.toMatchObject({ code: "23000" });
     }
-    // Only the bootstrap account is a system admin, even on INSERT.
+    // Only the bootstrap account is a system admin at birth, even on INSERT
+    // (since 0308 the check is a trigger: a system manager is otherwise made
+    // only through a recorded grant, system-managers.test.ts).
     const inv = await invite(org, email());
     await expect(
       db.transaction(async (q) => {
@@ -2084,7 +2086,7 @@ describe("the database's own guards", () => {
           VALUES (${id}::uuid, ${inv.email}, 'Direct', ${"$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43)},
                   true, ${inv.invitationId}::uuid)`);
       }),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ code: "23000", constraint: "users_system_admin_made" });
     expect(
       (await signIn(db, { email: person.email, password: PASSWORD, source: source() })).ok,
     ).toBe(true);
@@ -2115,6 +2117,9 @@ describe("the database's own guards", () => {
       // 0015 (T-039): the password change time only moves forward.
       "users.users_password_changed_at",
       "users.users_sessions_valid_after",
+      // 0308 (T-150a): a system manager is made only through a recorded grant.
+      "users.users_system_admin_at_birth",
+      "users.users_system_admin_change",
       "users.zzzz_users_keep_identity",
     ]);
     for (const r of rows) expect(r).toEqual({ name: r.name, enabled: "A" });
