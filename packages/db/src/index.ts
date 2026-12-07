@@ -773,15 +773,33 @@ export type {
   NewSystemEvent,
   SystemEventKind,
 } from "./system-events.js";
-export { runSetupCli, terminalAsk } from "./setup-cli.js";
-export {
-  runReseal,
-  runResealCli,
-  resealUntilDone,
-  MAX_RESEAL_PASSES,
-} from "./reseal-secrets-cli.js";
+// The command-line tools are loaded when run, never with every request in
+// one-request mode (S-188e, D-313): only their types and the terminal's
+// questions are here.
+export { terminalAsk } from "./terminal-ask.js";
+export type { Ask } from "./terminal-ask.js";
 export type { ResealOptions, ResealReport } from "./reseal-secrets-cli.js";
-export type { Ask } from "./setup-cli.js";
+
+/** `npm run setup`'s work (setup-cli.ts), loaded when called. */
+export async function runSetupCli(
+  ...args: Parameters<typeof import("./setup-cli.js").runSetupCli>
+): Promise<number> {
+  return (await import("./setup-cli.js")).runSetupCli(...args);
+}
+
+/** Reseals stored secrets under the current key (reseal-secrets-cli.ts), loaded when called. */
+export async function runReseal(
+  ...args: Parameters<typeof import("./reseal-secrets-cli.js").runReseal>
+): Promise<number> {
+  return (await import("./reseal-secrets-cli.js")).runReseal(...args);
+}
+
+/** `npm run reseal-secrets` (reseal-secrets-cli.ts), loaded when called. */
+export async function runResealCli(
+  ...args: Parameters<typeof import("./reseal-secrets-cli.js").runResealCli>
+): Promise<number> {
+  return (await import("./reseal-secrets-cli.js")).runResealCli(...args);
+}
 export {
   backup,
   BackupError,
@@ -1335,3 +1353,6 @@ export {
   listOpenRemovals,
 } from "./people.js";
 export type { OpenRemoval, RemovalAction } from "./people.js";
+// Authority merges (T-138d1) and saved reports (T-143b) are subpaths,
+// `@oculus/db/authority-merges` and `@oculus/db/saved-reports`, loaded only
+// when used (one-request mode's start-up budget).

@@ -156,8 +156,8 @@ function controlText(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f-\u009f\ud800-\udfff\ufffe\uffff]/g, " ");
 }
 
-/** ISO 639-2/B codes for language names a catalog is likely to hold. */
-const LANGUAGE_CODES: ReadonlyMap<string, string> = new Map([
+/** ISO 639-2/B codes for language names a catalog is likely to hold (MARC import reads them back, T-135b). */
+export const LANGUAGE_CODES: ReadonlyMap<string, string> = new Map([
   ["english", "eng"],
   ["spanish", "spa"],
   ["french", "fre"],

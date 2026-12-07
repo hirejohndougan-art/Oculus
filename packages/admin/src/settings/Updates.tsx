@@ -88,7 +88,13 @@ export type GitUpdates =
   | { readonly state: "never_run" | "unreadable" }
   | {
       readonly state:
-        "up_to_date" | "updated" | "held" | "failed" | "unreachable" | "not_fast_forward";
+        | "up_to_date"
+        | "updated"
+        | "held"
+        | "failed"
+        | "unreachable"
+        | "not_fast_forward"
+        | "waiting_for_build";
       readonly checkedAt: string;
       readonly stale: boolean;
       readonly branch: string;
@@ -223,6 +229,13 @@ function GitUpdatesPanel(props: {
         <Note tone="amber">
           The last update (commit <code>{latest}</code>) failed, so the site stays on its version.
           The details are in ~/oculus-update.log on the server.
+        </Note>
+      ) : null}
+      {git.state === "waiting_for_build" ? (
+        <Note tone="blue">
+          A newer version (commit <code>{latest}</code>) is being built on GitHub. The update job
+          installs it when the build is published (usually within a few minutes), or builds it on
+          this server after half an hour.
         </Note>
       ) : null}
       {git.state === "unreachable" ? (

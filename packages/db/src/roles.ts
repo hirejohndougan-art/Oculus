@@ -80,6 +80,17 @@ import { sql } from "./sql.js";
  * deletes organizations, templates, record types, identifier types or terms,
  * and versions are only ever inserted.
  */
+/**
+ * Authority merges (T-138d1, D-315): made, then marked undone. Here rather
+ * than in authority-merges.ts, which is loaded only when used.
+ */
+export const AUTHORITY_MERGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({ authority_merges: Object.freeze(["INSERT", "UPDATE"]) });
+
+/** Saved reports (T-143b, D-326). Here for the same reason. */
+export const SAVED_REPORT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({ saved_reports: Object.freeze(["INSERT", "UPDATE", "DELETE"]) });
+
 export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   organizations: ["INSERT", "UPDATE"],
   templates: ["INSERT"],
@@ -160,6 +171,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SCHEDULED_BACKUP_TABLE_PRIVILEGES,
   // Backup download links (T-130b, D-285): made, used and finished, never deleted.
   ...BACKUP_LINK_TABLE_PRIVILEGES,
+  ...AUTHORITY_MERGE_TABLE_PRIVILEGES,
+  ...SAVED_REPORT_TABLE_PRIVILEGES,
   // Loans and condition checks (T-018b, D-118): loans made and changed,
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.

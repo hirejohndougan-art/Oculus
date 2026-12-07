@@ -5,7 +5,15 @@ export default defineConfig({
   resolve: {
     // Tests run before the build, so packages import each other's sources.
     alias: {
+      // Before "@oculus/core": MARC is its own entry point (T-135b, S-188b).
+      "@oculus/core/marc": fileURLToPath(new URL("./packages/core/src/marc.ts", import.meta.url)),
       "@oculus/core": fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)),
+      "@oculus/db/authority-merges": fileURLToPath(
+        new URL("./packages/db/src/authority-merges.ts", import.meta.url),
+      ),
+      "@oculus/db/saved-reports": fileURLToPath(
+        new URL("./packages/db/src/saved-reports.ts", import.meta.url),
+      ),
       "@oculus/db/owner-check": fileURLToPath(
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
       ),
