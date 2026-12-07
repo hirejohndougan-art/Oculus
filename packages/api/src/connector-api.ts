@@ -56,6 +56,7 @@
  * accepted only without `Origin` or `Sec-Fetch-Site`, so no web page can
  * send one.
  */
+import type { PathSiteSettings } from "./path-sites.js";
 import {
   allowConnectorRequest,
   authenticatorMoveFor,
@@ -112,6 +113,8 @@ export const SCOPES: readonly ConnectorAccess[] = ["read", "build", "full"];
 export interface ConnectorOptions {
   /** The admin's own origin (`OCULUS_ADMIN_ORIGIN`): without it every route here is a 404. */
   readonly adminOrigin?: string;
+  /** Public sites at a path on the admin's host (D-230, S-197). */
+  readonly pathSites?: PathSiteSettings;
   /** Oculus's version, for `initialize`. */
   readonly version?: string;
   /** Whether a real mailer is set up (the two-step move rule reads it). */
@@ -358,7 +361,9 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     }
     let outcome: ToolOutcome;
     try {
-      outcome = await tool.run(service, context, input);
+      outcome = await tool.run(service, context, input, {
+        ...(options.pathSites === undefined ? {} : { pathSites: options.pathSites }),
+      });
     } catch {
       outcome = { ok: false, code: "error", issues: [] };
     }

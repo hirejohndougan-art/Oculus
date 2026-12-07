@@ -2,6 +2,38 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 05:30 CT — J1 chat — S-188a, S-188b and S-188e's first fix: what Oculus costs a shared host
+- Result: done (S-188a, S-188b merged, not reviewed; S-188e partly: its first fix)
+- What changed: docs/SHARED-HOSTING.md (measured in the sandbox: one-request start-up, server-side builds, the admin's bundle, requests per public page); a gate step after the build, `npm run budgets` (admin JS ≤ 480 KB and CSS ≤ 12 KB gzipped; ≤ 330 of Oculus's modules at one-request start-up; no pdf-lib at start-up); deed PDFs loaded with import() (one request 0.9 s/155 MB → 0.75 s/130 MB). Branch autopilot/S-188.
+- Decisions: D-273
+- Review: n/a (not risky)
+- Gate: no full gate; whole-tree lint, typecheck, Prettier, build and `npm run budgets` pass; targeted tests 170 passed
+- Next: S-188c (updates download a release built once) is the largest remaining cost
+
+## 2026-12-07 04:58 CT — C4 — S-199 Large uploads on shared hosting without running out of memory
+- Result: done (MERGED, NOT REVIEWED; risky)
+- What changed: index.php spools request bodies over 256 KiB to a private file in ~/.oculus-bodies and passes its path; cgi.ts and the always-running app check it (name, folder, O_NOFOLLOW, owner, mode, one link) and stream it into the route; answers over 256 KiB come back in a file index.php sends with readfile; cron sweeps leftovers; memory_limit out of the files cap when index.php spools; health screen text; README; S-224 filed. Branch autopilot/S-199.
+- Decisions: D-282
+- Review: two independent subagent reviews; every real finding fixed (see REVIEW-LATER), the rest filed (S-224) or noted
+- Gate: PASS on the branch (tests_passing 8218, was 8193) before main gained S-175, S-174, S-197; after merging them typecheck, Prettier, ESLint and the touched tests pass · npm audit clean
+- Next: John copies the new deploy/siteground/index.php into public_html, then tries the library's 4 to 84 MB PDFs; S-224
+
+## 2026-12-07 06:05 CT — L2 — T-122 Show a published record on more than one site
+- Result: built, not reviewed
+- What changed: migration 0298 (`record_site_showings` and its log; `record_public_on_site` reads it; rows end on any change of state or home site), `record-site-showings.ts`, the service's `site-showings.ts`, four staff routes, "Show on these sites" in the record editor. Branch autopilot/T-122.
+- Decisions: D-288
+- Review: independent security subagent; its findings fixed or filed (S-232)
+- Gate: not run in full yet (L2's batch runs it); tests listed on the roadmap line
+- Next: L2's batch merge (T-123a, T-122)
+
+## 2026-12-07 04:54 CT — C3 — S-197 A new site gets its public address in Oculus
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `site_public_paths` and its change log (migration 0292); core's name rules and reserved names (every admin route segment); service createSite/setSitePublicPath/listSitePublicPaths; `GET /api/sites/public-paths`, `PUT /api/sites/:id/public-path`; connector `create_site` (publicPath) and `set_site_public_path`; Settings › Sites column and field; cgi.ts and cgi-cron.ts read the names (`loadPathSites`). Branch autopilot/S-197.
+- Decisions: D-289 (amends D-230)
+- Review: independent subagent review found 2 high, 1 medium, the missing decision and lows; fixed with tests; re-review: safe
+- Gate: PASS on the branch · tests_passing 8219 (was 8193) · npm audit clean; after merging main: typecheck, Prettier, targeted tests
+- Next: S-198 (C3); S-233, S-234 follow-ups. For John: nothing to do on the server; the live `archives=` line keeps working. The library site can now get its address in System settings › Sites (or keep its OCULUS_PATH_SITES line).
+
 ## 2026-12-07 05:15 CT — J1 chat — S-174 EAD import in one-request mode without a worker thread
 - Result: done (merged, not reviewed in Stage 3; its own independent review done)
 - What changed: `eadOnCallingThread(true)` in cgi.ts and always-on.ts; the calling thread's 12 MB and 5,000-unit limits, units counted from the raw bytes before parsing; the worker checks its real heap limit; messages say "on this server". Branch autopilot/S-174.

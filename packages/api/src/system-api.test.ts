@@ -98,6 +98,7 @@ describe("every System settings route needs a usable session", () => {
   const routes = () => [
     { method: "POST", url: "/api/sites", body: { name: "Invented" } },
     { method: "PUT", url: `/api/sites/${w.a1}`, body: { name: "Invented" } },
+    { method: "PUT", url: `/api/sites/${w.a1}/public-path`, body: { publicPath: "invented" } },
     { method: "GET", url: "/api/system-settings" },
     {
       method: "PUT",
@@ -354,5 +355,65 @@ describe("the sign-in rules", () => {
         true,
       );
     }
+  });
+});
+
+describe("sites' public addresses (S-197)", () => {
+  it("a system manager lists them, gives a site one and changes it; a new site gets one", async () => {
+    const made = await call("POST", "/api/sites", {
+      as: "root",
+      body: { name: "Invented map room", publicPath: "map-room" },
+    });
+    expect(made.status).toBe(201);
+    const site = made.json.site as { id: string; publicPath: string | null };
+    expect(site.publicPath).toBe("map-room");
+    const listed = await call("GET", "/api/sites/public-paths", { as: "root" });
+    expect(listed.status).toBe(200);
+    // Not behind the PHP front here: nowhere to put the names.
+    expect(listed.json.base).toBe(null);
+    expect(listed.json.paths).toContainEqual({
+      organizationId: w.a,
+      siteId: site.id,
+      publicPath: "map-room",
+    });
+    const changed = await call("PUT", `/api/sites/${site.id}/public-path`, {
+      as: "root",
+      body: { publicPath: "maps-and-plans" },
+    });
+    expect([changed.status, changed.json]).toEqual([
+      200,
+      { organizationId: w.a, siteId: site.id, publicPath: "maps-and-plans" },
+    ]);
+    const reserved = await call("PUT", `/api/sites/${site.id}/public-path`, {
+      as: "root",
+      body: { publicPath: "api" },
+    });
+    expect([reserved.status, codes(reserved)]).toEqual([422, ["reserved_public_path"]]);
+    const extra = await call("PUT", `/api/sites/${site.id}/public-path`, {
+      as: "root",
+      body: { publicPath: "x", siteId: w.a2 },
+    });
+    expect(extra.status).toBe(422);
+  });
+
+  it("nobody else may list or change them, and a change needs a recent sign-in", async () => {
+    for (const who of ["manager", "cataloger"]) {
+      const list = await call("GET", "/api/sites/public-paths", { as: who });
+      expect([who, list.status]).toEqual([who, 403]);
+      const put = await call("PUT", `/api/sites/${w.a1}/public-path`, {
+        as: who,
+        body: { publicPath: "hijack" },
+      });
+      expect([who, put.status]).toEqual([who, 403]);
+    }
+    const stale = await call("PUT", `/api/sites/${w.a1}/public-path`, {
+      as: "stale",
+      body: { publicPath: "invented-stale" },
+    });
+    expect([stale.status, stale.json]).toEqual([403, { error: "reauthentication_required" }]);
+    const rows = await w.db.rows(
+      sql`SELECT 1 FROM public.site_public_paths WHERE name IN ('hijack', 'invented-stale')`,
+    );
+    expect(rows).toEqual([]);
   });
 });
