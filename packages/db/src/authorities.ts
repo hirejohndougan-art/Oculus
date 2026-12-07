@@ -135,14 +135,25 @@ export async function readAuthorities(
   organizationId: OrganizationId,
   kind: AuthorityKind,
   sites: AuthoritySites,
+  /**
+   * Folded name words (core's `foldName`, split on spaces) each of which
+   * must begin a word of the title (S-241): the search in SQL, so it reaches
+   * past the first `MAX_AUTHORITIES`. A wider net than the service's own
+   * match (marks outside U+0300 to U+036F stay), which it applies after.
+   */
+  words: readonly string[] = [],
 ): Promise<AuthorityRows> {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
   if (!(AUTHORITY_KINDS as readonly string[]).includes(kind)) {
     throw new TypeError("Not an authority kind.");
   }
   if (!checkSites(sites)) throw new TypeError('sites is "all" or a list of site IDs.');
+  if (words.length > 20 || !words.every((w) => /^[\p{L}\p{N}]{1,100}$/u.test(w))) {
+    throw new TypeError("Not a list of folded words.");
+  }
   const all = sites === "all";
   const siteList = all ? [] : [...sites];
+  const anyWords = words.length > 0;
   const rows = await db.rows<{
     id: string;
     kind: string;
@@ -164,6 +175,12 @@ export async function readAuthorities(
       WHERE r.organization_id = ${organizationId}::uuid
         AND r.kind = ${kind}::text
         AND (${all}::boolean OR r.site_id = ANY(${siteList}::uuid[]))
+        AND (NOT ${anyWords}::boolean OR NOT EXISTS (
+          SELECT 1 FROM unnest(${[...words]}::text[]) AS w
+          WHERE ' ' || regexp_replace(
+                  regexp_replace(lower(normalize(r.title, NFKD)), '[\u0300-\u036f]', '', 'g'),
+                  '[^[:alnum:]]+', ' ', 'g')
+                NOT LIKE '% ' || w || '%'))
       ORDER BY lower(r.title), r.title, r.id
       LIMIT ${MAX_AUTHORITIES + 1}::integer
     ),

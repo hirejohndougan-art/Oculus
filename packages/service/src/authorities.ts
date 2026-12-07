@@ -237,8 +237,14 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
     org: OrganizationId,
     kind: AuthorityKind,
     sites: AuthoritySites,
+    words: readonly string[] = [],
   ): Promise<{ readonly authorities: readonly ListedAuthority[]; readonly truncated: boolean }> {
-    const read = await readAuthorities(tx, org, kind, sites);
+    let read = await readAuthorities(tx, org, kind, sites);
+    // Past the first MAX_AUTHORITIES, a search reads its matches in SQL
+    // (S-241); below it, the whole list is read once, as before.
+    if (read.truncated && words.length > 0) {
+      read = await readAuthorities(tx, org, kind, sites, words);
+    }
     const duplicates = likelyDuplicates(
       read.authorities.map((a) => ({ id: a.recordId, kind: a.kind, title: a.title })),
     );
@@ -285,7 +291,14 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
         await limitTime(tx);
         try {
           const counts = await countAuthorities(tx, who.organizationId, sites.value);
-          const all = await listed(tx, who.organizationId, kind, sites.value);
+          const words = query === undefined ? [] : foldName(query).split(" ").filter(Boolean);
+          const all = await listed(
+            tx,
+            who.organizationId,
+            kind,
+            sites.value,
+            words.filter((w) => w.length <= 100).slice(0, 20),
+          );
           const attentionCounts: Record<AuthorityAttention, number> = {
             no_uri: 0,
             stale_label: 0,
@@ -293,7 +306,6 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
             unused: 0,
           };
           for (const a of all.authorities) for (const x of a.attention) attentionCounts[x] += 1;
-          const words = query === undefined ? [] : foldName(query).split(" ").filter(Boolean);
           const chosen = all.authorities.filter(
             (a) =>
               (attention === undefined || a.attention.includes(attention)) &&

@@ -17,6 +17,7 @@ import {
   type Validated,
 } from "@oculus/core";
 import {
+  readAuthorities,
   grantWriterRole,
   insertOrganization,
   insertTemplateVersion,
@@ -645,5 +646,32 @@ describe("merging authorities (T-138d1, D-315)", () => {
       "unknown_merge",
     ]);
     expect(codes(await service.undoAuthorityMerge(c, "not-a-merge"))).toEqual(["unknown_merge"]);
+  });
+});
+
+describe("the name search in SQL (S-241)", () => {
+  it("finds titles whose words begin with every word, accents and case aside, on the sites given", async () => {
+    await ready();
+    const w = await world();
+    const root = folks.root;
+    const make = async (siteId: SiteId, title: string) =>
+      ok(
+        await service.createRecord(
+          { organizationId: w.org, actor: actorOf(root), siteId },
+          { kind: "agent", agentType: "person", title, templateKey: "t-authority", fields: {} },
+        ),
+      ).record.id;
+    const jose = await make(w.s1, "Pérez, José María");
+    await make(w.s1, "Pereira, Ana");
+    await make(w.s2, "Pérez, José (site two)");
+    const read = (words: string[]) =>
+      readAuthorities(s.writer, w.org, "agent", [w.s1], words).then((r) =>
+        r.authorities.map((a) => a.recordId),
+      );
+    expect(await read(["jose", "perez"])).toEqual([jose]);
+    expect(await read(["per", "mar"])).toEqual([jose]);
+    expect(await read(["ose"])).toEqual([]);
+    await expect(read(["a b"])).rejects.toThrow(TypeError);
+    await expect(read(["x%"])).rejects.toThrow(TypeError);
   });
 });
