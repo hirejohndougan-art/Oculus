@@ -1,0 +1,239 @@
+/**
+ * Showing a published record on more than one of its organization's sites
+ * (T-122, D-288; migration 0298). A row says the record also shows on that
+ * site, besides its home site; `record_public_on_site` (every public read)
+ * reads it. The database refuses a row for a record that isn't published
+ * and on a site, or for its home site, and drops every row of a record when
+ * its state or home site changes. Nothing here decides who may show or stop
+ * a record anywhere: the service does.
+ */
+import { randomUUID } from "node:crypto";
+import {
+  isOrganizationId,
+  isRecordId,
+  isSiteId,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+  type UserId,
+} from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql, type Sql } from "./sql.js";
+
+/** The writer's grants on 0298's tables (D-067 allow-list, roles.ts). */
+export const RECORD_SITE_SHOWING_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Shown by INSERT, stopped by DELETE; never changed (0298's trigger).
+    record_site_showings: Object.freeze(["INSERT", "DELETE"]),
+    // The change log: insert only (0298's guard).
+    record_site_showing_events: Object.freeze(["INSERT"]),
+  });
+
+/** The most showings one list gives (a site's lists in the admin). */
+export const MAX_SHOWINGS_LIST = 200;
+
+/** The SQLSTATE and constraints 0298's insert check raises. */
+export const SHOWING_NOT_PUBLISHED = "record_site_showings_published";
+export const SHOWING_HOME_SITE = "record_site_showings_not_home";
+
+/** A site a record shows on besides its home site. */
+export interface StoredShowing {
+  readonly siteId: SiteId;
+  readonly siteName: string;
+  readonly shownAt: string;
+}
+
+/** A record shown on a site other than its home site, as a site's list holds it. */
+export interface SiteShowingEntry {
+  readonly recordId: RecordId;
+  readonly title: string;
+  /** The record's home site. */
+  readonly homeSiteId: SiteId;
+  readonly homeSiteName: string;
+  /** The site it is shown on besides home. */
+  readonly siteId: SiteId;
+  readonly siteName: string;
+  readonly shownAt: string;
+}
+
+function bad(): never {
+  throw new TypeError("not an ID");
+}
+
+/** The organization's sites, by name (for the record editor's list). */
+export async function sitesOfOrganization(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly { readonly id: SiteId; readonly name: string }[]> {
+  if (!isOrganizationId(organizationId)) bad();
+  const rows = await db.rows<{ id: string; name: string }>(sql`
+    SELECT id::text AS id, name FROM public.sites
+    WHERE organization_id = ${organizationId}::uuid
+    ORDER BY name COLLATE "C", id
+    LIMIT 1000`);
+  return Object.freeze(
+    rows
+      .filter((row) => isSiteId(row.id))
+      .map((row) => Object.freeze({ id: row.id as SiteId, name: row.name })),
+  );
+}
+
+/** The sites the record shows on besides its home site, by name. */
+export async function showingsOfRecord(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly StoredShowing[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) bad();
+  const rows = await db.rows<{ site_id: string; name: string; shown_at: string }>(sql`
+    SELECT w.site_id::text AS site_id, s.name,
+           to_char(w.shown_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS shown_at
+    FROM public.record_site_showings w
+    JOIN public.sites s ON s.organization_id = w.organization_id AND s.id = w.site_id
+    WHERE w.organization_id = ${organizationId}::uuid AND w.record_id = ${recordId}::uuid
+    ORDER BY s.name COLLATE "C", w.site_id`);
+  return Object.freeze(
+    rows
+      .filter((row) => isSiteId(row.site_id))
+      .map((row) =>
+        Object.freeze({ siteId: row.site_id as SiteId, siteName: row.name, shownAt: row.shown_at }),
+      ),
+  );
+}
+
+/**
+ * Shows the record on the site: `true` when a row was added and logged,
+ * `false` when it already showed there. The database refuses (and throws) a
+ * record that isn't published on a site, or its own home site
+ * (`SHOWING_NOT_PUBLISHED`, `SHOWING_HOME_SITE`). Run it in the caller's
+ * transaction, after the caller's checks.
+ */
+export async function insertShowing(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  siteId: SiteId,
+  shownBy: UserId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId) || !isSiteId(siteId)) bad();
+  const added = await tx.rows<{ one: number }>(sql`
+    INSERT INTO public.record_site_showings (organization_id, record_id, site_id, shown_by)
+    VALUES (${organizationId}::uuid, ${recordId}::uuid, ${siteId}::uuid, ${shownBy}::uuid)
+    ON CONFLICT (organization_id, record_id, site_id) DO NOTHING
+    RETURNING 1 AS one`);
+  if (added.length === 0) return false;
+  await logShowing(tx, organizationId, recordId, siteId, "shown", shownBy);
+  return true;
+}
+
+/** Stops showing the record on the site: `true` when a row went (and was logged). */
+export async function deleteShowing(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  siteId: SiteId,
+  stoppedBy: UserId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId) || !isSiteId(siteId)) bad();
+  const gone = await tx.rows<{ one: number }>(sql`
+    DELETE FROM public.record_site_showings
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND site_id = ${siteId}::uuid
+    RETURNING 1 AS one`);
+  if (gone.length === 0) return false;
+  await logShowing(tx, organizationId, recordId, siteId, "stopped", stoppedBy);
+  return true;
+}
+
+async function logShowing(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  siteId: SiteId,
+  action: "shown" | "stopped",
+  actor: UserId,
+): Promise<void> {
+  await tx.execute(sql`
+    INSERT INTO public.record_site_showing_events
+      (organization_id, id, record_id, site_id, action, actor_id)
+    VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid, ${siteId}::uuid,
+            ${action}, ${actor}::uuid)`);
+}
+
+function entries(
+  rows: readonly {
+    record_id: string;
+    title: string;
+    home_site_id: string;
+    home_name: string;
+    site_id: string;
+    site_name: string;
+    shown_at: string;
+  }[],
+): readonly SiteShowingEntry[] {
+  const out: SiteShowingEntry[] = [];
+  for (const row of rows) {
+    if (!isRecordId(row.record_id) || !isSiteId(row.home_site_id) || !isSiteId(row.site_id)) {
+      continue;
+    }
+    out.push(
+      Object.freeze({
+        recordId: row.record_id,
+        title: row.title,
+        homeSiteId: row.home_site_id,
+        homeSiteName: row.home_name,
+        siteId: row.site_id,
+        siteName: row.site_name,
+        shownAt: row.shown_at,
+      }),
+    );
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * A site's two lists, newest first, at most `MAX_SHOWINGS_LIST` each (one
+ * more is read, so `more` says whether there were others): `elsewhere`, the
+ * site's own records shown on other sites; `here`, other sites' records
+ * shown on this one. Only rows of published records on a site (the
+ * database keeps no others).
+ */
+export async function showingsOfSite(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<{
+  readonly elsewhere: readonly SiteShowingEntry[];
+  readonly here: readonly SiteShowingEntry[];
+  readonly more: boolean;
+}> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const list = (where: Sql) =>
+    db.rows<{
+      record_id: string;
+      title: string;
+      home_site_id: string;
+      home_name: string;
+      site_id: string;
+      site_name: string;
+      shown_at: string;
+    }>(sql`
+      SELECT w.record_id::text AS record_id, r.title, r.site_id::text AS home_site_id,
+             hs.name AS home_name, w.site_id::text AS site_id, ws.name AS site_name,
+             to_char(w.shown_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS shown_at
+      FROM public.record_site_showings w
+      JOIN public.records r ON r.organization_id = w.organization_id AND r.id = w.record_id
+      JOIN public.sites hs ON hs.organization_id = r.organization_id AND hs.id = r.site_id
+      JOIN public.sites ws ON ws.organization_id = w.organization_id AND ws.id = w.site_id
+      WHERE w.organization_id = ${organizationId}::uuid AND ${where}
+        AND r.workflow_state = 'published'
+      ORDER BY w.shown_at DESC, w.record_id DESC, w.site_id DESC
+      LIMIT ${MAX_SHOWINGS_LIST + 1}`);
+  const elsewhere = await list(sql`r.site_id = ${siteId}::uuid`);
+  const here = await list(sql`w.site_id = ${siteId}::uuid`);
+  return Object.freeze({
+    elsewhere: entries(elsewhere.slice(0, MAX_SHOWINGS_LIST)),
+    here: entries(here.slice(0, MAX_SHOWINGS_LIST)),
+    more: elsewhere.length > MAX_SHOWINGS_LIST || here.length > MAX_SHOWINGS_LIST,
+  });
+}

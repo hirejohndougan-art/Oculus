@@ -259,6 +259,12 @@ export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";
 export type { FooterCreditOperations, FooterCreditView } from "./site-footer-credit.js";
 export type { RightsChoicesOperations, RightsChoicesView } from "./site-rights-choices.js";
 export type {
+  RecordSiteChoice,
+  RecordSitesView,
+  SiteShowingOperations,
+  SiteShowingsView,
+} from "./site-showings.js";
+export type {
   NewsPostView,
   SiteEventView,
   SiteNewsOperations,
