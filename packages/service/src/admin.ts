@@ -61,6 +61,7 @@ import {
   insertRoleAssignment,
   insertSite,
   listStoredPathSites,
+  storedPathSiteNames,
   writeSitePublicPath,
   isAssignmentCursor,
   isMember,
@@ -706,7 +707,7 @@ export function adminOperations(run: Runner): AdminOperations {
         // (current or former) nor one the settings file holds (S-197).
         let publicPath: string | null = null;
         if (asked === undefined && options?.suggest === true) {
-          const stored = new Set((await listStoredPathSites(tx)).map((p) => p.name));
+          const stored = new Set(await storedPathSiteNames(tx));
           for (const f of options?.fixed ?? []) stored.add(f.name);
           publicPath = suggestPathSiteName(made.value.name, (n) => stored.has(n)) ?? null;
         } else if (typeof asked === "string") {

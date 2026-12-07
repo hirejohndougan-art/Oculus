@@ -1154,6 +1154,7 @@ export {
   SITE_PUBLIC_PATH_TABLE_PRIVILEGES,
   listStoredPathSites,
   readSitePublicPath,
+  storedPathSiteNames,
   writeSitePublicPath,
   type StoredPathSite,
 } from "./site-public-paths.js";

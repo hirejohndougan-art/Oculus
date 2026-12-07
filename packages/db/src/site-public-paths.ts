@@ -181,3 +181,9 @@ export async function listStoredPathSites(db: Queryable): Promise<readonly Store
     ),
   );
 }
+
+/** Every stored name, current or former, with no cap: what a suggested name must avoid. */
+export async function storedPathSiteNames(db: Queryable): Promise<ReadonlySet<string>> {
+  const rows = await db.rows<{ name: string }>(sql`SELECT name FROM public.site_public_paths`);
+  return new Set(rows.map((r) => r.name));
+}
