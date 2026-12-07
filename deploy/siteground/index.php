@@ -80,6 +80,9 @@ foreach ([
 }
 $seconds = trim((string) ini_get('max_execution_time'));
 if (preg_match('/^\d{1,9}$/', $seconds)) $phpLimits['maxExecutionSeconds'] = (int) $seconds;
+// This front copies large bodies to a file (S-199, below): memory_limit
+// then limits no upload, and Oculus counts only post_max_size.
+$phpLimits['spoolsBodies'] = true;
 
 // A body over post_max_size is thrown away by PHP before this script runs:
 // say so plainly, as Oculus would, instead of handing Oculus an empty body.
@@ -107,12 +110,37 @@ if (isset($_SERVER['CONTENT_LENGTH'])) $headers['content-length'] = $_SERVER['CO
 // Headers the web server's own proxying may have added are not the client's.
 unset($headers['x-forwarded-for'], $headers['x-forwarded-proto'], $headers['x-forwarded-host'], $headers['x-real-ip']);
 
+// The body (S-199, D-282): up to 256 KiB goes inline, base64 in the
+// request. A larger one is copied in small pieces to a file of its own in
+// the body folder (outside public_html; the folder mode 700, the file 600)
+// and only its path is passed, so neither PHP nor Node ever holds a whole
+// upload in memory (a 6 MB PDF ran the host's memory out, 2026-12-04).
+// The file is deleted when this script ends, however it ends; cron
+// deletes any left behind by a script that was killed.
+$inlineMax = 256 * 1024;
+$bodyInline = '';
+$bodyFile = null;
+$input = @fopen('php://input', 'rb');
+if ($input !== false) {
+    $bodyInline = (string) stream_get_contents($input, $inlineMax + 1);
+    if (strlen($bodyInline) > $inlineMax) {
+        $bodyFile = oculusSpoolBody(oculusBodyDir($env), $bodyInline, $input);
+        $bodyInline = '';
+        if ($bodyFile === null) {
+            fclose($input);
+            fail(503, 'Oculus could not take this upload just now (no room to keep it for a moment). Try again later.');
+        }
+    }
+    fclose($input);
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $request = json_encode([
     'method' => $method,
     'url' => $_SERVER['REQUEST_URI'] ?? '/',
     'headers' => (object) $headers,
-    'body' => base64_encode(file_get_contents('php://input')),
+    'body' => base64_encode($bodyInline),
+    'bodyFile' => $bodyFile,
     'remoteAddress' => $_SERVER['REMOTE_ADDR'] ?? '',
     'https' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
     'phpLimits' => (object) $phpLimits,
@@ -173,6 +201,47 @@ proc_close($proc);
 $answer = json_decode($out, true);
 if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no answer.');
 oculusSend($answer, $env);
+
+/**
+ * The body folder (S-199, D-282): OCULUS_BODY_DIR, else .oculus-bodies in
+ * the home folder; the same rule as Oculus's spooled-body.ts.
+ */
+function oculusBodyDir($env) {
+    $own = trim((string) ($env['OCULUS_BODY_DIR'] ?? ''));
+    if ($own !== '') return $own;
+    return rtrim((string) $env['HOME'], '/') . '/.oculus-bodies';
+}
+
+/**
+ * Copies a body into a new file in $dir: $head (already read), then the
+ * rest of $input in small pieces. The file's path, or null when it can't be
+ * written whole (no room, no folder). The file is deleted when this script
+ * ends. Made with mode 600 by a new random name, never over another file
+ * or through a link (fopen 'x').
+ */
+function oculusSpoolBody($dir, $head, $input) {
+    $mask = umask(0077);
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    if (!is_dir($dir) || is_link($dir)) {
+        umask($mask);
+        return null;
+    }
+    $path = rtrim($dir, '/') . '/body-' . bin2hex(random_bytes(16)) . '.tmp';
+    $out = @fopen($path, 'xb');
+    umask($mask);
+    if ($out === false) return null;
+    register_shutdown_function(function () use ($path) {
+        @unlink($path);
+    });
+    $ok = @fwrite($out, $head) === strlen($head);
+    if ($ok) $ok = @stream_copy_to_stream($input, $out) !== false;
+    $ok = @fclose($out) && $ok;
+    if (!$ok) {
+        @unlink($path);
+        return null;
+    }
+    return $path;
+}
 
 /**
  * The commit this front's copy of Oculus is at: .git/HEAD (detached, as

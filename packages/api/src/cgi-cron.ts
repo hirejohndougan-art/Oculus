@@ -19,6 +19,9 @@
  * lets a pass in progress finish before it closes. Without the public pool
  * (no public sites) it does what it did before.
  *
+ * It deletes request bodies index.php spooled to a file and left behind
+ * (older than six hours: the PHP process was killed; S-199, D-282).
+ *
  * BUILT, NOT REVIEWED (John, 2026-12-01).
  */
 import { realpathSync } from "node:fs";
@@ -30,6 +33,7 @@ import { mailerFromEnv, type Mailer } from "./mail.js";
 import { pathSitesFromEnv, replaceStandIns, withPathSites, type PathSites } from "./path-sites.js";
 import { publicPoolOptions } from "./public-api.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
+import { bodyDirOf, sweepSpooledBodies } from "./spooled-body.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
 
 /**
@@ -91,6 +95,9 @@ export async function runCgiCron(
     // Before the server starts, so this run's own host check sees it (T-111e).
     await recordCronStart(db);
     started = true;
+    // Bodies index.php spooled for requests that never ended cleanly (the
+    // PHP process killed): it deletes its own otherwise (S-199, D-282).
+    await sweepSpooledBodies(bodyDirOf(env));
     mailer = mailerFromEnv(serverEnv, { log: defaultLog });
     app = await buildAdminServer({
       db,

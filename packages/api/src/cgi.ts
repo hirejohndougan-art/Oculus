@@ -7,8 +7,12 @@
  * The server is built, answers through Fastify's `inject` (no port), and is
  * closed again.
  *
- * Request (stdin):  { method, url, headers, body (base64), remoteAddress, https, phpLimits }
+ * Request (stdin):  { method, url, headers, body (base64) or bodyFile, remoteAddress, https, phpLimits }
  * Answer (stdout):  { status, headers, body (base64) }
+ *
+ * A body over 256 KiB comes as `bodyFile` instead of `body`: the path of a
+ * file index.php spooled it to, which is checked and streamed into the
+ * route, never read whole (S-199, D-282, spooled-body.ts).
  *
  * The background jobs (cleanup, two-step alert notices) are off here; the
  * host's cron runs them with `cgi-cron.js` instead.
@@ -28,6 +32,7 @@
  * sign-in rate limits included; every request pays the server's start-up.
  */
 import { realpathSync } from "node:fs";
+import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { argon2OnMainThread } from "@oculus/core";
 import { pathToFileURL } from "node:url";
@@ -50,6 +55,7 @@ import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
 import { phpLimitsFrom, type PhpLimits } from "./php-limits.js";
 import { STATIC_MARK_HEADER, VERSIONED_CACHE_CONTROL, staticMarkOf } from "./static-cache.js";
 import { publicPoolOptions } from "./public-api.js";
+import { bodyDirOf, openSpooledBody, type SpooledBody } from "./spooled-body.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { CGI_POOL_SIZE, staffPoolOptions } from "./staff-pool.js";
 
@@ -69,6 +75,11 @@ export interface CgiRequest {
   readonly headers: Readonly<Record<string, string>>;
   /** Base64; empty for none. */
   readonly body?: string;
+  /**
+   * The body spooled to a file by index.php (S-199, D-282): its path, in
+   * the body folder. Never together with `body`.
+   */
+  readonly bodyFile?: unknown;
   /** The client's address as the web server saw it. */
   readonly remoteAddress?: string;
   /** Whether the client used HTTPS. */
@@ -196,6 +207,10 @@ export async function answerCgiRequest(
     };
   }
   const serverEnv = frontServerEnv(env, paths);
+  // A spooled body (S-199, D-282): checked and opened before anything else
+  // is started, so a bad path costs no database connection.
+  const spooled = await requestBodyFile(request, env, err);
+  if (spooled === "refused") return errorAnswer(503, "Oculus could not read this request's body.");
   const phpLimits = phpLimitsFrom(request.phpLimits);
   const db = openDatabase(url, cgiPoolOptions());
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
@@ -222,7 +237,7 @@ export async function answerCgiRequest(
     if (refusal.status === "rejected") throw refusal.reason;
     if (built.status === "rejected") throw built.reason;
     if (app === undefined) throw new Error("The server was not built.");
-    return await answerWithServer(app, paths, route, method, request);
+    return await answerWithServer(app, paths, route, method, request, spooled);
   } catch (error) {
     defaultLog({
       event: "service_error",
@@ -231,10 +246,35 @@ export async function answerCgiRequest(
     } as never);
     return errorAnswer(503, "Oculus could not answer this request.");
   } finally {
+    await spooled?.close();
     await app?.close().catch(() => undefined);
     await mailer?.close().catch(() => undefined);
     await Promise.allSettled([db.close(), publicDb?.close()]);
   }
+}
+
+/**
+ * The request's spooled body (S-199, D-282), opened: undefined when the
+ * body came inline (or there is none), "refused" when `bodyFile` is given
+ * but fails a check (or comes with an inline body too); the reason goes to
+ * `err` (the host's log), never the path.
+ */
+export async function requestBodyFile(
+  request: Pick<CgiRequest, "body" | "bodyFile">,
+  env: Readonly<Record<string, string | undefined>>,
+  err: (line: string) => void,
+): Promise<SpooledBody | "refused" | undefined> {
+  if (request.bodyFile === undefined || request.bodyFile === null) return undefined;
+  if (request.body !== undefined && request.body !== "") {
+    err("Oculus refused a request: it had a body and a body file.");
+    return "refused";
+  }
+  const opened = await openSpooledBody(request.bodyFile, bodyDirOf(env));
+  if (!opened.ok) {
+    err(`Oculus refused a request's body file: ${opened.reason}.`);
+    return "refused";
+  }
+  return opened.body;
 }
 
 /**
@@ -250,6 +290,8 @@ export async function answerWithServer(
   route: PathRoute,
   method: string,
   request: CgiRequest,
+  /** The body spooled to a file (S-199, D-282), already opened; then `request.body` is unused. */
+  spooled?: SpooledBody,
 ): Promise<CgiAnswer> {
   // The admin host's own robots.txt gathers the sites' (S-173): crawlers
   // read only the root one, never /<name>/robots.txt.
@@ -285,10 +327,19 @@ export async function answerWithServer(
     route.kind === "site" ? { ...route.headers } : { ...request.headers };
   if (request.remoteAddress !== undefined) headers["x-forwarded-for"] = request.remoteAddress;
   headers["x-forwarded-proto"] = request.https === false ? "http" : "https";
-  const body =
-    request.body === undefined || request.body === ""
-      ? undefined
-      : Buffer.from(request.body, "base64");
+  let body: Buffer | Readable | undefined;
+  if (spooled !== undefined) {
+    // Streamed from the file a piece at a time, never read whole (S-199):
+    // its length is the file's, whatever the client said.
+    body = spooled.stream;
+    for (const name of Object.keys(headers)) {
+      const lower = name.toLowerCase();
+      if (lower === "content-length" || lower === "transfer-encoding") delete headers[name];
+    }
+    headers["content-length"] = String(spooled.size);
+  } else if (request.body !== undefined && request.body !== "") {
+    body = Buffer.from(request.body, "base64");
+  }
   const reply = await app.inject({
     method: method as InjectMethod,
     url: route.kind === "site" ? route.url : request.url,

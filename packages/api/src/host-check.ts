@@ -817,6 +817,11 @@ function configuredFileBytes(env: Env): number {
 /** Below this, uploads are too small to be much use (a scan, a photograph): a warning. */
 export const SMALL_UPLOAD_BYTES = 8 * 1024 * 1024;
 
+/** The fix when index.php spools bodies (S-199, D-282): only post_max_size counts. */
+const PHP_POST_FIX =
+  "Raise post_max_size in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
+
+/** The fix for an index.php from before S-199, which holds uploads in memory. */
 const PHP_FIX =
   "Raise post_max_size, and memory_limit to about four times that, in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
 
@@ -856,7 +861,7 @@ export function uploadsProbe(
       : `post_max_size ${limits.postMaxBytes === 0 ? "none" : bytesText(limits.postMaxBytes)}`,
     limits.memoryLimitBytes === undefined
       ? undefined
-      : `memory_limit ${limits.memoryLimitBytes < 0 ? "none" : bytesText(limits.memoryLimitBytes)}`,
+      : `memory_limit ${limits.memoryLimitBytes < 0 ? "none" : bytesText(limits.memoryLimitBytes)}${limits.spoolsBodies === true ? " (not used for uploads: they are copied to a file in small pieces)" : ""}`,
     limits.uploadMaxBytes === undefined
       ? undefined
       : `upload_max_filesize ${bytesText(limits.uploadMaxBytes)} (not used: Oculus sends files as the request's body)`,
@@ -878,7 +883,7 @@ export function uploadsProbe(
     status: php < SMALL_UPLOAD_BYTES ? "warning" : "fallback",
     using: `PHP's limit, ${bytesText(php)} a file`,
     detail: `${found} So the largest file that can be uploaded here is ${bytesText(php)} (Oculus's own limit is ${bytesText(own)}); staff are shown that limit, and a larger file is refused before it is sent.`,
-    fix: PHP_FIX,
+    fix: limits.spoolsBodies === true ? PHP_POST_FIX : PHP_FIX,
   };
 }
 
