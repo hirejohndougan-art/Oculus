@@ -23,7 +23,20 @@ export const FIELD_KINDS = [
   "record_link",
   // T-155d (D-318): fields that repeat together, as one value.
   "group",
+  // T-192a (D-335): kept as stored; their inputs and the template editor's
+  // choice of them come with T-192b (until then a value is edited as text,
+  // which the server checks).
+  "number",
+  "measurement",
+  "money",
+  "yes_no",
+  "duration",
+  "coordinates",
+  "email",
+  "phone",
 ] as const;
+/** The kinds the template editor offers for a new or changed field: the first ten and `group` (T-192b adds the rest). */
+export const OFFERED_FIELD_KINDS = FIELD_KINDS.slice(0, 11);
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 /** One field inside a group (T-155d). */

@@ -97,6 +97,12 @@ import {
   type ReadLimits,
 } from "./plain-data.js";
 import { parseEdtf } from "./edtf.js";
+import {
+  MAX_FIELD_NUMBER,
+  NEW_FIELD_KINDS,
+  checkNewKindValue,
+  isNewFieldKind,
+} from "./field-kinds.js";
 import { checkRightsValue } from "./field-checkers.js";
 import { RIGHTS_FIELD_KEY } from "./rights.js";
 // vocabularies.ts imports this module too. Neither reads the other's exports
@@ -135,6 +141,8 @@ export const FIELD_KINDS = [
   "record_link",
   // T-155d1 (D-318): fields that repeat together, as one value.
   "group",
+  // T-192a (D-335): see field-kinds.ts.
+  ...NEW_FIELD_KINDS,
 ] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
@@ -199,6 +207,9 @@ export interface FieldDefinition {
   readonly identifierTypes?: readonly string[];
   /** `text` and `long_text` fields only: a lower length limit than the default. */
   readonly maxLength?: number;
+  /** `number` fields only: the smallest and largest value allowed (T-192a). */
+  readonly min?: number;
+  readonly max?: number;
   /** `record_link` fields only: the record kinds a value may link to. Left out: any kind. */
   readonly recordKinds?: readonly RecordKind[];
   /**
@@ -325,6 +336,8 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "vocabularies",
   "identifierTypes",
   "maxLength",
+  "min",
+  "max",
   "recordKinds",
   "sortable",
   "subfields",
@@ -340,6 +353,8 @@ const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, rea
   ["vocabularies", ["controlled_term"]],
   ["identifierTypes", ["identifier"]],
   ["maxLength", ["text", "long_text"]],
+  ["min", ["number"]],
+  ["max", ["number"]],
   ["recordKinds", ["record_link"]],
   ["subfields", ["group"]],
   // S-214: the kinds whose values sort (a number kind joins when T-192 adds one).
@@ -897,6 +912,17 @@ function checkField(
       );
     }
   }
+  if (kind === "number") checkNumberLimits(f, path, issues);
+  if (STAFF_ONLY_KINDS.has(kind) && f.visibility === "public") {
+    // T-192a (D-335, S-296): money is a finances value (T-142), and an
+    // email address or phone number is often a person's own; neither is
+    // published until John decides on a public opt-in.
+    issues.add(
+      [...path, "visibility"],
+      "kind_staff_only",
+      `A ${kind} field is staff only for now, so its visibility must be "staff".`,
+    );
+  }
   return key;
 }
 
@@ -983,6 +1009,29 @@ export function subfieldDefinition(group: FieldDefinition, sub: GroupSubfield): 
     ...(sub.options === undefined ? {} : { options: sub.options }),
     ...(sub.maxLength === undefined ? {} : { maxLength: sub.maxLength }),
   });
+}
+
+/** Kinds whose fields can't be public (D-335, S-296). */
+const STAFF_ONLY_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>(["money", "email", "phone"]);
+
+/** A number field's `min` and `max`: finite numbers within the kind's range, min not above max. */
+function checkNumberLimits(
+  f: Readonly<Record<string, JsonValue | undefined>>,
+  path: readonly (string | number)[],
+  issues: IssueList,
+): void {
+  let ok = true;
+  for (const prop of ["min", "max"] as const) {
+    const v = f[prop];
+    if (v === undefined) continue;
+    if (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > MAX_FIELD_NUMBER) {
+      issues.add([...path, prop], "invalid_number", `${prop} must be a number.`);
+      ok = false;
+    }
+  }
+  if (ok && typeof f.min === "number" && typeof f.max === "number" && f.min > f.max) {
+    issues.add([...path, "max"], "min_above_max", "max can't be less than min.");
+  }
 }
 
 /**
@@ -1752,6 +1801,10 @@ function checkShape(
   issues: IssueList,
 ): void {
   const label = shown(field.label);
+  if (isNewFieldKind(field.kind)) {
+    checkNewKindValue(field.kind, value, field, path, label, issues);
+    return;
+  }
   switch (field.kind) {
     case "text": {
       const max = field.maxLength ?? MAX_TEXT_LENGTH;

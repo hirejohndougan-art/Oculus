@@ -29,6 +29,14 @@ export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
   place: "Place",
   record_link: "Link to another record",
   group: "Group of fields (filled in together)",
+  number: "Number",
+  measurement: "Measurement",
+  money: "Money (staff only)",
+  yes_no: "Yes or no",
+  duration: "Length of time",
+  coordinates: "Map coordinates",
+  email: "Email address (staff only)",
+  phone: "Phone number (staff only)",
 };
 
 /** The kinds a group's part may be (T-155d). */
@@ -54,6 +62,8 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   recordKinds: ["record_link"],
   sortable: ["date"],
   subfields: ["group"],
+  min: ["number"],
+  max: ["number"],
 };
 
 type Plain = Readonly<Record<string, unknown>>;

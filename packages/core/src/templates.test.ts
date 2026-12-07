@@ -328,7 +328,7 @@ describe("validateTemplate: field definitions", () => {
   });
 
   it("rejects an unknown kind", () => {
-    expect(fieldCodes(field({ kind: "number" }))).toEqual(["invalid_kind"]);
+    expect(fieldCodes(field({ kind: "integer" }))).toEqual(["invalid_kind"]);
   });
 
   it("allows kind-specific properties only on their kinds", () => {
@@ -438,7 +438,7 @@ describe("validateTemplate: field definitions", () => {
       label: "",
       organizationId: ORG,
       appliesTo: ["thing"],
-      fields: [field({ kind: "number", visibility: "everyone" })],
+      fields: [field({ kind: "integer", visibility: "everyone" })],
     });
     expect(paths(r).sort()).toEqual(
       ["appliesTo.0", "fields.0.kind", "fields.0.visibility", "key", "label"].sort(),

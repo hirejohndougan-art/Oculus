@@ -16,7 +16,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
-import { readAuthorities } from "@oculus/db/on-demand";
+import { readAuthorities, recordsWithNames } from "@oculus/db/on-demand";
 import {
   grantWriterRole,
   insertOrganization,
@@ -33,6 +33,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { namesToLink } from "./free-text-names.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
 interface Setup {
@@ -587,6 +588,123 @@ describe("nameGroups (T-138e2)", () => {
       await service.nameGroups(c1, { ...opts, textField: "names_text", linkField: "subjects" }),
     );
     expect(JSON.stringify(again)).not.toContain(g);
+  });
+
+  it("S-276: reads on past records already done, pairs a link spelled otherwise, leaves out waiting changes", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root, w.s1);
+    const make = async (title: string, fields: Record<string, unknown>) =>
+      ok(
+        await service.createRecord(root, {
+          kind: "object",
+          title,
+          templateKey: "t-object",
+          fields,
+        }),
+      ).record.id;
+    // A name linked to an authority spelled otherwise: one link no name matched
+    // explains one name, so the record is done.
+    const typo = await make("Invented letter T1", {
+      names_text: ["Ada Teler"],
+      subjects: [{ recordId: w.unused, label: "Teller, Ada" }],
+    });
+    // Two names and one such link: which is done can't be told, so both show.
+    const two = await make("Invented letter T2", {
+      names_text: ["Ada Teler", "Bob Invented-Brown"],
+      subjects: [{ recordId: w.unused, label: "Teller, Ada" }],
+    });
+    // A name of punctuation and honorifics only never shows, nor holds a place.
+    const marks = await make("Invented letter T3", { names_text: ["?!", "Dr."] });
+    // A record whose change waits for review: left out and counted.
+    const waiting = await make("Invented letter T4", { names_text: ["Cora Invented-Waits"] });
+    await s.owner.execute(sql`
+      INSERT INTO public.pending_record_changes
+        (organization_id, id, record_id, base_version, request, proposed_by)
+      VALUES (${w.org}::uuid, ${newRecordId()}::uuid, ${waiting}::uuid, 1,
+              '{"draft": {}, "options": {}}'::jsonb, ${w.cataloger}::uuid)`);
+    const c1 = at(w.org, w.cataloger, w.s1);
+    const opts = { templateKey: "t-object", textField: "names_text", linkField: "subjects" };
+    const groups = ok(await service.nameGroups(c1, opts));
+    const shown = groups.groups.flatMap((g) => g.records.map((r) => r.recordId));
+    expect(shown).not.toContain(typo);
+    expect(shown).not.toContain(marks);
+    expect(shown).not.toContain(waiting);
+    expect(shown.filter((id) => id === two)).toHaveLength(2);
+    expect(groups.waitingForReview).toBe(1);
+    // Asked for all: every name, the waiting record's too, and nothing counted.
+    const all = ok(await service.nameGroups(c1, { ...opts, onlyUnlinked: false }));
+    const allShown = all.groups.flatMap((g) => g.records.map((r) => r.recordId));
+    expect(allShown).toContain(typo);
+    expect(allShown).toContain(waiting);
+    expect(allShown).not.toContain(marks);
+    expect(all.waitingForReview).toBe(0);
+    // The database reads on in record ID order from where the last chunk ended.
+    const sites = [w.s1];
+    const first = await recordsWithNames(
+      s.writer,
+      w.org,
+      sites,
+      "t-object",
+      "names_text",
+      "subjects",
+      {
+        limit: 2,
+      },
+    );
+    expect(first.records).toHaveLength(2);
+    expect(first.more).toBe(true);
+    const rest = await recordsWithNames(
+      s.writer,
+      w.org,
+      sites,
+      "t-object",
+      "names_text",
+      "subjects",
+      {
+        after: first.last,
+        limit: 100,
+      },
+    );
+    expect(rest.more).toBe(false);
+    const ids = [...first.records, ...rest.records].map((r) => r.recordId);
+    expect(ids).toEqual([...ids].sort());
+    expect(new Set(ids)).toEqual(new Set([typo, two, marks, waiting]));
+    expect(
+      rest.records.concat(first.records).find((r) => r.recordId === waiting)?.pendingChange,
+    ).toBe(true);
+  });
+
+  it("S-276: namesToLink, without a database", () => {
+    const rec = (names: string[], links: [string, string][]) => ({
+      names,
+      linked: links.map(([id]) => id),
+      linkedLabels: links.map(([, label]) => label),
+    });
+    const keys = (r: ReturnType<typeof rec>, only = true, repeatable = true) =>
+      namesToLink(r, only, repeatable).map((n) => n.key);
+    expect(keys(rec(["John Smith", "Smith, John", "?!"], []))).toEqual(["john smith"]);
+    expect(keys(rec(["Ada Teler"], [["x", "Teller, Ada"]]))).toEqual([]);
+    expect(keys(rec(["Ada Teler", "Bob Brown"], [["x", "Teller, Ada"]]))).toEqual([
+      "ada teler",
+      "bob brown",
+    ]);
+    // A matched link explains only its own name; another link the rest.
+    expect(
+      keys(
+        rec(
+          ["Ada Teller", "Bob Brwn"],
+          [
+            ["x", "Teller, Ada"],
+            ["y", "Brown, Bob"],
+          ],
+        ),
+      ),
+    ).toEqual([]);
+    // A link without a label matches no name but still explains one.
+    expect(keys(rec(["Ada Teler"], [["x", ""]]))).toEqual([]);
+    expect(keys(rec(["Ada Teler"], [["x", "Teller, Ada"]]), false)).toEqual(["ada teler"]);
+    expect(keys(rec(["Ada Teler"], [["x", "Teller, Ada"]]), true, false)).toEqual(["ada teler"]);
   });
 
   it("refuses a template, field or option it can't use", async () => {

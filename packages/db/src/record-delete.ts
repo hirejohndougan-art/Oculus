@@ -322,6 +322,38 @@ export async function deleteRecord(
         ),
       );
     }
+    // Memberships (T-142b, D-338): the foreign key would refuse anyway; said
+    // first, naming nothing of them.
+    if (await hasMemberships(db, org, recordId)) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_memberships",
+          "This agent has memberships. They are kept for good, so the agent is kept too.",
+        ),
+      );
+    }
+    // Collection management events (T-159a, D-331): kept for good, so the
+    // record is too; said first, naming no event.
+    const events = await collectionEventUses(db, org, recordId);
+    if (events.events) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_events",
+          "Collection management events are recorded for this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
+    if (events.agent) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "event_agent",
+          "Collection management events name this agent as who did them. They are kept for good, so the agent is kept too.",
+        ),
+      );
+    }
     const storage = await storageUses(db, org, recordId);
     if (storage.moves) {
       problems.push(
@@ -405,6 +437,20 @@ function ownValue(value: unknown, key: string): unknown {
   }
 }
 
+/** Whether the record is an agent with a membership (record deletion). */
+async function hasMemberships(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const rows = await db.rows(sql`
+    SELECT 1 FROM public.memberships
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    LIMIT 1`);
+  return rows.length > 0;
+}
+
 /** Whether an exhibition shows the record, or names it as a curator (record deletion). */
 async function exhibitionUses(
   db: Queryable,
@@ -423,4 +469,24 @@ async function exhibitionUses(
               WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
                 AND role = 'curator') AS curator`);
   return { shown: row?.shown === true, curator: row?.curator === true };
+}
+
+/** Whether events name the record, as the record they happened to or as who did them (record deletion). */
+async function collectionEventUses(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<{ readonly events: boolean; readonly agent: boolean }> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) {
+    return { events: false, agent: false };
+  }
+  const [row] = await db.rows<{ events: boolean; agent: boolean }>(sql`
+    SELECT
+      EXISTS (SELECT 1 FROM public.collection_events
+              WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid)
+        AS events,
+      EXISTS (SELECT 1 FROM public.collection_events
+              WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid)
+        AS agent`);
+  return { events: row?.events === true, agent: row?.agent === true };
 }

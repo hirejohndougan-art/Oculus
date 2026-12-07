@@ -29,6 +29,8 @@
  *   that can't be converted without dropping values.
  * - `option_removed`: a list option is gone (`option` names it).
  * - `max_length_lowered`: `maxLength` drops below some stored values.
+ * - `number_range_narrowed`: a number field's `min` rises or `max` falls
+ *   (T-192a, D-335).
  * - `vocabulary_removed`, `identifier_type_removed`: `vocabularies` or
  *   `identifierTypes` narrows (`removedCodes` names the codes dropped; a
  *   list where there was none narrows from "any"); `recordIds` are the
@@ -111,6 +113,7 @@ export const TEMPLATE_CHANGE_CODES = [
   "repeatable_changed",
   "option_removed",
   "max_length_lowered",
+  "number_range_narrowed",
   "vocabulary_removed",
   "identifier_type_removed",
   "record_kind_removed",
@@ -133,7 +136,7 @@ export interface TemplateChange {
   readonly message: string;
   /**
    * Records holding a value for `key`. For `option_removed`, those using
-   * `option`; for `max_length_lowered`, `vocabulary_removed`,
+   * `option`; for `max_length_lowered`, `number_range_narrowed`, `vocabulary_removed`,
    * `identifier_type_removed` and `record_kind_removed`, those holding a
    * value the new field refuses (for `record_kind_removed` without a link
    * checker, every record holding a link);
@@ -387,6 +390,17 @@ function stranding(
         code: "max_length_lowered",
         key,
         refuses: (item) => typeof item === "string" && item.length > max,
+      });
+    }
+  }
+  if (now.kind === "number") {
+    const min = now.min ?? -Infinity;
+    const max = now.max ?? Infinity;
+    if (min > (was.min ?? -Infinity) || max < (was.max ?? Infinity)) {
+      out.push({
+        code: "number_range_narrowed",
+        key,
+        refuses: (item) => typeof item === "number" && (item < min || item > max),
       });
     }
   }
@@ -686,6 +700,8 @@ function message(f: Found, count: number | undefined, several: number): string {
       }`;
     case "max_length_lowered":
       return `The field ${key} gets a lower length limit. ${stranded(count, "hold a value longer than the new limit")}`;
+    case "number_range_narrowed":
+      return `The field ${key} allows a narrower range of numbers. ${stranded(count, "hold a number outside the new range")}`;
     case "vocabulary_removed":
       return `The field ${key} allows fewer vocabularies. ${stranded(count, "hold a term the field no longer allows")}`;
     case "identifier_type_removed":
