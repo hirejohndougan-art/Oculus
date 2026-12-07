@@ -1,0 +1,197 @@
+// The Authorities screen over HTTP (T-138a, D-293): `GET /api/authorities`
+// and `GET /api/authorities/:id/uses`. The working site's authorities with
+// their link counts; another site's, another organization's and a missing
+// authority all answer 404 alike; people with no catalog permission get
+// 403; nothing is answered without a session. Everything is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oculus/core";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
+import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+
+let w: World;
+let app: FastifyInstance;
+const tokens: Record<string, string> = {};
+let agentA1 = "";
+let agentA2 = "";
+let objectA1 = "";
+const PRIVATE_LABEL = "Invented private label on site two";
+
+const field = (key: string, kind: string, extra: Record<string, unknown> = {}) => ({
+  key,
+  label: key,
+  kind,
+  visibility: "public",
+  required: false,
+  repeatable: false,
+  inherited: false,
+  ...extra,
+});
+
+beforeAll(async () => {
+  w = await makeWorld();
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({ db: w.db, service: w.service, log: () => undefined }),
+  });
+  const make = async (name: string, user: UserId, org: OrganizationId) => {
+    tokens[name] = (await fullSession(w.db, user, org)).token;
+  };
+  await make("cataloger", w.cataloger, w.a);
+  await make("other", w.other, w.a);
+  await make("stranger", w.stranger, w.b);
+  await make("donor", w.donor, w.a);
+  const me = { organizationId: w.a, actor: `user:${w.root}` };
+  for (const template of [
+    { key: "t-auth", label: "Authority", appliesTo: ["agent"], fields: [field("note", "text")] },
+    {
+      key: "t-obj",
+      label: "Object",
+      appliesTo: ["object"],
+      fields: [field("creator", "record_link")],
+    },
+  ]) {
+    const saved = await w.service.saveTemplate(me, template, { expectedVersion: 0 });
+    if (!saved.ok) throw new Error(JSON.stringify(saved.issues));
+  }
+  const create = async (siteId: typeof w.a1, draft: Record<string, unknown>) => {
+    const made = await w.service.createRecord({ ...me, siteId }, draft);
+    if (!made.ok) throw new Error(JSON.stringify(made.issues));
+    return made.value.record.id;
+  };
+  const agent = (title: string) => ({
+    kind: "agent",
+    agentType: "person",
+    title,
+    templateKey: "t-auth",
+    fields: {},
+  });
+  agentA1 = await create(w.a1, agent("Invented Ada Teller"));
+  agentA2 = await create(w.a2, agent("Invented Site-Two Person"));
+  objectA1 = await create(w.a1, {
+    kind: "object",
+    title: "Invented lantern",
+    templateKey: "t-obj",
+    fields: { creator: { recordId: agentA1, label: "Invented Ada Teller" } },
+  });
+  await create(w.a2, {
+    kind: "object",
+    title: "Invented photograph",
+    templateKey: "t-obj",
+    fields: { creator: { recordId: agentA1, label: PRIVATE_LABEL } },
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+async function get(url: string, as: string | undefined, site: string) {
+  const token = as === undefined ? undefined : (tokens[as] ?? "");
+  const res = await app.inject({
+    method: "GET",
+    url,
+    headers: {
+      origin: SAME_ORIGIN.origin,
+      [SITE_HEADER]: site,
+      ...(token === undefined
+        ? {}
+        : {
+            cookie: `${OCULUS_COOKIES.session}=${token}`,
+            [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          }),
+    },
+  });
+  return { status: res.statusCode, body: res.body, json: res.json<Record<string, unknown>>() };
+}
+
+describe("GET /api/authorities", () => {
+  it("lists the working site's agents with their link counts", async () => {
+    const r = await get("/api/authorities", "cataloger", w.a1);
+    expect(r.status).toBe(200);
+    expect(r.json.kind).toBe("agent");
+    expect(r.json.next).toBeNull();
+    expect(r.json.counts).toEqual({ agent: 1, place: 0, event: 0 });
+    const list = r.json.authorities as {
+      recordId: string;
+      linkedRecords: number;
+      attention: string[];
+    }[];
+    expect(list.map((a) => [a.recordId, a.linkedRecords, a.attention])).toEqual([
+      [agentA1, 1, ["no_uri"]],
+    ]);
+    expect(r.body).not.toContain(agentA2);
+    const filtered = await get(
+      "/api/authorities?kind=agent&attention=unused&q=ada&limit=5",
+      "cataloger",
+      w.a1,
+    );
+    expect(filtered.status).toBe(200);
+    expect(filtered.json.authorities).toEqual([]);
+  });
+
+  it("refuses malformed queries", async () => {
+    for (const query of [
+      "kind=AGENT",
+      "kind=agent%3Bdrop",
+      "attention=a-b",
+      "after=-1",
+      "after=01",
+      "q=%20",
+      "limit=0",
+      "limit=500",
+    ]) {
+      expect((await get(`/api/authorities?${query}`, "cataloger", w.a1)).status, query).toBe(400);
+    }
+    expect((await get("/api/authorities?kind=object", "cataloger", w.a1)).status).toBe(422);
+  });
+
+  it("answers nothing without a session, and 403 without catalog permission", async () => {
+    expect((await get("/api/authorities", undefined, w.a1)).status).toBe(401);
+    expect((await get("/api/authorities", "donor", w.a1)).status).toBe(403);
+  });
+
+  it("never lists a site the person doesn't work on", async () => {
+    const r = await get("/api/authorities", "other", w.a1);
+    expect(r.status).not.toBe(200);
+    expect(r.body).not.toContain(agentA1);
+    const stranger = await get("/api/authorities", "stranger", w.a1);
+    expect(stranger.status).not.toBe(200);
+    expect(stranger.body).not.toContain(agentA1);
+  });
+});
+
+describe("GET /api/authorities/:id/uses", () => {
+  it("lists the site's records that link to an authority", async () => {
+    const r = await get(`/api/authorities/${agentA1}/uses`, "cataloger", w.a1);
+    expect(r.status).toBe(200);
+    expect((r.json.authority as { recordId: string }).recordId).toBe(agentA1);
+    expect((r.json.records as { recordId: string }[]).map((x) => x.recordId)).toEqual([objectA1]);
+    expect(r.json.next).toBeNull();
+    // The other site's record and the label it gives are never shown here.
+    expect(r.body).not.toContain(PRIVATE_LABEL);
+  });
+
+  it("answers 404 alike for anything the person can't open here", async () => {
+    const missing = await get(`/api/authorities/${newRecordId()}/uses`, "cataloger", w.a1);
+    expect(missing.status).toBe(404);
+    for (const [id, who, site] of [
+      [objectA1, "cataloger", w.a1],
+      [agentA2, "cataloger", w.a1],
+      [agentA1, "other", w.a2],
+      ["not-an-id", "cataloger", w.a1],
+    ] as const) {
+      const r = await get(`/api/authorities/${id}/uses`, who, site);
+      expect(r.status, `${id} as ${who}`).toBe(404);
+      expect(r.body).toBe(missing.body);
+    }
+    expect((await get(`/api/authorities/${agentA1}/uses?after=x`, "cataloger", w.a1)).status).toBe(
+      400,
+    );
+  });
+});

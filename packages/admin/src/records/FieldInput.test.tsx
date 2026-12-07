@@ -82,3 +82,44 @@ describe("the rights field", () => {
     expect(within(cc).getAllByRole("listitem")).toHaveLength(8);
   });
 });
+
+describe("a record link field (T-138a)", () => {
+  const LINK: FieldDefinition = {
+    key: "creator",
+    label: "Creator",
+    kind: "record_link",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+  };
+  const SITE_ID = "33333333-3333-4333-8333-333333333333";
+  const AGENT = "22222222-2222-4222-8222-222222222222";
+
+  function renderLink(recordId: string) {
+    render(
+      <FieldInput
+        field={LINK}
+        value={{ recordId, label: "Invented Ada Teller" }}
+        onChange={() => undefined}
+        onBlur={() => undefined}
+        errors={undefined}
+        inherited={undefined}
+        siteId={SITE_ID}
+        isReadOnly={false}
+      />,
+    );
+  }
+
+  it("opens the record it links to, such as an authority", () => {
+    renderLink(AGENT);
+    expect(screen.getByRole("link", { name: "Open the linked record" }).getAttribute("href")).toBe(
+      `/sites/${SITE_ID}/records/${AGENT}`,
+    );
+  });
+
+  it("offers no link while the ID isn't one", () => {
+    renderLink("../people");
+    expect(screen.queryByRole("link", { name: "Open the linked record" })).toBeNull();
+  });
+});

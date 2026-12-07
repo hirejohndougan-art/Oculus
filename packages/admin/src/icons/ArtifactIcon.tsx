@@ -5,9 +5,17 @@
  * from a record's text keep their meaning. The picture is a `data:` URL
  * made from fixed markup in the repository; the admin's policy allows
  * `data:` images (admin-files.ts), and the style is set through the CSSOM.
+ *
+ * The drawings arrive in a file of their own after the first screen
+ * (D-294): until then the span keeps its size and shows nothing.
  */
-import type { CSSProperties } from "react";
-import { artifactIconDataUrl } from "./artifact-icons";
+import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
+import {
+  artifactIconDataUrl,
+  artifactIconDrawingsLoaded,
+  loadArtifactIconDrawings,
+  onArtifactIconDrawings,
+} from "./artifact-icons";
 import styles from "./ArtifactIcon.module.css";
 
 export function ArtifactIcon(props: {
@@ -16,10 +24,14 @@ export function ArtifactIcon(props: {
   readonly className?: string;
 }) {
   const size = props.size ?? 24;
+  const ready = useSyncExternalStore(onArtifactIconDrawings, artifactIconDrawingsLoaded);
+  useEffect(() => {
+    if (!ready) void loadArtifactIconDrawings();
+  }, [ready]);
   const style: CSSProperties = {
     width: `${String(size)}px`,
     height: `${String(size)}px`,
-    backgroundImage: `url("${artifactIconDataUrl(props.id, size)}")`,
+    ...(ready ? { backgroundImage: `url("${artifactIconDataUrl(props.id, size)}")` } : {}),
   };
   return (
     <span

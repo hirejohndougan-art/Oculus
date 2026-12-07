@@ -15,6 +15,7 @@
  * `not_permitted`. Messages name no record, person or site.
  */
 import {
+  grantPermissions,
   hasScopedGrants,
   issue,
   isUserId,
@@ -32,6 +33,7 @@ import {
 import {
   loadAccess,
   lockArrangement,
+  organizationSiteIds,
   lockRecord,
   placesHolding,
   readRecordPlace,
@@ -450,4 +452,28 @@ export async function publishPermission(
     },
     ["records.publish"],
   );
+}
+
+/**
+ * The whole sites on which the person holds `permission` for every record
+ * (D-074, D-079): a system manager every record (`"all"`); anyone else the
+ * sites of their whole-catalog grants holding it (every site of the
+ * organization for a grant on every site, never records on no site).
+ * Scoped grants (a unit's subtree) don't count: filtering by subtree in the
+ * query is a later task, and filtering a page afterwards would show, by a
+ * short page, that hidden records matched. (Moved here from service.ts for
+ * the Authorities screen, T-138a.)
+ */
+export async function wholeSites(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  access: Access,
+  permission: Permission,
+): Promise<"all" | readonly string[]> {
+  if (access.systemManager) return "all";
+  const holding = access.grants.filter(
+    (g) => g.scope === null && grantPermissions(g).includes(permission),
+  );
+  if (holding.some((g) => g.siteId === null)) return organizationSiteIds(tx, organizationId);
+  return [...new Set(holding.map((g) => g.siteId as string))];
 }

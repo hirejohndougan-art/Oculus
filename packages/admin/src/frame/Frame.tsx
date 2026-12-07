@@ -340,6 +340,12 @@ export function Frame() {
                 Shared with this site
               </NavLink>
             </li>
+            <li>
+              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
+                <NavIcon id="address-book" />
+                Authorities
+              </NavLink>
+            </li>
             {abilities.data?.createKinds.includes("archival_unit") === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
