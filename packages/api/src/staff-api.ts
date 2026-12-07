@@ -204,7 +204,7 @@ import {
   type RecordId,
   grantPermissions,
   reportCsv,
-  MAX_MARC_FILE_BYTES,
+  MAX_MARC_UPLOAD_BYTES,
   STANDARD_PRESETS,
   agentToEacCpf,
   writeEacCpf,
@@ -1272,7 +1272,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     if (declared === 0) throw new Refusal(400, "empty_file");
     if (
       declared !== undefined &&
-      declared > (from === "marc" ? MAX_MARC_FILE_BYTES : MAX_EAD_IMPORT_BYTES)
+      declared > (from === "marc" ? MAX_MARC_UPLOAD_BYTES : MAX_EAD_IMPORT_BYTES)
     ) {
       throw new Refusal(413, "payload_too_large");
     }

@@ -33,7 +33,6 @@ import {
   isPlainObject,
   isTemplateKey,
   issue,
-  marcToEad,
   type ArchivalLevel,
   type EadImportPlan,
   type EadImportReport,
@@ -302,20 +301,6 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
     return refusal(["from"], "invalid_request", 'from is "marc" or left out.');
   }
   const bytes = new Uint8Array(content);
-  let marc: { eadContent: Uint8Array; marcNotices: readonly Issue[] } | undefined;
-  if (from === "marc") {
-    const converted = marcToEad(bytes);
-    if (!converted.ok) {
-      return {
-        ok: false,
-        issues: converted.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
-      };
-    }
-    marc = {
-      eadContent: new TextEncoder().encode(converted.value.xml),
-      marcNotices: Object.freeze([...converted.value.notices]),
-    };
-  }
   return {
     ok: true,
     value: Object.freeze({
@@ -326,8 +311,36 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
       ...(flags.fillMissing === true ? { fillMissing: true } : {}),
       ...(flags.asCopy === true ? { asCopy: true } : {}),
       ...(sessionId === undefined ? {} : { sessionId }),
-      ...(marc === undefined ? {} : { from: "marc" as const, ...marc }),
+      ...(from === "marc" ? { from: "marc" as const } : {}),
       sha256: createHash("sha256").update(bytes).digest("hex"),
+    }),
+  };
+}
+
+/**
+ * `readImportInput`, then a MARC file (`from: "marc"`, T-135b) read into
+ * EAD 2002 for planning; the MARC file stays the original. The MARC reader
+ * is loaded here, not at start-up (S-188b).
+ */
+export async function readImportInputWithMarc(
+  input: unknown,
+): Promise<ServiceResult<CheckedImportInput>> {
+  const checked = readImportInput(input);
+  if (!checked.ok || checked.value.from !== "marc") return checked;
+  const { marcToEad } = await import("@oculus/core/marc");
+  const converted = marcToEad(checked.value.content);
+  if (!converted.ok) {
+    return {
+      ok: false,
+      issues: converted.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
+    };
+  }
+  return {
+    ok: true,
+    value: Object.freeze({
+      ...checked.value,
+      eadContent: new TextEncoder().encode(converted.value.xml),
+      marcNotices: Object.freeze([...converted.value.notices]),
     }),
   };
 }
