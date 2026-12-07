@@ -94,6 +94,9 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
             see every record that uses each.
           </p>
         </div>
+        <div className={styles.actions}>
+          <TextLink href={`/sites/${siteId}/data-cleaning`}>Data cleaning</TextLink>
+        </div>
       </div>
 
       <form

@@ -13,6 +13,7 @@ import { EadImport } from "../records/EadImport";
 import { BatchUpload } from "../records/BatchUpload";
 import { Authorities } from "../authorities/Authorities";
 import { AuthorityScreen } from "../authorities/AuthorityScreen";
+import { DataCleaning } from "../authorities/DataCleaning";
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
 import { NewRecordScreen, RecordScreen } from "../records/RecordEditor";
@@ -114,6 +115,17 @@ export function SiteAuthorities() {
     <SiteGuard
       render={(site) => (
         <Authorities key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/data-cleaning`: LC terms with no URI and link labels that differ (T-138e1). */
+export function SiteDataCleaning() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <DataCleaning key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
       )}
     />
   );
