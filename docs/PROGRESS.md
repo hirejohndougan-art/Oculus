@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 12:00 CT — G6 — S-222 A button for S-183's Omeka move in the admin
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: admin `settings/OmekaDetails.tsx` at `/settings/templates/:key/omeka-details`, linked from the template editor; tests in `OmekaDetails.test.tsx` (15). The server (S-183) is unchanged.
+- Decisions: D-306 (first reserved D-303 and S-258, already held by E4 and G4: moved to D-306 and S-261; S-261 released, unused)
+- Review: two independent subagents. First: ticks could change while the password form was open and the old list was sent (fixed: ticks locked from the confirmation, the confirmed ticks sent); unknown template and no staff notes field explained; issues listed; mapping-only move allowed; unchanged counted. Second: safe; minor fixes (unticks kept across plans, confirmation names records and terms, Move locked while confirming)
+- Gate: PASS on the branch (npm run gate, main as of 11:00 CT): tests_passing 8563 then; after merging later main (8676 floor, not raised here): typecheck, format, admin lint, settings tests
+- Next: John: deploy, then System settings › Templates › Item › "Omeka details in staff notes"
+
 ## 2026-12-07 11:56 CT — E2 — T-135a, T-143a, T-145a, T-150a, T-150c (MARC export, custom reports, the installable admin, more than one system manager)
 - Result: done (merged, not reviewed in Stage 3; T-135a, T-145a, T-150a and T-150c risky)
 - What changed: MARC export of a collection-level record (staff and public); custom reports over records with CSV; the admin's service worker and install; more than one system manager (migration 0321 (built as 0308)) with S-165's option B
