@@ -189,4 +189,31 @@ describe("GET /records/:id/eac-cpf on a public host (T-136c2)", () => {
     }
     expect((await get("localhost", `/records/${board}/eac-cpf`)).statusCode).toBe(404);
   });
+
+  it("names no relationship when its term is shared with another field, and says some are left out", async () => {
+    const current = await w.service.readDublinCoreMapping(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      ISAAR_CPF_AGENT_PRESET.key,
+    );
+    const version = current.ok ? current.value.version : 0;
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ISAAR_CPF_AGENT_PRESET.key,
+        {
+          entries: [
+            { field: "history", term: "description" },
+            { field: "predecessors", term: "relation" },
+            { field: "successors", term: "relation" },
+          ],
+        },
+        { expectedVersion: version, confirmPublished: true },
+      ),
+    );
+    const res = await get("127.0.0.1", `/records/${board}/eac-cpf`);
+    expect(res.statusCode).toBe(200);
+    const read = ok(readEacCpf(res.body));
+    expect(read.record.relations).toEqual([]);
+    expect(res.body).toContain("left out");
+  });
 });

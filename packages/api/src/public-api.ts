@@ -128,6 +128,7 @@ import {
   type SharedHome,
   readEadSettings,
   readPublicAgent,
+  sql,
 } from "@oculus/db";
 import {
   iiifImage,
@@ -1542,7 +1543,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           if (agent !== undefined) {
             // The organization's name as its EAD settings give it (S-071b), read
             // on the staff connection (the public reader has no right to it).
-            const settings = await readEadSettings(staffDb, site.organizationId);
+            const settings = await staffDb.transaction(async (q) => {
+              await q.execute(
+                sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+              );
+              return readEadSettings(q, site.organizationId);
+            });
             const model = agentToEacCpf(agent, agent.template, {
               publicOnly: true,
               titleOf: (other) => agent.related.get(other),

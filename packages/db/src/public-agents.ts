@@ -38,7 +38,9 @@ import {
 } from "./workflow.js";
 
 /** The most related agents one public file names (each is one public read). */
-export const MAX_PUBLIC_EAC_RELATIONS = 50;
+export const MAX_PUBLIC_EAC_RELATIONS = 20;
+/** How long one public EAC-CPF read may take in all. */
+export const PUBLIC_AGENT_DEADLINE_MS = 10_000;
 
 export interface PublicAgent {
   readonly id: RecordId;
@@ -102,19 +104,6 @@ export async function readPublicAgent(
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
-    // Its kind and agent type, only while it is public here (0153). The page
-    // of linking records is asked for empty: only the first part is used.
-    const [naming] = await tx.rows<{ naming: Record<string, unknown> | null }>(sql`
-      SELECT public.public_records_naming(${organizationId}::uuid, ${siteId}::uuid,
-        ${recordId}::uuid, 0, 0) AS naming`);
-    const kind = naming?.naming?.kind;
-    const agentType = naming?.naming?.agentType;
-    if (
-      kind !== "agent" ||
-      (agentType !== "person" && agentType !== "organization" && agentType !== "family")
-    ) {
-      return undefined;
-    }
     const read = await publicRecordIn(
       tx,
       organizationId,
@@ -123,7 +112,8 @@ export async function readPublicAgent(
       options.baseUrl,
       undefined,
     );
-    if (!read.ok || read.value.view.kind !== "agent") return undefined;
+    const agentType = read.ok ? read.value.agentType : undefined;
+    if (!read.ok || read.value.view.kind !== "agent" || agentType === undefined) return undefined;
     const { view, template, mapping } = read.value;
     const defs = new Map(template.fields.map((d) => [d.key, d]));
     const mapped = mappedFields(mapping);
@@ -135,11 +125,18 @@ export async function readPublicAgent(
       fields[entry.key] = entry.value;
     }
     const terms = termsOf(mapping);
+    // Every public field mapped to each term: a term a relationship field
+    // shares with any other field can't say which link is which (the review).
+    const fieldsOnTerm = new Map<string, string[]>();
+    for (const [field, term] of terms) {
+      if (defs.get(field)?.visibility !== "public") continue;
+      fieldsOnTerm.set(term, [...(fieldsOnTerm.get(term) ?? []), field]);
+    }
     const byTerm = new Map<string, string[]>();
     for (const field of EAC_RELATION_FIELDS) {
       const term = terms.get(field);
       if (term === undefined || defs.get(field)?.visibility !== "public") continue;
-      byTerm.set(term, [...(byTerm.get(term) ?? []), field]);
+      byTerm.set(term, fieldsOnTerm.get(term) ?? [field]);
     }
     // The links public output gives (JSON-LD's `{"@id"}` of each linked record).
     const jsonLd = read.value.output.jsonLd as Readonly<Record<string, unknown>>;
@@ -157,16 +154,31 @@ export async function readPublicAgent(
         .map((u) => u.slice(options.baseUrl.length))
         .filter((id) => isRecordId(id) && id !== recordId);
       if (ids.length === 0) continue;
-      const only = relationFields.length === 1 ? relationFields[0] : undefined;
+      const only =
+        relationFields.length === 1 &&
+        (EAC_RELATION_FIELDS as readonly string[]).includes(relationFields[0] ?? "")
+          ? relationFields[0]
+          : undefined;
       if (only === undefined) {
         partial = true;
         continue;
       }
-      for (const id of ids) linked.push({ id, field: only });
+      for (const id of new Set(ids)) linked.push({ id, field: only });
     }
     const related = new Map<string, string>();
     const relations: Record<string, { recordId: string }[]> = {};
+    // One deadline for the whole read, as the public finding aid's (each
+    // statement's limit lowered to the time left).
+    const until = Date.now() + PUBLIC_AGENT_DEADLINE_MS;
     for (const { id, field } of linked.slice(0, MAX_PUBLIC_EAC_RELATIONS)) {
+      const left = until - Date.now();
+      if (left <= 0) {
+        partial = true;
+        break;
+      }
+      await tx.execute(
+        sql`SELECT pg_catalog.set_config('statement_timeout', ${String(Math.max(1, Math.min(timeLimitMs, Math.ceil(left))))}, true)`,
+      );
       const other = await publicRecordIn(
         tx,
         organizationId,
