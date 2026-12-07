@@ -4,7 +4,7 @@
 // Password is chosen with no site password set; the change sent with the
 // version read and the CSRF token; the password re-entry form when the
 // server asks; a refusal said plainly. Every name is invented.
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -45,8 +45,9 @@ describe("site settings", () => {
       [`GET ${PATH}`]: [200, { access: "open", version: 0, passwordSet: false, effective: "open" }],
     });
     renderAt(`/sites/${SITE_1}`);
-    const nav = await screen.findByRole("navigation", { name: "Oculus" });
-    expect(await within(nav).findByRole("link", { name: "Site settings" })).toBeTruthy();
+    // Under the settings button by the account's name (John, 2026-12-07).
+    await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("menuitem", { name: /^Site settings/ })).toBeTruthy();
     cleanup();
     server({ [`GET ${PATH}`]: [404, { error: "not_found" }] });
     renderAt(`/sites/${SITE_1}/settings`);

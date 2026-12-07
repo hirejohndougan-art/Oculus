@@ -56,6 +56,8 @@ describe("the item page's pictures (T-058d)", () => {
     expect(page.body).toContain("Download the full-size image");
     expect(page.body.match(/<script[^>]*>/gi)).toEqual([
       expect.stringMatching(/^<script src="\/site\/zoom\.js\?v=[0-9a-f]{16}">$/),
+      // The tabs and Copy (John, 2026-12-07).
+      expect.stringMatching(/^<script src="\/site\/search\.js\?v=[0-9a-f]{16}">$/),
     ]);
   });
 
@@ -74,14 +76,15 @@ describe("the item page's pictures (T-058d)", () => {
     expect(big.sizes).toContainEqual({ width: Number(shown?.[1]), height: Number(shown?.[2]) });
   });
 
-  it("numbers several images, and needs no script without an image service", () => {
+  it("numbers several images, and needs no viewer without an image service", () => {
     expect(pageOf(serviceOf(1300, 700), 2).body).toContain(
       'alt="An invented &lt;harbour&gt; photograph, image 2 of 2"',
     );
     const plain = pageOf(undefined);
-    // A page without a script carries no `script` mark at all (pages.ts).
-    expect(plain.script ?? false).toBe(false);
-    expect(plain.body).not.toMatch(/<script/i);
+    // Without an image service only the tabs' script is loaded, not the viewer.
+    expect(plain.body.match(/<script[^>]*>/gi)).toEqual([
+      expect.stringMatching(/^<script src="\/site\/search\.js\?v=[0-9a-f]{16}">$/),
+    ]);
     expect(plain.body).not.toContain('class="zoom"');
     // One Download in the first block (S-204); the numbered list is in Technical details.
     expect(plain.body).toContain(">Download</a>");
