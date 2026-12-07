@@ -45,6 +45,15 @@ import {
 } from "@oculus/db";
 import { pingClamd } from "@oculus/service";
 import { writerConnectionRefusal } from "./admin-cli.js";
+import {
+  ALWAYS_ON_HEALTH_PATH,
+  ALWAYS_ON_TOKEN_HEADER,
+  ALWAYS_ON_URL_ENV,
+  RUNNING_ROOT,
+  alwaysOnToken,
+  codeVersionOf,
+  filesIdOf,
+} from "./always-on-settings.js";
 import { scannerFromEnv } from "./file-scanning.js";
 import { MailConfigError, smtpConfigFromEnv, type SmtpConfig } from "./mail.js";
 import { bytesText, phpUploadBytes, type PhpLimits } from "./php-limits.js";
@@ -96,6 +105,13 @@ export interface HostCheckDeps {
   readonly freeBytes: (dir: string) => Promise<number>;
   /** When the host's cron last ran (T-111e); never: undefined. */
   readonly cronRuns: (db: Queryable) => Promise<CronRuns | undefined>;
+  /** The always-running app's health answer (S-186c): its HTTP status and JSON. */
+  readonly alwaysOnHealth: (
+    url: string,
+    token: string,
+  ) => Promise<{ readonly status: number; readonly body: unknown }>;
+  /** This copy's commit, to compare with the always-running app's. */
+  readonly ownVersion: () => string | null;
 }
 
 export interface HostCheckInput {
@@ -226,6 +242,22 @@ export const defaultHostCheckDeps: HostCheckDeps = {
     return s.bavail * s.bsize;
   },
   cronRuns: (db) => readCronRuns(db),
+  alwaysOnHealth: async (url, token) => {
+    const response = await fetch(`${url.replace(/\/+$/, "")}${ALWAYS_ON_HEALTH_PATH}`, {
+      headers: { [ALWAYS_ON_TOKEN_HEADER]: token },
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    });
+    const text = await response.text();
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    return { status: response.status, body };
+  },
+  ownVersion: () => codeVersionOf(RUNNING_ROOT, process.env),
 };
 
 // ---------------------------------------------------------------- probes
@@ -850,6 +882,110 @@ export function uploadsProbe(
   };
 }
 
+/** The steps to set up the always-running app, for the health screen (S-186c). */
+export const ALWAYS_ON_SETUP =
+  'Set it up once (deploy/siteground/README.md, "The always-running app"): put a long random OCULUS_ALWAYS_ON_TOKEN, OCULUS_ALWAYS_ON_PORT and OCULUS_ALWAYS_ON_URL (http://127.0.0.1:<that port>) in ~/oculus.env; then in Site Tools > Devs > Node.js add an app in the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js" and that port, and start it';
+
+/**
+ * The always-running app (S-186c, D-254), in one-request mode only: whether
+ * one is set up, answers, and is the same Oculus with the same files folder
+ * as this front. Whatever is wrong, the site keeps answering in one-request
+ * mode, so this is never a stop.
+ */
+export async function alwaysOnProbe(
+  input: Pick<HostCheckInput, "env" | "mode">,
+  deps: Pick<HostCheckDeps, "alwaysOnHealth" | "ownVersion"> = defaultHostCheckDeps,
+): Promise<HostProbe | undefined> {
+  if (input.mode !== "one-request") return undefined;
+  const base = { feature: "always-on", label: "Always-running app" };
+  const url = (input.env[ALWAYS_ON_URL_ENV] ?? "").trim();
+  const tokenText = (input.env.OCULUS_ALWAYS_ON_TOKEN ?? "").trim();
+  if (url === "" && tokenText === "") {
+    return {
+      ...base,
+      status: "fallback",
+      using: "none: each request starts Oculus",
+      detail:
+        "No always-running app is set up, so every request starts Oculus anew (about a second each) and only a few can run at once.",
+      fix: ALWAYS_ON_SETUP,
+    };
+  }
+  const token = alwaysOnToken(input.env);
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = undefined;
+  }
+  if ("problem" in token || parsed === undefined || !/^https?:$/.test(parsed.protocol)) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail:
+        "problem" in token
+          ? `The always-running app's settings are incomplete: ${token.problem}.`
+          : `${ALWAYS_ON_URL_ENV} isn't an http or https address.`,
+      fix: ALWAYS_ON_SETUP,
+    };
+  }
+  let health: { readonly status: number; readonly body: unknown };
+  try {
+    health = await withTimeout(deps.alwaysOnHealth(url, token.token));
+  } catch (error) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail: `The always-running app doesn't answer (${codeOf(error)}). Until it does, each request starts Oculus.`,
+      fix: "Start or restart it in Site Tools > Devs > Node.js. If it won't stay running, its log there says why.",
+    };
+  }
+  const body = (typeof health.body === "object" && health.body !== null ? health.body : {}) as {
+    readonly oculus?: unknown;
+    readonly version?: unknown;
+    readonly filesId?: unknown;
+  };
+  if (health.status !== 200 || body.oculus !== "always-on") {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail: `Something answers at ${ALWAYS_ON_URL_ENV}, but not Oculus's always-running app with this token (status ${String(health.status)}).`,
+      fix: "Check that OCULUS_ALWAYS_ON_URL is the app's address and OCULUS_ALWAYS_ON_TOKEN is the same in ~/oculus.env and in the app's settings, then restart the app.",
+    };
+  }
+  const own = deps.ownVersion();
+  const theirs = typeof body.version === "string" ? body.version : null;
+  if (own === null || theirs === null || own !== theirs) {
+    const short = (v: string | null) => (v === null ? "unknown" : v.slice(0, 8));
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail: `The always-running app runs version ${short(theirs)}, the site ${short(own)}. Until they match, each request starts Oculus (an update switches the site first).`,
+      fix: "Restart the app in Site Tools > Devs > Node.js (after an update, update.sh asks it to restart itself; if this stays, restart it by hand).",
+    };
+  }
+  const ownFiles = filesIdOf(input.env.OCULUS_FILES_DIR);
+  if (ownFiles === null || body.filesId !== ownFiles) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none: each request starts Oculus",
+      detail:
+        "The always-running app doesn't use the same files folder as the site, so it is not used.",
+      fix: "Give the app the same OCULUS_FILES_DIR as ~/oculus.env (the app reads ~/oculus.env itself when it runs in the same account), then restart it.",
+    };
+  }
+  return {
+    ...base,
+    status: "ok",
+    using: "the always-running app",
+    detail: `Requests are answered by the always-running app (version ${own.slice(0, 8)}); if it stops, each request starts Oculus until it is back.`,
+  };
+}
+
 function restart(input: HostCheckInput, servingProbe: HostProbe): HostProbe {
   const base = { feature: "restart", label: "Restart after an update" };
   if (servingProbe.using.startsWith("one-request")) {
@@ -958,6 +1094,7 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     safe("email", "Email", () => email(input, deps)),
     safe("files", "Files folder", () => filesFolder(input, deps)),
     safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
+    safe("always-on", "Always-running app", async () => (await alwaysOnProbe(input, deps)) ?? []),
   ]);
   return Object.freeze(
     [

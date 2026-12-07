@@ -2,7 +2,7 @@
 // a stand-in build (OCULUS_UPDATE_BUILD): what it does to the web folder
 // (S-186a, D-254). Skipped where bash or git is missing. Every value is
 // invented.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -51,6 +51,8 @@ function runUpdate(env: Record<string, string> = {}) {
       OCULUS_NODE_BIN: process.execPath,
       OCULUS_WEB_DIR: join(home, "web"),
       OCULUS_ENV_FILE: join(home, "missing.env"),
+      // The stand-in build every time (S-184's copy of an unchanged admin aside).
+      OCULUS_UPDATE_ALWAYS_BUILD_ADMIN: "on",
       OCULUS_UPDATE_BUILD:
         "mkdir -p packages/api/dist packages/admin/dist && : > packages/api/dist/cgi.js && echo '<html></html>' > packages/admin/dist/index.html && echo a > packages/admin/dist/react-aria.css",
       ...env,
@@ -102,5 +104,39 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     expect(existsSync(fresh)).toBe(true);
     expect(existsSync(old)).toBe(false);
     expect(existsSync(join(cache, "v", "fedcba9876543210"))).toBe(false);
+  });
+
+  it("asks an always-running app in this account to restart (S-186d)", async () => {
+    const heard = join(home, "heard-hup");
+    const child = spawn("bash", [
+      "-c",
+      `trap 'echo hup > "${heard}"; exit 0' HUP; while true; do sleep 0.1; done`,
+    ]);
+    try {
+      await new Promise((r) => setTimeout(r, 300));
+      writeFileSync(join(home, ".oculus-always-on.pid"), `${String(child.pid)}\n`);
+      commit(join(home, "origin"), "three");
+      const run = runUpdate();
+      expect(run.stdout).toContain("asked the always-running app");
+      for (let i = 0; i < 30 && !existsSync(heard); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(readFileSync(heard, "utf8")).toBe("hup\n");
+    } finally {
+      child.kill("SIGKILL");
+      rmSync(join(home, ".oculus-always-on.pid"), { force: true });
+    }
+  });
+
+  it("says plainly to restart it in Site Tools when it isn't in reach (S-186d)", () => {
+    writeFileSync(join(home, ".oculus-always-on.pid"), "999999999\n");
+    commit(join(home, "origin"), "four");
+    const run = runUpdate({ OCULUS_ALWAYS_ON_URL: "http://127.0.0.1:3000" });
+    expect(run.stdout).toContain("Restart it (or let the host deploy");
+    expect(run.stdout).toContain("Site Tools > Devs > Node.js");
+    rmSync(join(home, ".oculus-always-on.pid"), { force: true });
+    // None set up: nothing said about it.
+    commit(join(home, "origin"), "five");
+    expect(runUpdate().stdout).not.toContain("always-running");
   });
 });

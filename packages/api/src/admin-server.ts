@@ -171,6 +171,7 @@ import {
   hostSelfCheck,
   jobsProbe,
   liveJobsOver,
+  alwaysOnProbe,
   uploadsProbe,
   IMAGES_IN_PROCESS,
   imageWorkFromEnv,
@@ -857,7 +858,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       { env, ...(options.phpLimits === undefined ? {} : { phpLimits: options.phpLimits }) },
       { using: "one-request" },
     );
-    return liveJobsOver(liveJobsOver(saved, live, now), uploads, now);
+    // The always-running app (S-186c, D-254): asked now, as it can stop or
+    // fall behind an update between checks.
+    const alwaysOn = await alwaysOnProbe({ env, mode: "one-request" });
+    const withLive = liveJobsOver(liveJobsOver(saved, live, now), uploads, now);
+    return alwaysOn === undefined ? withLive : liveJobsOver(withLive, alwaysOn, now);
   };
   const logServiceError = serviceErrorLogger(log);
   const service = createService(options.db, {

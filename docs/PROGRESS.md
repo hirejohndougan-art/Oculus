@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 CT — S-186 run — S-186b to e The always-running app on SiteGround
+- Result: merged, not reviewed; S-186 marked [x]; the Site Tools step is John's (S-176 (5))
+- What changed: `always-on.ts` (the app, `npm start`), `always-on-settings.ts`; cgi.ts's server options and answering shared with it; index.php tries the app (token, version, files folder) and falls back to one-request mode; the host check's "Always-running app"; update.sh sends SIGHUP or says to restart it; README steps; `oculus.env.example`.
+- Decisions: D-254 (b to e)
+- Review: not reviewed (REVIEW-LATER.md)
+- Gate: PASS (npm run gate on the branch, 2026-12-07 03:51 CT): tests_passing 8193 (was 8113), build, end-to-end, audit, licences; main gained only docs since
+- Found: `admin-cli-role.test.ts`'s cron test fails when `packages/admin/dist` exists (on main too); the gate starts without a build, so it passes there.
+- Next: John's Site Tools step; S-199 (uploads) still passes bodies as base64 through PHP, the app removes only the process start
+
 ## 2026-12-07 03:00 CT — S-186 run — S-186a Public sites' fixed files served by the web server
 - Result: part (a) merged, not reviewed; (b) to (e) (the always-running app) continue on autopilot/S-186
 - What changed: a site's stylesheet and scripts are linked at their content's version (`?v=`); the front marks answers the web server may copy (`x-oculus-static`); index.php keeps them in `public_html/oculus-cache/<site>/`; htaccess.txt serves the copies with Oculus's headers, else Oculus as before; react-aria.css linked at its version and copied by update.sh, which clears the fonts' and icons' copies after an update.
