@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 06:00 CT — D3 — S-183 Copied Omeka items: the details in staff notes become public fields
+- Result: merged, not reviewed (REVIEW-LATER.md, marked risky)
+- What changed: nine public Dublin Core fields for Omeka's details (identifier, type, format, language, publisher, place covered, time period, rights holder, LCSH subject address) in the starter `item` template; a read-only plan and a move for an existing install (service, staff API, Claude tools), moving only the named lines of the records a system manager names, at the versions shown, through the ordinary record save (published records proposed for review when the approval step is on); the item page's Identifier is the item's number, not its address. No migration; rights (Q-29) and the import (T-090 to T-101) untouched.
+- Decisions: D-281 (S-222 filed: an admin button for the move; S-223 released, unused)
+- Review: two independent security subagents. First: a polynomial note parser, a bracketed "do not publish" label matched, a second `Label:` on a line moved with it, duplicate proposals and stuck records with the approval step, the move not pinned to the plan, unreviewed mapping changes, the Dublin Core identifier reorder (reverted). Second: a quadratic whole-note tidy, remarks inside values, fields left unmapped after a failed run, records whose notes don't mention Omeka. All fixed with tests; one known residual written in D-281.
+- Gate: full gate not run in this session (its throwaway PostgreSQL can't start as root here, and the e2e step); instead the core, api and db suites and the service suite ran against a local PostgreSQL (only environment-bound tests failed: initdb as root, prepared transactions off, password-file auth), then after the last merge of main the S-183 tests and their neighbours (229), typecheck, lint and format:check. tests_passing baseline not raised.
+- Next: John deploys, then plans and moves the copied items (D-281); S-222.
+
 ## 2026-12-07 07:30 CT — L2 — batch-L2: T-123a and T-122 merged
 - Result: merged, not reviewed (REVIEW-LATER.md; T-122 marked risky)
 - What changed: D-283 (data-only packs, decision only); T-122's migration 0298, `record_public_on_site` with per-site showings, service, routes and the record editor's "Show on these sites". T-123b to T-123d wait on T-131b and T-131e.
