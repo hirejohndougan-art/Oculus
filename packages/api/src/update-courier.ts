@@ -38,8 +38,12 @@ import { runAsCommand } from "./with-env.js";
 export const COURIER_FILE = "oculus-update-db-courier.json";
 /** How often the courier offers the password and says it is still there. */
 export const COURIER_RETRY_MS = 3000;
-/** A courier that hasn't said anything for this long is gone. */
-export const COURIER_STALE_MS = 20_000;
+/**
+ * A courier that hasn't said anything for this long is gone: longer than one
+ * offer can take (the job checks the password with the database, up to 30
+ * seconds) plus the wait between offers.
+ */
+export const COURIER_STALE_MS = 60_000;
 /** The courier's longest life, whatever the request says. */
 export const COURIER_MAX_MS = 35 * 60 * 1000;
 /** The largest message the courier reads on its standard input. */
@@ -47,7 +51,12 @@ const MAX_INPUT = 4096;
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const COMMIT = /^[0-9a-f]{40}$/;
-const STATES = ["holding", "delivered", "refused", "withdrawn", "expired"] as const;
+/**
+ * `unavailable` is written by the web request when a courier couldn't be
+ * started or never said it held the message: for that request no courier is
+ * tried again (the browser keeps offering, S-330's review).
+ */
+const STATES = ["holding", "delivered", "refused", "withdrawn", "expired", "unavailable"] as const;
 export type CourierStateName = (typeof STATES)[number];
 const REASONS = ["wrong_password", "not_owner", "too_many_tries", "ticket", "bad_message"] as const;
 
@@ -58,6 +67,8 @@ export interface CourierState {
   readonly commit: string;
   /** For `refused`: why the job refused the password. */
   readonly reason: (typeof REASONS)[number] | null;
+  /** Which request: the first 16 characters of its ticket's hash (the request file holds all 64). */
+  readonly request: string;
 }
 
 export const courierFile = (statusFile: string): string => join(dirname(statusFile), COURIER_FILE);
@@ -68,9 +79,10 @@ const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z
 export function courierStateFrom(value: unknown): CourierState | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
-  const keys = ["version", "at", "startedAt", "state", "commit", "reason"];
+  const keys = ["version", "at", "startedAt", "state", "commit", "reason", "request"];
   if (Object.keys(v).some((k) => !keys.includes(k))) return null;
-  const { version, at, startedAt, state, commit, reason } = v;
+  const { version, at, startedAt, state, commit, reason, request } = v;
+  if (typeof request !== "string" || !/^[0-9a-f]{16}$/.test(request)) return null;
   if (version !== 1) return null;
   for (const t of [at, startedAt]) {
     if (typeof t !== "string" || !ISO.test(t) || Number.isNaN(Date.parse(t))) return null;
@@ -87,8 +99,12 @@ export function courierStateFrom(value: unknown): CourierState | null {
     state: state as CourierStateName,
     commit,
     reason: r as CourierState["reason"],
+    request,
   };
 }
+
+/** A request's identity in the courier's file. */
+export const requestKey = (ticketHash: string): string => ticketHash.slice(0, 16);
 
 /** The courier's last word, with whether a `holding` courier has gone quiet; `null` if none. */
 export async function readCourierState(
@@ -110,12 +126,24 @@ export async function readCourierState(
   }
 }
 
-async function writeState(
+/**
+ * Writes the courier's state whole (its own temporary name, then renamed).
+ * A courier never overwrites another request's word (`own`): an old courier
+ * ending late leaves the new one's `holding` in place.
+ */
+export async function writeCourierState(
   statusFile: string,
   state: Omit<CourierState, "at">,
   now: number,
+  own = true,
 ): Promise<void> {
   const file = courierFile(statusFile);
+  if (own) {
+    const current = await readCourierState(statusFile, now);
+    if (current !== null && current.request !== state.request && current.state === "holding") {
+      return;
+    }
+  }
   const text = `${JSON.stringify({
     version: 1,
     at: iso(now),
@@ -123,9 +151,11 @@ async function writeState(
     state: state.state,
     commit: state.commit,
     reason: state.reason ?? "",
+    request: state.request,
   })}\n`;
-  await writeFile(`${file}.next`, text, { mode: 0o600 });
-  await rename(`${file}.next`, file);
+  const temp = `${file}.${String(process.pid)}.next`;
+  await writeFile(temp, text, { mode: 0o600 });
+  await rename(temp, file);
 }
 
 /** Reads the message from a parsed line; `null` unless every part is as the web request checked it. */
@@ -180,16 +210,21 @@ export async function runCourier(options: CourierOptions): Promise<CourierStateN
   if (request === null || !ticketMatches(request, message.ticket, message.by)) {
     return "withdrawn";
   }
-  const base = { startedAt: iso(started), commit: request.commit, reason: null };
+  const base = {
+    startedAt: iso(started),
+    commit: request.commit,
+    reason: null,
+    request: requestKey(request.ticketHash),
+  };
   const end = Math.min(Date.parse(request.expiresAt), started + COURIER_MAX_MS);
   const finish = async (
     state: CourierStateName,
     reason: CourierState["reason"] = null,
   ): Promise<CourierStateName> => {
-    await writeState(statusFile, { ...base, state, reason }, now()).catch(() => undefined);
+    await writeCourierState(statusFile, { ...base, state, reason }, now()).catch(() => undefined);
     return state;
   };
-  await writeState(statusFile, { ...base, state: "holding" }, now());
+  await writeCourierState(statusFile, { ...base, state: "holding" }, now(), false);
   for (;;) {
     const current = await readDbUpdateRequest(statusFile, now());
     if (current?.ticketHash !== request.ticketHash) {
@@ -197,6 +232,10 @@ export async function runCourier(options: CourierOptions): Promise<CourierStateN
       return finish(now() >= end ? "expired" : "withdrawn");
     }
     if (now() >= end) return finish("expired");
+    // Still here, before an offer that may take a while (the job checks it).
+    await writeCourierState(statusFile, { ...base, state: "holding" }, now()).catch(
+      () => undefined,
+    );
     const answered = await deliver(statusFile, message);
     if (answered !== "not_waiting") {
       if (answered.ok) return finish("delivered");
@@ -205,7 +244,6 @@ export async function runCourier(options: CourierOptions): Promise<CourierStateN
       }
       // busy or unreachable: the job is there; offer again shortly.
     }
-    await writeState(statusFile, { ...base, state: "holding" }, now()).catch(() => undefined);
     await sleep(options.retryMs ?? COURIER_RETRY_MS);
   }
 }
@@ -230,17 +268,56 @@ export async function startCourier(
   message: HandoffMessage,
   options: StartCourierOptions = {},
 ): Promise<CourierState | null> {
+  const request = await readDbUpdateRequest(statusFile);
+  if (request === null) return null;
+  const key = requestKey(request.ticketHash);
+  const state = await spawnCourier(statusFile, message, key, options);
+  if (state === null) {
+    // Not again for this request: the browser keeps offering instead.
+    await writeCourierState(
+      statusFile,
+      {
+        startedAt: iso(Date.now()),
+        state: "unavailable",
+        commit: request.commit,
+        reason: null,
+        request: key,
+      },
+      Date.now(),
+    ).catch(() => undefined);
+  }
+  return state;
+}
+
+async function spawnCourier(
+  statusFile: string,
+  message: HandoffMessage,
+  key: string,
+  options: StartCourierOptions,
+): Promise<CourierState | null> {
   const script = options.script ?? fileURLToPath(new URL("./update-courier.js", import.meta.url));
   const before = Date.now();
   let child: ReturnType<typeof spawn>;
   try {
-    child = spawn(options.node ?? process.execPath, [script, "--status", statusFile], {
-      detached: true,
-      // Nothing inherited: index.php waits for this request's output to end.
-      stdio: ["pipe", "ignore", "ignore"],
-      // Its own small environment: the request's settings aren't its business.
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "/" },
-    });
+    child = spawn(
+      options.node ?? process.execPath,
+      // As index.php starts Node on shared hosting: few threads (SiteGround
+      // counts them against the account's processes).
+      ["--v8-pool-size=1", "--disable-wasm-trap-handler", script, "--status", statusFile],
+      {
+        detached: true,
+        // Nothing inherited: index.php waits for this request's output to end.
+        stdio: ["pipe", "ignore", "ignore"],
+        // Its own small environment: the request's settings (the writer's
+        // database address above all) aren't its business.
+        env: {
+          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          HOME: process.env.HOME ?? "/",
+          UV_THREADPOOL_SIZE: "1",
+          MALLOC_ARENA_MAX: "2",
+        },
+      },
+    );
   } catch {
     return null;
   }
@@ -260,12 +337,17 @@ export async function startCourier(
   });
   child.unref();
   // It says it holds the message by writing its state file.
-  const deadline = Date.now() + (options.confirmMs ?? 5000);
+  const deadline = Date.now() + (options.confirmMs ?? 8000);
   while (Date.now() < deadline) {
     const state = await readCourierState(statusFile);
     // Its own word (started after this request began), however it ended
     // already: holding, delivered at once, refused, or the request gone.
-    if (state !== null && Date.parse(state.startedAt) >= Math.floor(before / 1000) * 1000) {
+    if (
+      state !== null &&
+      state.request === key &&
+      state.state !== "unavailable" &&
+      Date.parse(state.startedAt) >= Math.floor(before / 1000) * 1000
+    ) {
       return state;
     }
     if (child.exitCode !== null) break;

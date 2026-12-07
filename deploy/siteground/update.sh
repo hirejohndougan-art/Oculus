@@ -257,13 +257,12 @@ db_progress() {
     > "$DB_PROGRESS_FILE.next" 2>/dev/null && chmod 600 "$DB_PROGRESS_FILE.next" \
     && mv -f "$DB_PROGRESS_FILE.next" "$DB_PROGRESS_FILE"
   if [ -z "$HEART" ]; then
-    (
-      while sleep "${OCULUS_PROGRESS_HEARTBEAT_SECONDS:-15}"; do
-        kill -0 $$ 2>/dev/null || exit 0
-        touch -c "$DB_PROGRESS_FILE" 2>/dev/null
-      done
-      # Nothing inherited: whoever reads this run's output isn't kept waiting.
-    ) </dev/null >/dev/null 2>&1 &
+    # A new bash, not a fork of this one: it holds none of this script's
+    # variables (the owner's settings above all), and nothing inherited, so
+    # whoever reads this run's output isn't kept waiting.
+    bash -c 'while sleep "$1"; do kill -0 "$2" 2>/dev/null || exit 0; touch -c "$3" 2>/dev/null; done' \
+      oculus-heartbeat "${OCULUS_PROGRESS_HEARTBEAT_SECONDS:-15}" "$$" "$DB_PROGRESS_FILE" \
+      </dev/null >/dev/null 2>&1 &
     HEART=$!
   fi
 }
@@ -296,7 +295,8 @@ write_status() {
   # Readable versions and what the update brings, for the tab (S-330, D-349),
   # when the pair of commits changed: by the running copy's own script.
   local key="$running ${NEW:-$CUR}" copy script
-  if [ "$(cat "$VERSIONS_KEY" 2>/dev/null)" != "$key" ]; then
+  if [ "$(cat "$VERSIONS_KEY" 2>/dev/null)" != "$key" ] ||
+    [ ! -f "$(dirname "$STATUS_FILE")/oculus-update-versions.json" ]; then
     copy="$(readlink -f "$APP" 2>/dev/null)"
     script="$copy/packages/api/dist/update-versions.js"
     if [ -n "$copy" ] && [ -f "$script" ] &&

@@ -387,7 +387,7 @@ export function DatabaseUpdateInstall(props: {
   const [needsPassword, setNeedsPassword] = useState(false);
   // The server couldn't start a courier: keep the page open (S-330).
   const [fallback, setFallback] = useState(false);
-  // When the courier took the password (S-330), to know its later refusals are news.
+  // Which courier took the password (its start, from the server; S-330).
   const [heldSince, setHeldSince] = useState<string | null>(null);
   // Held in memory only until the job takes them; never in storage.
   const ticket = useRef<string | null>(null);
@@ -420,7 +420,7 @@ export function DatabaseUpdateInstall(props: {
       if (inFlight.current) return;
       inFlight.current = true;
       try {
-        const reply = await api<{ accepted?: boolean; held?: boolean }>(
+        const reply = await api<{ accepted?: boolean; held?: boolean; courierStartedAt?: string }>(
           "/api/system/update/git-database/password",
           {
             body: { ticket: ticket.current, owner: ownerName.current, password: secret.current },
@@ -433,7 +433,8 @@ export function DatabaseUpdateInstall(props: {
         secret.current = null;
         setPassword("");
         setNeedsPassword(false);
-        setHeldSince(reply.held === true ? new Date().toISOString() : null);
+        // The courier's own start, as the server says it (no clocks compared).
+        setHeldSince(reply.held === true ? (reply.courierStartedAt ?? "") : null);
         setPhase(reply.held === true ? "held" : "sent");
         setFallback(false);
         setProblem(undefined);
@@ -531,12 +532,15 @@ export function DatabaseUpdateInstall(props: {
   // While the courier holds it, the job may still refuse it: with the ticket
   // still in memory, the page asks for the password again (S-330).
   const courier = props.dbUpdate?.courier ?? null;
-  const courierRefused =
+  const ours = phase === "held" && heldSince !== null && courier?.startedAt === heldSince;
+  const courierRefused = ours && courier.state === "refused" && courier.reason === "wrong_password";
+  // Our courier ended without the job taking the password (gone quiet,
+  // refused otherwise, the request lapsed or withdrawn): ask again from here.
+  const courierOver =
     phase === "held" &&
-    heldSince !== null &&
-    courier?.state === "refused" &&
-    courier.reason === "wrong_password" &&
-    Date.parse(courier.at) >= Date.parse(heldSince) - 1000;
+    !courierRefused &&
+    ours &&
+    (courier.stale || (courier.state !== "holding" && courier.state !== "delivered"));
 
   async function withdraw() {
     setBusy(true);
@@ -710,9 +714,23 @@ export function DatabaseUpdateInstall(props: {
               </Button>
             </form>
           ) : null}
-          <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
-            Withdraw
-          </Button>
+          {courierOver ? (
+            <Button
+              variant="primary"
+              onPress={() => {
+                ticket.current = null;
+                setHeldSince(null);
+                setPhase("form");
+                setProblem(undefined);
+              }}
+            >
+              Update…
+            </Button>
+          ) : (
+            <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
+              Withdraw
+            </Button>
+          )}
         </div>
       ) : null}
       {phase === "waiting" ? (

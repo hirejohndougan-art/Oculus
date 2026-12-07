@@ -6,7 +6,7 @@
 // through: upload in parts, check, install, roll back. When updates aren't
 // set up, the status says so and every change answers 503. Every person and
 // address is invented (example.org, RFC 2606).
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
@@ -38,9 +38,11 @@ let gitStatusFile = "";
 /** The same, with a stand-in courier (S-330) in a folder of its own. */
 let offCourier: FastifyInstance;
 let courierStatusFile = "";
-let courierAnswer: { state: string; reason: string | null } | null = {
+const STARTED = "2026-12-07T22:00:00Z";
+let courierAnswer: { state: string; reason: string | null; startedAt: string } | null = {
   state: "holding",
   reason: null,
+  startedAt: STARTED,
 };
 const courierGot: { ticket: string; by: string; owner: string; password: string }[] = [];
 let home: string;
@@ -83,7 +85,7 @@ beforeAll(async () => {
     startCourier?: (
       file: string,
       message: { ticket: string; by: string; owner: string; password: string },
-    ) => Promise<{ state: string; reason: string | null } | null>;
+    ) => Promise<{ state: string; reason: string | null; startedAt: string } | null>;
   }) => staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r), updates });
   app = await buildServer({ env: TEST_ENV, routes: routes({ manager }) });
   off = await buildServer({
@@ -488,16 +490,31 @@ describe("the status", () => {
     ).toBe(403);
     expect(courierGot).toEqual([]);
     // The job isn't listening: a courier holds it, and the page is told it may close.
-    courierAnswer = { state: "holding", reason: null };
+    courierAnswer = { state: "holding", reason: null, startedAt: STARTED };
     const held = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
-    expect([held.status, held.json]).toEqual([202, { accepted: false, held: true }]);
+    expect([held.status, held.json]).toEqual([
+      202,
+      { accepted: false, held: true, courierStartedAt: STARTED },
+    ]);
     expect(courierGot).toHaveLength(1);
     expect(courierGot[0]).toMatchObject({ ticket, owner: "oculus_owner", password: PASSWORD });
     // While that courier is alive, no second one.
     const at = now();
+    const request = JSON.parse(
+      await readFile(join(scratch, "courier", "oculus-update-db-request"), "utf8"),
+    ) as { ticketHash: string };
+    const key = request.ticketHash.slice(0, 16);
     await writeFile(
       join(scratch, "courier", "oculus-update-db-courier.json"),
-      JSON.stringify({ version: 1, at, startedAt: at, state: "holding", commit, reason: "" }),
+      JSON.stringify({
+        version: 1,
+        at,
+        startedAt: at,
+        state: "holding",
+        commit,
+        reason: "",
+        request: key,
+      }),
     );
     const twice = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
     expect([twice.status, twice.json.error]).toEqual([409, "update_password_held"]);
@@ -514,19 +531,44 @@ describe("the status", () => {
     const old = "2026-01-01T00:00:00Z";
     await writeFile(
       join(scratch, "courier", "oculus-update-db-courier.json"),
-      JSON.stringify({ version: 1, at: old, startedAt: old, state: "holding", commit, reason: "" }),
+      JSON.stringify({
+        version: 1,
+        at: old,
+        startedAt: old,
+        state: "holding",
+        commit,
+        reason: "",
+        request: key,
+      }),
     );
     // The host refuses child processes: the browser keeps offering, as before.
     courierAnswer = null;
     const refused = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
     expect([refused.status, refused.json.error]).toEqual([409, "update_job_not_waiting"]);
     // The job listened at once and refused the password.
-    courierAnswer = { state: "refused", reason: "wrong_password" };
+    courierAnswer = { state: "refused", reason: "wrong_password", startedAt: STARTED };
     const wrong = await give("root", { ticket, owner: "oculus_owner", password: "not it" });
     expect([wrong.status, wrong.json.error]).toEqual([422, "owner_password_wrong"]);
-    courierAnswer = { state: "delivered", reason: null };
+    courierAnswer = { state: "delivered", reason: null, startedAt: STARTED };
     const took = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
     expect([took.status, took.json]).toEqual([200, { accepted: true }]);
+    // A courier that couldn't start for this request isn't tried again (the review).
+    await writeFile(
+      join(scratch, "courier", "oculus-update-db-courier.json"),
+      JSON.stringify({
+        version: 1,
+        at,
+        startedAt: at,
+        state: "unavailable",
+        commit,
+        reason: "",
+        request: key,
+      }),
+    );
+    const calls = courierGot.length;
+    const again = await give("root", { ticket, owner: "oculus_owner", password: PASSWORD });
+    expect([again.status, again.json.error]).toEqual([409, "update_job_not_waiting"]);
+    expect(courierGot).toHaveLength(calls);
     expect(JSON.stringify(logged)).not.toContain(PASSWORD);
   });
 
@@ -593,7 +635,7 @@ describe("the status", () => {
       as: "root",
       server: offCourier,
     });
-    expect(after.json.install).toBeNull();
+    expect(after.json.install).toBeUndefined();
     expect(
       (
         await call("POST", "/api/system/update/notice/install-seen", {

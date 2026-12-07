@@ -373,4 +373,59 @@ describe("installing a held database update from the tab (T-126)", () => {
     expect(screen.getByText(/2 min \d+ s ago/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Update…" })).toBeNull();
   });
+
+  it("asks for the password again when the job refuses what the courier carried (S-330)", async () => {
+    const user = userEvent.setup();
+    const STARTED = "2026-12-07T05:02:00Z";
+    let refused = false;
+    let offers = 0;
+    server({
+      "GET /api/system/update": () => [
+        200,
+        status({
+          request: {
+            at: "2026-12-07T05:01:00Z",
+            expiresAt: "2026-12-07T05:31:00Z",
+            commit: B,
+            hostBackupConfirmed: false,
+            mine: true,
+          },
+          progress: null,
+          courier: {
+            state: refused ? "refused" : "holding",
+            at: STARTED,
+            startedAt: STARTED,
+            reason: refused ? "wrong_password" : null,
+            stale: false,
+          },
+        }),
+      ],
+      "POST /api/system/update/git-database": [
+        200,
+        { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
+      ],
+      "POST /api/system/update/git-database/password": () => {
+        offers += 1;
+        if (offers === 1) {
+          refused = true;
+          return [202, { accepted: false, held: true, courierStartedAt: STARTED }];
+        }
+        return [200, { accepted: true }];
+      },
+    });
+    renderAt("/settings/updates");
+    // Another system manager's request isn't this one: the page shows its own.
+    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
+    await user.type(screen.getByLabelText(/The database owner's password/), "first try");
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    expect(
+      await screen.findByText(/The database refused that password/, {}, { timeout: 8000 }),
+    ).toBeTruthy();
+    await user.type(screen.getByLabelText(/The database owner's password/), "second try");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => {
+      expect(offers).toBe(2);
+    });
+  }, 15_000);
 });

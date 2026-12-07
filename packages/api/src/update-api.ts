@@ -113,7 +113,11 @@ export interface UpdateApiOptions {
   readonly startCourier?: (
     statusFile: string,
     message: { ticket: string; by: string; owner: string; password: string },
-  ) => Promise<{ readonly state: string; readonly reason: string | null } | null>;
+  ) => Promise<{
+    readonly state: string;
+    readonly reason: string | null;
+    readonly startedAt: string;
+  } | null>;
 }
 
 interface Shared {
@@ -230,7 +234,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
    */
   async function shownCourier(file: string, commit: string | null) {
     const c = await (await courierModule()).readCourierState(file);
-    if (c === null) return null;
+    if (c === null || c.state === "unavailable") return null;
     // An old courier's word is only news while it is recent.
     if (c.state !== "holding" && Date.now() - Date.parse(c.at) > 60 * 60 * 1000) return null;
     if (c.state === "holding" && c.commit !== commit) return null;
@@ -437,14 +441,18 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         // person may leave the page. One courier per request.
         const c = await courierModule();
         const live = await c.readCourierState(file);
-        if (live?.state === "holding" && !live.stale && live.commit === waiting.commit) {
+        const mine = live?.request === c.requestKey(waiting.ticketHash) ? live : null;
+        if (mine?.state === "holding" && !mine.stale) {
           throw new Refusal(409, "update_password_held");
         }
+        // A courier couldn't be started for this request: not again (the
+        // browser keeps offering, and the tab says to keep the page open).
+        if (mine?.state === "unavailable") throw new Refusal(409, "update_job_not_waiting");
         const started = await (options.startCourier ?? c.startCourier)(file, message);
         if (started === null) throw new Refusal(409, "update_job_not_waiting");
         if (started.state === "holding") {
           reply.status(202);
-          return { accepted: false, held: true };
+          return { accepted: false, held: true, courierStartedAt: started.startedAt };
         }
         if (started.state === "delivered") return { accepted: true };
         if (started.state === "refused") {
@@ -510,10 +518,11 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           options.gitStatusFile === undefined || manager !== undefined
             ? null
             : await installNotice(options.gitStatusFile, who.userId);
-        if (checker === undefined) return { notice: null, install };
+        const extra = install === null ? {} : { install };
+        if (checker === undefined) return { notice: null, ...extra };
         return answer(reply, async () => {
           const notice = await checker.notice(who.userId);
-          if (notice === null) return { notice: null, install };
+          if (notice === null) return { notice: null, ...extra };
           const pending = manager === undefined ? null : (await manager.status()).pending;
           return {
             notice: {
@@ -525,7 +534,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
                 : {}),
               automatic: automatic === undefined ? null : await automatic.lastFor(notice.version),
             },
-            install,
+            ...extra,
           };
         });
       }),

@@ -414,9 +414,9 @@ function CheckNow(props: { readonly requestedAt: string | null; readonly update?
         <Note tone="blue">
           {props.update === true ? "Update" : "Checking for updates"}: you asked at{" "}
           {when(props.requestedAt)}. The server&apos;s update job starts within 5 minutes and
-          installs a newer version unless it changes the database. You can leave this page: the
-          progress shows here, and you&apos;ll see a notice when it finishes the next time you sign
-          in.
+          installs a newer version unless it changes the database (building it on this server if
+          GitHub hasn&apos;t published its build yet). You can leave this page: the progress shows
+          here, and you&apos;ll see a notice when it finishes the next time you sign in.
         </Note>
       )}
       {problem === undefined ? null : (

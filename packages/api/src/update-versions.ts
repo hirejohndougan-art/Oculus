@@ -341,6 +341,9 @@ export async function markInstallSeen(
 ): Promise<void> {
   if (!UUID.test(userId) || !ISO.test(at)) throw new TypeError("bad notice");
   const seen = await readInstallSeen(statusFile);
+  // Newest last, so the oldest are the ones dropped past 200.
+  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+  delete seen[userId];
   seen[userId] = at;
   const entries = Object.entries(seen).slice(-200);
   const file = seenFile(statusFile);

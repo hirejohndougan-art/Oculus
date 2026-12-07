@@ -204,6 +204,7 @@ describe("the courier", () => {
         state: "holding",
         commit: COMMIT,
         reason: "",
+        request: "0123456789abcdef",
       }),
     );
     expect(await readCourierState(statusFile)).toMatchObject({ state: "holding", stale: true });
@@ -214,7 +215,10 @@ describe("the courier", () => {
       state: "holding",
       commit: COMMIT,
       reason: "",
+      request: "0123456789abcdef",
     };
+    expect(courierStateFrom(base)).not.toBeNull();
+    expect(courierStateFrom({ ...base, request: "../x" })).toBeNull();
     expect(courierStateFrom({ ...base, password: "x" })).toBeNull();
     expect(courierStateFrom({ ...base, state: "sleeping" })).toBeNull();
     expect(courierStateFrom({ ...base, reason: "<script>" })).toBeNull();
@@ -264,11 +268,14 @@ process.stdin.on("data", (d) => { input += d; });
 process.stdin.on("end", () => {
   fs.writeFileSync(${JSON.stringify(join(dir, "seen.json"))}, JSON.stringify({ argv: process.argv.slice(2), env: process.env, gotLine: input.endsWith("\\n") }));
   const at = new Date().toISOString().replace(/\\.\\d{3}Z$/, "Z");
-  fs.writeFileSync(${JSON.stringify(join(dir, COURIER_FILE))}, JSON.stringify({ version: 1, at, startedAt: at, state: "holding", commit: "${COMMIT}", reason: "" }));
+  const ticket = JSON.parse(input).ticket;
+  const request = require("crypto").createHash("sha256").update(ticket).digest("hex").slice(0, 16);
+  fs.writeFileSync(${JSON.stringify(join(dir, COURIER_FILE))}, JSON.stringify({ version: 1, at, startedAt: at, state: "holding", commit: "${COMMIT}", reason: "", request }));
 });
 `,
     );
-    const message = { ticket: "t".repeat(43), by: BY, owner: "oculus_owner", password: PASSWORD };
+    const ticket = await ask();
+    const message = { ticket, by: BY, owner: "oculus_owner", password: PASSWORD };
     const state = await startCourier(statusFile, message, { script });
     expect(state).toMatchObject({ state: "holding", commit: COMMIT });
     const seen = JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")) as {
@@ -278,18 +285,50 @@ process.stdin.on("end", () => {
     };
     expect(seen.gotLine).toBe(true);
     expect(seen.argv).toEqual(["--status", statusFile]);
+    // Started as index.php starts Node on shared hosting: few threads (the review).
+    expect(seen.env.UV_THREADPOOL_SIZE).toBe("1");
     expect(JSON.stringify(seen.argv)).not.toContain(PASSWORD);
     expect(JSON.stringify(seen.env)).not.toContain(PASSWORD);
     expect(Object.keys(seen.env).filter((k) => k.startsWith("OCULUS_"))).toEqual([]);
   });
 
-  it("answers null when the host won't start it, or it never says it holds the message", async () => {
-    const message = { ticket: "t".repeat(43), by: BY, owner: "oculus_owner", password: PASSWORD };
+  it("answers null when the host won't start it, or it never says it holds the message, and says so for the request", async () => {
+    const ticket = await ask();
+    const message = { ticket, by: BY, owner: "oculus_owner", password: PASSWORD };
     expect(
       await startCourier(statusFile, message, { node: join(dir, "no-such-node"), confirmMs: 500 }),
     ).toBeNull();
     const silent = join(dir, "silent.cjs");
     writeFileSync(silent, "setTimeout(() => {}, 60000);\n");
     expect(await startCourier(statusFile, message, { script: silent, confirmMs: 500 })).toBeNull();
+    expect(await readCourierState(statusFile)).toMatchObject({ state: "unavailable" });
+  });
+
+  it("an old courier ending late never hides the new request's courier", async () => {
+    const first = await ask();
+    let clock = Date.now();
+    const old = runCourier({
+      statusFile,
+      message: { ticket: first, by: BY, owner: "oculus_owner", password: PASSWORD },
+      ...fast,
+    });
+    await new Promise((r) => setTimeout(r, 80));
+    // A new request, and its courier, before the old one notices.
+    const second = await ask();
+    const fresh = runCourier({
+      statusFile,
+      message: { ticket: second, by: BY, owner: "oculus_owner", password: PASSWORD },
+      now: () => clock,
+      sleep: (ms) => {
+        clock += ms;
+        return new Promise((r) => setTimeout(r, ms));
+      },
+      retryMs: 30,
+    });
+    expect(await old).toBe("withdrawn");
+    await new Promise((r) => setTimeout(r, 60));
+    expect(await readCourierState(statusFile)).toMatchObject({ state: "holding" });
+    await cancelDbUpdateRequest(statusFile);
+    expect(await fresh).toBe("withdrawn");
   });
 });
