@@ -38,7 +38,7 @@ import {
   type Researcher,
   type ResearcherVisit,
 } from "@oculus/core/researchers";
-import { sql, type Queryable } from "@oculus/db";
+import { readAssistantCap, sql, type Queryable } from "@oculus/db";
 import {
   deleteResearcher,
   deleteResearcherVisit,
@@ -203,6 +203,11 @@ export function researcherOperations(run: Runner): ResearcherOperations {
   ): Promise<{ ok: true; userId: string; access: Access } | ServiceRefusal> {
     const access = await readAccess(tx, who.organizationId, who.actor);
     if (!access.ok) return access;
+    // Never through Claude, at any level (D-344): researchers are private
+    // people, and no assistant ability or level reaches them.
+    if ((await readAssistantCap(tx, who.organizationId, access.userId)) !== undefined) {
+      return NOT_PERMITTED();
+    }
     return { ok: true, userId: access.userId, access: access.value };
   }
 
@@ -293,6 +298,7 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         if (!found.ok) return found;
         const shown = view(found.stored);
         if (shown === undefined) throw new Error("A stored researcher doesn't read back.");
+        const viewSites = researcherSites(a.access, "researchers.view");
         const visits: ResearcherVisitView[] = [];
         for (const v of await listResearcherVisits(
           tx,
@@ -301,7 +307,8 @@ export function researcherOperations(run: Runner): ResearcherOperations {
           MAX_VISITS_LISTED,
         )) {
           const valid = validateResearcherVisit(v.definition, "9999-12-31");
-          if (valid.ok) {
+          // A visit to another site shows only to those who may see that site's researchers.
+          if (valid.ok && reaches(viewSites, valid.value.siteId)) {
             visits.push(
               Object.freeze({
                 visit: valid.value,
@@ -466,6 +473,10 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         const def = visit?.definition as { researcherId?: unknown; siteId?: unknown } | undefined;
         if (def?.researcherId !== id) return UNKNOWN_VISIT();
         const siteId = typeof def.siteId === "string" ? def.siteId : found.stored.siteId;
+        // A visit to another site is that site's staff's to remove.
+        const sites = researcherSites(a.access, "researchers.view");
+        if (!reaches(sites, siteId)) return UNKNOWN_VISIT();
+        if (!reaches(researcherSites(a.access, "researchers.edit"), siteId)) return NOT_PERMITTED();
         if (!(await deleteResearcherVisit(tx, org, visitId))) return UNKNOWN_VISIT();
         await log(tx, org, id, siteId, "visit_removed", a.userId);
         return { ok: true, value: null };
@@ -481,7 +492,14 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         if (!found.ok) return found;
         const id = (found.stored.definition as { id: string }).id;
         const events = await listResearcherEvents(tx, org, id, MAX_EVENTS_LISTED);
-        return { ok: true, value: Object.freeze(events.map((e) => Object.freeze({ ...e }))) };
+        // Entries about another site's visits only to those who may see that site's researchers.
+        const sites = researcherSites(a.access, "researchers.view");
+        return {
+          ok: true,
+          value: Object.freeze(
+            events.filter((e) => reaches(sites, e.siteId)).map((e) => Object.freeze({ ...e })),
+          ),
+        };
       });
     },
   };

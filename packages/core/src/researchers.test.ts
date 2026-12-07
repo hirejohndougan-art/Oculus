@@ -57,7 +57,17 @@ describe("validateResearcher", () => {
   });
 
   it("never keeps an ID number", () => {
-    for (const note of ["Licence 12345678", "Passport X99Y77Z", "DL D123-456", "ID 4321"]) {
+    for (const note of [
+      "Licence 12345678",
+      "Passport X99Y77Z",
+      "DL D123-456",
+      "ID 4321",
+      "DL 123-456-78",
+      "Passport 12 345 678",
+      "SSN 123-45-678",
+      "Licence １２３４５６７８",
+      "ID ٤٤١٧٢٢٠٩",
+    ]) {
       expect(
         codes(validateResearcher({ ...base(), idChecked: true, idCheckNote: note })),
         note,

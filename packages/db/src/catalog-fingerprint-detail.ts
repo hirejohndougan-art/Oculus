@@ -385,7 +385,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     request_counts: "7150ead68a6ff623",
     researcher_events: "995ede91c0ca6976",
     researcher_visits: "2998349f920f0151",
-    researchers: "6e3c41cb557613ab",
+    researchers: "29d847d457d59dd4",
     role_assignments: "3afc87654b12904d",
     saved_reports: "80cf4fd134bbd9ae",
     second_factor_key_losses: "768ded89e49e0506",

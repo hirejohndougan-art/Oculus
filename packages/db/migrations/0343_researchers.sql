@@ -12,8 +12,8 @@
 -- researchers: one row per researcher, the core Researcher as
 -- `definition`, checked by core before it is written. Its site is
 -- generated from it, with a foreign key. Made, changed and deleted (on
--- request: D-344); never an ID number in the ID-check note (core refuses
--- the rest of what looks like one). Who made and last changed it, when,
+-- request: D-344); never more than three digits in the ID-check note (core
+-- refuses the rest of what looks like an ID number). Who made and last changed it, when,
 -- and its version are stamped here.
 --
 -- researcher_visits: one row per visit, deleted with its researcher.
@@ -42,7 +42,7 @@ CREATE TABLE public.researchers (
     jsonb_typeof(definition -> 'name') = 'string'
     AND length(definition ->> 'name') BETWEEN 1 AND 200),
   CONSTRAINT researchers_no_id_number CHECK (
-    NOT coalesce(definition ->> 'idCheckNote', '') ~ '[0-9]{4}'),
+    length(regexp_replace(coalesce(definition ->> 'idCheckNote', ''), '[^0-9]', '', 'g')) <= 3),
   FOREIGN KEY (organization_id, site_id) REFERENCES public.sites (organization_id, id)
 );
 

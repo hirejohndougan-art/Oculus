@@ -187,6 +187,28 @@ describe("the researcher routes (T-198a)", () => {
         ]);
       }
     }
+    // A visit recorded at site A2 by its manager is A2's: A1's manager
+    // neither sees it nor removes it (T-198a review).
+    const both: UserId = await w.member(w.a, "bea");
+    await grant(w.service, w.root, w.a, { userId: both, role: "site_manager", siteId: w.a2 });
+    await grant(w.service, w.root, w.a, { userId: both, role: "site_manager", siteId: w.a1 });
+    tokens.both = (await fullSession(w.db, both, w.a)).token;
+    const there = await call("POST", `/api/researchers/${id}/visits`, "both", {
+      visit: { on: "2026-12-03", siteId: w.a2, note: "At the other site." },
+    });
+    expect(there.status, there.body).toBe(201);
+    const thereId = (there.json.visit as { id: string }).id;
+    const mine = await call("GET", `/api/researchers/${id}`, "manager");
+    expect(mine.body).not.toContain("At the other site.");
+    expect((await call("GET", `/api/researchers/${id}/history`, "manager")).body).not.toContain(
+      w.a2,
+    );
+    expect(
+      (await call("DELETE", `/api/researchers/${id}/visits/${thereId}`, "manager")).status,
+    ).toBe(404);
+    expect((await call("GET", `/api/researchers/${id}`, "both")).body).toContain(
+      "At the other site.",
+    );
     // Another site's manager sees their own site's list, without this one.
     const theirs = await call("GET", "/api/researchers", "otherManager");
     expect(theirs.status).toBe(200);

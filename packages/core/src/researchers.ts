@@ -11,10 +11,10 @@
  * (`siteId`: the reading room where they registered), which decides who may
  * see them. A visit: the researcher, the site and the day, with a note.
  *
- * **Never an ID number.** `idCheckNote` refuses any run of four digits or
- * more, and any word mixing letters and digits that is five characters or
- * longer (most licence and passport numbers); the database checks the
- * digits again. Write the kind of document, never its number.
+ * **Never an ID number.** `idCheckNote` refuses more than three digits in
+ * all (in any script, however they are split), and any word mixing letters
+ * and digits that is five characters or longer; the database counts the
+ * ASCII digits again. Write the kind of document, never its number.
  *
  * STAFF ONLY: private data about real people. Nothing here reaches public
  * output, OAI-PMH, exports or Claude; only people with the researcher
@@ -118,7 +118,9 @@ export function isResearcherId(value: unknown): value is ResearcherId {
 
 /** Whether text holds something that looks like an ID number (never kept, D-344). */
 export function looksLikeIdNumber(text: string): boolean {
-  if (/[0-9]{4}/.test(text)) return true;
+  // More than three digits anywhere, in any script and however they are
+  // split ("123-45-678", "12 345 678", full-width or Arabic-Indic digits).
+  if ((text.match(/\p{Nd}/gu) ?? []).length > 3) return true;
   // A word of five or more letters, digits and dashes that mixes letters and digits ("D1234-56", "X99Y77").
   return text
     .split(/[^A-Za-z0-9-]+/)
