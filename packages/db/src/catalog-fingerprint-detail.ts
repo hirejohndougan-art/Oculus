@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0275_cron_runs.sql";
+export const CATALOG_DETAIL_MIGRATION = "0295_scheduled_backups.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -21,6 +21,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "9ce1f2a427847277",
     assistant_levels: "a198706904083e51",
     assistant_settings: "7a78a1467e3c25d5",
+    backup_runs: "24b3d58f779859e6",
+    backup_settings: "335faa3aa1569f19",
     condition_checks: "39230d24af15afea",
     connector_clients: "d14fb0c73f7fc1d7",
     connector_grants: "10db1e1d4487f4bb",
@@ -150,6 +152,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "53eb5b6c210951ef",
     assistant_levels: "3c5973dbee4e514c",
     assistant_settings: "3e0db7c43c3cdf01",
+    backup_runs: "ac885a29035e1291",
+    backup_settings: "658b5dcc47808038",
     condition_checks: "bbd9e16cede1e3fd",
     connector_clients: "4d639664aa734161",
     connector_grants: "2f6c26d6809db623",
@@ -277,6 +281,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "d4dad6cbc64a61e3",
     assistant_levels: "741c8a2a6ea03e15",
     assistant_settings: "24bb51ef923685c6",
+    backup_runs: "70cb444ad8bb79ac",
+    backup_settings: "a0dead2db148ea28",
     condition_checks: "087d1d9df350391b",
     connector_clients: "40dd6a15f8c87d34",
     connector_grants: "12308e2a2d5e55c2",
@@ -379,7 +385,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "669beb4c625ab11a",
     stored_file_holds: "610a8fcdaabd6b3c",
     stored_files: "dfeca92d7d126997",
-    system_events: "fa13ce4bdbf8066d",
+    system_events: "f89e0b488d4805f1",
     system_problems: "efdb44f04a866131",
     system_settings: "71c9b194dadfe65c",
     template_versions: "519bd8e60f250057",
@@ -402,6 +408,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "13e434f86aa247ff",
     assistant_levels: "99a7eb24e09c58e9",
     assistant_settings: "c811ce1c405d4d2e",
+    backup_runs: "7aa89f494a4906a5",
+    backup_settings: "5e80f6b29c6e218f",
     condition_checks: "cee4ad2c16789d5c",
     connector_clients: "086efed1c911b085",
     connector_grants: "57e6336c2b081e68",

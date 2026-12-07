@@ -147,6 +147,10 @@ const COVERED = [
   // the connector's three new tables (connector-api.test.ts covers them).
   "0274_claude_connector.sql",
   // 0275 (T-111e) adds cron_runs, a new table; nothing older changes.
+  // 0295 (T-130a, L1) adds backup_settings and backup_runs and rewrites
+  // system_events' kind and shape checks for three backup kinds (the
+  // seed's events, which must still pass).
+  "0295_scheduled_backups.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
