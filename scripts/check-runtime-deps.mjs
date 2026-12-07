@@ -6,7 +6,8 @@
 // hosts that install the download. Importing runs no command: each CLI's
 // main is guarded by "run as the script itself".
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
@@ -45,14 +46,18 @@ for (const pkg of packages) {
     }
   }
 }
+// Each one resolved as Node would from the file that loads it (its folder).
 for (const entry of later) {
   const [spec, file] = entry.split("\0");
-  try {
-    await import(spec);
-  } catch (error) {
-    if (error?.code === "ERR_MODULE_NOT_FOUND" || error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") {
-      failures.push(`${file} loads ${spec} later: ${error.message}`);
-    }
+  const r = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", `await import(${JSON.stringify(spec)});`],
+    { cwd: dirname(file), encoding: "utf8" },
+  );
+  if (r.status !== 0 && /ERR_MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/.test(r.stderr)) {
+    failures.push(
+      `${file} loads ${spec} later: ${r.stderr.split("\n").find((l) => l.includes("Error")) ?? ""}`,
+    );
   }
 }
 if (failures.length > 0) {
