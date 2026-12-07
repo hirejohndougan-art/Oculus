@@ -172,9 +172,7 @@ describe("Backups", () => {
       "POST /api/reauthenticate": [200, { ok: true }],
     });
     renderAt("/settings/backups");
-    const buttons = await screen.findAllByRole("button", { name: "Download" });
-    expect(buttons).toHaveLength(1);
-    await user.click(buttons[0] as HTMLElement);
+    await user.click(await screen.findByRole("button", { name: "Download" }));
     expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
     await user.type(screen.getByLabelText("Your password"), "invented password");
     await user.type(screen.getByLabelText("Code from your app, or a recovery code"), "123456");
