@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-308, D-309, S-262 to S-264 | G1 (2026-12-07) | T-126 (D-308: the waiting database update installed from the Updates tab, the owner's password handed to the update run in memory only) and S-188c (D-309: updates download a release built once); S-262 to S-264 follow-ups or questions for John |
 | D-306, S-261 | G6 (2026-12-07) | S-222 (D-306: the admin screen for S-183's Omeka move, what it shows and sends); S-261 a follow-up or question for John (first reserved D-303 and S-258, which E4 and G4 hold: moved) |
 | D-303, S-258 to S-259 | E4 (2026-12-07) | T-138e2 (D-303: reconciling free-text names, read on the server and saved through the record routes); S-258 to S-259 follow-ups or questions for John |
 | migration 0309, D-303 to D-305, S-258 to S-260 | G4 (2026-12-07) | S-195 (D-303: the starter page set a new site gets), S-214 (migration 0309 and D-304: template fields marked sortable and their sort keys in the public index), S-213 and S-188d (D-305 if needed); S-258 to S-260 follow-ups or questions for John |
