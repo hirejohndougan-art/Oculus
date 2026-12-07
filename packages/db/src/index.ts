@@ -313,11 +313,15 @@ export type {
 export {
   MAX_AUTHORITIES,
   MAX_LINKING_PAGE,
+  MAX_RELATED_AGENTS,
+  agentsRelatedTo,
   countAuthorities,
   readAuthorities,
   recordsLinkingTo,
 } from "./authorities.js";
 export type {
+  RelatedAgentRow,
+  RelatedAgentRows,
   AuthorityRow,
   AuthorityRows,
   AuthoritySites,

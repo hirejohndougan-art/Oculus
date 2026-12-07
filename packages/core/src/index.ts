@@ -264,6 +264,9 @@ export type {
 
 export {
   DACS_ARCHIVAL_UNIT_PRESET,
+  ISADG_ARCHIVAL_UNIT_PRESET,
+  RAD_ARCHIVAL_UNIT_PRESET,
+  ISAAR_CPF_AGENT_PRESET,
   SPECTRUM_OBJECT_PRESET,
   DIGITAL_ASSET_PRESET,
   STANDARD_PRESETS,
@@ -277,6 +280,9 @@ export {
   DUBLIN_CORE_TERMS,
   MAX_DUBLIN_CORE_ENTRIES,
   DACS_DUBLIN_CORE,
+  ISADG_DUBLIN_CORE,
+  RAD_DUBLIN_CORE,
+  AGENT_DUBLIN_CORE,
   SPECTRUM_DUBLIN_CORE,
   DIGITAL_ASSET_DUBLIN_CORE,
   isDublinCoreTerm,
@@ -1297,5 +1303,57 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+export { composeAuthorizedName, MAX_NAME_PART_LENGTH } from "./authority-names.js";
+export type {
+  AuthorityNameParts,
+  PersonNameParts,
+  FamilyNameParts,
+  OrganizationNameParts,
+} from "./authority-names.js";
+export {
+  AUTHORITY_RELATIONS,
+  MAX_LISTED_RELATIONS,
+  authorityRelations,
+} from "./authority-relations.js";
+export type {
+  AuthorityRelation,
+  AuthorityRelationKind,
+  AuthorityRelations,
+  RelationRecord,
+} from "./authority-relations.js";
+export {
+  LOOKUP_HOSTS,
+  LOOKUP_SOURCES,
+  LOOKUP_SOURCE_KEYS,
+  MAX_LOOKUP_LABEL,
+  MAX_LOOKUP_REPLY_BYTES,
+  MAX_LOOKUP_RESULTS,
+  MAX_LOOKUP_WORDS,
+  isLookupSource,
+  lookupResults,
+  lookupUrl,
+  lookupWords,
+} from "./authority-lookup.js";
+export type { LookupResult, LookupSource, LookupSourceInfo } from "./authority-lookup.js";
+export {
+  EAC_CPF_1_NS,
+  EAC_CPF_2_NS,
+  EAC_RELATION_FIELDS,
+  MAX_EAC_CPF_BYTES,
+  agentToEacCpf,
+  eacCpfToAgentDraft,
+  readEacCpf,
+  writeEacCpf,
+} from "./eac-cpf.js";
+export type {
+  AgentDraft,
+  AgentForEacCpf,
+  EacCpf,
+  EacCpfNotice,
+  EacCpfRead,
+  EacCpfRelation,
+  EacCpfWriteOptions,
+  EacRelationField,
+} from "./eac-cpf.js";
 export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
 export type { StarterPageKey, StarterSite } from "./starter-site.js";

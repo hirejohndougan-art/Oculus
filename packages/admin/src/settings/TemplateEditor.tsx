@@ -105,6 +105,7 @@ export function TemplateList() {
         </div>
         <TextLink href="/settings/new-template">+ New template</TextLink>
       </div>
+      <StartFromStandard organizationId={me.organizationId} />
       {list.data === undefined ? (
         list.error === null ? (
           <p role="status">Loading…</p>
@@ -153,6 +154,116 @@ export function TemplateList() {
         </div>
       )}
     </section>
+  );
+}
+
+interface PresetReply {
+  readonly key: string;
+  readonly label: string;
+  readonly description: string;
+  readonly fields: number;
+}
+
+/**
+ * Start a template from a built-in standard (T-137b, D-292): DACS, ISAD(G),
+ * RAD, Spectrum or Dublin Core, copied under a new key with the standard's
+ * Dublin Core mapping saved beside it. The server checks everything.
+ */
+export function StartFromStandard(props: { readonly organizationId: string }) {
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const presets = useQuery({
+    queryKey: ["template-presets"],
+    queryFn: async () => (await api<{ presets: PresetReply[] }>("/api/template-presets")).presets,
+    staleTime: Infinity,
+  });
+  const [preset, setPreset] = useState("");
+  const [key, setKey] = useState("");
+  const [label, setLabel] = useState("");
+  const reauth = useReauthenticated("For changes to templates");
+  const make = useMutation({
+    mutationFn: () =>
+      api<TemplateReply>(`/api/template-presets/${preset}`, {
+        method: "POST",
+        body: { key: key.trim(), ...(label.trim() === "" ? {} : { label: label.trim() }) },
+      }),
+    onSuccess: async (reply) => {
+      await queries.invalidateQueries({ queryKey: templatesKey(props.organizationId) });
+      await queries.invalidateQueries({ queryKey: ["templates", props.organizationId] });
+      await queries.invalidateQueries({ queryKey: ["dublin-core-status", props.organizationId] });
+      await navigate(`/settings/templates/${reply.key}`);
+    },
+  });
+  const chosen = presets.data?.find((p) => p.key === preset);
+  const keyProblem =
+    key !== "" && !TEMPLATE_KEY.test(key.trim())
+      ? "Use 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter."
+      : undefined;
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (make.isPending || preset === "" || !TEMPLATE_KEY.test(key.trim())) return;
+    void reauth
+      .run(async () => {
+        await make.mutateAsync();
+      })
+      .catch(() => undefined);
+  }
+  if (presets.data === undefined) {
+    return presets.error === null ? null : <Problems error={presets.error} />;
+  }
+  return (
+    <form className={records.fieldset} aria-labelledby="start-from-standard" onSubmit={submit}>
+      <h3 id="start-from-standard" className={records.legend}>
+        Start from a standard
+      </h3>
+      <p className={records.meta}>
+        A new template with a standard's fields, each citing its element, and its Dublin Core
+        mapping. DACS is the usual choice in the United States; ISAD(G) is the international
+        standard and RAD is Canada's.
+      </p>
+      <div className={records.grid}>
+        <Choice
+          label="Standard"
+          value={preset}
+          options={presets.data.map((p) => ({ id: p.key, label: p.label }))}
+          onChange={(v) => {
+            setPreset(v);
+            if (key === "" && v !== "") setKey(v);
+          }}
+          placeholder="Choose a standard"
+          isRequired
+          isDisabled={make.isPending}
+          {...(chosen === undefined
+            ? {}
+            : { help: `${chosen.description} ${String(chosen.fields)} fields.` })}
+        />
+        <TextInput
+          label="Key"
+          value={key}
+          onChange={setKey}
+          isRequired
+          maxLength={64}
+          isReadOnly={make.isPending}
+          help="Records name their template by this. It can't change later."
+          errors={keyProblem === undefined ? undefined : [keyProblem]}
+        />
+        <TextInput
+          label="Name"
+          value={label}
+          onChange={setLabel}
+          maxLength={200}
+          isReadOnly={make.isPending}
+          help="Optional. The standard's name is used when left empty."
+        />
+      </div>
+      {reauth.form}
+      <Problems error={make.error} />
+      <div>
+        <Button type="submit" isDisabled={make.isPending || preset === ""}>
+          {make.isPending ? "Making the template…" : "Make the template"}
+        </Button>
+      </div>
+    </form>
   );
 }
 

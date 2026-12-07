@@ -412,6 +412,54 @@ describe("authorityUses", () => {
   });
 });
 
+describe("relationships on an authority's page (T-138c2, D-297)", () => {
+  it("lists both sides, named from this agent's side, only agents on sites the person sees", async () => {
+    await ready();
+    const w = await world();
+    const rel = (key: string) =>
+      field(key, "record_link", { repeatable: true, recordKinds: ["agent"] });
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-agent",
+        organizationId: w.org,
+        label: "People",
+        appliesTo: ["agent"],
+        fields: [rel("parents"), rel("children"), rel("spouses"), rel("member_of"), rel("members")],
+      }),
+    );
+    const root = folks.root;
+    const make = async (siteId: SiteId, title: string, fields: Record<string, unknown> = {}) =>
+      ok(
+        await service.createRecord(
+          { organizationId: w.org, actor: actorOf(root), siteId },
+          { kind: "agent", agentType: "person", title, templateKey: "t-agent", fields },
+        ),
+      ).record.id;
+    const child = await make(w.s1, "Example, Ann");
+    const secret = await make(w.s2, "Invented site-two spouse");
+    const parent = await make(w.s1, "Example, Jane", {
+      children: [{ recordId: child, label: "Ann" }],
+      spouses: [{ recordId: secret, label: "Private spouse label" }],
+    });
+    // A site-two agent claims to be a member of the child: not seen from site one.
+    await make(w.s2, "Invented site-two club", { members: [{ recordId: child, label: "x" }] });
+    const c = at(w.org, w.cataloger, w.s1);
+    const childPage = ok(await service.authorityUses(c, child));
+    expect(childPage.relations?.list.map((r) => [r.label, r.otherTitle, r.recordedOn])).toEqual([
+      ["Parent", "Example, Jane", "other"],
+    ]);
+    const parentPage = ok(await service.authorityUses(c, parent));
+    expect(parentPage.relations?.list.map((r) => [r.label, r.otherTitle])).toEqual([
+      ["Child", "Example, Ann"],
+    ]);
+    expect(JSON.stringify(parentPage)).not.toMatch(/site-two|Private spouse label/);
+    // Places and events have none.
+    expect(ok(await service.authorityUses(c, w.depot)).relations).toBeUndefined();
+    // A record with no relationship fields lists none.
+    expect(ok(await service.authorityUses(c, w.smith)).relations?.list).toEqual([]);
+  });
+});
+
 describe("dataCleaning (T-138e1)", () => {
   it("lists the site's LC terms with no URI, grouped, and nothing of another site", async () => {
     await ready();

@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 11:45 CT — E3 — T-137a, T-137b, T-138b1, T-138b2, T-138c1, T-138c2, T-138f1, T-138f2, T-136a, T-136b, T-136c1 ISAD(G) and RAD presets; start from a standard; authority records, relationships, look-ups and EAC-CPF
+- Result: done (merged, not reviewed in Stage 3; most risky, see REVIEW-LATER)
+- What changed: core presets `isadg-archival-unit`, `rad-archival-unit` (DACS's keys, so EAD and Dublin Core work unchanged) and `isaar-cpf-agent` (with relationship link fields); `composeAuthorizedName`; `authorityRelations`; `lookupUrl`/`lookupResults`; `readEacCpf`/`writeEacCpf` and the mapping. API `/api/eac-cpf` (import), `/api/records/:id/eac-cpf` (export), relationships on `/api/authorities/:id/uses`, `/api/template-presets` and `/api/authority-lookup`; the Templates screen's "Start from a standard"; "Look up" in the record editor. Batch branch autopilot/E3-batch2
+- Decisions: D-292, D-295, D-297, D-299, D-302; S-250 (research first) and S-251 (needs John: look-ups on by default?) filed. T-136c2 (the public EAC-CPF export) left for after the page builder, which is reworking the public site's code
+- Review: independent subagents on T-137b (safe), T-138b1/c1 (privacy defaults tightened: variant names, dates of existence), T-138f1 (safe; made off by default), T-138b2/c2 (safe; fixes), T-136a (drafts checked, notices) and T-136b/c1 (safe; fixes)
+- Gate: PASS (npm run gate on autopilot/E3-batch2 with main as of 10:50 CT): tests_passing 8676 (floor 8547). Earlier: one run failed once in desktop-database.test.ts (unrelated, passes alone), one on a case clash (nameComposer.ts renamed nameParts.ts)
+- Next: T-138d1 and T-138d2 (merging; built on autopilot/T-138d2), T-136c2 after the page builder
+
 ## 2026-12-07 11:25 CT — G4 — S-195, S-214, S-213, S-188d Public pages (batch-G4)
 - Result: done (merged, not reviewed in Stage 3; S-214 and S-188d risky)
 - What changed: a new site starts with the archive page set as drafts (S-195); the public search sorts by template-marked sortable date fields, migration 0309 (S-214); a site renames the item page's tabs (S-213); the public logo and images are kept by the visitor's browser, so a page view asks Node once (S-188d); S-258 filed

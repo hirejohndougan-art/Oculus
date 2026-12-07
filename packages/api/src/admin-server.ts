@@ -71,6 +71,7 @@
  * Production is anything but `NODE_ENV=development` or `test`, so a missing
  * `NODE_ENV` gets the strict checks.
  */
+import { authorityLookupsEnabled } from "./authority-lookup-api.js";
 import { pathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
@@ -1045,6 +1046,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(pathSites === undefined ? {} : { pathSites }),
       toolSetting,
       mailAvailable: realMail,
+      // Look-ups in outside authority files (T-138f1, D-299): on with
+      // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
+      authorityLookups: { enabled: authorityLookupsEnabled(env) },
       // Scheduled backups (T-130): the folder and connection from the settings;
       // download parts sized for PHP's memory in one-request mode.
       backups: {
