@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 07:50 CT — F1 — S-203 and S-204 Public search views; the public item page
+- Result: done (merged, not reviewed in Stage 3; both risky)
+- What changed: S-203 the search page rebuilt as Browse and Research views with everything that narrows after the search (public-search-page.ts, public-search-css.ts), the index's new columns (migration 0305, built as 0291), countSearch and wordsOfSite, `/site/search-view` for the remembered view, a `research` search layout; S-204 the item page's facts first and two tabs (public-item-parts.ts), `?format=json` on a record. Search and item tests updated where S-193/S-196's panel and T-080b's layout changed by design.
+- Decisions: D-268, D-269; S-212 (needs John: "Given by" from the accession), S-213 (rename tab labels), S-214 (sort by template-marked fields) filed
+- Review: an independent subagent, twice. First: values dropped from the item page, much more work per search and two reads outside a slot, subject links turning into words on large sites, counts shown where nothing readable is, a 503 on a quotes-only phrase and smaller ones: all fixed with tests. Second: safe; its last notes (decade block, chip counts, the table's EAD link) fixed. Alfa run on rendered pages: no failures.
+- Gate: PASS (npm run gate on autopilot/S-204 with main as of 06:59 CT): tests_passing 8463 (floor 8376); main then gained only docs
+- Next: S-214; S-213; S-212 waits for John
+
 ## 2026-12-07 06:50 CT — D1 — S-169, S-170, S-171 Follow-ups from R1's review of S-063
 - Result: done (merged, not reviewed in Stage 3; all three risky)
 - What changed: S-169 `isRealSender` and `Mailer.realSender` decide "email is set up" for the alert notices and realMail (D-280); S-170 the cleanup's deletes in batches of 5,000 rows (batched-delete.ts); S-171 `place` hashes nothing under the file lock. Branches autopilot/S-169, S-170, S-171, merged as d1-batch after S-186, S-175, S-174, S-197 and S-198 (John, 02:38 CT).
