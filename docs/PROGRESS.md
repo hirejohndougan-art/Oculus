@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 16:45 CT — E3 — T-162a The public API's published, versioned reference
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: docs/api/public-v1.openapi.json (every public read route, its parameters and answers); packages/api/src/public-openapi.test.ts (fails when a public route and the reference differ). T-162 split into T-162a to T-162d.
+- Decisions: D-346 (the reference, its versions, no GraphQL, and the sync model T-162b to T-162d build to)
+- Review: n/a (docs and a test)
+- Gate: targeted (the new test), typecheck of the api package, lint and Prettier on the changed files; no code changed, so the full gate wasn't run. Baseline unchanged.
+- Next: T-146a to T-146c (deaccessions) merge after their full gate; then T-162b
+
 ## 2026-12-07 16:34 CT — E1 — T-142d Pledges
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core `validatePledge`, `pledgeStanding`, `pledgeWithoutTotal`, a gift's `pledgeId`; migration 0347 (`pledges`, `pledge_versions`, an index on gifts' pledge); `GET /api/records/:id/pledges`, `POST /api/pledges`, `PUT /api/pledges/:id`, `GET /api/pledges/:id/history`
