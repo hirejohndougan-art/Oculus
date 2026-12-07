@@ -215,7 +215,7 @@ describe("exhibitions (T-154a)", () => {
         c,
         id,
         draft(w, {
-          status: "installed",
+          title: "Invented railroad days, longer",
           objects: [{ recordId: w.lantern }, { recordId: w.ledger }],
         }),
         { expectedVersion: 1 },
@@ -347,13 +347,21 @@ describe("exhibitions (T-154a)", () => {
       );
       expect(codes(moved)).toEqual(["in_open_exhibition"]);
     }
-    // Closed, it no longer holds them.
-    const closed = ok(
-      await service.saveExhibition(root, made.exhibition.id, draft(w, { status: "closed" }), {
+    // Installed and closed come only from installing and closing.
+    expect(
+      codes(
+        await service.saveExhibition(root, made.exhibition.id, draft(w, { status: "closed" }), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["use_install_or_close"]);
+    // Cancelled, it no longer holds them.
+    const cancelled = ok(
+      await service.saveExhibition(root, made.exhibition.id, draft(w, { status: "cancelled" }), {
         expectedVersion: 1,
       }),
     );
-    expect(closed.version).toBe(2);
+    expect(cancelled.version).toBe(2);
     const read = ok(await service.readRecord(root, w.ledger));
     ok(
       await service.updateRecord(
@@ -454,12 +462,26 @@ describe("exhibitions (T-154a)", () => {
     ]);
     const where = ok(await service.recordStorage(c, w.lantern));
     expect(where.whereabouts?.current.id).toBe(gallery.id);
+    // Moves are dated today, never back-dated to the opening day.
+    const day = installed.moved[0]?.movedOn ?? "";
+    expect(day >= "2026-12-01").toBe(true);
+    // A save can't close it without the moves.
+    expect(
+      codes(
+        await service.saveExhibition(
+          c,
+          bare.exhibition.id,
+          draft(w, { status: "closed", locationId: gallery.id }),
+          { expectedVersion: 3 },
+        ),
+      ),
+    ).toEqual(["use_install_or_close"]);
     // The ledger comes off display early, by hand.
     ok(
       await service.recordMove(c, {
         recordId: w.ledger,
         locationId: store.id,
-        movedOn: "2026-04-01",
+        movedOn: day,
         reason: "return",
       }),
     );
@@ -470,9 +492,81 @@ describe("exhibitions (T-154a)", () => {
     ]);
     expect(closed.left).toEqual([{ recordId: w.ledger, why: "not_there" }]);
     expect(ok(await service.recordStorage(c, w.lantern)).whereabouts?.current.id).toBe(store.id);
-    // Closed is closed.
+    // Closed is closed: neither installed nor closed again.
     expect(
       codes(await service.installExhibition(c, bare.exhibition.id, { expectedVersion: 4 })),
     ).toEqual(["wrong_status"]);
+    expect(
+      codes(await service.closeExhibition(c, bare.exhibition.id, { expectedVersion: 4 })),
+    ).toEqual(["wrong_status"]);
+  });
+
+  it("leaves an object that is away, and one another exhibition still shows there", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    const place = async (kind: string, name: string) =>
+      ok(
+        await service.saveStorageLocation(
+          c,
+          null,
+          { kind, name, level: 0 },
+          { expectedVersion: 0 },
+        ),
+      ).location;
+    const store = await place("storage", "Invented Store Room");
+    const lab = await place("storage", "Invented Lab");
+    const gallery = await place("display", "Invented Gallery");
+    for (const recordId of [w.lantern, w.ledger]) {
+      ok(
+        await service.recordMove(c, {
+          recordId,
+          locationId: store.id,
+          movedOn: "2026-01-02",
+          reason: "placement",
+        }),
+      );
+    }
+    // The ledger is at conservation, due back later.
+    ok(
+      await service.recordMove(c, {
+        recordId: w.ledger,
+        locationId: lab.id,
+        movedOn: "2026-02-01",
+        reason: "conservation",
+      }),
+    );
+    const both = [{ recordId: w.lantern }, { recordId: w.ledger }];
+    const a = ok(
+      await service.saveExhibition(c, null, draft(w, { locationId: gallery.id, objects: both }), {
+        expectedVersion: 0,
+      }),
+    );
+    const installedA = ok(
+      await service.installExhibition(c, a.exhibition.id, { expectedVersion: 1 }),
+    );
+    expect(installedA.moved.map((m) => m.recordId)).toEqual([w.lantern]);
+    expect(installedA.left).toEqual([{ recordId: w.ledger, why: "away" }]);
+    expect(ok(await service.recordStorage(c, w.ledger)).whereabouts?.current.id).toBe(lab.id);
+    const b = ok(
+      await service.saveExhibition(
+        c,
+        null,
+        draft(w, { number: "EX-B", locationId: gallery.id, objects: [{ recordId: w.lantern }] }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const installedB = ok(
+      await service.installExhibition(c, b.exhibition.id, { expectedVersion: 1 }),
+    );
+    expect(installedB.left).toEqual([{ recordId: w.lantern, why: "already_there" }]);
+    const closedA = ok(await service.closeExhibition(c, a.exhibition.id, { expectedVersion: 2 }));
+    expect(closedA.moved).toEqual([]);
+    expect(closedA.left).toEqual([
+      { recordId: w.lantern, why: "in_another_exhibition" },
+      { recordId: w.ledger, why: "not_there" },
+    ]);
+    const closedB = ok(await service.closeExhibition(c, b.exhibition.id, { expectedVersion: 2 }));
+    expect(closedB.moved.map((m) => [m.recordId, m.locationId])).toEqual([[w.lantern, store.id]]);
   });
 });

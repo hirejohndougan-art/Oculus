@@ -166,7 +166,8 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
       const done = await moveExhibition(view.exhibition.id, action, view.version);
       queries.setQueryData(exhibitionKey(done.view.exhibition.id), done.view);
       await queries.invalidateQueries({ queryKey: EXHIBITIONS_KEY });
-      setText({ ...text, status: done.view.exhibition.status });
+      // The server may have filled in the opening or closing day too.
+      setText(textOf(done.view.exhibition));
       const leftOut = done.left.map((l) => nameOf(l.recordId));
       setStatus({
         tone: "green",

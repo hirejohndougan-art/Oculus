@@ -92,7 +92,8 @@ export interface ExhibitionMoves {
   /** Objects left where they were, and why. */
   readonly left: readonly {
     readonly recordId: RecordId;
-    readonly why: "already_there" | "no_normal_location" | "not_there";
+    readonly why:
+      "already_there" | "no_normal_location" | "not_there" | "away" | "in_another_exhibition";
   }[];
 }
 
@@ -385,16 +386,14 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
       return NOT_PERMITTED();
     }
     if (stored.version !== expected) return CONFLICT();
-    if (
-      exhibition.status === "cancelled" ||
-      (action === "install" && exhibition.status === "closed")
-    ) {
+    // Installing takes a planned exhibition; closing an installed one.
+    if (exhibition.status !== (action === "install" ? "planned" : "installed")) {
       return refusal(
         ["exhibition", "status"],
         "wrong_status",
         action === "install"
-          ? "A closed or cancelled exhibition isn't installed again."
-          : "A cancelled exhibition isn't closed.",
+          ? "Only a planned exhibition is installed."
+          : "Only an installed exhibition is closed.",
       );
     }
     const locationId = exhibition.locationId;
@@ -407,23 +406,45 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     }
     await lockStorage(tx, org);
     const now = new Date(await storageNow(tx));
-    let log = moveLogOf(org, await readStorage(tx, org));
+    const storage = await readStorage(tx, org);
+    // Checked again under the lock: still one of the organization's own places.
+    const place = storage.locations
+      .map((l) => l.definition as { id?: unknown; kind?: unknown })
+      .find((l) => l.id === locationId);
+    if (place === undefined || place.kind === "external") {
+      return refusal(
+        ["exhibition", "locationId"],
+        "unknown_location",
+        "Choose one of your own storage or display locations.",
+      );
+    }
+    let log = moveLogOf(org, storage);
     if (log === undefined) {
       return refusal(["storage"], "unreadable_storage", "The stored moves can't be read now.");
     }
-    const day = (await today(tx, org)) || now.toISOString().slice(0, 10);
-    const movedOn =
-      action === "install"
-        ? exhibition.opensOn !== undefined && exhibition.opensOn <= day
-          ? exhibition.opensOn
-          : day
-        : exhibition.closesOn !== undefined && exhibition.closesOn <= day
-          ? exhibition.closesOn
-          : day;
+    // Moves are dated today, never back-dated: a move dated before later
+    // ones would sort under them and not be where the record is.
+    const movedOn = (await today(tx, org)) || now.toISOString().slice(0, 10);
+    // Objects another installed exhibition shows at the same place stay
+    // there when this one closes.
+    const keptByOthers = new Set<string>();
+    if (action === "close") {
+      for (const other of await readExhibitions(tx, org)) {
+        const e = readStored(other);
+        if (
+          e !== undefined &&
+          e.id !== exhibition.id &&
+          e.status === "installed" &&
+          e.locationId === locationId
+        ) {
+          for (const o of e.objects) keptByOthers.add(o.recordId);
+        }
+      }
+    }
     const moved: StorageMove[] = [];
     const left: {
       recordId: RecordId;
-      why: "already_there" | "no_normal_location" | "not_there";
+      why: "already_there" | "no_normal_location" | "not_there" | "away" | "in_another_exhibition";
     }[] = [];
     for (const object of exhibition.objects) {
       const where = whereabouts(log, object.recordId);
@@ -438,11 +459,21 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
           left.push({ recordId: object.recordId, why: "already_there" });
           continue;
         }
+        // Out on loan, at conservation or anywhere else away: left where it
+        // is, never moved in on paper.
+        if (where.value?.away === true) {
+          left.push({ recordId: object.recordId, why: "away" });
+          continue;
+        }
         target = locationId;
         reason = "exhibition";
       } else {
-        if (!here) {
+        if (!here || where.value.reason !== "exhibition") {
           left.push({ recordId: object.recordId, why: "not_there" });
+          continue;
+        }
+        if (keptByOthers.has(object.recordId)) {
+          left.push({ recordId: object.recordId, why: "in_another_exhibition" });
           continue;
         }
         target = where.value.normal?.id;
@@ -624,9 +655,28 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         });
         if (!candidate.ok) return prefixed(candidate.issues);
         const next = candidate.value;
+        // Installed and closed come only from installing and closing (T-154c),
+        // which move the objects: a save can't change into or out of
+        // installed, nor move an installed exhibition's place. (A new one
+        // may be recorded as already installed or closed: an exhibition from
+        // before Oculus, with no moves.)
+        if (before !== undefined) {
+          const was = before.status;
+          const into = next.status;
+          if (
+            (was !== into && (was === "installed" || into === "installed" || into === "closed")) ||
+            (was === "installed" && before.locationId !== next.locationId)
+          ) {
+            return refusal(
+              ["exhibition", "status"],
+              "use_install_or_close",
+              "Install or close the exhibition to change that: it moves the objects too.",
+            );
+          }
+        }
         const refused = await checkRecords(tx, org, may.access, next);
         if (refused !== undefined) return refused;
-        if (next.locationId !== undefined) {
+        if (next.locationId !== undefined && next.locationId !== before?.locationId) {
           // One of the organization's own shelves or display places, never an outside one.
           const location = (await readStorage(tx, org)).locations
             .map((l) => l.definition as { id?: unknown; kind?: unknown })
