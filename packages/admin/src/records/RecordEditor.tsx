@@ -39,6 +39,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
 import { EadPanel } from "./EadPanel";
+import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
@@ -1129,6 +1130,7 @@ function Editor(props: EditorProps) {
         ) : null}
 
         {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
+        {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
 
         {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
         {reply !== undefined ? (

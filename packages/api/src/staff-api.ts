@@ -202,6 +202,8 @@ import {
   type RecordId,
   grantPermissions,
   STANDARD_PRESETS,
+  agentToEacCpf,
+  writeEacCpf,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -2534,6 +2536,60 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           size: bytes.byteLength,
           mediaType: "application/xml",
           fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
+      // An agent as EAC-CPF (T-136c1, D-302): `?version=2` (default) or `1`.
+      // Everything the person may read of it, relationships to the agents
+      // they see on the working site; a download, as the EAD export.
+      method: "GET",
+      path: "/api/records/:id/eac-cpf",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        const version = queryText(request, "version") ?? "2";
+        if (version !== "1" && version !== "2") throw new Refusal(400, "bad_query");
+        const read = await service.readRecord(context, recordId(request));
+        if (!read.ok) return refused(read, reply, log);
+        const record = read.value.record;
+        if (record.kind !== "agent") {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(
+                ["recordId"],
+                "not_an_agent",
+                "Only people, families and organizations export as EAC-CPF.",
+              ),
+            ],
+          };
+        }
+        const template = await service.readTemplate(context, record.templateKey);
+        if (!template.ok) return refused(template, reply, log);
+        // Related agents: only those the Authorities screen shows this person here.
+        const titles = new Map<string, string>();
+        const uses = await service.authorityUses(context, record.id, { limit: 1 });
+        if (uses.ok)
+          for (const r of uses.value.relations?.list ?? []) titles.set(r.otherId, r.otherTitle);
+        const settings = await service.readEadSettings(context);
+        const agencyName =
+          (settings.ok ? settings.value.settings.agencyName : undefined) ?? "Oculus";
+        const model = agentToEacCpf(record, template.value.template, {
+          publicOnly: false,
+          titleOf: (id) => titles.get(id),
+        });
+        const xml = writeEacCpf(model, {
+          version,
+          agencyName,
+          now: new Date().toISOString(),
+        });
+        const bytes = new TextEncoder().encode(xml);
+        return fileReply({
+          body: bytes,
+          size: bytes.byteLength,
+          mediaType: "application/xml",
+          fileName: `agent-${record.id}-eac-cpf${version === "1" ? "-1" : ""}.xml`,
           disposition: "attachment",
         });
       }),
