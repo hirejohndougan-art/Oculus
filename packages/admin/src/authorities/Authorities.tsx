@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { EacCpfImport } from "./EacCpfImport";
 import { Choice, StatePill, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
 import { rememberOther, rememberedOther } from "../records/listMemory";
@@ -94,10 +95,15 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
             see every record that uses each.
           </p>
         </div>
+        {/* New authorities through the usual new-record form, agent preselected (T-138b2). */}
         <div className={styles.actions}>
+          <TextLink href={`/sites/${props.siteId}/records/new?kind=agent`}>
+            + New person, family or organization
+          </TextLink>
           <TextLink href={`/sites/${siteId}/data-cleaning`}>Data cleaning</TextLink>
         </div>
       </div>
+      <EacCpfImport siteId={props.siteId} />
 
       <form
         className={styles.filters}

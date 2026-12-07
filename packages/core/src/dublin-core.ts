@@ -350,6 +350,30 @@ export const DACS_DUBLIN_CORE: DublinCoreMappingPreset = mapping("dacs-archival-
   ["places", "spatial"],
 ]);
 
+/**
+ * ISAD(G) and RAD (T-137a, D-292) share DACS's field keys, so their public
+ * fields go out as the same terms DACS's do.
+ */
+export const ISADG_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "isadg-archival-unit",
+  DACS_DUBLIN_CORE.entries.map((e) => [e.field, e.term] as const),
+);
+
+export const RAD_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
+  "rad-archival-unit",
+  DACS_DUBLIN_CORE.entries.map((e) => [e.field, e.term] as const),
+);
+
+/** Authority records (T-138b1, D-295): the public fields that have a DCMI term. */
+export const AGENT_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isaar-cpf-agent", [
+  ["parallel_names", "alternative"],
+  ["authority_uris", "identifier"],
+  ["corporate_identifiers", "identifier"],
+  ["history", "description"],
+  ["functions", "subject"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 export const SPECTRUM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("spectrum-object", [
   ["object_number", "identifier"],
   ["object_name", "type"],
@@ -381,7 +405,14 @@ export const DIGITAL_ASSET_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
 );
 
 const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
-  [DACS_DUBLIN_CORE, SPECTRUM_DUBLIN_CORE, DIGITAL_ASSET_DUBLIN_CORE].map((m) => [m.template, m]),
+  [
+    DACS_DUBLIN_CORE,
+    ISADG_DUBLIN_CORE,
+    RAD_DUBLIN_CORE,
+    AGENT_DUBLIN_CORE,
+    SPECTRUM_DUBLIN_CORE,
+    DIGITAL_ASSET_DUBLIN_CORE,
+  ].map((m) => [m.template, m]),
 );
 
 /**
