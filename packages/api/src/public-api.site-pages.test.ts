@@ -21,12 +21,13 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { createInProcessRenderer, makeWantedThumbnails, openFileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
-import { pngOf } from "../../service/src/images.fixtures.js";
+import { makeJpeg, pngOf } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
 import {
@@ -434,6 +435,50 @@ describe("image blocks on the public host (T-084d4)", () => {
     expect((await get(`/site/images/${photo}/${png}`, undefined, "localhost")).statusCode).not.toBe(
       200,
     );
+    // A card's picture (S-194, D-270): the original until the background
+    // job has made it, a note left meanwhile, nothing decoded here.
+    const before = await get(`/site/images/${photo}/${png}?size=card`);
+    expect([before.statusCode, before.headers["content-type"]]).toEqual([200, "image/png"]);
+    const store = await openFileStore({ dir: filesDir });
+    const wanted = await store.wantedThumbnails(w.a, 100);
+    expect(wanted.map((x) => [x.size, x.mediaType])).toEqual([["medium", "image/png"]]);
+    // Not for a file the site doesn't show, nor any other size asked.
+    for (const path of [
+      `/site/images/${photo}/${draftPng}?size=card`,
+      `/site/images/${unpublished}/${draftPng}?size=card`,
+    ]) {
+      expect((await get(path)).statusCode).toBe(404);
+    }
+    expect((await get(`/site/images/${photo}/${png}?size=huge`)).headers["content-type"]).toBe(
+      "image/png",
+    );
+    expect((await store.wantedThumbnails(w.a, 100)).length).toBe(1);
+    // The background job tries it: this PNG is broken on purpose, so it is
+    // remembered as none and the card stays the original, with no new note.
+    const sha256 = wanted[0]?.sha256 ?? "";
+    const renderer = createInProcessRenderer();
+    try {
+      expect(await makeWantedThumbnails({ store, renderer, organizations: [w.a] })).toEqual({
+        made: 0,
+        marked: 1,
+        left: 0,
+      });
+    } finally {
+      await renderer.close();
+    }
+    expect((await get(`/site/images/${photo}/${png}?size=card`)).headers["content-type"]).toBe(
+      "image/png",
+    );
+    expect(await store.wantedThumbnails(w.a, 100)).toEqual([]);
+    // Once a picture is cached (as the job caches one it makes), the card is it.
+    await store.writeThumbnail(w.a, sha256, "medium", makeJpeg(48, 36));
+    const after = await get(`/site/images/${photo}/${png}?size=card`);
+    expect([after.statusCode, after.headers["content-type"]]).toEqual([200, "image/jpeg"]);
+    expect(String(after.headers["content-disposition"])).toMatch(/^inline/);
+    expect(after.rawPayload.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    // The page image itself (no size) is still the original.
+    expect((await get(`/site/images/${photo}/${png}`)).headers["content-type"]).toBe("image/png");
+    expect(await store.wantedThumbnails(w.a, 100)).toEqual([]);
   });
 });
 
@@ -1026,7 +1071,8 @@ describe("theme blocks on the public host (T-086a)", () => {
     // The film strip: only the public record with an image.
     const strip = body.slice(body.indexOf('<section class="page-filmstrip">'));
     const stripEnd = strip.indexOf("</section>");
-    expect(strip.slice(0, stripEnd)).toContain(`src="/site/images/${depot}/${depotPng}"`);
+    // As a card's picture (S-194).
+    expect(strip.slice(0, stripEnd)).toContain(`src="/site/images/${depot}/${depotPng}?size=card"`);
     expect(strip.slice(0, stripEnd)).not.toContain(bridge);
     // The departure board: a table of the public records, with their pages.
     const board = body.slice(body.indexOf('<section class="page-departures">'));

@@ -214,6 +214,7 @@ import {
 } from "@oculus/db";
 import {
   contextFromSession,
+  moveOmekaDetails,
   type FileStore,
   type RecordService,
   type ServiceContext,
@@ -2753,6 +2754,36 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
       }),
     },
+    // The Omeka details in a template's records' staff notes (S-183, D-281):
+    // the plan (nothing written), then the move from the plan's version.
+    // System managers only (the service checks `catalog.definitions`).
+    {
+      method: "GET",
+      path: "/api/templates/:key/omeka-details",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.planOmekaDetails(context, {
+          templateKey: request.params.key ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/templates/:key/omeka-details",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["expectedTemplateVersion", "records"], reply);
+        if (extra) return extra;
+        // It adds public fields and shows values on published records (S-060a).
+        recentSignIn(session);
+        const result = await moveOmekaDetails(service, context, {
+          templateKey: request.params.key ?? "",
+          expectedTemplateVersion: body.expectedTemplateVersion,
+          records: body.records,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // Saving a record type (T-047b1, D-037): those who may change
     // definitions, from the version the edit started from (`If-Match: "v<n>"`,
     // or `If-None-Match: *` for a new key). A change of kind that strands
@@ -3331,6 +3362,49 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           sharePage(request),
         );
         return answer(result, reply, (page) => ({ shares: page.shares, next: page.next }));
+      }),
+    },
+    // Showing a published record on more of the organization's sites (T-122,
+    // D-288): the service decides every permission; a record out of sight
+    // and another organization's site answer as missing ones (404).
+    {
+      method: "GET",
+      path: "/api/records/:id/sites",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordSites(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/records/:id/sites",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["siteId"], reply);
+        if (extra) return extra;
+        const result = await service.showOnSite(context, recordId(request), {
+          siteId: body.siteId,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/records/:id/sites/:siteId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.stopShowingOnSite(context, recordId(request), {
+          siteId: request.params.siteId ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/showings",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteShowings(context, request.params.id ?? "");
+        return answer(result, reply, (value) => value);
       }),
     },
     {

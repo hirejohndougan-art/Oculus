@@ -73,7 +73,7 @@ export type {
   ReceiveResult,
   StoreMarker,
 } from "./file-store.js";
-export { MAX_THUMBNAIL_SOURCE_BYTES, VIEW_HEADER_BYTES } from "./files.js";
+export { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS, VIEW_HEADER_BYTES } from "./files.js";
 export { scanStalled, shownScanState } from "./files.js";
 export {
   CLAMD_DEFAULT_STREAM_MAX_BYTES,
@@ -115,6 +115,13 @@ export {
   type ImageWork,
   type InProcessRendererOptions,
 } from "./thumbnails-in-process.js";
+export {
+  CARD_THUMBNAIL_SIZE,
+  WANTED_PER_PASS,
+  makeWantedThumbnails,
+  type WantedThumbnailsOptions,
+  type WantedThumbnailsPass,
+} from "./wanted-thumbnails.js";
 export {
   createThumbnailRenderer,
   type RenderResult,
@@ -271,6 +278,13 @@ export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";
 export type { FooterCreditOperations, FooterCreditView } from "./site-footer-credit.js";
 export type { RightsChoicesOperations, RightsChoicesView } from "./site-rights-choices.js";
 export type {
+  RecordSiteChoice,
+  RecordSitesView,
+  SiteShowingOperations,
+  SiteShowingsView,
+  StoppedShowing,
+} from "./site-showings.js";
+export type {
   NewsPostView,
   SiteEventView,
   SiteNewsOperations,
@@ -279,3 +293,18 @@ export type {
 export { isAssistantRequest } from "./assistant.js";
 export type { AssistantOperations, MyAssistant } from "./assistant.js";
 export type { ProblemOperations } from "./problems.js";
+// The Omeka details in staff notes, moved to public fields (S-183, D-281).
+export {
+  MAX_OMEKA_MOVE_RECORDS,
+  MAX_OMEKA_PLAN_RECORDS,
+  OMEKA_MOVE_REASON,
+  moveOmekaDetails,
+} from "./omeka-details.js";
+export type {
+  OmekaDetailOperations,
+  OmekaDetailsMoved,
+  OmekaDetailsPlan,
+  OmekaMoveService,
+  OmekaRecordMoved,
+  OmekaRecordPlan,
+} from "./omeka-details.js";

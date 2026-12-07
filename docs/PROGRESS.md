@@ -2,6 +2,31 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 06:00 CT — D3 — S-183 Copied Omeka items: the details in staff notes become public fields
+- Result: merged, not reviewed (REVIEW-LATER.md, marked risky)
+- What changed: nine public Dublin Core fields for Omeka's details (identifier, type, format, language, publisher, place covered, time period, rights holder, LCSH subject address) in the starter `item` template; a read-only plan and a move for an existing install (service, staff API, Claude tools), moving only the named lines of the records a system manager names, at the versions shown, through the ordinary record save (published records proposed for review when the approval step is on); the item page's Identifier is the item's number, not its address. No migration; rights (Q-29) and the import (T-090 to T-101) untouched.
+- Decisions: D-281 (S-222 filed: an admin button for the move; S-223 released, unused)
+- Review: two independent security subagents. First: a polynomial note parser, a bracketed "do not publish" label matched, a second `Label:` on a line moved with it, duplicate proposals and stuck records with the approval step, the move not pinned to the plan, unreviewed mapping changes, the Dublin Core identifier reorder (reverted). Second: a quadratic whole-note tidy, remarks inside values, fields left unmapped after a failed run, records whose notes don't mention Omeka. All fixed with tests; one known residual written in D-281.
+- Gate: full gate not run in this session (its throwaway PostgreSQL can't start as root here, and the e2e step); instead the core, api and db suites and the service suite ran against a local PostgreSQL (only environment-bound tests failed: initdb as root, prepared transactions off, password-file auth), then after the last merge of main the S-183 tests and their neighbours (229), typecheck, lint and format:check. tests_passing baseline not raised.
+- Next: John deploys, then plans and moves the copied items (D-281); S-222.
+
+## 2026-12-07 07:30 CT — L2 — batch-L2: T-123a and T-122 merged
+- Result: merged, not reviewed (REVIEW-LATER.md; T-122 marked risky)
+- What changed: D-283 (data-only packs, decision only); T-122's migration 0298, `record_public_on_site` with per-site showings, service, routes and the record editor's "Show on these sites". T-123b to T-123d wait on T-131b and T-131e.
+- Decisions: D-283, D-288
+- Review: T-122 had an independent security subagent; findings fixed or filed (S-230 to S-232)
+- Gate: PASS (npm run gate on batch-L2, 2026-12-07 07:15 CT): tests_passing 8256 (was 8250); main gained code since, merged in under the lock, typecheck and format:check pass, no migration changed
+- Next: S-232 (the holds pass and showings), S-231, S-230
+
+## 2026-12-07 05:55 CT — D2 — S-191, S-172, S-194: image work in process and card-size pictures
+- Result: done (merged, not reviewed in Stage 3; S-172 and S-194 risky)
+- What changed: S-191 removes S-181's whole-image path for visitors in process (D-250). S-172: no public IIIF image service in process; this process's own refused decoder processes move it in process for an hour; a scan-work limit on whole JPEG decodes in process (measured: a 15 KB progressive file of 990 scans held jpeg-js 2.7 s; real photographs 0.06 to 0.48 s, unchanged); "too large here" under its own cache marker (D-251). S-194: public cards ask `?size=card` for the cached staff medium thumbnail; a miss serves the original and leaves a note; the cron run (or a minute timer on an always-running server) makes them (D-270).
+- Decisions: D-250, D-251, D-270 (D-250 and D-251 taken over from H1's stale reservation)
+- Review: independent subagent, two rounds: round 1 found a bypass of the scan-work count, an old marker hiding a newer timeout, and one failing note blocking an organization's cards; round 2 found the fix refusing large photographs at 1/8 and failures burning attempts on every note. All fixed with tests.
+- Gate: PASS on the branch · tests_passing 8212 (main's floor since raised to 8250 by others; unchanged) · npm audit clean; after merging main again: typecheck, lint, Prettier, 343 targeted tests
+- Server: nothing to do. Card pictures fill in as visitors browse, a few each cron run (24 per organization per pass).
+- Next: S-215, S-216 released unused
+
 ## 2026-12-07 05:35 CT — C3 — S-198 Say when a site has no public address, instead of a 404
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: `NoPublicAddressNote` on Site settings and Site Design; View public site's reason says how; the admin's catch-all `NotFound` (S-198 (3)); `addressFor` in assistant-tools.ts for `list_sites`, `create_site`, `set_site_public_path`; one `ToolSetting` (path sites and each site's public origin) passed to the in-admin assistant and the connector. Branch autopilot/S-198.

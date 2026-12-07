@@ -44,6 +44,13 @@ export const IN_PROCESS_LIMITS: Required<ImageLimits> = Object.freeze({
   maxPixels: 16_000_000,
   maxSide: 10_000,
   budgetBytes: 64 * 1024 * 1024,
+  // 67,108,864 units of scan work for a whole decode (S-172, D-251): each
+  // block a scan visits weighs 8 plus its band's coefficients. Hostile
+  // files of a thousand scans held jpeg-js's whole decode for 1 to 2.7
+  // seconds at 240 to 570 million; real photographs decoded whole here
+  // (about 1,500² at most) take under 20 million. A scaled decode is held
+  // by the same number as its AC work limit instead.
+  scanWork: 2 ** 26,
 });
 
 /** The largest file an image is made from in process (12 MiB): it is read whole. */
@@ -106,6 +113,12 @@ function narrower(a: Required<ImageLimits>, b: ImageLimits | undefined): Require
         : Number.isFinite(b.budgetBytes) && b.budgetBytes > 0
           ? Math.min(a.budgetBytes, b.budgetBytes)
           : 0,
+    scanWork:
+      b.scanWork === undefined
+        ? a.scanWork
+        : Number.isFinite(b.scanWork) && b.scanWork > 0
+          ? Math.min(a.scanWork, b.scanWork)
+          : 0,
   });
 }
 
@@ -114,8 +127,6 @@ interface Pending {
   readonly source: ThumbnailSource;
   readonly box: number;
   readonly region?: RegionJob;
-  /** The whole image at a listed size (S-181): made even when regions are off. */
-  readonly whole?: boolean;
   readonly done: (result: RenderResult) => void;
 }
 
@@ -133,7 +144,7 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
 
   async function run(job: Pending): Promise<RenderResult> {
     if (!IN_PROCESS_TYPES.has(job.format)) return { ok: false, code: "not_here" };
-    if (job.region !== undefined && options.regions === false && job.whole !== true) {
+    if (job.region !== undefined && options.regions === false) {
       return { ok: false, code: "not_here" };
     }
     if (
@@ -223,22 +234,14 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
-      job?: { readonly whole?: boolean },
     ) =>
-      // With regions off (visitors' IIIF), only the whole image at a listed
-      // size is made: once, then cached, so a visitor can't repeat it (S-181).
-      options.regions === false && job?.whole !== true
+      // With regions off (visitors' IIIF), nothing is made, the whole image
+      // at a listed size included: a decode in a visitor's request can't be
+      // stopped, and since S-185 the item page shows the original file
+      // there instead (S-191, D-250).
+      options.regions === false
         ? Promise.resolve<RenderResult>({ ok: false, code: "not_here" })
-        : enqueue(
-            {
-              format,
-              source,
-              box: 0,
-              region: Object.freeze({ ...region }),
-              ...(job?.whole === true ? { whole: true } : {}),
-            },
-            signal,
-          ),
+        : enqueue({ format, source, box: 0, region: Object.freeze({ ...region }) }, signal),
     processesStarted: () => 0,
     where: () => Promise.resolve("in-process" as const),
     close(): Promise<void> {
@@ -259,6 +262,12 @@ export interface ChosenRendererOptions {
   readonly inProcess: () => ThumbnailRenderer;
   /** How long a choice holds (default 10 minutes). */
   readonly recheckMs?: number;
+  /**
+   * How long this process makes images in process after its own decoder
+   * processes were refused twice in a row, whatever the saved check says
+   * (default 1 hour; S-172, D-251).
+   */
+  readonly refusedHoldMs?: number;
   /** Tests only: the clock. */
   readonly now?: () => number;
 }
@@ -270,10 +279,22 @@ export interface ChosenRendererOptions {
  * that can't be made (the database unreachable, say) keeps the last, or
  * the decoder process at first. Each renderer is made once, when first
  * chosen, and both are closed with it.
+ *
+ * The saved check is install-wide: where several hosts share one database,
+ * the last host checked decides for all (S-172). So this process's own
+ * finding comes first in one direction: when its decoder processes are
+ * refused twice in a row (`notStarted`), it makes images in process for
+ * `refusedHoldMs`, then tries a decoder process again. The other direction
+ * (a host told "in process" that could start one) only costs the smaller
+ * limits; `OCULUS_IMAGE_WORK=process` on that host chooses it (D-251).
  */
 export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailRenderer {
   const recheckMs = options.recheckMs ?? 10 * 60_000;
+  const refusedHoldMs = options.refusedHoldMs ?? 60 * 60_000;
   const now = options.now ?? Date.now;
+  /** Decoder processes refused in a row here, and until when that holds (S-172). */
+  let refusedInARow = 0;
+  let refusedUntil = Number.NEGATIVE_INFINITY;
   let chosen: ImageWork = "process";
   let chosenAt = Number.NEGATIVE_INFINITY;
   let choosing: Promise<void> | undefined;
@@ -297,9 +318,26 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
         });
       await choosing;
     }
-    if (chosen === "in-process") return (inProcessRenderer ??= options.inProcess());
+    if (chosen === "in-process" || now() < refusedUntil) {
+      return (inProcessRenderer ??= options.inProcess());
+    }
     return (processRenderer ??= options.process());
   }
+
+  /** Counts this process's own refused decoder processes (S-172). */
+  const watched = (renderer: ThumbnailRenderer, result: RenderResult): RenderResult => {
+    if (renderer !== processRenderer) return result;
+    if (!result.ok && result.notStarted === true) {
+      refusedInARow++;
+      if (refusedInARow >= 2) {
+        refusedInARow = 0;
+        refusedUntil = now() + refusedHoldMs;
+      }
+    } else if (result.ok || result.code !== "busy") {
+      refusedInARow = 0;
+    }
+    return result;
+  };
 
   const busy: RenderResult = { ok: false, code: "busy" };
   const isClosed = (): boolean => closed;
@@ -308,25 +346,24 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
       if (closed) return busy;
       const renderer = await current();
       // Closed while choosing: nothing more is started.
-      return isClosed() ? busy : renderer.render(format, source, box);
+      return isClosed() ? busy : watched(renderer, await renderer.render(format, source, box));
     },
     async renderRegion(
       format: string,
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
-      job?: { readonly whole?: boolean },
     ): Promise<RenderResult> {
       if (closed) return busy;
       const renderer = await current();
       if (isClosed() || renderer.renderRegion === undefined) return busy;
-      return renderer.renderRegion(format, source, region, signal, job);
+      return watched(renderer, await renderer.renderRegion(format, source, region, signal));
     },
     processesStarted: () => processRenderer?.processesStarted() ?? 0,
     // Chosen first if it hasn't been (a cached answer comes before any render).
     where: async () => {
       await current();
-      return chosen;
+      return chosen === "in-process" || now() < refusedUntil ? "in-process" : "process";
     },
     async close(): Promise<void> {
       closed = true;

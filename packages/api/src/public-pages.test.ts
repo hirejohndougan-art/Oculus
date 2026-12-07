@@ -467,7 +467,7 @@ describe("the layout", () => {
     expect(page.body).toContain("Try:");
     expect(page.body).toContain("Depot &lt;and&gt; park");
     expect(page.body).toContain(
-      'src="/site/images/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000f1"',
+      'src="/site/images/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000f1?size=card"',
     );
     // A record with no image gets a plain tile, not a broken picture.
     expect(page.body).toContain('class="home-card-picture home-card-empty"');
@@ -685,7 +685,7 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
     expect(page.body).toContain('<h2 id="home-random">From the collection</h2>');
     expect(page.body).toContain('href="/records/00000000-0000-4000-8000-000000000003"');
     expect(page.body).toContain(
-      'src="/site/images/00000000-0000-4000-8000-000000000004/00000000-0000-4000-8000-0000000000f3"',
+      'src="/site/images/00000000-0000-4000-8000-000000000004/00000000-0000-4000-8000-0000000000f3?size=card"',
     );
     expect(page.body).toContain("July 14, 1949");
   });

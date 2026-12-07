@@ -1424,11 +1424,35 @@ describe("a decoder process that can't start (review 2, B1)", () => {
       },
     });
     renderers.push(renderer);
+    // Marked as never started (S-172): the chosen renderer counts these.
     expect(await renderer.render("image/jpeg", makeJpeg(40, 30), 160)).toEqual({
       ok: false,
       code: "failed",
+      notStarted: true,
     });
     expect((await renderer.render("image/jpeg", makeJpeg(40, 30), 160)).ok).toBe(true);
+  });
+
+  it("marks a child the host refuses before it starts (EAGAIN) as never started (S-172)", async () => {
+    const renderer = createThumbnailRenderer({
+      spawn: () => {
+        const fake = Object.assign(new EventEmitter(), {
+          pid: undefined,
+          stdio: undefined,
+          kill: () => false,
+        });
+        setImmediate(() =>
+          fake.emit("error", Object.assign(new Error("spawn EAGAIN"), { code: "EAGAIN" })),
+        );
+        return fake as unknown as ReturnType<typeof spawnDecoder>;
+      },
+    });
+    renderers.push(renderer);
+    expect(await renderer.render("image/jpeg", makeJpeg(40, 30), 160)).toEqual({
+      ok: false,
+      code: "failed",
+      notStarted: true,
+    });
   });
 
   it("answers failed for a child with no stdio that reports EMFILE, never crashing, then pauses (review 3)", async () => {
