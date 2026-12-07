@@ -57,6 +57,18 @@ export interface BackupsView {
   };
 }
 
+/** What `POST /api/system/backups/:id/link` answers (T-130b). */
+export interface DownloadLink {
+  readonly expiresAt: string;
+  readonly bytes: number;
+  readonly parts: readonly {
+    readonly part: number;
+    readonly url: string;
+    readonly fileName: string;
+    readonly bytes: number;
+  }[];
+}
+
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** What each fixed code means, in plain words. */
@@ -133,6 +145,7 @@ export function Backups() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [saved, setSaved] = useState<string>();
+  const [download, setDownload] = useState<DownloadLink & { readonly runId: string }>();
   const read = useQuery({
     queryKey: BACKUPS_KEY,
     queryFn: () => api<BackupsView>("/api/system/backups"),
@@ -215,6 +228,20 @@ export function Backups() {
     void send(async () => {
       await api("/api/system/backups/run", { body: { kind: shown.kind } });
       return "Asked for. The background job makes the backup within a few minutes; it appears below.";
+    });
+  }
+
+  function getLink(runId: string) {
+    setDownload(undefined);
+    void send(async () => {
+      const link = await api<DownloadLink>(
+        `/api/system/backups/${encodeURIComponent(runId)}/link`,
+        {
+          body: {},
+        },
+      );
+      setDownload({ ...link, runId });
+      return "Download link made. It works for 15 minutes, in this browser only, and each part downloads once.";
     });
   }
 
@@ -370,6 +397,9 @@ export function Backups() {
                 <th scope="col">Started</th>
                 <th scope="col">Why</th>
                 <th scope="col">Result</th>
+                <th scope="col">
+                  <span className={styles.muted}>Download</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -378,10 +408,47 @@ export function Backups() {
                   <td>{when(run.startedAt)}</td>
                   <td>{run.scheduledFor === null ? "Asked for" : "On the schedule"}</td>
                   <td>{outcomeText(run)}</td>
+                  <td>
+                    {run.outcome === "ok" && run.removedAt === null ? (
+                      <Button
+                        variant="link"
+                        isDisabled={busy}
+                        onPress={() => {
+                          getLink(run.id);
+                        }}
+                      >
+                        Download
+                      </Button>
+                    ) : null}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
+        {download === undefined ? null : (
+          <div aria-live="polite">
+            <p>
+              {download.parts.length === 1
+                ? "Download the backup:"
+                : `Download all ${String(download.parts.length)} parts and keep them together in one folder; npm run restore puts them back together:`}{" "}
+              (link ends {when(download.expiresAt)})
+            </p>
+            <ul>
+              {download.parts.map((p) => (
+                <li key={p.part}>
+                  <a href={p.url} download={p.fileName}>
+                    {p.fileName}
+                  </a>{" "}
+                  <span className={styles.muted}>{size(p.bytes)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.muted}>
+              A backup holds every private record, donor detail and person&apos;s account. Keep it
+              somewhere private, away from this server.
+            </p>
+          </div>
         )}
       </section>
     </>

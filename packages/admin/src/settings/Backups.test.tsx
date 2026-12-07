@@ -139,6 +139,51 @@ describe("Backups", () => {
     });
   });
 
+  it("makes a download link after the password and a code, and lists its parts", async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    server(VIEW, {
+      [`POST /api/system/backups/${VIEW.runs[1]?.id ?? ""}/link`]: () => {
+        posts++;
+        return posts === 1
+          ? [403, { error: "reauthentication_required" }]
+          : [
+              201,
+              {
+                expiresAt: "2026-12-07T10:15:00.000Z",
+                bytes: 3 * 1024 * 1024,
+                parts: [
+                  {
+                    part: 1,
+                    url: "/api/system/backups/download/token/1",
+                    fileName: "b.oculus-backup.part-001-of-002",
+                    bytes: 2 * 1024 * 1024,
+                  },
+                  {
+                    part: 2,
+                    url: "/api/system/backups/download/token/2",
+                    fileName: "b.oculus-backup.part-002-of-002",
+                    bytes: 1024 * 1024,
+                  },
+                ],
+              },
+            ];
+      },
+      "POST /api/reauthenticate": [200, { ok: true }],
+    });
+    renderAt("/settings/backups");
+    const buttons = await screen.findAllByRole("button", { name: "Download" });
+    expect(buttons).toHaveLength(1);
+    await user.click(buttons[0] as HTMLElement);
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    await user.type(screen.getByLabelText("Your password"), "invented password");
+    await user.type(screen.getByLabelText("Code from your app, or a recovery code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Confirm and continue" }));
+    const first = await screen.findByRole("link", { name: "b.oculus-backup.part-001-of-002" });
+    expect(first.getAttribute("href")).toBe("/api/system/backups/download/token/1");
+    expect(screen.getByText(/Download all 2 parts/)).toBeTruthy();
+  });
+
   it("says when backups can't run here", async () => {
     server({
       ...VIEW,

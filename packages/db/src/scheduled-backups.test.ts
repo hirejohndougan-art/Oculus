@@ -25,6 +25,7 @@ import {
   zonedInstant,
   type BackupSettings,
 } from "./scheduled-backups.js";
+import { hasActiveSecondFactor } from "./backup-links.js";
 import { sql, type Sql } from "./sql.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
@@ -277,6 +278,22 @@ describe("claiming runs", () => {
     ).rejects.toThrow(TypeError);
     await expect(
       owner.execute(sql`UPDATE public.backup_runs SET file_name = '../x.oculus-backup'`),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
+describe("download links (T-130b)", () => {
+  it("knows a person with no two-step method in use", async () => {
+    expect(await hasActiveSecondFactor(db, ROOT)).toBe(false);
+    expect(await hasActiveSecondFactor(db, "not-a-uuid" as UserId)).toBe(false);
+  });
+
+  it("refuses a link that would last longer than 15 minutes", async () => {
+    await expect(
+      owner.execute(sql`INSERT INTO public.backup_links
+        (id, token_hash, run_id, user_id, session_id, byte_count, part_bytes, part_count, expires_at)
+        VALUES (gen_random_uuid(), decode(repeat('00', 32), 'hex'), gen_random_uuid(),
+                ${ROOT}::uuid, gen_random_uuid(), 1, 1048576, 1, now() + interval '16 minutes')`),
     ).rejects.toMatchObject({ code: "23514" });
   });
 });

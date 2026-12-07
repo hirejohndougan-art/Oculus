@@ -13,11 +13,30 @@
  *   saved (version 0) is saved without `If-Match`.
  * - `POST /api/system/backups/run` `{ kind }`: "Back up now". The background
  *   job makes it within a few minutes; a backup never runs inside a request.
+ * - `POST /api/system/backups/:id/link` `{}` (T-130b, D-285): a download link
+ *   for one kept backup. Only for a system manager who signed in again with
+ *   their two-step code in the last 10 minutes (one with no two-step method
+ *   in use is refused, `two_step_required`). The link lasts 15 minutes and
+ *   works only in the session that made it; it lists the backup's parts.
+ * - `GET /api/system/backups/download/:token/:part`: one part of that
+ *   backup, as a download. Each part is sent whole once; a part cut off can
+ *   be asked for again while the link lasts; a link whose parts have all
+ *   been sent, or that has expired, is `410 Gone`. Another person or session
+ *   finds nothing (`404`).
  */
+import { createHash, randomBytes } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
+import type { Readable } from "node:stream";
 import { isUserId, type UserId } from "@oculus/core";
 import {
   backupSettingsProblem,
   BACKUP_KINDS,
+  createBackupLink,
+  hasActiveSecondFactor,
+  markBackupPartSent,
+  readBackupRun,
+  useBackupLink,
   listBackupRuns,
   nextScheduledAt,
   readBackupSettings,
@@ -34,7 +53,8 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { backupConfig } from "./scheduled-backups.js";
+import { fileReply } from "./file-replies.js";
+import { backupConfig, backupPlace, keptBackupPath } from "./scheduled-backups.js";
 import {
   ifMatchVersion,
   objectBody,
@@ -51,6 +71,26 @@ export interface BackupsApiOptions {
   readonly appDir?: string;
   /** The clock for `next` (tests). */
   readonly now?: () => Date;
+  /** The size of a download's parts; default `BACKUP_PART_BYTES` (tests: smaller). */
+  readonly partBytes?: number;
+}
+
+/**
+ * A download's part: small enough for one request on shared hosting (PHP's
+ * and the proxy's time limits), large enough that a big backup isn't
+ * thousands of parts.
+ */
+export const BACKUP_PART_BYTES = 128 * 1024 * 1024;
+
+/** A link's token: 32 random bytes, base64url. */
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const PART = /^[1-9][0-9]{0,5}$/;
+
+/** The name a part downloads as: the backup's own name, with the part for one of several. */
+export function partFileName(fileName: string, part: number, count: number): string {
+  if (count === 1) return fileName;
+  const width = Math.max(3, String(count).length);
+  return `${fileName}.part-${String(part).padStart(width, "0")}-of-${String(count).padStart(width, "0")}`;
 }
 
 export interface BackupsShared {
@@ -135,6 +175,27 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
   const { db, service, log, signedIn } = shared;
   const env = options.env ?? process.env;
   const configOptions = options.appDir === undefined ? {} : { appDir: options.appDir };
+  const partBytes = options.partBytes ?? BACKUP_PART_BYTES;
+  /** Parts being sent now in this process, so one part isn't sent twice at once. */
+  const sending = new Set<string>();
+
+  /** The kept backup's file, opened without following a link; its size checked. */
+  async function openKept(fileName: string): Promise<{ handle: FileHandle; size: number }> {
+    const place = backupPlace(env, { ...configOptions, make: false });
+    if ("problem" in place) throw new Refusal(409, place.problem);
+    const path = await keptBackupPath(place.dir, fileName);
+    if (path === undefined) throw new Refusal(410, "removed");
+    const handle = await open(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile()) throw new Refusal(410, "removed");
+      return { handle, size: stat.size };
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
+  }
+
   return [
     {
       method: "GET",
@@ -203,6 +264,116 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
         const settings = await requestBackup(db, kind as BackupKind, who.userId);
         reply.status(202);
         return { settings: settingsJson(settings) };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/backups/:id/link",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const who = await systemManager(service, log, request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        if (request.body !== undefined) {
+          const extra = onlyKeys(objectBody(request), [], reply);
+          if (extra !== undefined) return extra;
+        }
+        // Signed in again "with their two-step code": someone with no
+        // two-step method in use signed in again with a password only.
+        if (!(await hasActiveSecondFactor(db, who.userId))) {
+          throw new Refusal(403, "two_step_required");
+        }
+        const id = request.params.id ?? "";
+        if (!isUserId(id)) throw new Refusal(404, "not_found");
+        const run = await readBackupRun(db, id);
+        if (run?.outcome !== "ok" || run.fileName === undefined) {
+          throw new Refusal(404, "not_found");
+        }
+        if (run.removedAt !== undefined) throw new Refusal(410, "removed");
+        const kept = await openKept(run.fileName);
+        await kept.handle.close();
+        const token = randomBytes(32).toString("base64url");
+        const made = await createBackupLink(db, {
+          runId: run.id,
+          userId: who.userId,
+          sessionId: session.sessionId,
+          tokenHash: createHash("sha256").update(token).digest(),
+          bytes: kept.size,
+          partBytes,
+        });
+        if (!made.ok) {
+          throw new Refusal(
+            made.code === "not_found" ? 404 : made.code === "removed" ? 410 : 409,
+            made.code,
+          );
+        }
+        reply.status(201);
+        return {
+          expiresAt: made.expiresAt.toISOString(),
+          bytes: kept.size,
+          parts: Array.from({ length: made.partCount }, (_, i) => ({
+            part: i + 1,
+            url: `/api/system/backups/download/${token}/${String(i + 1)}`,
+            fileName: partFileName(made.fileName, i + 1, made.partCount),
+            bytes: Math.min(partBytes, kept.size - i * partBytes),
+          })),
+        };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/backups/download/:token/:part",
+      handler: signedIn("read", false, async (request, reply, { session, context }) => {
+        const token = request.params.token ?? "";
+        const partText = request.params.part ?? "";
+        if (!TOKEN.test(token) || !PART.test(partText)) throw new Refusal(404, "not_found");
+        // Still a system manager now, not only when the link was made.
+        const who = await systemManager(service, log, request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const part = Number(partText);
+        const use = await useBackupLink(
+          db,
+          createHash("sha256").update(token).digest(),
+          { userId: who.userId, sessionId: session.sessionId },
+          part,
+        );
+        if (!use.ok) {
+          throw new Refusal(
+            use.code === "not_found" || use.code === "bad_part" ? 404 : 410,
+            use.code,
+          );
+        }
+        const key = `${use.linkId}:${String(part)}`;
+        if (sending.has(key)) throw new Refusal(409, "part_in_progress");
+        const kept = await openKept(use.fileName);
+        if (kept.size !== use.bytes) {
+          await kept.handle.close();
+          throw new Refusal(409, "changed");
+        }
+        sending.add(key);
+        let opened = false;
+        return fileReply({
+          fileName: partFileName(use.fileName, part, use.partCount),
+          mediaType: "application/octet-stream",
+          disposition: "attachment",
+          size: use.length,
+          body: (): Readable => {
+            opened = true;
+            const stream = kept.handle.createReadStream({
+              start: use.from,
+              end: use.from + use.length - 1,
+              autoClose: true,
+            });
+            stream.once("end", () => {
+              void markBackupPartSent(db, use.linkId, part).catch(() => {
+                log({ event: "service_error", operation: "backupDownload", code: "record_failed" });
+              });
+            });
+            return stream;
+          },
+          ended: () => {
+            sending.delete(key);
+            if (!opened) void kept.handle.close().catch(() => undefined);
+          },
+        });
       }),
     },
   ];

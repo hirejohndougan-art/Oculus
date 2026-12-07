@@ -1190,3 +1190,15 @@ export {
   type SavedBackupSettings,
   type TransactionalDb as BackupDb,
 } from "./scheduled-backups.js";
+export {
+  BACKUP_LINK_MINUTES,
+  BACKUP_LINK_TABLE_PRIVILEGES,
+  createBackupLink,
+  hasActiveSecondFactor,
+  markBackupPartSent,
+  useBackupLink,
+  type BackupLinkMade,
+  type BackupLinkRefusal,
+  type BackupLinkUse,
+  type NewBackupLink,
+} from "./backup-links.js";

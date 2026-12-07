@@ -61,6 +61,7 @@ import { CONNECTOR_TABLE_PRIVILEGES } from "./connector.js";
 import { HOST_CHECK_TABLE_PRIVILEGES } from "./host-checks.js";
 import { CRON_RUN_TABLE_PRIVILEGES } from "./cron-runs.js";
 import { SCHEDULED_BACKUP_TABLE_PRIVILEGES } from "./scheduled-backups.js";
+import { BACKUP_LINK_TABLE_PRIVILEGES } from "./backup-links.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
@@ -152,6 +153,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Scheduled backups (T-130a, D-284): the schedule's one row and each run,
   // never deleted (a run's file removal is a timestamp).
   ...SCHEDULED_BACKUP_TABLE_PRIVILEGES,
+  // Backup download links (T-130b, D-285): made, used and finished, never deleted.
+  ...BACKUP_LINK_TABLE_PRIVILEGES,
   // Loans and condition checks (T-018b, D-118): loans made and changed,
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.

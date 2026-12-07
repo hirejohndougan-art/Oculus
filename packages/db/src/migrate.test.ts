@@ -37,6 +37,7 @@ const ALL_TABLES = [
   "assistant_events",
   "assistant_levels",
   "assistant_settings",
+  "backup_links",
   "backup_runs",
   "backup_settings",
   "condition_checks",

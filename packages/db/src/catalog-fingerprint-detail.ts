@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0295_scheduled_backups.sql";
+export const CATALOG_DETAIL_MIGRATION = "0296_backup_links.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -21,6 +21,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "9ce1f2a427847277",
     assistant_levels: "a198706904083e51",
     assistant_settings: "7a78a1467e3c25d5",
+    backup_links: "f155a0b5f02e5d55",
     backup_runs: "24b3d58f779859e6",
     backup_settings: "335faa3aa1569f19",
     condition_checks: "39230d24af15afea",
@@ -152,6 +153,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "53eb5b6c210951ef",
     assistant_levels: "3c5973dbee4e514c",
     assistant_settings: "3e0db7c43c3cdf01",
+    backup_links: "d6be26d6d9371fb4",
     backup_runs: "ac885a29035e1291",
     backup_settings: "658b5dcc47808038",
     condition_checks: "bbd9e16cede1e3fd",
@@ -281,6 +283,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "d4dad6cbc64a61e3",
     assistant_levels: "741c8a2a6ea03e15",
     assistant_settings: "24bb51ef923685c6",
+    backup_links: "7c6799fb2cbbbc29",
     backup_runs: "70cb444ad8bb79ac",
     backup_settings: "a0dead2db148ea28",
     condition_checks: "087d1d9df350391b",
@@ -408,6 +411,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "13e434f86aa247ff",
     assistant_levels: "99a7eb24e09c58e9",
     assistant_settings: "c811ce1c405d4d2e",
+    backup_links: "8354053865de9ad9",
     backup_runs: "7aa89f494a4906a5",
     backup_settings: "5e80f6b29c6e218f",
     condition_checks: "cee4ad2c16789d5c",

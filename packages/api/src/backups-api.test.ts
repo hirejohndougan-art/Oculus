@@ -2,7 +2,8 @@
 // database: only system managers read and change the schedule; a change or
 // "Back up now" needs a recent sign-in; a stale version is refused; every
 // change is in the change log. Every person is invented.
-import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -34,6 +35,7 @@ beforeAll(async () => {
         env: { OCULUS_BACKUP_DIR: join(home, "backups") },
         appDir: join(home, "app"),
         now: () => new Date("2026-12-07T10:00:00Z"),
+        partBytes: 1024 * 1024,
       },
     }),
   });
@@ -181,5 +183,133 @@ describe("the Backups tab's routes", () => {
     expect(runs).toEqual([]);
     const bad = await call("POST", "/api/system/backups/run", { as: "root", body: { kind: "x" } });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("downloading a backup (T-130b)", () => {
+  const NAME = "oculus-database-20261207T083000Z-0a1b2c3d.oculus-backup";
+  // 2.5 MiB: three parts of 1 MiB, 1 MiB and 0.5 MiB.
+  const content = Buffer.alloc(2.5 * 1024 * 1024);
+  for (let i = 0; i < content.length; i++) content[i] = (i * 7) % 251;
+  let runId: string;
+
+  async function addRun(name: string, bytes: number, removed = false): Promise<string> {
+    const id = randomUUID();
+    await w.db.execute(sql`INSERT INTO public.backup_runs
+      (id, kind, started_at, finished_at, outcome, file_name, byte_count, removed_at)
+      VALUES (${id}::uuid, 'database', now(), now(), 'ok', ${name}, ${bytes}::bigint,
+              ${removed ? new Date().toISOString() : null}::timestamptz)`);
+    return id;
+  }
+
+  beforeAll(async () => {
+    mkdirSync(join(home, "backups"), { recursive: true, mode: 0o700 });
+    writeFileSync(join(home, "backups", NAME), content, { mode: 0o600 });
+    runId = await addRun(NAME, content.length);
+  });
+
+  const link = (as: string, id = runId) =>
+    call("POST", `/api/system/backups/${id}/link`, { as, body: {} });
+
+  it("is for a system manager signed in again, only", async () => {
+    for (const who of ["manager", "cataloger", "stranger"]) {
+      expect([who, (await link(who)).status]).toEqual([who, 403]);
+    }
+    const stale = await link("stale");
+    expect([stale.status, stale.json.error]).toEqual([403, "reauthentication_required"]);
+    expect(await events("backup_link_made")).toBe(0);
+  });
+
+  it("gives a short-lived link in parts, and sends each part once, whole", async () => {
+    const made = await link("root");
+    expect(made.status).toBe(201);
+    const parts = made.json.parts as {
+      part: number;
+      url: string;
+      fileName: string;
+      bytes: number;
+    }[];
+    expect(parts.map((p) => [p.part, p.bytes, p.fileName])).toEqual([
+      [1, 1024 * 1024, `${NAME}.part-001-of-003`],
+      [2, 1024 * 1024, `${NAME}.part-002-of-003`],
+      [3, 512 * 1024, `${NAME}.part-003-of-003`],
+    ]);
+    const expires = new Date(made.json.expiresAt as string).getTime();
+    expect(expires - Date.now()).toBeLessThanOrEqual(15 * 60 * 1000);
+    expect(await events("backup_link_made")).toBe(1);
+
+    const got: Buffer[] = [];
+    for (const p of parts) {
+      const res = await call("GET", p.url, { as: "root" });
+      expect(res.status).toBe(200);
+      expect(res.res.headers["content-type"]).toBe("application/octet-stream");
+      expect(res.res.headers["content-disposition"]).toContain("attachment");
+      expect(res.res.headers["cache-control"]).toBe("private, no-store");
+      got.push(res.res.rawPayload);
+    }
+    expect(Buffer.concat(got).equals(content)).toBe(true);
+    expect(await events("backup_downloaded")).toBe(1);
+
+    // Every part sent: the link is used up.
+    const again = await call("GET", parts[0]?.url ?? "", { as: "root" });
+    expect([again.status, again.json.error]).toEqual([410, "finished"]);
+  });
+
+  it("works only for the session that made it, and refuses a made-up token", async () => {
+    const made = await link("root");
+    const url = (made.json.parts as { url: string }[])[0]?.url ?? "";
+    const other = await fullSession(w.db, w.root, w.a);
+    tokens.root2 = other.token;
+    expect((await call("GET", url, { as: "root2" })).status).toBe(404);
+    expect((await call("GET", url, { as: "manager" })).status).toBe(403);
+    expect((await call("GET", url)).status).toBe(401);
+    const forged = url.replace(/download\/[^/]+/, `download/${"A".repeat(43)}`);
+    expect((await call("GET", forged, { as: "root" })).status).toBe(404);
+    const badPart = url.replace(/\/1$/, "/9");
+    expect((await call("GET", badPart, { as: "root" })).status).toBe(404);
+    // A part sent whole isn't sent again.
+    expect((await call("GET", url, { as: "root" })).status).toBe(200);
+    const twice = await call("GET", url, { as: "root" });
+    expect([twice.status, twice.json.error]).toEqual([410, "part_sent"]);
+  });
+
+  it("refuses an expired link", async () => {
+    const made = await link("root");
+    const url = (made.json.parts as { url: string }[])[0]?.url ?? "";
+    await w.db.execute(sql`UPDATE public.backup_links
+      SET created_at = now() - interval '20 minutes', expires_at = now() - interval '5 minutes'
+      WHERE first_used_at IS NULL`);
+    const res = await call("GET", url, { as: "root" });
+    expect([res.status, res.json.error]).toEqual([410, "expired"]);
+  });
+
+  it("never serves a file outside the backup folder or through a link", async () => {
+    // A run whose file was swapped for a link to a private file.
+    writeFileSync(join(home, "secret.txt"), "not a backup");
+    const linked = "oculus-database-20261207T083000Z-00000001.oculus-backup";
+    symlinkSync(join(home, "secret.txt"), join(home, "backups", linked));
+    const id = await addRun(linked, 12);
+    const res = await link("root", id);
+    expect([res.status, res.json.error]).toEqual([410, "removed"]);
+    // A name that isn't Oculus's can't even be recorded (the database's check).
+    await expect(
+      w.db.execute(
+        sql`UPDATE public.backup_runs SET file_name = '../secret.txt' WHERE id = ${id}::uuid`,
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    // A removed backup, a failed run and an unknown one.
+    const gone = await addRun("oculus-database-20261207T083000Z-00000002.oculus-backup", 1, true);
+    expect((await link("root", gone)).status).toBe(410);
+    expect((await link("root", randomUUID())).status).toBe(404);
+    expect((await link("root", "../../etc")).status).toBe(404);
+  });
+
+  it("refuses a file that changed since it was made", async () => {
+    const changed = "oculus-database-20261207T083000Z-00000003.oculus-backup";
+    writeFileSync(join(home, "backups", changed), "short", { mode: 0o600 });
+    const id = await addRun(changed, 999);
+    const res = await link("root", id);
+    expect([res.status, res.json.error]).toEqual([409, "changed"]);
+    unlinkSync(join(home, "backups", changed));
   });
 });
