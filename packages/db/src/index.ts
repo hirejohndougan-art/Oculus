@@ -892,6 +892,8 @@ export {
   findingAidUnitIds,
   readPublicFindingAid,
 } from "./finding-aids.js";
+export { MAX_PUBLIC_EAC_RELATIONS, readPublicAgent } from "./public-agents.js";
+export type { PublicAgent } from "./public-agents.js";
 export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,

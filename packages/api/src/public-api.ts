@@ -107,6 +107,8 @@ import {
   withEadSettings,
   type DublinCoreValues,
   type RecordId,
+  agentToEacCpf,
+  writeEacCpf,
 } from "@oculus/core";
 import {
   isDatabaseTimeout,
@@ -124,6 +126,8 @@ import {
   type Database,
   type PublicFile,
   type SharedHome,
+  readEadSettings,
+  readPublicAgent,
 } from "@oculus/db";
 import {
   iiifImage,
@@ -1497,6 +1501,85 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           size: file.bytes.byteLength,
           mediaType: file.mediaType,
           fileName: `${id}-marc.${file.extension}`,
+          disposition: "attachment",
+        });
+      },
+    });
+  }
+
+  // A published person, family or organization as EAC-CPF (T-136c2, D-328),
+  // beside the finding aid's EAD: `?version=2` (default) or `1`. Only what
+  // the agent's public output holds (readPublicAgent, through the public
+  // reader), related agents named only when public on this site. Shares the
+  // EAD download's brake and slot; everything else answers 404 as an
+  // unknown record does. A download, never rendered.
+  if (staffDb !== undefined) {
+    eadRoutes.push({
+      method: "GET",
+      path: "/records/:id/eac-cpf",
+      handler: async (request) => {
+        const origin = originOf(request);
+        const site = origin === undefined ? undefined : byOrigin.get(origin);
+        if (site === undefined) throw NOT_FOUND();
+        if (!limiter.take(clientKey(request.ip), "ead")) {
+          throw new Refusal(429, "rate_limited");
+        }
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        const version = request.query.version ?? "2";
+        if (version !== "1" && version !== "2") throw NOT_FOUND();
+        if (!eadSlots.take()) throw new Refusal(503, "busy");
+        if (!slots.take()) {
+          eadSlots.give();
+          throw new Refusal(503, "busy");
+        }
+        let xml: string | undefined;
+        try {
+          const agent = await readPublicAgent(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+          });
+          if (agent !== undefined) {
+            // The organization's name as its EAD settings give it (S-071b), read
+            // on the staff connection (the public reader has no right to it).
+            const settings = await readEadSettings(staffDb, site.organizationId);
+            const model = agentToEacCpf(agent, agent.template, {
+              publicOnly: true,
+              titleOf: (other) => agent.related.get(other),
+            });
+            xml = writeEacCpf(model, {
+              version,
+              agencyName: settings?.settings.agencyName ?? "Oculus",
+              now: new Date(options.clock?.() ?? Date.now()).toISOString(),
+              ...(agent.partial
+                ? {
+                    note: "Some relationships to other people, families and organizations are left out.",
+                  }
+                : {}),
+            });
+          }
+        } catch (error) {
+          log({
+            event: "service_error",
+            operation: "readPublicAgent",
+            name: isDatabaseTimeout(error)
+              ? "timeout"
+              : error instanceof Error
+                ? error.constructor.name.slice(0, 40)
+                : "unknown",
+          });
+          throw new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+        } finally {
+          slots.give();
+          eadSlots.give();
+        }
+        if (xml === undefined) throw NOT_FOUND();
+        const bytes = new TextEncoder().encode(xml);
+        return fileReply({
+          body: bytes,
+          size: bytes.byteLength,
+          mediaType: "application/xml",
+          fileName: `agent-${id}-eac-cpf${version === "1" ? "-1" : ""}.xml`,
           disposition: "attachment",
         });
       },
