@@ -4,12 +4,14 @@
 // answers with its module's handler.
 import { describe, expect, it } from "vitest";
 import { authorityMergeApiRoutes } from "./authority-merge-api.js";
+import { intakeApiRoutes } from "./intakes-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { givingApiRoutes } from "./memberships-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import {
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
+  INTAKE_ROUTES,
   GIVING_ROUTES,
   SAVED_REPORT_ROUTES,
   lazyRoutes,
@@ -31,6 +33,7 @@ describe("lazy routes", () => {
   it("list exactly their modules' routes and upload limits, none a form or credentials route", () => {
     for (const [listed, routes] of [
       [SAVED_REPORT_ROUTES, savedReportApiRoutes(shared)],
+      [INTAKE_ROUTES, intakeApiRoutes(shared)],
       [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
       [GIVING_ROUTES, givingApiRoutes(shared)],
