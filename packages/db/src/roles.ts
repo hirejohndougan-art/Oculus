@@ -183,6 +183,19 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Exhibitions (T-154a, D-316): made and changed, never deleted. The records
   // they name and their history are the migration's trigger's.
   exhibitions: ["INSERT", "UPDATE"],
+  // Membership levels and memberships (T-142b, D-338): made and changed, never
+  // deleted. Their history is the migration's trigger's.
+  membership_levels: ["INSERT", "UPDATE"],
+  memberships: ["INSERT", "UPDATE"],
+  // Gifts, funds and campaigns (T-142c, D-338): made and changed, never
+  // deleted. A gift's history is the migration's trigger's.
+  gift_designations: ["INSERT", "UPDATE"],
+  gifts: ["INSERT", "UPDATE"],
+  // Pledges (T-142d): made and changed, never deleted.
+  pledges: ["INSERT", "UPDATE"],
+  // Volunteers and their hours (T-142e): made and changed, never deleted.
+  volunteers: ["INSERT", "UPDATE"],
+  volunteer_hours: ["INSERT", "UPDATE"],
   // Collection management events (T-159a, D-331): only ever added.
   collection_events: ["INSERT"],
   // The change log of people and roles (T-048, D-084): insert only.

@@ -2,6 +2,53 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 16:43 CT — E1 — T-142e Volunteers and their hours
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: core `validateVolunteer`, `validateVolunteerHours`, `totalHours`; migration 0351 (`volunteers`, `volunteer_hours`, their versions); `GET`/`PUT /api/records/:id/volunteer`, `POST /api/volunteer-hours`, `PUT /api/volunteer-hours/:id`, `GET /api/volunteer-hours/by-year`
+- Decisions: D-338 amended
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (142 in 9 files) passed with main merged, then Prettier and the type check again after main's last code under the lock. Budgets not measured
+- Next: T-142f (the screens), T-142g, T-142h
+
+## 2026-12-07 16:47 CT — J1 chat — S-335 Home page banner of falling icons
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: a full-width band of the sign-in screen's falling artifact icons above the header on every public site's home page
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier and 432 targeted tests (40 files, with a throwaway database) passed; screenshots at 1280 and 390 px checked
+- Next: none
+
+## 2026-12-07 16:45 CT — E3 — T-162a The public API's published, versioned reference
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: docs/api/public-v1.openapi.json (every public read route, its parameters and answers); packages/api/src/public-openapi.test.ts (fails when a public route and the reference differ). T-162 split into T-162a to T-162d.
+- Decisions: D-346 (the reference, its versions, no GraphQL, and the sync model T-162b to T-162d build to)
+- Review: n/a (docs and a test)
+- Gate: targeted (the new test), typecheck of the api package, lint and Prettier on the changed files; no code changed, so the full gate wasn't run. Baseline unchanged.
+- Next: T-146a to T-146c (deaccessions) merge after their full gate; then T-162b
+
+## 2026-12-07 16:34 CT — E1 — T-142d Pledges
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validatePledge`, `pledgeStanding`, `pledgeWithoutTotal`, a gift's `pledgeId`; migration 0347 (`pledges`, `pledge_versions`, an index on gifts' pledge); `GET /api/records/:id/pledges`, `POST /api/pledges`, `PUT /api/pledges/:id`, `GET /api/pledges/:id/history`
+- Decisions: D-338 amended
+- Review: an independent security subagent: no security finding; fixed instalments after 9999, a join on the giver in the standing's read, the pledge held while a gift pays it
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (148 in 10 files) passed with main merged. Budgets not measured
+- Next: T-142e (volunteers), then T-142f (screens)
+
+## 2026-12-07 16:21 CT — E1 — T-142c Gifts, funds and campaigns
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validateGift`, `validateGiftFund`, `validateGiftCampaign`, `giftWithoutAmount`, `campaignWithoutGoal`, exact `totalsByCurrency`; migration 0346 (`gift_designations`, `gifts`, `gift_versions`); the service's operations on demand; `/api/gift-funds`, `/api/gift-campaigns`, `GET /api/records/:id/gifts`, `POST /api/gifts`, `PUT /api/gifts/:id`, `GET /api/gifts/:id/history`; an agent with a gift can't be deleted
+- Decisions: D-338 amended
+- Review: an independent security subagent: totals made one grouped query per kind (they were one per fund or campaign); a voided gift stays voided with its amount; timing and the whole-list fund check accepted
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (173 in 13 files: gifts and memberships in core, service and API, migrations, the upgrade test, routes' attacks, lazy routes, record deletion's neighbours) passed with main merged. Budgets not measured
+- Next: T-142d (pledges), T-142e (volunteers)
+
+## 2026-12-07 16:07 CT — E1 — T-142b Membership levels and memberships
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validateMembershipLevel`, `validateMembership`, `termEnds`, `dueToRenew`, `levelWithoutDues`; migration 0342 (`membership_levels`, `memberships` and their versions; built as 0333, renumbered as main moved); the service's operations, loaded on demand; `GET/POST /api/membership-levels`, `PUT /api/membership-levels/:key`, `GET /api/records/:id/memberships`, `POST /api/memberships`, `PUT /api/memberships/:id`, `GET /api/memberships/:id/history`; record deletion refuses an agent with memberships
+- Decisions: D-338 amended
+- Review: an independent security subagent: no high or medium findings; fixed card numbers however separated, counts held by advisory locks, a level gone meanwhile named; accepted timing and the deletion message as the donor register already does
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (memberships core, service and API, migrations and the upgrade test, routes' attacks, lazy routes, record deletion's neighbours) passed after merging main. Budgets not measured
+- Next: T-142c (gifts, funds and campaigns)
+
 ## 2026-12-07 15:58 CT — E1 — S-285, S-276, T-142a The deed templates test under load; Link typed names past 20,000; the Finances permission
 - Result: done (merged, not reviewed in Stage 3; T-142a risky)
 - What changed: the deed templates' starter choice waits for the starters and its test re-finds the button (14 of 14 runs passed under load, 3 of 6 failed before); Link typed names reads in chunks, pairs a link spelled otherwise with one name, leaves out and counts records whose change waits for review, checks a pasted ID's kind once; `finances.view` and `finances.edit` (migration 0340, built as 0332), no built-in role holding them, only system managers granting a role that does
@@ -9,6 +56,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: an independent security subagent on T-142a: rules verified in core, the service and the trigger; low findings fixed (the confirmation's words)
 - Gate: the full gate didn't fit this 2-CPU session (its test step ran at about 3 files a minute of 507); case, Prettier, ESLint and the type check passed in `npm run gate` on batch-E1-4, then after each main merge: Prettier, the type check, fingerprints and targeted tests (400 tests in 31 files: permissions, custom roles, migrations and the upgrade test, deed templates, authorities, Link typed names). Budgets not measured
 - Next: T-142b (built, in review), then T-142c
+
+## 2026-12-07 16:05 CT — E3 — S-281 OAI-PMH sets, one per top-level collection
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: `ListSets` and `set=collection:<id>` in ListIdentifiers and ListRecords (packages/api/src/oai-pmh.ts); `listOaiCollections`, `isOaiCollection` and the set's members in `listPublishedForOai` (packages/db/src/oai.ts); no migration, no new module.
+- Decisions: D-336; filed S-298 (needs John: record-type sets would publish type labels) and S-299 (setSpec in every header; leaving a set seen by incremental harvests)
+- Review: independent subagent twice: a resumed page now re-checks the set, a unit under a hidden one is a set of its own, no deleted headers in a set, a slow collection skipped only with the lists' strikes, reads within the request budget
+- Gate: targeted only (oai-pmh, db oai, public pages, lazy routes: 78 passed), `npm run typecheck`, `npm run lint` and `npm run format:check` on the merge with main; the full gate was not run on this merge (an earlier full gate run with it was stopped when another E3 session merged T-150b and T-150d first). Baseline unchanged.
+- Next: T-146a (deaccessions, building on autopilot/T-146a)
 
 ## 2026-12-07 16:00 CT — E3 — T-150b, T-150d Removing a system manager needs a second one; system managers on the People screen
 - Result: done (merged, not reviewed in Stage 3; T-150b risky, see REVIEW-LATER)

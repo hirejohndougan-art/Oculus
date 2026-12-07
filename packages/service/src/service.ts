@@ -195,6 +195,9 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
+import type { MembershipOperations } from "./memberships.js";
+import type { GiftOperations } from "./gifts.js";
+import type { VolunteerOperations } from "./volunteers.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
@@ -833,6 +836,9 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    MembershipOperations,
+    GiftOperations,
+    VolunteerOperations,
     CollectionEventOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -5984,6 +5990,36 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "installExhibition",
         "closeExhibition",
       ],
+    ),
+    // Membership levels and memberships (T-142b, D-338).
+    ...onDemand<MembershipOperations>(
+      async () => (await import("./memberships.js")).membershipOperations(run),
+      [
+        "listMembershipLevels",
+        "saveMembershipLevel",
+        "listMemberships",
+        "saveMembership",
+        "membershipHistory",
+      ],
+    ),
+    // Gifts, funds and campaigns (T-142c, D-338).
+    ...onDemand<GiftOperations>(
+      async () => (await import("./gifts.js")).giftOperations(run),
+      [
+        "listGiftDesignations",
+        "saveGiftDesignation",
+        "listGifts",
+        "saveGift",
+        "giftHistory",
+        "listPledges",
+        "savePledge",
+        "pledgeHistory",
+      ],
+    ),
+    // Volunteers and their hours (T-142e, D-338).
+    ...onDemand<VolunteerOperations>(
+      async () => (await import("./volunteers.js")).volunteerOperations(run),
+      ["readVolunteer", "saveVolunteer", "saveVolunteerHours", "volunteerTotals"],
     ),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
