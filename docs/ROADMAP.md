@@ -54,6 +54,10 @@ These are never picked by a run. The weekly report repeats each question until J
   3. **Beside the tabs:** where (the map), "See the original" (book a visit, T-169; ask for a copy) and related items.
   4. Public output only, as every public page (D-133, S-011c); field toggles (T-082) still hide any of these; a site may rename the tab labels. Tests: the four facts render from each starter template, empty facts leave no gap, the tab links work with scripts off, nothing staff-only appears.
 
+- [ ] S-212 **(needs John) "Given by" on the item page: from the accession, where the deed allows naming the donor?** (F1, 2026-12-07, from S-204, D-269) Built: the item page names a donor only from a published `provenance` field (a credit line the organization chose to publish). The brief says "the donor from the credit line or accession, only where the deed or the site allows naming them". Reading the accession would need a deed-of-gift field "the donor may be named publicly" (default no) and a public read of the donor's display name for published items only. Question for John: add that deed field and read it (A), or keep naming donors only through a published credit line (B, as built)?
+- [ ] S-213 **A site may rename the item page's tab labels.** (F1, 2026-12-07, from S-204 part 4) Two short texts in Site Design (default "About this <type>" and "Technical details"), drawn escaped; `itemTabs` already takes them.
+- [ ] S-214 **Sort search results and Browse by a date or number field a template marks sortable.** (F1, 2026-12-07, the rest of S-203's 06:49 addition; D-268) A template field flag "sortable" (date and number kinds only, public fields only), its control in the template editor, the values in the public search index (one more column of sort keys from the public output), and the choices in the Research view's Sort and on Browse. Risky (template schema). deps: S-203
+
 ## High priority (John, 2026-12-03 21:55 CT)
 
 From a check of the live install and a full gate run on main (6127f8a), 2026-12-03 evening; full list in the project doc `claude/oculus-problems-found.md`. **Build these before any other not-started task.**
