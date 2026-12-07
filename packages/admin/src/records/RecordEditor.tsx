@@ -364,13 +364,7 @@ function Editor(props: EditorProps) {
   const screen = reply?.screen ?? props.screen;
   const [allFields, setAllFields] = useState(false);
   // A hidden field shown for a problem stays shown once fixed, so it doesn't vanish mid-edit.
-  const revealed = useRef(new Set<string>());
-  const revealedFields = (): ReadonlySet<string> => {
-    for (const f of template?.fields ?? []) {
-      if ((shownErrors(`fields.${f.key}`)?.length ?? 0) > 0) revealed.current.add(f.key);
-    }
-    return revealed.current;
-  };
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const [conflict, setConflict] = useState<{ changed: readonly string[] }>();
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -403,6 +397,13 @@ function Editor(props: EditorProps) {
   const shownErrors = (target: string) =>
     showAll || touched.has(target) ? byTarget.get(target) : undefined;
   const formProblems = showAll ? (byTarget.get("form") ?? []) : [];
+  const withProblems = (template?.fields ?? [])
+    .filter((f) => (shownErrors(`fields.${f.key}`)?.length ?? 0) > 0)
+    .map((f) => f.key);
+  // Adjusting state while rendering (React's pattern for state derived from props).
+  if (withProblems.some((k) => !revealed.has(k))) {
+    setRevealed(new Set([...revealed, ...withProblems]));
+  }
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const promptPlace = useContext(KeptPromptPlace);
@@ -1095,25 +1096,28 @@ function Editor(props: EditorProps) {
                 </Button>
               </div>
             ) : null}
-            {fieldsShown(template?.fields ?? [], screen, allFields, revealedFields()).map(
-              (field) => (
-                <FieldInput
-                  key={field.key}
-                  field={field}
-                  siteId={siteId}
-                  value={draft.fields[field.key] ?? ""}
-                  isReadOnly={readOnly}
-                  errors={shownErrors(`fields.${field.key}`)}
-                  inherited={inheritedFor(field.key)}
-                  onChange={(value) => {
-                    setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
-                  }}
-                  onBlur={() => {
-                    touch(`fields.${field.key}`);
-                  }}
-                />
-              ),
-            )}
+            {fieldsShown(
+              template?.fields ?? [],
+              screen,
+              allFields,
+              new Set([...revealed, ...withProblems]),
+            ).map((field) => (
+              <FieldInput
+                key={field.key}
+                field={field}
+                siteId={siteId}
+                value={draft.fields[field.key] ?? ""}
+                isReadOnly={readOnly}
+                errors={shownErrors(`fields.${field.key}`)}
+                inherited={inheritedFor(field.key)}
+                onChange={(value) => {
+                  setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
+                }}
+                onBlur={() => {
+                  touch(`fields.${field.key}`);
+                }}
+              />
+            ))}
           </div>
 
           {readOnly || props.templateMissing ? null : (
