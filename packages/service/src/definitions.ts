@@ -70,6 +70,10 @@ import {
   RIGHTS_FIELD_KEY,
   RIGHTS_REQUIRED_KINDS,
   validateDublinCoreMapping,
+  mappingFromPreset,
+  presetDublinCoreMapping,
+  standardPreset,
+  templateFromPreset,
   validateRecordType,
   validateTemplate,
   type Access,
@@ -165,6 +169,15 @@ export interface SavedDublinCoreMapping extends DublinCoreMappingVersion {
   readonly publishedRecordCount: number;
 }
 
+/** A template made from a built-in preset, with its Dublin Core mapping (T-137b, D-292). */
+export interface TemplateFromPreset {
+  readonly key: string;
+  readonly version: number;
+  readonly template: FieldTemplate;
+  /** The preset's mapping's version, or 0 when the preset has none. */
+  readonly mappingVersion: number;
+}
+
 export interface DefinitionOperations {
   /** The organization's templates at their current versions. */
   listTemplates(context: ServiceContext): Promise<ServiceResult<readonly TemplateVersion[]>>;
@@ -201,6 +214,18 @@ export interface DefinitionOperations {
     recordType: unknown,
     options: unknown,
   ): Promise<ServiceResult<SavedRecordType>>;
+  /**
+   * A new template copied from one of core's built-in presets
+   * (`STANDARD_PRESETS`: DACS, ISAD(G), RAD, Spectrum, Dublin Core) under
+   * `key`, with the preset's Dublin Core mapping saved beside it, in one
+   * transaction (T-137b, D-292). For those who may change definitions. Only
+   * a new key: an existing template is never replaced (`template_exists`).
+   * A new template has no records, so nothing published changes.
+   */
+  createTemplateFromPreset(
+    context: ServiceContext,
+    input: { readonly preset: unknown; readonly key: unknown; readonly label?: unknown },
+  ): Promise<ServiceResult<TemplateFromPreset>>;
   /** A template's stored Dublin Core mapping (T-050b, D-096), for anyone who may read templates. */
   readDublinCoreMapping(
     context: ServiceContext,
@@ -765,6 +790,81 @@ export function definitionOperations(
             key,
             version: saved.value.version,
             recordType: saved.value.recordType,
+          }),
+        };
+      });
+    },
+
+    async createTemplateFromPreset(context, input) {
+      return run("createTemplateFromPreset", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await writerAccess(tx, who);
+        if (!access.ok) return access;
+        const changedBy = actorUser(who.actor);
+        if (changedBy === undefined) return notPermitted();
+        const presetKey = own(input, "preset");
+        const preset = standardPreset(presetKey);
+        if (preset === undefined) {
+          return refusal(
+            ["preset"],
+            "unknown_preset",
+            "There is no built-in preset with that key.",
+          );
+        }
+        const key = own(input, "key");
+        if (typeof key !== "string" || !isTemplateKey(key)) {
+          return refusal(
+            ["key"],
+            "invalid_key",
+            "A template key is 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter.",
+          );
+        }
+        const label = own(input, "label");
+        if (label !== undefined && typeof label !== "string") {
+          return refusal(["label"], "invalid_label", "The label is text.");
+        }
+        const made = templateFromPreset(
+          {
+            ...preset,
+            key,
+            ...(label === undefined || label.trim() === "" ? {} : { label: label.trim() }),
+          },
+          org,
+        );
+        if (!made.ok) return made;
+        const template = made.value;
+        // The locks in the order saveTemplate takes them (D-065, D-067).
+        const checker = new RecordAccess(tx, org, access.value);
+        await checker.settle();
+        await lockDefinition(tx, org, "template", key, true);
+        const current = await readStoredTemplate(tx, org, key);
+        if (current !== undefined) {
+          return refusal(
+            ["key"],
+            "template_exists",
+            "The organization already has a template with this key; choose another.",
+          );
+        }
+        const saved = await insertTemplateVersion(tx, template);
+        if (!saved.ok) return saved;
+        let mappingVersion = 0;
+        const presetMapping = presetDublinCoreMapping(preset.key);
+        if (presetMapping !== undefined) {
+          // A mapping left over from a template of this key that was never
+          // stored can't exist (mappings need their template), so version 0.
+          const mapping = mappingFromPreset(presetMapping, saved.value.template);
+          if (!mapping.ok) return mapping;
+          const written = await writeDublinCoreMapping(tx, mapping.value, 0, changedBy);
+          if (!written.ok) return written;
+          mappingVersion = written.value.version;
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            key,
+            version: saved.value.version,
+            template: saved.value.template,
+            mappingVersion,
           }),
         };
       });

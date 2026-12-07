@@ -991,6 +991,40 @@ export function containerProfiles(index: LocationIndex): readonly ContainerProfi
   );
 }
 
+/**
+ * Where a record is, as EAD `<container>`s (T-133e1): each container on its
+ * current location's path, outermost first, typed by its container type (or
+ * its storage level's name) and valued by its indicator (or its name), then
+ * the record's position. Empty when it is in no container. Never throws.
+ */
+export function containerTrail(
+  log: MoveLog,
+  recordId: RecordId,
+): readonly { readonly type?: string; readonly value: string }[] {
+  const data = logData(log);
+  const history = data?.byRecord.get(recordId);
+  const last = history?.[history.length - 1];
+  if (data === undefined || last === undefined) return Object.freeze([]);
+  const trail: { type?: string; value: string }[] = [];
+  let at = data.index.byId.get(last.locationId);
+  for (let i = 0; at !== undefined && i <= MAX_STORAGE_LEVELS; i += 1) {
+    if (at.container === true) {
+      const type =
+        at.containerType ?? (at.level === undefined ? undefined : data.index.levels[at.level]);
+      trail.unshift(
+        type === undefined
+          ? { value: at.indicator ?? at.name }
+          : { type, value: at.indicator ?? at.name },
+      );
+    }
+    at = at.parentId === undefined ? undefined : data.index.byId.get(at.parentId);
+  }
+  if (trail.length === 0) return Object.freeze([]);
+  const position = positionOf(history ?? [], last);
+  if (position !== null) trail.push({ value: position });
+  return Object.freeze(trail.map((c) => Object.freeze(c)));
+}
+
 /** A container profile's inside volume in cubic feet (T-133f3). */
 export function profileCubicFeet(
   profile: Pick<ContainerProfile, "width" | "height" | "depth" | "unit">,
