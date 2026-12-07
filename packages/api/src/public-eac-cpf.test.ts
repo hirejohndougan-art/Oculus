@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  AGENT_DUBLIN_CORE,
   ISAAR_CPF_AGENT_PRESET,
   newRecordId,
   newSiteId,
@@ -42,6 +43,7 @@ let board = "";
 let harbor = "";
 let draft = "";
 let lantern = "";
+let port = "";
 
 async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
   await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
@@ -88,6 +90,7 @@ beforeAll(async () => {
   });
   harbor = await makeAs(w, w.a, w.a1, org("Invented Harbor Board"));
   draft = await makeAs(w, w.a, w.a1, org("Invented Unpublished Board"));
+  port = await makeAs(w, w.a, w.a1, org("Invented Port Authority"));
   board = await makeAs(
     w,
     w.a,
@@ -99,9 +102,11 @@ beforeAll(async () => {
         { recordId: harbor, label: "Harbor" },
         { recordId: draft, label: "Private label" },
       ],
+      successors: [{ recordId: port, label: "Port" }],
     }),
   );
   await publishAs(w, w.a, harbor);
+  await publishAs(w, w.a, port);
   await publishAs(w, w.a, board);
   lantern = await makeAs(w, w.a, w.a1, {
     kind: "object",
@@ -215,5 +220,32 @@ describe("GET /records/:id/eac-cpf on a public host (T-136c2)", () => {
     const read = ok(readEacCpf(res.body));
     expect(read.record.relations).toEqual([]);
     expect(res.body).toContain("left out");
+  });
+
+  it("names predecessors and successors apart under the built-in agent mapping (S-284)", async () => {
+    const current = await w.service.readDublinCoreMapping(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      ISAAR_CPF_AGENT_PRESET.key,
+    );
+    const version = current.ok ? current.value.version : 0;
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ISAAR_CPF_AGENT_PRESET.key,
+        { entries: AGENT_DUBLIN_CORE.entries.map((e) => ({ field: e.field, term: e.term })) },
+        { expectedVersion: version, confirmPublished: true },
+      ),
+    );
+    const res = await get("127.0.0.1", `/records/${board}/eac-cpf`);
+    expect(res.statusCode, res.body).toBe(200);
+    const read = ok(readEacCpf(res.body));
+    expect(
+      [...read.record.relations].sort((a, b) => a.field.localeCompare(b.field)),
+    ).toEqual([
+      expect.objectContaining({ name: "Invented Harbor Board", field: "predecessors" }),
+      expect.objectContaining({ name: "Invented Port Authority", field: "successors" }),
+    ]);
+    expect(res.body).not.toContain("left out");
+    expect(res.body).not.toMatch(/Unpublished|Private label/);
   });
 });
