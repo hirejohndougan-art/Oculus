@@ -32,7 +32,7 @@ import { makeWorld, type World } from "./staff-api.fixtures.js";
 
 let w: World;
 let db: Database;
-let home: string;
+let home = "";
 const logged: ApiLogRecord[] = [];
 
 beforeAll(async () => {
@@ -45,7 +45,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   logged.length = 0;
-  if (home !== undefined) rmSync(home, { recursive: true, force: true });
+  if (home !== "") rmSync(home, { recursive: true, force: true });
   home = mkdtempSync(join(tmpdir(), "oculus-scheduled-"));
   await w.db.execute(sql`DELETE FROM public.backup_runs`);
   await w.db.execute(sql`DELETE FROM public.backup_settings`);
@@ -223,7 +223,9 @@ describe("the background job", () => {
     const controller = new AbortController();
     const slow: MakeBackup = ({ signal }) =>
       new Promise((_, reject) => {
-        signal.addEventListener("abort", () => reject(new BackupError("interrupted", "stopped")));
+        signal.addEventListener("abort", () => {
+          reject(new BackupError("interrupted", "stopped"));
+        });
         controller.abort();
       });
     await runDueBackup(

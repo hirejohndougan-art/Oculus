@@ -7,7 +7,7 @@
  * asking for one asks for the password and a code again. Every change is
  * in the change log.
  */
-import { useEffect, useState, type ChangeEvent, type SubmitEvent } from "react";
+import { useState, type ChangeEvent, type SubmitEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
@@ -105,6 +105,18 @@ function minuteOf(text: string): number | undefined {
   return minute >= 0 && minute < 1440 ? minute : undefined;
 }
 
+function scheduleOf(s: BackupsView["settings"]): BackupSchedule {
+  return {
+    enabled: s.enabled,
+    frequency: s.frequency,
+    weekday: s.weekday,
+    minuteOfDay: s.minuteOfDay,
+    timeZone: s.timeZone,
+    keep: s.keep,
+    kind: s.kind,
+  };
+}
+
 function outcomeText(run: BackupRunView): string {
   if (run.outcome === null) return "Running…";
   if (run.outcome === "ok") {
@@ -125,12 +137,6 @@ export function Backups() {
     queryKey: BACKUPS_KEY,
     queryFn: () => api<BackupsView>("/api/system/backups"),
   });
-  useEffect(() => {
-    if (read.data !== undefined && draft === undefined) {
-      const { requestedAt: _r, requestedKind: _k, version: _v, ...schedule } = read.data.settings;
-      setDraft(schedule);
-    }
-  }, [read.data, draft]);
 
   const title = <h2 className={styles.panelTitle}>Backups</h2>;
   if (read.error instanceof ApiError && read.error.code === "not_permitted") {
@@ -152,7 +158,7 @@ export function Backups() {
     );
   }
   const view = read.data;
-  if (view === undefined || draft === undefined) {
+  if (view === undefined) {
     return (
       <>
         {title}
@@ -160,6 +166,9 @@ export function Backups() {
       </>
     );
   }
+
+  // What the form shows: this person's edits, or the saved schedule.
+  const shown: BackupSchedule = draft ?? scheduleOf(view.settings);
 
   async function send(work: () => Promise<string>) {
     setBusy(true);
@@ -188,27 +197,29 @@ export function Backups() {
 
   function save(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || view === undefined || draft === undefined) return;
+    if (busy || view === undefined) return;
     const version = view.settings.version;
+    const sending = shown;
     void send(async () => {
       await api("/api/system/backups", {
         method: "PUT",
-        body: draft,
+        body: sending,
         ...(version === 0 ? {} : { ifMatch: version }),
       });
-      return draft.enabled ? "Saved. Backups run on this schedule." : "Saved. Backups are off.";
+      setDraft(undefined);
+      return sending.enabled ? "Saved. Backups run on this schedule." : "Saved. Backups are off.";
     });
   }
 
   function backUpNow() {
     void send(async () => {
-      await api("/api/system/backups/run", { body: { kind: draft?.kind ?? "database" } });
+      await api("/api/system/backups/run", { body: { kind: shown.kind } });
       return "Asked for. The background job makes the backup within a few minutes; it appears below.";
     });
   }
 
   const set = (change: Partial<BackupSchedule>) => {
-    setDraft({ ...draft, ...change });
+    setDraft({ ...shown, ...change });
   };
   const folderProblem =
     view.config.folderProblem === null ? undefined : BACKUP_PROBLEMS[view.config.folderProblem];
@@ -249,7 +260,7 @@ export function Backups() {
             <label>
               <input
                 type="checkbox"
-                checked={draft.enabled}
+                checked={shown.enabled}
                 onChange={(event: ChangeEvent<HTMLInputElement>) => {
                   set({ enabled: event.target.checked });
                 }}
@@ -261,7 +272,7 @@ export function Backups() {
             <label htmlFor="backup-frequency">How often</label>
             <select
               id="backup-frequency"
-              value={draft.frequency}
+              value={shown.frequency}
               onChange={(event: ChangeEvent<HTMLSelectElement>) => {
                 set({ frequency: event.target.value === "weekly" ? "weekly" : "daily" });
               }}
@@ -270,12 +281,12 @@ export function Backups() {
               <option value="weekly">Every week</option>
             </select>
           </div>
-          {draft.frequency === "weekly" ? (
+          {shown.frequency === "weekly" ? (
             <div className={styles.label}>
               <label htmlFor="backup-weekday">On</label>
               <select
                 id="backup-weekday"
-                value={draft.weekday}
+                value={shown.weekday}
                 onChange={(event: ChangeEvent<HTMLSelectElement>) => {
                   set({ weekday: Number(event.target.value) });
                 }}
@@ -289,11 +300,11 @@ export function Backups() {
             </div>
           ) : null}
           <div className={styles.label}>
-            <label htmlFor="backup-time">At ({draft.timeZone})</label>
+            <label htmlFor="backup-time">At ({shown.timeZone})</label>
             <input
               id="backup-time"
               type="time"
-              value={timeText(draft.minuteOfDay)}
+              value={timeText(shown.minuteOfDay)}
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
                 const minute = minuteOf(event.target.value);
                 if (minute !== undefined) set({ minuteOfDay: minute });
@@ -304,7 +315,7 @@ export function Backups() {
             <label htmlFor="backup-zone">Time zone</label>
             <input
               id="backup-zone"
-              value={draft.timeZone}
+              value={shown.timeZone}
               maxLength={64}
               spellCheck={false}
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
@@ -319,7 +330,7 @@ export function Backups() {
               type="number"
               min={1}
               max={60}
-              value={draft.keep}
+              value={shown.keep}
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
                 const n = Number(event.target.value);
                 if (Number.isInteger(n) && n >= 1 && n <= 60) set({ keep: n });

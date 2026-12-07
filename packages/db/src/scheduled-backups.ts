@@ -248,7 +248,8 @@ export async function insertBackupEvent(tx: Queryable, event: BackupEvent): Prom
     return;
   }
   if (
-    (event.kind !== "backup_link_made" && event.kind !== "backup_downloaded") ||
+    // Checked as data too: a caller in plain JavaScript could send anything.
+    !(["backup_link_made", "backup_downloaded"] as unknown[]).includes(event.kind) ||
     !Number.isSafeInteger(event.bytes) ||
     event.bytes < 0
   ) {
