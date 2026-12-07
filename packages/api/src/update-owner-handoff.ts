@@ -538,6 +538,8 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
   const server = createServer({ allowHalfOpen: false });
   const outcome = await new Promise<ReceiveResult>((resolve) => {
     let finished = false;
+    // Read afresh after each await (the wait may have ended meanwhile).
+    const over = (): boolean => finished;
     const finish = (result: ReceiveResult) => {
       if (finished) return;
       finished = true;
@@ -564,7 +566,7 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
       };
       void (async () => {
         const text = await readLine(socket, 10_000);
-        if (finished) {
+        if (over()) {
           socket.destroy();
           return;
         }
@@ -608,7 +610,7 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
           return;
         }
         busy = false;
-        if (finished) {
+        if (over()) {
           // The wait ended meanwhile (time up, or withdrawn): not taken.
           socket.destroy();
           return;
