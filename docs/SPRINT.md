@@ -216,7 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Number | Reserved by | For |
 |---|---|---|
 | migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 follow-ups (all used, on main) |
-| migrations 0295 to 0297, D-284 to D-287, S-226 to S-229 | L1 (2026-12-07) | T-130a to T-130d (scheduled backups, the download link, the full system backup, restoring one); S-226 to S-229 for follow-ups or (needs John) questions, released if unused |
+| migrations 0301 and 0302 (0295 to 0297 released, unused: main reached 0298 first), D-284 to D-287, S-226 to S-228 (S-229 released, unused) | L1 (2026-12-07) | T-130a to T-130d (scheduled backups, the download link, the full system backup, restoring one); S-226 to S-228 follow-ups filed (used, on main) |
 | D-283 | L2 (2026-12-07) | T-123a (D-283: data-only widget and section packs, what they may hold and how they are checked; used, on main) |
 | D-282, S-224 | C4 (2026-12-07) | S-199 (D-282: request and answer bodies over 256 KiB through a private folder, in one-request mode and the always-running app; used, on main); S-224 its follow-up (answers without a whole copy in Node). S-225 released, unused |
 | D-281, S-222 to S-223 | D3 (2026-12-07) | S-183 (D-281, used, on main; S-222 filed: an admin button for the move; S-223 released, unused) |
