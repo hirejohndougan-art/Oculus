@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 06:50 CT — D1 — S-169, S-170, S-171 Follow-ups from R1's review of S-063
+- Result: done (merged, not reviewed in Stage 3; all three risky)
+- What changed: S-169 `isRealSender` and `Mailer.realSender` decide "email is set up" for the alert notices and realMail (D-280); S-170 the cleanup's deletes in batches of 5,000 rows (batched-delete.ts); S-171 `place` hashes nothing under the file lock. Branches autopilot/S-169, S-170, S-171, merged as d1-batch after S-186, S-175, S-174, S-197 and S-198 (John, 02:38 CT).
+- Decisions: D-280
+- Review: an independent subagent review of each diff: all three safe; two stale comments and one order-dependent test fixed; S-220 filed for the cleanup's smaller notes
+- Gate: PASS on d1-batch with main as of 05:42 CT · tests_passing 8295 (floor then 8250; main's floor is now 8376 from L1, left as is) · npm audit clean; after merging later main (L2, D2, D3, L1): typecheck, Prettier, lint and targeted tests (166 to 208 passed). An earlier gate run had one timing failure in DeedTemplates.test.tsx (5 s timeout under load; passes alone; not touched here)
+- Next: S-220; Q-32's email adapter must declare `https` (D-280)
+
 ## 2026-12-07 06:50 CT — L1 — batch-L1: T-130a to T-130d merged (scheduled backups, downloads, full backups, restore)
 - Result: merged, not reviewed (REVIEW-LATER.md, all four marked risky)
 - What changed: the Backups tab and background job (migration 0301), session-bound download links in parts (0302), the full system backup as a tar with a manifest, `npm run restore` with everything checked first, the staff guide's Backups page and the admin guide's two settings. Built on S-175 (merged by J1 meanwhile).
