@@ -902,6 +902,8 @@ export {
   findingAidUnitIds,
   readPublicFindingAid,
 } from "./finding-aids.js";
+export { MAX_PUBLIC_EAC_RELATIONS, readPublicAgent } from "./finding-aids.js";
+export type { PublicAgent } from "./finding-aids.js";
 export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
@@ -1334,3 +1336,6 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+// Authority merges (T-138d1) and saved reports (T-143b) are subpaths,
+// `@oculus/db/authority-merges` and `@oculus/db/saved-reports`, loaded only
+// when used (one-request mode's start-up budget).

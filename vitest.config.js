@@ -11,6 +11,12 @@ export default defineConfig({
       "@oculus/db/on-demand": fileURLToPath(
         new URL("./packages/db/src/on-demand.ts", import.meta.url),
       ),
+      "@oculus/db/authority-merges": fileURLToPath(
+        new URL("./packages/db/src/authority-merges.ts", import.meta.url),
+      ),
+      "@oculus/db/saved-reports": fileURLToPath(
+        new URL("./packages/db/src/saved-reports.ts", import.meta.url),
+      ),
       "@oculus/db/owner-check": fileURLToPath(
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
       ),

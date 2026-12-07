@@ -59,6 +59,11 @@ interface Props {
   readonly canAdd: boolean;
   /** The item is published: say that new scans start as drafts. */
   readonly published: boolean;
+  /**
+   * Quick capture on a phone (T-145b): also offer "Take photos", which asks
+   * for images and opens the back camera where the browser can.
+   */
+  readonly camera?: boolean;
 }
 
 interface Adding {
@@ -197,6 +202,21 @@ export function ItemFiles(props: Props) {
                 Add files
               </Button>
             </FileTrigger>
+            {props.camera === true ? (
+              <FileTrigger
+                allowsMultiple
+                acceptedFileTypes={["image/*"]}
+                defaultCamera="environment"
+                onSelect={(selected) => {
+                  if (selected === null || busy) return;
+                  void add([...selected]);
+                }}
+              >
+                <Button variant="primary" isDisabled={busy}>
+                  Take photos
+                </Button>
+              </FileTrigger>
+            ) : null}
           </div>
         )
       ) : null}
