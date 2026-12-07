@@ -238,6 +238,7 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { storageApiRoutes } from "./storage-api.js";
+import { relationshipTypeApiRoutes } from "./relationship-types-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -763,6 +764,8 @@ export function refused(
         (i.code === "unknown_location" && onPath(i, "locationId")) ||
         (i.code === "unknown_profile" && onPath(i, "profileId")) ||
         (i.code === "unknown_barcode" && onPath(i, "barcode")) ||
+        // A relationship type that isn't the organization's (T-155b1).
+        (i.code === "unknown_relationship_type" && onPath(i, "key")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
         // A background import that isn't there or isn't this person's (S-097b).
@@ -2675,6 +2678,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
+    ...relationshipTypeApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293).
     ...authorityApiRoutes({ service, log, signedIn }),
     // The Claude connection's settings, levels and action log (T-107a, D-210).

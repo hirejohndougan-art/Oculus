@@ -232,15 +232,10 @@ export function makeRecordLinkChecker(
       }
       // The relationship type (T-155b1, D-318): one of the organization's,
       // and allowed between these two kinds of record.
+      // A checker made without the types (the public output, which reads
+      // only what was checked when it was saved) leaves the relation as saved.
       const relation = own(value, "relation");
-      if (relation !== undefined) {
-        if (relations === undefined) {
-          return problem(
-            "relation_unchecked",
-            "This checker wasn't given the organization's relationship types, so it can't check this link's relation.",
-            ["relation"],
-          );
-        }
+      if (relation !== undefined && relations !== undefined) {
         const type = typeof relation === "string" ? relations.get(relation) : undefined;
         if (type === undefined) {
           return problem("unknown_relation", "There is no such relationship type here.", [

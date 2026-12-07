@@ -1310,3 +1310,10 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+
+export {
+  readRelationshipTypes,
+  saveRelationshipType,
+  RELATIONSHIP_TYPE_TABLE_PRIVILEGES,
+} from "./relationship-types.js";
+export type { StoredRelationshipType } from "./relationship-types.js";

@@ -22,6 +22,7 @@
  *
  * Every problem is returned, not only the first. Staff-only.
  */
+import { readRelationshipTypes } from "./relationship-types.js";
 import {
   MAX_ARRANGEMENT_DEPTH,
   canFileUnder,
@@ -32,6 +33,7 @@ import {
   issue,
   makeIdentifierChecker,
   makeRecordLinkChecker,
+  indexRelationshipTypes,
   sameJson,
   type ArchivalLevel,
   type CatalogRecord,
@@ -182,11 +184,17 @@ export async function recordCheckIssues(
     const types = await readIdentifierTypes(db, org);
     const identifier = types.ok ? makeIdentifierChecker(types.value, org) : types;
     const hidden = options.hiddenLinks;
+    // A link's relation is checked against the organization's types (T-155b1, D-318).
+    const relations = indexRelationshipTypes(
+      (await readRelationshipTypes(db, org)).map((t) => t.definition),
+    );
+    if (!relations.ok) problems.push(...fixedMessages(relations.issues, ["relationshipTypes"]));
     const links = makeRecordLinkChecker(
       hidden === undefined || hidden.size === 0
         ? others
         : others.filter((r) => !hidden.has(r.id as RecordId)),
       org,
+      relations.ok ? relations.value : new Map(),
     );
     if (!identifier.ok || !links.ok) {
       // Without the checkers the fields can't be checked; say why, and go on

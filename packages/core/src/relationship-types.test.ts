@@ -58,14 +58,13 @@ describe("a link's relation", () => {
     "t-link",
   );
   const agent = { ...record("agent", "Invented photographer", {}), templateKey: "t-link" };
-  const linked = (relation: string): CatalogRecord =>
-    ({
-      ...record("object", "Invented print", {
-        rights: { uri: CNE },
-        related: [{ recordId: agent.id, label: "Invented photographer", relation }],
-      }),
-      templateKey: "t-link",
-    });
+  const linked = (relation: string): CatalogRecord => ({
+    ...record("object", "Invented print", {
+      rights: { uri: CNE },
+      related: [{ recordId: agent.id, label: "Invented photographer", relation }],
+    }),
+    templateKey: "t-link",
+  });
 
   function codes(r: CatalogRecord, withTypes: boolean): string[] {
     const links = ok(
@@ -85,8 +84,8 @@ describe("a link's relation", () => {
     expect(codes(linked("photographed"), true)).toEqual(["wrong_relation_kinds"]);
     expect(codes(linked("painted"), true)).toEqual(["unknown_relation"]);
     expect(codes(linked("Not a key"), true)).toEqual(["invalid_relation"]);
-    // A checker without the types can't vouch for a relation.
-    expect(codes(linked("photographed"), false)).toEqual(["relation_unchecked"]);
+    // A checker without the types (the public output) leaves the relation as saved.
+    expect(codes(linked("photographed"), false)).toEqual([]);
   });
 
   it("accepts a link with no relation, and one whose kinds fit", () => {

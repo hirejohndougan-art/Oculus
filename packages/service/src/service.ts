@@ -191,6 +191,10 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
+import {
+  relationshipTypeOperations,
+  type RelationshipTypeOperations,
+} from "./relationship-types.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import { paperDeedOperations, type PaperDeedOperations } from "./paper-deed.js";
@@ -742,6 +746,7 @@ export interface RecordService
     FileOperations,
     AccessionOperations,
     StorageOperations,
+    RelationshipTypeOperations,
     ThemeOperations,
     SitePublicAccessOperations,
     SubmissionOperations,
@@ -5193,6 +5198,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
+    ...relationshipTypeOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),

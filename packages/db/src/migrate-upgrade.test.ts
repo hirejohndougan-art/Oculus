@@ -161,6 +161,9 @@ const COVERED = [
   // 0309 (S-214, G4) adds sort_fields to public_search_documents (newer
   // than the seed): a test of its own below.
   "0309_public_search_field_sorts.sql",
+  // 0320 (T-155b1, E1) adds the subject `relationship_type` to
+  // definition_events' subject check: the 0128 test above covers it.
+  "0320_relationship_types.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

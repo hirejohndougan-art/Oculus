@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0309_public_search_field_sorts.sql";
+export const CATALOG_DETAIL_MIGRATION = "0320_relationship_types.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -81,6 +81,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "fdfd70b5b35f69d2",
     record_versions: "e699884a2800beca",
     records: "6e458494cafa1849",
+    relationship_types: "77481e266ec85e66",
     request_counts: "5becc655640df233",
     role_assignments: "356a00f2f8311164",
     second_factor_key_losses: "fa31178dc34117eb",
@@ -217,6 +218,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "48c9825b7404cd6e",
     record_versions: "e21b600ab44f353e",
     records: "5a4f3c7fbcb0563f",
+    relationship_types: "4d487d6bc4ed66bd",
     request_counts: "467909bfc1ad3102",
     role_assignments: "2d7fd5db891eb823",
     second_factor_key_losses: "4eceddce0b638682",
@@ -311,7 +313,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_sites: "a8aa423ff6160e36",
     deed_template_versions: "1664adc16bdcb1bc",
     deed_templates: "b4689b45f46965da",
-    definition_events: "f57577bdba2f8efb",
+    definition_events: "3b088e01e01170e8",
     desktop_install: "df01f57c9c12e1fa",
     donor_contacts: "109ea9c08e4283f4",
     dublin_core_mappings: "c69781a626c7070f",
@@ -352,6 +354,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "257ac9e265f7b305",
     record_versions: "5d5fcc5922b2ff59",
     records: "0a9adfebe390110d",
+    relationship_types: "038e1812662bc969",
     request_counts: "7150ead68a6ff623",
     role_assignments: "3afc87654b12904d",
     second_factor_key_losses: "768ded89e49e0506",
@@ -485,6 +488,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "3b38a22927203aca",
     record_versions: "193d6907497aed4f",
     records: "47c584c3948aa3dd",
+    relationship_types: "bada1dd23ecbb518",
     request_counts: "dde7cac986439d7a",
     role_assignments: "7da4160c3f7596bd",
     second_factor_key_losses: "25a3cd1b3f7114d8",
@@ -572,7 +576,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_templates_check_change: "eea442084faac877",
     definition_events_append_only: "67cef76c294e44ad",
     definition_events_check_new: "162296839975c167",
-    definition_events_log: "b19c47a272b5ed34",
+    definition_events_log: "e08db7506ed84980",
     definition_lock: "0edf8872bc1a5130",
     definition_versions_append_only: "f2651b980ada3489",
     desktop_install_marked: "7c504bf0b27e3951",
@@ -664,6 +668,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_not_deleted: "443dcb8e0a3dc8f6",
     records_require_version: "fd11353fa8cde6c6",
     records_version_step: "7c0d3e99b96b7cd6",
+    relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
     role_assignments_check_grant: "a7440f131edf795e",
     role_assignments_check_new: "a252bf33686d2177",
@@ -808,6 +813,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_types: "6fee160adc8ddf97",
     record_versions: "97dbc29141d7d182",
     records: "f7711f1a6cc6504d",
+    relationship_types: "46fd7c02f7852222",
     role_assignments: "e7a472389eb148cf",
     second_factor_key_losses: "a99ac6c72477db38",
     second_factors: "01e2e9e643747b03",
