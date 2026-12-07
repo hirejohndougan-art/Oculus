@@ -6,6 +6,7 @@
  *
  * STAFF ONLY.
  */
+import { useState } from "react";
 import { NavLink } from "react-router";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
@@ -13,6 +14,7 @@ import { Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
 import frame from "../frame/Frame.module.css";
 import { NavIcon } from "../icons/NavIcon";
+import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { REASON_LABELS, STATUS_LABELS, useDeaccessions } from "./queries";
 
@@ -29,6 +31,33 @@ export function DeaccessionNav() {
         </NavLink>
       </li>
     </ul>
+  );
+}
+
+/** The yearly report's downloads (T-146c): every deaccession completed in a year. */
+function YearReport() {
+  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const valid = /^\d{4}$/.test(year);
+  const href = (format: "csv" | "pdf") =>
+    `/api/deaccessions/report?year=${encodeURIComponent(year)}&format=${format}`;
+  return (
+    <section aria-labelledby="deaccession-report">
+      <h2 id="deaccession-report">Deaccessions completed in a year</h2>
+      <TextInput label="Year" value={year} onChange={setYear} />
+      {valid ? (
+        <p>
+          <a href={href("csv")} download>
+            Download the {year} report as a spreadsheet (CSV)
+          </a>{" "}
+          ·{" "}
+          <a href={href("pdf")} download>
+            Download it as a PDF
+          </a>
+        </p>
+      ) : (
+        <p>Give the year as four digits.</p>
+      )}
+    </section>
   );
 }
 
@@ -95,6 +124,7 @@ export function DeaccessionList() {
           </table>
         </div>
       )}
+      <YearReport />
     </>
   );
 }

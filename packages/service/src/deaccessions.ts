@@ -46,6 +46,7 @@ import {
   type Issue,
   type OrganizationId,
   type RecordId,
+  type ReportResult,
   type RolePermission,
 } from "@oculus/core";
 import { readRecordPlace, type Queryable } from "@oculus/db";
@@ -108,6 +109,13 @@ export interface DeaccessionOperations {
     context: unknown,
     deaccessionId: unknown,
   ): Promise<ServiceResult<readonly DeaccessionVersion[]>>;
+  /**
+   * The deaccessions completed in `year` (T-146c), as a report: one row
+   * each, oldest first, with what the person may see of it (the brief
+   * view's columns for those who may only view; the proceeds only with
+   * `finances.view`, D-338).
+   */
+  deaccessionReport(context: unknown, year: unknown): Promise<ServiceResult<ReportResult>>;
   /** The deaccessions naming a record the person may view, oldest first. */
   recordDeaccessions(
     context: unknown,
@@ -701,6 +709,64 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
         const named = [...now.recordIds, ...versions.flatMap((v) => v.deaccession.recordIds)];
         if (!(await mayAll(tx, org, may.access, named, "records.view"))) return UNKNOWN();
         return { ok: true, value: Object.freeze(versions) };
+      });
+    },
+
+    deaccessionReport(context, year) {
+      return run("deaccessionReport", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        if (typeof year !== "number" || !Number.isInteger(year) || year < 1000 || year > 9999) {
+          return refusal(["year"], "invalid_year", "Give the year as four digits.");
+        }
+        const prefix = `${String(year)}-`;
+        const done = (await visible(tx, org, may.access))
+          .filter((x) => x.deaccession.status === "completed")
+          .filter((x) => x.deaccession.completedOn?.startsWith(prefix) === true)
+          .sort((a, b) =>
+            (a.deaccession.completedOn ?? "").localeCompare(b.deaccession.completedOn ?? ""),
+          );
+        const ids = done.flatMap((x) => x.deaccession.recordIds);
+        const titles = await recordTitles(tx, org, ids);
+        const columns = [
+          { key: "number", label: "Number" },
+          { key: "completedOn", label: "Completed" },
+          { key: "records", label: "Records" },
+          { key: "reason", label: "Reason" },
+          { key: "method", label: "Method" },
+          { key: "disposedOn", label: "Left on" },
+          { key: "recipient", label: "Recipient" },
+          { key: "approval", label: "Approval" },
+          { key: "proceeds", label: "Proceeds" },
+        ];
+        const rows: string[][] = [];
+        for (const x of done) {
+          const d = await shown(tx, org, may.access, x.deaccession);
+          const a = d.approval;
+          rows.push([
+            d.number,
+            d.completedOn ?? "",
+            d.recordIds.map((id) => titles.get(id) ?? id).join("; "),
+            d.reason,
+            d.disposal?.method ?? "",
+            d.disposal?.disposedOn ?? "",
+            d.disposal?.recipient ?? "",
+            a === undefined
+              ? ""
+              : a.kind === "board"
+                ? `Board, ${a.decidedOn}, ${a.minute}`
+                : `Second person, ${a.approvedOn}`,
+            d.disposal?.proceeds === undefined
+              ? ""
+              : `${d.disposal.proceeds} ${d.disposal.currency ?? ""}`.trim(),
+          ]);
+        }
+        return {
+          ok: true,
+          value: Object.freeze({ columns, rows, total: rows.length, rowsCut: false }),
+        };
       });
     },
 

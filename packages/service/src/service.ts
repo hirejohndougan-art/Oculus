@@ -5987,6 +5987,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "readDeaccession",
         "saveDeaccession",
         "deaccessionHistory",
+        "deaccessionReport",
         "recordDeaccessions",
       ],
     ),

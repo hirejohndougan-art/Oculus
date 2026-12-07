@@ -35,8 +35,9 @@
  * one module fewer loaded by every request in one-request mode (D-273's
  * start-up budget).
  */
-import { issue } from "@oculus/core";
-import type { RecordService } from "@oculus/service";
+import { issue, reportCsv } from "@oculus/core";
+import { reportPdf, type RecordService } from "@oculus/service";
+import { fileReply } from "./file-replies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -702,6 +703,47 @@ export function deaccessionApiRoutes(shared: Shared): OculusRoute[] {
           .status(201)
           .header("etag", tag(result.value.version))
           .header("location", `/api/deaccessions/${result.value.deaccession.id}`);
+        return result.value;
+      }),
+    },
+    {
+      // The deaccessions completed in a year (T-146c): JSON, or a CSV or a
+      // printable PDF download (D-327's writer).
+      method: "GET",
+      path: "/api/deaccessions/report",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const raw = request.query.year;
+        const format = request.query.format;
+        if (typeof raw !== "string" || !/^\d{4}$/.test(raw)) throw new Refusal(400, "invalid_year");
+        if (format !== undefined && format !== "csv" && format !== "pdf" && format !== "json") {
+          throw new Refusal(400, "invalid_format");
+        }
+        const result = await service.deaccessionReport(context, Number(raw));
+        if (!result.ok) return refused(result, reply, log);
+        if (format === "csv") {
+          const bytes = new TextEncoder().encode(reportCsv(result.value));
+          return fileReply({
+            body: bytes,
+            size: bytes.byteLength,
+            mediaType: "text/csv",
+            fileName: `deaccessions-${raw}.csv`,
+            disposition: "attachment",
+          });
+        }
+        if (format === "pdf") {
+          const made = await reportPdf({
+            result: result.value,
+            title: `Deaccessions completed in ${raw}`,
+            madeAt: new Date(),
+          });
+          return fileReply({
+            body: made.pdf,
+            size: made.pdf.byteLength,
+            mediaType: "application/pdf",
+            fileName: `deaccessions-${raw}.pdf`,
+            disposition: "attachment",
+          });
+        }
         return result.value;
       }),
     },

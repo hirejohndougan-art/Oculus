@@ -17,6 +17,7 @@ let app: FastifyInstance;
 const tokens: Record<string, string> = {};
 let lantern = "";
 let onTwo = "";
+let ledger = "";
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -64,6 +65,7 @@ beforeAll(async () => {
   };
   lantern = await create(w.a1, "Invented lantern");
   onTwo = await create(w.a2, "Invented other-site object");
+  ledger = await create(w.a1, "Invented ledger");
 }, 120_000);
 
 afterAll(async () => {
@@ -101,7 +103,9 @@ async function call(
     status: res.statusCode,
     body: res.body,
     etag: res.headers.etag,
-    json: res.json<Record<string, unknown>>(),
+    json: (res.headers["content-type"] ?? "").includes("json")
+      ? res.json<Record<string, unknown>>()
+      : {},
   };
 }
 
@@ -161,5 +165,77 @@ describe("deaccessions over HTTP (T-146b)", () => {
     });
     expect([404, 422]).toContain(out.status);
     expect(out.body).not.toContain("other-site");
+  });
+
+  it("gives the year's completed deaccessions as JSON, CSV and PDF (T-146c)", async () => {
+    const me = { organizationId: w.a, actor: `user:${w.cataloger}` };
+    const root = { organizationId: w.a, actor: `user:${w.root}` };
+    const made = await w.service.saveDeaccession(
+      me,
+      null,
+      proposal({ number: "D-9", recordIds: [ledger] }),
+      {
+        expectedVersion: 0,
+      },
+    );
+    if (!made.ok) throw new Error(JSON.stringify(made.issues));
+    const base = { ...proposal({ number: "D-9", recordIds: [ledger] }), proposedBy: w.cataloger };
+    const approval = { kind: "board", by: w.root, decidedOn: "2026-11-30", minute: "Item 4" };
+    const approved = await w.service.saveDeaccession(
+      root,
+      made.value.deaccession.id,
+      { ...base, status: "approved", approval },
+      { expectedVersion: 1 },
+    );
+    if (!approved.ok) throw new Error(JSON.stringify(approved.issues));
+    const done = await w.service.saveDeaccession(
+      root,
+      made.value.deaccession.id,
+      {
+        ...base,
+        status: "completed",
+        approval,
+        disposal: { method: "destruction", disposedOn: "2026-12-05" },
+        completedOn: "2026-12-06",
+      },
+      { expectedVersion: 2 },
+    );
+    if (!done.ok) throw new Error(JSON.stringify(done.issues));
+    const json = await call("GET", "/api/deaccessions/report?year=2026", "cataloger");
+    expect(json.status).toBe(200);
+    expect(json.json.rows).toEqual([
+      [
+        "D-9",
+        "2026-12-06",
+        "Invented ledger",
+        "duplicate",
+        "destruction",
+        "2026-12-05",
+        "",
+        "Board, 2026-11-30, Item 4",
+        "",
+      ],
+    ]);
+    expect(
+      (await call("GET", "/api/deaccessions/report?year=2025", "cataloger")).json.rows,
+    ).toEqual([]);
+    const csv = await call("GET", "/api/deaccessions/report?year=2026&format=csv", "cataloger");
+    expect(csv.status).toBe(200);
+    expect(csv.body).toContain("D-9");
+    const pdf = await app.inject({
+      method: "GET",
+      url: "/api/deaccessions/report?year=2026&format=pdf",
+      headers: {
+        origin: SAME_ORIGIN.origin,
+        [SITE_HEADER]: w.a1,
+        cookie: `${OCULUS_COOKIES.session}=${tokens.cataloger ?? ""}`,
+      },
+    });
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.body.startsWith("%PDF-")).toBe(true);
+    expect((await call("GET", "/api/deaccessions/report?year=26", "cataloger")).status).toBe(400);
+    expect((await call("GET", "/api/deaccessions/report?year=2026", "stranger")).json.rows).toEqual(
+      [],
+    );
   });
 });

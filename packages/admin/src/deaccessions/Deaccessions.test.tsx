@@ -64,6 +64,11 @@ describe("Deaccessions", () => {
     expect(within(row).getByText("Proposed")).toBeTruthy();
     expect(within(row).getByText("A duplicate")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
+    // The year's report downloads (T-146c).
+    const csv = screen.getByRole("link", { name: /as a spreadsheet/ });
+    expect(csv.getAttribute("href")).toMatch(
+      /^\/api\/deaccessions\/report\?year=\d{4}&format=csv$/,
+    );
   });
 
   it("approves as the person signed in, sending the whole deaccession with If-Match", async () => {
