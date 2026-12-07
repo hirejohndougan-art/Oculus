@@ -1,0 +1,145 @@
+// The public item page's first facts and tabs (S-204, D-269): the four facts
+// from each starter template's public Dublin Core (DACS, Spectrum, the
+// digital asset), no gap where a fact is empty, tabs that are links and work
+// with scripts off, and only the public values the page is given. Every
+// value is invented.
+import { describe, expect, it } from "vitest";
+import {
+  DACS_DUBLIN_CORE,
+  DIGITAL_ASSET_DUBLIN_CORE,
+  SPECTRUM_DUBLIN_CORE,
+  type DublinCoreMappingPreset,
+} from "@oculus/core";
+import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
+import { citationText, itemNoun, itemTabOf } from "./public-item-parts.js";
+
+const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
+const look = {
+  ...DEFAULT_LOOK,
+  siteName: "Invented Society",
+  logo: undefined,
+  menus: { main: [{ label: "Contact us", href: "/contact" }], footer: [] },
+};
+
+/** The public Dublin Core a starter template's mapping gives for invented values. */
+function dublinCoreOf(preset: DublinCoreMappingPreset): Record<string, string[]> {
+  const invented: Record<string, string> = {
+    creator: "Invented Photographer <Studio>",
+    date: "1912",
+    created: "1912-05",
+    spatial: "Dickinson",
+    description: "An invented view of the depot.",
+    identifier: "2026.001",
+    rights: "http://rightsstatements.org/vocab/InC/1.0/",
+    subject: "Railroads",
+    type: "http://purl.org/dc/dcmitype/StillImage",
+    extent: "1 print",
+  };
+  const dc: Record<string, string[]> = { title: ["An invented depot"] };
+  for (const entry of preset.entries) {
+    const value = invented[entry.term];
+    if (value !== undefined) dc[entry.term] = [value];
+  }
+  return dc;
+}
+
+const page = (dublinCore: Record<string, string[]>, tab?: "about" | "details") =>
+  itemPage(look, {
+    id: `http://127.0.0.1/records/${RECORD}`,
+    recordId: RECORD,
+    dublinCore,
+    files: [],
+    ...(tab === undefined ? {} : { tab }),
+  }).body;
+
+describe("the item page's first facts (S-204)", () => {
+  it.each([
+    ["DACS", DACS_DUBLIN_CORE],
+    ["Spectrum", SPECTRUM_DUBLIN_CORE],
+    ["digital asset", DIGITAL_ASSET_DUBLIN_CORE],
+  ] as const)("render from the %s starter's public fields", (_name, preset) => {
+    const body = page(dublinCoreOf(preset));
+    const facts = body.slice(body.indexOf('<dl class="item-facts">'), body.indexOf("</dl>"));
+    expect(facts).toContain("<dt>Creator</dt>");
+    expect(facts).toContain("Invented Photographer &lt;Studio&gt;");
+    expect(facts).toContain(
+      `href="/search?q=${encodeURIComponent("Invented Photographer <Studio>")}&amp;in=creator"`,
+    );
+    expect(facts).toContain("<dt>Date</dt>");
+    expect(facts).toMatch(/1912|May 1912/);
+    expect(facts).toContain("<dt>Place</dt>");
+    expect(facts).toContain('href="/search?place=Dickinson"');
+    // No template publishes a donor: "Given by" is left out, leaving no gap.
+    expect(facts).not.toContain("Given by");
+    expect(body).not.toContain("<dt></dt>");
+  });
+
+  it("names the donor only from a published provenance value", () => {
+    const body = page({ title: ["An invented chair"], provenance: ["Gift of an invented family"] });
+    expect(body).toContain("<dt>Given by</dt>");
+    expect(body).toMatch(/<dd>an invented family<\/dd>/);
+  });
+
+  it("leaves out the whole block when no fact is published", () => {
+    const body = page({ title: ["An invented thing"] });
+    expect(body).not.toContain('class="item-facts"');
+    expect(body).toContain("<h1>An invented thing</h1>");
+  });
+
+  it("labels the item's type and names the About tab after it", () => {
+    const body = page({ title: ["x"], type: ["http://purl.org/dc/dcmitype/StillImage"] });
+    expect(body).toContain('<p class="item-kind">Still image</p>');
+    expect(body).toContain("About this photograph");
+    expect(itemNoun({ type: ["letter"] })).toBe("letter");
+    expect(itemNoun({ type: ["<b>not a noun</b>"] })).toBe("item");
+    expect(itemNoun({})).toBe("item");
+    expect(page({ title: ["x"] })).toContain("About this item");
+  });
+});
+
+describe("the item page's tabs (S-204)", () => {
+  it("are links that work with scripts off, the open one marked", () => {
+    const about = page({ title: ["x"], format: ["Glass plate"], language: ["English"] });
+    expect(about).toContain(`<a href="/records/${RECORD}#item-tab" aria-current="page">`);
+    expect(about).toContain(`<a href="/records/${RECORD}?tab=details#item-tab">`);
+    expect(about).toContain("Language");
+    expect(about).not.toContain("Glass plate");
+    expect(about).not.toMatch(/<script/i);
+    const details = page(
+      { title: ["x"], format: ["Glass plate"], language: ["English"] },
+      "details",
+    );
+    expect(details).toContain(
+      `<a href="/records/${RECORD}?tab=details#item-tab" aria-current="page">`,
+    );
+    expect(details).toContain("Glass plate");
+    expect(details).toContain('id="cite"');
+    expect(details).toContain(`href="/records/${RECORD}?format=json"`);
+    // Only the server's own script, for Copy: the citation reads without it.
+    expect(
+      details.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
+    ).not.toMatch(/<script/i);
+    expect(itemTabOf("details")).toBe("details");
+    expect(itemTabOf("secret")).toBe("about");
+  });
+
+  it("asks visitors who know more to the contact page, and offers the original", () => {
+    const body = page({ title: ["x"], spatial: ["Dickinson"] });
+    expect(body).toContain("Do you know more about this item?");
+    expect(body).toContain('<a href="/contact">Tell us</a>');
+    expect(body).toContain("See the original");
+  });
+
+  it("cites the item from its public values, escaped", () => {
+    expect(
+      citationText(
+        { title: ["An invented depot."], date: ["1912"], identifier: ["2026.001"] },
+        "Invented Society",
+        "https://x.example/records/1",
+      ),
+    ).toBe("An invented depot. 1912. 2026.001. Invented Society. https://x.example/records/1");
+    const body = page({ title: ["<b>x</b>"] }, "details");
+    expect(body).toContain("&lt;b&gt;x&lt;/b&gt;. Invented Society.");
+    expect(body).not.toContain("<b>x</b>");
+  });
+});

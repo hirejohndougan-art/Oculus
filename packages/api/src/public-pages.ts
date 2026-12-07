@@ -2284,10 +2284,10 @@ export function itemPage(
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
             ${itemTabs(view.recordId, tab, noun)}
-            <section
-              class="tab-panel"
-              aria-label="${tab === "details" ? "Technical details" : `About this ${noun}`}"
-            >
+            <section class="tab-panel" aria-labelledby="item-tab-heading">
+              <h2 class="visually-hidden" id="item-tab-heading">
+                ${tab === "details" ? "Technical details" : `About this ${noun}`}
+              </h2>
               ${panel}
             </section>
           </div>

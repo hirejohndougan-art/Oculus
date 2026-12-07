@@ -52,11 +52,11 @@ export function searchAndItemCss(h: CssHelpers): string[] {
     `.keep-exploring,.no-results{margin:${unit(2)} 0}.keep-exploring h3,.no-results h3{font-size:1rem;margin:${unit(1)} 0 ${unit(0.25)}}.suggestion{font-size:1.15rem}`,
     // The item page's first facts and its tabs (S-204).
     `.item-top{display:grid;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}@media (min-width:48rem){.item-top.has-picture{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}`,
-    `.item-kind{font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:${c("muted")};margin:0}.item-top h1{margin:${unit(0.25)} 0 ${unit(0.75)}}`,
+    `.item-kind{font-size:0.9rem;font-weight:600;letter-spacing:0.03em;color:${c("muted")};margin:0}.item-top h1{margin:${unit(0.25)} 0 ${unit(0.75)}}`,
     `.item-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:${unit(0.75)} ${unit(1.25)};margin:0 0 ${unit(1)}}.item-facts div{margin:0}.item-facts dt{font-size:0.85rem;color:${c("muted")};text-transform:uppercase;letter-spacing:0.04em}.item-facts dd{margin:0;font-size:1.2rem;font-weight:600}`,
     `.item-description{font-size:1.15rem}.item-shows{margin:${unit(0.75)} 0}.item-actions{display:flex;flex-wrap:wrap;gap:${unit(0.75)};margin:${unit(1)} 0}.item-actions a,.item-actions summary{${box};display:inline-block;padding:${unit(0.4)} ${unit(1)};font-weight:600;cursor:pointer}`,
     `.item-share{position:relative}.item-share[open] .share-box{${box};position:absolute;z-index:2;padding:${unit(0.75)};width:min(24rem,80vw)}.share-box input{width:100%;box-sizing:border-box;font:inherit}`,
-    `.item-lower{display:grid;gap:${unit(1.5)}}@media (min-width:48rem){.item-lower{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}`,
+    `.item-lower{display:grid;gap:${unit(1.5)}}@media (min-width:48rem){.item-lower{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}.item-aside{align-self:start}`,
     `.tabs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.25)};border-bottom:2px solid ${c("border")}}.tabs a{display:inline-block;padding:${unit(0.5)} ${unit(1)};min-height:2rem;box-sizing:border-box;text-decoration:none;font-weight:600;border:${border} solid transparent;border-bottom:0;border-radius:${corner} ${corner} 0 0}.tabs a[aria-current]{${box};border-bottom:0;color:${c("text")}}`,
     `.tab-panel{padding:${unit(1)} 0}.citation{${box};padding:${unit(0.75)};font-family:inherit;white-space:pre-wrap;margin:${unit(0.5)} 0}.format-links{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1)}}`,
   ];
