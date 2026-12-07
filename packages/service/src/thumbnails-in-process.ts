@@ -260,6 +260,12 @@ export interface ChosenRendererOptions {
   readonly inProcess: () => ThumbnailRenderer;
   /** How long a choice holds (default 10 minutes). */
   readonly recheckMs?: number;
+  /**
+   * How long this process makes images in process after its own decoder
+   * processes were refused twice in a row, whatever the saved check says
+   * (default 1 hour; S-172, D-251).
+   */
+  readonly refusedHoldMs?: number;
   /** Tests only: the clock. */
   readonly now?: () => number;
 }
@@ -271,10 +277,22 @@ export interface ChosenRendererOptions {
  * that can't be made (the database unreachable, say) keeps the last, or
  * the decoder process at first. Each renderer is made once, when first
  * chosen, and both are closed with it.
+ *
+ * The saved check is install-wide: where several hosts share one database,
+ * the last host checked decides for all (S-172). So this process's own
+ * finding comes first in one direction: when its decoder processes are
+ * refused twice in a row (`notStarted`), it makes images in process for
+ * `refusedHoldMs`, then tries a decoder process again. The other direction
+ * (a host told "in process" that could start one) only costs the smaller
+ * limits; `OCULUS_IMAGE_WORK=process` on that host chooses it (D-251).
  */
 export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailRenderer {
   const recheckMs = options.recheckMs ?? 10 * 60_000;
+  const refusedHoldMs = options.refusedHoldMs ?? 60 * 60_000;
   const now = options.now ?? Date.now;
+  /** Decoder processes refused in a row here, and until when that holds (S-172). */
+  let refusedInARow = 0;
+  let refusedUntil = Number.NEGATIVE_INFINITY;
   let chosen: ImageWork = "process";
   let chosenAt = Number.NEGATIVE_INFINITY;
   let choosing: Promise<void> | undefined;
@@ -298,9 +316,26 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
         });
       await choosing;
     }
-    if (chosen === "in-process") return (inProcessRenderer ??= options.inProcess());
+    if (chosen === "in-process" || now() < refusedUntil) {
+      return (inProcessRenderer ??= options.inProcess());
+    }
     return (processRenderer ??= options.process());
   }
+
+  /** Counts this process's own refused decoder processes (S-172). */
+  const watched = (renderer: ThumbnailRenderer, result: RenderResult): RenderResult => {
+    if (renderer !== processRenderer) return result;
+    if (!result.ok && result.notStarted === true) {
+      refusedInARow++;
+      if (refusedInARow >= 2) {
+        refusedInARow = 0;
+        refusedUntil = now() + refusedHoldMs;
+      }
+    } else if (result.ok || result.code !== "busy") {
+      refusedInARow = 0;
+    }
+    return result;
+  };
 
   const busy: RenderResult = { ok: false, code: "busy" };
   const isClosed = (): boolean => closed;
@@ -309,7 +344,7 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
       if (closed) return busy;
       const renderer = await current();
       // Closed while choosing: nothing more is started.
-      return isClosed() ? busy : renderer.render(format, source, box);
+      return isClosed() ? busy : watched(renderer, await renderer.render(format, source, box));
     },
     async renderRegion(
       format: string,
@@ -320,13 +355,13 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
       if (closed) return busy;
       const renderer = await current();
       if (isClosed() || renderer.renderRegion === undefined) return busy;
-      return renderer.renderRegion(format, source, region, signal);
+      return watched(renderer, await renderer.renderRegion(format, source, region, signal));
     },
     processesStarted: () => processRenderer?.processesStarted() ?? 0,
     // Chosen first if it hasn't been (a cached answer comes before any render).
     where: async () => {
       await current();
-      return chosen;
+      return chosen === "in-process" || now() < refusedUntil ? "in-process" : "process";
     },
     async close(): Promise<void> {
       closed = true;

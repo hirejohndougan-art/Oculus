@@ -483,4 +483,63 @@ describe("choosing where images are made (T-111f)", () => {
     expect(codeOf(await r.render("image/jpeg", makeJpeg(8, 8), 32))).toBe("refused");
     await r.close();
   });
+  it("moves this process in process after its own decoder processes are refused twice, whatever the saved check says (S-172)", async () => {
+    let clock = 0;
+    let refuse = true;
+    const process: ThumbnailRenderer = {
+      render: () =>
+        Promise.resolve(
+          refuse ? { ok: false, code: "failed", notStarted: true } : { ok: false, code: "refused" },
+        ),
+      processesStarted: () => 0,
+      close: () => Promise.resolve(),
+    };
+    const r = createChosenRenderer({
+      // Another host's check, saved install-wide: "process".
+      choose: () => Promise.resolve("process"),
+      process: () => process,
+      inProcess: () => fake("in-process"),
+      recheckMs: 1000,
+      refusedHoldMs: 60_000,
+      now: () => clock,
+    });
+    const jpeg = makeJpeg(8, 8);
+    // Once is not enough (a passing failure).
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("failed");
+    expect(await r.where?.()).toBe("process");
+    // Twice in a row: in process here, and said so.
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("failed");
+    expect(await r.where?.()).toBe("in-process");
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("not_here");
+    // The saved check asked again meanwhile doesn't undo it.
+    clock = 30_000;
+    expect(await r.where?.()).toBe("in-process");
+    // After the hold, a decoder process is tried again.
+    clock = 61_000;
+    refuse = false;
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("refused");
+    expect(await r.where?.()).toBe("process");
+    await r.close();
+  });
+
+  it("counts only refusals in a row: one that starts in between resets the count", async () => {
+    const results: RenderResult[] = [
+      { ok: false, code: "failed", notStarted: true },
+      { ok: false, code: "refused" },
+      { ok: false, code: "failed", notStarted: true },
+    ];
+    const process: ThumbnailRenderer = {
+      render: () => Promise.resolve(results.shift() ?? { ok: false, code: "refused" }),
+      processesStarted: () => 0,
+      close: () => Promise.resolve(),
+    };
+    const r = createChosenRenderer({
+      choose: () => Promise.resolve("process"),
+      process: () => process,
+      inProcess: () => fake("in-process"),
+    });
+    for (let k = 0; k < 3; k++) await r.render("image/jpeg", makeJpeg(8, 8), 32);
+    expect(await r.where?.()).toBe("process");
+    await r.close();
+  });
 });
