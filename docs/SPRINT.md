@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0351 | E1 (2026-12-07) | T-142e (0351: volunteers and their hours; D-338 amended, no new decision) |
 | migration 0347 | E1 (2026-12-07) | T-142d (0347: pledges; D-338 amended, no new decision) |
 | migration 0346 | E1 (2026-12-07) | T-142c (0346: gifts, funds and campaigns; D-338 amended, no new decision) |
 | migration 0345, D-345, S-323 to S-324 | E4 (2026-12-07) | S-299 (0345: each stored OAI datestamp row's collection; D-345: `setSpec` in every header and a set's deleted headers); S-323 to S-324 follow-ups or questions for John |
