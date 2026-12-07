@@ -387,7 +387,10 @@ describe("confirming a removal (T-150b)", () => {
     const six = await w.member(w.a, "Sixth");
     for (const user of [four, five, six]) await makeManager(user);
     await signIn("four", four);
+    // Two sign-ins of the same system manager, so nothing per session
+    // serializes the two confirmations before their transactions.
     await signIn("root", w.root);
+    await signIn("root2", w.root);
     const first = await ask("four", five, "disable");
     const second = await ask("four", six, "demote");
     const codes = [spareRecoveryCode(w.root), spareRecoveryCode(w.root)];
@@ -395,7 +398,7 @@ describe("confirming a removal (T-150b)", () => {
       send("POST", `/api/system-manager-removals/${first}/confirm`, "root", {
         recoveryCode: codes[0],
       }),
-      send("POST", `/api/system-manager-removals/${second}/confirm`, "root", {
+      send("POST", `/api/system-manager-removals/${second}/confirm`, "root2", {
         recoveryCode: codes[1],
       }),
     ]);
