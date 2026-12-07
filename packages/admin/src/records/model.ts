@@ -191,6 +191,8 @@ export interface SiteAbilities {
   readonly review: boolean;
   /** Whether the person may change this site's look (T-084a2b2); absent from an older server. */
   readonly design?: boolean;
+  /** Whether they see the whole working site, for the Authorities link (S-242); absent from an older server. */
+  readonly view?: boolean;
 }
 
 export interface Issue {

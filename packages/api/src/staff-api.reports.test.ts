@@ -161,6 +161,32 @@ describe("POST /api/reports/run (T-143a)", () => {
     expect(res.body).toContain('"Brass lantern","\'=SUM(A1:A9)",""');
   });
 
+  it("gives a printable PDF, and refuses a title that isn't one line of text", async () => {
+    const res = await post(
+      await fresh(),
+      { definition: REPORT, title: "Invented lanterns" },
+      { query: "?format=pdf" },
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-disposition"]).toContain("report.pdf");
+    expect(res.headers["content-disposition"]).toContain("attachment");
+    expect(res.rawPayload.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    // Drawn from the same result as the JSON and CSV (staff-only values already left out there).
+    expect(res.rawPayload.toString("latin1")).toContain("/StructTreeRoot");
+    const long = await post(
+      await fresh(),
+      { definition: REPORT, title: "x".repeat(201) },
+      { query: "?format=pdf" },
+    );
+    expect(long.statusCode).toBe(400);
+    const notText = await post(
+      await fresh(),
+      { definition: REPORT, title: 5 },
+      { query: "?format=pdf" },
+    );
+    expect(notText.statusCode).toBe(400);
+  });
+
   it("refuses bad definitions, unknown columns, missing CSRF and people without record access", async () => {
     expect([400, 422]).toContain(
       (await post(await fresh(), { definition: { recordType: "lantern" } })).statusCode,

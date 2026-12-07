@@ -19,6 +19,14 @@
     "./owner-check": {
       "types": "./dist/owner-check.d.ts",
       "import": "./dist/owner-check.js"
+    },
+    "./authority-merges": {
+      "types": "./dist/authority-merges.d.ts",
+      "import": "./dist/authority-merges.js"
+    },
+    "./saved-reports": {
+      "types": "./dist/saved-reports.d.ts",
+      "import": "./dist/saved-reports.js"
     }
   },
   "scripts": {

@@ -316,14 +316,18 @@ describe("GET /api/record-types and /api/working-site", () => {
 
   it("says what each role may do in the working site", async () => {
     const all = ["object", "archival_unit", "digital_asset", "agent", "place", "event"];
-    const expected: Record<string, { createKinds: string[]; review: boolean; design: boolean }> = {
-      // `design`: may change the site's look (`site.settings`, T-084a2b2).
-      root: { createKinds: all, review: true, design: true },
-      manager: { createKinds: all, review: true, design: true },
-      reviewer: { createKinds: all, review: true, design: false },
-      cataloger: { createKinds: all, review: false, design: false },
-      scanner: { createKinds: ["digital_asset"], review: false, design: false },
-      reader: { createKinds: [], review: false, design: false },
+    const expected: Record<
+      string,
+      { createKinds: string[]; review: boolean; design: boolean; view: boolean }
+    > = {
+      // `design`: may change the site's look (`site.settings`, T-084a2b2);
+      // `view`: sees the whole site, for the Authorities link (S-242).
+      root: { createKinds: all, review: true, design: true, view: true },
+      manager: { createKinds: all, review: true, design: true, view: true },
+      reviewer: { createKinds: all, review: true, design: false, view: true },
+      cataloger: { createKinds: all, review: false, design: false, view: true },
+      scanner: { createKinds: ["digital_asset"], review: false, design: false, view: true },
+      reader: { createKinds: [], review: false, design: false, view: true },
     };
     for (const [who, abilities] of Object.entries(expected)) {
       const r = await get("/api/working-site", who, w.a1);
@@ -331,7 +335,8 @@ describe("GET /api/record-types and /api/working-site", () => {
     }
     const elsewhere = await get("/api/working-site", "cataloger", w.a2);
     expect([elsewhere.status, codes(elsewhere)]).toEqual([422, ["unknown_site"]]);
-    expect((await get("/api/working-site", "donor", w.a1)).status).toBe(200);
+    const donor = await get("/api/working-site", "donor", w.a1);
+    expect([donor.status, donor.json.view]).toEqual([200, false]);
   });
 });
 
