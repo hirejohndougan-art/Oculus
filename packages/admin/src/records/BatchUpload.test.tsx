@@ -239,6 +239,8 @@ describe("adding many files (T-114)", () => {
           const record = (request.body as { record: { kind: string } }).record;
           return [201, { record: { id: record.kind === "object" ? NEW_ITEM : SCAN }, version: 1 }];
         },
+        [`POST /api/records/${RECORD_ID}/events`]: [201, {}],
+        [`POST /api/records/${NEW_ITEM}/events`]: [201, {}],
       }),
     );
     const uploads = fakeXhr();
@@ -301,6 +303,24 @@ describe("adding many files (T-114)", () => {
       screen.getByText("Made a new draft numbered DS5C740099 and added the file."),
     ).toBeTruthy();
     expect(screen.getByText("Skipped")).toBeTruthy();
+    // Each record that gained a file gets one "digitized" event (T-159b2).
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path.endsWith("/events"))).toHaveLength(2);
+    });
+    const events = sent.filter((s) => s.path.endsWith("/events"));
+    expect(events.map((s) => s.path)).toEqual([
+      `/api/records/${RECORD_ID}/events`,
+      `/api/records/${NEW_ITEM}/events`,
+    ]);
+    expect(events[0]?.body).toEqual({
+      event: {
+        type: "digitized",
+        on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown,
+        outcome: "1 file added by a batch upload",
+      },
+    });
+    await screen.findByText(/^Done\. New drafts/);
+    expect(screen.queryByText(/Digitized" event couldn't be added/)).toBeNull();
   });
 
   it("waits and tries again when the server says too many requests", async () => {
