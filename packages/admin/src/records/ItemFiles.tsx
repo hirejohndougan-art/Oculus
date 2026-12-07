@@ -64,6 +64,26 @@ interface Props {
    * for images and opens the back camera where the browser can.
    */
   readonly camera?: boolean;
+  /**
+   * Quick capture's queue (T-145c, D-337): when given, the chosen files are
+   * handed to it (kept on the phone until sent) instead of sent from here.
+   */
+  readonly queue?: (files: readonly File[], templateKey: string) => Promise<readonly File[]>;
+}
+
+/**
+ * The template an item's new scans are made with: the item's own when it
+ * allows digital assets, else the first that does.
+ */
+export function scanTemplateFor(
+  templates: readonly {
+    readonly key: string;
+    readonly template: { readonly appliesTo: readonly string[] };
+  }[],
+  preferred: string | undefined,
+): string | undefined {
+  const allowing = templates.filter((t) => t.template.appliesTo.includes("digital_asset"));
+  return allowing.find((t) => t.key === preferred)?.key ?? allowing[0]?.key ?? undefined;
 }
 
 interface Adding {
@@ -91,18 +111,25 @@ export function ItemFiles(props: Props) {
   const [busy, setBusy] = useState(false);
   const nextKey = useRef(1);
 
-  const allowing = (templates.data ?? []).filter((t) =>
-    t.template.appliesTo.includes("digital_asset"),
-  );
-  const template =
-    allowing.find((t) => t.key === props.templateKey)?.key ?? allowing[0]?.key ?? undefined;
+  const template = scanTemplateFor(templates.data ?? [], props.templateKey);
 
   const update = (key: number, change: Partial<Adding>) => {
     setAdding((all) => all.map((a) => (a.key === key ? { ...a, ...change } : a)));
   };
 
-  async function add(files: readonly File[]) {
+  async function add(chosen: readonly File[]) {
     if (template === undefined) return;
+    let files = chosen;
+    if (props.queue !== undefined) {
+      setBusy(true);
+      try {
+        // What the browser couldn't keep (its storage doesn't work here) is sent straight away.
+        files = await props.queue(chosen, template);
+      } finally {
+        setBusy(false);
+      }
+      if (files.length === 0) return;
+    }
     const batch: Adding[] = files.map((f) => ({
       key: nextKey.current++,
       name: f.name,

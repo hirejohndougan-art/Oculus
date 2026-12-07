@@ -24,6 +24,10 @@
       "types": "./dist/authority-merges.d.ts",
       "import": "./dist/authority-merges.js"
     },
+    "./researchers": {
+      "types": "./dist/researchers.d.ts",
+      "import": "./dist/researchers.js"
+    },
     "./saved-reports": {
       "types": "./dist/saved-reports.d.ts",
       "import": "./dist/saved-reports.js"

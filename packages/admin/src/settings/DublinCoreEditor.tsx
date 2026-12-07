@@ -57,6 +57,8 @@ export const DUBLIN_CORE_TERM_LABELS: readonly (readonly [string, string])[] = [
   ["hasPart", "Has part"],
   ["isFormatOf", "Is format of"],
   ["hasFormat", "Has format"],
+  ["replaces", "Replaces"],
+  ["isReplacedBy", "Is replaced by"],
   ["coverage", "Coverage"],
   ["spatial", "Spatial coverage (places)"],
   ["temporal", "Temporal coverage (periods)"],
