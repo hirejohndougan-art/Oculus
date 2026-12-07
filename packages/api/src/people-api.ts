@@ -127,8 +127,6 @@ const WITH_ISSUES: Readonly<Record<string, number>> = {
   revoked: 409,
   delivery_failed: 502,
   delivery_failed_may_be_pending: 502,
-  // S-309 (D-342): a reset with no code from someone who must give one.
-  code_required: 409,
 };
 
 function peopleRefused(
@@ -407,7 +405,7 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
         const recoveryCode = body.recoveryCode;
         // Neither: a system manager with no set-up, on a desktop install
         // or while the sign-in rule allows the password alone (S-309,
-        // D-342); the database asks for a code otherwise (`code_required`).
+        // D-342); the database asks for a code otherwise (`code_required`, 422 as making a system manager without one).
         if (
           (code !== undefined && recoveryCode !== undefined) ||
           (code !== undefined && (typeof code !== "string" || code.length > 64)) ||
