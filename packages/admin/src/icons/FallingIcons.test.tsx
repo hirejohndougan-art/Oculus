@@ -2,7 +2,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { FALLING_ICON_COUNT, FallingIcons, fallingIcons } from "./FallingIcons";
-import { ARTIFACT_ICONS } from "./artifact-icons";
+import { ARTIFACT_ICONS, loadArtifactIconDrawings } from "./artifact-icons";
 
 describe("the sign-in artwork (T-124)", () => {
   it("places the asked number of drawings, all different, smallest first", () => {
@@ -29,7 +29,8 @@ describe("the sign-in artwork (T-124)", () => {
     expect(Math.max(...across)).toBeGreaterThan(0.95);
   });
 
-  it("is hidden from screen readers, with decorative images", () => {
+  it("is hidden from screen readers, with decorative images", async () => {
+    await loadArtifactIconDrawings();
     const { getByTestId } = render(<FallingIcons />);
     const sky = getByTestId("falling-icons");
     expect(sky.getAttribute("aria-hidden")).toBe("true");

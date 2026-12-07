@@ -13,6 +13,20 @@ export interface RememberedList {
 
 const remembered = new Map<string, RememberedList>();
 
+/**
+ * Other screens' lists kept the same way (the Authorities screen, T-138a),
+ * by screen and site, and forgotten with the items lists.
+ */
+const others = new Map<string, unknown>();
+
+export function rememberedOther(screen: string, siteId: string): unknown {
+  return others.get(`${screen}\u0000${siteId}`);
+}
+
+export function rememberOther(screen: string, siteId: string, list: unknown): void {
+  others.set(`${screen}\u0000${siteId}`, list);
+}
+
 export function rememberedList(siteId: string): RememberedList | undefined {
   return remembered.get(siteId);
 }
@@ -24,4 +38,5 @@ export function rememberList(siteId: string, list: RememberedList): void {
 /** Forgets every list's search words and filters. */
 export function forgetLists(): void {
   remembered.clear();
+  others.clear();
 }

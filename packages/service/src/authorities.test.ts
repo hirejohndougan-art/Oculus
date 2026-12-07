@@ -1,0 +1,396 @@
+// The Authorities screen through the service (T-138a, D-293), over a fresh
+// database as the writer role: an organization's agents, places and events
+// with their link counts and what needs attention, the records that link to
+// one, and above all that the lists and counts come only from records the
+// person may see (the working site, sites they see whole), and that another
+// site's, another organization's or a non-authority record answers like a
+// missing one. Every person, site and record here is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  newOrganizationId,
+  newRecordId,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+  type UserId,
+  type Validated,
+} from "@oculus/core";
+import {
+  grantWriterRole,
+  insertOrganization,
+  insertTemplateVersion,
+  migrate,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import {
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
+import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
+
+interface Setup {
+  testDb: TestDatabase;
+  owner: Database;
+  writer: Database;
+  roles: string[];
+}
+
+let setup: Promise<Setup> | undefined;
+let s: Setup;
+let service: RecordService;
+let folks: People;
+let peopleReady: Promise<People> | undefined;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+async function ready(): Promise<void> {
+  setup ??= (async () => {
+    const testDb = await freshDatabase();
+    await migrate({ connectionString: testDb.url });
+    const role = `oculus_t138a_writer_${newRecordId().slice(0, 8)}`;
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", role));
+    } finally {
+      await server.close();
+    }
+    const owner = openDatabase(testDb.url, { max: 4 });
+    await owner.transaction((q) => grantWriterRole(q, role));
+    const u = new URL(testDb.url);
+    u.username = role;
+    return { testDb, owner, writer: openDatabase(u.toString(), { max: 6 }), roles: [role] };
+  })();
+  s = await setup;
+  service = createService(s.writer);
+  peopleReady ??= (async () => {
+    const holding = newOrganizationId();
+    ok(await insertOrganization(s.owner, { id: holding, name: "Invented Holding Society" }));
+    return people(s.owner, holding);
+  })();
+  folks = await peopleReady;
+}
+
+beforeAll(() => ready().catch(() => undefined));
+
+afterAll(async () => {
+  const done = await setup?.catch(() => undefined);
+  if (!done) return;
+  for (const pool of [done.writer, done.owner]) await pool.close();
+  await done.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    for (const role of done.roles) {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", role));
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
+  if (result === undefined) throw new Error("not found");
+  if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+}
+
+function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
+  return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+const field = (key: string, kind: string, extra: Record<string, unknown> = {}) => ({
+  key,
+  label: key,
+  kind,
+  required: false,
+  repeatable: false,
+  visibility: "public",
+  inherited: false,
+  ...extra,
+});
+
+async function catalogOrganization(name: string): Promise<OrganizationId> {
+  const org = newOrganizationId();
+  ok(await insertOrganization(s.owner, { id: org, name }));
+  ok(
+    await insertTemplateVersion(s.owner, {
+      key: "t-authority",
+      organizationId: org,
+      label: "Authorities",
+      appliesTo: ["agent", "place", "event"],
+      fields: [field("same_as", "link", { repeatable: true }), field("note", "text")],
+    }),
+  );
+  ok(
+    await insertTemplateVersion(s.owner, {
+      key: "t-object",
+      organizationId: org,
+      label: "Objects",
+      appliesTo: ["object"],
+      fields: [
+        field("creator", "record_link", { recordKinds: ["agent"] }),
+        field("subjects", "record_link", { repeatable: true }),
+        field("where", "place"),
+      ],
+    }),
+  );
+  return org;
+}
+
+interface World {
+  org: OrganizationId;
+  s1: SiteId;
+  s2: SiteId;
+  /** A cataloger on s1; a reader on s2 only. */
+  cataloger: UserId;
+  reader2: UserId;
+  smith: RecordId;
+  smithAgain: RecordId;
+  unused: RecordId;
+  onOtherSite: RecordId;
+  depot: RecordId;
+  o1: RecordId;
+  o2: RecordId;
+  o3: RecordId;
+}
+
+let count = 0;
+async function world(): Promise<World> {
+  count += 1;
+  const tag = String(count);
+  const org = await catalogOrganization(`Invented Society ${tag}`);
+  const root = folks.root;
+  const s1 = await makeSite(service, root, org, `Invented site one ${tag}`);
+  const s2 = await makeSite(service, root, org, `Invented site two ${tag}`);
+  const cataloger = await folks.member(org, `cataloger-${tag}`);
+  await grant(service, root, org, { userId: cataloger, role: "cataloger", siteId: s1 });
+  const reader2 = await folks.member(org, `reader2-${tag}`);
+  await grant(service, root, org, { userId: reader2, role: "read_only", siteId: s2 });
+  const make = async (siteId: SiteId, draft: Record<string, unknown>) =>
+    ok(await service.createRecord({ organizationId: org, actor: actorOf(root), siteId }, draft))
+      .record.id;
+  const agent = (title: string, fields: Record<string, unknown> = {}) => ({
+    kind: "agent",
+    agentType: "person",
+    title,
+    templateKey: "t-authority",
+    fields,
+  });
+  const smith = await make(
+    s1,
+    agent("Smith, John", {
+      same_as: [
+        { url: "https://example.org/a-page-about-him" },
+        { url: "http://id.loc.gov/authorities/names/n00000001" },
+      ],
+    }),
+  );
+  const smithAgain = await make(s1, agent("Dr. John Smith"));
+  const unused = await make(
+    s1,
+    agent("Doe, Jane", { same_as: [{ url: "https://example.org/x" }] }),
+  );
+  const onOtherSite = await make(s2, agent("Invented Other-Site Person"));
+  const depot = await make(s1, {
+    kind: "place",
+    title: "Invented Depot",
+    templateKey: "t-authority",
+    fields: {},
+  });
+  const object = (title: string, fields: Record<string, unknown>) => ({
+    kind: "object",
+    title,
+    templateKey: "t-object",
+    fields,
+  });
+  const o1 = await make(
+    s1,
+    object("Invented lantern", {
+      creator: { recordId: smith, label: "Smith, John" },
+      where: { label: "The depot", recordId: depot },
+    }),
+  );
+  const o2 = await make(
+    s1,
+    object("Invented ledger", {
+      creator: { recordId: smith, label: "J. Smith" },
+      subjects: [
+        { recordId: smithAgain, label: "Dr. John Smith" },
+        { recordId: smith, label: "Smith,   John" },
+      ],
+    }),
+  );
+  const o3 = await make(
+    s2,
+    object("Invented other-site photograph", {
+      creator: { recordId: smith, label: "Invented private label on site two" },
+    }),
+  );
+  return {
+    org,
+    s1,
+    s2,
+    cataloger,
+    reader2,
+    smith,
+    smithAgain,
+    unused,
+    onOtherSite,
+    depot,
+    o1,
+    o2,
+    o3,
+  };
+}
+
+const at = (organizationId: OrganizationId, userId: UserId, siteId?: SiteId) => ({
+  organizationId,
+  actor: actorOf(userId),
+  ...(siteId === undefined ? {} : { siteId }),
+});
+
+describe("listAuthorities", () => {
+  it("lists the working site's agents with link counts and what needs attention", async () => {
+    await ready();
+    const w = await world();
+    const list = ok(await service.listAuthorities(at(w.org, w.cataloger, w.s1)));
+    expect(list.kind).toBe("agent");
+    expect(list.counts).toEqual({ agent: 3, place: 1, event: 0 });
+    expect(list.truncated).toBe(false);
+    const byId = new Map(list.authorities.map((a) => [a.recordId, a]));
+    // Never another site's authority.
+    expect(byId.has(w.onOtherSite)).toBe(false);
+    expect(list.authorities.map((a) => a.title)).toEqual([
+      "Doe, Jane",
+      "Dr. John Smith",
+      "Smith, John",
+    ]);
+    const smith = byId.get(w.smith);
+    // o1 and o2 (o2 twice, counted once); o3 on site two isn't counted.
+    expect(smith?.linkedRecords).toBe(2);
+    // "J. Smith" differs; "Smith,   John" is the same name once spaces collapse.
+    expect(smith?.staleLabels).toBe(1);
+    expect(smith?.hasUri).toBe(true);
+    expect(smith?.attention).toEqual(["stale_label", "duplicate"]);
+    expect(byId.get(w.smithAgain)?.attention).toEqual(["no_uri", "duplicate"]);
+    expect(byId.get(w.smithAgain)?.linkedRecords).toBe(1);
+    // A link to a page that isn't an authority file isn't an identifier URI.
+    expect(byId.get(w.unused)?.attention).toEqual(["no_uri", "unused"]);
+    expect(list.attentionCounts).toEqual({ no_uri: 2, stale_label: 1, duplicate: 2, unused: 1 });
+  });
+
+  it("filters, searches, pages and lists places linked from place values", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    const unused = ok(await service.listAuthorities(c, { attention: "unused" }));
+    expect(unused.authorities.map((a) => a.recordId)).toEqual([w.unused]);
+    const smiths = ok(await service.listAuthorities(c, { query: "jo SMI" }));
+    expect(smiths.authorities.map((a) => a.recordId)).toEqual([w.smithAgain, w.smith]);
+    expect(ok(await service.listAuthorities(c, { query: "zebra" })).authorities).toEqual([]);
+    const first = ok(await service.listAuthorities(c, { limit: 2 }));
+    expect(first.authorities).toHaveLength(2);
+    expect(first.next).toBe("2");
+    const second = ok(await service.listAuthorities(c, { limit: 2, after: first.next }));
+    expect(second.authorities.map((a) => a.recordId)).toEqual([w.smith]);
+    expect(second.next).toBeUndefined();
+    const places = ok(await service.listAuthorities(c, { kind: "place" }));
+    expect(places.authorities.map((a) => [a.recordId, a.linkedRecords, a.staleLabels])).toEqual([
+      [w.depot, 1, 1],
+    ]);
+  });
+
+  it("refuses bad options with nothing read", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    expect(codes(await service.listAuthorities(c, { kind: "object" }))).toEqual(["invalid_kind"]);
+    expect(codes(await service.listAuthorities(c, { attention: "all" }))).toEqual([
+      "invalid_attention",
+    ]);
+    expect(codes(await service.listAuthorities(c, { query: " " }))).toEqual(["invalid_query"]);
+    expect(codes(await service.listAuthorities(c, { limit: 0 }))).toEqual(["invalid_limit"]);
+    expect(codes(await service.listAuthorities(c, { after: "-1" }))).toEqual(["invalid_after"]);
+    expect(codes(await service.listAuthorities(c, { sort: "title" }))).toEqual(["invalid_options"]);
+  });
+
+  it("shows a reader of another site nothing of this one", async () => {
+    await ready();
+    const w = await world();
+    // Site one, which they don't work on, answers like a missing site.
+    expect(codes(await service.listAuthorities(at(w.org, w.reader2, w.s1)))).toEqual([
+      "unknown_site",
+    ]);
+    // On their own site: only its authority, and only its records' links.
+    const two = ok(await service.listAuthorities(at(w.org, w.reader2, w.s2)));
+    expect(two.authorities.map((a) => [a.recordId, a.linkedRecords])).toEqual([[w.onOtherSite, 0]]);
+    expect(two.counts).toEqual({ agent: 1, place: 0, event: 0 });
+    expect(JSON.stringify(two)).not.toContain("Smith");
+  });
+
+  it("never lists another organization's authorities or counts its links", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const list = ok(await service.listAuthorities(at(w.org, w.cataloger, w.s1)));
+    const ids = list.authorities.map((a) => a.recordId);
+    expect(ids).not.toContain(other.smith);
+    expect(list.authorities.find((a) => a.recordId === w.smith)?.linkedRecords).toBe(2);
+    // The other organization's cataloger can't name this one's site.
+    expect(codes(await service.listAuthorities(at(other.org, other.cataloger, w.s1)))).toEqual([
+      "unknown_site",
+    ]);
+  });
+});
+
+describe("authorityUses", () => {
+  it("lists the records on the site that link to an authority, with their fields and labels", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    const uses = ok(await service.authorityUses(c, w.smith));
+    expect(uses.authority.recordId).toBe(w.smith);
+    expect(uses.authority.linkedRecords).toBe(2);
+    expect(uses.records.map((r) => [r.recordId, r.fields, r.labels])).toEqual([
+      [w.o1, ["creator"], ["Smith, John"]],
+      [w.o2, ["creator", "subjects"], ["J. Smith", "Smith,   John"]],
+    ]);
+    expect(JSON.stringify(uses)).not.toContain("Invented private label on site two");
+    const page = ok(await service.authorityUses(c, w.smith, { limit: 1 }));
+    expect(page.records.map((r) => r.recordId)).toEqual([w.o1]);
+    expect(page.next).toBe("1");
+    const place = ok(await service.authorityUses(c, w.depot));
+    expect(place.records.map((r) => [r.recordId, r.fields])).toEqual([[w.o1, ["where"]]]);
+    expect(ok(await service.authorityUses(c, w.unused)).records).toEqual([]);
+  });
+
+  it("answers like a missing record for anything the person can't open here", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    const missing = codes(await service.authorityUses(c, newRecordId()));
+    expect(missing).toEqual(["unknown_record"]);
+    // An item record isn't an authority; another site's authority; another
+    // organization's authority; not an ID at all: all alike.
+    expect(codes(await service.authorityUses(c, w.o1))).toEqual(missing);
+    expect(codes(await service.authorityUses(c, w.onOtherSite))).toEqual(missing);
+    expect(codes(await service.authorityUses(c, other.smith))).toEqual(missing);
+    expect(codes(await service.authorityUses(c, "../x"))).toEqual(missing);
+    // The site-two reader can't open site one's authority from their own site.
+    expect(codes(await service.authorityUses(at(w.org, w.reader2, w.s2), w.smith))).toEqual(
+      missing,
+    );
+  });
+});

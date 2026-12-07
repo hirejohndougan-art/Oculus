@@ -238,6 +238,7 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { storageApiRoutes } from "./storage-api.js";
+import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
@@ -2674,6 +2675,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
+    // The Authorities screen (T-138a, D-293).
+    ...authorityApiRoutes({ service, log, signedIn }),
     // The Claude connection's settings, levels and action log (T-107a, D-210).
     ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),
     // Problems Oculus finds in itself, and the admin's own error reports (T-107d, D-212).
