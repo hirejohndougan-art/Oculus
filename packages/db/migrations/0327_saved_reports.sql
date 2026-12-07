@@ -1,4 +1,4 @@
--- Saved reports (T-143b, D-326; E3). Numbered 0322: 0310 to 0321 are
+-- Saved reports (T-143b, D-326; E3). Built as 0322 and renumbered 0327 at the merge (G5 merged 0322 first; 0325 to 0326 are
 -- reserved or used by other branches (SPRINT.md).
 --
 -- saved_reports: a custom report's definition (T-143a, D-296: checked by

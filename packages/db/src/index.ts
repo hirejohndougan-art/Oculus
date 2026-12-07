@@ -1333,6 +1333,7 @@ export {
   recordsLinkingAnywhere,
 } from "./authority-merges.js";
 export type { MergeChange, StoredMerge } from "./authority-merges.js";
+export {
   MAX_LISTED_REPORTS,
   MAX_OWN_REPORTS,
   SAVED_REPORT_TABLE_PRIVILEGES,

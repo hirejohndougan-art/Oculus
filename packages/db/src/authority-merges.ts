@@ -1,5 +1,5 @@
 /**
- * Merges of authorities, kept for undo (T-138d1, D-315; migration 0311).
+ * Merges of authorities, kept for undo (T-138d1, D-315; migration 0326).
  * The service decides who may merge and writes the records; this module
  * finds every record of the organization that links to an authority, and
  * keeps and reads the merge rows. STAFF ONLY.

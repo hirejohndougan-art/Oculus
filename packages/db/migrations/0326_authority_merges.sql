@@ -1,5 +1,5 @@
 -- Merging two authorities, kept so the merge can be undone (T-138d1, D-315;
--- E3). Numbered 0311: 0307 to 0310 are reserved by other branches
+-- E3). Built as 0311 and renumbered 0326 at the merge (main reached 0322; 0325 is reserved)
 -- (SPRINT.md).
 --
 -- authority_merges: one row per merge of an authority (agent, place or
