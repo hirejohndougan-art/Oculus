@@ -2294,6 +2294,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(value.staffOnlyImport === undefined
               ? {}
               : { staffOnlyImport: value.staffOnlyImport }),
+            // The simpler form for the person's roles, if the template has one (T-155e).
+            ...(value.screen === undefined ? {} : { screen: value.screen }),
           };
         });
       }),

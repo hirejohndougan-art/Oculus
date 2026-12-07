@@ -224,7 +224,31 @@ export interface FieldTemplate {
   /** The record kinds this template can describe. */
   readonly appliesTo: readonly RecordKind[];
   readonly fields: readonly FieldDefinition[];
+  /**
+   * Simpler record forms for some roles (T-155e, D-319): each lists the
+   * roles it is for and the fields they see. A screen is a convenience, not
+   * a permission: the server still checks every field on every save, a
+   * hidden field keeps its value, and "Show all fields" shows the rest.
+   */
+  readonly screens?: readonly TemplateScreen[];
 }
+
+/** One simpler record form (T-155e): which fields the listed roles see. */
+export interface TemplateScreen {
+  /** Unique within the template: 1 to 64 lower case letters, digits and underscores. */
+  readonly key: string;
+  readonly label: string;
+  /** Built-in roles or custom role keys; a role is in at most one screen. */
+  readonly roles: readonly string[];
+  /** The template's field keys, in the order the form shows them; every required field is among them. */
+  readonly fields: readonly string[];
+}
+
+/** The most screens one template may have. */
+export const MAX_TEMPLATE_SCREENS = 10;
+/** The most roles one screen may list. */
+export const MAX_SCREEN_ROLES = 20;
+const SCREEN_ROLE = /^[a-z][a-z_]{0,39}$/;
 
 // ---------------------------------------------------------------------------
 // Limits.
@@ -284,7 +308,9 @@ const TEMPLATE_KEYS: ReadonlySet<string> = new Set([
   "description",
   "appliesTo",
   "fields",
+  "screens",
 ]);
+const SCREEN_KEYS: ReadonlySet<string> = new Set(["key", "label", "roles", "fields"]);
 const FIELD_PROPS: ReadonlySet<string> = new Set([
   "key",
   "label",
@@ -596,9 +622,160 @@ function checkTemplate(input: unknown, identifierCode: CodeRule): Validated<Fiel
     });
   }
 
+  if (t.screens !== undefined && issues.count === 0) {
+    checkScreens(t.screens, fields as readonly JsonValue[], issues);
+  }
+
   if (issues.count > 0) return { ok: false, issues: issues.items };
   // The copy is plain, frozen data, and every property was checked above.
   return { ok: true, value: copy as unknown as FieldTemplate };
+}
+
+/**
+ * The screens of a template whose fields already passed (T-155e): unique
+ * keys, each role in one screen only, field keys of this template listed
+ * once, and every required field shown, so a role using the screen can
+ * always save.
+ */
+function checkScreens(value: JsonValue, fields: readonly JsonValue[], issues: IssueList): void {
+  if (!Array.isArray(value)) {
+    issues.add(["screens"], "not_a_list", "screens must be a list, or be left out.");
+    return;
+  }
+  if (value.length > MAX_TEMPLATE_SCREENS) {
+    issues.add(
+      ["screens"],
+      "too_many",
+      `A template can have at most ${String(MAX_TEMPLATE_SCREENS)} screens.`,
+    );
+    return;
+  }
+  const fieldKeys = new Set<string>();
+  const required: string[] = [];
+  for (const f of fields) {
+    if (!isPlainObject(f) || typeof f.key !== "string") continue;
+    fieldKeys.add(f.key);
+    if (f.required === true) required.push(f.key);
+  }
+  const keys = new Set<string>();
+  const roleOwner = new Map<string, number>();
+  (value as readonly JsonValue[]).forEach((item, i) => {
+    const path = ["screens", i];
+    if (!isPlainObject(item)) {
+      issues.add(path, "not_an_object", "A screen must be an object.");
+      return;
+    }
+    const screen = ownOnly(item);
+    unknownProps(screen, SCREEN_KEYS, path, "a screen", issues);
+    if (!isFieldKey(screen.key)) {
+      issues.add(
+        [...path, "key"],
+        "invalid_key",
+        "A screen's key is 1 to 64 lower case letters, digits and underscores, starting with a letter.",
+      );
+    } else if (keys.has(screen.key)) {
+      issues.add(
+        [...path, "key"],
+        "duplicate_key",
+        `Two screens use the key ${shown(screen.key)}.`,
+      );
+    } else {
+      keys.add(screen.key);
+    }
+    checkLabel(screen.label, [...path, "label"], "A screen", issues);
+    const roles = screen.roles;
+    if (!Array.isArray(roles) || roles.length === 0) {
+      issues.add([...path, "roles"], "required", "A screen lists at least one role.");
+    } else if (roles.length > MAX_SCREEN_ROLES) {
+      issues.add(
+        [...path, "roles"],
+        "too_many",
+        `A screen can list at most ${String(MAX_SCREEN_ROLES)} roles.`,
+      );
+    } else {
+      (roles as readonly JsonValue[]).forEach((role, r) => {
+        if (typeof role !== "string" || !SCREEN_ROLE.test(role) || FORBIDDEN_KEYS.has(role)) {
+          issues.add(
+            [...path, "roles", r],
+            "invalid_role",
+            "A role is a built-in role or a custom role's key.",
+          );
+          return;
+        }
+        const owner = roleOwner.get(role);
+        if (owner === i) {
+          issues.add([...path, "roles", r], "duplicate", `${shown(role)} is listed twice.`);
+        } else if (owner !== undefined) {
+          issues.add(
+            [...path, "roles", r],
+            "role_in_two_screens",
+            `${shown(role)} already has a screen; a role has at most one screen per template.`,
+          );
+        } else {
+          roleOwner.set(role, i);
+        }
+      });
+    }
+    const shownFields = screen.fields;
+    if (!Array.isArray(shownFields) || shownFields.length === 0) {
+      issues.add([...path, "fields"], "required", "A screen shows at least one field.");
+      return;
+    }
+    if (shownFields.length > MAX_TEMPLATE_FIELDS) {
+      issues.add(
+        [...path, "fields"],
+        "too_many",
+        "A screen lists more fields than a template has.",
+      );
+      return;
+    }
+    const listed = new Set<string>();
+    (shownFields as readonly JsonValue[]).forEach((key, k) => {
+      if (typeof key !== "string" || !fieldKeys.has(key)) {
+        issues.add(
+          [...path, "fields", k],
+          "unknown_field",
+          "A screen lists only this template's fields.",
+        );
+      } else if (listed.has(key)) {
+        issues.add([...path, "fields", k], "duplicate", `${shown(key)} is listed twice.`);
+      } else {
+        listed.add(key);
+      }
+    });
+    for (const key of required) {
+      if (!listed.has(key)) {
+        issues.add(
+          [...path, "fields"],
+          "missing_required",
+          `The screen must show the required field ${shown(key)}, or nobody using it could save.`,
+        );
+      }
+    }
+  });
+}
+
+/**
+ * The screen a person sees for a record of this template (T-155e): the one
+ * screen that lists every role they hold where the record is, or none (the
+ * full form) when they hold no role there, hold a role no screen lists, or
+ * hold roles of two screens. A system manager always gets the full form
+ * (pass no roles). A screen only chooses what the form shows first.
+ */
+export function screenFor(
+  template: FieldTemplate,
+  roles: readonly string[],
+): TemplateScreen | undefined {
+  const screens = template.screens;
+  if (screens === undefined || screens.length === 0 || roles.length === 0) return undefined;
+  let found: TemplateScreen | undefined;
+  for (const role of roles) {
+    const screen = screens.find((s) => s.roles.includes(role));
+    if (screen === undefined) return undefined;
+    if (found !== undefined && found !== screen) return undefined;
+    found = screen;
+  }
+  return found;
 }
 
 function checkAppliesTo(value: JsonValue | undefined, issues: IssueList): void {
