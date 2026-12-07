@@ -272,7 +272,7 @@ describe("storage stays staff-only", () => {
   // (D-044) and build on storage; storage.ts is still out of reach of every
   // module that makes public output. Changed in T-154a: exhibitions are
   // staff-only too (D-316) and use storage's checks, as do collection
-  // events (T-159a, D-331).
+  // events (T-159a, D-331) and the reading room's researchers (T-198a, D-344).
   it("no module but the package index and the other staff-only modules imports storage", () => {
     // Any static or dynamic import, with or without an extension, in any folder.
     const here = dirname(fileURLToPath(import.meta.url));
@@ -287,6 +287,7 @@ describe("storage stays staff-only", () => {
       "exhibitions.ts",
       "index.ts",
       "loans.ts",
+      "researchers.ts",
     ]);
     expect(mentions.test('await import("./storage")')).toBe(true);
     expect(mentions.test('from "../core/storage.js"')).toBe(true);
