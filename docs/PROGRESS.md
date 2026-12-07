@@ -10,6 +10,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: the full gate didn't fit this 2-CPU session (its test step ran at about 3 files a minute of 507); case, Prettier, ESLint and the type check passed in `npm run gate` on batch-E1-4, then after each main merge: Prettier, the type check, fingerprints and targeted tests (400 tests in 31 files: permissions, custom roles, migrations and the upgrade test, deed templates, authorities, Link typed names). Budgets not measured
 - Next: T-142b (built, in review), then T-142c
 
+## 2026-12-07 16:05 CT — E3 — S-281 OAI-PMH sets, one per top-level collection
+- Result: done (merged, not reviewed in Stage 3; risky, see REVIEW-LATER)
+- What changed: `ListSets` and `set=collection:<id>` in ListIdentifiers and ListRecords (packages/api/src/oai-pmh.ts); `listOaiCollections`, `isOaiCollection` and the set's members in `listPublishedForOai` (packages/db/src/oai.ts); no migration, no new module.
+- Decisions: D-336; filed S-298 (needs John: record-type sets would publish type labels) and S-299 (setSpec in every header; leaving a set seen by incremental harvests)
+- Review: independent subagent twice: a resumed page now re-checks the set, a unit under a hidden one is a set of its own, no deleted headers in a set, a slow collection skipped only with the lists' strikes, reads within the request budget
+- Gate: targeted only (oai-pmh, db oai, public pages, lazy routes: 78 passed), `npm run typecheck`, `npm run lint` and `npm run format:check` on the merge with main; the full gate was not run on this merge (an earlier full gate run with it was stopped when another E3 session merged T-150b and T-150d first). Baseline unchanged.
+- Next: T-146a (deaccessions, building on autopilot/T-146a)
+
 ## 2026-12-07 16:00 CT — E3 — T-150b, T-150d Removing a system manager needs a second one; system managers on the People screen
 - Result: done (merged, not reviewed in Stage 3; T-150b risky, see REVIEW-LATER)
 - What changed: migration 0339 (`system_manager_removals`; the flag turns off and a system manager is disabled only in the transaction that confirmed it; re-enabling guarded); `POST /api/people/:id/system-manager-removal`, `GET /api/system-manager-removals`, `POST /api/system-manager-removals/:id/confirm` and `/cancel`; one-step disabling of a system manager refused (`second_manager_required`); the People screen's System manager panel
