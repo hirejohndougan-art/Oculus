@@ -262,6 +262,12 @@ export type {
   UnexplainedLoanMoves,
 } from "./loans.js";
 export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
+export type {
+  AuthorityList,
+  AuthorityOperations,
+  AuthorityUses,
+  ListedAuthority,
+} from "./authorities.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 // Loaded when a deed is made, not at start-up (S-188e).

@@ -1,0 +1,354 @@
+/**
+ * The Authorities screen through the service (roadmap T-138a, D-293): the
+ * working site's agent, place and event records with what needs attention,
+ * and the records that link to one.
+ *
+ * **Who.** Exactly as the items list (`listItems`, D-074, D-079): anyone
+ * holding `records.view` somewhere, and of what they hold it for, only the
+ * whole sites they see every record of, narrowed to the working site when
+ * one is given (a site they don't work on answers like a missing one). Both
+ * the authorities and the records whose links are counted come from those
+ * sites only, so no count says anything about a record the person can't
+ * see. An authority's own page (`authorityUses`) takes the same sites, and
+ * the authority itself must be one of them, or it answers as missing.
+ *
+ * **Needs attention** (core's authorities.ts): `no_uri`, `stale_label`,
+ * `duplicate` (another authority of the kind on those sites has the same
+ * name key) and `unused`. Filtering, searching and paging happen here, over
+ * one kind's list read whole (db's `readAuthorities`), under the search time
+ * limit.
+ *
+ * STAFF ONLY: names and states of unpublished records. Nothing here is ever
+ * public.
+ */
+import {
+  AUTHORITY_ATTENTION,
+  foldName,
+  holdsAnywhere,
+  isAuthorityAttention,
+  isAuthorityKind,
+  isRecordId,
+  issue,
+  likelyDuplicates,
+  type AuthorityAttention,
+  type AuthorityKind,
+  type OrganizationId,
+  type SiteId,
+} from "@oculus/core";
+import {
+  countAuthorities,
+  readAuthorities,
+  readRecordPlace,
+  recordsLinkingTo,
+  sql,
+  type AuthorityRow,
+  type AuthoritySites,
+  type LinkingRecord,
+  type Queryable,
+} from "@oculus/db";
+import { RecordAccess, noSuchRecord, notPermitted, readAccess, wholeSites } from "./access.js";
+import { hasOnly, own } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** One authority as the screen lists it. */
+export interface ListedAuthority extends AuthorityRow {
+  /** What needs attention, in `AUTHORITY_ATTENTION`'s order; empty when nothing does. */
+  readonly attention: readonly AuthorityAttention[];
+}
+
+export interface AuthorityList {
+  readonly kind: AuthorityKind;
+  /** How many authorities of each kind the person sees here, for the tabs. */
+  readonly counts: Readonly<Record<AuthorityKind, number>>;
+  /** How many of this kind need each kind of attention (before the search and filter). */
+  readonly attentionCounts: Readonly<Record<AuthorityAttention, number>>;
+  readonly authorities: readonly ListedAuthority[];
+  /** Present when there are more: pass it back as `after`. */
+  readonly next?: string;
+  /** True when the kind has more authorities than are read at once (db's `MAX_AUTHORITIES`). */
+  readonly truncated: boolean;
+}
+
+export interface AuthorityUses {
+  readonly authority: ListedAuthority;
+  readonly records: readonly LinkingRecord[];
+  /** Present when there are more: pass it back as `after`. */
+  readonly next?: string;
+}
+
+export interface AuthorityOperations {
+  /**
+   * The working site's authorities of one kind (D-293). `options`: `kind`
+   * (`agent`, the default, `place` or `event`), `attention` (one of
+   * `AUTHORITY_ATTENTION`), `query` (words of the name, any order), `after`
+   * (the previous page's `next`) and `limit` (1 to 100, default 50).
+   */
+  listAuthorities(context: unknown, options?: unknown): Promise<ServiceResult<AuthorityList>>;
+  /**
+   * One authority with its counts, and the records that link to it, by
+   * title, a page at a time. `options`: `after` and `limit` (1 to 100,
+   * default 50).
+   */
+  authorityUses(
+    context: unknown,
+    recordId: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<AuthorityUses>>;
+}
+
+/** service.ts's runner, with the working site it reads from the context. */
+type SiteRunner = <T>(
+  operation: string,
+  context: unknown,
+  work: (
+    tx: Queryable,
+    who: {
+      readonly organizationId: OrganizationId;
+      readonly actor: string;
+      readonly siteId: SiteId | null;
+    },
+  ) => Promise<ServiceResult<T>>,
+) => Promise<ServiceResult<T>>;
+
+function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const MAX_QUERY_LENGTH = 200;
+const MAX_AFTER = 100_000;
+
+function readOptions(
+  options: unknown,
+  allowed: readonly string[],
+): ServiceResult<Readonly<Record<string, unknown>>> {
+  if (options === undefined) return { ok: true, value: {} };
+  if (typeof options !== "object" || options === null || Array.isArray(options)) {
+    return refusal(["options"], "invalid_options", "options is an object.");
+  }
+  if (!hasOnly(options as Record<string, unknown>, allowed)) {
+    return refusal(["options"], "invalid_options", `options may hold ${allowed.join(", ")}.`);
+  }
+  return { ok: true, value: options as Record<string, unknown> };
+}
+
+function readPage(
+  opts: Readonly<Record<string, unknown>>,
+): ServiceResult<{ offset: number; limit: number }> {
+  const after = own(opts, "after");
+  const limit = own(opts, "limit") ?? 50;
+  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    return refusal(["limit"], "invalid_limit", "The limit is a whole number from 1 to 100.");
+  }
+  let offset = 0;
+  if (after !== undefined) {
+    if (typeof after !== "string" || !/^(0|[1-9][0-9]{0,5})$/.test(after)) {
+      return refusal(["after"], "invalid_after", "after is the previous page's next.");
+    }
+    offset = Number(after);
+    if (offset > MAX_AFTER) {
+      return refusal(["after"], "invalid_after", "after is the previous page's next.");
+    }
+  }
+  return { ok: true, value: { offset, limit } };
+}
+
+/**
+ * The sites whose records the person sees here (as `listItems`), or a
+ * refusal: `not_permitted` without `records.view` anywhere, `unknown_site`
+ * for a working site they don't work on.
+ */
+async function sitesFor(
+  tx: Queryable,
+  who: {
+    readonly organizationId: OrganizationId;
+    readonly actor: string;
+    readonly siteId: SiteId | null;
+  },
+): Promise<ServiceResult<AuthoritySites>> {
+  const org = who.organizationId;
+  const access = await readAccess(tx, org, who.actor);
+  if (!access.ok) return access;
+  if (!holdsAnywhere(access.value, "records.view")) return notPermitted();
+  const whole = await wholeSites(tx, org, access.value, "records.view");
+  if (who.siteId === null) return { ok: true, value: whole as AuthoritySites };
+  const checker = new RecordAccess(tx, org, access.value, "read");
+  if (!(await checker.worksOn(who.siteId))) {
+    return refusal(["context", "siteId"], "unknown_site", "There is no such site.");
+  }
+  return {
+    ok: true,
+    value: whole === "all" || whole.includes(who.siteId) ? [who.siteId] : [],
+  };
+}
+
+function attentionOf(row: AuthorityRow, duplicate: boolean): readonly AuthorityAttention[] {
+  const has: Record<AuthorityAttention, boolean> = {
+    no_uri: !row.hasUri,
+    stale_label: row.staleLabels > 0,
+    duplicate,
+    unused: row.linkedRecords === 0,
+  };
+  return Object.freeze(AUTHORITY_ATTENTION.filter((a) => has[a]));
+}
+
+/** Whether every word of `query` (folded) begins a word of the folded name. */
+function matches(name: string, words: readonly string[]): boolean {
+  if (words.length === 0) return true;
+  const have = foldName(name).split(" ");
+  return words.every((w) => have.some((h) => h.startsWith(w)));
+}
+
+function timedOut(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && (error as { code?: unknown }).code === "57014"
+  );
+}
+
+const TIMEOUT = (): ServiceRefusal =>
+  refusal(
+    ["query"],
+    "search_timeout",
+    "The list took too long and was stopped. Try a filter or more specific words.",
+  );
+
+export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): AuthorityOperations {
+  async function limitTime(tx: Queryable): Promise<void> {
+    await tx.rows(sql`SELECT set_config('statement_timeout', ${String(searchTimeoutMs)}, true)`);
+  }
+
+  /** One kind's authorities on `sites`, each with what needs attention. */
+  async function listed(
+    tx: Queryable,
+    org: OrganizationId,
+    kind: AuthorityKind,
+    sites: AuthoritySites,
+  ): Promise<{ readonly authorities: readonly ListedAuthority[]; readonly truncated: boolean }> {
+    const read = await readAuthorities(tx, org, kind, sites);
+    const duplicates = likelyDuplicates(
+      read.authorities.map((a) => ({ id: a.recordId, kind: a.kind, title: a.title })),
+    );
+    return {
+      truncated: read.truncated,
+      authorities: read.authorities.map((a) =>
+        Object.freeze({ ...a, attention: attentionOf(a, duplicates.has(a.recordId)) }),
+      ),
+    };
+  }
+
+  return {
+    async listAuthorities(context, options) {
+      return run("listAuthorities", context, async (tx, who) => {
+        const opts = readOptions(options, ["kind", "attention", "query", "after", "limit"]);
+        if (!opts.ok) return opts;
+        const kind = own(opts.value, "kind") ?? "agent";
+        if (!isAuthorityKind(kind)) {
+          return refusal(["kind"], "invalid_kind", "kind is agent, place or event.");
+        }
+        const attention = own(opts.value, "attention");
+        if (attention !== undefined && !isAuthorityAttention(attention)) {
+          return refusal(
+            ["attention"],
+            "invalid_attention",
+            `attention is one of ${AUTHORITY_ATTENTION.join(", ")}.`,
+          );
+        }
+        const query = own(opts.value, "query");
+        if (
+          query !== undefined &&
+          (typeof query !== "string" || query.trim() === "" || query.length > MAX_QUERY_LENGTH)
+        ) {
+          return refusal(
+            ["query"],
+            "invalid_query",
+            `Search words are 1 to ${String(MAX_QUERY_LENGTH)} characters.`,
+          );
+        }
+        const page = readPage(opts.value);
+        if (!page.ok) return page;
+        const sites = await sitesFor(tx, who);
+        if (!sites.ok) return sites;
+        await limitTime(tx);
+        try {
+          const counts = await countAuthorities(tx, who.organizationId, sites.value);
+          const all = await listed(tx, who.organizationId, kind, sites.value);
+          const attentionCounts: Record<AuthorityAttention, number> = {
+            no_uri: 0,
+            stale_label: 0,
+            duplicate: 0,
+            unused: 0,
+          };
+          for (const a of all.authorities) for (const x of a.attention) attentionCounts[x] += 1;
+          const words = query === undefined ? [] : foldName(query).split(" ").filter(Boolean);
+          const chosen = all.authorities.filter(
+            (a) =>
+              (attention === undefined || a.attention.includes(attention)) &&
+              matches(a.title, words),
+          );
+          const { offset, limit } = page.value;
+          const shown = chosen.slice(offset, offset + limit);
+          const more = chosen.length > offset + limit && offset + limit <= MAX_AFTER;
+          return {
+            ok: true,
+            value: Object.freeze({
+              kind,
+              counts,
+              attentionCounts: Object.freeze(attentionCounts),
+              authorities: Object.freeze(shown),
+              ...(more ? { next: String(offset + limit) } : {}),
+              truncated: all.truncated,
+            }),
+          };
+        } catch (error) {
+          if (timedOut(error)) return TIMEOUT();
+          throw error;
+        }
+      });
+    },
+
+    async authorityUses(context, recordId, options) {
+      return run("authorityUses", context, async (tx, who) => {
+        if (!isRecordId(recordId)) return noSuchRecord();
+        const opts = readOptions(options, ["after", "limit"]);
+        if (!opts.ok) return opts;
+        const page = readPage(opts.value);
+        if (!page.ok) return page;
+        const sites = await sitesFor(tx, who);
+        if (!sites.ok) return sites;
+        const place = await readRecordPlace(tx, who.organizationId, recordId);
+        // Another organization's record, a missing one, one that isn't an
+        // authority, or one on a site the person doesn't see here: all alike.
+        if (
+          place === undefined ||
+          !isAuthorityKind(place.kind) ||
+          (sites.value !== "all" && (place.siteId === null || !sites.value.includes(place.siteId)))
+        ) {
+          return noSuchRecord();
+        }
+        await limitTime(tx);
+        try {
+          const all = await listed(tx, who.organizationId, place.kind, sites.value);
+          const authority = all.authorities.find((a) => a.recordId === recordId);
+          if (authority === undefined) return noSuchRecord();
+          const found = await recordsLinkingTo(
+            tx,
+            who.organizationId,
+            recordId,
+            sites.value,
+            page.value,
+          );
+          return {
+            ok: true,
+            value: Object.freeze({
+              authority,
+              records: found.records,
+              ...(found.next === undefined ? {} : { next: String(found.next) }),
+            }),
+          };
+        } catch (error) {
+          if (timedOut(error)) return TIMEOUT();
+          throw error;
+        }
+      });
+    },
+  };
+}
