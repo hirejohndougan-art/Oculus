@@ -180,6 +180,17 @@ export type {
   TemplateRegistry,
   LegacyTemplateProblem,
 } from "./templates.js";
+export {
+  NEW_FIELD_KINDS,
+  MEASUREMENT_UNITS,
+  MAX_FIELD_NUMBER,
+  durationParts,
+  isNewFieldKind,
+  newKindText,
+  checkedKindText,
+  type NewFieldKind,
+  type MeasurementUnit,
+} from "./field-kinds.js";
 
 export {
   MAX_RECORD_TYPES,
