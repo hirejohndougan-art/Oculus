@@ -65,6 +65,7 @@ import { CRON_RUN_TABLE_PRIVILEGES } from "./cron-runs.js";
 import { SCHEDULED_BACKUP_TABLE_PRIVILEGES } from "./scheduled-backups.js";
 import { BACKUP_LINK_TABLE_PRIVILEGES } from "./backup-links.js";
 import { AUTHORITY_MERGE_TABLE_PRIVILEGES } from "./authority-merges.js";
+import { SAVED_REPORT_TABLE_PRIVILEGES } from "./saved-reports.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
@@ -159,6 +160,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Backup download links (T-130b, D-285): made, used and finished, never deleted.
   ...BACKUP_LINK_TABLE_PRIVILEGES,
   ...AUTHORITY_MERGE_TABLE_PRIVILEGES,
+  ...SAVED_REPORT_TABLE_PRIVILEGES,
   // Loans and condition checks (T-018b, D-118): loans made and changed,
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.

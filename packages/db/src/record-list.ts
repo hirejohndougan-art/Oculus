@@ -226,3 +226,92 @@ export async function listRecordTypes(
   }
   return Object.freeze(out);
 }
+
+/** The most records one report reads (T-143a): past it, the report says it stopped short. */
+export const MAX_REPORT_SCAN = 10_000;
+
+/** One record as a report reads it (T-143a): its own stored values, never inherited ones. */
+export interface ReportRecordRow {
+  readonly recordId: RecordId;
+  readonly title: string;
+  readonly templateKey: string;
+  readonly state: WorkflowState;
+  readonly updatedAt: string;
+  readonly fields: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * STAFF ONLY (T-143a, D-296): the records of one record type on `sites`,
+ * oldest first, at most `MAX_REPORT_SCAN`, with their stored values of
+ * `fieldKeys` only, for a
+ * report the service runs with the person's own reads. `more` says there
+ * were more than were read. Refused, with nothing read, as `listRecords`.
+ */
+export async function readReportRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+  options: {
+    readonly sites: "all" | readonly SiteId[];
+    readonly recordType: string;
+    readonly state?: WorkflowState;
+    /** The field keys the report uses: only these values are read (memory on shared hosting). */
+    readonly fieldKeys: readonly string[];
+  },
+): Promise<Validated<{ records: readonly ReportRecordRow[]; more: boolean }>> {
+  if (!isOrganizationId(organizationId)) {
+    return refused(["organizationId"], "invalid_organization", "Not an organization ID.");
+  }
+  const { sites, state, recordType } = options;
+  if (sites !== "all" && (!Array.isArray(sites) || !sites.every((s) => isSiteId(s)))) {
+    return refused(["sites"], "invalid_sites", 'sites is "all" or a list of site IDs.');
+  }
+  if (state !== undefined && !isWorkflowState(state)) {
+    return refused(["state"], "invalid_state", "state is a workflow state.");
+  }
+  if (!isRecordTypeKey(recordType)) {
+    return refused(["recordType"], "invalid_record_type", "recordType is a record type key.");
+  }
+  const keys = options.fieldKeys;
+  if (!Array.isArray(keys) || keys.length > 64 || !keys.every((k) => typeof k === "string")) {
+    return refused(["fieldKeys"], "invalid_field_keys", "At most 64 field keys.");
+  }
+  const all = sites === "all";
+  const rows = await db.rows<{
+    id: string;
+    title: string;
+    template_key: string;
+    workflow_state: string;
+    updated_at: string;
+    fields: unknown;
+  }>(sql`
+    SELECT r.id::text AS id, r.title, r.template_key, r.workflow_state,
+           (SELECT pg_catalog.jsonb_object_agg(k, r.fields -> k)
+              FROM pg_catalog.unnest(${[...keys]}::text[]) AS k
+             WHERE r.fields ? k) AS fields,
+           to_char(r.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND (${state ?? null}::text IS NULL OR r.workflow_state = ${state ?? null}::text)
+      AND r.record_type_key = ${recordType}::text
+    ORDER BY r.created_at, r.id
+    LIMIT ${MAX_REPORT_SCAN + 1}::integer`);
+  const records = rows.slice(0, MAX_REPORT_SCAN).map((row): ReportRecordRow => {
+    if (!isRecordId(row.id) || !isWorkflowState(row.workflow_state)) {
+      throw new Error("A stored record row doesn't read as a record.");
+    }
+    const fields =
+      row.fields !== null && typeof row.fields === "object" && !Array.isArray(row.fields)
+        ? (row.fields as Record<string, unknown>)
+        : {};
+    return Object.freeze({
+      recordId: row.id,
+      title: row.title,
+      templateKey: row.template_key,
+      state: row.workflow_state,
+      updatedAt: row.updated_at,
+      fields,
+    });
+  });
+  return { ok: true, value: { records, more: rows.length > MAX_REPORT_SCAN } };
+}

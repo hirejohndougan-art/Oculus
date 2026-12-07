@@ -341,12 +341,20 @@ export function Frame() {
               </NavLink>
             </li>
             {abilities.data?.view === false ? null : (
-              <li>
-                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
-                  <NavIcon id="address-book" />
-                  Authorities
-                </NavLink>
-              </li>
+              <>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
+                    <NavIcon id="address-book" />
+                    Authorities
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/reports`}>
+                    <NavIcon id="ledger" />
+                    Reports
+                  </NavLink>
+                </li>
+              </>
             )}
             {abilities.data?.createKinds.includes("archival_unit") === true ? (
               <li>

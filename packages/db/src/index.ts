@@ -307,7 +307,15 @@ export type {
   LinkingRecord,
   LinkingRecords,
 } from "./authorities.js";
-export { listRecords, listRecordTypes, MAX_LIST_LIMIT, MAX_LIST_OFFSET } from "./record-list.js";
+export {
+  listRecords,
+  listRecordTypes,
+  MAX_LIST_LIMIT,
+  MAX_LIST_OFFSET,
+  MAX_REPORT_SCAN,
+  readReportRecords,
+} from "./record-list.js";
+export type { ReportRecordRow } from "./record-list.js";
 export type {
   ListedRecord,
   RecordList,
@@ -443,6 +451,8 @@ export {
   regenerateRecoveryCodes,
   secondFactorStatus,
   resetSecondFactor,
+  makeSystemManagerWithSecondStep,
+  emailManagerMayNot,
   resealSecondFactorSecrets,
   sendSecondStepCode,
   startEmailEnrolment,
@@ -1323,3 +1333,14 @@ export {
   recordsLinkingAnywhere,
 } from "./authority-merges.js";
 export type { MergeChange, StoredMerge } from "./authority-merges.js";
+  MAX_LISTED_REPORTS,
+  MAX_OWN_REPORTS,
+  SAVED_REPORT_TABLE_PRIVILEGES,
+  countOwnReports,
+  deleteSavedReport,
+  insertSavedReport,
+  listSavedReports,
+  readSavedReport,
+  updateSavedReport,
+} from "./saved-reports.js";
+export type { StoredReport } from "./saved-reports.js";

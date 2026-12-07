@@ -272,7 +272,8 @@ export type { DataCleaningOperations, DataCleaningReport } from "./data-cleaning
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 // Loaded when a deed is made, not at start-up (S-188e).
-export { blankDeedPdf, signedDeedPdf } from "./deed-pdf-load.js";
+export { blankDeedPdf, signedDeedPdf, reportPdf } from "./deed-pdf-load.js";
+export type { ReportPdf, ReportPdfInput } from "./report-pdf.js";
 export type { SignedDeedSource } from "./signed-deed-pdf.js";
 export type { DeedPdf, DeedPdfOptions, DeedPdfValues } from "./deed-pdf.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
