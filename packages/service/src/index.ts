@@ -263,6 +263,7 @@ export type {
   RecordSitesView,
   SiteShowingOperations,
   SiteShowingsView,
+  StoppedShowing,
 } from "./site-showings.js";
 export type {
   NewsPostView,

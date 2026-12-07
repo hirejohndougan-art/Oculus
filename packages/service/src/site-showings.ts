@@ -81,6 +81,13 @@ export interface RecordSitesView {
   readonly sites: readonly RecordSiteChoice[];
 }
 
+/** What stopping a showing answers. */
+export interface StoppedShowing {
+  readonly recordId: RecordId;
+  readonly siteId: SiteId;
+  readonly shown: false;
+}
+
 /** A site's two lists (D-288): its records shown elsewhere, and others' records shown on it. */
 export interface SiteShowingsView {
   readonly elsewhere: readonly SiteShowingEntry[];
@@ -98,12 +105,17 @@ export interface SiteShowingOperations {
     recordId: unknown,
     request: unknown,
   ): Promise<ServiceResult<RecordSitesView>>;
-  /** Stops showing a record on a site other than its home site. */
+  /**
+   * Stops showing a record on a site other than its home site. The answer
+   * says only that it no longer shows there: read `recordSites` again for
+   * the rest (someone who stopped it as the site's publisher may not see
+   * the record at all).
+   */
   stopShowingOnSite(
     context: unknown,
     recordId: unknown,
     request: unknown,
-  ): Promise<ServiceResult<RecordSitesView>>;
+  ): Promise<ServiceResult<StoppedShowing>>;
   /** A site's records shown elsewhere, and other sites' records shown on it. */
   siteShowings(context: unknown, siteId: unknown): Promise<ServiceResult<SiteShowingsView>>;
 }
@@ -303,15 +315,36 @@ export function siteShowingOperations(run: Runner): SiteShowingOperations {
 
     stopShowingOnSite(context, recordId, request) {
       return run("stopShowingOnSite", context, async (tx, who) => {
-        const found = await recordFor(tx, who, recordId, "write");
-        if (!found.ok) return found;
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+        }
+        const access = await readAccess(tx, who.organizationId, who.actor, { lock: true });
+        if (!access.ok) return access;
         const site = await siteOf(tx, who, request);
         if (!site.ok) return site;
+        const stopped = Object.freeze({ recordId, siteId: site.siteId, shown: false as const });
+        // The arrangement lock (scoped grants), then the row: D-065's order.
+        await new RecordAccess(tx, who.organizationId, access.value, "write").settle();
+        if ((await lockRecord(tx, who.organizationId, recordId)) === undefined) {
+          return noSuchRecord();
+        }
+        // The site's own publishers may take off it what shows there, even a
+        // record they can't open at its home site: it is public on their
+        // site, so stopping it tells them nothing new.
+        if (
+          publishesSite(access.value, site.siteId) &&
+          (await deleteShowing(tx, who.organizationId, recordId, site.siteId, access.userId))
+        ) {
+          return { ok: true, value: stopped };
+        }
+        // Otherwise the record's own side: someone who may publish it.
+        const found = await recordFor(tx, who, recordId, "write");
+        if (!found.ok) return found;
         if (!found.publishes && !publishesSite(found.access, site.siteId)) return NOT_PERMITTED();
         if (site.siteId === found.homeSiteId) return HOME_SITE();
-        // Not shown there: nothing to stop, and nothing said about why.
+        // Not shown there: nothing to stop.
         await deleteShowing(tx, who.organizationId, found.recordId, site.siteId, found.userId);
-        return { ok: true, value: await view(tx, who, found) };
+        return { ok: true, value: stopped };
       });
     },
 
