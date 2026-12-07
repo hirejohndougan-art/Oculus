@@ -68,6 +68,13 @@ const LC_SCHEME: Readonly<Record<"lcnaf" | "lcsh" | "lcgft", string>> = {
   lcgft: "genreForms",
 };
 
+/** The control number prefixes core's LC term check accepts (vocabularies.ts). */
+const LC_PREFIX: Readonly<Record<"lcnaf" | "lcsh" | "lcgft", string>> = {
+  lcnaf: "n[a-z]?",
+  lcsh: "sh",
+  lcgft: "gf",
+};
+
 export function isLookupSource(value: unknown): value is LookupSource {
   return typeof value === "string" && (LOOKUP_SOURCE_KEYS as readonly string[]).includes(value);
 }
@@ -130,7 +137,7 @@ function sourceUri(source: LookupSource, value: unknown): string | undefined {
   }
   const scheme = LC_SCHEME[source];
   const m = new RegExp(
-    `^https?://id\\.loc\\.gov/authorities/${scheme}/([a-z]{1,3}[0-9]{1,12})$`,
+    `^https?://id\\.loc\\.gov/authorities/${scheme}/(${LC_PREFIX[source]}[0-9]{1,12})$`,
   ).exec(value);
   return m === null ? undefined : `http://id.loc.gov/authorities/${scheme}/${m[1] ?? ""}`;
 }

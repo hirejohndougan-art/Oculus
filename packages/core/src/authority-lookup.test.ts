@@ -9,6 +9,7 @@ import {
   lookupResults,
   lookupUrl,
   lookupWords,
+  validateControlledTerm,
 } from "./index.js";
 
 describe("lookupUrl and lookupWords", () => {
@@ -96,6 +97,7 @@ describe("lookupResults", () => {
         { aLabel: "d", uri: "http://id.loc.gov.evil.example/authorities/names/n1" },
         { aLabel: "e", uri: "http://id.loc.gov/authorities/names/n1?x=<script>" },
         { aLabel: "f", uri: "http://id.loc.gov/authorities/names/../../x" },
+        { aLabel: "g", uri: "http://id.loc.gov/authorities/names/sh85000001" },
       ],
     };
     expect(lookupResults("lcnaf", lc)).toEqual([]);
@@ -149,5 +151,22 @@ describe("lookupResults", () => {
     });
     expect(lookupResults("lcnaf", { hits: [hit] })).toEqual([]);
     expect(ran).toBe(false);
+  });
+});
+
+describe("results fit the record's term check", () => {
+  it.each([
+    ["lcnaf", "http://id.loc.gov/authorities/names/n78086005"],
+    ["lcsh", "https://id.loc.gov/authorities/subjects/sh85111262"],
+    ["lcgft", "http://id.loc.gov/authorities/genreForms/gf2014026639"],
+  ] as const)("a %s result is a valid %s term", (source, uri) => {
+    const [result] = lookupResults(source, { hits: [{ aLabel: "A term", uri }] });
+    expect(result).toBeDefined();
+    const checked = validateControlledTerm({
+      label: result?.label,
+      uri: result?.uri,
+      vocabulary: source,
+    });
+    expect(checked.ok ? [] : checked.issues).toEqual([]);
   });
 });
