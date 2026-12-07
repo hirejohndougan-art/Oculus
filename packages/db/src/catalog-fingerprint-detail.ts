@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0342_memberships.sql";
+export const CATALOG_DETAIL_MIGRATION = "0346_gifts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -59,6 +59,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "69d8dfac8978b208",
     file_store_epochs: "09eb08788329a16d",
     former_identifiers: "7d24389393f504ae",
+    gift_designations: "ddbcc2246a0d2036",
+    gift_versions: "783379b861c9c4ed",
+    gifts: "eb1a193c8949acc1",
     host_checks: "331055a989767c54",
     identifier_counters: "c6b54745a7d254bf",
     identifier_holdings: "1ee070fd63f36a55",
@@ -208,6 +211,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "2e61c9992aca80b0",
     file_store_epochs: "3193ac2e6e85883c",
     former_identifiers: "d93e4c0e019afa0b",
+    gift_designations: "d98a70b83194dde6",
+    gift_versions: "1cdf49c8971c0637",
+    gifts: "0f305f10770d9f5c",
     host_checks: "562cc0869899a79c",
     identifier_counters: "c7d94f62f8defa53",
     identifier_holdings: "c350fce2f426e4f7",
@@ -356,6 +362,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "d6144bffe1d826ee",
     file_store_epochs: "ad54d65c9272c1bd",
     former_identifiers: "18d354224e674cd7",
+    gift_designations: "c9d5b5ca925da40c",
+    gift_versions: "9ab204a643fd3ab1",
+    gifts: "a1c1fc40976e2bbc",
     host_checks: "e31d2d6ed2ddc43a",
     identifier_counters: "ad6eeaf25d36e063",
     identifier_holdings: "5d6ea079f10eed6b",
@@ -502,6 +511,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "07de489921e24ff6",
     file_store_epochs: "edd806818163e18b",
     former_identifiers: "e9447b58853b246e",
+    gift_designations: "5c8597ce307fcc7c",
+    gift_versions: "35b90f3b5051f3e4",
+    gifts: "8b4194c8e9916f92",
     host_checks: "0f593a1fcdd37f40",
     identifier_counters: "a9931e17688805e3",
     identifier_holdings: "f57a643102c108da",
@@ -642,6 +654,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans_stamp: "e5965f15c201d566",
     file_store_epochs_stamp: "7b05b3043d09a3c4",
     file_store_fingerprint: "085f541794e43385",
+    gift_designations_guard: "f668e23b2716f0d6",
+    gifts_after: "9e5dd3084bcfc30e",
+    gifts_guard: "78d2b872e2e07deb",
     identifier_bucket_lock_key: "ec336f33a7085af8",
     identifier_holdings_take_rule: "0b7fa8f36a34ed13",
     identifier_require_read_committed: "34abea6920a3e9bf",
@@ -864,6 +879,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_store_binding: "4d8b15344ab5913c",
     file_store_epochs: "bfb515587e5988d2",
     former_identifiers: "221f8b70f6e3efc4",
+    gift_designations: "9085ada9b1bea45f",
+    gifts: "4c80e2768aecdd5f",
     identifier_counters: "88ce1fe8ba3659b1",
     identifier_holdings: "d61c8ed47d00d22f",
     identifier_types: "769a4f425bf2115d",
