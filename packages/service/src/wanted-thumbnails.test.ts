@@ -21,7 +21,10 @@ let store: FileStore;
 const org: OrganizationId = newOrganizationId();
 
 async function* chunksOf(...parts: Uint8Array[]): AsyncIterable<Uint8Array> {
-  for (const part of parts) yield part;
+  for (const part of parts) {
+    await Promise.resolve();
+    yield part;
+  }
 }
 
 /** Stores bytes as an organization's content; its SHA-256 and size. */
