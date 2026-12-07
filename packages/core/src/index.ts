@@ -1252,3 +1252,13 @@ export type {
   FamilyNameParts,
   OrganizationNameParts,
 } from "./authority-names.js";
+export {
+  AUTHORITY_RELATIONS,
+  MAX_LISTED_RELATIONS,
+  authorityRelations,
+} from "./authority-relations.js";
+export type {
+  AuthorityRelation,
+  AuthorityRelationKind,
+  AuthorityRelations,
+} from "./authority-relations.js";

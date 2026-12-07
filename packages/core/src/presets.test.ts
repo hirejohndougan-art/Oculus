@@ -681,6 +681,13 @@ describe("the ISAAR(CPF) agent preset (T-138b1, D-295)", () => {
     expect(staff).toEqual([
       "places",
       "internal_structure",
+      "parents",
+      "children",
+      "spouses",
+      "siblings",
+      "member_of",
+      "members",
+      "related_agents",
       "description_rules",
       "description_status",
       "level_of_detail",
