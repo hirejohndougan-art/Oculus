@@ -2,6 +2,14 @@
 
 Newest at the bottom. Each entry gives the choice, what was rejected, and why.
 
+## D-317 — Duplicate a record: a new draft with the fields, never the identifiers, files, history or links kept elsewhere (T-153a; 2026-12-07, E1)
+
+- **Status:** accepted (built by E1 from T-153's brief; ArchivesSpace 4.0's "Duplicate" as the model).
+- **Copied:** kind, record type, template, title, the fields as saved (staff-only ones too: the copy is a staff draft), an archival unit's level and parent, an agent's type, a place's coordinates. The copy is made in the working site, checked as any new record (`createOne`), and starts as a draft at version 1.
+- **Not copied:** identifiers (the identifier set, and any field of kind `identifier`: they must stay unique); files; history; workflow state and publication; accession links, deeds, shares, storage moves and loans (kept in their own tables, about the original).
+- **Who:** anyone who can see the record (it answers like a missing one otherwise) and may create a record in the working site.
+- **Rejected:** duplicating a digital asset (its file is what it is; upload again); copying identifiers with a suffix (numbers are the organization's to give).
+
 ## D-001 — Public repository (2026-11-20, John)
 Oculus is developed in a public GitHub repository. Nothing private goes in it: no secrets, no private data about real people, and no code from John's private repositories (see D-002).
 
