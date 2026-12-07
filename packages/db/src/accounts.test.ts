@@ -103,8 +103,13 @@ afterAll(async () => {
 async function disableLastAdmin(id: string): Promise<void> {
   await db.transaction(async (q) => {
     await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_last_system_admin`);
+    // And 0329's (T-150b): a system manager is disabled only through a confirmed removal.
+    await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_system_admin_disabled`);
     await q.execute(sql`UPDATE public.users SET disabled_at = now() WHERE id = ${id}::uuid`);
     await q.execute(sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_last_system_admin`);
+    await q.execute(
+      sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_system_admin_disabled`,
+    );
   });
 }
 
@@ -1728,6 +1733,7 @@ describe("what the inviter can learn (D-068)", () => {
       FOR EACH ROW EXECUTE FUNCTION public.t036_disable_inviter()`);
     // 0020's guard would refuse disabling the only system admin (D-084).
     await db.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_last_system_admin`);
+    await db.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_system_admin_disabled`);
     try {
       const made = await createInvitation(
         db,
@@ -1742,6 +1748,9 @@ describe("what the inviter can learn (D-068)", () => {
       await db.execute(sql`DROP TRIGGER aaaa_t036_disable_inviter ON public.invitations`);
       await db.execute(sql`DROP FUNCTION public.t036_disable_inviter()`);
       await db.execute(sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_last_system_admin`);
+      await db.execute(
+        sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_system_admin_disabled`,
+      );
       await db.execute(sql`UPDATE public.users SET disabled_at = NULL WHERE id = ${admin}::uuid`);
     }
   });

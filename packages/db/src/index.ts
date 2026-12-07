@@ -452,6 +452,7 @@ export {
   secondFactorStatus,
   resetSecondFactor,
   makeSystemManagerWithSecondStep,
+  confirmSystemManagerRemovalWithSecondStep,
   emailManagerMayNot,
   resealSecondFactorSecrets,
   sendSecondStepCode,
@@ -486,6 +487,7 @@ export type {
   EmailCodeDelivery,
   EmailCodeMessage,
   EmailCodeSent,
+  ConfirmedRemoval,
 } from "./second-factor.js";
 export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
@@ -1324,3 +1326,12 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+export {
+  REMOVAL_ACTIONS,
+  REMOVAL_OPEN_DAYS,
+  SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES,
+  cancelRemovalRequest,
+  insertRemovalRequest,
+  listOpenRemovals,
+} from "./system-manager-removals.js";
+export type { OpenRemoval, RemovalAction } from "./system-manager-removals.js";

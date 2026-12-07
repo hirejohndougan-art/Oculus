@@ -425,6 +425,19 @@ export async function setAccountDisabled(
       RETURNING 1`);
     return { ok: true, value: Object.freeze({ changed: rows.length > 0 }) };
   } catch (error) {
+    // T-150b (D-330): another system manager must confirm disabling one.
+    if (constraintOf(error) === "users_system_admin_disabled") {
+      return {
+        ok: false,
+        issues: [
+          issue(
+            ["userId"],
+            "second_manager_required",
+            "A system manager is disabled only when another system manager confirms it: ask for it, and another confirms with a code.",
+          ),
+        ],
+      };
+    }
     if (constraintOf(error) === "users_last_system_admin") {
       return {
         ok: false,
@@ -461,6 +474,11 @@ export const PEOPLE_EVENT_KINDS = Object.freeze([
   "sessions_ended",
   // T-150a (D-301): someone was made a system manager.
   "system_manager_made",
+  // T-150b (D-330): a removal asked for, cancelled, or a demotion confirmed
+  // (a confirmed disabling is logged as account_disabled).
+  "system_manager_removal_asked",
+  "system_manager_removal_cancelled",
+  "system_manager_demoted",
 ] as const);
 
 export type PeopleEventKind = (typeof PEOPLE_EVENT_KINDS)[number];

@@ -38,6 +38,7 @@ import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import { RECORD_SITE_SHOWING_TABLE_PRIVILEGES } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
+import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./system-manager-removals.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
 import type { Queryable } from "./client.js";
@@ -102,6 +103,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // their `SELECT … FOR UPDATE`; DELETE when a sign-in succeeds and for the
   // cleanup). Nothing deletes users, invitations or memberships.
   ...ACCOUNT_TABLE_PRIVILEGES,
+  // T-150b (D-330): removals of system managers, asked then confirmed or cancelled once.
+  ...SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES,
   // Sites, role assignments and System settings (D-072): sites are made and
   // renamed, never deleted; a role is granted by INSERT and revoked by
   // DELETE, never changed in place; the one System settings row is made

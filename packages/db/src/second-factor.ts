@@ -2810,6 +2810,195 @@ export async function makeSystemManagerWithSecondStep(
 class NotMadeSystemManager extends Error {}
 
 // ---------------------------------------------------------------------------
+// Removing a system manager (T-150b, D-330)
+
+/** What a confirmed removal did. */
+export interface ConfirmedRemoval {
+  readonly removalId: string;
+  readonly userId: UserId;
+  readonly action: "demote" | "disable";
+}
+
+/**
+ * Confirms another system manager's open request to demote or disable
+ * someone (`system_manager_removals`, 0329) and makes the change, in one
+ * transaction: the confirming system manager's session (full, live,
+ * password given in the last 10 minutes), a code from their authenticator
+ * or a recovery code passed for it (`system_manager`, naming the person, as
+ * making one does), the removal marked confirmed, then the flag turned off
+ * or the account disabled (0329 checks all of it for every writer). Never
+ * by the one who asked. With `memberOf`, the person must belong to that
+ * organization. The person's sessions end (0010).
+ */
+export async function confirmSystemManagerRemovalWithSecondStep(
+  db: Database,
+  keys: SecretKeyring,
+  adminToken: unknown,
+  removalId: unknown,
+  input: { readonly code?: string; readonly recoveryCode?: string; readonly source: string },
+  options: SessionCallOptions & { readonly memberOf?: string } = {},
+): Promise<Validated<ConfirmedRemoval>> {
+  assertSecretKeyring(keys);
+  const call = safeOptions(options, ["memberOf"]);
+  const memberOf = memberOfOption(options);
+  if (typeof removalId !== "string" || !isUserId(removalId)) {
+    return refused("unknown_removal", "There is no such request.");
+  }
+  if (!hasOnly(input, ["code", "recoveryCode", "source"])) {
+    return refused(INVALID_REQUEST.code, INVALID_REQUEST.message);
+  }
+  const code = codeInput(input);
+  const source = sourceOf(input);
+  if (code === undefined || source === undefined) {
+    return refused(
+      "code_required",
+      "Enter a code from your authenticator app, or a recovery code, to confirm this.",
+    );
+  }
+  const hash = tokenHash(adminToken);
+  if (hash === undefined) return refused(NO_SESSION.code, NO_SESSION.message);
+  try {
+    const admins = await db.rows<{
+      id: SessionId;
+      user_id: UserId;
+      system_admin: boolean;
+      recent: boolean;
+    }>(sql`
+      SELECT s.id::text AS id, s.user_id::text AS user_id, u.system_admin,
+             s.password_at > clock_timestamp() - make_interval(secs => ${RECENT_SECONDS}) AS recent
+      FROM public.sessions s JOIN public.users u ON u.id = s.user_id
+      WHERE s.token_hash = ${hash} AND ${LIVE_FULL}`);
+    const admin = admins[0];
+    if (admin === undefined) return refused(NO_SESSION.code, NO_SESSION.message);
+    if (!admin.system_admin) return refused("not_permitted", "Only a system admin can do that.");
+    const removals = await db.rows<{
+      user_id: UserId;
+      action: "demote" | "disable";
+      requested_by: UserId;
+      open: boolean;
+    }>(sql`
+      SELECT user_id::text AS user_id, action, requested_by::text AS requested_by,
+             (confirmed_at IS NULL AND cancelled_at IS NULL
+              AND requested_at > now() - interval '7 days') AS open
+      FROM public.system_manager_removals WHERE id = ${removalId}::uuid`);
+    const removal = removals[0];
+    if (removal === undefined) return refused("unknown_removal", "There is no such request.");
+    if (memberOf !== undefined && !(await isMemberIn(db, memberOf, removal.user_id))) {
+      return refused("unknown_removal", "There is no such request.");
+    }
+    if (!removal.open) {
+      return refused(
+        "removal_closed",
+        "This request was confirmed, cancelled or is more than seven days old.",
+      );
+    }
+    if (removal.requested_by === admin.user_id) {
+      return refused("not_permitted", "Another system manager must confirm a request you made.");
+    }
+    if (!admin.recent) {
+      return refused(
+        "reauthentication_required",
+        "Enter your password and code again to confirm this.",
+      );
+    }
+    if (await emailManagerMayNot(db, admin.user_id, { make: true })) {
+      return refused(
+        "not_permitted",
+        "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must confirm this, or reset yours first so that you set up an app of your own.",
+      );
+    }
+    const factor = await liveFactor(db, admin.user_id);
+    if (factor?.state !== "active") {
+      return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
+    }
+    const target = removal.user_id;
+    const who: Who = { userId: admin.user_id, sessionId: admin.id, source };
+    const checked = await checkCode(db, keys, who, factor, code, "system_manager");
+    if (!checked.ok) return refused(checked.code, checked.message);
+    const done = await withPass(
+      db,
+      who,
+      checked,
+      { sessionId: admin.id, purpose: "system_manager", targetUserId: target },
+      async (tx) => {
+        if (memberOf !== undefined && !(await isMemberIn(tx, memberOf, target))) {
+          throw new NotAMember();
+        }
+        const confirmed = await tx.rows(sql`
+          UPDATE public.system_manager_removals
+          SET confirmed_by = ${admin.user_id}::uuid, confirmed_at = now()
+          WHERE id = ${removalId}::uuid AND confirmed_at IS NULL AND cancelled_at IS NULL
+          RETURNING 1`);
+        if (confirmed.length === 0) throw new RemovalClosed();
+        await (removal.action === "demote"
+          ? tx.execute(sql`
+              UPDATE public.users SET system_admin = false WHERE id = ${target}::uuid`)
+          : tx.execute(sql`
+              UPDATE public.users SET disabled_at = clock_timestamp()
+              WHERE id = ${target}::uuid AND disabled_at IS NULL`));
+        return { confirmed: true as const };
+      },
+      // The user rows first, in ID order (the person's to change, the
+      // confirmer's as the removal check holds it), then the removal.
+      async (tx) => {
+        const ids = [...new Set([admin.user_id, target])].sort();
+        for (const id of ids) {
+          await (id === target
+            ? tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR NO KEY UPDATE`)
+            : tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR SHARE`));
+        }
+        await tx.rows(sql`
+          SELECT 1 FROM public.system_manager_removals WHERE id = ${removalId}::uuid FOR UPDATE`);
+      },
+    );
+    if (!("confirmed" in done)) return refused(done.code, done.message);
+    return {
+      ok: true,
+      value: Object.freeze({ removalId, userId: target, action: removal.action }),
+    };
+  } catch (error) {
+    if (error instanceof NotAMember) {
+      return refused("unknown_removal", "There is no such request.");
+    }
+    if (error instanceof RemovalClosed) {
+      return refused(
+        "removal_closed",
+        "This request was confirmed, cancelled or is more than seven days old.",
+      );
+    }
+    const lost = constraintOf(error);
+    if (lost === "users_last_system_admin" || lost === "users_last_system_admin_demoted") {
+      return refused(
+        "last_system_manager",
+        "This is the last active system manager, so nothing was changed.",
+      );
+    }
+    if (lost === "system_manager_removals_expired") {
+      return refused(
+        "removal_closed",
+        "This request was confirmed, cancelled or is more than seven days old.",
+      );
+    }
+    if (lost === "system_manager_removals_confirmer") {
+      return refused(
+        "reauthentication_required",
+        "Enter your password and code again to confirm this.",
+      );
+    }
+    if (lost === "second_step_passes_reset_by_email_manager") {
+      return refused(
+        "not_permitted",
+        "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this.",
+      );
+    }
+    return refusedFor(error, call);
+  }
+}
+
+/** Thrown inside the transaction: the removal was confirmed or cancelled meanwhile. */
+class RemovalClosed extends Error {}
+
+// ---------------------------------------------------------------------------
 // Key rotation
 
 /** What `resealSecondFactorSecrets` did. */
