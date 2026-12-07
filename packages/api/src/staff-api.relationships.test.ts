@@ -1,11 +1,7 @@
-// Relationship types over the staff API (T-155b1, D-318), and a record
-// link's relation checked when the record is saved. Harness as the storage
-// API's test: a
-// cataloger makes rooms, boxes and container profiles with the session's
-// CSRF token and the version read; readers read and scan; a box's contents
-// list only records the person may see; another organization's location,
-// profile and barcode answer the same 404 as missing ones. Every person,
-// place and record here is invented.
+// Relationship types over the staff API (T-155b1, D-318): made and changed
+// by system managers only, with versions; listed for staff; another
+// organization's answer like missing ones; kinds only widen; a record link's
+// relation checked when the record is saved. Every record here is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
 import { insertTemplateVersion } from "@oculus/db";
@@ -145,6 +141,14 @@ describe("relationship types (T-155b1)", () => {
       body: { type: { ...TYPE, inverseLabel: "has copies" } },
     });
     expect(changed.status, JSON.stringify(changed.json)).toBe(200);
+    const narrowed = await send("/api/relationship-types/copy_of", {
+      as: "root",
+      method: "PUT",
+      headers: { "if-match": '"v2"' },
+      body: { type: { ...TYPE, inverseLabel: "has copies", toKinds: ["agent"] } },
+    });
+    expect(narrowed.status).toBe(422);
+    expect(JSON.stringify(narrowed.json)).toContain("kinds_narrowed");
     expect(changed.headers.etag).toBe('"v2"');
     const listed = await send("/api/relationship-types", { as: "reader" });
     expect(listed.status).toBe(200);

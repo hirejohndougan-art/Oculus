@@ -123,6 +123,22 @@ export function relationshipTypeOperations(run: Runner): RelationshipTypeOperati
               )
             : refusal(["key"], "unknown_relationship_type", "There is no such relationship type.");
         }
+        // Kinds only widen: links already saved under a type stay allowed by it.
+        if (current !== undefined) {
+          const before = current.definition as RelationshipType;
+          const narrower = (old?: readonly string[], now?: readonly string[]) =>
+            now !== undefined && (old === undefined || old.some((k) => !now.includes(k)));
+          if (
+            narrower(before.fromKinds, checked.value.fromKinds) ||
+            narrower(before.toKinds, checked.value.toKinds)
+          ) {
+            return refusal(
+              ["type"],
+              "kinds_narrowed",
+              "A type's record kinds can be widened, never narrowed: links already made under it would stop saving. Make a new type instead.",
+            );
+          }
+        }
         const all = indexRelationshipTypes([
           ...stored
             .filter((t) => (t.definition as { key?: unknown }).key !== key)

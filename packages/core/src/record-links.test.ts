@@ -419,6 +419,24 @@ describe("publicOutput: record links", () => {
     expect(o.oaiDcXml).toContain("<dc:creator>Dickinson, John</dc:creator>");
   });
 
+  it("keeps a link that names a relationship type public, as saved (T-155b1)", () => {
+    const { agent, event, place, item, all } = sample();
+    const withRelation = {
+      ...item,
+      fields: {
+        ...item.fields,
+        creator: { recordId: agent.id, label: "Dickinson, John", relation: "photographed" },
+      },
+    } as CatalogRecord;
+    const records = [agent, event, place, withRelation];
+    const o = ok(output(records, item.id, [item.id, agent.id, event.id, place.id]));
+    expect(o.jsonLd["dcterms:creator"]).toEqual({
+      "@id": BASE + agent.id,
+      "rdfs:label": "Dickinson, John",
+    });
+    expect(JSON.stringify(o)).not.toContain("photographed");
+  });
+
   it("gives nothing for a link to an unpublished record, not even its label (D-045)", () => {
     const { agent, event, place, item, all } = sample();
     const o = ok(output(all, item.id, [item.id, place.id]));

@@ -236,7 +236,9 @@ export function makeRecordLinkChecker(
       // only what was checked when it was saved) leaves the relation as saved.
       const relation = own(value, "relation");
       if (relation !== undefined && relations !== undefined) {
-        const type = typeof relation === "string" ? relations.get(relation) : undefined;
+        const found = typeof relation === "string" ? relations.get(relation) : undefined;
+        // Another organization's type vouches for nothing here (D-030).
+        const type = found?.organizationId === owner ? found : undefined;
         if (type === undefined) {
           return problem("unknown_relation", "There is no such relationship type here.", [
             "relation",

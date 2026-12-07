@@ -22,12 +22,24 @@ export interface StoredRelationshipType {
 export async function readRelationshipTypes(
   db: Queryable,
   organizationId: OrganizationId,
+  options: {
+    /** Keep them as read until the transaction ends (a record save checks links against them). */
+    readonly lock?: boolean;
+  } = {},
 ): Promise<readonly StoredRelationshipType[]> {
   if (!isOrganizationId(organizationId)) return [];
-  const rows = await db.rows<{ definition: unknown; version: number }>(sql`
-    SELECT definition, version FROM public.relationship_types
-    WHERE organization_id = ${organizationId}::uuid
-    ORDER BY key COLLATE "C"`);
+  const rows = await db.rows<{ definition: unknown; version: number }>(
+    options.lock === true
+      ? sql`
+          SELECT definition, version FROM public.relationship_types
+          WHERE organization_id = ${organizationId}::uuid
+          ORDER BY key COLLATE "C"
+          FOR SHARE`
+      : sql`
+          SELECT definition, version FROM public.relationship_types
+          WHERE organization_id = ${organizationId}::uuid
+          ORDER BY key COLLATE "C"`,
+  );
   return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
 }
 

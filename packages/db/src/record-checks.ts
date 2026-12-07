@@ -186,7 +186,7 @@ export async function recordCheckIssues(
     const hidden = options.hiddenLinks;
     // A link's relation is checked against the organization's types (T-155b1, D-318).
     const relations = indexRelationshipTypes(
-      (await readRelationshipTypes(db, org)).map((t) => t.definition),
+      (await readRelationshipTypes(db, org, { lock: true })).map((t) => t.definition),
     );
     if (!relations.ok) problems.push(...fixedMessages(relations.issues, ["relationshipTypes"]));
     const links = makeRecordLinkChecker(
