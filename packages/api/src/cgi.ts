@@ -403,11 +403,20 @@ export async function answerWithServer(
     const reply = await app.inject({ ...injectOptions, payloadAsStream: true });
     status = reply.statusCode;
     rawHeaders = reply.headers;
-    taken = await takeAnswer(
-      reply.stream(),
-      answerDir,
-      paths !== undefined && mayBeRewritten(rawHeaders),
-    );
+    try {
+      taken = await takeAnswer(
+        reply.stream(),
+        answerDir,
+        paths !== undefined && mayBeRewritten(rawHeaders),
+      );
+    } catch (error) {
+      // The answer file failed (a full disk) or the stream did: end the
+      // route's side too, so a stored file's stream (its descriptor and
+      // download slot) isn't held until the download deadline in the
+      // always-running app, whose server stays up (S-224 review).
+      (reply.raw.res as { destroy?: (error?: Error) => void }).destroy?.();
+      throw error;
+    }
   }
   const replyHeaders: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(rawHeaders)) {
