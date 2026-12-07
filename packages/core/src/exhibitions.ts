@@ -45,7 +45,9 @@ import {
   fold,
   guarded,
   isIsoDay,
+  isLocationId,
   readTop,
+  type LocationId,
   unknownKeys,
 } from "./storage.js";
 
@@ -89,6 +91,11 @@ export interface Exhibition {
   readonly opensOn?: string;
   readonly closesOn?: string;
   readonly curatorIds: readonly RecordId[];
+  /**
+   * The storage location the objects go to when it is installed (T-154c):
+   * installing records each object's move there, closing its move back.
+   */
+  readonly locationId?: LocationId;
   readonly onlineExhibit?: string;
   readonly notes?: string;
   readonly objects: readonly ExhibitedObject[];
@@ -106,6 +113,7 @@ const EXHIBITION_KEYS = [
   "opensOn",
   "closesOn",
   "curatorIds",
+  "locationId",
   "onlineExhibit",
   "notes",
   "objects",
@@ -284,6 +292,9 @@ export function validateExhibition(input: unknown): Validated<Exhibition> {
           issues.add(["curatorIds", i], "duplicate", "A curator is listed once.");
         } else seen.add(c);
       });
+    }
+    if (d.locationId !== undefined && !isLocationId(d.locationId)) {
+      issues.add(["locationId"], "invalid_location", "locationId is a storage location ID.");
     }
     if (d.onlineExhibit !== undefined) {
       if (typeof d.onlineExhibit !== "string" || !isOnlineExhibit(d.onlineExhibit)) {

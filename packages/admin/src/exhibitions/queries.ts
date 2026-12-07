@@ -44,6 +44,7 @@ export interface Exhibition {
   readonly opensOn?: string;
   readonly closesOn?: string;
   readonly curatorIds: readonly string[];
+  readonly locationId?: string;
   readonly onlineExhibit?: string;
   readonly notes?: string;
   readonly objects: readonly ExhibitedObject[];
@@ -107,4 +108,24 @@ export function saveExhibition(
         body: { exhibition },
         ifMatch: version,
       });
+}
+
+/** What installing or closing did (T-154c). */
+export interface ExhibitionMoves {
+  readonly view: ExhibitionView;
+  readonly moved: readonly { readonly recordId: string }[];
+  readonly left: readonly { readonly recordId: string; readonly why: string }[];
+}
+
+/** Installs or closes the exhibition at `version` (T-154c). */
+export function moveExhibition(
+  id: string,
+  action: "install" | "close",
+  version: number,
+): Promise<ExhibitionMoves> {
+  return api<ExhibitionMoves>(`/api/exhibitions/${enc(id)}/${action}`, {
+    method: "POST",
+    body: {},
+    ifMatch: version,
+  });
 }

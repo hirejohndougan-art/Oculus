@@ -15,6 +15,7 @@ import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import { isRecordId } from "../records/model";
+import { useStorage } from "../storage/queries";
 import styles from "../records/Records.module.css";
 import {
   EXHIBITIONS_KEY,
@@ -23,6 +24,7 @@ import {
   STATUS_LABELS,
   TYPE_LABELS,
   exhibitionKey,
+  moveExhibition,
   saveExhibition,
   useExhibition,
   type Exhibition,
@@ -40,7 +42,8 @@ type Text = Record<
   | "opensOn"
   | "closesOn"
   | "onlineExhibit"
-  | "notes",
+  | "notes"
+  | "locationId",
   string
 >;
 
@@ -78,6 +81,7 @@ function textOf(e: Exhibition | undefined): Text {
     closesOn: e?.closesOn ?? "",
     onlineExhibit: e?.onlineExhibit ?? "",
     notes: e?.notes ?? "",
+    locationId: e?.locationId ?? "",
   };
 }
 
@@ -113,7 +117,15 @@ export function exhibitionBody(
   objects: readonly ObjectRow[],
 ): Omit<Exhibition, "id" | "organizationId"> {
   return {
-    ...filled(text, ["venue", "gallery", "opensOn", "closesOn", "onlineExhibit", "notes"] as const),
+    ...filled(text, [
+      "venue",
+      "gallery",
+      "opensOn",
+      "closesOn",
+      "onlineExhibit",
+      "notes",
+      "locationId",
+    ] as const),
     number: text.number.trim(),
     title: text.title.trim(),
     type: text.type,
@@ -141,6 +153,34 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
     setText({ ...text, [key]: v });
   };
   const nameOf = (id: string) => names[id] ?? id;
+  const storage = useStorage();
+  const places = (storage.data?.locations ?? [])
+    .map((l) => l.location)
+    .filter((l) => l.kind !== "external");
+
+  async function move(action: "install" | "close") {
+    if (view === undefined) return;
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      const done = await moveExhibition(view.exhibition.id, action, view.version);
+      queries.setQueryData(exhibitionKey(done.view.exhibition.id), done.view);
+      await queries.invalidateQueries({ queryKey: EXHIBITIONS_KEY });
+      // The server may have filled in the opening or closing day too.
+      setText(textOf(done.view.exhibition));
+      const leftOut = done.left.map((l) => nameOf(l.recordId));
+      setStatus({
+        tone: "green",
+        text: `${action === "install" ? "Installed" : "Closed"}: ${String(done.moved.length)} ${
+          done.moved.length === 1 ? "object moved" : "objects moved"
+        }${leftOut.length === 0 ? "" : `; left where they were: ${leftOut.join(", ")}`}.`,
+      });
+    } catch (error) {
+      setStatus({ tone: "amber", text: `Nothing moved. ${problemText(error)}` });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -241,6 +281,17 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
           onChange={set("onlineExhibit")}
         />
         <TextInput label="Notes" value={text.notes} onChange={set("notes")} multiline />
+        {places.length === 0 ? null : (
+          <Choice
+            label="Where the objects go when installed"
+            value={text.locationId}
+            onChange={set("locationId")}
+            options={[
+              { id: "", label: "Not chosen yet" },
+              ...places.map((l) => ({ id: l.id, label: l.name })),
+            ]}
+          />
+        )}
       </div>
 
       <section aria-labelledby="curators-heading">
@@ -335,6 +386,28 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
         >
           {busy ? "Saving…" : view === undefined ? "Make the exhibition" : "Save"}
         </Button>
+        {view?.exhibition.status === "planned" && view.exhibition.locationId !== undefined ? (
+          <Button
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => {
+              void move("install");
+            }}
+          >
+            Install: move the objects there
+          </Button>
+        ) : null}
+        {view?.exhibition.status === "installed" ? (
+          <Button
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => {
+              void move("close");
+            }}
+          >
+            Close: move the objects back
+          </Button>
+        ) : null}
       </div>
       {status === undefined ? null : (
         <div role="status">
