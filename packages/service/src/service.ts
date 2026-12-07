@@ -103,6 +103,10 @@ import {
   isSessionId,
   isSiteId,
   holdsForWholeCatalog,
+  containerTrail,
+  DEFAULT_STORAGE_LEVELS,
+  indexLocations,
+  indexMoves,
   issue,
   newRecordId,
   readPlainData,
@@ -304,6 +308,7 @@ import {
   type StateListEntry,
   sql,
   MAX_AFFECTED_PUBLISHED,
+  readStorage,
 } from "@oculus/db";
 
 /**
@@ -4450,6 +4455,36 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             const templates = new Map<string, Awaited<ReturnType<typeof readTemplate>>>();
             const units: EadExportUnit[] = [];
             const notices: Issue[] = [];
+            // Where each unit is (T-133e1, D-290): staff-only, so only in this
+            // staff file, and only for units whose storage the person may see.
+            const seesStorage =
+              allowed.checker.access.systemManager ||
+              allowed.checker.access.grants.some(
+                (g) => g.scope === null && grantPermissions(g).includes("records.view"),
+              );
+            const storage = seesStorage
+              ? await readStorage(tx, who.organizationId, { lock: false })
+              : { levels: undefined, locations: [], moves: [], profiles: [] };
+            const storageIndex = indexLocations(
+              storage.levels?.definition ?? {
+                organizationId: who.organizationId,
+                levels: [...DEFAULT_STORAGE_LEVELS],
+              },
+              storage.locations.map((l) => l.definition),
+              storage.profiles.map((p) => p.definition),
+            );
+            const storageLog = storageIndex.ok
+              ? indexMoves(storageIndex.value, storage.moves)
+              : storageIndex;
+            if (seesStorage && !storageLog.ok) {
+              notices.push(
+                issue(
+                  [],
+                  "storage_unreadable",
+                  "Where the units are couldn't be read, so no containers were written.",
+                ),
+              );
+            }
             const seen = new Set<string>();
             for (const row of rows) {
               if (Date.now() > until) return exportTimeout();
@@ -4552,6 +4587,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                 level: record.level,
                 title: record.title,
                 fields,
+                ...(storageLog.ok &&
+                (allowed.checker.access.systemManager ||
+                  (record.siteId !== undefined &&
+                    holdsForWholeCatalog(allowed.checker.access, "records.view", record.siteId)))
+                  ? { containers: containerTrail(storageLog.value, record.id) }
+                  : {}),
               });
             }
             const made = findingAidFromUnits(recordId, units, {
@@ -5182,7 +5223,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...authorityOperations(run, searchTimeoutMs),
     // The Data Cleaning screen (T-138e1, D-298).
     ...dataCleaningOperations(run, searchTimeoutMs),
-    // Reconciling free-text names (T-138e2, D-303).
+    // Reconciling free-text names (T-138e2, D-319).
     ...nameOperations(run, searchTimeoutMs),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),

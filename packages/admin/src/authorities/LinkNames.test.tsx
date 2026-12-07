@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Link typed names (T-138e2, D-303): a group is linked by saving each record
+// Link typed names (T-138e2, D-319): a group is linked by saving each record
 // through PUT /api/records/:id from the version just read (If-Match), or by
 // proposing the change where the approval step holds it; a single link field
 // that already links elsewhere is left as it was; nothing else in the record

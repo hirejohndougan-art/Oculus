@@ -29,6 +29,7 @@
  * Every refusal is one of a few fixed messages naming no person, site or
  * record.
  */
+import { randomUUID } from "node:crypto";
 import {
   BUILT_IN_ROLES,
   ROLE_PERMISSIONS,
@@ -53,6 +54,7 @@ import {
   type Site,
   type SiteId,
   type UserId,
+  starterSite,
 } from "@oculus/core";
 import {
   DEFAULT_ASSIGNMENT_PAGE,
@@ -90,6 +92,7 @@ import {
   type RoleAssignmentPage,
   type SiteChoice,
   type StoredSystemSettings,
+  writeDesignDraft,
 } from "@oculus/db";
 import { RecordAccess, actorUser, notPermitted, readAccess } from "./access.js";
 import type { ServiceContext, ServiceResult } from "./service.js";
@@ -545,6 +548,13 @@ export interface PathSiteOptions {
    * their own and nothing is stored unless asked.
    */
   readonly suggest?: boolean;
+  /**
+   * Whether a new site starts with the starter page set (S-195, D-303):
+   * eight pages, the main and footer menus and a footer, saved as the
+   * site's design drafts for a manager to fill in and publish. The staff
+   * API and the Claude connector ask for it; left out, a site starts empty.
+   */
+  readonly starter?: boolean;
 }
 
 /** Refused when the settings file lists the site: its address is changed there. */
@@ -722,6 +732,28 @@ export function adminOperations(run: Runner): AdminOperations {
             allowed.value,
           );
           if (!written.ok) return written;
+        }
+        if (options?.starter === true) {
+          // Drafts only (D-149): nothing with a placeholder in it is public
+          // until a manager publishes it.
+          const starter = starterSite(randomUUID);
+          const parts = [
+            ["pages", starter.pages],
+            ["menus", starter.menus],
+            ["header_footer", starter.headerFooter],
+          ] as const;
+          for (const [part, document] of parts) {
+            const drafted = await writeDesignDraft(
+              tx,
+              organizationId,
+              id,
+              part,
+              { document, basedOn: 0 },
+              0,
+              allowed.value,
+            );
+            if (!drafted.ok) return drafted;
+          }
         }
         return { ok: true, value: Object.freeze({ ...made.value, publicPath }) };
       });

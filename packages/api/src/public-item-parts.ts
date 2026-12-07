@@ -217,14 +217,28 @@ export function itemActions(
 }
 
 /** The tab links (S-204 part 2): real links, the open one marked. */
+/**
+ * The two tabs' labels (S-213, D-305): the site's own where it renamed them
+ * (`{type}` in "about" stands for the item's type in words), else the
+ * defaults. Plain text: drawn escaped by the caller.
+ */
+export function itemTabLabels(
+  noun: string,
+  labels: { readonly about?: string; readonly details?: string } = {},
+): { readonly about: string; readonly details: string } {
+  return {
+    about: (labels.about ?? "About this {type}").replaceAll("{type}", noun),
+    details: labels.details ?? "Technical details",
+  };
+}
+
 export function itemTabs(
   recordId: string,
   tab: ItemTab,
   noun: string,
   labels: { readonly about?: string; readonly details?: string } = {},
 ): SafeHtml {
-  const about = labels.about ?? `About this ${noun}`;
-  const details = labels.details ?? "Technical details";
+  const { about, details } = itemTabLabels(noun, labels);
   const link = (t: ItemTab, label: string, href: string) =>
     t === tab
       ? html`<li><a href="${href}" aria-current="page">${label}</a></li>`

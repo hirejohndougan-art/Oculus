@@ -118,7 +118,23 @@ export interface FileReplyInput {
    * allows longer than its own deadline.
    */
   readonly deadlineMs?: number;
+  /**
+   * S-188d: how long the visitor's own browser may keep it,
+   * for a public site's images and logo, so paging back and forth or the
+   * next page doesn't ask Oculus again. `short`: five minutes (as IIIF's,
+   * so a withdrawal reaches every viewer within them); `day`: a day, only
+   * for an address whose content can't change (a versioned logo). Always
+   * `private`: never a shared cache (a site may be behind a password).
+   * Left out: `private, no-store`, as every other file.
+   */
+  readonly browserCache?: "short" | "day";
 }
+
+/** `FileReplyInput.browserCache`'s headers (S-188d). */
+export const BROWSER_CACHE_CONTROL: Readonly<Record<"short" | "day", string>> = Object.freeze({
+  short: "private, max-age=300",
+  day: "private, max-age=86400",
+});
 
 /** A file reply: made only by `fileReply`, sent only by the server. */
 export interface FileReply {
@@ -128,6 +144,8 @@ export interface FileReply {
   readonly ended?: () => void;
   /** The route's own, shorter deadline for a streamed reply (see `FileReplyInput`). */
   readonly deadlineMs?: number;
+  /** The `Cache-Control` the server sends in place of `no-store` (see `FileReplyInput.browserCache`). */
+  readonly cacheControl?: string;
 }
 
 const made = new WeakSet<object>();
@@ -298,10 +316,15 @@ export function fileReply(input: FileReplyInput): FileReply {
   ) {
     throw new Error("a file's deadline must be a whole number of milliseconds");
   }
+  const cache: unknown = input.browserCache;
+  if (cache !== undefined && cache !== "short" && cache !== "day") {
+    throw new Error("a file's browser cache is short or day");
+  }
   let told = false;
   const reply: FileReply = Object.freeze({
     headers,
     body: sent,
+    ...(cache === undefined ? {} : { cacheControl: BROWSER_CACHE_CONTROL[cache] }),
     ...(deadlineMs === undefined ? {} : { deadlineMs: deadlineMs as number }),
     ...(ended === undefined
       ? {}

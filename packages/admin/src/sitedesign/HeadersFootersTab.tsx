@@ -79,6 +79,20 @@ export function instantOf(local: string): string {
   return Number.isNaN(date.getTime()) ? local : date.toISOString();
 }
 
+/** The longest tab label (core's MAX_ITEM_TAB_LABEL, S-213). */
+export const MAX_ITEM_TAB_LABEL = 60;
+
+/** The tab labels to send (S-213): only the boxes filled in; none when both are empty. */
+export function itemTabsOf(
+  about: string,
+  details: string,
+): { about?: string; details?: string } | undefined {
+  const a = about.trim();
+  const d = details.trim();
+  if (a === "" && d === "") return undefined;
+  return { ...(a === "" ? {} : { about: a }), ...(d === "" ? {} : { details: d }) };
+}
+
 /** The notice to send: none when all three fields are empty. */
 export function noticeOf(text: string, start: string, end: string): SiteNotice | undefined {
   if (text.trim() === "" && start === "" && end === "") return undefined;
@@ -147,6 +161,10 @@ function Form(props: {
     start: props.start.notice == null ? "" : localInputOf(props.start.notice.startsAt),
     end: props.start.notice == null ? "" : localInputOf(props.start.notice.endsAt),
   }));
+  const [tabs, setTabs] = useState(() => ({
+    about: props.start.itemTabs?.about ?? "",
+    details: props.start.itemTabs?.details ?? "",
+  }));
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: async (body: SiteHeaderFooter) => {
@@ -174,11 +192,13 @@ function Form(props: {
     event.preventDefault();
     setSaved(false);
     const dated = noticeOf(notice.text, notice.start, notice.end);
+    const itemTabs = itemTabsOf(tabs.about, tabs.details);
     save.mutate(
       {
         header: { blocks: rows.header.map(blockOf) },
         footer: { blocks: rows.footer.map(blockOf) },
         ...(dated === undefined ? {} : { notice: dated }),
+        ...(itemTabs === undefined ? {} : { itemTabs }),
       },
       {
         onSuccess: () => {
@@ -237,6 +257,40 @@ function Form(props: {
         </div>
         {reasonsAt(save.error, ["headerFooter", "notice"]).length === 0 ? null : (
           <Note tone="amber">{reasonsAt(save.error, ["headerFooter", "notice"]).join(" ")}</Note>
+        )}
+      </fieldset>
+      <fieldset className={styles.menu}>
+        <legend className={records.sectionTitle}>Item page tabs</legend>
+        <p className={records.meta}>
+          The names of the two tabs on each item's page. Leave a box empty for the usual name. In
+          the first, {"{type}"} stands for the item's type, such as photograph or letter.
+        </p>
+        <div className={settings.row}>
+          <Field
+            label="First tab"
+            name="tab-about"
+            value={tabs.about}
+            maxLength={MAX_ITEM_TAB_LABEL}
+            help="Usually: About this {type}"
+            onChange={(about) => {
+              setSaved(false);
+              setTabs((old) => ({ ...old, about }));
+            }}
+          />
+          <Field
+            label="Second tab"
+            name="tab-details"
+            value={tabs.details}
+            maxLength={MAX_ITEM_TAB_LABEL}
+            help="Usually: Technical details"
+            onChange={(details) => {
+              setSaved(false);
+              setTabs((old) => ({ ...old, details }));
+            }}
+          />
+        </div>
+        {reasonsAt(save.error, ["headerFooter", "itemTabs"]).length === 0 ? null : (
+          <Note tone="amber">{reasonsAt(save.error, ["headerFooter", "itemTabs"]).join(" ")}</Note>
         )}
       </fieldset>
       {PARTS.map((part) => (

@@ -14,7 +14,7 @@
  *   D-298): `{ report, entries, total, next }`, LC terms with no URI or
  *   link labels that differ, on the working site.
  * - `GET /api/name-groups?template=&text=&link=&all=1&after=&limit=`
- *   (T-138e2, D-303): `{ groups, next, truncated, linkKinds }`, names
+ *   (T-138e2, D-319): `{ groups, next, truncated, linkKinds }`, names
  *   typed in a text field grouped by likely match. Reads only: the admin
  *   links a group through the ordinary record routes.
  *

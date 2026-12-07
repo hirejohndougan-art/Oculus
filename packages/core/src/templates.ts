@@ -179,6 +179,12 @@ export interface FieldDefinition {
   readonly maxLength?: number;
   /** `record_link` fields only: the record kinds a value may link to. Left out: any kind. */
   readonly recordKinds?: readonly RecordKind[];
+  /**
+   * `date` fields only, and only public ones (S-214, D-304): the public
+   * search offers its values as a sort ("<label>, oldest first"). Left out:
+   * not offered.
+   */
+  readonly sortable?: boolean;
 }
 
 export interface FieldTemplate {
@@ -264,7 +270,13 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "identifierTypes",
   "maxLength",
   "recordKinds",
+  "sortable",
 ]);
+/** The kinds a field may be marked sortable for (S-214, D-304). */
+export const SORTABLE_FIELD_KINDS: readonly FieldKind[] = Object.freeze(["date"]);
+/** The most fields one template may mark sortable (each is a sort choice on the public search). */
+export const MAX_SORTABLE_FIELDS = 5;
+
 /** Properties that only some kinds may have. */
 const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, readonly FieldKind[]>([
   ["options", ["list"]],
@@ -272,6 +284,8 @@ const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, rea
   ["identifierTypes", ["identifier"]],
   ["maxLength", ["text", "long_text"]],
   ["recordKinds", ["record_link"]],
+  // S-214: the kinds whose values sort (a number kind joins when T-192 adds one).
+  ["sortable", SORTABLE_FIELD_KINDS],
 ]);
 
 export function isFieldKind(value: unknown): value is FieldKind {
@@ -505,8 +519,19 @@ function checkTemplate(input: unknown, identifierCode: CodeRule): Validated<Fiel
     const seen = new Set<string>();
     let options = 0;
     let reported = false;
+    let sortable = 0;
     (fields as readonly JsonValue[]).forEach((field, i) => {
       if (issues.full) return;
+      if (isPlainObject(field) && field.sortable === true) {
+        sortable += 1;
+        if (sortable === MAX_SORTABLE_FIELDS + 1) {
+          issues.add(
+            ["fields", i, "sortable"],
+            "too_many_sortable",
+            `A template can offer at most ${String(MAX_SORTABLE_FIELDS)} fields as sorts.`,
+          );
+        }
+      }
       if (isPlainObject(field) && Object.hasOwn(field, "options")) {
         const list = field.options;
         options += Array.isArray(list) ? list.length : 0;
@@ -605,6 +630,19 @@ function checkField(
         [...path, prop],
         "not_for_kind",
         `${prop} is only for ${kinds.join(" and ")} fields, not ${kind}.`,
+      );
+    }
+  }
+  if (f.sortable !== undefined) {
+    if (typeof f.sortable !== "boolean") {
+      issues.add([...path, "sortable"], "required", "sortable must be true or false.");
+    } else if (f.sortable && f.visibility !== "public") {
+      // S-214: the sort keys go into the public search index, so only a
+      // public field's values may.
+      issues.add(
+        [...path, "sortable"],
+        "sortable_not_public",
+        "Only a public field can be offered as a sort on the public site.",
       );
     }
   }

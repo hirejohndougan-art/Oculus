@@ -1,5 +1,5 @@
 /**
- * Link names typed as text (T-138e2, D-303): choose a template, the text
+ * Link names typed as text (T-138e2, D-319): choose a template, the text
  * field where names were typed (a creator imported as plain text, say) and
  * the link field to fill; Oculus groups the names that are likely one
  * person, family, organization, place or event, and suggests authorities
