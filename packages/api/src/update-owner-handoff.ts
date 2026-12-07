@@ -219,17 +219,34 @@ export interface DbUpdateProgress {
   readonly step: DbFailedStep | null;
   /** The backup made before any change, when one was. */
   readonly backup: string | null;
+  /** When the run began working on it (S-330; missing from older scripts). */
+  readonly startedAt: string | null;
+  /** `database` (an install with database changes) or `code` (S-330: "Update now" without). */
+  readonly kind: "database" | "code";
+  /** Each step the run began, in order, with when (S-330). */
+  readonly steps: readonly { readonly step: DbFailedStep; readonly at: string }[];
+  /**
+   * The run's last sign of life: it touches the file every 15 seconds while
+   * it works (S-330), so a long step still shows it is alive.
+   */
+  readonly heartbeatAt: string | null;
 }
 
+const isIso = (t: unknown): t is string =>
+  typeof t === "string" && ISO.test(t) && !Number.isNaN(Date.parse(t));
+
 /** Checks a progress file's parsed contents; `null` for anything off. */
-export function dbUpdateProgressFrom(value: unknown): DbUpdateProgress | null {
+export function dbUpdateProgressFrom(
+  value: unknown,
+  heartbeatAt: string | null = null,
+): DbUpdateProgress | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
-  const keys = ["version", "at", "state", "commit", "step", "backup"];
+  const keys = ["version", "at", "state", "commit", "step", "backup", "startedAt", "kind", "steps"];
   if (Object.keys(v).some((k) => !keys.includes(k))) return null;
-  const { version, at, state, commit, step, backup } = v;
+  const { version, at, state, commit, step, backup, startedAt, kind, steps } = v;
   if (version !== 1) return null;
-  if (typeof at !== "string" || !ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
+  if (!isIso(at)) return null;
   if (typeof state !== "string" || !(STATES as readonly string[]).includes(state)) return null;
   if (typeof commit !== "string" || !COMMIT.test(commit)) return null;
   const s = step === undefined || step === "" ? null : step;
@@ -238,21 +255,48 @@ export function dbUpdateProgressFrom(value: unknown): DbUpdateProgress | null {
   const b = backup === undefined || backup === "" ? null : backup;
   if (b !== null && (typeof b !== "string" || !BACKUP_PATH.test(b) || b.includes("..")))
     return null;
+  const started = startedAt === undefined || startedAt === "" ? null : startedAt;
+  if (started !== null && !isIso(started)) return null;
+  const k = kind === undefined || kind === "" ? "database" : kind;
+  if (k !== "database" && k !== "code") return null;
+  const list: { step: DbFailedStep; at: string }[] = [];
+  if (steps !== undefined) {
+    if (!Array.isArray(steps) || steps.length > 20) return null;
+    for (const entry of steps as unknown[]) {
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+      const e = entry as Record<string, unknown>;
+      if (Object.keys(e).some((key) => key !== "step" && key !== "at")) return null;
+      if (typeof e.step !== "string" || !(STEPS as readonly string[]).includes(e.step)) return null;
+      if (!isIso(e.at)) return null;
+      list.push({ step: e.step as DbFailedStep, at: e.at });
+    }
+  }
   return {
     at,
     state: state as DbProgressState,
     commit,
     step: s as DbFailedStep | null,
     backup: b,
+    startedAt: started,
+    kind: k,
+    steps: list,
+    heartbeatAt,
   };
 }
 
 /** The last install's progress, or `null` (none yet, or unreadable). */
 export async function readDbUpdateProgress(statusFile: string): Promise<DbUpdateProgress | null> {
-  const text = await readSmall(handoffPaths(statusFile).progress, 2048);
+  const file = handoffPaths(statusFile).progress;
+  const text = await readSmall(file, 4096);
   if (text === null) return null;
+  let heartbeat: string | null = null;
   try {
-    return dbUpdateProgressFrom(JSON.parse(text) as unknown);
+    heartbeat = iso((await lstat(file)).mtimeMs);
+  } catch {
+    heartbeat = null;
+  }
+  try {
+    return dbUpdateProgressFrom(JSON.parse(text) as unknown, heartbeat);
   } catch {
     return null;
   }
