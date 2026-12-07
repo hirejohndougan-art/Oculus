@@ -23,6 +23,7 @@ import {
 } from "./thumbnails-in-process.js";
 import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
 import {
+  blockJpeg,
   decodeJpeg,
   flatJpeg,
   hugeGif,
@@ -34,7 +35,11 @@ import {
   makePng,
   makeWebp,
   pngBombs,
+  rawAcCode,
+  rawDcCode,
+  rawProgressiveJpeg,
   zeroPng,
+  type RawScan,
 } from "./images.fixtures.js";
 
 const MIB = 1024 * 1024;
@@ -288,21 +293,21 @@ describe("hostile and oversized images, made in process (T-111f)", () => {
     expect((await r.render("image/jpeg", makeJpeg(64, 64), 32)).ok).toBe(true);
   });
 
-  it("still makes the whole image at a listed size with regions off (S-181)", async () => {
+  it("makes not even the whole image at a listed size with regions off (S-191, D-250)", async () => {
+    // S-181 once made this one for visitors; since S-185 the item page shows
+    // the original file in process, and a decode in a visitor's request
+    // can't be stopped, so nothing is made for them here.
     const r = fresh({ regions: false });
-    const whole = { x: 0, y: 0, w: 64, h: 64, width: 32, height: 32 };
+    const whole = { x: 0, y: 0, w: 64, h: 64, width: 64, height: 64 };
     const fd = onDisk(makeJpeg(64, 64));
     try {
-      const answer = await r.renderRegion?.("image/jpeg", { fd }, whole, undefined, {
-        whole: true,
-      });
-      expect(answer?.ok).toBe(true);
-      // Not marked whole (a zoom tile): still refused.
-      const tile = await r.renderRegion?.("image/jpeg", { fd }, whole, undefined, {});
-      expect(tile === undefined ? "" : codeOf(tile)).toBe("not_here");
+      const answer = await r.renderRegion?.("image/jpeg", { fd }, whole);
+      expect(answer === undefined ? "" : codeOf(answer)).toBe("not_here");
     } finally {
       closeSync(fd);
     }
+    // Staff thumbnails are still made by the same renderer.
+    expect((await r.render("image/jpeg", makeJpeg(64, 64), 32)).ok).toBe(true);
   });
 
   it("decodes nothing more once closed, even a job already started on its way", async () => {
@@ -310,6 +315,92 @@ describe("hostile and oversized images, made in process (T-111f)", () => {
     const job = r.render("image/jpeg", makeJpeg(64, 64), 32);
     await r.close();
     expect(codeOf(await job)).toBe("busy");
+  });
+});
+
+/** An EOB run over `blocks` blocks, in runs of at most 32,767 (T.81 G.1.2.2). */
+function eobRun(blocks: number): string {
+  let out = "";
+  for (let left = blocks; left > 0;) {
+    const take = Math.min(left, 32_767);
+    const r = Math.floor(Math.log2(take));
+    out += rawAcCode(r, 0) + (r === 0 ? "" : (take - (1 << r)).toString(2).padStart(r, "0"));
+    left -= take;
+  }
+  return out;
+}
+
+/**
+ * A grey progressive JPEG of `side` × `side` built for the slowest decode
+ * (S-172): 883 scans, every AC term on its own and refined bit by bit
+ * (63 × 14), each scan over every block, all in a few tens of KB.
+ */
+function manyScans(side: number): Buffer {
+  const blocks = Math.ceil(side / 8) ** 2;
+  const scans: RawScan[] = [
+    { comps: [0], ss: 0, se: 0, ah: 0, al: 0, bits: rawDcCode(0).repeat(blocks) },
+  ];
+  for (let k = 1; k <= 63; k++) {
+    scans.push({ comps: [0], ss: k, se: k, ah: 0, al: 13, bits: eobRun(blocks) });
+    for (let al = 12; al >= 0; al--) {
+      scans.push({ comps: [0], ss: k, se: k, ah: al + 1, al, bits: eobRun(blocks) });
+    }
+  }
+  return rawProgressiveJpeg({ width: side, height: side, scans });
+}
+
+describe("a progressive file's scans in process (S-172, D-251)", () => {
+  it("answers not_here for a file of many scans before decoding it, within milliseconds", async () => {
+    // 1,400² in 883 scans: about 27 million block visits, about a second of
+    // jpeg-js's whole decode (measured 2026-12-07), in under 20 KB.
+    const bytes = manyScans(1400);
+    expect(bytes.length).toBeLessThan(32 * 1024);
+    const started = performance.now();
+    expect(codeOf(await fresh().render("image/jpeg", bytes, 480))).toBe("not_here");
+    expect(performance.now() - started).toBeLessThan(250);
+    // Where a decoder process can start, it is still made (its time limit holds it there).
+    expect(() => planDecode("image/jpeg", bytes, THUMBNAIL_LIMITS)).not.toThrow();
+  });
+
+  it("weighs each scan by its band: wide refinement scans repeated are refused too (review)", async () => {
+    // 720² grey, 990 refinement scans of coefficients 1 to 63 (EOB runs):
+    // about 15 KB, and 2.7 s of jpeg-js's whole decode when each scan was
+    // counted as one visit a block (the independent review's file).
+    const side = 720;
+    const blocks = Math.ceil(side / 8) ** 2;
+    const scans: RawScan[] = [
+      { comps: [0], ss: 0, se: 0, ah: 0, al: 0, bits: rawDcCode(0).repeat(blocks) },
+      { comps: [0], ss: 1, se: 63, ah: 0, al: 1, bits: eobRun(blocks) },
+    ];
+    while (scans.length < 990) {
+      scans.push({ comps: [0], ss: 1, se: 63, ah: 1, al: 0, bits: eobRun(blocks) });
+    }
+    const bytes = rawProgressiveJpeg({ width: side, height: side, scans });
+    expect(bytes.length).toBeLessThan(32 * 1024);
+    const started = performance.now();
+    expect(codeOf(await fresh().render("image/jpeg", bytes, 480))).toBe("not_here");
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
+  it("still makes real progressive photographs, whole and scaled", async () => {
+    const levels = (k: number, bx: number, by: number): number =>
+      (k * 70 + bx * 13 + by * 29) % 256;
+    // 3,600² is made at 1/8, which skips the AC scans: never refused for
+    // their work (review).
+    for (const side of [640, 2000, 3600]) {
+      const photo = blockJpeg(side, side, levels, { progressive: true, successive: 1 });
+      expect(codeOf(await fresh().render("image/jpeg", photo, 480)), String(side)).toBe("ok");
+    }
+  });
+
+  it("can't have its scan limit widened, and a limit of 0 or not a number allows nothing", async () => {
+    const photo = blockJpeg(64, 64, () => 128, { progressive: true });
+    const wide = fresh({ limits: { ...IN_PROCESS_LIMITS, scanWork: 1e15 } });
+    expect(codeOf(await wide.render("image/jpeg", manyScans(1400), 480))).toBe("not_here");
+    for (const scanWork of [0, -1, Number.NaN]) {
+      const none = fresh({ limits: { ...IN_PROCESS_LIMITS, scanWork } });
+      expect(codeOf(await none.render("image/jpeg", photo, 32))).toBe("not_here");
+    }
   });
 });
 
@@ -411,6 +502,65 @@ describe("choosing where images are made (T-111f)", () => {
       inProcess: () => fake("in-process"),
     });
     expect(codeOf(await r.render("image/jpeg", makeJpeg(8, 8), 32))).toBe("refused");
+    await r.close();
+  });
+  it("moves this process in process after its own decoder processes are refused twice, whatever the saved check says (S-172)", async () => {
+    let clock = 0;
+    let refuse = true;
+    const process: ThumbnailRenderer = {
+      render: () =>
+        Promise.resolve(
+          refuse ? { ok: false, code: "failed", notStarted: true } : { ok: false, code: "refused" },
+        ),
+      processesStarted: () => 0,
+      close: () => Promise.resolve(),
+    };
+    const r = createChosenRenderer({
+      // Another host's check, saved install-wide: "process".
+      choose: () => Promise.resolve("process"),
+      process: () => process,
+      inProcess: () => fake("in-process"),
+      recheckMs: 1000,
+      refusedHoldMs: 60_000,
+      now: () => clock,
+    });
+    const jpeg = makeJpeg(8, 8);
+    // Once is not enough (a passing failure).
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("failed");
+    expect(await r.where?.()).toBe("process");
+    // Twice in a row: in process here, and said so.
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("failed");
+    expect(await r.where?.()).toBe("in-process");
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("not_here");
+    // The saved check asked again meanwhile doesn't undo it.
+    clock = 30_000;
+    expect(await r.where?.()).toBe("in-process");
+    // After the hold, a decoder process is tried again.
+    clock = 61_000;
+    refuse = false;
+    expect(codeOf(await r.render("image/jpeg", jpeg, 32))).toBe("refused");
+    expect(await r.where?.()).toBe("process");
+    await r.close();
+  });
+
+  it("counts only refusals in a row: one that starts in between resets the count", async () => {
+    const results: RenderResult[] = [
+      { ok: false, code: "failed", notStarted: true },
+      { ok: false, code: "refused" },
+      { ok: false, code: "failed", notStarted: true },
+    ];
+    const process: ThumbnailRenderer = {
+      render: () => Promise.resolve(results.shift() ?? { ok: false, code: "refused" }),
+      processesStarted: () => 0,
+      close: () => Promise.resolve(),
+    };
+    const r = createChosenRenderer({
+      choose: () => Promise.resolve("process"),
+      process: () => process,
+      inProcess: () => fake("in-process"),
+    });
+    for (let k = 0; k < 3; k++) await r.render("image/jpeg", makeJpeg(8, 8), 32);
+    expect(await r.where?.()).toBe("process");
     await r.close();
   });
 });

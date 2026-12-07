@@ -131,6 +131,7 @@ import {
   artifactIconFor,
   artifactIconSvg,
   isArtifactIconId,
+  type OrganizationId,
 } from "@oculus/core";
 import {
   DEED_FORM_FILE_MAX_BYTES,
@@ -181,7 +182,11 @@ import {
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import {
+  CARD_THUMBNAIL_SIZE,
   DEED_FORM_ACTOR,
+  MAX_THUMBNAIL_SOURCE_BYTES,
+  THUMBNAIL_RETRY_MS,
+  THUMBNAIL_TYPES,
   shownScanState,
   PUBLIC_FORM_ACTOR,
   type FileStore,
@@ -1330,7 +1335,9 @@ export function sitePage(
               (f) =>
                 html`<li>
                   <a href="/records/${f.id}"
-                    ><img src="/site/images/${f.id}/${f.fileId}" alt="" /><span>${f.title}</span></a
+                    ><img src="/site/images/${f.id}/${f.fileId}?size=card" alt="" /><span
+                      >${f.title}</span
+                    ></a
                   >
                 </li>`,
             )}
@@ -1947,7 +1954,7 @@ function homeCards(cards: readonly HomeCard[]): SafeHtml {
                 ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"></span>`
                 : html`<img
                     class="home-card-picture"
-                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}"
+                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"
                     alt=""
                     loading="lazy"
                   />`
@@ -1959,6 +1966,36 @@ function homeCards(cards: readonly HomeCard[]): SafeHtml {
         </li>`,
     )}
   </ul>`;
+}
+
+/**
+ * A public card's picture (S-194, D-270): the content's cached medium
+ * thumbnail (480 pixels, M-003's cache), or `undefined`, and then the
+ * original is served. Nothing is decoded here: a miss (or a placeholder
+ * whose wait is over) leaves a note for the background job, best effort.
+ */
+async function cardPicture(
+  organizationId: OrganizationId,
+  file: { readonly sha256: string; readonly size: number; readonly mediaType: string },
+  store: FileStore,
+): Promise<Uint8Array | undefined> {
+  if (file.size > MAX_THUMBNAIL_SOURCE_BYTES) return undefined;
+  const cached = await store
+    .readThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE)
+    .catch(() => undefined);
+  if (cached instanceof Uint8Array) return cached;
+  const waiting =
+    cached === "none" ||
+    (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
+  if (!waiting) {
+    await store
+      .wantThumbnail(organizationId, file.sha256, CARD_THUMBNAIL_SIZE, {
+        mediaType: file.mediaType,
+        bytes: file.size,
+      })
+      .catch(() => undefined);
+  }
+  return undefined;
 }
 
 export function notFoundPage(look: Look): PageReply {
@@ -5215,6 +5252,21 @@ export function publicPages(options: PublicPageOptions): {
             slots.give();
           }
           if (file === undefined) throw new Refusal(404, "not_found");
+          // A card's picture (S-194, D-270): the cached 480-pixel thumbnail,
+          // made in the background job, never here; until it exists, the
+          // original, and a note so the job makes it.
+          if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
+            const card = await cardPicture(site.organizationId, file, files.store);
+            if (card !== undefined) {
+              return fileReply({
+                body: card,
+                size: card.byteLength,
+                mediaType: "image/jpeg",
+                fileName: "image",
+                disposition: "inline",
+              });
+            }
+          }
           const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
           if (open === undefined) {
             log({ event: "service_error", operation: "pageImage", name: "missing_copy" });

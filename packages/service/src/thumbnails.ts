@@ -110,6 +110,12 @@ export type RenderResult =
        */
       readonly code: "refused" | "killed" | "lost" | "failed" | "busy" | "timeout" | "not_here";
       readonly peakBytes?: number;
+      /**
+       * With `failed`: the decoder process never started (the host refused
+       * it, not for want of descriptors). What the chosen renderer counts
+       * to move this process's images in process (S-172, D-251).
+       */
+      readonly notStarted?: true;
     };
 
 /** What to render: the bytes (tests), or a descriptor open on the file (the caller closes it). */
@@ -128,12 +134,6 @@ export interface ThumbnailRenderer {
     region: RegionJob,
     /** Aborted while the job still waits: it leaves the queue, answered `busy` (S-089b2). */
     signal?: AbortSignal,
-    /**
-     * `whole`: the job is the whole image at one of `info.json`'s listed
-     * sizes, made once and cached (S-181). A renderer that makes no regions
-     * for visitors (in process) still makes these; others ignore it.
-     */
-    job?: { readonly whole?: boolean },
   ): Promise<RenderResult>;
   /** How many decoder processes it has started (one a job, two for a job killed once). */
   processesStarted(): number;
@@ -231,10 +231,16 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
   ): { readonly result: Promise<RenderResult>; readonly stop: () => void } {
     const refuse = (
       code: "busy" | "failed",
+      notStarted = false,
     ): {
       readonly result: Promise<RenderResult>;
       readonly stop: () => void;
-    } => ({ result: Promise.resolve({ ok: false, code }), stop: () => undefined });
+    } => ({
+      result: Promise.resolve(
+        notStarted ? { ok: false, code, notStarted: true } : { ok: false, code },
+      ),
+      stop: () => undefined,
+    });
     // Not while paused after running out of descriptors, nor with too few free (review 3).
     if (now() < pausedUntil) return refuse("busy");
     const free = descriptorsFree();
@@ -245,9 +251,17 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
       child = (options.spawn ?? spawnDecoder)({ fd, killAt, heapMiB });
     } catch (error) {
       // No process at all (ENOMEM under strict overcommit, say): says nothing about the image.
-      if (outOfDescriptors(error)) pausedUntil = now() + DESCRIPTOR_PAUSE_MS;
-      return refuse("failed");
+      if (outOfDescriptors(error)) {
+        pausedUntil = now() + DESCRIPTOR_PAUSE_MS;
+        return refuse("failed");
+      }
+      return refuse("failed", true);
     }
+    // Whether it started: an error before then is the host refusing it (S-172).
+    let spawned = false;
+    child.once("spawn", () => {
+      spawned = true;
+    });
     const pid = child.pid ?? -1;
     const parentWatches = options.parentWatch ?? procMemory("self") !== undefined;
     let baseline: number | undefined;
@@ -282,8 +296,14 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
     };
     // Listened for first: a spawn that failed reports it here, never as an unhandled error.
     child.on("error", (error) => {
-      if (outOfDescriptors(error)) pausedUntil = now() + DESCRIPTOR_PAUSE_MS;
-      end({ ok: false, code: "failed" });
+      if (outOfDescriptors(error)) {
+        pausedUntil = now() + DESCRIPTOR_PAUSE_MS;
+        end({ ok: false, code: "failed" });
+        return;
+      }
+      end(
+        spawned ? { ok: false, code: "failed" } : { ok: false, code: "failed", notStarted: true },
+      );
     });
     /** Whether its watchdog has taken the job (its baseline and deadline set). */
     let acknowledged = false;
