@@ -152,7 +152,9 @@
  * dry run) and `POST /api/ead-imports` (the import) take the file as a raw
  * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
  * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
- * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
+ * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`);
+ * `?from=marc` takes one MARC 21 record (MARCXML or `.mrc`) instead, read
+ * into EAD 2002 first (T-135b, D-325).
  * The same file again is `409 already_imported` unless `asCopy=1`. With a
  * virus scanner set up the file is scanned before anything is imported
  * (S-074): `422 infected_file`, `413 too_large_to_scan`, `503 scan_failed`.
@@ -202,6 +204,7 @@ import {
   type RecordId,
   grantPermissions,
   reportCsv,
+  marcToEad,
   STANDARD_PRESETS,
   agentToEacCpf,
   writeEacCpf,
@@ -1260,6 +1263,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     const identifierType = queryText(request, "identifierType");
     const fillMissing = flag("fillMissing");
     const asCopy = flag("asCopy");
+    // `?from=marc` (T-135b): the upload is one MARC record, not EAD.
+    const from = queryText(request, "from");
+    if (from !== undefined && from !== "marc") throw new Refusal(400, "bad_query");
     const fileName = uploadName(request);
     const declared = upload.declaredBytes;
     if (declared === 0) throw new Refusal(400, "empty_file");
@@ -1287,10 +1293,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }
     if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
     if (size === 0) throw new Refusal(400, "empty_file");
+    let content: Uint8Array = Buffer.concat(parts, size);
+    let name = fileName;
+    if (from === "marc") {
+      // A MARC record (T-135b, D-325), read into EAD 2002 and imported as one.
+      const converted = marcToEad(content);
+      if (!converted.ok) {
+        reply.status(422);
+        return { refusal: { error: "invalid", issues: converted.issues } };
+      }
+      content = new TextEncoder().encode(converted.value.xml);
+      name = `${fileName}.ead.xml`;
+    }
     return {
       input: {
-        content: Buffer.concat(parts, size),
-        fileName,
+        content,
+        fileName: name,
         templateKey: template,
         ...(identifierType === undefined ? {} : { identifierType }),
         ...(fillMissing === undefined ? {} : { fillMissing }),

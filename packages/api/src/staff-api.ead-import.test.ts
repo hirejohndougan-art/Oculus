@@ -590,3 +590,75 @@ describe("EAD import as a background job (S-097b, D-197)", () => {
     expect(await units(w.a)).toBe(before);
   }, 120_000);
 });
+
+// T-135b (D-325): one MARC record imported through the EAD import.
+describe("MARC import (?from=marc)", () => {
+  beforeAll(async () => {
+    tokens.marc1 = (await fullSession(w.db, w.cataloger, w.a)).token;
+    tokens.marc2 = (await fullSession(w.db, w.cataloger, w.a)).token;
+  });
+
+  const MARC = Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8"?>
+<collection xmlns="http://www.loc.gov/MARC21/slim">
+  <record>
+    <leader>00000npcaa2200000 c 4500</leader>
+    <controlfield tag="001">invented-marc-1</controlfield>
+    <datafield tag="099" ind1=" " ind2="9"><subfield code="a">MS-77</subfield></datafield>
+    <datafield tag="245" ind1="0" ind2="0"><subfield code="a">Invented lighthouse papers,</subfield><subfield code="f">1890-1920</subfield></datafield>
+    <datafield tag="300" ind1=" " ind2=" "><subfield code="a">2 boxes</subfield></datafield>
+    <datafield tag="520" ind1="2" ind2=" "><subfield code="a">Logbooks of an invented lighthouse.</subfield></datafield>
+    <datafield tag="590" ind1=" " ind2=" "><subfield code="a">Staff only (Appraisal): Invented value notes.</subfield></datafield>
+    <datafield tag="024" ind1="7" ind2=" "><subfield code="a">ark:/99999/fk4marc</subfield></datafield>
+  </record>
+</collection>`,
+    "utf8",
+  );
+
+  it("plans one record as a unit, keeping a field with no place as a note", async () => {
+    const before = await units(w.a);
+    const r = await plan({
+      body: MARC,
+      query: "template=t-unit&from=marc",
+      name: "lighthouse.xml",
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(JSON.stringify(r.json)).toContain("Invented lighthouse papers");
+    expect(await units(w.a)).toBe(before);
+  });
+
+  it("imports it as a draft, once", async () => {
+    const before = await units(w.a);
+    const r = await importIt({
+      as: "marc1",
+      body: MARC,
+      query: "template=t-unit&from=marc",
+      name: "lighthouse.xml",
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect(await units(w.a)).toBe(before + 1);
+    const [row] = await w.db.rows<{ state: string; fields: string }>(sql`
+      SELECT workflow_state AS state, fields::text AS fields FROM public.records
+      WHERE organization_id = ${w.a}::uuid AND title = 'Invented lighthouse papers'`);
+    expect(row?.state).toBe("draft");
+    const again = await importIt({
+      as: "marc2",
+      body: MARC,
+      query: "template=t-unit&from=marc",
+      name: "lighthouse.xml",
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it("refuses what isn't one MARC record, and an unknown source", async () => {
+    const r = await plan({ body: FILE, query: "template=t-unit&from=marc" });
+    expect(r.status).toBe(422);
+    const two = Buffer.from(
+      MARC.toString("utf8").replace("</record>", "</record><record><leader/></record>"),
+    );
+    const t = await plan({ body: two, query: "template=t-unit&from=marc" });
+    expect(t.status).toBe(422);
+    expect(JSON.stringify(t.json)).toContain("one_record_only");
+    expect((await plan({ body: MARC, query: "template=t-unit&from=dublin" })).status).toBe(400);
+  });
+});
