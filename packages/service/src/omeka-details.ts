@@ -254,8 +254,7 @@ export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
         const current = stored.value.template;
         const notes = current.fields.find((f) => f.key === notesField);
         if (
-          notes === undefined ||
-          notes.visibility !== "staff" ||
+          notes?.visibility !== "staff" ||
           notes.repeatable ||
           (notes.kind !== "long_text" && notes.kind !== "text")
         ) {
@@ -452,7 +451,7 @@ async function moveOne(
   if (!read.ok) return done(read.issues[0]?.code ?? "refused");
   const record = read.value.record;
   if (record.templateKey !== template.key) return done("unchanged");
-  const plan = planRecord(record.fields as Record<string, JsonValue>, template, notesField);
+  const plan = planRecord(record.fields, template, notesField);
   if (!plan.changed) return done("unchanged");
   const moved = plan.moves.map((m) => m.field);
   const draft = { ...record, fields: plan.fields };
