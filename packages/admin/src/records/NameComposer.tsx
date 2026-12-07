@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { Button } from "../components/ui";
 import { TextInput } from "./controls";
-import { EMPTY_NAME_PARTS, composeName, type NameParts } from "./nameComposer";
+import { EMPTY_NAME_PARTS, composeName, type NameParts } from "./nameParts";
 import styles from "./Records.module.css";
 
 export function NameComposer(props: {

@@ -1,7 +1,7 @@
 // The browser's name composer gives what core's gives (T-138b2, D-295).
 import { describe, expect, it } from "vitest";
 import { composeAuthorizedName } from "@oculus/core";
-import { EMPTY_NAME_PARTS, composeName, type NameParts } from "./nameComposer";
+import { EMPTY_NAME_PARTS, composeName, type NameParts } from "./nameParts";
 
 const CASES: readonly [string, Partial<NameParts>][] = [
   ["person", { name: "Cadell", forenames: "T.", fullerForm: "Thomas", dates: "1742-1802" }],

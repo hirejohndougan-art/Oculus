@@ -4,7 +4,7 @@
  * show the name as it is typed without a request. The order is LCNAF's:
  * persons `Surname, Forenames (Fuller form), Title, Dates`; families
  * `Surname (Family : Dates : Place : Prominent member)`; organizations
- * `Name. Subordinate. Subordinate (Place : Dates)`. nameComposer.test.ts
+ * `Name. Subordinate. Subordinate (Place : Dates)`. nameParts.test.ts
  * checks it gives what core gives. The server checks the title it becomes
  * like any other.
  */
