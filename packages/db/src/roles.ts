@@ -194,8 +194,18 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // deleted. A gift's history is the migration's trigger's.
   gift_designations: ["INSERT", "UPDATE"],
   gifts: ["INSERT", "UPDATE"],
+  // Pledges (T-142d): made and changed, never deleted.
+  pledges: ["INSERT", "UPDATE"],
+  // Volunteers and their hours (T-142e): made and changed, never deleted.
+  volunteers: ["INSERT", "UPDATE"],
+  volunteer_hours: ["INSERT", "UPDATE"],
   // Collection management events (T-159a, D-331): only ever added.
   collection_events: ["INSERT"],
+  // Reading-room researchers (T-198a, D-344): made, changed and deleted on
+  // request; their visits added and removed; the change log insert only.
+  researchers: ["INSERT", "UPDATE", "DELETE"],
+  researcher_visits: ["INSERT", "DELETE"],
+  researcher_events: ["INSERT"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while

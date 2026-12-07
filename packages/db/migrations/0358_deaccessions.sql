@@ -1,4 +1,4 @@
--- Deaccessioning (T-146a, D-339; core: deaccessions.ts). Built as 0333; numbered 0348 at the merge (main reached 0346, and 0347 was reserved).
+-- Deaccessioning (T-146a, D-339; core: deaccessions.ts). Built as 0333; numbered 0358 at the merge (main moved past each earlier number first).
 --
 -- STAFF ONLY: reasons, recipients, proceeds and notes. The public reader
 -- (D-080) has no privilege on any table here, and nothing public reads them.

@@ -13,6 +13,9 @@
  * - `readGiftHistory` reads one's saved versions, oldest first.
  * - `designationTotals` sums the gifts (not voided) to each fund or campaign,
  *   in one grouped query.
+ * - Pledges (T-142d, `0347_pledges.sql`): `readPledges`, `readPledge`,
+ *   `insertPledge`, `updatePledge`, `readPledgeHistory`; `pledgePayments`
+ *   reads the amounts of the gifts paying some pledges.
  * - `lockGiftDesignations` holds the count-then-insert of funds and
  *   campaigns against another transaction's (advisory lock 344).
  *
@@ -30,7 +33,10 @@ import {
   type GiftFund,
   type Money,
   type OrganizationId,
+  type Pledge,
   type RecordId,
+  MAX_AGENT_PLEDGES,
+  isPledgeId,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
@@ -99,7 +105,10 @@ function refused<T>(error: unknown): GiftSaveOutcome<T> {
       return {
         ok: false,
         code:
-          e.constraint === "gifts_fund" || e.constraint === "gifts_campaign"
+          e.constraint === "gifts_fund" ||
+          e.constraint === "gifts_campaign" ||
+          e.constraint === "pledges_fund" ||
+          e.constraint === "pledges_campaign"
             ? "missing_designation"
             : "missing_agent",
       };
@@ -330,4 +339,155 @@ export async function designationTotals(
     out.set(r.key, entry);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Pledges (T-142d)
+
+/** An agent's pledges, newest first (at most `MAX_AGENT_PLEDGES`). */
+export async function readPledges(
+  db: Queryable,
+  organizationId: OrganizationId,
+  agentId: RecordId,
+): Promise<readonly StoredGift[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(agentId)) return Object.freeze([]);
+  const rows = await db.rows<GiftRow>(sql`
+    SELECT ${GIFT_COLUMNS} FROM public.pledges
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${agentId}::uuid
+    ORDER BY definition ->> 'pledgedOn' DESC, created_at DESC, id
+    LIMIT ${MAX_AGENT_PLEDGES}::integer`);
+  return Object.freeze(rows.map(storedGift));
+}
+
+/** One pledge, or undefined (another organization's is undefined too). */
+export async function readPledge(
+  db: Queryable,
+  organizationId: OrganizationId,
+  pledgeId: string,
+): Promise<StoredGift | undefined> {
+  if (!isOrganizationId(organizationId) || !isPledgeId(pledgeId)) return undefined;
+  const [row] = await db.rows<GiftRow>(sql`
+    SELECT ${GIFT_COLUMNS} FROM public.pledges
+    WHERE organization_id = ${organizationId}::uuid AND id = ${pledgeId}::uuid`);
+  return row === undefined ? undefined : storedGift(row);
+}
+
+/** Saves a new pledge. */
+export async function insertPledge(
+  db: Queryable,
+  pledge: Pledge,
+  userId: string,
+): Promise<GiftSaveOutcome<StoredGift>> {
+  try {
+    const [row] = await db.rows<GiftRow>(sql`
+      INSERT INTO public.pledges
+        (organization_id, id, agent_id, fund_key, campaign_key, definition, created_by, updated_by)
+      VALUES (${pledge.organizationId}::uuid, ${pledge.id}::uuid, ${pledge.agentId}::uuid,
+              ${pledge.fundKey ?? null}, ${pledge.campaignKey ?? null},
+              ${JSON.stringify(pledge)}::jsonb, ${userId}::uuid, ${userId}::uuid)
+      RETURNING ${GIFT_COLUMNS}`);
+    if (row === undefined) throw new Error("the pledge was not saved");
+    return { ok: true, value: storedGift(row) };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Replaces the pledge's definition if its version is still `expectedVersion`. */
+export async function updatePledge(
+  db: Queryable,
+  pledge: Pledge,
+  userId: string,
+  expectedVersion: number,
+): Promise<GiftSaveOutcome<StoredGift>> {
+  try {
+    const [row] = await db.rows<GiftRow>(sql`
+      UPDATE public.pledges
+      SET definition = ${JSON.stringify(pledge)}::jsonb, fund_key = ${pledge.fundKey ?? null},
+          campaign_key = ${pledge.campaignKey ?? null}, version = version + 1,
+          updated_by = ${userId}::uuid
+      WHERE organization_id = ${pledge.organizationId}::uuid AND id = ${pledge.id}::uuid
+        AND agent_id = ${pledge.agentId}::uuid AND version = ${expectedVersion}
+      RETURNING ${GIFT_COLUMNS}`);
+    return row === undefined
+      ? { ok: false, code: "version_conflict" }
+      : { ok: true, value: storedGift(row) };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** A pledge's latest saved versions, oldest first (empty for another organization's). */
+export async function readPledgeHistory(
+  db: Queryable,
+  organizationId: OrganizationId,
+  pledgeId: string,
+): Promise<readonly StoredGiftVersion[]> {
+  if (!isOrganizationId(organizationId) || !isPledgeId(pledgeId)) return Object.freeze([]);
+  const rows = await db.rows<{
+    version: number;
+    definition: unknown;
+    saved_by: string;
+    saved_at: string;
+  }>(sql`
+    SELECT version, definition, saved_by::text AS saved_by,
+           to_char(saved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS saved_at
+    FROM public.pledge_versions
+    WHERE organization_id = ${organizationId}::uuid AND pledge_id = ${pledgeId}::uuid
+    ORDER BY version DESC
+    LIMIT ${MAX_GIFT_VERSIONS}::integer`);
+  rows.reverse();
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        version: r.version,
+        definition: r.definition,
+        savedBy: r.saved_by,
+        savedAt: r.saved_at,
+      }),
+    ),
+  );
+}
+
+/**
+ * The gifts paying each of `pledgeIds` (at most 1,000 pledges), by pledge:
+ * each gift's amount and whether it was voided, read through the
+ * `gifts_pledge` index; only gifts of the pledge's own giver count.
+ */
+export async function pledgePayments(
+  db: Queryable,
+  organizationId: OrganizationId,
+  pledgeIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly { amount: Money; voided?: true }[]>> {
+  const ids = [...new Set(pledgeIds)].filter((id) => isPledgeId(id)).slice(0, 1_000);
+  const out = new Map<string, { amount: Money; voided?: true }[]>();
+  if (!isOrganizationId(organizationId) || ids.length === 0) return out;
+  const rows = await db.rows<{ pledge: string; amount: Money; voided: boolean }>(sql`
+    SELECT g.definition ->> 'pledgeId' AS pledge, g.definition -> 'amount' AS amount,
+           coalesce((g.definition ->> 'voided')::boolean, false) AS voided
+    FROM public.gifts g
+    JOIN public.pledges p
+      ON p.organization_id = g.organization_id AND p.id::text = g.definition ->> 'pledgeId'
+         AND p.agent_id = g.agent_id
+    WHERE g.organization_id = ${organizationId}::uuid AND g.definition ? 'pledgeId'
+      AND (g.definition ->> 'pledgeId') = ANY(${ids}::text[])`);
+  for (const r of rows) {
+    const list = out.get(r.pledge) ?? [];
+    list.push(r.voided ? { amount: r.amount, voided: true } : { amount: r.amount });
+    out.set(r.pledge, list);
+  }
+  return out;
+}
+
+/** Holds the pledge's row against a change until this transaction ends (a gift paying it). */
+export async function lockPledge(
+  db: Queryable,
+  organizationId: OrganizationId,
+  pledgeId: string,
+): Promise<void> {
+  if (!isOrganizationId(organizationId) || !isPledgeId(pledgeId)) return;
+  await db.rows(sql`
+    SELECT 1 FROM public.pledges
+    WHERE organization_id = ${organizationId}::uuid AND id = ${pledgeId}::uuid
+    FOR SHARE`);
 }

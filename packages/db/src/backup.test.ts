@@ -32,7 +32,7 @@ import {
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   STANDARD_PRESETS,
   createRecord,
@@ -96,6 +96,22 @@ import {
   saveIdentifiersDirectly,
 } from "./test-database.fixtures.js";
 import { readTerms, refreshRecordTerms, saveTerm } from "./vocabularies.js";
+
+// Every connection in this file behaves like a PostgreSQL built without
+// libxml, as SiteGround's is (S-327, D-347): a statement that calls an XML
+// function fails with 0A000, so backups, restores, their checks and the
+// migrations they run must use none.
+vi.mock("./client.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./client.js")>();
+  const { withoutXml } = await import("./no-xml.fixtures.js");
+  return {
+    ...real,
+    openDatabase: (...args: Parameters<typeof real.openDatabase>) =>
+      withoutXml(real.openDatabase(...args)),
+    openSession: async (...args: Parameters<typeof real.openSession>) =>
+      withoutXml(await real.openSession(...args)),
+  };
+});
 
 const T = "2026-11-20T16:05:00.000Z";
 /** An obviously fake password: the test server uses trust authentication and ignores it. */
@@ -346,29 +362,44 @@ async function populated(): Promise<{ testDb: TestDatabase; sample: Sample }> {
   return { testDb, sample };
 }
 
-/** XML's escapes, undone (query_to_xml escapes the text it returns). */
-function unescapeXml(text: string): string {
-  return text.replace(/&(lt|gt|amp|quot|apos|#x[0-9a-fA-F]+|#[0-9]+);/g, (_, name: string) => {
-    if (name.startsWith("#x")) return String.fromCodePoint(parseInt(name.slice(2), 16));
-    if (name.startsWith("#")) return String.fromCodePoint(parseInt(name.slice(1), 10));
-    return { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" }[name] ?? "";
-  });
-}
-
-/** Every row of every table, as text, sorted: table-driven, so new tables are covered. */
+/**
+ * Every row of every table, as text, sorted: table-driven, so new tables are
+ * covered. No XML (D-347): a PL/pgSQL block reads each table into a setting of
+ * this one connection.
+ */
 async function everyRow(db: Database): Promise<Record<string, string[]>> {
-  const tables = await tableSummaries(db);
-  const out: Record<string, string[]> = {};
-  for (const table of tables) {
-    const [schema, name] = table.name.split(".");
-    const rows = await db.rows<{ row: string }>(sql`
-      SELECT r.row::pg_catalog.text AS row FROM pg_catalog.unnest(pg_catalog.xpath('/table/row/r/text()',
-        pg_catalog.query_to_xml(pg_catalog.format(
-          'SELECT ROW(oculus_test_row.*)::pg_catalog.text AS r FROM %I.%I AS oculus_test_row', ${schema ?? ""}::text, ${name ?? ""}::text),
-          false, false, ''))) AS r(row)`);
-    out[table.name] = rows.map((r) => unescapeXml(r.row)).sort();
-  }
-  return out;
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`
+      DO $oculus_test$
+      DECLARE
+        t record;
+        table_list pg_catalog.jsonb := '{}'::pg_catalog.jsonb;
+        table_rows pg_catalog.jsonb;
+      BEGIN
+        FOR t IN
+          SELECT n.nspname AS s, c.relname AS r FROM pg_catalog.pg_class c
+          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.relkind IN ('r', 'p')
+            AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
+        LOOP
+          EXECUTE pg_catalog.format(
+            'SELECT COALESCE(pg_catalog.jsonb_agg(ROW(oculus_test_row.*)::pg_catalog.text), ''[]'') FROM %I.%I AS oculus_test_row',
+            t.s, t.r) INTO table_rows;
+          table_list := table_list || pg_catalog.jsonb_build_object(t.s || '.' || t.r, table_rows);
+        END LOOP;
+        PERFORM pg_catalog.set_config('oculus.test_rows', table_list::pg_catalog.text, true);
+      END
+      $oculus_test$`);
+    const [row] = await tx.rows<{ found: string }>(
+      sql`SELECT pg_catalog.current_setting('oculus.test_rows') AS found`,
+    );
+    const found = JSON.parse(row?.found ?? "{}") as Record<string, string[]>;
+    const out: Record<string, string[]> = {};
+    for (const name of Object.keys(found).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      out[name] = [...(found[name] ?? [])].sort();
+    }
+    return out;
+  });
 }
 
 /** The backup file with its manifest replaced (and its hash recomputed, as an editor would). */

@@ -79,6 +79,7 @@ export type {
 export {
   MAX_RECORD_EVENTS,
   insertCollectionEvent,
+  insertCollectionEvents,
   readCollectionEvent,
   readCollectionEvents,
 } from "./collection-events.js";
@@ -87,6 +88,13 @@ export {
   countGiftDesignations,
   designationTotals,
   insertGift,
+  insertPledge,
+  lockPledge,
+  pledgePayments,
+  readPledge,
+  readPledgeHistory,
+  readPledges,
+  updatePledge,
   lockGiftDesignations,
   readGift,
   readGiftDesignations,
@@ -101,3 +109,13 @@ export type {
   StoredGiftDesignation,
   StoredGiftVersion,
 } from "./gifts.js";
+export {
+  readVolunteer,
+  readVolunteerHours,
+  readVolunteerHoursEntry,
+  saveVolunteer,
+  saveVolunteerHoursEntry,
+  volunteerHoursByYear,
+  volunteerHoursTotal,
+} from "./volunteers.js";
+export type { StoredVolunteerRow, VolunteerSaveOutcome } from "./volunteers.js";
