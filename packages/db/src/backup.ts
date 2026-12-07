@@ -162,34 +162,137 @@ export function windowsInstallBins(env: Record<string, string | undefined>): str
   return found.sort((a, b) => b.major - a.major).map((f) => f.dir);
 }
 
-/** The directory holding `tools`, from PG_BIN or `pg_config --bindir` (or, on Windows, the usual install folders). */
+/**
+ * The folders where PostgreSQL's own packages keep each major version's
+ * tools side by side (S-175, D-271), newest major first: Debian and Ubuntu
+ * (`/usr/lib/postgresql/<major>/bin`), the PostgreSQL yum repository
+ * (`/usr/pgsql-<major>/bin`) and Homebrew (`.../opt/postgresql@<major>/bin`).
+ * A shared host that has several versions installed often puts only an old
+ * one on PATH, so the newest that matches the server is looked for here.
+ */
+export const VERSIONED_INSTALLS: readonly { parent: string; name: RegExp; bin: string }[] = [
+  { parent: "/usr/lib/postgresql", name: /^(\d+)$/, bin: "bin" },
+  { parent: "/usr", name: /^pgsql-(\d+)$/, bin: "bin" },
+  { parent: "/opt/homebrew/opt", name: /^postgresql@(\d+)$/, bin: "bin" },
+  { parent: "/usr/local/opt", name: /^postgresql@(\d+)$/, bin: "bin" },
+];
+
+/** The versioned install folders that exist (see VERSIONED_INSTALLS), newest major first. */
+export function versionedInstallBins(
+  installs: readonly { parent: string; name: RegExp; bin: string }[] = VERSIONED_INSTALLS,
+): string[] {
+  const found: { dir: string; major: number }[] = [];
+  for (const install of installs) {
+    let names: string[];
+    try {
+      names = readdirSync(install.parent);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const match = install.name.exec(name);
+      if (match?.[1] !== undefined) {
+        found.push({ dir: join(install.parent, name, install.bin), major: Number(match[1]) });
+      }
+    }
+  }
+  return found.sort((a, b) => b.major - a.major).map((f) => f.dir);
+}
+
+/** Where to look for the tools, in order (S-175). */
+export interface ToolSearch {
+  /** The versioned install folders to try (default: VERSIONED_INSTALLS that exist). */
+  versioned?: () => string[];
+  platform?: NodeJS.Platform;
+}
+
+/**
+ * Every folder holding all of `tools`, in the order they are tried: PG_BIN
+ * alone when it is set (a person's choice is never second-guessed); else
+ * `pg_config --bindir`, the folders on PATH, the versioned install folders
+ * (newest first) and, on Windows, the EDB installer's folders. Duplicates
+ * are dropped.
+ */
+export async function toolCandidates(
+  env: Record<string, string | undefined>,
+  tools: readonly string[],
+  search: ToolSearch = {},
+): Promise<string[]> {
+  const platform = search.platform ?? process.platform;
+  const usable = (dir: string): boolean =>
+    dir !== "" && tools.every((tool) => existsSync(join(dir, executable(tool, platform))));
+  const fromEnv = env.PG_BIN;
+  if (fromEnv !== undefined && fromEnv !== "") return usable(fromEnv) ? [fromEnv] : [];
+  const dirs: string[] = [];
+  try {
+    dirs.push((await run("pg_config", ["--bindir"], toolPathEnvironment(env))).trim());
+  } catch {
+    // Not on PATH: the other places below.
+  }
+  const path = env.PATH ?? env.Path ?? "";
+  dirs.push(...path.split(platform === "win32" ? ";" : ":"));
+  dirs.push(...(search.versioned ?? versionedInstallBins)());
+  if (platform === "win32") dirs.push(...windowsInstallBins(env));
+  const seen = new Set<string>();
+  return dirs.filter((dir) => {
+    if (seen.has(dir) || !usable(dir)) return false;
+    seen.add(dir);
+    return true;
+  });
+}
+
+function noTools(env: Record<string, string | undefined>, tools: readonly string[]): BackupError {
+  const wanted = tools.join(" and ");
+  const fromEnv = env.PG_BIN;
+  if (fromEnv !== undefined && fromEnv !== "") {
+    return new BackupError("no_tools", `PG_BIN is set, but ${wanted} are not in ${fromEnv}.`);
+  }
+  return new BackupError(
+    "no_tools",
+    `Could not find ${wanted}. Install the PostgreSQL client tools (so \`pg_config --bindir\` finds them) or set PG_BIN to their directory.`,
+  );
+}
+
+/** The directory holding `tools`: the first of toolCandidates. */
 export async function findTools(
   env: Record<string, string | undefined>,
   tools: readonly string[],
   platform: NodeJS.Platform = process.platform,
+  search: ToolSearch = {},
 ): Promise<string> {
-  const usable = (dir: string): boolean =>
-    tools.every((tool) => existsSync(join(dir, executable(tool, platform))));
-  const wanted = tools.join(" and ");
-  const fromEnv = env.PG_BIN;
-  if (fromEnv !== undefined && fromEnv !== "") {
-    if (usable(fromEnv)) return fromEnv;
-    throw new BackupError("no_tools", `PG_BIN is set, but ${wanted} are not in ${fromEnv}.`);
+  const dirs = await toolCandidates(env, tools, { ...search, platform });
+  if (dirs[0] === undefined) throw noTools(env, tools);
+  return dirs[0];
+}
+
+/**
+ * The first folder (in toolCandidates' order) whose `tools[0]` is at least
+ * `minMajor`, with its version; when none is, the newest one found, so the
+ * caller can say how far short it is (S-175). Throws `no_tools` when there are
+ * none at all, and passes over a folder whose tool won't report a version.
+ */
+export async function findToolsAtLeast(
+  env: Record<string, string | undefined>,
+  tools: readonly string[],
+  minMajor: number,
+  search: ToolSearch = {},
+): Promise<{ dir: string; text: string; major: number }> {
+  const dirs = await toolCandidates(env, tools, search);
+  const [tool] = tools;
+  if (tool === undefined) throw noTools(env, tools);
+  let best: { dir: string; text: string; major: number } | undefined;
+  for (const dir of dirs) {
+    let version: { text: string; major: number };
+    try {
+      version = await toolVersion(dir, tool, env);
+    } catch {
+      continue;
+    }
+    if (version.major >= minMajor) return { dir, ...version };
+    if (best === undefined || version.major > best.major) best = { dir, ...version };
   }
-  try {
-    const dir = (await run("pg_config", ["--bindir"], toolPathEnvironment(env))).trim();
-    if (usable(dir)) return dir;
-  } catch {
-    // Not on PATH: the Windows install folders, then the error below.
-  }
-  if (platform === "win32") {
-    const dir = windowsInstallBins(env).find(usable);
-    if (dir !== undefined) return dir;
-  }
-  throw new BackupError(
-    "no_tools",
-    `Could not find ${wanted}. Install the PostgreSQL client tools (so \`pg_config --bindir\` finds them) or set PG_BIN to their directory.`,
-  );
+  if (best === undefined) throw noTools(env, tools);
+  return best;
 }
 
 function toolPathEnvironment(env: Record<string, string | undefined>): Record<string, string> {
@@ -221,9 +324,13 @@ export function toolMajor(versionText: string): number | undefined {
   return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
-async function toolVersion(bin: string, tool: string): Promise<{ text: string; major: number }> {
+async function toolVersion(
+  bin: string,
+  tool: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ text: string; major: number }> {
   const text = (
-    await run(join(bin, executable(tool)), ["--version"], toolPathEnvironment(process.env))
+    await run(join(bin, executable(tool)), ["--version"], toolPathEnvironment(env))
   ).trim();
   const major = toolMajor(text);
   if (major === undefined) {
@@ -862,8 +969,8 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
   const file = resolve(options.file);
   const connection = resolveOrRefuse(options.connectionString);
   await mustNotExist(file);
-  const bin = await findTools(env, ["pg_dump"]);
-  const pgDump = await toolVersion(bin, "pg_dump");
+  let bin = await findTools(env, ["pg_dump"]);
+  let pgDump = await toolVersion(bin, "pg_dump", env);
   checkSystemRoots(connection, "pg_dump", pgDump.major);
   if (stopped(signal)) throw interrupted("no backup was written.");
 
@@ -877,6 +984,19 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
   try {
     const server = await serverVersion(session);
     const serverMajor = Math.floor(server.num / 10000);
+    if (pgDump.major < serverMajor) {
+      // An older pg_dump came first (often the one on PATH): a host with
+      // several versions may have a matching one elsewhere (S-175).
+      const newer = await findToolsAtLeast(env, ["pg_dump"], serverMajor);
+      if (newer.major >= serverMajor) {
+        checkSystemRoots(connection, "pg_dump", newer.major);
+        bin = newer.dir;
+        pgDump = { text: newer.text, major: newer.major };
+        log(
+          `Using pg_dump ${String(newer.major)} from ${newer.dir} (the first one found was older than the server).`,
+        );
+      }
+    }
     if (pgDump.major < serverMajor) {
       throw new BackupError(
         "tools_too_old",
@@ -1224,10 +1344,13 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       `--no-privileges drops the backup's REVOKEs and default privileges as well as its GRANTs, which would leave these open: ${manifest.objects.revokes.join("; ")}. Create the roles the backup names and restore without --no-privileges.`,
     );
   }
-  const bin = await findTools(env, ["pg_restore"]);
-  const pgRestore = await toolVersion(bin, "pg_restore");
-  checkSystemRoots(connection, "pg_restore", pgRestore.major);
   const dumpMajor = toolMajor(manifest.pgDumpVersion) ?? Number.MAX_SAFE_INTEGER;
+  // The first pg_restore at least as new as the pg_dump that made the file
+  // (S-175), else the newest there is, refused just below.
+  const found = await findToolsAtLeast(env, ["pg_restore"], dumpMajor);
+  let bin = found.dir;
+  let pgRestore = { text: found.text, major: found.major };
+  checkSystemRoots(connection, "pg_restore", pgRestore.major);
   if (pgRestore.major < dumpMajor) {
     throw new BackupError(
       "tools_too_old",
@@ -1251,6 +1374,14 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
              pg_catalog.set_config('idle_in_transaction_session_timeout', '0', false)`);
     const server = await serverVersion(session);
     const serverMajor = Math.floor(server.num / 10000);
+    if (pgRestore.major < serverMajor) {
+      const newer = await findToolsAtLeast(env, ["pg_restore"], serverMajor);
+      if (newer.major >= serverMajor) {
+        checkSystemRoots(connection, "pg_restore", newer.major);
+        bin = newer.dir;
+        pgRestore = { text: newer.text, major: newer.major };
+      }
+    }
     if (pgRestore.major < serverMajor) {
       throw new BackupError(
         "tools_too_old",
