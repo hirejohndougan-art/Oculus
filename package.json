@@ -31,6 +31,7 @@
     "audit": "npm audit --audit-level=high",
     "licenses": "node scripts/check-licenses.mjs",
     "baseline": "node scripts/check-baseline.mjs",
+    "budgets": "node scripts/check-budgets.mjs",
     "gate": "node scripts/gate.mjs",
     "admin": "node packages/api/dist/admin-cli.js",
     "start": "node packages/api/dist/always-on.js",
