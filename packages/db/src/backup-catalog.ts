@@ -5,10 +5,11 @@
  * grants), and whether a database is still exactly as CREATE DATABASE made it.
  *
  * Tables are found in the catalog, never listed, so new tables (T-029's
- * versions) are covered. A table is named by `format('%I.%I')` inside
- * `query_to_xml`, so no identifier is ever built in JavaScript (D-050).
+ * versions) are covered. A table is named by `format('%I.%I')` inside a
+ * PL/pgSQL block, so no identifier is ever built in JavaScript (D-050), and
+ * no XML function is used (D-347: some hosts' PostgreSQL has none).
  */
-import type { Queryable } from "./client.js";
+import type { Database, Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
 export interface TableSummary {
@@ -59,30 +60,90 @@ export function sorted(values: readonly string[]): string[] {
   return [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
+/** A pool (several connections), which has `transaction`; a session or transaction hasn't. */
+function isPool(db: Queryable): db is Database {
+  return typeof (db as Partial<Database>).transaction === "function";
+}
+
+/**
+ * Where `tableSummaries` leaves its answer for the next statement on the same
+ * connection: a custom setting, set and cleared on that session only.
+ */
+const SUMMARY_SETTING = "oculus.backup_tables";
+
 /**
  * Every table outside the system schemas, with its row count and row hash.
  * The row is `ROW(oculus_backup_row.*)`: a qualified star always means the
  * whole row, even if a column has the alias's name.
+ *
+ * No XML function (D-347): hosts whose PostgreSQL is built without libxml
+ * (SiteGround's) refuse every one with `unsupported XML feature` (0A000). A
+ * PL/pgSQL `DO` block counts and hashes each table, naming it with
+ * `format('%I.%I')` from the catalog (no identifier is built in JavaScript,
+ * D-050), and leaves the list as JSON in a setting of this session, which the
+ * next statement reads and clears. `DO` and `set_config` are allowed in the
+ * backup's read-only snapshot, and PL/pgSQL is in every database PostgreSQL
+ * creates. Both statements must reach the same session, so a pool is used
+ * through one transaction.
  */
 export async function tableSummaries(db: Queryable): Promise<TableSummary[]> {
-  const rows = await db.rows<TableSummary>(sql`
-    SELECT s.name, (pg_catalog.xpath('/row/n/text()', s.x))[1]::pg_catalog.text AS rows,
-           (pg_catalog.xpath('/row/h/text()', s.x))[1]::pg_catalog.text AS "rowsHash"
-    FROM (
-      SELECT n.nspname || '.' || c.relname AS name,
-             pg_catalog.query_to_xml(pg_catalog.format(
-               'SELECT pg_catalog.count(*) AS n, COALESCE(pg_catalog.sum((''x'' || pg_catalog.substr(pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(ROW(oculus_backup_row.*)::pg_catalog.text, ''UTF8'')), ''hex''), 1, 16))::pg_catalog.bit(64)::pg_catalog.int8::pg_catalog.numeric), 0) AS h FROM %I.%I AS oculus_backup_row',
-               n.nspname, c.relname), false, true, '') AS x
-      FROM pg_catalog.pg_class c
-      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relkind IN ('r', 'p')
-        AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
-    ) AS s`);
-  const byName = new Map(rows.map((row) => [row.name, row]));
-  return sorted([...byName.keys()]).map((name) => {
-    const row = byName.get(name);
-    return { name, rows: row?.rows ?? "", rowsHash: row?.rowsHash ?? "" };
-  });
+  if (isPool(db)) return db.transaction((tx) => tableSummaries(tx));
+  await db.execute(sql`
+    DO $oculus_backup$
+    DECLARE
+      t record;
+      counted pg_catalog.int8;
+      hashed pg_catalog.numeric;
+      found pg_catalog.jsonb := '[]'::pg_catalog.jsonb;
+    BEGIN
+      FOR t IN
+        SELECT n.nspname AS schema_name, c.relname AS table_name
+        FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('r', 'p')
+          AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
+      LOOP
+        EXECUTE pg_catalog.format(
+          'SELECT pg_catalog.count(*), COALESCE(pg_catalog.sum((''x'' || pg_catalog.substr(pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(ROW(oculus_backup_row.*)::pg_catalog.text, ''UTF8'')), ''hex''), 1, 16))::pg_catalog.bit(64)::pg_catalog.int8::pg_catalog.numeric), 0) FROM %I.%I AS oculus_backup_row',
+          t.schema_name, t.table_name)
+        INTO counted, hashed;
+        found := found OPERATOR(pg_catalog.||) pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+          'name', t.schema_name OPERATOR(pg_catalog.||) '.' OPERATOR(pg_catalog.||) t.table_name,
+          'rows', counted::pg_catalog.text,
+          'rowsHash', hashed::pg_catalog.text));
+      END LOOP;
+      PERFORM pg_catalog.set_config('oculus.backup_tables', found::pg_catalog.text, false);
+    END
+    $oculus_backup$`);
+  const [answer] = await db.rows<{ found: string | null }>(
+    sql`SELECT pg_catalog.current_setting(${SUMMARY_SETTING}, true) AS found`,
+  );
+  await db.rows(sql`SELECT pg_catalog.set_config(${SUMMARY_SETTING}, '', false)`);
+  const parsed: unknown = JSON.parse(
+    answer?.found === undefined || answer.found === null || answer.found === ""
+      ? "null"
+      : answer.found,
+  );
+  if (!Array.isArray(parsed)) throw new Error("The table summaries were not returned.");
+  const byName = new Map<string, TableSummary>();
+  const out: TableSummary[] = [];
+  for (const entry of parsed as unknown[]) {
+    const row = entry as Partial<Record<keyof TableSummary, unknown>> | null;
+    if (
+      row === null ||
+      typeof row.name !== "string" ||
+      typeof row.rows !== "string" ||
+      typeof row.rowsHash !== "string"
+    ) {
+      throw new Error("The table summaries were not in the expected form.");
+    }
+    byName.set(row.name, { name: row.name, rows: row.rows, rowsHash: row.rowsHash });
+  }
+  for (const name of sorted([...byName.keys()])) {
+    const summary = byName.get(name);
+    if (summary !== undefined) out.push(summary);
+  }
+  return out;
 }
 
 /**
