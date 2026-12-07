@@ -67,7 +67,7 @@ export {
 export {
   MAX_GIFT_VERSIONS,
   countGiftDesignations,
-  designationAmounts,
+  designationTotals,
   insertGift,
   lockGiftDesignations,
   readGift,

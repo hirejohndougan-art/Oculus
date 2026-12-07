@@ -11,8 +11,8 @@
  *   `MAX_AGENT_GIFTS`), `readGift` one; `insertGift` and `updateGift`
  *   (expected version) save one.
  * - `readGiftHistory` reads one's saved versions, oldest first.
- * - `designationAmounts` reads the amounts of the gifts (not voided) to one
- *   fund or campaign, for its totals.
+ * - `designationTotals` sums the gifts (not voided) to each fund or campaign,
+ *   in one grouped query.
  * - `lockGiftDesignations` holds the count-then-insert of funds and
  *   campaigns against another transaction's (advisory lock 344).
  *
@@ -289,32 +289,45 @@ export async function readGiftHistory(
 }
 
 /**
- * The amounts of the gifts (not voided) to one fund or campaign: summed in
- * the database by currency, exactly (numeric), so no gift is read one by one.
+ * The totals of the gifts (not voided) to each of the organization's funds
+ * or campaigns, by key and currency, in one grouped query (summed exactly in
+ * the database, numeric), using the partial index on the key.
  */
-export async function designationAmounts(
+export async function designationTotals(
   db: Queryable,
   organizationId: OrganizationId,
   kind: GiftDesignationKind,
-  key: string,
-): Promise<{ readonly totals: readonly Money[]; readonly gifts: number }> {
-  if (!isOrganizationId(organizationId) || !isKind(kind) || !isLevelKey(key)) {
-    return { totals: Object.freeze([]), gifts: 0 };
-  }
-  const rows = await db.rows<{ currency: string; total: string; n: number }>(sql`
-    SELECT definition #>> '{amount,currency}' AS currency,
+): Promise<ReadonlyMap<string, { readonly totals: readonly Money[]; readonly gifts: number }>> {
+  const out = new Map<string, { totals: Money[]; gifts: number }>();
+  if (!isOrganizationId(organizationId) || !isKind(kind)) return out;
+  const select = (column: "fund_key" | "campaign_key") =>
+    column === "fund_key"
+      ? sql`
+    SELECT fund_key AS key, definition #>> '{amount,currency}' AS currency,
            to_char(sum((definition #>> '{amount,amount}')::numeric), 'FM999999999999999990.00') AS total,
            count(*)::integer AS n
     FROM public.gifts
-    WHERE organization_id = ${organizationId}::uuid
-      AND (CASE WHEN ${kind} = 'fund' THEN fund_key ELSE campaign_key END) = ${key}
+    WHERE organization_id = ${organizationId}::uuid AND fund_key IS NOT NULL
       AND NOT coalesce((definition ->> 'voided')::boolean, false)
-    GROUP BY 1
-    ORDER BY 1`);
-  return Object.freeze({
-    totals: Object.freeze(
-      rows.map((r) => Object.freeze({ amount: r.total, currency: r.currency })),
-    ),
-    gifts: rows.reduce((sum, r) => sum + r.n, 0),
-  });
+    GROUP BY 1, 2
+    ORDER BY 1, 2`
+      : sql`
+    SELECT campaign_key AS key, definition #>> '{amount,currency}' AS currency,
+           to_char(sum((definition #>> '{amount,amount}')::numeric), 'FM999999999999999990.00') AS total,
+           count(*)::integer AS n
+    FROM public.gifts
+    WHERE organization_id = ${organizationId}::uuid AND campaign_key IS NOT NULL
+      AND NOT coalesce((definition ->> 'voided')::boolean, false)
+    GROUP BY 1, 2
+    ORDER BY 1, 2`;
+  const rows = await db.rows<{ key: string; currency: string; total: string; n: number }>(
+    select(kind === "fund" ? "fund_key" : "campaign_key"),
+  );
+  for (const r of rows) {
+    const entry = out.get(r.key) ?? { totals: [], gifts: 0 };
+    entry.totals.push(Object.freeze({ amount: r.total, currency: r.currency }));
+    entry.gifts += r.n;
+    out.set(r.key, entry);
+  }
+  return out;
 }

@@ -49,7 +49,7 @@ import {
 import type { Queryable } from "@oculus/db";
 import {
   countGiftDesignations,
-  designationAmounts,
+  designationTotals,
   insertGift,
   lockGiftDesignations,
   readGift,
@@ -218,18 +218,19 @@ export function giftOperations(run: Runner): GiftOperations {
         const everyAmount = donorSites(may.access, "finances.view") === "all";
         const limit = kind === "fund" ? MAX_GIFT_FUNDS : MAX_GIFT_CAMPAIGNS;
         const rows = await readGiftDesignations(tx, who.organizationId, kind, limit);
-        const views: GiftDesignationView[] = [];
-        for (const row of rows) {
-          const key = (row.definition as GiftFund).key;
-          views.push(
-            designationView(
-              row,
-              kind,
-              amounts,
-              everyAmount ? await designationAmounts(tx, who.organizationId, kind, key) : undefined,
-            ),
-          );
-        }
+        const totals = everyAmount
+          ? await designationTotals(tx, who.organizationId, kind)
+          : undefined;
+        const views = rows.map((row) =>
+          designationView(
+            row,
+            kind,
+            amounts,
+            totals === undefined
+              ? undefined
+              : (totals.get((row.definition as GiftFund).key) ?? { totals: [], gifts: 0 }),
+          ),
+        );
         return { ok: true, value: Object.freeze(views) };
       });
     },
@@ -336,6 +337,20 @@ export function giftOperations(run: Runner): GiftOperations {
           }
         }
         if (!(await within(own(input, "agentId")))) return UNKNOWN_AGENT();
+        // A voided gift stays voided, its amount as it was (D-338): only its
+        // note and acknowledgement may still change.
+        if (
+          before?.voided === true &&
+          (own(input, "voided") !== true ||
+            own(own(input, "amount"), "amount") !== before.amount.amount ||
+            own(own(input, "amount"), "currency") !== before.amount.currency)
+        ) {
+          return refusal(
+            ["gift", "voided"],
+            "voided_gift",
+            "A voided gift stays voided with its amount: record a new gift instead.",
+          );
+        }
         const candidate: Record<string, unknown> = {
           id: making ? newGiftId() : giftId,
           organizationId: who.organizationId,

@@ -282,6 +282,39 @@ describe("funds and campaigns", () => {
     const all = ok(await service.listGiftDesignations(at(w.org, w.root), "campaign"));
     expect(all[0]?.totals).toEqual([{ amount: "150.00", currency: "USD" }]);
     expect(all[0]?.gifts).toBe(2);
+    const funds = ok(await service.listGiftDesignations(at(w.org, w.root), "fund"));
+    expect(funds.find((f) => f.designation.key === "old")?.totals).toEqual([]);
+    // A voided gift stays voided, with its amount.
+    const bobs = ok(await service.listGifts(at(w.org, w.root), w.bob));
+    const voided = bobs.find((g) => g.gift.voided === true);
+    if (voided === undefined) throw new Error("no voided gift");
+    const again = {
+      ...gift(w.bob, { amount: { amount: "7", currency: "USD" } }),
+      note: "Recorded twice.",
+    };
+    expect(
+      codes(
+        await service.saveGift(at(w.org, w.root), voided.gift.id, again, { expectedVersion: 1 }),
+      ),
+    ).toEqual(["voided_gift"]);
+    expect(
+      codes(
+        await service.saveGift(
+          at(w.org, w.root),
+          voided.gift.id,
+          { ...again, voided: true, amount: { amount: "8", currency: "USD" } },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["voided_gift"]);
+    ok(
+      await service.saveGift(
+        at(w.org, w.root),
+        voided.gift.id,
+        { ...again, voided: true, note: "Recorded twice by mistake." },
+        { expectedVersion: 1 },
+      ),
+    );
     expect(codes(await service.listGiftDesignations(at(w.org, w.cataloger), "fund"))).toEqual([
       "not_permitted",
     ]);
