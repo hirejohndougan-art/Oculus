@@ -81,3 +81,23 @@ export function staticMarkOf(input: {
   if (query === "" && FIXED_STATIC_PATH.test(path)) return "fixed";
   return undefined;
 }
+
+/**
+ * The header the front sets on every answer for a path site's address
+ * (S-233, D-310): `<name> <owner>`, the site's path name and a stamp of
+ * which site holds it now. index.php keeps copies only for the name an
+ * answer gives (not the settings file's list, so names kept in Oculus,
+ * D-289, get copies too), and clears a name's copies when an answer names
+ * another owner for it, or none. It never reaches the browser.
+ */
+export const PATH_SITE_HEADER = "x-oculus-path-site";
+
+/** Which site holds a path name: 16 hex digits of the SHA-256 of its ID. */
+export function pathSiteOwner(siteId: string): string {
+  return createHash("sha256").update(`oculus-path-site:${siteId}`).digest("hex").slice(0, 16);
+}
+
+/** The value of `PATH_SITE_HEADER` for a site at a path. */
+export function pathSiteMark(site: { readonly name: string; readonly siteId: string }): string {
+  return `${site.name} ${pathSiteOwner(site.siteId)}`;
+}
