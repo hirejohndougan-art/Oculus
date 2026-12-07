@@ -27,9 +27,10 @@
  * Record text is shown as text only. The page's address holds nothing but
  * the record's ID.
  */
+import { NameComposer } from "./NameComposer";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useBlocker, useLocation, useNavigate } from "react-router";
+import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -161,7 +162,9 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   const abilities = useSiteAbilities(props.siteId);
   const templates = useTemplates(props.siteId);
   const types = useRecordTypes(props.siteId);
-  const [kind, setKind] = useState("");
+  // `?kind=agent` from the Authorities screen (T-138b2): a starting choice only.
+  const [search] = useSearchParams();
+  const [askedKind, setKind] = useState(() => search.get("kind") ?? "");
   const [typeKey, setTypeKey] = useState("");
   const [templateKey, setTemplateKey] = useState("");
   const [started, setStarted] = useState<{ draft: Draft; template: FieldTemplate }>();
@@ -176,6 +179,8 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
     );
   }
   const kinds = abilities.data.createKinds;
+  // Only a kind this person may make, whatever the address asked for.
+  const kind = kinds.includes(askedKind) ? askedKind : "";
   if (kinds.length === 0) {
     return (
       <>
@@ -952,6 +957,15 @@ function Editor(props: EditorProps) {
                   id: a,
                   label: a.charAt(0).toUpperCase() + a.slice(1),
                 }))}
+              />
+            ) : null}
+            {draft.kind === "agent" && !readOnly ? (
+              <NameComposer
+                agentType={draft.agentType}
+                onUse={(name) => {
+                  update({ title: name });
+                  touch("title");
+                }}
               />
             ) : null}
             {draft.kind === "place" ? (

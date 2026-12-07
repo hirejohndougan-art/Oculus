@@ -94,6 +94,10 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
             see every record that uses each.
           </p>
         </div>
+        {/* New authorities through the usual new-record form, agent preselected (T-138b2). */}
+        <TextLink href={`/sites/${props.siteId}/records/new?kind=agent`}>
+          + New person, family or organization
+        </TextLink>
       </div>
 
       <form
