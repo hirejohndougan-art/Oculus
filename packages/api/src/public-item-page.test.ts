@@ -171,3 +171,40 @@ describe("the item page's tabs (S-204)", () => {
     expect(body).not.toContain("<b>x</b>");
   });
 });
+
+describe("the item page's tab labels as a site renames them (S-213)", () => {
+  const renamed = (labels: { about?: string; details?: string }, tab?: "about" | "details") =>
+    itemPage(
+      { ...look, itemTabs: labels },
+      {
+        id: `http://127.0.0.1/records/${RECORD}`,
+        recordId: RECORD,
+        dublinCore: { title: ["An invented letter"], type: ["Text"] },
+        files: [],
+        ...(tab === undefined ? {} : { tab }),
+      },
+    ).body;
+
+  it("draws the site's labels, {type} as the item's type, escaped", () => {
+    const body = renamed({ about: "More on this {type} <b>", details: "Catalog data" });
+    const tabs = body.slice(
+      body.indexOf('<nav class="item-tabs"'),
+      body.indexOf("</nav>", body.indexOf('<nav class="item-tabs"')),
+    );
+    expect(tabs).toContain("More on this ");
+    expect(tabs).toContain("&lt;b&gt;");
+    expect(tabs).not.toContain("<b>");
+    expect(tabs).toContain("Catalog data");
+    expect(tabs).not.toContain("{type}");
+    expect(tabs).not.toContain("Technical details");
+    // The open panel's heading follows the label.
+    expect(renamed({ details: "Catalog data" }, "details")).toMatch(
+      /id="item-tab-heading">\s*Catalog data/,
+    );
+  });
+
+  it("keeps the default for a label left out", () => {
+    const body = renamed({ details: "Catalog data" });
+    expect(body).toMatch(/About this \w+/);
+  });
+});

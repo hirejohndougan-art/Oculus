@@ -119,6 +119,7 @@ import {
   validateThemeAdjustments,
   validateSiteSearchSettings,
   DEFAULT_SITE_SEARCH,
+  type ItemTabLabels,
   type SiteSearchSettings,
   type HeaderFooterBlock,
   type MenuItem,
@@ -150,6 +151,7 @@ import {
   readPublicRecord,
   readPublicRecordContents,
   searchShownOnSite,
+  sortableFieldsOf,
   readPublicRecordsNaming,
   readPublicRecordFiles,
   readPublicSiteLook,
@@ -279,6 +281,7 @@ import {
   itemNoun,
   itemRights,
   itemStory,
+  itemTabLabels,
   itemTabs,
 } from "./public-item-parts.js";
 import {
@@ -298,6 +301,7 @@ import {
   spellingSuggestion,
   stateBefore,
   stateHref,
+  sortOptionsOf,
   withState,
   type NoResultsHelp,
   type ResultEntry,
@@ -379,6 +383,8 @@ export interface Look {
   };
   /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
   readonly notice?: string;
+  /** The item page's tab labels as the site renamed them (S-213, D-305): plain text. */
+  readonly itemTabs?: ItemTabLabels;
   /** Whether the footer ends with "Powered by Oculus" (T-108, D-218); shown unless `false`. */
   readonly poweredBy?: boolean;
 }
@@ -427,6 +433,13 @@ function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
   const checked = validateSiteHeaderFooter(stored.headerFooter);
   if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
   return checked.value.notice?.text;
+}
+
+/** The item page's tab labels as the site renamed them (S-213); none when core refuses the document. */
+function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  return checked.ok ? checked.value.itemTabs : undefined;
 }
 
 /**
@@ -638,6 +651,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
   const menus = menusOf(stored);
   const headerFooter = headerFooterOf(stored);
   const notice = noticeOf(stored, now);
+  const itemTabs = itemTabsOf(stored);
   const legal = legalOf(stored);
   const base = {
     siteName: stored.siteName,
@@ -645,6 +659,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
     ...(menus === undefined ? {} : { menus }),
     ...(headerFooter === undefined ? {} : { headerFooter }),
     ...(notice === undefined ? {} : { notice }),
+    ...(itemTabs === undefined ? {} : { itemTabs }),
     ...(legal.length === 0 ? {} : { legal }),
     search: searchOf(stored),
     // On unless the site turned it off (T-108, D-218).
@@ -2312,10 +2327,10 @@ export function itemPage(
         </div>
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
-            ${itemTabs(view.recordId, tab, noun)}
+            ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
             <section class="tab-panel" aria-labelledby="item-tab-heading">
               <h2 class="visually-hidden" id="item-tab-heading">
-                ${tab === "details" ? "Technical details" : `About this ${noun}`}
+                ${itemTabLabels(noun, look.itemTabs)[tab === "details" ? "details" : "about"]}
               </h2>
               ${panel}
             </section>
@@ -5180,7 +5195,7 @@ export function publicPages(options: PublicPageOptions): {
               limit: RESULTS_PAGE_SIZE + 1,
               offset: (state.page - 1) * RESULTS_PAGE_SIZE,
               ...narrowing,
-              sort: state.sort,
+              ...sortOptionsOf(state.sort),
               ...timeLimit,
             });
             more = ids.length > RESULTS_PAGE_SIZE;
@@ -5269,6 +5284,20 @@ export function publicPages(options: PublicPageOptions): {
           } finally {
             slots.give();
           }
+          // S-214: the organization's sortable public fields (keys and labels
+          // only), an optional read, cached with the page's other reads.
+          const sortFields = await optional("sort-fields", () =>
+            sortableFieldsOf(listDb, site.organizationId, site.siteId),
+          );
+          // A field sort this site doesn't offer is an address no page of ours makes.
+          const asked = sortOptionsOf(state.sort).fieldSort;
+          if (
+            asked !== undefined &&
+            sortFields !== undefined &&
+            !sortFields.some((f) => f.key === asked.field)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
           return searchResultsPage(draw, state, view, {
             state,
             view,
@@ -5279,6 +5308,7 @@ export function publicPages(options: PublicPageOptions): {
             ...(before === undefined ? {} : { before }),
             chipCounts,
             ...(noResults === undefined ? {} : { noResults }),
+            ...(sortFields === undefined ? {} : { sortFields }),
           });
         },
       },
@@ -5333,6 +5363,10 @@ export function publicPages(options: PublicPageOptions): {
               fileName: "logo",
               disposition: "inline",
               ended: release,
+              // S-188d: the logo is on every page; its address names its
+              // version, so when the asked one is the current one the
+              // visitor's browser keeps it a day and asks Oculus once.
+              ...(request.query.v === String(logo.version) ? { browserCache: "day" as const } : {}),
             });
           } catch (error) {
             release();
@@ -5511,6 +5545,10 @@ export function publicPages(options: PublicPageOptions): {
                 mediaType: "image/jpeg",
                 fileName: "image",
                 disposition: "inline",
+                // S-188d: the visitor's browser keeps it five minutes (paging
+                // back, the next visit to the same cards); a withdrawal
+                // reaches it within them, as IIIF's images (S-089b2).
+                browserCache: "short",
               });
             }
           }
@@ -5525,6 +5563,7 @@ export function publicPages(options: PublicPageOptions): {
             mediaType: file.mediaType,
             fileName: "image",
             disposition: "inline",
+            browserCache: "short",
           });
         },
       },

@@ -468,6 +468,40 @@ async function liveFactor(q: Queryable, userId: UserId): Promise<FactorRow | und
   return rows[0];
 }
 
+/**
+ * S-165's option B (T-150c, D-301), as 0321's pass guard says it: true when
+ * `managerId` is "on email" (their set-up in use came from email: an email
+ * factor, or an authenticator from a move) while another active system
+ * manager has an authenticator of their own, and the action is resetting a
+ * system manager's two-step or anyone's authenticator; and for making a
+ * system manager, whenever their set-up came from email (0321's grant
+ * check: the writer can pass a second step for someone on email, D-215).
+ */
+export async function emailManagerMayNot(
+  q: Queryable,
+  managerId: UserId,
+  action: { readonly make: true } | { readonly resetOf: UserId },
+): Promise<boolean> {
+  if ("make" in action) {
+    // Making one needs an authenticator of the maker's own (0321's grant
+    // check), whoever else there is.
+    const rows = await q.rows<{ refused: boolean }>(
+      sql`SELECT public.system_manager_on_email(${managerId}::uuid) AS refused`,
+    );
+    return rows[0]?.refused === true;
+  }
+  const target = action.resetOf;
+  const rows = await q.rows<{ refused: boolean }>(sql`
+    SELECT public.system_manager_restricted(${managerId}::uuid)
+       AND (EXISTS (SELECT 1 FROM public.users v
+                       WHERE v.id = ${target}::uuid AND v.system_admin)
+            OR EXISTS (SELECT 1 FROM public.second_factors t
+                       WHERE t.user_id = ${target}::uuid AND t.kind = 'totp'
+                         AND t.state <> 'revoked'
+                         AND NOT (t.state = 'pending' AND t.replaces IS NOT NULL))) AS refused`);
+  return rows[0]?.refused === true;
+}
+
 /** The additional data a factor's secret is sealed with. Not exported from `@oculus/db`. */
 export function secretContext(factorId: string, userId: UserId): string {
   return `oculus totp secret v1\u0000${factorId}\u0000${userId}`;
@@ -1871,7 +1905,7 @@ async function withPass<T>(
   checked: ({ readonly pass: PassMaterial } & Counted) | { readonly pass: typeof DESKTOP_PASS },
   pass: {
     readonly sessionId: SessionId;
-    readonly purpose: "reauth" | "recovery_codes" | "admin_reset" | "move";
+    readonly purpose: "reauth" | "recovery_codes" | "admin_reset" | "move" | "system_manager";
     readonly targetUserId?: UserId;
   },
   then: (tx: Queryable, passId: string) => Promise<T>,
@@ -2543,6 +2577,16 @@ export async function resetSecondFactor(
           );
         }
       }
+      // S-165's option B (T-150c, D-301): with two or more active system
+      // managers, one whose set-up came from email (still on email, or an
+      // authenticator from a move) resets no one's authenticator, by any
+      // code; the database refuses that pass too.
+      if (await emailManagerMayNot(db, admin.user_id, { resetOf: targetUserId })) {
+        return refused(
+          "not_permitted",
+          "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this, or reset yours first so that you set up an app of your own.",
+        );
+      }
       checked = await checkCode(db, keys, who, factor, code, "admin_reset");
       if (!checked.ok) return refused(checked.code, checked.message);
     }
@@ -2611,9 +2655,159 @@ export async function resetSecondFactor(
     return { ok: true, value: { reset: done.reset, ended: done.ended, delivered } };
   } catch (error) {
     if (error instanceof NotAMember) return refused("unknown_user", "There is no such user.");
+    if (constraintOf(error) === "second_step_passes_reset_by_email_manager") {
+      return refused(
+        "not_permitted",
+        "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this.",
+      );
+    }
     return refusedFor(error, call);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Making a system manager (T-150a, D-301)
+
+/**
+ * Makes `targetUserId` a system manager: the acting system manager's
+ * session (full, live, password given in the last 10 minutes), a code from
+ * their authenticator or a recovery code passed for this (`system_manager`,
+ * naming the person), and, in that transaction, the grant and the flag
+ * (0321 checks the pass, the maker and the person for every writer). With
+ * `memberOf`, the person must belong to that organization. The person's
+ * sessions end (0010). Refused for someone on email while another system
+ * manager isn't (S-165's option B, `not_permitted`).
+ */
+export async function makeSystemManagerWithSecondStep(
+  db: Database,
+  keys: SecretKeyring,
+  adminToken: unknown,
+  targetUserId: unknown,
+  input: { readonly code?: string; readonly recoveryCode?: string; readonly source: string },
+  options: SessionCallOptions & { readonly memberOf?: string } = {},
+): Promise<Validated<{ readonly userId: UserId }>> {
+  assertSecretKeyring(keys);
+  const call = safeOptions(options, ["memberOf"]);
+  const memberOf = memberOfOption(options);
+  if (!isUserId(targetUserId)) return refused("invalid_request", "That isn't a user ID.");
+  if (!hasOnly(input, ["code", "recoveryCode", "source"])) {
+    return refused(INVALID_REQUEST.code, INVALID_REQUEST.message);
+  }
+  const code = codeInput(input);
+  const source = sourceOf(input);
+  if (code === undefined || source === undefined) {
+    return refused(
+      "code_required",
+      "Enter a code from your authenticator app, or a recovery code, to make a system manager.",
+    );
+  }
+  const hash = tokenHash(adminToken);
+  if (hash === undefined) return refused(NO_SESSION.code, NO_SESSION.message);
+  try {
+    const admins = await db.rows<{
+      id: SessionId;
+      user_id: UserId;
+      system_admin: boolean;
+      recent: boolean;
+    }>(sql`
+      SELECT s.id::text AS id, s.user_id::text AS user_id, u.system_admin,
+             s.password_at > clock_timestamp() - make_interval(secs => ${RECENT_SECONDS}) AS recent
+      FROM public.sessions s JOIN public.users u ON u.id = s.user_id
+      WHERE s.token_hash = ${hash} AND ${LIVE_FULL}`);
+    const admin = admins[0];
+    if (admin === undefined) return refused(NO_SESSION.code, NO_SESSION.message);
+    if (!admin.system_admin) return refused("not_permitted", "Only a system admin can do that.");
+    if (!admin.recent) {
+      return refused(
+        "reauthentication_required",
+        "Enter your password and code again to make a system manager.",
+      );
+    }
+    if (admin.user_id === targetUserId) {
+      return refused("already_system_manager", "This person is a system manager already.");
+    }
+    if (memberOf !== undefined && !(await isMemberIn(db, memberOf, targetUserId))) {
+      return refused("unknown_user", "There is no such user.");
+    }
+    if (await emailManagerMayNot(db, admin.user_id, { make: true })) {
+      return refused(
+        "not_permitted",
+        "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this, or reset yours first so that you set up an app of your own.",
+      );
+    }
+    const factor = await liveFactor(db, admin.user_id);
+    if (factor?.state !== "active") {
+      return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
+    }
+    const who: Who = { userId: admin.user_id, sessionId: admin.id, source };
+    const checked = await checkCode(db, keys, who, factor, code, "system_manager");
+    if (!checked.ok) return refused(checked.code, checked.message);
+    const done = await withPass(
+      db,
+      who,
+      checked,
+      { sessionId: admin.id, purpose: "system_manager", targetUserId },
+      async (tx) => {
+        if (memberOf !== undefined && !(await isMemberIn(tx, memberOf, targetUserId))) {
+          throw new NotAMember();
+        }
+        const made = await tx.rows(sql`
+          SELECT 1 FROM public.users
+          WHERE id = ${targetUserId}::uuid AND NOT system_admin AND disabled_at IS NULL`);
+        if (made.length === 0) throw new NotMadeSystemManager();
+        await tx.execute(sql`
+          INSERT INTO public.system_manager_grants (id, user_id, granted_by)
+          VALUES (${randomUUID()}::uuid, ${targetUserId}::uuid, ${admin.user_id}::uuid)`);
+        await tx.execute(sql`
+          UPDATE public.users SET system_admin = true WHERE id = ${targetUserId}::uuid`);
+        return { made: true as const };
+      },
+      // The user rows first, in ID order: the person's to set the flag (and
+      // end their sessions), the maker's as the grant check holds it.
+      async (tx) => {
+        const ids = [admin.user_id, targetUserId].sort();
+        for (const id of ids) {
+          await (id === targetUserId
+            ? tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR NO KEY UPDATE`)
+            : tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR SHARE`));
+        }
+      },
+    );
+    if (!("made" in done)) return refused(done.code, done.message);
+    return { ok: true, value: Object.freeze({ userId: targetUserId }) };
+  } catch (error) {
+    if (error instanceof NotAMember) return refused("unknown_user", "There is no such user.");
+    const lost = constraintOf(error);
+    if (lost === "system_manager_grants_subject") {
+      return refused(
+        "cannot_make_system_manager",
+        "Only an active account that isn't a system manager yet can be made one.",
+      );
+    }
+    if (lost === "system_manager_grants_by") {
+      return refused(
+        "reauthentication_required",
+        "Enter your password and code again to make a system manager.",
+      );
+    }
+    if (error instanceof NotMadeSystemManager) {
+      return refused(
+        "cannot_make_system_manager",
+        "Only an active account that isn't a system manager yet can be made one.",
+      );
+    }
+    if (constraintOf(error) === "second_step_passes_reset_by_email_manager") {
+      return refused(
+        "not_permitted",
+        "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this.",
+      );
+    }
+    return refusedFor(error, call);
+  }
+}
+
+/** Thrown inside the transaction: the person is already one, or disabled. */
+class NotMadeSystemManager extends Error {}
 
 // ---------------------------------------------------------------------------
 // Key rotation

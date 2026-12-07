@@ -418,6 +418,8 @@ export interface SiteHeaderFooter {
   readonly footer: { readonly blocks: readonly PageBlock[] };
   /** Absent: no notice (and from a server before T-088b). */
   readonly notice?: SiteNotice | null;
+  /** The item page's tab labels, if renamed (S-213): `{type}` stands for the item's type. */
+  readonly itemTabs?: { readonly about?: string; readonly details?: string };
 }
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
