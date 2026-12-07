@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0335 | E1 (2026-12-07) | T-142b (0335: membership levels and memberships; D-338 amended, no new decision) |
 | D-340, S-313 to S-314 | E2 (2026-12-07) | T-192b (D-340 if needed: the new kinds' inputs); S-313 to S-314 follow-ups or questions for John |
 | S-304 to S-310 | J1 chat (2026-12-07) | John's requests from the live site (themes Apply and pictures, centred menu and footer, item tabs, admin hover and settings button, live-site errors, sign-in rules, Collections screen) |
 | migration 0332, D-338, S-302 to S-303 | E1 (2026-12-07) | T-142a (0332: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
