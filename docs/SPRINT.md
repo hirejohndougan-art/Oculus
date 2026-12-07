@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-292, S-239 to S-240 | E3 (2026-12-07) | T-137a (D-292: the ISAD(G) and RAD presets share DACS's field keys where the element is the same); S-239 to S-240 follow-ups or questions for John |
 | D-291, S-237 to S-238 | E2 (2026-12-07) | T-135a (D-291: MARC export, the DACS-to-MARC mapping and what the public file may hold); S-237 to S-238 follow-ups or questions for John |
 | migration 0306, D-290, S-235 to S-236 | E1 (2026-12-07) | T-133a (0306: container profiles and the barcode index; D-290: containers, profiles and positions); S-235 to S-236 follow-ups or questions for John |
 | migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 follow-ups (all used, on main) |
