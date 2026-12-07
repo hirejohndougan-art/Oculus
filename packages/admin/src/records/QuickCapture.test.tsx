@@ -235,7 +235,7 @@ describe("Quick capture", () => {
     up = true;
     window.dispatchEvent(new Event("online"));
     await waitFor(() => {
-      expect(store.rows.size).toBe(0);
+      expect([...store.rows.values()].filter((e) => e.state !== "sent")).toEqual([]);
     });
     expect(uploads).toEqual([`/api/records/${scan}/files`]);
     const scanPost = sent.filter((s) => s.method === "POST").at(-1);

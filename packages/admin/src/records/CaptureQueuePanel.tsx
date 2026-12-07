@@ -48,7 +48,10 @@ export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
       <ul className={styles.uploads} aria-label="Waiting to be sent">
         {queue.entries.map((e) => (
           <li key={e.key} className={styles.upload}>
-            <span className={styles.uploadName}>{what(e)}</span>
+            <span className={styles.uploadName}>
+              {what(e)}
+              {e.siteId === queue.siteId ? "" : " (another site)"}
+            </span>
             <span className={styles.meta}>{stateText(e, queue)}</span>
             {e.state === "refused" ? (
               <Button variant="secondary" onPress={() => void queue.retry(e.key)}>

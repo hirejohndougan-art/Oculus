@@ -185,9 +185,14 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
   const queuePhotos: QueuePhotos = async (files, templateKey, target, targetTitle) => {
     setProblem(undefined);
     let kept = 0;
+    let empty = 0;
+    setBusy(true);
     try {
       for (const file of files) {
-        if (file.size === 0) continue;
+        if (file.size === 0) {
+          empty++;
+          continue;
+        }
         await queue.add({
           kind: "photo",
           target,
@@ -199,8 +204,15 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         });
         kept++;
       }
+      if (empty > 0) {
+        setProblem(
+          `${String(empty)} ${empty === 1 ? "file was" : "files were"} empty and not kept.`,
+        );
+      }
     } catch (error) {
       setProblem(problemText(error));
+    } finally {
+      setBusy(false);
     }
     if (kept > 0) {
       setNote(
@@ -330,7 +342,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
                 defaultCamera="environment"
                 onSelect={(selected) => {
                   const templateKey = queuedDraft.templateKey;
-                  if (selected === null || templateKey === undefined) return;
+                  if (selected === null || templateKey === undefined || busy) return;
                   void queuePhotos(
                     [...selected],
                     templateKey,
@@ -339,7 +351,9 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
                   );
                 }}
               >
-                <Button variant="primary">Take photos</Button>
+                <Button variant="primary" isDisabled={busy}>
+                  Take photos
+                </Button>
               </FileTrigger>
             )}
           </div>

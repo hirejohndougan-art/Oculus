@@ -12,6 +12,7 @@ import {
   enqueue,
   entriesOf,
   keepOnly,
+  within,
   retry,
   sendQueue,
   type EntryInput,
@@ -42,7 +43,9 @@ function captureStore(): QueueStore | undefined {
 export interface CaptureQueue {
   /** False where the browser keeps nothing (no IndexedDB): photos are sent straight away. */
   readonly available: boolean;
-  /** This person's entries on this site, oldest first. */
+  /** The site this screen is for (entries of other sites are marked so). */
+  readonly siteId: string;
+  /** This person's entries (every site's, never a sent draft), oldest first. */
   readonly entries: readonly QueueEntry[];
   readonly sending: boolean;
   /** The last run stopped because the server couldn't be reached. */
@@ -56,16 +59,22 @@ export interface CaptureQueue {
 export function useCaptureQueue(siteId: string, owner: string | undefined): CaptureQueue {
   const queries = useQueryClient();
   const [store] = useState(captureStore);
-  const [entries, setEntries] = useState<readonly QueueEntry[]>([]);
+  // Tagged with whose they are, so a change of person never shows the last one's.
+  const [listed, setListed] = useState<{
+    readonly owner: string;
+    readonly entries: readonly QueueEntry[];
+  }>();
+  const entries = listed !== undefined && listed.owner === owner ? listed.entries : [];
   const [sending, setSending] = useState(false);
   const [offline, setOffline] = useState(false);
   const ready = useRef<Promise<void> | undefined>(undefined);
 
   const refresh = useCallback(async () => {
     if (store === undefined || owner === undefined) return;
+    // Every site's, so a refusal elsewhere can be seen and deleted here too.
     const all = await entriesOf(store, owner);
-    setEntries(all.filter((e) => e.siteId === siteId));
-  }, [store, owner, siteId]);
+    setListed({ owner, entries: all.filter((e) => e.state !== "sent") });
+  }, [store, owner]);
 
   const send = useCallback(async () => {
     if (store === undefined || owner === undefined) return;
@@ -88,8 +97,15 @@ export function useCaptureQueue(siteId: string, owner: string | undefined): Capt
   useEffect(() => {
     if (store === undefined || owner === undefined) return;
     // Another person's entries, and old ones, go before anything is shown.
-    ready.current = keepOnly(store, owner).catch(() => undefined);
-    void ready.current.then(() => send());
+    // A browser whose storage hangs mustn't hold the screen.
+    ready.current = within(keepOnly(store, owner), 3000).then(
+      () => undefined,
+      () => undefined,
+    );
+    void ready.current.then(async () => {
+      await refresh().catch(() => undefined);
+      await send();
+    });
     const online = () => {
       void send();
     };
@@ -97,7 +113,7 @@ export function useCaptureQueue(siteId: string, owner: string | undefined): Capt
     return () => {
       window.removeEventListener("online", online);
     };
-  }, [store, owner, send]);
+  }, [store, owner, send, refresh]);
 
   const waiting = entries.some((e) => e.state === "waiting");
   useEffect(() => {
@@ -112,6 +128,7 @@ export function useCaptureQueue(siteId: string, owner: string | undefined): Capt
 
   return {
     available: store !== undefined && owner !== undefined,
+    siteId,
     entries,
     sending,
     offline,

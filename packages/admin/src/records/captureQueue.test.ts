@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer } from "../testing.fixtures";
 import {
   MAX_AGE_MS,
+  clearCaptureQueue,
   MAX_ENTRIES,
   QueueFullError,
   discard,
@@ -80,6 +81,10 @@ function noSignal() {
   );
 }
 
+/** Entries still to send or to look at (a sent draft is kept, unseen, for later photos). */
+const pending = (store: ReturnType<typeof memoryStore>) =>
+  [...store.rows.values()].filter((e) => e.state !== "sent").length;
+
 const base = { owner: ME, siteId: SITE_1, createdAt: Date.now(), state: "waiting" as const };
 
 const draft = (title = "Invented tin lantern"): NewEntry => ({
@@ -135,7 +140,9 @@ describe("the capture queue (T-145c)", () => {
     const online = await sendQueue(store, ME);
     expect(online).toMatchObject({ sent: 3, stopped: false });
     expect(new Set(online.records)).toEqual(new Set([NEW_ITEM, ITEM]));
-    expect(store.rows.size).toBe(0);
+    expect(pending(store)).toBe(0);
+    expect(store.rows.get(d)).toMatchObject({ state: "sent", recordId: NEW_ITEM });
+
     const posts = sent.map((s) => s.body as { record: { kind: string; represents?: string } });
     expect(posts.map((p) => p.record.kind)).toEqual(["object", "digital_asset", "digital_asset"]);
     expect(posts[1]?.record.represents).toBe(NEW_ITEM);
@@ -146,6 +153,13 @@ describe("the capture queue (T-145c)", () => {
       `/api/records/${SCAN_B}/files`,
     ]);
     expect(uploads[0]?.headers["if-match"]).toBe('"v1"');
+    // A photo taken for the draft after it was sent still goes on its record.
+    await enqueue(store, photo({ draftKey: d }, "late.jpg"));
+    expect(await sendQueue(store, ME)).toMatchObject({ sent: 1, records: [NEW_ITEM] });
+    expect((sent.at(-1)?.body as { record: { represents: string } }).record.represents).toBe(
+      NEW_ITEM,
+    );
+    expect(pending(store)).toBe(0);
   });
 
   it("never makes a record twice: a draft or scan already made is used again", async () => {
@@ -165,7 +179,7 @@ describe("the capture queue (T-145c)", () => {
     expect(await sendQueue(store, ME)).toMatchObject({ sent: 2, stopped: false });
     expect(sent.filter((s) => s.method === "POST")).toEqual([]);
     expect(uploads.map((u) => u.url)).toEqual([`/api/records/${SCAN_A}/files`]);
-    expect(store.rows.size).toBe(0);
+    expect(pending(store)).toBe(0);
   });
 
   it("keeps a photo's scan record when the upload loses signal, and uploads to it later", async () => {
@@ -291,5 +305,75 @@ describe("the capture queue (T-145c)", () => {
     const [a, b] = await Promise.all([sendQueue(store, ME), sendQueue(store, ME)]);
     expect(a).toBe(b);
     expect(sent).toHaveLength(1);
+  });
+
+  it("keeps a photo's scan record when its upload is refused, so trying again uses it", async () => {
+    const store = memoryStore();
+    const p = await enqueue(store, photo({ recordId: ITEM }));
+    const sent = fakeServer({
+      "POST /api/records": [201, { record: { id: SCAN_A }, version: 1 }],
+    });
+    fakeXhr(() => 415);
+    await sendQueue(store, ME);
+    expect(store.rows.get(p)).toMatchObject({ state: "refused", scan: { id: SCAN_A } });
+    expect((store.rows.get(p) as { message?: string }).message).toMatch(/Its record was made/);
+    await retry(store, ME, p);
+    const uploads = fakeXhr();
+    await sendQueue(store, ME);
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
+    expect(uploads.map((u) => u.url)).toEqual([`/api/records/${SCAN_A}/files`]);
+    expect(store.rows.size).toBe(0);
+  });
+
+  it("refuses a photo whose new draft was deleted, rather than keeping it forever", async () => {
+    const store = memoryStore();
+    const p = await enqueue(store, photo({ draftKey: 999 }));
+    fakeServer({});
+    await sendQueue(store, ME);
+    expect(store.rows.get(p)).toMatchObject({ state: "refused" });
+    expect((store.rows.get(p) as { message?: string }).message).toMatch(/draft was deleted/);
+  });
+
+  it("never writes back an entry deleted, or a queue cleared by a sign-out, while it was being sent", async () => {
+    // Deleted by the person while its scan record was being made.
+    const store = memoryStore();
+    const p = await enqueue(store, photo({ recordId: ITEM }));
+    fakeServer({
+      "POST /api/records": () => {
+        store.rows.delete(p);
+        return [201, { record: { id: SCAN_A }, version: 1 }];
+      },
+    });
+    const uploads = fakeXhr();
+    await sendQueue(store, ME);
+    expect(store.rows.size).toBe(0);
+    expect(uploads).toEqual([]);
+
+    // A sign-out while a draft was on its way: nothing is written back, the run stops.
+    const second = memoryStore();
+    await enqueue(second, draft());
+    await enqueue(second, photo({ recordId: ITEM }));
+    fakeServer({
+      "POST /api/records": () => {
+        void clearCaptureQueue(undefined);
+        second.rows.clear();
+        return [201, { record: { id: NEW_ITEM }, version: 1 }];
+      },
+    });
+    const more = fakeXhr();
+    expect(await sendQueue(second, ME)).toMatchObject({ sent: 0, stopped: true });
+    expect(second.rows.size).toBe(0);
+    expect(more).toEqual([]);
+  });
+
+  it("leaves the queue to another tab that is already sending it", async () => {
+    const store = memoryStore();
+    await enqueue(store, draft());
+    vi.stubGlobal("navigator", {
+      locks: { request: (_n: string, _o: object, cb: (l: null) => unknown) => cb(null) },
+    });
+    const sent = fakeServer({});
+    expect(await sendQueue(store, ME)).toEqual({ sent: 0, stopped: false, records: [] });
+    expect(sent).toEqual([]);
   });
 });

@@ -16,6 +16,13 @@ export function memoryStore(): QueueStore & { readonly rows: Map<number, QueueEn
       rows.set(entry.key, { ...entry });
       return Promise.resolve();
     },
+    update: (key, change) => {
+      const e = rows.get(key);
+      if (e === undefined) return Promise.resolve(undefined);
+      const written = change({ ...e });
+      rows.set(key, written);
+      return Promise.resolve({ ...written });
+    },
     remove: (key) => {
       rows.delete(key);
       return Promise.resolve();

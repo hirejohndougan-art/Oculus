@@ -38,8 +38,12 @@ interface Common {
   readonly owner: string;
   readonly siteId: string;
   readonly createdAt: number;
-  /** `refused`: the server said no; it waits for the person to try again or delete it. */
-  readonly state: "waiting" | "refused";
+  /**
+   * `refused`: the server said no; it waits for the person to try again or
+   * delete it. `sent` (drafts only): the server made it (`recordId`); kept
+   * so photos taken for it later still find their record, never shown.
+   */
+  readonly state: "waiting" | "refused" | "sent";
   readonly message?: string;
 }
 
@@ -78,6 +82,12 @@ export interface QueueStore {
   all(): Promise<QueueEntry[]>;
   add(entry: NewEntry): Promise<number>;
   put(entry: QueueEntry): Promise<void>;
+  /**
+   * Changes an entry in one step, only while it is still kept: an entry
+   * deleted meanwhile (the person's "Delete", a sign-out) is never written
+   * back. Answers the entry as written, or undefined when it was gone.
+   */
+  update(key: number, change: (entry: QueueEntry) => QueueEntry): Promise<QueueEntry | undefined>;
   remove(key: number): Promise<void>;
   clear(): Promise<void>;
 }
@@ -113,6 +123,8 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 let opened: Promise<IDBDatabase> | undefined;
+/** Raised by every sign-out: a send that began before it stops. */
+let epoch = 0;
 
 function database(factory: IDBFactory): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -163,6 +175,47 @@ async function run<T>(
   return result;
 }
 
+async function updateIn(
+  factory: IDBFactory,
+  key: number,
+  change: (entry: QueueEntry) => QueueEntry,
+): Promise<QueueEntry | undefined> {
+  const db = await database(factory);
+  const tx = db.transaction(STORE, "readwrite");
+  const store = tx.objectStore(STORE);
+  let written: QueueEntry | undefined;
+  const got = store.get(key) as IDBRequest<QueueEntry | undefined>;
+  got.onsuccess = () => {
+    if (got.result === undefined) return;
+    written = change(got.result);
+    store.put(written);
+  };
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => {
+      resolve();
+    };
+    tx.onerror = () => {
+      reject(tx.error ?? new Error("IndexedDB transaction failed"));
+    };
+    tx.onabort = () => {
+      reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+    };
+  });
+  return written;
+}
+
+/** Waits at most `ms` for `work`; a browser's storage can hang (Safari), sign-out never must. */
+export function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  return Promise.race([
+    work,
+    new Promise<undefined>((resolve) =>
+      setTimeout(() => {
+        resolve(undefined);
+      }, ms),
+    ),
+  ]);
+}
+
 /** The browser's store, or undefined where there is none (a private window may refuse it). */
 export function browserStore(
   factory: IDBFactory | undefined = browserIndexedDb(),
@@ -175,6 +228,7 @@ export function browserStore(
     put: async (entry) => {
       await run(factory, "readwrite", (s) => s.put(entry));
     },
+    update: (key, change) => updateIn(factory, key, change),
     remove: async (key) => {
       await run(factory, "readwrite", (s) => s.delete(key));
     },
@@ -191,9 +245,12 @@ export function browserStore(
 export async function clearCaptureQueue(
   factory: IDBFactory | undefined = browserIndexedDb(),
 ): Promise<void> {
+  // A send under way writes nothing back once this is called (`update`
+  // finds nothing), and this tab's send stops at its next step.
+  epoch++;
   if (factory === undefined) return;
   try {
-    await browserStore(factory)?.clear();
+    await within(browserStore(factory)?.clear() ?? Promise.resolve(), 2000);
   } catch {
     // Deleting the database below still runs.
   }
@@ -209,10 +266,7 @@ export async function clearCaptureQueue(
   try {
     // Emptied above; a blocked delete finishes when the other tab lets go,
     // so signing out never waits on it for long.
-    await Promise.race([
-      request(factory.deleteDatabase(DB_NAME)),
-      new Promise((resolve) => setTimeout(resolve, 2000)),
-    ]);
+    await within(request(factory.deleteDatabase(DB_NAME)), 2000);
   } catch {
     // Emptied above.
   }
@@ -256,16 +310,29 @@ export async function enqueue(store: QueueStore, entry: NewEntry): Promise<numbe
   }
 }
 
+/** How long one call may take before the run gives up for now (a dropped signal often hangs). */
+const CALL_MS = 60_000;
+/** How long one photo's upload may take. */
+const UPLOAD_MS = 10 * 60_000;
+
 /** The server can't be reached, or can't answer now: try again later, change nothing. */
 function temporary(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return true;
   return (
-    error.status === 0 ||
-    error.status === 401 ||
-    error.status === 408 ||
-    error.status === 429 ||
-    error.status >= 500
+    error instanceof ApiError &&
+    (error.status === 0 ||
+      error.status === 401 ||
+      error.status === 408 ||
+      error.status === 429 ||
+      error.status >= 500)
   );
+}
+
+/** A sign-out happened during the run, or the entry was deleted: stop here. */
+class Gone extends Error {
+  constructor() {
+    super("gone");
+    this.name = "Gone";
+  }
 }
 
 export interface SendResult {
@@ -277,80 +344,148 @@ export interface SendResult {
   readonly records: readonly string[];
 }
 
-let running: Promise<SendResult> | undefined;
+const running = new Map<string, Promise<SendResult>>();
 
 /**
  * Sends `owner`'s waiting entries, oldest first: a draft before the photos
  * taken for it. Stops at the first sign the server can't be reached; an
- * entry the server refuses is marked so, kept, and the rest go on. One run
- * at a time: a second call while one runs gets the same run.
+ * entry the server refuses is marked so, kept, and the rest go on; entries
+ * added while it runs are sent in the same run. One run per person in this
+ * tab, and one across the browser's tabs where it has Web Locks (another
+ * tab's run is left to finish: this call sends nothing).
  */
 export function sendQueue(store: QueueStore, owner: string): Promise<SendResult> {
-  running ??= sendAll(store, owner).finally(() => {
-    running = undefined;
-  });
-  return running;
+  let run = running.get(owner);
+  if (run === undefined) {
+    run = locked(() => sendAll(store, owner)).finally(() => {
+      running.delete(owner);
+    });
+    running.set(owner, run);
+  }
+  return run;
+}
+
+async function locked(work: () => Promise<SendResult>): Promise<SendResult> {
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  if (locks === undefined) return work();
+  const result = await locks.request(
+    "oculus-capture-send",
+    { ifAvailable: true },
+    async (lock): Promise<SendResult | undefined> => (lock === null ? undefined : work()),
+  );
+  return result ?? { sent: 0, stopped: false, records: [] };
 }
 
 async function sendAll(store: QueueStore, owner: string): Promise<SendResult> {
+  const started = epoch;
   let sent = 0;
   const records = new Set<string>();
-  for (const listed of await entriesOf(store, owner)) {
-    // Read again: an earlier step may have changed it (a draft's photos).
-    const entry = (await store.all()).find((e) => e.key === listed.key);
-    if (entry?.owner !== owner || entry.state !== "waiting") continue;
+  const tried = new Set<number>();
+  const result = (stopped: boolean): SendResult => ({ sent, stopped, records: [...records] });
+  for (;;) {
+    // Listed again each time: an earlier step may have changed entries, and
+    // the person may have added more.
+    const next = (await entriesOf(store, owner)).find(
+      (e) => e.state === "waiting" && !tried.has(e.key),
+    );
+    if (next === undefined) return result(false);
+    tried.add(next.key);
     try {
-      if (entry.kind === "draft") await sendDraft(store, entry);
+      if (epoch !== started) throw new Gone();
+      if (next.kind === "draft") await sendDraft(store, next, started);
       else {
-        const recordId = await sendPhoto(store, entry);
+        const recordId = await sendPhoto(store, next, started);
         if (recordId === undefined) continue;
         records.add(recordId);
       }
       sent++;
     } catch (error) {
-      if (temporary(error)) return { sent, stopped: true, records: [...records] };
-      await store.put({ ...entry, state: "refused", message: refusalText(entry, error) });
+      if (error instanceof Gone) {
+        if (epoch !== started) return result(true);
+        continue;
+      }
+      if (temporary(error)) return result(true);
+      // Marked on the entry as it is now (a photo's scan record kept).
+      try {
+        await store.update(next.key, (e) => ({
+          ...e,
+          state: "refused",
+          message: refusalText(e, error),
+        }));
+      } catch {
+        return result(true);
+      }
     }
   }
-  return { sent, stopped: false, records: [...records] };
 }
 
 function refusalText(entry: QueueEntry, error: unknown): string {
-  const why = problemText(error);
+  const why =
+    error instanceof ApiError
+      ? problemText(error)
+      : error instanceof Error && error.message !== ""
+        ? error.message
+        : "this browser couldn't send it.";
   if (entry.kind === "draft") return `The server didn't take this draft: ${why}`;
   return entry.scan === undefined
     ? `Its record couldn't be made: ${why}`
     : `Its record was made, but the photo wasn't taken: ${why}`;
 }
 
-async function sendDraft(store: QueueStore, draft: QueuedDraft): Promise<void> {
+/** Writes a change to an entry still kept, or stops the run (deleted, or a sign-out). */
+async function save(
+  store: QueueStore,
+  key: number,
+  started: number,
+  change: (e: QueueEntry) => QueueEntry,
+): Promise<QueueEntry> {
+  if (epoch !== started) throw new Gone();
+  const written = await store.update(key, change);
+  if (written === undefined) throw new Gone();
+  return written;
+}
+
+async function sendDraft(store: QueueStore, draft: QueuedDraft, started: number): Promise<void> {
   let recordId = draft.recordId;
   if (recordId === undefined) {
     const saved = await api<{ record: { id: string } }>("/api/records", {
       method: "POST",
       body: { record: draft.record },
       site: draft.siteId,
+      signal: AbortSignal.timeout(CALL_MS),
     });
     recordId = saved.record.id;
-    // Written before anything else, so it is never made twice.
-    await store.put({ ...draft, recordId });
   }
-  // Its photos now go on the record the server made.
-  for (const e of await store.all()) {
-    if (e.kind === "photo" && "draftKey" in e.target && e.target.draftKey === draft.key) {
-      await store.put({ ...e, target: { recordId } });
-    }
-  }
-  await store.remove(draft.key);
+  // Kept as sent, so photos taken for it now or later find the record.
+  const id = recordId;
+  await save(store, draft.key, started, (e) => {
+    if (e.kind !== "draft") return e;
+    const next: QueuedDraft & { message?: string } = { ...e, state: "sent", recordId: id };
+    delete next.message;
+    return next;
+  });
 }
 
 /** Sends one photo; undefined when it still waits for its draft. */
-async function sendPhoto(store: QueueStore, photo: QueuedPhoto): Promise<string | undefined> {
-  if (!("recordId" in photo.target)) {
-    // Its draft is still queued (refused, or not yet sent): it waits with it.
-    return undefined;
+async function sendPhoto(
+  store: QueueStore,
+  photo: QueuedPhoto,
+  started: number,
+): Promise<string | undefined> {
+  let recordId: string;
+  if ("recordId" in photo.target) recordId = photo.target.recordId;
+  else {
+    const key = photo.target.draftKey;
+    const draft = (await store.all()).find((e) => e.key === key);
+    if (draft?.kind !== "draft") {
+      throw new Error("its new draft was deleted before it was sent.");
+    }
+    if (draft.state !== "sent" || draft.recordId === undefined) {
+      // Its draft is still queued (refused, or not yet sent): it waits with it.
+      return undefined;
+    }
+    recordId = draft.recordId;
   }
-  const recordId = photo.target.recordId;
   let scan = photo.scan;
   if (scan === undefined) {
     const created = await api<{ record: { id: string }; version: number }>("/api/records", {
@@ -365,19 +500,29 @@ async function sendPhoto(store: QueueStore, photo: QueuedPhoto): Promise<string 
         },
       },
       site: photo.siteId,
+      signal: AbortSignal.timeout(CALL_MS),
     });
-    scan = { id: created.record.id, version: created.version };
-    await store.put({ ...photo, scan });
+    const made = { id: created.record.id, version: created.version };
+    // Written before the upload, so a failed upload is tried again on it.
+    await save(store, photo.key, started, (e) => ({ ...e, scan: made }));
+    scan = made;
   }
   const file = new File([photo.file], photo.name, { type: photo.mediaType });
   const path = `/api/records/${encodeURIComponent(scan.id)}/files`;
   try {
-    await uploadFile(path, file, { ifMatch: scan.version, site: photo.siteId });
+    await uploadFile(path, file, {
+      ifMatch: scan.version,
+      site: photo.siteId,
+      signal: AbortSignal.timeout(UPLOAD_MS),
+    });
   } catch (error) {
     // The scan record changed since it was made: most likely this very upload
     // arrived before the signal dropped. If it holds a file, it is done.
     if (!(error instanceof ApiError && error.status === 412)) throw error;
-    const listed = await api<{ files: readonly unknown[] }>(path, { site: photo.siteId });
+    const listed = await api<{ files: readonly unknown[] }>(path, {
+      site: photo.siteId,
+      signal: AbortSignal.timeout(CALL_MS),
+    });
     if (listed.files.length === 0) throw error;
   }
   await store.remove(photo.key);
@@ -387,10 +532,12 @@ async function sendPhoto(store: QueueStore, photo: QueuedPhoto): Promise<string 
 /** Puts a refused entry back to waiting (the person's "Try again"). */
 export async function retry(store: QueueStore, owner: string, key: number): Promise<void> {
   const entry = (await store.all()).find((e) => e.key === key);
-  if (entry?.owner !== owner) return;
-  const next: QueueEntry & { message?: string } = { ...entry, state: "waiting" };
-  delete next.message;
-  await store.put(next);
+  if (entry?.owner !== owner || entry.state !== "refused") return;
+  await store.update(key, (e) => {
+    const next: QueueEntry & { message?: string } = { ...e, state: "waiting" };
+    delete next.message;
+    return next;
+  });
 }
 
 /** Deletes an entry (the person's "Delete"), and a draft's photos with it. */
