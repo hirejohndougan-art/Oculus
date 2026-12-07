@@ -162,7 +162,7 @@ describe("the full backup", () => {
 });
 
 describe("the archive reader", () => {
-  async function archive(parts: Buffer[]): Promise<string> {
+  function archive(parts: Buffer[]): string {
     const path = join(home, `a-${String(Math.random()).slice(2)}.tar`);
     writeFileSync(path, Buffer.concat(parts));
     return path;
@@ -197,7 +197,7 @@ describe("the archive reader", () => {
     let sum = 0;
     for (const b of link) sum += b;
     link.write(sum.toString(8).padStart(6, "0") + "\0 ", 148, "ascii");
-    await expect(read(await archive([link, ARCHIVE_END]))).rejects.toThrow(/plain file/);
+    await expect(read(archive([link, ARCHIVE_END]))).rejects.toThrow(/plain file/);
     // A name that climbs out, written past the writer's own check.
     const climb = entryHeader("oculus-full/aaaa", 1);
     climb.write("../../etc", 0, "ascii");
@@ -205,21 +205,14 @@ describe("the archive reader", () => {
     sum = 0;
     for (const b of climb) sum += b;
     climb.write(sum.toString(8).padStart(6, "0") + "\0 ", 148, "ascii");
-    await expect(read(await archive([climb, Buffer.alloc(512), ARCHIVE_END]))).rejects.toThrow(
-      /outside/,
-    );
-    const damaged = entry("oculus-full/a", "x");
-    (damaged[0] as Buffer)[0] = 0x41;
-    await expect(read(await archive([...damaged, ARCHIVE_END]))).rejects.toThrow(/damaged/);
-    await expect(read(await archive(entry("oculus-full/a", "x")))).rejects.toThrow(/ends early/);
+    await expect(read(archive([climb, Buffer.alloc(512), ARCHIVE_END]))).rejects.toThrow(/outside/);
+    const damagedHeader = entryHeader("oculus-full/a", 1);
+    damagedHeader[0] = 0x41;
+    const damaged = [damagedHeader, Buffer.from("x"), Buffer.alloc(padding(1))];
+    await expect(read(archive([...damaged, ARCHIVE_END]))).rejects.toThrow(/damaged/);
+    await expect(read(archive(entry("oculus-full/a", "x")))).rejects.toThrow(/ends early/);
     await expect(
-      read(
-        await archive([
-          ...entry("oculus-full/a", "x"),
-          ...entry("oculus-full/a", "y"),
-          ARCHIVE_END,
-        ]),
-      ),
+      read(archive([...entry("oculus-full/a", "x"), ...entry("oculus-full/a", "y"), ARCHIVE_END])),
     ).rejects.toThrow(/twice/);
   });
 

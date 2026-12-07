@@ -328,7 +328,7 @@ export async function fullBackup(
   let free = options.freeBytes;
   if (free === undefined) {
     const disk = await statfs(dir);
-    free = Number(disk.bavail) * Number(disk.bsize);
+    free = disk.bavail * disk.bsize;
   }
   if (free < needed * 1.1 + MARGIN_BYTES) {
     throw new FullBackupError("not_enough_space", "not enough free space for the full backup");

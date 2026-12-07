@@ -228,7 +228,7 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
           let free: number | null = null;
           if (!("problem" in config.place)) {
             const disk = await statfs(config.place.dir).catch(() => undefined);
-            if (disk !== undefined) free = Number(disk.bavail) * Number(disk.bsize);
+            if (disk !== undefined) free = disk.bavail * disk.bsize;
           }
           estimate = { bytes: full.bytes, files: full.files, freeBytes: free };
         }
