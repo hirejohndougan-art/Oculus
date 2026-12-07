@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 13:32 CT — E1 — T-133e2/T-133e3, T-153a; main's start-up budget fixed
+- Result: done (merged, not reviewed in Stage 3; T-133e3 risky)
+- What changed: box and folder text into containers (core plan, service, API, the Storage panel's check-then-do); duplicate a record (D-317); main's gate failed `npm run budgets` (331 modules at one-request start-up, budget 330) after the day's merges: the storage routes now live in loans-api.ts and container-text in storage.ts (330, then 329 with main's MARC work as a subpath)
+- Decisions: D-290 (amended), D-317
+- Review: an independent subagent on T-133e3: findings fixed with tests
+- Gate: PASS (npm run gate on batch-E1-2, 2026-12-07 13:35 CT): tests_passing 8844, budgets 330 of 330; main then gained the MARC work: merged in under the lock, typecheck, Prettier, budgets (329) and targeted tests (150) passed
+- Next: batch-E1-3 (T-153b, T-155a, T-155b1, T-155b2, T-155c), built
+
 ## 2026-12-07 13:26 CT — E2 — T-135b, T-135c (MARC import; the WorldCat guide)
 - Result: done (merged, not reviewed in Stage 3; T-135b risky)
 - What changed: one MARC record imported through the EAD import (the MARC file kept and scanned as the original); MARC as `@oculus/core/marc`, loaded where used, which also brings one-request mode's start-up from main's 331 modules back to its budget of 330; a staff guide page on MARC and WorldCat
