@@ -1272,3 +1272,17 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+
+export {
+  parseContainerText,
+  planContainerLinks,
+  MAX_LINK_RECORDS,
+  MAX_NEW_CONTAINERS,
+} from "./container-text.js";
+export type {
+  ContainerLinkPlan,
+  LinkTarget,
+  NewContainer,
+  TextContainer,
+  UnplacedReason,
+} from "./container-text.js";
