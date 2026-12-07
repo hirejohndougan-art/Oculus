@@ -13,7 +13,7 @@
  *   time (while core's defaults apply), then `If-Match: "v<version>"`.
  *   System managers only.
  * - `POST /api/storage/locations` `{ location }`: a new location or
- *   container. `201`, `ETag`, `Location`. A container's type, indicator,
+ *   container. `201` and `ETag`. A container's type, indicator,
  *   barcode and profile are fields of the location.
  * - `PUT /api/storage/locations/:id` `{ location }` with `If-Match`: the
  *   whole location again (send every field read, or it is cleared).
@@ -131,10 +131,8 @@ export function storageApiRoutes(shared: Shared): OculusRoute[] {
           expectedVersion: 0,
         });
         if (!result.ok) return locationRefused(result, reply, log);
-        reply
-          .status(201)
-          .header("etag", tag(result.value.version))
-          .header("location", `/api/storage/locations/${result.value.location.id}`);
+        // No Location header: a location is read in GET /api/storage or through its contents.
+        reply.status(201).header("etag", tag(result.value.version));
         return result.value;
       }),
     },

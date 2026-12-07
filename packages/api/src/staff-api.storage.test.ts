@@ -122,7 +122,6 @@ describe("storage over the staff API (T-133b)", () => {
     expect(room.status, JSON.stringify(room.json)).toBe(201);
     expect(room.headers.etag).toBe('"v1"');
     ids.room = (room.json.location as { id: string }).id;
-    expect(room.headers.location).toBe(`/api/storage/locations/${at("room")}`);
 
     const profile = await send("/api/storage/profiles", {
       as: "cataloger",
