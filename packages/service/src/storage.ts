@@ -1033,9 +1033,8 @@ export function storageOperations(run: Runner): StorageOperations {
         // this transaction; one only passing through (a correction) doesn't.
         const rehousedEvents = made.filter((m) => m.reason === "rehousing");
         if (rehousedEvents.length > 0) {
-          const outcome = `Moved from ${locationLabel(index.value, from) ?? "a container"} into ${
-            locationLabel(index.value, into) ?? "another container"
-          } (containers merged)`;
+          // The containers' own names, so "into" survives the one-line limit.
+          const outcome = `Containers merged: moved from ${source.name} into ${target.name}`;
           const { addAutomaticEvents } = await import("./collection-events.js");
           await addAutomaticEvents(
             tx,

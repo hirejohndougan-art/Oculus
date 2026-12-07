@@ -413,11 +413,43 @@ export function BatchUpload(props: { readonly siteId: string }) {
     return itemId;
   }
 
+  /**
+   * One "digitized" event for a record that already existed and gained a
+   * file (T-159b2, D-331), added as soon as its first file is in, through
+   * the ordinary events route. New drafts get none: an event would keep a
+   * mistaken draft from being deleted. The day is this browser's; if the
+   * organization's day is still the one before, that day is used.
+   */
+  async function digitized(recordId: string): Promise<boolean> {
+    const send = (on: string) =>
+      patiently(() =>
+        api(`/api/records/${encodeURIComponent(recordId)}/events`, {
+          method: "POST",
+          body: { event: { type: "digitized", on, outcome: "Files added by a batch upload" } },
+        }),
+      );
+    const today = localToday();
+    try {
+      await send(today);
+      return true;
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 422) return false;
+      const day = new Date(`${today}T12:00:00Z`);
+      day.setUTCDate(day.getUTCDate() - 1);
+      try {
+        await send(day.toISOString().slice(0, 10));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
   async function start() {
     setRunning(true);
     setEventsMissed(0);
-    // Files added per record, for its "digitized" event (T-159b2).
-    const filesAdded = new Map<string, number>();
+    const evented = new Set<string>();
+    let missed = 0;
     for (const row of rows) {
       if (row.status !== "planned") continue;
       if (row.action === "skip") {
@@ -427,34 +459,18 @@ export function BatchUpload(props: { readonly siteId: string }) {
       update(row.key, { status: "sending" });
       try {
         const itemId = await addOne(row);
-        if (itemId !== undefined) filesAdded.set(itemId, (filesAdded.get(itemId) ?? 0) + 1);
+        const existing = row.action === "attach" && row.found.match !== undefined;
+        if (itemId !== undefined && existing && !evented.has(itemId)) {
+          evented.add(itemId);
+          if (!(await digitized(itemId))) {
+            missed += 1;
+            setEventsMissed(missed);
+          }
+        }
       } catch (error) {
         update(row.key, { status: "failed", message: problemText(error) });
       }
     }
-    // Each record that gained files gets one "digitized" event (T-159b2,
-    // D-331), added through the events route as any event is.
-    let missed = 0;
-    const on = localToday();
-    for (const [recordId, count] of filesAdded) {
-      try {
-        await patiently(() =>
-          api(`/api/records/${encodeURIComponent(recordId)}/events`, {
-            method: "POST",
-            body: {
-              event: {
-                type: "digitized",
-                on,
-                outcome: `${String(count)} ${count === 1 ? "file" : "files"} added by a batch upload`,
-              },
-            },
-          }),
-        );
-      } catch {
-        missed += 1;
-      }
-    }
-    setEventsMissed(missed);
     setRunning(false);
     setFinished(true);
   }

@@ -74,6 +74,31 @@ export async function insertCollectionEvent(
   }
 }
 
+/**
+ * Inserts many events in one statement (T-159b2: a container merge's
+ * "rehoused" events, up to the merge's record limit), all as `userId`.
+ * Returns how many were inserted. A missing record throws, rolling back
+ * the caller's transaction.
+ */
+export async function insertCollectionEvents(
+  db: Queryable,
+  events: readonly CollectionEvent[],
+  userId: string,
+): Promise<number> {
+  if (events.length === 0) return 0;
+  const org = events[0]?.organizationId;
+  if (events.some((e) => e.organizationId !== org)) {
+    throw new TypeError("Events inserted together belong to one organization.");
+  }
+  const rows = await db.rows<{ id: string }>(sql`
+    INSERT INTO public.collection_events (organization_id, id, definition, recorded_by)
+    SELECT ${org}::uuid, e.id, e.definition, ${userId}::uuid
+    FROM unnest(${events.map((e) => e.id)}::uuid[],
+                ${events.map((e) => JSON.stringify(e))}::jsonb[]) AS e(id, definition)
+    RETURNING id::text AS id`);
+  return rows.length;
+}
+
 /** A record's events, newest happening first (at most `MAX_RECORD_EVENTS`). */
 export async function readCollectionEvents(
   db: Queryable,

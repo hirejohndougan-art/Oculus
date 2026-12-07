@@ -842,7 +842,9 @@ describe("many containers at once, and merging two (T-133f1)", () => {
     // (T-159b2); the refused merges above added none.
     const events = ok(await service.collectionEvents(ctx(w, w.reader), w.vase.id));
     expect(events.map((e) => [e.event.type, e.event.on])).toEqual([["rehoused", "2026-01-03"]]);
-    expect(events[0]?.event.outcome).toMatch(/^Moved from .*Invented Box A into .*Invented Box B/);
+    expect(events[0]?.event.outcome).toBe(
+      "Containers merged: moved from Invented Box A into Invented Box B",
+    );
   });
 
   it("adds a rehoused event for a rehousing move only (T-159b2)", async () => {
