@@ -2186,7 +2186,9 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
     const fonds = headerOf(whole.body, ids.fonds);
     expect(fonds).toContain('status="deleted"');
     expect(fonds).not.toContain("<setSpec>");
-    const get = await oai(`verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${ids.f1 ?? ""}`);
+    const get = await oai(
+      `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${ids.f1 ?? ""}`,
+    );
     expect(headerOf(get.body, ids.f1)).toContain(`<setSpec>${spec(ids.s1)}</setSpec>`);
     // Nothing secret leaves in any spec.
     for (const hidden of [ids.secret, ids.draftFonds, ids.onA2, ids.fonds]) {

@@ -723,7 +723,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     const seen = known.get(collection);
     if (seen !== undefined) return seen;
     if (capMs !== undefined && capMs < 1) return false;
-    let answer = false;
+    let answer: boolean;
     try {
       answer =
         (await isOaiCollection(
