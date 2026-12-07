@@ -2641,7 +2641,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Scheduled backups (T-130, D-284): system managers only.
     ...("transaction" in db
-      ? backupsApiRoutes(options.backups ?? {}, { db: db as TransactionalDb, service, log, signedIn })
+      ? backupsApiRoutes(options.backups ?? {}, {
+          db: db as TransactionalDb,
+          service,
+          log,
+          signedIn,
+        })
       : []),
     // Themes and each site's theme settings (T-079b, D-135).
     ...themeApiRoutes({

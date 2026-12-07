@@ -212,6 +212,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/backups">
+              Backups
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/claude">
               Claude
             </NavLink>

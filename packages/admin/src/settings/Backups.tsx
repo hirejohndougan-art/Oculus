@@ -1,0 +1,378 @@
+/**
+ * Settings › Backups (T-130a, D-284; system managers): the schedule (on or
+ * off, daily or weekly, the time and its time zone, how many to keep), a
+ * "Back up now", where backups go and whether they can run here, and the
+ * latest backups with how each ended. The background job makes every
+ * backup (the cron run on shared hosting), never this page; saving or
+ * asking for one asks for the password and a code again. Every change is
+ * in the change log.
+ */
+import { useEffect, useState, type ChangeEvent, type SubmitEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api, problemText } from "../api";
+import { Button, Note } from "../components/ui";
+import { useReauthenticated } from "../people/Reauth";
+import styles from "../people/People.module.css";
+import { when } from "../people/types";
+
+export const BACKUPS_KEY = ["system", "backups"] as const;
+
+type Kind = "database" | "full";
+
+export interface BackupSchedule {
+  readonly enabled: boolean;
+  readonly frequency: "daily" | "weekly";
+  readonly weekday: number;
+  readonly minuteOfDay: number;
+  readonly timeZone: string;
+  readonly keep: number;
+  readonly kind: Kind;
+}
+
+export interface BackupRunView {
+  readonly id: string;
+  readonly kind: Kind;
+  readonly scheduledFor: string | null;
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
+  readonly outcome: "ok" | "failed" | "interrupted" | null;
+  readonly fileName: string | null;
+  readonly bytes: number | null;
+  readonly errorCode: string | null;
+  readonly removedAt: string | null;
+}
+
+export interface BackupsView {
+  readonly settings: BackupSchedule & {
+    readonly requestedAt: string | null;
+    readonly requestedKind: Kind | null;
+    readonly version: number;
+  };
+  readonly next: string | null;
+  readonly runs: readonly BackupRunView[];
+  readonly config: {
+    readonly dir: string;
+    readonly folderProblem: string | null;
+    readonly connection: boolean;
+  };
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** What each fixed code means, in plain words. */
+export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
+  backup_not_configured:
+    "No connection for backups is set. Ask whoever runs the server to set OCULUS_BACKUP_DATABASE_URL to the database owner's connection (the one updates use).",
+  no_tools:
+    "This server has no PostgreSQL backup tools (pg_dump) as new as the database. Until it does, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
+  tools_too_old:
+    "This server's PostgreSQL backup tools are older than the database. Until newer ones are found, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
+  server_too_old: "The database server is too old to back up.",
+  dump_failed: "The database backup tool stopped with an error.",
+  write_failed: "The backup couldn't be written to the backup folder (is the disk full?).",
+  exists: "A backup with the same name already existed.",
+  interrupted: "The backup was stopped before it finished (the server stopped or restarted).",
+  folder_not_absolute: "The backup folder must be a full path (OCULUS_BACKUP_DIR).",
+  folder_public:
+    "The backup folder is inside a folder the web server serves. Choose one outside public_html.",
+  folder_in_files: "The backup folder is inside the stored files' folder. Choose another.",
+  folder_in_app: "The backup folder is inside Oculus's own folder. Choose another.",
+  folder_link: "The backup folder is a link to another folder. Name the folder itself.",
+  folder_not_folder: "Something other than a folder is where the backup folder should be.",
+  folder_not_owned: "The backup folder belongs to another account on the server.",
+  folder_open:
+    "Others on the server can read or change the backup folder. Make it private (chmod 700).",
+  folder_unusable: "The backup folder can't be made or read.",
+  not_enough_space: "There wasn't enough free space on the disk for the backup.",
+  failed: "The backup failed.",
+};
+
+function size(bytes: number | null): string {
+  if (bytes === null) return "";
+  if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function timeText(minute: number): string {
+  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+}
+
+function minuteOf(text: string): number | undefined {
+  const m = /^(\d{2}):(\d{2})$/.exec(text);
+  if (m === null) return undefined;
+  const minute = Number(m[1]) * 60 + Number(m[2]);
+  return minute >= 0 && minute < 1440 ? minute : undefined;
+}
+
+function outcomeText(run: BackupRunView): string {
+  if (run.outcome === null) return "Running…";
+  if (run.outcome === "ok") {
+    return run.removedAt === null ? `Made, ${size(run.bytes)}` : "Made; deleted as an older one";
+  }
+  const why = BACKUP_PROBLEMS[run.errorCode ?? "failed"] ?? BACKUP_PROBLEMS.failed;
+  return run.outcome === "interrupted" ? `Stopped. ${why ?? ""}` : `Failed. ${why ?? ""}`;
+}
+
+export function Backups() {
+  const queries = useQueryClient();
+  const reauth = useReauthenticated("To change backups");
+  const [draft, setDraft] = useState<BackupSchedule>();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [saved, setSaved] = useState<string>();
+  const read = useQuery({
+    queryKey: BACKUPS_KEY,
+    queryFn: () => api<BackupsView>("/api/system/backups"),
+  });
+  useEffect(() => {
+    if (read.data !== undefined && draft === undefined) {
+      const { requestedAt: _r, requestedKind: _k, version: _v, ...schedule } = read.data.settings;
+      setDraft(schedule);
+    }
+  }, [read.data, draft]);
+
+  const title = <h2 className={styles.panelTitle}>Backups</h2>;
+  if (read.error instanceof ApiError && read.error.code === "not_permitted") {
+    return (
+      <>
+        {title}
+        <Note tone="amber">Only system managers can set up backups.</Note>
+      </>
+    );
+  }
+  if (read.error !== null) {
+    return (
+      <>
+        {title}
+        <Note tone="amber" alert>
+          {problemText(read.error)}
+        </Note>
+      </>
+    );
+  }
+  const view = read.data;
+  if (view === undefined || draft === undefined) {
+    return (
+      <>
+        {title}
+        <p className={styles.muted}>Loading…</p>
+      </>
+    );
+  }
+
+  async function send(work: () => Promise<string>) {
+    setBusy(true);
+    setProblem(undefined);
+    setSaved(undefined);
+    try {
+      await reauth.run(async () => {
+        try {
+          setSaved(await work());
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
+          setProblem(
+            error instanceof ApiError && error.code === "version_conflict"
+              ? "Someone else changed the schedule meanwhile. The page shows theirs now; make your change again."
+              : problemText(error),
+          );
+          if (error instanceof ApiError && error.code === "version_conflict") setDraft(undefined);
+        } finally {
+          await queries.invalidateQueries({ queryKey: BACKUPS_KEY });
+        }
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy || view === undefined || draft === undefined) return;
+    const version = view.settings.version;
+    void send(async () => {
+      await api("/api/system/backups", {
+        method: "PUT",
+        body: draft,
+        ...(version === 0 ? {} : { ifMatch: version }),
+      });
+      return draft.enabled ? "Saved. Backups run on this schedule." : "Saved. Backups are off.";
+    });
+  }
+
+  function backUpNow() {
+    void send(async () => {
+      await api("/api/system/backups/run", { body: { kind: draft?.kind ?? "database" } });
+      return "Asked for. The background job makes the backup within a few minutes; it appears below.";
+    });
+  }
+
+  const set = (change: Partial<BackupSchedule>) => {
+    setDraft({ ...draft, ...change });
+  };
+  const folderProblem =
+    view.config.folderProblem === null ? undefined : BACKUP_PROBLEMS[view.config.folderProblem];
+
+  return (
+    <>
+      <div>
+        {title}
+        <p>
+          A backup is a copy of the whole database in one file, made on this server by the
+          background job and kept in a private folder outside the public website. Keep copies
+          somewhere other than this server too.
+        </p>
+      </div>
+
+      <div aria-live="polite">
+        {saved === undefined ? null : <Note tone="green">{saved}</Note>}
+        {problem === undefined ? null : (
+          <Note tone="amber" alert>
+            {problem}
+          </Note>
+        )}
+      </div>
+
+      {view.config.connection ? null : (
+        <Note tone="amber">{BACKUP_PROBLEMS.backup_not_configured}</Note>
+      )}
+      {folderProblem === undefined ? null : <Note tone="amber">{folderProblem}</Note>}
+
+      {reauth.form}
+
+      <section className={styles.panel} aria-labelledby="backup-schedule">
+        <h2 id="backup-schedule" className={styles.panelTitle}>
+          Schedule
+        </h2>
+        <form onSubmit={save}>
+          <div className={styles.label}>
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.enabled}
+                onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                  set({ enabled: event.target.checked });
+                }}
+              />{" "}
+              Make backups on a schedule
+            </label>
+          </div>
+          <div className={styles.label}>
+            <label htmlFor="backup-frequency">How often</label>
+            <select
+              id="backup-frequency"
+              value={draft.frequency}
+              onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+                set({ frequency: event.target.value === "weekly" ? "weekly" : "daily" });
+              }}
+            >
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week</option>
+            </select>
+          </div>
+          {draft.frequency === "weekly" ? (
+            <div className={styles.label}>
+              <label htmlFor="backup-weekday">On</label>
+              <select
+                id="backup-weekday"
+                value={draft.weekday}
+                onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+                  set({ weekday: Number(event.target.value) });
+                }}
+              >
+                {WEEKDAYS.map((day, i) => (
+                  <option key={day} value={i}>
+                    {day}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div className={styles.label}>
+            <label htmlFor="backup-time">At ({draft.timeZone})</label>
+            <input
+              id="backup-time"
+              type="time"
+              value={timeText(draft.minuteOfDay)}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                const minute = minuteOf(event.target.value);
+                if (minute !== undefined) set({ minuteOfDay: minute });
+              }}
+            />
+          </div>
+          <div className={styles.label}>
+            <label htmlFor="backup-zone">Time zone</label>
+            <input
+              id="backup-zone"
+              value={draft.timeZone}
+              maxLength={64}
+              spellCheck={false}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                set({ timeZone: event.target.value.trim() });
+              }}
+            />
+          </div>
+          <div className={styles.label}>
+            <label htmlFor="backup-keep">Backups to keep (the oldest are deleted)</label>
+            <input
+              id="backup-keep"
+              type="number"
+              min={1}
+              max={60}
+              value={draft.keep}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                const n = Number(event.target.value);
+                if (Number.isInteger(n) && n >= 1 && n <= 60) set({ keep: n });
+              }}
+            />
+          </div>
+          <p className={styles.muted}>
+            {view.settings.enabled && view.next !== null
+              ? `The next backup is due ${when(view.next)}.`
+              : "Backups are off."}{" "}
+            Backups go to {view.config.dir}.
+          </p>
+          <div className={styles.actions}>
+            <Button type="submit" variant="dark" isDisabled={busy}>
+              Save the schedule
+            </Button>
+            <Button variant="secondary" isDisabled={busy} onPress={backUpNow}>
+              Back up now
+            </Button>
+          </div>
+          {view.settings.requestedAt === null ? null : (
+            <p className={styles.muted}>A backup asked for is waiting for the background job.</p>
+          )}
+        </form>
+      </section>
+
+      <section className={styles.panel} aria-labelledby="backup-list">
+        <h2 id="backup-list" className={styles.panelTitle}>
+          Latest backups
+        </h2>
+        {view.runs.length === 0 ? (
+          <p className={styles.muted}>No backups yet.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Started</th>
+                <th scope="col">Why</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.runs.map((run) => (
+                <tr key={run.id}>
+                  <td>{when(run.startedAt)}</td>
+                  <td>{run.scheduledFor === null ? "Asked for" : "On the schedule"}</td>
+                  <td>{outcomeText(run)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </>
+  );
+}
