@@ -83,7 +83,8 @@ const SUMMARY_SETTING = "oculus.backup_tables";
  * D-050), and leaves the list as JSON in a setting of this session, which the
  * next statement reads and clears. `DO` and `set_config` are allowed in the
  * backup's read-only snapshot, and PL/pgSQL is in every database PostgreSQL
- * creates. Both statements must reach the same session, so a pool is used
+ * creates. Every function and operator in it is schema-qualified, so nothing
+ * another role put on the search path runs as the owner. Both statements must reach the same session, so a pool is used
  * through one transaction.
  */
 export async function tableSummaries(db: Queryable): Promise<TableSummary[]> {
@@ -94,25 +95,26 @@ export async function tableSummaries(db: Queryable): Promise<TableSummary[]> {
       t record;
       counted pg_catalog.int8;
       hashed pg_catalog.numeric;
-      found pg_catalog.jsonb := '[]'::pg_catalog.jsonb;
+      summaries pg_catalog.jsonb := '[]'::pg_catalog.jsonb;
     BEGIN
       FOR t IN
         SELECT n.nspname AS schema_name, c.relname AS table_name
         FROM pg_catalog.pg_class c
-        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE c.relkind IN ('r', 'p')
-          AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
+        JOIN pg_catalog.pg_namespace n ON n.oid OPERATOR(pg_catalog.=) c.relnamespace
+        WHERE c.relkind OPERATOR(pg_catalog.=) ANY ('{r,p}'::pg_catalog."char"[])
+          AND n.nspname OPERATOR(pg_catalog.<>) 'information_schema'
+          AND n.nspname OPERATOR(pg_catalog.!~~) 'pg\\_%'
       LOOP
         EXECUTE pg_catalog.format(
-          'SELECT pg_catalog.count(*), COALESCE(pg_catalog.sum((''x'' || pg_catalog.substr(pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(ROW(oculus_backup_row.*)::pg_catalog.text, ''UTF8'')), ''hex''), 1, 16))::pg_catalog.bit(64)::pg_catalog.int8::pg_catalog.numeric), 0) FROM %I.%I AS oculus_backup_row',
+          'SELECT pg_catalog.count(*), COALESCE(pg_catalog.sum((''x'' OPERATOR(pg_catalog.||) pg_catalog.substr(pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(ROW(oculus_backup_row.*)::pg_catalog.text, ''UTF8'')), ''hex''), 1, 16))::pg_catalog.bit(64)::pg_catalog.int8::pg_catalog.numeric), 0) FROM %I.%I AS oculus_backup_row',
           t.schema_name, t.table_name)
         INTO counted, hashed;
-        found := found OPERATOR(pg_catalog.||) pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+        summaries := summaries OPERATOR(pg_catalog.||) pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
           'name', t.schema_name OPERATOR(pg_catalog.||) '.' OPERATOR(pg_catalog.||) t.table_name,
           'rows', counted::pg_catalog.text,
           'rowsHash', hashed::pg_catalog.text));
       END LOOP;
-      PERFORM pg_catalog.set_config('oculus.backup_tables', found::pg_catalog.text, false);
+      PERFORM pg_catalog.set_config('oculus.backup_tables', summaries::pg_catalog.text, false);
     END
     $oculus_backup$`);
   const [answer] = await db.rows<{ found: string | null }>(

@@ -9,7 +9,7 @@ import type { Queryable } from "./client.js";
 
 /** SQL that needs libxml: the XML functions, the xml type and XMLTABLE. */
 export const XML_SQL =
-  /\b(?:xpath(?:_exists)?|xmlexists|xmlparse|xmlelement|xmlforest|xmlagg|xmlconcat|xmlserialize|xmlroot|xmlpi|xmlcomment|xmltable|xmltext|xml_is_well_formed\w*|(?:query|table|cursor|schema|database)_to_xml\w*)\s*\(|::\s*(?:pg_catalog\s*\.\s*)?xml\b/i;
+  /\b(?:xpath(?:_exists)?|xmlexists|xmlparse|xmlelement|xmlforest|xmlagg|xmlconcat|xmlserialize|xmlroot|xmlpi|xmlcomment|xmltable|xmltext|xml_is_well_formed\w*|(?:query|table|cursor|schema|database)_to_xml\w*)\s*\(|xmlattributes\s*\(|\bis\s+(?:not\s+)?document\b|\bas\s+(?:pg_catalog\s*\.\s*)?xml\b|\bxml\s+'|::\s*(?:pg_catalog\s*\.\s*)?xml\b/i;
 
 /** The error a server built without libxml gives. */
 export class UnsupportedXmlError extends Error {

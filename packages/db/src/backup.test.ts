@@ -373,7 +373,7 @@ async function everyRow(db: Database): Promise<Record<string, string[]>> {
       DO $oculus_test$
       DECLARE
         t record;
-        found pg_catalog.jsonb := '{}'::pg_catalog.jsonb;
+        table_list pg_catalog.jsonb := '{}'::pg_catalog.jsonb;
         table_rows pg_catalog.jsonb;
       BEGIN
         FOR t IN
@@ -385,9 +385,9 @@ async function everyRow(db: Database): Promise<Record<string, string[]>> {
           EXECUTE pg_catalog.format(
             'SELECT COALESCE(pg_catalog.jsonb_agg(ROW(oculus_test_row.*)::pg_catalog.text), ''[]'') FROM %I.%I AS oculus_test_row',
             t.s, t.r) INTO table_rows;
-          found := found || pg_catalog.jsonb_build_object(t.s || '.' || t.r, table_rows);
+          table_list := table_list || pg_catalog.jsonb_build_object(t.s || '.' || t.r, table_rows);
         END LOOP;
-        PERFORM pg_catalog.set_config('oculus.test_rows', found::pg_catalog.text, true);
+        PERFORM pg_catalog.set_config('oculus.test_rows', table_list::pg_catalog.text, true);
       END
       $oculus_test$`);
     const [row] = await tx.rows<{ found: string }>(
