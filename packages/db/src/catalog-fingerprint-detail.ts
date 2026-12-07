@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0339_system_manager_removals.sql";
+export const CATALOG_DETAIL_MIGRATION = "0340_finances_permission.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -322,7 +322,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     connector_requests: "cab83ed9fa9cf4dd",
     cron_runs: "2b71a919f93c9257",
     custom_role_events: "e52e05d6bffd3504",
-    custom_roles: "4199a5042b69f735",
+    custom_roles: "1554d4c825e59c1c",
     deed_form_file_events: "5a716e9644a9b9be",
     deed_form_files: "6a043757ee52b5ab",
     deed_form_links: "f633bb489524360e",
@@ -706,7 +706,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_version_step: "7c0d3e99b96b7cd6",
     relationship_types_guard: "f922287527656139",
     release_file_quarantine: "ce878f9175fc3a49",
-    role_assignments_check_grant: "a7440f131edf795e",
+    role_assignments_check_grant: "747b0d1b03211902",
     role_assignments_check_new: "a252bf33686d2177",
     role_assignments_check_role: "24dc9bcfad470bcf",
     role_permissions: "674cb942e8561467",

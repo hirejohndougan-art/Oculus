@@ -24,7 +24,13 @@ import {
   type RecordId,
 } from "@oculus/core";
 import { readTemplate, sql, type NamedRecord } from "@oculus/db";
-import { readAuthorities, recordsWithNames } from "@oculus/db/on-demand";
+import {
+  MAX_NAME_RECORDS,
+  MAX_NAME_SCAN,
+  NAME_RECORDS_CHUNK,
+  readAuthorities,
+  recordsWithNames,
+} from "@oculus/db/on-demand";
 import { own } from "./admin.js";
 import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -36,7 +42,9 @@ export interface NameGroup {
   /** Its spellings, most used first. */
   readonly names: readonly { readonly name: string; readonly records: number }[];
   /** Its records (at most `MAX_GROUP_RECORDS`), with whether their link field already links somewhere. */
-  readonly records: readonly (Omit<NamedRecord, "names"> & { readonly name: string })[];
+  readonly records: readonly (Omit<NamedRecord, "names" | "pendingChange"> & {
+    readonly name: string;
+  })[];
   /** How many records hold one of its names, even past `MAX_GROUP_RECORDS`. */
   readonly recordCount: number;
   /** Authorities here whose name has the same key: likely the one to link to. */
@@ -48,6 +56,12 @@ export interface NameGroups {
   readonly next?: string;
   /** True when the template had more records than are read at once. */
   readonly truncated: boolean;
+  /**
+   * Records with a name still to link left out because a change of theirs is
+   * waiting for review (S-276): neither a save nor a proposal can link them
+   * until it is approved, rejected or withdrawn.
+   */
+  readonly waitingForReview: number;
   /** The kinds the link field may link to (from the template). */
   readonly linkKinds: readonly string[];
 }
@@ -68,8 +82,61 @@ export const MAX_GROUP_RECORDS = 200;
 /** A group while it is gathered. */
 interface Building {
   readonly names: Map<string, number>;
-  readonly records: (Omit<NamedRecord, "names"> & { name: string })[];
+  readonly records: (Omit<NamedRecord, "names" | "pendingChange"> & { name: string })[];
   count: number;
+}
+
+/** A name to link and its name key. */
+interface Named {
+  readonly name: string;
+  readonly key: string;
+}
+
+/**
+ * The names of `record` still to link (S-276), each once per record by
+ * name key: a name of only punctuation or honorifics never is. With
+ * `onlyUnlinked` in a list link field, a name is done once a link's label
+ * has all its key's words; and the names left are all done when there are
+ * at least as many links no name matched (a name linked to an authority
+ * spelled otherwise: "Ada Teler" to "Teller, Ada"). A single link field
+ * that links anywhere was left out in the query.
+ */
+export function namesToLink(
+  record: Pick<NamedRecord, "names" | "linked" | "linkedLabels">,
+  onlyUnlinked: boolean,
+  repeatable: boolean,
+): readonly Named[] {
+  const seen = new Set<string>();
+  const names: Named[] = [];
+  for (const raw of record.names) {
+    const name = raw.trim();
+    const key = authorityNameKey(name);
+    if (key === "" || seen.has(key)) continue;
+    seen.add(key);
+    names.push({ name, key });
+  }
+  if (!onlyUnlinked || !repeatable || record.linked.length === 0) return names;
+  const labelWords = record.linked.map(
+    (_, i) => new Set(authorityNameKey(record.linkedLabels[i] ?? "").split(" ")),
+  );
+  const used = new Set<number>();
+  const left: Named[] = [];
+  for (const n of names) {
+    const words = n.key.split(" ");
+    const matches = labelWords.flatMap((label, i) => (words.every((w) => label.has(w)) ? [i] : []));
+    for (const i of matches) used.add(i);
+    if (matches.length === 0) left.push(n);
+  }
+  return record.linked.length - used.size >= left.length ? [] : left;
+}
+
+/** Records in title order, as the list was before S-276 (case first ignored, then kept, then ID). */
+function byTitle(a: NamedRecord, b: NamedRecord): number {
+  const la = a.title.toLowerCase();
+  const lb = b.title.toLowerCase();
+  if (la !== lb) return la < lb ? -1 : 1;
+  if (a.title !== b.title) return a.title < b.title ? -1 : 1;
+  return a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0;
 }
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
@@ -136,36 +203,54 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
           sql`SELECT set_config('statement_timeout', ${String(searchTimeoutMs)}, true)`,
         );
         try {
-          // A single link field that links anywhere is done; in a list, a
-          // name is done once a link's label has its name key.
-          const read = await recordsWithNames(
-            tx,
-            who.organizationId,
-            sites.value,
-            templateKey,
-            textField,
-            linkField,
-            onlyUnlinked && !link.repeatable,
-          );
-          const groups = new Map<string, Building>();
-          for (const record of read.records) {
-            // A link labelled with the authority's name (its words may be more:
-            // "Teller, Ada, 1850-1920" for "Ada Teller") marks the name done.
-            const linkedWords = record.linkedLabels.map(
-              (l) => new Set(authorityNameKey(l).split(" ")),
+          // Read on chunk by chunk (S-276), keeping only records with a name
+          // still to link, so records already linked (or never linkable) never
+          // use up the limit. A single link field that links anywhere is left
+          // out in the query.
+          const kept: { record: NamedRecord; names: readonly Named[] }[] = [];
+          let waitingForReview = 0;
+          let scanned = 0;
+          let after: RecordId | undefined;
+          let truncated = false;
+          for (;;) {
+            const chunk = await recordsWithNames(
+              tx,
+              who.organizationId,
+              sites.value,
+              templateKey,
+              textField,
+              linkField,
+              {
+                excludeLinked: onlyUnlinked && !link.repeatable,
+                after,
+                limit: NAME_RECORDS_CHUNK,
+              },
             );
-            const seen = new Set<string>();
-            for (const raw of record.names) {
-              const name = raw.trim();
-              const key = authorityNameKey(name);
-              if (key === "" || seen.has(key)) continue;
-              if (
-                onlyUnlinked &&
-                linkedWords.some((words) => key.split(" ").every((w) => words.has(w)))
-              ) {
+            scanned += chunk.records.length;
+            for (const record of chunk.records) {
+              const names = namesToLink(record, onlyUnlinked, link.repeatable);
+              if (names.length === 0) continue;
+              if (onlyUnlinked && record.pendingChange) {
+                waitingForReview += 1;
                 continue;
               }
-              seen.add(key);
+              kept.push({ record, names });
+            }
+            if (!chunk.more || chunk.last === undefined) break;
+            if (kept.length >= MAX_NAME_RECORDS || scanned >= MAX_NAME_SCAN) {
+              truncated = true;
+              break;
+            }
+            after = chunk.last;
+          }
+          if (kept.length > MAX_NAME_RECORDS) {
+            kept.length = MAX_NAME_RECORDS;
+            truncated = true;
+          }
+          kept.sort((x, y) => byTitle(x.record, y.record));
+          const groups = new Map<string, Building>();
+          for (const { record, names } of kept) {
+            for (const { name, key } of names) {
               let group = groups.get(key);
               if (group === undefined) {
                 group = { names: new Map(), records: [], count: 0 };
@@ -222,7 +307,8 @@ export function nameOperations(run: SiteRunner, searchTimeoutMs: number): NameOp
             value: Object.freeze({
               groups: Object.freeze(shown),
               ...(more ? { next: String(offset + limit) } : {}),
-              truncated: read.truncated,
+              truncated,
+              waitingForReview,
               linkKinds: Object.freeze([...linkKinds]),
             }),
           };
