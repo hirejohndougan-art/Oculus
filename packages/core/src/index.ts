@@ -1239,3 +1239,17 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+export {
+  LOOKUP_HOSTS,
+  LOOKUP_SOURCES,
+  LOOKUP_SOURCE_KEYS,
+  MAX_LOOKUP_LABEL,
+  MAX_LOOKUP_REPLY_BYTES,
+  MAX_LOOKUP_RESULTS,
+  MAX_LOOKUP_WORDS,
+  isLookupSource,
+  lookupResults,
+  lookupUrl,
+  lookupWords,
+} from "./authority-lookup.js";
+export type { LookupResult, LookupSource, LookupSourceInfo } from "./authority-lookup.js";

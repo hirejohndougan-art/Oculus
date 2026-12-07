@@ -20,12 +20,13 @@ The desktop version (one computer, `npm run desktop`) sets most of these itself.
 | `OCULUS_TRUSTED_PROXY` or `OCULUS_CLIENT_ADDRESS` | one of them, in production | How the server learns each visitor's address. See [the client address](#the-client-address). |
 | `OCULUS_SMTP_HOST` and `OCULUS_MAIL_FROM` | in production | The mail server and the sender's address, for invitations and password resets. See [email](#email). |
 
-Two more that are not required:
+Three more that are not required:
 
 | Setting | Default | What it is |
 |---|---|---|
 | `OCULUS_PORT` | 3000 | The port the server listens on (1 to 65535). |
 | `OCULUS_HOST` | 127.0.0.1 | The address it listens on. The default takes connections from this machine only, which is right behind a proxy on the same machine. |
+| `OCULUS_AUTHORITY_LOOKUPS` | on | `off` stops the record editor's look-ups in the Library of Congress's authority files and Wikidata. When on, the server sends only the words a person types to `id.loc.gov` or `www.wikidata.org` over HTTPS; nothing about the record goes with them. A host that blocks outgoing connections just shows "paste the URI" instead. |
 
 ### Which database role each command uses
 

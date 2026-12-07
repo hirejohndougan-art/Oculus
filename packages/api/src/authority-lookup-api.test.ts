@@ -1,0 +1,200 @@
+// Look-ups in outside authority files over HTTP (T-138f1, D-299), with a fake
+// transport: what is sent (the typed words only, to the source's one host),
+// what comes back (checked results only), and how failures look (503, the
+// words never logged). Every person is invented.
+import { Readable } from "node:stream";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { authorityLookupsEnabled, LOOKUPS_AT_ONCE } from "./authority-lookup-api.js";
+import { buildServer } from "./server.js";
+import { staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
+import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+import type { HttpGet, HttpReply } from "./update-github.js";
+
+let w: World;
+let app: FastifyInstance;
+let off: FastifyInstance;
+let token = "";
+const asked: { url: URL; headers: Readonly<Record<string, string>> }[] = [];
+const logs: ApiLogRecord[] = [];
+let next: (url: URL) => Promise<HttpReply> = () => Promise.reject(new Error("unset"));
+
+function reply(status: number, body: string, type = "application/json"): HttpReply {
+  return {
+    status,
+    header: (name) => (name === "content-type" ? type : undefined),
+    body: Readable.from([Buffer.from(body)]),
+    close: () => undefined,
+  };
+}
+
+const fakeGet: HttpGet = (url, headers) => {
+  asked.push({ url, headers });
+  return next(url);
+};
+
+beforeAll(async () => {
+  w = await makeWorld();
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: (r) => logs.push(r),
+      authorityLookups: { get: fakeGet },
+    }),
+  });
+  off = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: () => undefined,
+      authorityLookups: { enabled: false, get: fakeGet },
+    }),
+  });
+  token = (await fullSession(w.db, w.cataloger, w.a)).token;
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await off.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+async function lookup(query: string, server = app, as = token) {
+  const res = await server.inject({
+    method: "GET",
+    url: `/api/authority-lookup${query}`,
+    headers: { origin: SAME_ORIGIN.origin, cookie: `${OCULUS_COOKIES.session}=${as}` },
+  });
+  return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
+}
+
+describe("authority look-ups", () => {
+  it("sends only the typed words to the source's one host, and gives checked results", async () => {
+    asked.length = 0;
+    next = () =>
+      Promise.resolve(
+        reply(
+          200,
+          JSON.stringify({
+            hits: [
+              {
+                aLabel: "Smith, John, 1580-1631",
+                uri: "http://id.loc.gov/authorities/names/n78086005",
+              },
+              { aLabel: "<img src=x onerror=alert(1)>", uri: "javascript:alert(1)" },
+            ],
+          }),
+          "application/json; charset=utf-8",
+        ),
+      );
+    const r = await lookup("?source=lcnaf&q=Smith%2C%20John");
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({
+      source: "lcnaf",
+      results: [
+        { label: "Smith, John, 1580-1631", uri: "http://id.loc.gov/authorities/names/n78086005" },
+      ],
+    });
+    expect(asked).toHaveLength(1);
+    const sent = asked[0];
+    expect(sent?.url.href).toBe(
+      "https://id.loc.gov/authorities/names/suggest2?q=Smith%2C+John&count=20",
+    );
+    // No cookie, session or record detail goes out.
+    expect(Object.keys(sent?.headers ?? {}).sort()).toEqual(["accept", "user-agent"]);
+    expect(JSON.stringify(sent?.headers)).not.toContain(token);
+  });
+
+  it("lists the sources and says whether look-ups are on", async () => {
+    const on = await app.inject({
+      method: "GET",
+      url: "/api/authority-lookup/sources",
+      headers: { origin: SAME_ORIGIN.origin, cookie: `${OCULUS_COOKIES.session}=${token}` },
+    });
+    expect(on.json<{ enabled: boolean; sources: { key: string }[] }>()).toMatchObject({
+      enabled: true,
+    });
+    expect(on.json<{ sources: { key: string }[] }>().sources.map((s) => s.key)).toEqual([
+      "lcnaf",
+      "lcsh",
+      "lcgft",
+      "wikidata",
+    ]);
+    const offList = await off.inject({
+      method: "GET",
+      url: "/api/authority-lookup/sources",
+      headers: { origin: SAME_ORIGIN.origin, cookie: `${OCULUS_COOKIES.session}=${token}` },
+    });
+    expect(offList.json<{ enabled: boolean }>().enabled).toBe(false);
+  });
+
+  it("is off with OCULUS_AUTHORITY_LOOKUPS=off: 404, nothing asked", async () => {
+    asked.length = 0;
+    const r = await lookup("?source=lcnaf&q=Smith", off);
+    expect([r.status, r.json]).toEqual([404, { error: "lookups_off" }]);
+    expect(asked).toHaveLength(0);
+    expect(authorityLookupsEnabled({ OCULUS_AUTHORITY_LOOKUPS: " OFF " })).toBe(false);
+    expect(authorityLookupsEnabled({})).toBe(true);
+  });
+
+  it("refuses the signed-out, unknown sources and bad words before asking anyone", async () => {
+    asked.length = 0;
+    expect((await lookup("?source=lcnaf&q=Smith", app, "")).status).toBe(401);
+    for (const q of [
+      "?source=viaf&q=x",
+      "?source=__proto__&q=x",
+      "?q=x",
+      "?source=lcnaf",
+      "?source=lcnaf&q=%20",
+      `?source=lcnaf&q=${"x".repeat(201)}`,
+      "?source=lcnaf&q=a%E2%80%AEb",
+    ]) {
+      const r = await lookup(q);
+      expect([q, r.status]).toEqual([q, 422]);
+    }
+    expect((await lookup("?source=lcnaf&source=lcsh&q=x")).status).toBe(400);
+    expect(asked).toHaveLength(0);
+  });
+
+  it("a redirect, an error, HTML, a huge or broken answer, or no connection is 503, never the source's text", async () => {
+    logs.length = 0;
+    const cases: (() => Promise<HttpReply>)[] = [
+      () => Promise.resolve(reply(302, "")),
+      () => Promise.resolve(reply(500, '{"secret":"x"}')),
+      () => Promise.resolve(reply(200, "<html>secret</html>", "text/html")),
+      () => Promise.resolve(reply(200, "{not json secret")),
+      () => Promise.resolve(reply(200, "x".repeat(600 * 1024))),
+      () => Promise.reject(new Error("ECONNREFUSED secret")),
+    ];
+    for (const make of cases) {
+      next = make;
+      const r = await lookup("?source=wikidata&q=Private%20Words");
+      expect(r.status).toBe(503);
+      expect(r.json).toEqual({ error: "lookup_unavailable" });
+    }
+    expect(logs.filter((l) => l.event === "authority_lookup_failed")).toHaveLength(cases.length);
+    expect(JSON.stringify(logs)).not.toMatch(/Private|secret/);
+  });
+
+  it(`runs at most ${String(LOOKUPS_AT_ONCE)} at once`, async () => {
+    const waiting: (() => void)[] = [];
+    next = () =>
+      new Promise((resolve) => {
+        waiting.push(() => {
+          resolve(reply(200, '{"search":[]}'));
+        });
+      });
+    const pending = Array.from({ length: LOOKUPS_AT_ONCE }, () => lookup("?source=wikidata&q=x"));
+    while (waiting.length < LOOKUPS_AT_ONCE) await new Promise((r) => setTimeout(r, 5));
+    const busy = await lookup("?source=wikidata&q=x");
+    expect([busy.status, busy.json]).toEqual([503, { error: "lookup_busy" }]);
+    for (const release of waiting) release();
+    for (const r of await Promise.all(pending)) expect(r.status).toBe(200);
+  });
+});
