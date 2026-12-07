@@ -167,7 +167,7 @@ describe("the screen", () => {
         ],
       },
     };
-    fakeServer({
+    const sent = fakeServer({
       "GET /api/me": [200, me([A1])],
       "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
       "GET /api/templates": [200, { templates: [template] }],
@@ -194,7 +194,19 @@ describe("the screen", () => {
           ],
           next: null,
           truncated: false,
+          waitingForReview: 2,
           linkKinds: ["agent"],
+        },
+      ],
+      // A pasted ID of a record of another kind (S-276).
+      [`GET /api/records/${OTHER}`]: [
+        200,
+        {
+          record: { ...stored(OTHER, {}), kind: "object", title: "Invented teapot" },
+          version: 1,
+          state: "draft",
+          can: ALL,
+          inherited: [],
         },
       ],
     });
@@ -217,5 +229,20 @@ describe("the screen", () => {
     );
     expect(within(card).getByRole("button", { name: "Link this record" })).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
+    // Records whose change waits for review are counted, not listed (S-276).
+    expect(
+      screen.getByText(/2 records with a name to link are left out: a change of each is waiting/),
+    ).toBeTruthy();
+    // A pasted record of a kind the field doesn't take: refused once, nothing read or saved.
+    await user.click(within(card).getByRole("button", { name: /Link them to/ }));
+    await user.click(await screen.findByRole("option", { name: "Another record (paste its ID)" }));
+    await user.type(within(card).getByRole("textbox", { name: /The record's ID/ }), OTHER);
+    await user.click(within(card).getByRole("button", { name: "Link this record" }));
+    const status = await within(card).findByRole("status");
+    expect(status.textContent).toContain(
+      "“Invented teapot” is an object; this field links to a person, family or organization.",
+    );
+    expect(sent.some((x) => x.path === `/api/records/${R1}`)).toBe(false);
+    expect(sent.some((x) => x.method !== "GET")).toBe(false);
   });
 });
