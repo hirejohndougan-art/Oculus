@@ -398,3 +398,5 @@ Once the build is finished, bug, security and efficiency checks are done togethe
 - [ ] S-328 · A person's update run builds at once when no published build exists; cron keeps its wait (D-348) · autopilot/S-328 · not risky (update script timing) · U1
 - [ ] S-329 · update.sh's stray with-env usage line and missing always-on pid file message · autopilot/S-329 · not risky · U1
 - [ ] S-310 · A Collections screen: the site's top-level archival units with what is below them, a unit's tree, New collection, Add a part, Move (D-341, migration 0360) · autopilot/S-310 · risky (what the new reads reveal across sites; moves through the record update) · S2 · independent review: no leak or data loss; cost and small findings fixed, rest S-315
+- [ ] T-142f2 · Giving setup and totals at /donors/giving: levels, funds and campaigns (add, retire, totals as the server gives them), volunteer hours by year · autopilot/T-142f2 · not risky (the server decides) · E1
+- [ ] T-142g1 · A thank-you and receipt letter per gift at /donors/:agentId/gifts/:giftId/letter, drawn in the browser (amount only as the server gives it), printed or saved as PDF · autopilot/T-142g1 · not risky · E1

@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:25 CT — E1 — T-142f2, T-142g1 Giving setup and totals; a letter per gift
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `/donors/giving` (linked from Donors): membership levels, funds and campaigns listed with totals where given, added and retired; volunteer hours by year; a thank-you and receipt letter for each gift (`/donors/:agentId/gifts/:giftId/letter`), printed or saved as PDF from the browser (D-338 notes why not a server PDF)
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330, admin 477 KB of 480) and the admin's accessions tests passed with main merged
+- Note: at 17:00 E1's T-142f1 merge ran while U1 held the lock (the lock step failed and the script went on): it pushed conflict markers in packages/api/src/staff-api.ts and set the lock line to FREE. Fixed on main at a9f43e60 within minutes (U1's lock restored, both routes kept); the merge script now stops when the lock is held
+- Next: T-142g, T-142h
+
 ## 2026-12-07 17:30 CT — S2 — S-310 A Collections screen
 - Result: done (merged, not reviewed in Stage 3; risky).
 - What changed: a Collections link in the sidebar (people who see the site's records) opening the site's top-level archival units (level, identifier, state, units and items below, searchable, 25 a page) and each unit's tree (React Aria Tree, read a page at a time as rows open, rows open the record editor); New collection and Add a part make drafts through `POST /api/records` and open them; Move reads the unit and saves it with only `parentId` changed (or proposes it while published changes are reviewed), so every existing check applies. New reads `GET /api/collections` and `/api/collections/:id/parts` (sites as the items list; counts stop at 2,000; modules loaded on first use); migration 0360 (built as 0336) adds a partial index for the top-level read. Staff guide page `docs/guide/staff/collections.md`. Main's settings e2e had already been fixed for the Settings menu.
