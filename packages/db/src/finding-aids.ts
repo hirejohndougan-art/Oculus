@@ -72,6 +72,8 @@ export interface PublicFindingAidOptions {
   readonly deadlineMs?: number;
   /** The clock (tests). */
   readonly clock?: () => number;
+  /** The top unit alone, for a collection-level MARC record (T-135a). */
+  readonly topOnly?: boolean;
 }
 
 /** How long one public finding aid may take to read, in all (T-059b review). */
@@ -146,7 +148,8 @@ export async function readPublicFindingAid(
         ],
       };
     }
-    const rows = Array.isArray(listed.units) ? listed.units : [];
+    const listedRows = Array.isArray(listed.units) ? listed.units : [];
+    const rows = options.topOnly === true ? listedRows.filter((r) => r.id === rootId) : listedRows;
     const units: EadExportUnit[] = [];
     const clock = options.clock ?? Date.now;
     const until = clock() + (options.deadlineMs ?? PUBLIC_FINDING_AID_DEADLINE_MS);

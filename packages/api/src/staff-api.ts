@@ -2531,6 +2531,35 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // A MARC 21 record of an archival unit alone (T-135a, D-291):
+      // `?format=marcxml` (default) or `mrc` (ISO 2709). Shares the EAD
+      // export's rate bucket and its limit on exports at once: it reads the
+      // same way. A download, never rendered.
+      method: "GET",
+      path: "/api/records/:id/marc",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.exportMarc>>;
+        try {
+          result = await service.exportMarc(context, recordId(request), {
+            ...(format === undefined ? {} : { format }),
+          });
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        return fileReply({
+          body: result.value.bytes,
+          size: result.value.bytes.byteLength,
+          mediaType: result.value.mediaType,
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
       method: "GET",
       path: "/api/records/:id/versions",
       handler: signedIn("read", false, async (request, reply, { context }) => {
