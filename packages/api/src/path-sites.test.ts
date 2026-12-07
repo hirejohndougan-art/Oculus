@@ -32,6 +32,8 @@ import {
   type PathSites,
 } from "./path-sites.js";
 import { makeWorld, type World } from "./staff-api.fixtures.js";
+import { answerWithServer } from "./cgi.js";
+import { STATIC_MARK_HEADER, assetVersion } from "./static-cache.js";
 
 const ADMIN = "https://oculus.example.org";
 const SITE = "0b8c1a52-4c1e-4f6a-9d4e-1f2a3b4c5d6e";
@@ -412,6 +414,59 @@ describe("a real site through /archives/ (D-230)", () => {
     const css = await get("/archives/site.css");
     expect(css.status).toBe(200);
     expect(css.body).not.toMatch(/url\(\s*["']?\/(?!archives\/|\/)/);
+  });
+
+  it("marks a site's versioned stylesheet and its fixed files for the web server's copy (S-186a)", async () => {
+    /** What cgi.ts and the always-running app answer. */
+    const answer = async (url: string) => {
+      const request = { method: "GET", url, headers: { host: "oculus.example.org" } };
+      const route = routePathSite(p, url, request.headers);
+      const a = await answerWithServer(app, p, route, "GET", request);
+      return { ...a, text: Buffer.from(a.body, "base64").toString("utf8") };
+    };
+    const home = await answer("/archives/");
+    expect(home.headers[STATIC_MARK_HEADER]).toBeUndefined();
+    const link = /href="\/archives\/site\.css\?v=([0-9a-f]{16})"/.exec(home.text);
+    expect(link).not.toBeNull();
+    const version = link?.[1] ?? "";
+    const css = await answer(`/archives/site.css?v=${version}`);
+    expect(css.status).toBe(200);
+    expect(css.headers[STATIC_MARK_HEADER]).toBe("versioned");
+    expect(css.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    // The version is of what Oculus made, before the name was put in front.
+    const own = await app.inject({
+      method: "GET",
+      url: "/site.css",
+      headers: { host: "archives.path-site.invalid", "x-forwarded-proto": "https" },
+      remoteAddress: "127.0.0.1",
+    });
+    expect(assetVersion(own.rawPayload)).toBe(version);
+    expect(css.text).not.toMatch(/url\(\s*["']?\/(?!archives\/|\/)/);
+    for (const other of [
+      "/archives/site.css",
+      "/archives/site.css?v=0000000000000000",
+      `/archives/site.css?v=${version}&x=1`,
+    ]) {
+      const a = await answer(other);
+      expect(a.status).toBe(200);
+      expect(a.headers[STATIC_MARK_HEADER]).toBeUndefined();
+      expect(a.headers["cache-control"]).toBe("no-store");
+    }
+    // The search box's script, linked at its version (every home page has one).
+    const script = /src="\/archives\/site\/search\.js\?v=([0-9a-f]{16})"/.exec(home.text);
+    expect(script).not.toBeNull();
+    const js = await answer(`/archives/site/search.js?v=${script?.[1] ?? ""}`);
+    expect(js.headers[STATIC_MARK_HEADER]).toBe("versioned");
+    expect(String(js.headers["content-type"])).toMatch(/^text\/javascript/);
+    expect((await answer("/archives/favicon.ico")).headers[STATIC_MARK_HEADER]).toBe("fixed");
+    expect(
+      (await answer("/archives/site/artifact-icons/photograph.svg")).headers[STATIC_MARK_HEADER],
+    ).toBe("fixed");
+    expect((await answer("/archives/site/fonts/nothing.woff2")).headers[STATIC_MARK_HEADER]).toBe(
+      undefined,
+    );
+    // The admin's own files are never a site's.
+    expect((await answer("/favicon.ico")).headers[STATIC_MARK_HEADER]).toBeUndefined();
   });
 
   it("keeps the admin and the API where they were", async () => {

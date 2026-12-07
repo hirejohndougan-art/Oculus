@@ -260,6 +260,7 @@ import {
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 import type { DeedCopyMailInput } from "./mail-messages.js";
+import { assetVersion } from "./static-cache.js";
 
 /** The drawing pad's script, made once. */
 const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
@@ -274,6 +275,23 @@ const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Ob
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
+/**
+ * The scripts' and stylesheet's versions in their links (S-186a, D-254): a
+ * new version is a new address, so a copy kept by the web server or a
+ * browser is never another version's.
+ */
+const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
+const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
+const cssVersions = new WeakMap<Look, string>();
+/** The version of `siteCss(look)`, worked out once per look. */
+export function siteCssVersion(look: Look): string {
+  let version = cssVersions.get(look);
+  if (version === undefined) {
+    version = assetVersion(siteCss(look));
+    cssVersions.set(look, version);
+  }
+  return version;
+}
 
 /** A link as a public page draws it: its label and where it goes on (or off) the site. */
 export interface DrawnLink {
@@ -926,7 +944,7 @@ export function layout(
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>${pageTitle}</title>
         ${head}
-        <link rel="stylesheet" href="/site.css" />
+        <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
         ${ICON_LINKS}
       </head>
       <body class="header-${look.header.style}">
@@ -2232,7 +2250,7 @@ export function itemPage(
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
         ${
           view.files.some((f) => f.image !== undefined)
-            ? html`<script src="/site/zoom.js"></script>`
+            ? html`<script src="/site/zoom.js?v=${ZOOM_VERSION}"></script>`
             : ""
         }
       </article>`,
@@ -2774,7 +2792,7 @@ function advancedPanel(
         <p class="adv-go"><button type="submit">Search</button></p>
       </form>
     </details>
-    <script src="/site/search.js"></script>`;
+    <script src="/site/search.js?v=${SEARCH_VERSION}"></script>`;
 }
 
 /**

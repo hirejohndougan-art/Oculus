@@ -154,25 +154,137 @@ proc_close($proc);
 
 $answer = json_decode($out, true);
 if (!is_array($answer) || !isset($answer['status'])) fail(502, 'Oculus gave no answer.');
+oculusSend($answer, $env);
 
-http_response_code((int) $answer['status']);
-$cachePublic = false;
-foreach ($answer['headers'] as $name => $value) {
-    $lower = strtolower($name);
-    if ($lower === 'content-length' || $lower === 'transfer-encoding' || $lower === 'connection') continue;
-    if ($lower === 'cache-control') {
-        // Kept only when Oculus says public (and sets no cookie, below).
-        $cachePublic = stripos(implode(',', (array) $value), 'public') !== false;
-        if (!$cachePublic) continue;
+/**
+ * Sends Oculus's answer: its status and headers (the host's page cache kept
+ * off unless Oculus says public and sets no cookie, D-225), and its body.
+ * An answer Oculus marks as a public site's fixed file (x-oculus-static) is
+ * also copied for the web server (S-186a, D-254).
+ */
+function oculusSend($answer, $env) {
+    http_response_code((int) $answer['status']);
+    $headers = is_array($answer['headers'] ?? null) ? $answer['headers'] : [];
+    $cachePublic = false;
+    $setsCookie = false;
+    $mark = null;
+    foreach ($headers as $name => $value) {
+        $lower = strtolower($name);
+        if ($lower === 'set-cookie') $setsCookie = true;
+        if ($lower === 'x-oculus-static') {
+            $mark = (string) (is_array($value) ? reset($value) : $value);
+            continue;
+        }
+        if ($lower === 'content-length' || $lower === 'transfer-encoding' || $lower === 'connection') continue;
+        if ($lower === 'cache-control') {
+            // Kept only when Oculus says public (and sets no cookie, below).
+            $cachePublic = stripos(implode(',', (array) $value), 'public') !== false;
+            if (!$cachePublic) continue;
+        }
+        foreach ((array) $value as $one) header($name . ': ' . $one, false);
     }
-    foreach ((array) $value as $one) header($name . ': ' . $one, false);
+    if (!$cachePublic || $setsCookie) {
+        header_remove('Cache-Control');
+        header('Cache-Control: private, no-store');
+    }
+    $body = base64_decode((string) ($answer['body'] ?? ''));
+    if ($mark !== null && !$setsCookie && (int) $answer['status'] === 200) {
+        oculusKeepCopy($mark, $body, $env);
+    }
+    echo $body;
 }
-$setsCookie = false;
-foreach (array_keys($answer['headers']) as $name) {
-    if (strtolower($name) === 'set-cookie') $setsCookie = true;
+
+// The web server's own rules for the copies (S-186a, D-254), written into
+// oculus-cache/.htaccess: no rewriting there, and the headers Oculus sends
+// with these files (types, no sniffing, no referrer, a policy that runs
+// nothing in them, same-origin only); a year's caching for a versioned
+// copy, whose address never means other bytes, a day for the rest.
+function oculusCacheRules() {
+    return <<<'HTACCESS'
+# Written by Oculus's index.php (S-186a, D-254): copies of public sites'
+# fixed files, served by the web server. Safe to delete: Oculus makes them
+# again when asked.
+RewriteEngine Off
+Options -Indexes
+AddType "text/css; charset=utf-8" .css
+AddType "text/javascript; charset=utf-8" .js
+AddType font/woff2 .woff2
+AddType image/svg+xml .svg
+AddType image/x-icon .ico
+AddType image/png .png
+<FilesMatch "\.(css|js|woff2|svg|ico|png)$">
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Cross-Origin-Resource-Policy "same-origin"
+    Header always unset Cross-Origin-Opener-Policy
+    Header always set Content-Security-Policy "default-src 'none'; sandbox; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+    Header always set Cache-Control "public, max-age=86400"
+</FilesMatch>
+<If "%{REQUEST_URI} =~ m#/v/[0-9a-f]{16}/#">
+    Header always set Cache-Control "public, max-age=31536000, immutable"
+</If>
+<FilesMatch "^(\.ht.*|.*\.(php|html?|tmp))$">
+    Require all denied
+</FilesMatch>
+HTACCESS;
 }
-if (!$cachePublic || $setsCookie) {
-    header_remove('Cache-Control');
-    header('Cache-Control: private, no-store');
+
+/**
+ * Copies a marked answer into public_html/oculus-cache/<site name>/…, where
+ * .htaccess sends the next request for the same address. Only a path site's
+ * own fixed files (OCULUS_PATH_SITES' names, the same addresses as Oculus's
+ * staticMarkOf), at most 4 MiB, written whole (a temporary file, then a
+ * rename). Any failure only means the next request goes to Oculus again.
+ */
+function oculusKeepCopy($mark, $body, $env) {
+    if (($env['OCULUS_STATIC_CACHE'] ?? 'on') === 'off') return;
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return;
+    if ($body === '' || strlen($body) > 4 * 1024 * 1024) return;
+    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    $q = strpos($uri, '?');
+    $path = $q === false ? $uri : substr($uri, 0, $q);
+    $query = $q === false ? '' : substr($uri, $q + 1);
+    if (!preg_match('#^/([a-z0-9]+(?:-[a-z0-9]+)*)/(.+)$#', $path, $m)) return;
+    $name = $m[1];
+    $rest = $m[2];
+    $names = [];
+    foreach (explode(',', (string) ($env['OCULUS_PATH_SITES'] ?? '')) as $entry) {
+        $at = strrpos($entry, '=');
+        if ($at !== false) $names[] = trim(substr($entry, 0, $at));
+    }
+    if (!in_array($name, $names, true)) return;
+    if ($mark === 'versioned') {
+        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js'], true)) return;
+        if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
+        // Oculus checked the version against the bytes it made; the copy
+        // is of what visitors get, so it is never checked here again.
+        $relative = $name . '/v/' . $v[1] . '/' . $rest;
+    } elseif ($mark === 'fixed') {
+        if ($query !== '') return;
+        if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;
+        $relative = $name . '/' . $rest;
+    } else {
+        return;
+    }
+    $root = __DIR__ . '/oculus-cache';
+    $target = $root . '/' . $relative;
+    if (is_file($target) && filesize($target) === strlen($body)) return;
+    if (!is_dir($root) && !@mkdir($root, 0755)) return;
+    $rules = $root . '/.htaccess';
+    if (@file_get_contents($rules) !== oculusCacheRules()) {
+        $tmp = $rules . '.' . getmypid() . '.tmp';
+        if (@file_put_contents($tmp, oculusCacheRules()) === false || !@rename($tmp, $rules)) {
+            @unlink($tmp);
+            return;
+        }
+    }
+    $dir = dirname($target);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) return;
+    $tmp = $target . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, $body) !== strlen($body)) {
+        @unlink($tmp);
+        return;
+    }
+    @chmod($tmp, 0644);
+    if (!@rename($tmp, $target)) @unlink($tmp);
 }
-echo base64_decode($answer['body']);

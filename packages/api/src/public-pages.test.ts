@@ -435,9 +435,9 @@ describe("the layout", () => {
     expect(page.body).toContain('href="/site.css');
     expect(page.body).not.toContain("being built");
     // Only the advanced search's own script (S-196).
-    expect(page.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toContain(
-      "<script",
-    );
+    expect(
+      page.body.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
+    ).not.toContain("<script");
   });
 
   it("lays the home page out like the mockup from what is public: hero, types, picture cards, decades (T-113)", () => {
@@ -475,9 +475,9 @@ describe("the layout", () => {
     // With no menu of its own, the header offers Home, Browse and Search.
     expect(page.body).toContain('<a href="/browse">Browse</a>');
     // Only the advanced search's own script (S-196).
-    expect(page.body.replaceAll('<script src="/site/search.js"></script>', "")).not.toContain(
-      "<script",
-    );
+    expect(
+      page.body.replace(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/g, ""),
+    ).not.toContain("<script");
   });
 });
 
@@ -694,7 +694,7 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
     const look = lookOf(stored({ siteName: "DHS Archives" }), false);
     const home = defaultHomePage(look);
     expect(home.body).toContain('<details id="advanced-search" class="advanced-search" >');
-    expect(home.body).toContain('<script src="/site/search.js"></script>');
+    expect(home.body).toMatch(/<script src="\/site\/search\.js\?v=[0-9a-f]{16}"><\/script>/);
     expect(home.script).toBe(true);
     const search = searchPage(look, { kind: "form" });
     expect(search.body).toContain('<details id="advanced-search" class="advanced-search" open>');

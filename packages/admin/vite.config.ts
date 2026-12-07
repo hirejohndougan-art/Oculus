@@ -7,6 +7,7 @@
 // OCULUS_ORIGINS and OCULUS_ADMIN_ORIGIN).
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 /**
@@ -56,8 +57,31 @@ function oculusIcons(): Plugin {
   };
 }
 
+/**
+ * React Aria's stylesheet (public/react-aria.css) linked at its content's
+ * version (S-186a, D-254): its name never changes, so on shared hosting,
+ * where the web server serves it with a year's caching (D-228), a browser
+ * would otherwise keep an old copy after an update. A new version is a new
+ * address.
+ */
+function versionedPublicStyles(): Plugin {
+  return {
+    name: "oculus-versioned-public-styles",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        const css = readFileSync(new URL("public/react-aria.css", import.meta.url));
+        const version = createHash("sha256").update(css).digest("hex").slice(0, 16);
+        const link = 'href="/react-aria.css"';
+        if (!html.includes(link)) throw new Error("index.html no longer links /react-aria.css");
+        return html.replace(link, `href="/react-aria.css?v=${version}"`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), oculusIcons()],
+  plugins: [react(), oculusIcons(), versionedPublicStyles()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

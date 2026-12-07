@@ -454,7 +454,9 @@ describe("a public record's page", () => {
     expect(r.body).toContain('data-width="640"');
     expect(r.body).toContain('data-height="480"');
     expect(r.body).toContain('alt="An invented harbour photograph"');
-    expect(r.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/site/zoom.js">']);
+    expect(r.body.match(/<script[^>]*>/gi)).toEqual([
+      expect.stringMatching(/^<script src="\/site\/zoom\.js\?v=[0-9a-f]{16}">$/),
+    ]);
     expect(String(r.headers["content-security-policy"])).toContain("script-src 'self'");
     expect(r.body).not.toContain("Private");
     // The picture the page shows is one the service answers.
