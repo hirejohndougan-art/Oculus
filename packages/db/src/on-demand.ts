@@ -36,6 +36,7 @@ export {
 export {
   MAX_DEACCESSIONS,
   MAX_DEACCESSION_VERSIONS,
+  countDeaccessions,
   deaccessionChecks,
   deaccessionsOfRecord,
   insertDeaccession,

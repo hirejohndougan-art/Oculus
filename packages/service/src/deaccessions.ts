@@ -48,6 +48,7 @@ import {
 import { readRecordPlace, type Queryable } from "@oculus/db";
 import {
   MAX_DEACCESSIONS,
+  countDeaccessions,
   deaccessionChecks,
   deaccessionsOfRecord,
   insertDeaccession,
@@ -164,6 +165,27 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
     return { ok: true, access: access.value, userId: access.userId };
   }
 
+  /** Each transaction's record places, read once (as exhibitions'). */
+  const placeCache = new WeakMap<
+    Queryable,
+    Map<string, Awaited<ReturnType<typeof readRecordPlace>>>
+  >();
+  async function placeOf(
+    tx: Queryable,
+    org: OrganizationId,
+    id: RecordId,
+  ): Promise<Awaited<ReturnType<typeof readRecordPlace>>> {
+    let cache = placeCache.get(tx);
+    if (cache === undefined) {
+      cache = new Map();
+      placeCache.set(tx, cache);
+    }
+    if (cache.has(id)) return cache.get(id);
+    const place = await readRecordPlace(tx, org, id);
+    cache.set(id, place);
+    return place;
+  }
+
   /** Whether the person holds `permission` for every record of `ids` on its home site. */
   async function mayAll(
     tx: Queryable,
@@ -174,7 +196,7 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
   ): Promise<boolean> {
     if (access.systemManager) return true;
     for (const id of new Set(ids)) {
-      const place = await readRecordPlace(tx, org, id);
+      const place = await placeOf(tx, org, id);
       if (place?.siteId == null || !holdsForWholeCatalog(access, permission, place.siteId)) {
         return false;
       }
@@ -200,6 +222,56 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
 
   function viewOf(deaccession: Deaccession, stored: StoredDeaccession): DeaccessionView {
     return Object.freeze({ deaccession, version: stored.version, updatedAt: stored.updatedAt });
+  }
+
+  /**
+   * What a person who may view but not edit every record sees (as loans'
+   * D-196): that it exists, its number, status, records, reason and days,
+   * and how it left; never the case, notes, approval notes, recipient or
+   * proceeds, and no checks (a deed's restrictions are donor data).
+   */
+  function brief(d: Deaccession): Deaccession {
+    return Object.freeze({
+      id: d.id,
+      organizationId: d.organizationId,
+      number: d.number,
+      status: d.status,
+      recordIds: d.recordIds,
+      reason: d.reason,
+      proposedBy: d.proposedBy,
+      proposedOn: d.proposedOn,
+      donorNotice: d.donorNotice,
+      ...(d.disposal === undefined
+        ? {}
+        : {
+            disposal: Object.freeze({
+              method: d.disposal.method,
+              ...(d.disposal.disposedOn === undefined ? {} : { disposedOn: d.disposal.disposedOn }),
+            }),
+          }),
+      ...(d.completedOn === undefined ? {} : { completedOn: d.completedOn }),
+    });
+  }
+
+  /** The view this person gets: whole for those who may edit every record, else `brief`. */
+  async function seen(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    d: Deaccession,
+    stored: StoredDeaccession,
+  ): Promise<{ view: DeaccessionView; whole: boolean }> {
+    const whole = await mayAll(tx, org, access, d.recordIds, "records.edit");
+    return { view: viewOf(whole ? d : brief(d), stored), whole };
+  }
+
+  async function titled(
+    tx: Queryable,
+    org: OrganizationId,
+    view: DeaccessionView,
+  ): Promise<DeaccessionView> {
+    const titles = await recordTitles(tx, org, view.deaccession.recordIds);
+    return Object.freeze({ ...view, titles: Object.freeze(Object.fromEntries(titles)) });
   }
 
   async function full(
@@ -262,12 +334,30 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
     return undefined;
   }
 
+  /** Whether the person may read the donors and deeds of every record's site (`donors.view`). */
+  async function mayAllDonors(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    ids: readonly RecordId[],
+  ): Promise<boolean> {
+    if (access.systemManager) return true;
+    for (const id of new Set(ids)) {
+      const place = await placeOf(tx, org, id);
+      if (place?.siteId == null || !holdsForWholeCatalog(access, "donors.view", place.siteId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /** Spectrum's research step, before approval and again at completion. */
   async function checkBeforeDecision(
     tx: Queryable,
     org: OrganizationId,
     d: Deaccession,
     step: "approve" | "complete",
+    access?: Access,
   ): Promise<Refusal | undefined> {
     const checks = await deaccessionChecks(tx, org, d.recordIds);
     if (checks.some((c) => c.onAgreedLoan)) {
@@ -284,11 +374,21 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
         "A planned or installed exhibition names a record. Take it off the exhibition first.",
       );
     }
+    const restricted = checks.filter((c) => c.deedRestricted).map((c) => c.recordId as RecordId);
     if (
       step === "approve" &&
-      checks.some((c) => c.deedRestricted) &&
-      d.restrictionsReviewed !== true
+      restricted.length > 0 &&
+      access !== undefined &&
+      !(await mayAllDonors(tx, org, access, restricted))
     ) {
+      // Reviewing restrictions means reading them: someone who works with donors approves.
+      return refusal(
+        ["deaccession", "restrictionsReviewed"],
+        "deed_restrictions_need_donors",
+        "A record's deed of gift has restrictions. Someone who may read the deeds (Donor relations) approves this one.",
+      );
+    }
+    if (step === "approve" && restricted.length > 0 && d.restrictionsReviewed !== true) {
       return refusal(
         ["deaccession", "restrictionsReviewed"],
         "deed_restrictions",
@@ -312,10 +412,13 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
         const all = await visible(tx, who.organizationId, may.access);
-        return {
-          ok: true,
-          value: Object.freeze(all.map((x) => viewOf(x.deaccession, x.stored)).reverse()),
-        };
+        const views: DeaccessionView[] = [];
+        for (const x of all) {
+          views.push(
+            (await seen(tx, who.organizationId, may.access, x.deaccession, x.stored)).view,
+          );
+        }
+        return { ok: true, value: Object.freeze(views.reverse()) };
       });
     },
 
@@ -330,7 +433,8 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
         const d = stored === undefined ? undefined : readStored(stored);
         if (stored === undefined || d === undefined) return UNKNOWN();
         if (!(await mayAll(tx, org, may.access, d.recordIds, "records.view"))) return UNKNOWN();
-        return { ok: true, value: await full(tx, org, viewOf(d, stored)) };
+        const { view, whole } = await seen(tx, org, may.access, d, stored);
+        return { ok: true, value: whole ? await full(tx, org, view) : await titled(tx, org, view) };
       });
     },
 
@@ -362,7 +466,7 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
             return NOT_PERMITTED();
           }
           if (stored.version !== expected) return CONFLICT();
-        } else if ((await readDeaccessions(tx, org)).length >= MAX_DEACCESSIONS) {
+        } else if ((await countDeaccessions(tx, org)) >= MAX_DEACCESSIONS) {
           return refusal(
             ["deaccession"],
             "too_many",
@@ -427,14 +531,16 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
               "An approval is recorded by the person saving it.",
             );
           }
-          if (approval.kind === "person" && next.proposedBy === may.userId) {
+          // Never the proposer, even to record a board decision (D-339;
+          // whether one person may do both is S-311, for John).
+          if (next.proposedBy === may.userId) {
             return refusal(
               ["deaccession", "approval"],
               "second_person",
-              "Someone other than the proposer approves it, or record the board's decision.",
+              "Someone other than the proposer approves it, or records the board's decision.",
             );
           }
-          const blocked = await checkBeforeDecision(tx, org, next, "approve");
+          const blocked = await checkBeforeDecision(tx, org, next, "approve", may.access);
           if (blocked !== undefined) return blocked;
         }
         if (into === "completed" && from === "approved") {
@@ -461,6 +567,12 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
               );
             case "missing_record":
               return UNKNOWN_RECORD(["deaccession"]);
+            case "retry":
+              return refusal(
+                ["deaccession"],
+                "retry",
+                "Someone else was saving these records at the same moment. Try again.",
+              );
             case "refused":
               return refusal(
                 ["deaccession"],

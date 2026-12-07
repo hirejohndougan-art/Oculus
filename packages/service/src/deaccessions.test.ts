@@ -304,7 +304,7 @@ describe("deaccessions (T-146a)", () => {
     // Never published again, by the service or by hand.
     expect(
       codes(await service.publish(at(w.org, folks.root), w.lantern, { expectedVersion: 3 })),
-    ).not.toEqual([]);
+    ).toContain("deaccessioned");
     expect(await stateOf(w, w.lantern)).toBe("withdrawn");
     await expect(
       s.writer.execute(sql`UPDATE public.records SET workflow_state = 'published'
@@ -328,44 +328,62 @@ describe("deaccessions (T-146a)", () => {
     );
   });
 
-  it("takes a board decision recorded by the proposer, with its date and minute", async () => {
+  it("takes a board decision with its date and minute, recorded by someone other than the proposer", async () => {
     await ready();
     const w = await world();
     const c = at(w.org, w.reviewer, w.s1);
+    const r2 = at(w.org, w.reviewer2, w.s1);
     const made = ok(await service.saveDeaccession(c, null, proposal(w), { expectedVersion: 0 }));
     const base = { ...proposal(w), proposedBy: w.reviewer };
+    const board = (by: UserId, extra: Record<string, unknown> = {}) => ({
+      ...base,
+      status: "approved",
+      approval: { kind: "board", by, decidedOn: today, ...extra },
+    });
+    expect(
+      codes(
+        await service.saveDeaccession(r2, made.deaccession.id, board(w.reviewer2), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toContain("required");
+    // Not by the proposer, even for the board (S-311 asks John).
     expect(
       codes(
         await service.saveDeaccession(
           c,
           made.deaccession.id,
-          {
-            ...base,
-            status: "approved",
-            approval: { kind: "board", by: w.reviewer, decidedOn: today },
-          },
+          board(w.reviewer, { minute: "Minutes 2026-12, item 4" }),
           { expectedVersion: 1 },
         ),
       ),
-    ).toContain("required");
+    ).toEqual(["second_person"]);
+    // The approving save can't swap what was proposed.
+    expect(
+      codes(
+        await service.saveDeaccession(
+          r2,
+          made.deaccession.id,
+          { ...board(w.reviewer2, { minute: "Minutes 2026-12, item 4" }), recordIds: [w.ledger] },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["fixed"]);
     const approved = ok(
       await service.saveDeaccession(
-        c,
+        r2,
         made.deaccession.id,
-        {
-          ...base,
-          status: "approved",
-          approval: {
-            kind: "board",
-            by: w.reviewer,
-            decidedOn: today,
-            minute: "Minutes 2026-12, item 4",
-          },
-        },
+        board(w.reviewer2, { minute: "Minutes 2026-12, item 4" }),
         { expectedVersion: 1 },
       ),
     );
     expect(approved.deaccession.status).toBe("approved");
+    // A reader sees that it exists and why, not the case, approval or notes.
+    const seen = ok(await service.readDeaccession(at(w.org, w.reader1), made.deaccession.id));
+    expect(seen.deaccession.reasonNote).toBeUndefined();
+    expect(seen.deaccession.approval).toBeUndefined();
+    expect(seen.checks).toBeUndefined();
+    expect(JSON.stringify(seen)).not.toContain("worse condition");
   });
 
   it("is decided only by people who may publish; a cataloger proposes; others don't see it", async () => {
@@ -511,8 +529,41 @@ describe("deaccessions (T-146a)", () => {
     const read = ok(await service.readDeaccession(c, made.deaccession.id));
     expect(read.checks?.[0]?.deedRestricted).toBe(true);
     expect(JSON.stringify(read)).not.toContain("never to be sold");
-    expect(codes(await approve())).toEqual(["deed_restrictions"]);
-    expect(ok(await approve({ restrictionsReviewed: true })).deaccession.status).toBe("approved");
+    // Reviewing them means reading them: a reviewer without Donor relations can't.
+    expect(codes(await approve({ restrictionsReviewed: true }))).toEqual([
+      "deed_restrictions_need_donors",
+    ]);
+    // Nor may the proposer tick it while proposing.
+    expect(
+      codes(
+        await service.saveDeaccession(
+          c,
+          made.deaccession.id,
+          {
+            ...proposal(w, { recordIds: [w.ledger] }),
+            proposedBy: w.reviewer,
+            restrictionsReviewed: true,
+          },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toContain("not_approved");
+    const root = at(w.org, folks.root);
+    const asRoot = (extra: Record<string, unknown>) =>
+      service.saveDeaccession(
+        root,
+        made.deaccession.id,
+        {
+          ...proposal(w, { recordIds: [w.ledger] }),
+          proposedBy: w.reviewer,
+          status: "approved",
+          approval: { kind: "person", by: folks.root, approvedOn: today },
+          ...extra,
+        },
+        { expectedVersion: 1 },
+      );
+    expect(codes(await asRoot({}))).toEqual(["deed_restrictions"]);
+    expect(ok(await asRoot({ restrictionsReviewed: true })).deaccession.status).toBe("approved");
   });
 
   it("the database refuses steps out of order and a second person's approval by the proposer, for every writer", async () => {
@@ -530,12 +581,46 @@ describe("deaccessions (T-146a)", () => {
             version = version + 1, updated_by = ${w.reviewer}::uuid
         WHERE organization_id = ${w.org}::uuid AND id = ${id}::uuid`),
     ).rejects.toThrow(/second person/);
+    // An approval with no kind or author, written by hand by someone else: refused, not let through.
+    for (const approval of [{ by: w.reviewer2 }, {}, null]) {
+      await expect(
+        s.writer.execute(sql`UPDATE public.deaccessions
+          SET definition = ${def({ status: "approved", approval })}::jsonb,
+              version = version + 1, updated_by = ${w.reviewer2}::uuid
+          WHERE organization_id = ${w.org}::uuid AND id = ${id}::uuid`),
+      ).rejects.toThrow(/second person|only an approved/);
+    }
+    // Approved properly, then completed by hand with no disposal: refused.
+    ok(
+      await service.saveDeaccession(
+        at(w.org, w.reviewer2, w.s1),
+        id,
+        {
+          ...proposal(w),
+          proposedBy: w.reviewer,
+          status: "approved",
+          approval: { kind: "person", by: w.reviewer2, approvedOn: today },
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    const approvedDef = JSON.stringify({
+      ...made.deaccession,
+      status: "completed",
+      approval: { kind: "person", by: w.reviewer2, approvedOn: today },
+      completedOn: today,
+    });
+    await expect(
+      s.writer.execute(sql`UPDATE public.deaccessions
+        SET definition = ${approvedDef}::jsonb, version = version + 1
+        WHERE organization_id = ${w.org}::uuid AND id = ${id}::uuid`),
+    ).rejects.toThrow(/disposal/);
     // Straight to completed.
     await expect(
       s.writer.execute(sql`UPDATE public.deaccessions
         SET definition = ${def({ status: "completed" })}::jsonb, version = version + 1
         WHERE organization_id = ${w.org}::uuid AND id = ${id}::uuid`),
-    ).rejects.toThrow(/can't become/);
+    ).rejects.toThrow(/can't become|fixed/);
     // Made already approved.
     const other = newRecordId();
     await expect(

@@ -473,6 +473,17 @@ export function validateDeaccession(input: unknown): Validated<Deaccession> {
         "invalid_flag",
         "restrictionsReviewed is true, or left out.",
       );
+    } else if (
+      d.restrictionsReviewed === true &&
+      status !== "approved" &&
+      status !== "completed" &&
+      status !== "cancelled"
+    ) {
+      issues.add(
+        ["restrictionsReviewed"],
+        "not_approved",
+        "The deed's restrictions are reviewed by the one who approves it.",
+      );
     }
     const decided = status === "approved" || status === "completed";
     if (d.approval !== undefined) checkApproval(d.approval, issues);
@@ -572,14 +583,18 @@ export function deaccessionChange(before: Deaccession, after: Deaccession): read
   if (before.proposedBy !== after.proposedBy || before.proposedOn !== after.proposedOn) {
     issues.add(["proposedBy"], "fixed", "Who proposed it, and when, never change.");
   }
-  if (before.status !== "proposed") {
+  // What was proposed is what is decided: fixed from the first step on, so
+  // the approving save can't swap the records (review of T-146a).
+  if (before.status !== "proposed" || after.status !== "proposed") {
     if (!same(before.recordIds, after.recordIds)) {
-      issues.add(["recordIds"], "fixed", "The records are fixed once it is approved.");
+      issues.add(["recordIds"], "fixed", "The records are fixed once it is decided.");
     }
     if (before.reason !== after.reason || before.reasonNote !== after.reasonNote) {
-      issues.add(["reason"], "fixed", "The reason is fixed once it is approved.");
+      issues.add(["reason"], "fixed", "The reason is fixed once it is decided.");
     }
-    if (!same(before.approval, after.approval) && after.status !== "cancelled") {
+  }
+  if (before.status !== "proposed") {
+    if (!same(before.approval, after.approval)) {
       issues.add(["approval"], "fixed", "The approval is fixed once given.");
     }
     if (before.restrictionsReviewed !== after.restrictionsReviewed) {

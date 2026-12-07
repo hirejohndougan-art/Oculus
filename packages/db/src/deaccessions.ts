@@ -61,6 +61,7 @@ export type DeaccessionSaveOutcome =
         | "duplicate_number"
         | "in_another_deaccession"
         | "missing_record"
+        | "retry"
         | "refused";
       /** The database's constraint, for `refused`. */
       readonly constraint?: string;
@@ -93,6 +94,8 @@ function stored(row: DeaccessionRow): StoredDeaccession {
 
 /** The guard's own refusals (0333), by their constraint names. */
 const GUARD_CONSTRAINTS = new Set([
+  "deaccessions_complete",
+  "deaccessions_identity_fixed",
   "deaccessions_proposed",
   "deaccessions_steps",
   "deaccessions_approved_fixed",
@@ -115,8 +118,12 @@ async function saved(
     await db.execute(sql`RELEASE SAVEPOINT oculus_deaccession`);
     return result;
   } catch (error) {
-    await db.execute(sql`ROLLBACK TO SAVEPOINT oculus_deaccession`);
-    await db.execute(sql`RELEASE SAVEPOINT oculus_deaccession`);
+    try {
+      await db.execute(sql`ROLLBACK TO SAVEPOINT oculus_deaccession`);
+      await db.execute(sql`RELEASE SAVEPOINT oculus_deaccession`);
+    } catch {
+      throw new Error("Rolling back a deaccession write failed.", { cause: error });
+    }
     return refusedSave(error);
   }
 }
@@ -132,6 +139,10 @@ function refusedSave(error: unknown): DeaccessionSaveOutcome {
     }
     // A record named deleted meanwhile (the foreign keys).
     if (e.code === "23503") return { ok: false, code: "missing_record" };
+    // Two saves naming the same records at once: try again.
+    if (e.code === "40P01" || e.code === "40001") return { ok: false, code: "retry" };
+    if (e.constraint === "deaccessions_version_step")
+      return { ok: false, code: "version_conflict" };
     if (typeof e.constraint === "string" && GUARD_CONSTRAINTS.has(e.constraint)) {
       return { ok: false, code: "refused", constraint: e.constraint };
     }
@@ -322,4 +333,16 @@ export async function deaccessionChecks(
       }),
     ),
   );
+}
+
+/** How many deaccessions the organization has. */
+export async function countDeaccessions(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<number> {
+  if (!isOrganizationId(organizationId)) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.deaccessions
+    WHERE organization_id = ${organizationId}::uuid`);
+  return row?.n ?? 0;
 }
