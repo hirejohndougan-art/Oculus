@@ -169,11 +169,11 @@ const COVERED = [
   // 0331 (T-155b1, E1) adds the subject `relationship_type` to
   // definition_events' subject check: the 0128 test above covers it.
   "0331_relationship_types.sql",
-  // 0334 (T-150b, E3) adds triggers on users that act only on a change of
+  // 0338 (T-150b, E3) adds triggers on users that act only on a change of
   // system_admin or disabled_at (the upgrade makes none), and rewrites
   // people_events' kind check with three more kinds (the seed's events,
   // which must still pass).
-  "0334_system_manager_removals.sql",
+  "0338_system_manager_removals.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
