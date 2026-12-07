@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 12:05 CT — G5 — S-190 A shared item's scans on the receiving site
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: migration 0322 (`shared_scan_home`, built as 0310, renumbered above E2's 0321), `readSharedScanFiles` (db), a third branch in the public file check (download and IIIF) and the shared item page's scans (api); 9 attack tests in public-api.shared-scans.test.ts
+- Decisions: D-314; S-270 (read budget, page cost, the home page's own scan list) and S-271 (needs John: a locked or restricted home site's shared items) filed
+- Review: two independent subagents: the first found a scan held back by its home site's publish check still sent on the receiving site (fixed: the scan's and the item's output must read first; tested); the second found every route closed
+- Gate: PASS (npm run gate on autopilot/S-190 with main as of 11:00 CT: tests_passing 8557); main then gained E3's and E2's batches and G6's S-222, merged in (migration renumbered, fingerprints regenerated) with typecheck, lint, Prettier and the public API, pages, files, IIIF, shares, scans, roles, migration and fingerprint tests (421, then 156 after the renumbering). Baseline left at main's 8676
+- Next: S-230 (scans follow showings), S-270
+
 ## 2026-12-07 12:00 CT — G6 — S-222 A button for S-183's Omeka move in the admin
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: admin `settings/OmekaDetails.tsx` at `/settings/templates/:key/omeka-details`, linked from the template editor; tests in `OmekaDetails.test.tsx` (15). The server (S-183) is unchanged.
