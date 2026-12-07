@@ -71,6 +71,7 @@
  * Production is anything but `NODE_ENV=development` or `test`, so a missing
  * `NODE_ENV` gets the strict checks.
  */
+import { pathSiteSettings } from "./path-sites.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
@@ -942,7 +943,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           },
         });
   // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
+  // Sites at a path on the admin's host (D-230, S-197): behind the PHP front only.
+  const pathSites = pathSiteSettings(env, options.servingMode);
   const agent = createAgent({
+    ...(pathSites === undefined ? {} : { setting: { pathSites } }),
     db: options.db,
     service,
     keyring: keys,
@@ -954,6 +958,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       service,
       log,
       files,
+      ...(pathSites === undefined ? {} : { pathSites }),
       mailAvailable: realMail,
       // The Claude connector (T-128, D-240): on the admin's origin only.
       ...(adminOrigin === undefined || adminOrigin === ""

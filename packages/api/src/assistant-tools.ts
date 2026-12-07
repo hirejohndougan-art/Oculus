@@ -24,6 +24,7 @@
  * A tool's `summary` is what the action log keeps: IDs, kinds and field
  * names, never field values (D-210).
  */
+import type { PathSiteSettings } from "./path-sites.js";
 import { randomUUID } from "node:crypto";
 import type { RecordId } from "@oculus/core";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
@@ -60,7 +61,14 @@ export interface AssistantTool {
     service: RecordService,
     context: ServiceContext,
     input: Readonly<Record<string, unknown>>,
+    setting?: ToolSetting,
   ): Promise<ToolOutcome>;
+}
+
+/** What a tool may need to know about the install (S-197, S-198). */
+export interface ToolSetting {
+  /** Public sites at a path on the admin's host (D-230): behind the PHP front only. */
+  readonly pathSites?: PathSiteSettings;
 }
 
 /** The context a tool runs in: the person's, marked as Claude's. */
@@ -795,16 +803,51 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   // -- Sites (System settings: system managers' only, as for people) --------
   {
     name: "create_site",
-    description: "Makes a new site in the organization (system managers only).",
-    input_schema: schema({ name: { type: "string" } }, ["name"]),
+    description:
+      "Makes a new site in the organization (system managers only). publicPath is the name in its public address on shared hosting (<admin address>/<publicPath>/): lower-case letters, digits and single hyphens, at most 40; left out, one is made from the site's name; null for none.",
+    input_schema: schema(
+      {
+        name: { type: "string" },
+        publicPath: { type: ["string", "null"] },
+      },
+      ["name"],
+    ),
     kind: "risky",
     summary: () => ({}),
-    run: async (service, context, input) =>
+    run: async (service, context, input, setting) =>
       outcome(
-        await service.createSite(context, {
-          organizationId: context.organizationId,
-          name: str(input, "name"),
-        }),
+        await service.createSite(
+          context,
+          {
+            organizationId: context.organizationId,
+            name: str(input, "name"),
+            ...(input.publicPath === undefined ? {} : { publicPath: input.publicPath }),
+          },
+          { fixed: setting?.pathSites?.fixed ?? [] },
+        ),
+      ),
+  },
+  {
+    name: "set_site_public_path",
+    description:
+      "Gives a site its public address on shared hosting (<admin address>/<publicPath>/), or takes it away with null (system managers only). Old links to its former name are sent on to the new one.",
+    input_schema: schema(
+      { siteId: SITE_ID, publicPath: { type: ["string", "null"] } },
+      ["siteId", "publicPath"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input, setting) =>
+      outcome(
+        await service.setSitePublicPath(
+          context,
+          {
+            organizationId: context.organizationId,
+            siteId: str(input, "siteId"),
+            publicPath: input.publicPath ?? null,
+          },
+          { fixed: setting?.pathSites?.fixed ?? [] },
+        ),
       ),
   },
   {

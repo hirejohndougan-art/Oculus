@@ -176,6 +176,36 @@ export function pathSitesFromEnv(
 }
 
 /**
+ * What the admin and the connector need to know about path sites (S-197,
+ * S-198): where the names go (`<admin origin>/`), and the names the
+ * settings file holds, which win on a clash. Only behind the PHP front
+ * (one-request mode), the only place path sites are served (D-230).
+ */
+export interface PathSiteSettings {
+  /** `<admin origin>/`: a site named `library` is at `<base>library/`. */
+  readonly base: string;
+  readonly fixed: readonly { readonly name: string; readonly siteId: string }[];
+}
+
+export function pathSiteSettings(
+  env: Readonly<Record<string, string | undefined>>,
+  servingMode: string | undefined,
+): PathSiteSettings | undefined {
+  if (servingMode !== "one-request") return undefined;
+  const origin = adminOriginForPaths(env);
+  if (origin === undefined) return undefined;
+  let fixed: PathSiteSettings["fixed"] = [];
+  try {
+    fixed = (pathSitesFromEnv(env)?.sites ?? []).map((s) =>
+      Object.freeze({ name: s.name, siteId: s.siteId }),
+    );
+  } catch {
+    // A wrong setting stops every request before this is read (cgi.ts).
+  }
+  return Object.freeze({ base: `${origin}/`, fixed: Object.freeze(fixed) });
+}
+
+/**
  * The path sites for one request or cron run (S-197, D-270): the settings
  * file's, with the names kept in Oculus read from `db` (one small query).
  * When they can't be read (the database update that adds them isn't
