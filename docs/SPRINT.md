@@ -215,7 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| migration 0341, D-344, S-321 to S-322 | E2 (2026-12-07) | T-198a (0341: researchers and visits; D-344: the researcher register, who sees it and what it may hold); S-321 to S-322 follow-ups or questions for John |
+| migrations 0341 and 0342, D-344, S-321 to S-322 | E2 (2026-12-07) | T-198a (0341: the researcher permissions in custom roles and the built-in roles; 0342: researchers and visits; D-344: the researcher register, who sees it and what it may hold); S-321 to S-322 follow-ups or questions for John |
 | D-343, S-319 to S-320 | E2 (2026-12-07) | T-192e (D-343: measurement conversion, which units convert and how the words are written); S-319 to S-320 follow-ups or questions for John |
 | migration 0337, D-342, S-317 to S-318 | S1 (2026-12-07) | S-309 (0337: the sign-in rule's allowed methods and the database's password-only check; D-342: password only, emailed code and authenticator app as the sign-in rule, amending D-052 and D-215); S-317 to S-318 follow-ups or questions for John |
 | migration 0336, D-341, S-315 to S-316 | S2 (2026-12-07) | S-310 (0336 if an index is needed for the collection tree; D-341 if needed: the Collections screen's reads and moves); S-315 to S-316 follow-ups or questions for John |
