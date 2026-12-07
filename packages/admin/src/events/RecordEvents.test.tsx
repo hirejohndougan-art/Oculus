@@ -5,7 +5,7 @@
 // both); no form for people who can't edit; nothing shown when the server
 // refuses; and values shown as text.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -80,7 +80,9 @@ describe("RecordEvents", () => {
     expect(newest?.textContent).toContain("Puts right: Rehoused, 2026-11-02");
     expect(newest?.textContent).toContain("Invented note");
     expect(newest?.textContent).toContain("by you");
-    expect(await within(newest as HTMLElement).findByText("Invented Conservator")).toBeTruthy();
+    await waitFor(() => {
+      expect(newest?.textContent).toContain("by Invented Conservator");
+    });
     expect(oldest?.textContent).toContain("Moved to 3 acid-free boxes");
     expect(oldest?.textContent).toContain("(put right by a later event)");
     expect(oldest?.textContent).toContain("Invented Volunteer <img");
@@ -89,11 +91,11 @@ describe("RecordEvents", () => {
   });
 
   it("adds an event, sent trimmed with the record from the address", async () => {
-    setCsrfToken(CSRF);
     const sent = show({
       [`GET /api/records/${REC}/events`]: [200, { events: [FIRST] }],
       [`POST /api/records/${REC}/events`]: [201, FIRST],
     }).sent;
+    setCsrfToken(CSRF);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Add an event" }));
     await user.click(screen.getByRole("button", { name: /What happened/ }));
@@ -114,7 +116,6 @@ describe("RecordEvents", () => {
   });
 
   it("shows the server's problem when an event is refused", async () => {
-    setCsrfToken(CSRF);
     show({
       [`GET /api/records/${REC}/events`]: [200, { events: [] }],
       [`POST /api/records/${REC}/events`]: [

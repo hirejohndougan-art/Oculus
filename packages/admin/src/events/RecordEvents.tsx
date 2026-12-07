@@ -144,7 +144,9 @@ function AddEvent(props: {
   }
 
   const ready =
-    form.type !== "" && form.on.trim() !== "" && (form.type !== "other" || form.label.trim() !== "");
+    form.type !== "" &&
+    form.on.trim() !== "" &&
+    (form.type !== "other" || form.label.trim() !== "");
 
   return (
     <fieldset className={styles.fieldset}>

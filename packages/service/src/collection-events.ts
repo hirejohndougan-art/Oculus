@@ -258,4 +258,3 @@ export async function addAutomaticEvents(
   }
   return added;
 }
-
