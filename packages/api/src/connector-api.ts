@@ -56,7 +56,6 @@
  * accepted only without `Origin` or `Sec-Fetch-Site`, so no web page can
  * send one.
  */
-import type { PathSiteSettings } from "./path-sites.js";
 import {
   allowConnectorRequest,
   authenticatorMoveFor,
@@ -77,7 +76,12 @@ import {
 } from "@oculus/db";
 import type { SecretKeyring } from "@oculus/db";
 import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
-import { ASSISTANT_TOOLS, type AssistantTool, type ToolOutcome } from "./assistant-tools.js";
+import {
+  ASSISTANT_TOOLS,
+  type AssistantTool,
+  type ToolOutcome,
+  type ToolSetting,
+} from "./assistant-tools.js";
 import {
   connectorContext,
   connectorUploadTools,
@@ -113,8 +117,8 @@ export const SCOPES: readonly ConnectorAccess[] = ["read", "build", "full"];
 export interface ConnectorOptions {
   /** The admin's own origin (`OCULUS_ADMIN_ORIGIN`): without it every route here is a 404. */
   readonly adminOrigin?: string;
-  /** Public sites at a path on the admin's host (D-230, S-197). */
-  readonly pathSites?: PathSiteSettings;
+  /** What the tools may need to know about the install: addresses (S-197, S-198). */
+  readonly toolSetting?: ToolSetting;
   /** Oculus's version, for `initialize`. */
   readonly version?: string;
   /** Whether a real mailer is set up (the two-step move rule reads it). */
@@ -361,9 +365,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     }
     let outcome: ToolOutcome;
     try {
-      outcome = await tool.run(service, context, input, {
-        ...(options.pathSites === undefined ? {} : { pathSites: options.pathSites }),
-      });
+      outcome = await tool.run(service, context, input, options.toolSetting);
     } catch {
       outcome = { ok: false, code: "error", issues: [] };
     }

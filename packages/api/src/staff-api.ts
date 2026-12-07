@@ -188,6 +188,7 @@
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
 import type { PathSiteSettings } from "./path-sites.js";
+import type { ToolSetting } from "./assistant-tools.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
@@ -340,6 +341,8 @@ export interface StaffApiOptions {
    * names go and the settings file's own names. Only behind the PHP front.
    */
   readonly pathSites?: PathSiteSettings;
+  /** What Claude's connector tools may need to know about the install (S-198). */
+  readonly toolSetting?: ToolSetting;
   /**
    * Whether email really goes out (SMTP set up). The two-step rule "emailed
    * code only" is refused without it (T-104b, D-215: the rule never leaves
@@ -2660,7 +2663,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       ? connectorRoutes(
           {
             ...(options.connector ?? {}),
-            ...(options.pathSites === undefined ? {} : { pathSites: options.pathSites }),
+            ...(options.toolSetting === undefined ? {} : { toolSetting: options.toolSetting }),
             mailAvailable: options.mailAvailable === true,
             // The connector's upload tools (T-128d).
             ...(options.files === undefined ? {} : { files: options.files }),
