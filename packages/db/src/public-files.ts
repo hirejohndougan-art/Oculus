@@ -129,7 +129,7 @@ export interface SharedScanHome {
 /**
  * The files of a scan (a digital asset) that represents an item shared into
  * `siteId` of `organizationId` (S-190, D-314), as its home site serves
- * them, with where it lives; `undefined` unless `shared_scan_home` (0310)
+ * them, with where it lives; `undefined` unless `shared_scan_home` (0322)
  * answers: the scan public on its own home site, its item's share into the
  * site accepted and the item public at home (D-111's rules), the scan's
  * home the item's, its ID unambiguous. Its files are then

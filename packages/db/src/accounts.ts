@@ -91,6 +91,8 @@ export const ACCOUNT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]
   // Known addresses (S-018): recorded after a whole sign-in (S-044), counted
   // like the counters above, deleted by the cleanup.
   sign_in_known_sources: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  // T-150a (D-301): who was made a system manager, only ever added to.
+  system_manager_grants: Object.freeze(["INSERT"]),
 });
 
 /** The longest a typed email may be before the request itself is refused. */

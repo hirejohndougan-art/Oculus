@@ -1,4 +1,4 @@
-// A shared item's scans on the receiving site (S-190, D-314, migration 0310):
+// A shared item's scans on the receiving site (S-190, D-314, migration 0322):
 // an item accepted into a site from another (D-111) shows there with the
 // pictures and files of its home site's published scans, as its home page
 // does (S-182), read for its home organization and site by the home site's

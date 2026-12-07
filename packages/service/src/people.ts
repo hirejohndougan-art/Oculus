@@ -82,6 +82,7 @@ import {
   resetSecondFactor,
   sendPasswordReset,
   setAccountDisabled,
+  makeSystemManagerWithSecondStep,
   databaseNow,
   invitationMadeSince,
   type AuditPage,
@@ -192,6 +193,24 @@ export interface PeopleOperations {
     userId: unknown,
     disabled: boolean,
   ): Promise<ServiceResult<{ readonly changed: boolean }>>;
+  /**
+   * Makes a member of the organization a system manager (T-150a, D-301):
+   * system managers only, with a recent re-entry, `confirm: true` and a
+   * code from their authenticator app or a recovery code; a line in the
+   * change log. Install-wide: they manage every organization. Their
+   * sessions end, so they sign in again as one.
+   */
+  makeSystemManager(
+    context: PeopleContext,
+    userId: unknown,
+    input: {
+      readonly confirm: unknown;
+      readonly code?: string;
+      readonly recoveryCode?: string;
+      readonly source: string;
+    },
+    keys: SecretKeyring,
+  ): Promise<ServiceResult<{ readonly userId: UserId }>>;
   /** `grantRole` with a recent re-entry and a line in the change log. */
   grantPersonRole(context: PeopleContext, request: unknown): Promise<ServiceResult<RoleAssignment>>;
   /** `revokeRole` with a recent re-entry and a line in the change log. */
@@ -362,6 +381,22 @@ async function visibleMember(
   const all = await memberGrants(tx, organizationId, userId);
   if (all.length === 0) return { ...member, roleless: true };
   return holdsRoleOn(all, new Set(viewer.sites)) ? { ...member, roleless: false } : undefined;
+}
+
+/** Whether a system manager on email has another beside them with an authenticator of their own (0321). */
+async function emailManagerRestricted(tx: Queryable, userId: UserId): Promise<boolean> {
+  const rows = await tx.rows<{ on: boolean }>(
+    sql`SELECT public.system_manager_restricted(${userId}::uuid) AS on`,
+  );
+  return rows[0]?.on === true;
+}
+
+/** Whether a person's two-step set-up in use came from email (0321's `system_manager_on_email`). */
+async function emailManagerOnly(tx: Queryable, userId: UserId): Promise<boolean> {
+  const rows = await tx.rows<{ on: boolean }>(
+    sql`SELECT public.system_manager_on_email(${userId}::uuid) AS on`,
+  );
+  return rows[0]?.on === true;
 }
 
 /** `undefined` if the acting session entered password and second step in the last 10 minutes. */
@@ -695,6 +730,21 @@ export function peopleOperations(
         if (member === undefined) return unknownPerson();
         const stale = await notRecent<{ readonly changed: boolean }>(tx, context, who);
         if (stale) return stale;
+        // S-165's option B (T-150c, D-301): a system manager on email can't
+        // disable a system manager who isn't, which would leave them alone
+        // (and with option A) again.
+        if (
+          disabled &&
+          member.systemAdmin &&
+          (await emailManagerRestricted(tx, viewer.value.userId)) &&
+          !(await emailManagerOnly(tx, member.userId))
+        ) {
+          return refusal(
+            ["userId"],
+            "not_permitted",
+            "Your two-step sign-in came from an emailed code, so you can't disable a system manager who uses an authenticator app.",
+          );
+        }
         const changed = await setAccountDisabled(tx, member.userId, disabled);
         if (!changed.ok) return changed;
         if (changed.value.changed) {
@@ -708,6 +758,44 @@ export function peopleOperations(
         }
         return changed;
       });
+    },
+
+    async makeSystemManager(context, userId, input, keys) {
+      const target = await accountAction(context, "makeSystemManager", userId);
+      if (!target.ok) return target;
+      if (input.confirm !== true) {
+        return refusal(
+          ["confirm"],
+          "confirmation_required",
+          "Confirm that this person should manage every organization and setting.",
+        );
+      }
+      if (target.value.member.systemAdmin) {
+        return refusal(
+          ["userId"],
+          "already_system_manager",
+          "This person is a system manager already.",
+        );
+      }
+      const made = await makeSystemManagerWithSecondStep(
+        db,
+        keys,
+        context.sessionToken,
+        target.value.userId,
+        {
+          ...(input.code === undefined ? {} : { code: input.code }),
+          ...(input.recoveryCode === undefined ? {} : { recoveryCode: input.recoveryCode }),
+          source: input.source,
+        },
+        { onError: report("makeSystemManager"), memberOf: context.organizationId },
+      );
+      if (!made.ok) return fromDatabase(made);
+      await logAfter(context, "makeSystemManager", {
+        actorId: target.value.actorId,
+        subjectId: target.value.userId,
+        kind: "system_manager_made",
+      });
+      return made;
     },
 
     async grantPersonRole(context, request) {

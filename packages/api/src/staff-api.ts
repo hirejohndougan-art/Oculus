@@ -201,6 +201,7 @@ import {
   type Issue,
   type RecordId,
   grantPermissions,
+  reportCsv,
   STANDARD_PRESETS,
   agentToEacCpf,
   writeEacCpf,
@@ -2548,6 +2549,35 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // A MARC 21 record of an archival unit alone (T-135a, D-291):
+      // `?format=marcxml` (default) or `mrc` (ISO 2709). Shares the EAD
+      // export's rate bucket and its limit on exports at once: it reads the
+      // same way. A download, never rendered.
+      method: "GET",
+      path: "/api/records/:id/marc",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.exportMarc>>;
+        try {
+          result = await service.exportMarc(context, recordId(request), {
+            ...(format === undefined ? {} : { format }),
+          });
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        return fileReply({
+          body: result.value.bytes,
+          size: result.value.bytes.byteLength,
+          mediaType: result.value.mediaType,
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
       // An agent as EAC-CPF (T-136c1, D-302): `?version=2` (default) or `1`.
       // Everything the person may read of it, relationships to the agents
       // they see on the working site; a download, as the EAD export.
@@ -2608,6 +2638,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           fileName: `agent-${record.id}-eac-cpf${version === "1" ? "-1" : ""}.xml`,
           disposition: "attachment",
         });
+      }),
+    },
+    {
+      // A custom report (T-143a, D-296): the definition in the body; JSON,
+      // or with `?format=csv` a CSV download. Heavy like an EAD export (up
+      // to MAX_REPORT_SCAN records), so it shares that rate bucket and the
+      // limit on exports at once in this process.
+      method: "POST",
+      path: "/api/reports/run",
+      handler: signedIn("ead", true, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (format !== undefined && format !== "csv" && format !== "json") {
+          throw new Refusal(400, "invalid_format");
+        }
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["definition"], reply);
+        if (extra) return extra;
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.runReport>>;
+        try {
+          result = await service.runReport(context, body.definition);
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        if (format === "csv") {
+          const bytes = new TextEncoder().encode(reportCsv(result.value));
+          return fileReply({
+            body: bytes,
+            size: bytes.byteLength,
+            mediaType: "text/csv",
+            fileName: "report.csv",
+            disposition: "attachment",
+          });
+        }
+        return answer(result, reply, (value) => ({
+          columns: value.columns,
+          rows: value.rows,
+          ...(value.groups === undefined ? {} : { groups: value.groups }),
+          total: value.total,
+          rowsCut: value.rowsCut,
+          truncated: value.truncated,
+        }));
       }),
     },
     {

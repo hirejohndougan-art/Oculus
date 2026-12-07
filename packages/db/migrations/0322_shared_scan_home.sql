@@ -1,8 +1,8 @@
 -- A shared item's scans on the receiving site (S-190, D-314; S-182, T-041f,
--- T-058e, D-111). Numbered 0310: 0307 to 0309 are reserved by other
--- branches (SPRINT.md). The runner allows gaps but refuses a file that
--- sorts before one already applied (out_of_order), so a branch with a lower
--- number that merges after this one renumbers its files.
+-- T-058e, D-111). Numbered 0322: built as 0310, renumbered above main's
+-- 0321 (E2's) when it merged; 0311, 0312 and 0320 are reserved by other
+-- branches (SPRINT.md). The runner refuses a file that sorts before one
+-- already applied (out_of_order), so a later branch renumbers above it.
 --
 -- An item accepted into a second site (D-111) shows there as its home site
 -- shows it. Since S-182 an item's public page also shows the pictures and
