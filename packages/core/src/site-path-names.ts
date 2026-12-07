@@ -23,6 +23,8 @@ export const MAX_PATH_SITE_NAME = 40;
 export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   ...RESERVED_PAGE_SEGMENTS,
   "accessions",
+  // System settings › API keys (T-162b2, D-350).
+  "api-keys",
   "audit",
   // System settings › Backups (T-130a).
   "backups",
