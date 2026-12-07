@@ -43,6 +43,7 @@ export type MailKind =
   | "invitation"
   | "deed_form_link"
   | "deed_copy"
+  | "membership_reminder"
   | "update_rolled_back";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
@@ -777,5 +778,62 @@ export function renderSecondStepAlert(
     ],
     [],
     newest + NOTICE_LIFE_MS,
+  );
+}
+
+/** The longest note staff add to a renewal reminder (T-142g2). */
+export const MAX_REMINDER_NOTE = 2000;
+
+/** What `renderMembershipReminder` needs (T-142g2, D-338). */
+export interface MembershipReminderMailInput {
+  /** The member's saved contact address. */
+  readonly email: string;
+  readonly organizationName: string;
+  /** The level's name. */
+  readonly levelName: string;
+  /** When the membership ends, `YYYY-MM-DD`. */
+  readonly expiresOn: string;
+  /** What the sender adds (how to renew, say): plain text, blank lines between paragraphs. */
+  readonly note?: string;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A membership renewal reminder (T-142g2): the level and the day it ends,
+ * then the sender's own words as plain paragraphs (no links made from them,
+ * no amounts unless the sender wrote them). Control characters refused.
+ */
+export function renderMembershipReminder(input: MembershipReminderMailInput): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const level = checkName(input.levelName);
+  if (typeof input.expiresOn !== "string" || !DAY.test(input.expiresOn)) {
+    throw new MailContentError("bad_value");
+  }
+  const parts: Part[] = [
+    {
+      text: `Your ${level} membership with ${organization} ends on ${input.expiresOn}. Thank you for your support: we hope you will renew.`,
+    },
+  ];
+  if (input.note !== undefined) {
+    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
+      throw new MailContentError("bad_value");
+    }
+    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (text === "") continue;
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      parts.push({ text });
+    }
+  }
+  parts.push({ text: `If you have any questions, reply to ${organization}.` });
+  return build(
+    "membership_reminder",
+    to,
+    `Your ${organization} membership`,
+    parts,
+    [],
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
   );
 }

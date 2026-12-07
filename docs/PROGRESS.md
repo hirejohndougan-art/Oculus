@@ -2,6 +2,29 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:45 CT — E1 — T-142g2 Renewal reminders
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: `GET /api/memberships/due`, `POST /api/membership-reminders`; mail kind `membership_reminder`; the outbox's third lane, `bulk` (its own queue and per-recipient limit, sent only when no link or notice waits)
+- Decisions: D-338 amended; S-303 filed (who sent reminders, last-reminded day)
+- Review: an independent security subagent: the reminders' own lane and one per address a request fixed; no high findings
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330) and targeted tests (91 in 7 files, the mail and admin-server tests among them) passed with main merged
+- Next: T-142h (mailing lists and reports); the screen for reminders is not built yet (filed with S-303's later work)
+
+## 2026-12-07 17:25 CT — E1 — T-142f2, T-142g1 Giving setup and totals; a letter per gift
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `/donors/giving` (linked from Donors): membership levels, funds and campaigns listed with totals where given, added and retired; volunteer hours by year; a thank-you and receipt letter for each gift (`/donors/:agentId/gifts/:giftId/letter`), printed or saved as PDF from the browser (D-338 notes why not a server PDF)
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330, admin 477 KB of 480) and the admin's accessions tests passed with main merged
+- Note: at 17:00 E1's T-142f1 merge ran while U1 held the lock (the lock step failed and the script went on): it pushed conflict markers in packages/api/src/staff-api.ts and set the lock line to FREE. Fixed on main at a9f43e60 within minutes (U1's lock restored, both routes kept); the merge script now stops when the lock is held
+- Next: T-142g, T-142h
+
+## 2026-12-07 17:30 CT — S2 — S-310 A Collections screen
+- Result: done (merged, not reviewed in Stage 3; risky).
+- What changed: a Collections link in the sidebar (people who see the site's records) opening the site's top-level archival units (level, identifier, state, units and items below, searchable, 25 a page) and each unit's tree (React Aria Tree, read a page at a time as rows open, rows open the record editor); New collection and Add a part make drafts through `POST /api/records` and open them; Move reads the unit and saves it with only `parentId` changed (or proposes it while published changes are reviewed), so every existing check applies. New reads `GET /api/collections` and `/api/collections/:id/parts` (sites as the items list; counts stop at 2,000; modules loaded on first use); migration 0360 (built as 0336) adds a partial index for the top-level read. Staff guide page `docs/guide/staff/collections.md`. Main's settings e2e had already been fixed for the Settings menu.
+- Decisions: D-341.
+- Review: independent subagent: safe (no leak, no data loss); fixed the top-level read's cost (index), parts past 2,000, the picker's cache key, top levels only for a new collection, a quieter live region, the parts timeout message. Filed S-315 (a unit under a parent on an unseen site; Move shown by create permission; sorting very large parts lists).
+- Gate: full `npm run gate` on the branch before the last main merges: format, lint, types, all tests (510 files) and build and budgets passed; e2e then failed in settings.spec (main's Settings-menu change, since fixed on main) and in the new spec's own sign-in clash, both fixed; collections, records and settings e2e then passed. After merging main: typecheck, Prettier, ESLint on the changed files, build and budgets (admin 475 KB of 480; one-request start-up 330 of 330, the routes folded into authorities-api.ts to stay there), fingerprints regenerated, targeted tests (collections service, API, admin, frame, migrate, migrate-upgrade, fingerprints) passed.
+- Next: S-315.
+
 ## 2026-12-07 17:05 CT — U1 — S-327, S-328, S-329 (John's live-server update findings)
 - Result: done (merged, not reviewed in Stage 3; S-327 risky). Filed S-327 to S-330 from John's 16:30 CT report; S-330 (the Updates tab) next.
 - What changed: backups use no XML function (D-347), so `update.sh --migrate` and the admin's install back up on SiteGround; a person's update run builds at once when GitHub hasn't published the build (D-348); no stray with-env usage line or always-on pid message.
