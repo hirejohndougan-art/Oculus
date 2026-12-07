@@ -1650,6 +1650,15 @@ describe("the database backs up who may grant a role (S-022)", () => {
       sql`UPDATE public.users SET disabled_at = clock_timestamp() WHERE id = ${gone}::uuid`,
     );
     expect(await refusedAs({ by: gone })).toBe(byGrant);
+    // A role holding a Finances permission: only a system manager grants it
+    // (0332, D-338), never a site manager, on their own site or every site.
+    await s.owner.execute(sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${w.a}::uuid, 'treasurer', 'Invented treasurer',
+              ARRAY['donors.view', 'finances.view'], ${folks.root}::uuid)`);
+    expect(await refusedAs({ by: manager, role: "treasurer" })).toBe(byGrant);
+    expect(await refusedAs({ by: everywhere, role: "treasurer" })).toBe(byGrant);
+    expect(await refusedAs({ by: folks.root, role: "treasurer" })).toBe("allowed");
     // Fires in replica mode too.
     const [row] = await s.owner.rows<{ n: number }>(sql`
       SELECT count(*)::integer AS n FROM pg_catalog.pg_trigger
