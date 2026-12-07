@@ -41,6 +41,18 @@ export {
   updateExhibition,
 } from "./exhibitions.js";
 export {
+  MAX_INTAKES,
+  MAX_INTAKE_VERSIONS,
+  countIntakes,
+  insertIntake,
+  intakesOfRecord,
+  readIntake,
+  readIntakeHistory,
+  readIntakes,
+  updateIntake,
+} from "./intakes.js";
+export type { IntakeSaveOutcome, StoredIntake, StoredIntakeVersion } from "./intakes.js";
+export {
   MAX_COLLECTION_OFFSET,
   MAX_COLLECTION_PAGE,
   MAX_COUNTED_BELOW,

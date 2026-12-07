@@ -1,0 +1,396 @@
+/**
+ * Intake, or object entry, through the service (T-168a, D-351; core:
+ * intakes.ts; db: intakes.ts, 0361). Loaded on demand.
+ *
+ * **Who.** An intake belongs to the site that received it. Reading takes
+ * `donors.view` there, changing it `donors.edit` (the Donor relations role
+ * and managers, as accessions, D-036): owners and depositors are donor
+ * data. Another site's intake, another organization's and a missing one
+ * answer alike (`unknown_intake`). The records an intake names (the
+ * owner's and depositor's agent records, the catalogued objects) must be
+ * records the person may view (`records.view` on their home site), or name
+ * as Donor relations does in accessions (`donors.edit` there); the
+ * parties must be agents, the objects not authorities. A save checks the
+ * stored version first, and the person must be allowed on the site before
+ * and after (an intake isn't moved to a site they can't reach).
+ *
+ * STAFF ONLY: nothing here is ever public. Intakes are never deleted.
+ */
+import {
+  grantPermissions,
+  holdsForWholeCatalog,
+  intakeNumberKey,
+  intakeOverdue,
+  isIntakeId,
+  isRecordId,
+  issue,
+  newIntakeId,
+  validateIntake,
+  type Access,
+  type Intake,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type RolePermission,
+  type SiteId,
+} from "@oculus/core";
+import { readRecordPlace, sql, type Queryable } from "@oculus/db";
+import {
+  MAX_INTAKES,
+  countIntakes,
+  insertIntake,
+  intakesOfRecord,
+  readIntake,
+  readIntakeHistory,
+  readIntakes,
+  updateIntake,
+  type StoredIntake,
+} from "@oculus/db/on-demand";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import type { Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** An intake as staff see it. */
+export interface IntakeView {
+  readonly intake: Intake;
+  readonly version: number;
+  readonly updatedAt: string;
+  /** Open and past its return date, on the organization's day. */
+  readonly overdue: boolean;
+}
+
+export interface IntakeVersion {
+  readonly version: number;
+  readonly intake: Intake;
+  readonly savedBy: string;
+  readonly savedAt: string;
+}
+
+export interface IntakeOperations {
+  /** Every intake of the sites where the person holds `donors.view`, newest first. */
+  listIntakes(context: unknown): Promise<ServiceResult<readonly IntakeView[]>>;
+  readIntake(context: unknown, intakeId: unknown): Promise<ServiceResult<IntakeView>>;
+  /**
+   * Saves an intake: a new one when `intakeId` is null (expected version 0;
+   * the service gives it its ID and organization), otherwise the whole
+   * intake again at `expectedVersion`.
+   */
+  saveIntake(
+    context: unknown,
+    intakeId: unknown,
+    intake: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<IntakeView>>;
+  intakeHistory(
+    context: unknown,
+    intakeId: unknown,
+  ): Promise<ServiceResult<readonly IntakeVersion[]>>;
+  /** The intakes naming a record the person may view, on sites where they hold `donors.view`. */
+  recordIntakes(context: unknown, recordId: unknown): Promise<ServiceResult<readonly IntakeView[]>>;
+}
+
+type Refusal = ServiceRefusal;
+
+function refusal(path: (string | number)[], code: string, message: string): Refusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN = (): Refusal =>
+  refusal(["intakeId"], "unknown_intake", "There is no such intake here.");
+const UNKNOWN_RECORD = (path: (string | number)[]): Refusal =>
+  refusal(path, "unknown_record", "There is no such record here.");
+const CONFLICT = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "version_conflict",
+    "It was saved by someone else since you opened it. Read it again.",
+  );
+const BAD_VERSION = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "invalid_version",
+    "Give the version you edited (a whole number; 0 for a new one) as expectedVersion.",
+  );
+
+function prefixed(issues: readonly Issue[]): Refusal {
+  return {
+    ok: false,
+    issues: issues.map((i) => issue(["intake", ...i.path], i.code, i.message)),
+  };
+}
+
+/** The sites where the person holds `permission` for the whole catalog, or "all". */
+function sitesWith(access: Access, permission: RolePermission): "all" | readonly string[] {
+  if (access.systemManager) return "all";
+  const sites = new Set<string>();
+  for (const g of access.grants) {
+    if (g.scope !== null || !grantPermissions(g).includes(permission)) continue;
+    if (g.siteId === null) return "all";
+    sites.add(g.siteId);
+  }
+  return [...sites];
+}
+
+function readStored(stored: StoredIntake): Intake | undefined {
+  const valid = validateIntake(stored.definition);
+  return valid.ok ? valid.value : undefined;
+}
+
+export function intakeOperations(run: Runner): IntakeOperations {
+  async function accessOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+  ): Promise<{ ok: true; access: Access; userId: string } | Refusal> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    return { ok: true, access: access.value, userId: access.userId };
+  }
+
+  const may = (
+    access: Access,
+    permission: "donors.view" | "donors.edit",
+    siteId: string,
+  ): boolean => access.systemManager || holdsForWholeCatalog(access, permission, siteId as SiteId);
+
+  async function today(tx: Queryable, org: OrganizationId): Promise<string> {
+    const [row] = await tx.rows<{ today: string | null }>(
+      sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+    );
+    return row?.today ?? new Date().toISOString().slice(0, 10);
+  }
+
+  function viewOf(intake: Intake, stored: StoredIntake, day: string): IntakeView {
+    return Object.freeze({
+      intake,
+      version: stored.version,
+      updatedAt: stored.updatedAt,
+      overdue: intakeOverdue(intake, day),
+    });
+  }
+
+  /** The records a candidate names exist here, are of the right kind, and the person may view them. */
+  async function checkRecords(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    intake: Intake,
+  ): Promise<Refusal | undefined> {
+    const named: [RecordId, (string | number)[], "agent" | "object"][] = [];
+    if (intake.owner?.recordId !== undefined) {
+      named.push([intake.owner.recordId, ["intake", "owner", "recordId"], "agent"]);
+    }
+    if (intake.depositor?.recordId !== undefined) {
+      named.push([intake.depositor.recordId, ["intake", "depositor", "recordId"], "agent"]);
+    }
+    intake.objects.forEach((o, i) => {
+      if (o.recordId !== undefined) {
+        named.push([o.recordId, ["intake", "objects", i, "recordId"], "object"]);
+      }
+    });
+    for (const [id, path, role] of named) {
+      const place = await readRecordPlace(tx, org, id);
+      if (
+        place === undefined ||
+        (!access.systemManager &&
+          (place.siteId === null ||
+            (!holdsForWholeCatalog(access, "records.view", place.siteId) &&
+              !holdsForWholeCatalog(access, "donors.edit", place.siteId))))
+      ) {
+        return UNKNOWN_RECORD(path);
+      }
+      if (role === "agent" && place.kind !== "agent") {
+        return refusal(
+          path,
+          "not_an_agent",
+          "An owner or depositor is a person, family or organization record.",
+        );
+      }
+      if (role === "object" && ["agent", "place", "event"].includes(place.kind)) {
+        return refusal(
+          path,
+          "not_an_object",
+          "An object is an object, archival unit or scan record.",
+        );
+      }
+    }
+    return undefined;
+  }
+
+  return {
+    listIntakes(context) {
+      return run("listIntakes", context, async (tx, who) => {
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        const sites = sitesWith(got.access, "donors.view");
+        if (sites !== "all" && sites.length === 0) return NOT_PERMITTED();
+        const day = await today(tx, who.organizationId);
+        const out: IntakeView[] = [];
+        for (const stored of await readIntakes(tx, who.organizationId, sites)) {
+          const intake = readStored(stored);
+          if (intake !== undefined) out.push(viewOf(intake, stored, day));
+        }
+        return { ok: true, value: Object.freeze(out.reverse()) };
+      });
+    },
+
+    readIntake(context, intakeId) {
+      return run("readIntake", context, async (tx, who) => {
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        if (!isIntakeId(intakeId)) return UNKNOWN();
+        const stored = await readIntake(tx, who.organizationId, intakeId);
+        const intake = stored === undefined ? undefined : readStored(stored);
+        if (stored === undefined || intake === undefined) return UNKNOWN();
+        if (!may(got.access, "donors.view", intake.siteId)) return UNKNOWN();
+        return { ok: true, value: viewOf(intake, stored, await today(tx, who.organizationId)) };
+      });
+    },
+
+    saveIntake(context, intakeId, input, options) {
+      return run("saveIntake", context, async (tx, who) => {
+        const org = who.organizationId;
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        const editSites = sitesWith(got.access, "donors.edit");
+        if (editSites !== "all" && editSites.length === 0) return NOT_PERMITTED();
+        const expected = options.expectedVersion;
+        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0) {
+          return BAD_VERSION();
+        }
+        if (typeof input !== "object" || input === null || Array.isArray(input)) {
+          return refusal(["intake"], "not_an_object", "The intake is an object.");
+        }
+        const isNew = intakeId === null;
+        if (isNew && expected !== 0) return BAD_VERSION();
+        if (!isNew && !isIntakeId(intakeId)) return UNKNOWN();
+        if (!isNew) {
+          const stored = await readIntake(tx, org, intakeId);
+          const before = stored === undefined ? undefined : readStored(stored);
+          if (stored === undefined || before === undefined) return UNKNOWN();
+          if (!may(got.access, "donors.view", before.siteId)) return UNKNOWN();
+          if (!may(got.access, "donors.edit", before.siteId)) return NOT_PERMITTED();
+          if (stored.version !== expected) return CONFLICT();
+        } else if ((await countIntakes(tx, org)) >= MAX_INTAKES) {
+          return refusal(
+            ["intake"],
+            "too_many",
+            `An organization keeps at most ${String(MAX_INTAKES)} intakes.`,
+          );
+        }
+        const named = input as Record<string, unknown>;
+        for (const key of ["id", "organizationId"] as const) {
+          const own = Object.hasOwn(named, key) ? named[key] : undefined;
+          const wanted = key === "id" ? (isNew ? undefined : intakeId) : org;
+          if (own !== undefined && own !== wanted) {
+            return refusal(
+              ["intake", key],
+              "not_allowed",
+              `Leave ${key} out: the service sets it.`,
+            );
+          }
+        }
+        const candidate = validateIntake({
+          ...named,
+          id: isNew ? newIntakeId() : intakeId,
+          organizationId: org,
+        });
+        if (!candidate.ok) return prefixed(candidate.issues);
+        const next = candidate.value;
+        if (!may(got.access, "donors.edit", next.siteId)) {
+          return refusal(["intake", "siteId"], "not_permitted", NOT_PERMITTED_MESSAGE);
+        }
+        const refused = await checkRecords(tx, org, got.access, next);
+        if (refused !== undefined) return refused;
+        const key = intakeNumberKey(next.number);
+        const saved = isNew
+          ? await insertIntake(tx, next, key, got.userId)
+          : await updateIntake(tx, next, key, got.userId, expected);
+        if (!saved.ok) {
+          switch (saved.code) {
+            case "duplicate_number":
+              return refusal(
+                ["intake", "number"],
+                "duplicate_number",
+                "Another intake has this entry number.",
+              );
+            case "missing_record":
+              return UNKNOWN_RECORD(["intake"]);
+            case "retry":
+              return refusal(
+                ["intake"],
+                "retry",
+                "Someone else was saving at the same moment. Try again.",
+              );
+            case "refused":
+              return refusal(
+                ["intake"],
+                saved.constraint ?? "refused",
+                "The database refused this change.",
+              );
+            default:
+              return CONFLICT();
+          }
+        }
+        return { ok: true, value: viewOf(next, saved.value, await today(tx, org)) };
+      });
+    },
+
+    intakeHistory(context, intakeId) {
+      return run("intakeHistory", context, async (tx, who) => {
+        const org = who.organizationId;
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        if (!isIntakeId(intakeId)) return UNKNOWN();
+        const stored = await readIntake(tx, org, intakeId);
+        const now = stored === undefined ? undefined : readStored(stored);
+        if (now === undefined) return UNKNOWN();
+        const versions: IntakeVersion[] = [];
+        for (const v of await readIntakeHistory(tx, org, intakeId)) {
+          const d = validateIntake(v.definition);
+          if (!d.ok) continue;
+          versions.push(
+            Object.freeze({
+              version: v.version,
+              intake: d.value,
+              savedBy: v.savedBy,
+              savedAt: v.savedAt,
+            }),
+          );
+        }
+        // Every site any version was received by must be one the person may read.
+        for (const site of new Set([now.siteId, ...versions.map((v) => v.intake.siteId)])) {
+          if (!may(got.access, "donors.view", site)) return UNKNOWN();
+        }
+        return { ok: true, value: Object.freeze(versions) };
+      });
+    },
+
+    recordIntakes(context, recordId) {
+      return run("recordIntakes", context, async (tx, who) => {
+        const org = who.organizationId;
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        if (!isRecordId(recordId)) return UNKNOWN_RECORD(["recordId"]);
+        const place = await readRecordPlace(tx, org, recordId);
+        if (
+          place === undefined ||
+          (!got.access.systemManager &&
+            (place.siteId === null ||
+              !holdsForWholeCatalog(got.access, "records.view", place.siteId)))
+        ) {
+          return UNKNOWN_RECORD(["recordId"]);
+        }
+        const day = await today(tx, org);
+        const out: IntakeView[] = [];
+        for (const stored of await intakesOfRecord(tx, org, recordId)) {
+          const intake = readStored(stored);
+          if (intake !== undefined && may(got.access, "donors.view", intake.siteId)) {
+            out.push(viewOf(intake, stored, day));
+          }
+        }
+        return { ok: true, value: Object.freeze(out) };
+      });
+    },
+  };
+}

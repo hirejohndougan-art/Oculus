@@ -183,6 +183,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Exhibitions (T-154a, D-316): made and changed, never deleted. The records
   // they name and their history are the migration's trigger's.
   exhibitions: ["INSERT", "UPDATE"],
+  // Intakes (T-168a, D-351): made and changed, never deleted. The records
+  // they name and their history are the migration's trigger's.
+  intakes: ["INSERT", "UPDATE"],
   // Membership levels and memberships (T-142b, D-338): made and changed, never
   // deleted. Their history is the migration's trigger's.
   membership_levels: ["INSERT", "UPDATE"],
