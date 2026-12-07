@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0347 | E1 (2026-12-07) | T-142d (0347: pledges; D-338 amended, no new decision) |
 | migration 0346 | E1 (2026-12-07) | T-142c (0346: gifts, funds and campaigns; D-338 amended, no new decision) |
 | migration 0345, D-345, S-323 to S-324 | E4 (2026-12-07) | S-299 (0345: each stored OAI datestamp row's collection; D-345: `setSpec` in every header and a set's deleted headers); S-323 to S-324 follow-ups or questions for John |
 | migrations 0341 and 0343, D-344, S-321 to S-322 | E2 (2026-12-07) | T-198a (0341: the researcher permissions in custom roles and the built-in roles; 0343: researchers and visits; D-344: the researcher register, who sees it and what it may hold); S-321 to S-322 follow-ups or questions for John |
