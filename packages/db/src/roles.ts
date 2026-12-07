@@ -191,6 +191,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // deleted. A gift's history is the migration's trigger's.
   gift_designations: ["INSERT", "UPDATE"],
   gifts: ["INSERT", "UPDATE"],
+  // Pledges (T-142d): made and changed, never deleted.
+  pledges: ["INSERT", "UPDATE"],
   // Collection management events (T-159a, D-331): only ever added.
   collection_events: ["INSERT"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on

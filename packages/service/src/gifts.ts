@@ -32,8 +32,13 @@ import {
   giftWithoutAmount,
   isGiftId,
   isLevelKey,
+  isPledgeId,
   issue,
   newGiftId,
+  newPledgeId,
+  pledgeStanding,
+  pledgeWithoutTotal,
+  validatePledge,
   validateGift,
   validateGiftCampaign,
   validateGiftFund,
@@ -44,13 +49,22 @@ import {
   type GiftFund,
   type Money,
   type OrganizationId,
+  type Pledge,
+  type PledgeStanding,
   type RecordId,
 } from "@oculus/core";
-import type { Queryable } from "@oculus/db";
+import { sql, type Queryable } from "@oculus/db";
 import {
   countGiftDesignations,
   designationTotals,
   insertGift,
+  insertPledge,
+  lockPledge,
+  pledgePayments,
+  readPledge,
+  readPledgeHistory,
+  readPledges,
+  updatePledge,
   lockGiftDesignations,
   readGift,
   readGiftDesignations,
@@ -115,6 +129,35 @@ export interface GiftOperations {
     options?: unknown,
   ): Promise<ServiceResult<GiftView>>;
   giftHistory(context: unknown, giftId: unknown): Promise<ServiceResult<readonly GiftVersion[]>>;
+  /** An agent's pledges, newest first, with where each stands (amounts only with finances.view). */
+  listPledges(context: unknown, agentId: unknown): Promise<ServiceResult<readonly PledgeView[]>>;
+  /** Makes (`pledgeId` null, `expectedVersion` 0) or changes a pledge (T-142d). */
+  savePledge(
+    context: unknown,
+    pledgeId: unknown,
+    pledge: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<PledgeView>>;
+  pledgeHistory(
+    context: unknown,
+    pledgeId: unknown,
+  ): Promise<ServiceResult<readonly PledgeVersion[]>>;
+}
+
+/** A pledge as staff see it: its total and standing only for those who may see amounts. */
+export interface PledgeView {
+  readonly pledge: Pledge | Omit<Pledge, "total">;
+  readonly version: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly standing?: PledgeStanding;
+}
+
+export interface PledgeVersion {
+  readonly version: number;
+  readonly pledge: Pledge | Omit<Pledge, "total">;
+  readonly savedBy: string;
+  readonly savedAt: string;
 }
 
 type Refusal = ServiceRefusal;
@@ -155,8 +198,23 @@ const GIFT_INPUT_KEYS = [
   "acknowledgedOn",
   "anonymous",
   "voided",
+  "pledgeId",
   "note",
 ] as const;
+const PLEDGE_INPUT_KEYS = [
+  "agentId",
+  "pledgedOn",
+  "total",
+  "schedule",
+  "installments",
+  "firstDueOn",
+  "fundKey",
+  "campaignKey",
+  "status",
+  "note",
+] as const;
+const UNKNOWN_PLEDGE = (): Refusal =>
+  refusal(["pledgeId"], "unknown_pledge", "There is no such pledge here.");
 
 function expectedOf(options: unknown): number | undefined {
   const value = own(options, "expectedVersion");
@@ -195,6 +253,77 @@ export function giftOperations(run: Runner): GiftOperations {
       updatedAt: stored.updatedAt,
       ...(totals === undefined ? {} : { totals: totals.totals, gifts: totals.gifts }),
     });
+  }
+
+  /**
+   * Whether `fundKey` and `campaignKey` are offered (or kept from `before`):
+   * a refusal naming the first that isn't.
+   */
+  async function offered(
+    tx: Queryable,
+    org: OrganizationId,
+    path: "gift" | "pledge",
+    keys: { fundKey?: string | undefined; campaignKey?: string | undefined },
+    before: { fundKey?: string | undefined; campaignKey?: string | undefined } | undefined,
+  ): Promise<Refusal | undefined> {
+    for (const kind of ["fund", "campaign"] as const) {
+      const key = kind === "fund" ? keys.fundKey : keys.campaignKey;
+      if (key === undefined) continue;
+      const kept =
+        before !== undefined && (kind === "fund" ? before.fundKey : before.campaignKey) === key;
+      const rows = await readGiftDesignations(
+        tx,
+        org,
+        kind,
+        kind === "fund" ? MAX_GIFT_FUNDS : MAX_GIFT_CAMPAIGNS,
+      );
+      const found = rows.map((r) => r.definition as GiftFund).find((d) => d.key === key);
+      if (found === undefined || (found.retired === true && !kept)) {
+        return refusal(
+          [path, kind === "fund" ? "fundKey" : "campaignKey"],
+          kind === "fund" ? "unknown_fund" : "unknown_campaign",
+          `Choose one of the ${kind}s your organization offers.`,
+        );
+      }
+    }
+    return undefined;
+  }
+
+  async function localDay(tx: Queryable, org: OrganizationId): Promise<string> {
+    const [row] = await tx.rows<{ today: string | null }>(
+      sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+    );
+    return row?.today ?? new Date().toISOString().slice(0, 10);
+  }
+
+  async function pledgeViews(
+    tx: Queryable,
+    org: OrganizationId,
+    rows: readonly StoredGift[],
+    amounts: boolean,
+  ): Promise<readonly PledgeView[]> {
+    const payments = amounts
+      ? await pledgePayments(
+          tx,
+          org,
+          rows.map((r) => (r.definition as Pledge).id),
+        )
+      : undefined;
+    const today = amounts ? await localDay(tx, org) : "";
+    return Object.freeze(
+      rows.map((row) => {
+        const pledge = row.definition as Pledge;
+        return Object.freeze({
+          pledge: amounts ? pledge : pledgeWithoutTotal(pledge),
+          version: row.version,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          ...(payments === undefined
+            ? {}
+            : { standing: pledgeStanding(pledge, payments.get(pledge.id) ?? [], today) }),
+        });
+      }),
+    );
   }
 
   function giftView(stored: StoredGift, amounts: boolean): GiftView {
@@ -361,23 +490,24 @@ export function giftOperations(run: Runner): GiftOperations {
         }
         const checked = validateGift(candidate);
         if (!checked.ok) return checked;
-        for (const kind of ["fund", "campaign"] as const) {
-          const key = kind === "fund" ? checked.value.fundKey : checked.value.campaignKey;
-          if (key === undefined) continue;
-          const kept =
-            before !== undefined && (kind === "fund" ? before.fundKey : before.campaignKey) === key;
-          const rows = await readGiftDesignations(
-            tx,
-            who.organizationId,
-            kind,
-            kind === "fund" ? MAX_GIFT_FUNDS : MAX_GIFT_CAMPAIGNS,
-          );
-          const found = rows.map((r) => r.definition as GiftFund).find((d) => d.key === key);
-          if (found === undefined || (found.retired === true && !kept)) {
+        const notOffered = await offered(tx, who.organizationId, "gift", checked.value, before);
+        if (notOffered) return notOffered;
+        // A gift paying a pledge: the same giver's, in the same currency, still
+        // open (or the pledge it already paid).
+        const pledgeId = checked.value.pledgeId;
+        if (pledgeId !== undefined) {
+          await lockPledge(tx, who.organizationId, pledgeId);
+          const row = await readPledge(tx, who.organizationId, pledgeId);
+          const pledge = row?.definition as Pledge | undefined;
+          if (
+            pledge?.agentId !== checked.value.agentId ||
+            pledge.total.currency !== checked.value.amount.currency ||
+            (pledge.status !== "open" && before?.pledgeId !== pledgeId)
+          ) {
             return refusal(
-              ["gift", kind === "fund" ? "fundKey" : "campaignKey"],
-              kind === "fund" ? "unknown_fund" : "unknown_campaign",
-              `Choose one of the ${kind}s your organization offers.`,
+              ["gift", "pledgeId"],
+              "unknown_pledge",
+              "A gift pays one of its giver's open pledges, in the pledge's currency.",
             );
           }
         }
@@ -424,6 +554,145 @@ export function giftOperations(run: Runner): GiftOperations {
               Object.freeze({
                 version: v.version,
                 gift: amounts ? (v.definition as Gift) : giftWithoutAmount(v.definition as Gift),
+                savedBy: v.savedBy,
+                savedAt: v.savedAt,
+              }),
+            ),
+          ),
+        };
+      });
+    },
+
+    async listPledges(context, agentId) {
+      return run("listPledges", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsDonorPermission(may.access, "donors.view")) return NOT_PERMITTED();
+        if (!(await reaches(tx, who.organizationId, may.access, "donors.view", agentId))) {
+          return refusal(["agentId"], "unknown_member", "There is no such agent here.");
+        }
+        const amounts = await reaches(tx, who.organizationId, may.access, "finances.view", agentId);
+        const rows = await readPledges(tx, who.organizationId, agentId as RecordId);
+        return { ok: true, value: await pledgeViews(tx, who.organizationId, rows, amounts) };
+      });
+    },
+
+    async savePledge(context, pledgeId, input, options) {
+      return run("savePledge", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (
+          !holdsDonorPermission(may.access, "donors.edit") ||
+          !holdsDonorPermission(may.access, "finances.edit")
+        ) {
+          return NOT_PERMITTED();
+        }
+        const expected = expectedOf(options);
+        if (expected === undefined) return BAD_VERSION();
+        if (!hasOnly(input, PLEDGE_INPUT_KEYS)) {
+          return refusal(
+            ["pledge"],
+            "invalid_request",
+            `A pledge is ${PLEDGE_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        const making = pledgeId === null;
+        if (making !== (expected === 0)) return BAD_VERSION();
+        const within = async (agent: unknown) =>
+          (await reaches(tx, who.organizationId, may.access, "donors.edit", agent)) &&
+          (await reaches(tx, who.organizationId, may.access, "finances.edit", agent));
+        let before: Pledge | undefined;
+        if (!making) {
+          if (typeof pledgeId !== "string" || !isPledgeId(pledgeId)) return UNKNOWN_PLEDGE();
+          const row = await readPledge(tx, who.organizationId, pledgeId);
+          if (row === undefined) return UNKNOWN_PLEDGE();
+          before = row.definition as Pledge;
+          if (!(await within(before.agentId))) return UNKNOWN_PLEDGE();
+          if (own(input, "agentId") !== before.agentId) {
+            return refusal(
+              ["pledge", "agentId"],
+              "giver_changed",
+              "A pledge's giver never changes: cancel it and record a new one instead.",
+            );
+          }
+        }
+        if (!(await within(own(input, "agentId")))) {
+          return refusal(
+            ["pledge", "agentId"],
+            "unknown_agent",
+            "A pledge belongs to an agent record you can see.",
+          );
+        }
+        const candidate: Record<string, unknown> = {
+          id: making ? newPledgeId() : pledgeId,
+          organizationId: who.organizationId,
+        };
+        for (const k of PLEDGE_INPUT_KEYS) {
+          const value = own(input, k);
+          if (value !== undefined) candidate[k] = value;
+        }
+        const checked = validatePledge(candidate);
+        if (!checked.ok) return checked;
+        if (before !== undefined && before.total.currency !== checked.value.total.currency) {
+          return refusal(
+            ["pledge", "total", "currency"],
+            "currency_changed",
+            "A pledge's currency never changes: its gifts are in it.",
+          );
+        }
+        const notOffered = await offered(tx, who.organizationId, "pledge", checked.value, before);
+        if (notOffered) return notOffered;
+        const saved = making
+          ? await insertPledge(tx, checked.value, may.userId)
+          : await updatePledge(tx, checked.value, may.userId, expected);
+        if (!saved.ok) {
+          return saved.code === "missing_agent"
+            ? refusal(
+                ["pledge", "agentId"],
+                "unknown_agent",
+                "A pledge belongs to an agent record you can see.",
+              )
+            : saved.code === "missing_designation"
+              ? refusal(
+                  ["pledge"],
+                  "unknown_fund",
+                  "Choose one of the funds and campaigns your organization offers.",
+                )
+              : refusal(
+                  ["options", "expectedVersion"],
+                  "version_conflict",
+                  "The pledge was changed by someone else since you opened it. Read it again.",
+                );
+        }
+        const [view] = await pledgeViews(tx, who.organizationId, [saved.value], true);
+        if (view === undefined) throw new Error("the pledge was not read back");
+        return { ok: true, value: view };
+      });
+    },
+
+    async pledgeHistory(context, pledgeId) {
+      return run("pledgeHistory", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsDonorPermission(may.access, "donors.view")) return NOT_PERMITTED();
+        if (typeof pledgeId !== "string" || !isPledgeId(pledgeId)) return UNKNOWN_PLEDGE();
+        const row = await readPledge(tx, who.organizationId, pledgeId);
+        if (row === undefined) return UNKNOWN_PLEDGE();
+        const agentId = (row.definition as Pledge).agentId;
+        if (!(await reaches(tx, who.organizationId, may.access, "donors.view", agentId))) {
+          return UNKNOWN_PLEDGE();
+        }
+        const amounts = await reaches(tx, who.organizationId, may.access, "finances.view", agentId);
+        const versions = await readPledgeHistory(tx, who.organizationId, pledgeId);
+        return {
+          ok: true,
+          value: Object.freeze(
+            versions.map((v) =>
+              Object.freeze({
+                version: v.version,
+                pledge: amounts
+                  ? (v.definition as Pledge)
+                  : pledgeWithoutTotal(v.definition as Pledge),
                 savedBy: v.savedBy,
                 savedAt: v.savedAt,
               }),

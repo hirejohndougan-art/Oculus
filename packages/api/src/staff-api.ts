@@ -248,10 +248,10 @@ import {
   collectionEventApiRoutes,
   exhibitionApiRoutes,
   loanApiRoutes,
+  researcherApiRoutes,
   storageApiRoutes,
 } from "./loans-api.js";
 import { giftApiRoutes, membershipApiRoutes } from "./memberships-api.js";
-import { researcherApiRoutes } from "./researchers-api.js";
 import { authorityApiRoutes } from "./authorities-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
@@ -842,6 +842,7 @@ export function refused(
         // a missing one alike, and their visits (T-198a).
         (i.code === "unknown_researcher" && onPath(i, "researcherId")) ||
         (i.code === "unknown_visit" && onPath(i, "visitId")) ||
+        (i.code === "unknown_pledge" && onPath(i, "pledgeId")) ||
         // Another organization's location, container profile or barcode
         // and a missing one alike (T-133b).
         (i.code === "unknown_location" && onPath(i, "locationId")) ||

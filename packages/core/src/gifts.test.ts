@@ -6,10 +6,14 @@ import {
   campaignWithoutGoal,
   giftWithoutAmount,
   newGiftId,
+  newPledgeId,
+  pledgeStanding,
+  pledgeWithoutTotal,
   totalsByCurrency,
   validateGift,
   validateGiftCampaign,
   validateGiftFund,
+  validatePledge,
 } from "./gifts.js";
 import { newOrganizationId } from "./organizations.js";
 import { newRecordId } from "./record-id.js";
@@ -113,5 +117,82 @@ describe("totals", () => {
       { amount: "1000000000.29", currency: "USD" },
     ]);
     expect(totalsByCurrency([])).toEqual([]);
+  });
+});
+
+describe("pledges (T-142d)", () => {
+  const pledge = (extra: Record<string, unknown> = {}) => ({
+    id: newPledgeId(),
+    organizationId: org,
+    agentId: newRecordId(),
+    pledgedOn: "2026-01-15",
+    total: { amount: "1000.00", currency: "USD" },
+    schedule: "quarterly",
+    installments: 3,
+    firstDueOn: "2026-01-31",
+    status: "open",
+    ...extra,
+  });
+
+  it("takes a total, a schedule and its instalments", () => {
+    expect(codes(validatePledge(pledge()))).toEqual([]);
+    expect(codes(validatePledge(pledge({ schedule: "once", installments: 2 })))).toEqual([
+      "invalid_installments",
+    ]);
+    expect(codes(validatePledge(pledge({ firstDueOn: "2026-01-01" })))).toEqual([
+      "due_before_pledged",
+    ]);
+    expect(codes(validatePledge(pledge({ total: { amount: "0", currency: "USD" } })))).toEqual([
+      "zero_amount",
+    ]);
+    expect(codes(validatePledge(pledge({ status: "paid" })))).toEqual(["invalid_status"]);
+    expect(
+      codes(
+        validatePledge(
+          pledge({
+            pledgedOn: "9990-01-01",
+            firstDueOn: "9990-01-01",
+            schedule: "yearly",
+            installments: 120,
+          }),
+        ),
+      ),
+    ).toEqual(["too_late"]);
+    const checked = validatePledge(pledge());
+    if (!checked.ok) throw new Error("invalid");
+    expect(JSON.stringify(pledgeWithoutTotal(checked.value))).not.toContain("1000");
+  });
+
+  it("stands as paid, still to pay and overdue, exactly, by the schedule", () => {
+    const checked = validatePledge(pledge());
+    if (!checked.ok) throw new Error("invalid");
+    const usd = (amount: string) => ({ amount: { amount, currency: "USD" } });
+    // 1000.00 in three: 333.34 on Jan 31, 333.33 on Apr 30, 333.33 on Jul 31.
+    expect(pledgeStanding(checked.value, [], "2026-01-30")).toEqual({
+      paid: { amount: "0.00", currency: "USD" },
+      remaining: { amount: "1000.00", currency: "USD" },
+      overdue: { amount: "0.00", currency: "USD" },
+      nextDueOn: "2026-01-31",
+    });
+    expect(pledgeStanding(checked.value, [usd("100")], "2026-05-01")).toEqual({
+      paid: { amount: "100.00", currency: "USD" },
+      remaining: { amount: "900.00", currency: "USD" },
+      overdue: { amount: "566.67", currency: "USD" },
+      nextDueOn: "2026-07-31",
+    });
+    // Voided gifts and other currencies count for nothing; overpaying leaves nothing to pay.
+    const done = pledgeStanding(
+      checked.value,
+      [
+        usd("1000"),
+        usd("5"),
+        { ...usd("50"), voided: true },
+        { amount: { amount: "9", currency: "CAD" } },
+      ],
+      "2026-12-31",
+    );
+    expect(done.paid).toEqual({ amount: "1005.00", currency: "USD" });
+    expect(done.remaining).toEqual({ amount: "0.00", currency: "USD" });
+    expect(done.nextDueOn).toBeUndefined();
   });
 });

@@ -200,3 +200,40 @@ describe("the gift routes (T-142c)", () => {
     expect((await call("GET", `/api/records/${ada}/gifts`, undefined)).status).toBe(401);
   });
 });
+
+describe("the pledge routes (T-142d)", () => {
+  it("made, read with their standing for the treasurer, 404 when out of reach", async () => {
+    const pledge = {
+      agentId: ada,
+      pledgedOn: "2026-01-15",
+      total: { amount: "300.00", currency: "USD" },
+      schedule: "once",
+      installments: 1,
+      firstDueOn: "2026-02-01",
+      status: "open",
+    };
+    const made = await call("POST", "/api/pledges", "treasurer", { pledge });
+    expect(made.status).toBe(201);
+    const id = (made.json.pledge as { id: string }).id;
+    expect((await call("POST", "/api/pledges", "donor", { pledge })).status).toBe(403);
+    expect((await call("GET", `/api/records/${ada}/pledges`, "treasurer")).body).toContain(
+      "remaining",
+    );
+    const plain = await call("GET", `/api/records/${ada}/pledges`, "donor");
+    expect(plain.status).toBe(200);
+    expect(plain.body).not.toContain("300.00");
+    expect(
+      (
+        await call(
+          "PUT",
+          `/api/pledges/${id}`,
+          "treasurer",
+          { pledge: { ...pledge, status: "fulfilled" } },
+          '"v1"',
+        )
+      ).status,
+    ).toBe(200);
+    expect((await call("GET", `/api/pledges/${newRecordId()}/history`, "donor")).status).toBe(404);
+    expect((await call("GET", `/api/records/${bob}/pledges`, "donor")).status).toBe(404);
+  });
+});

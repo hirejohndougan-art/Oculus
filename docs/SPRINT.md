@@ -215,6 +215,9 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-335 | J1 chat (2026-12-07) | The home page banner of falling icons (John, 2026-12-07 16:34 CT) |
+| migration 0352, D-347 to D-349, S-327 to S-334 | U1 (2026-12-07) | S-327 (D-347: backups' row counts and hashes without XML), S-328 (D-348: a person's update run and the published build), S-329, S-330 (D-349: the Updates tab's background run, progress and versions; 0352 if the tab needs a table); S-331 to S-334 follow-ups or questions for John |
+| migration 0351 | E1 (2026-12-07) | T-142e (0351: volunteers and their hours; D-338 amended, no new decision) |
 | migration 0347 | E1 (2026-12-07) | T-142d (0347: pledges; D-338 amended, no new decision) |
 | migration 0346 | E1 (2026-12-07) | T-142c (0346: gifts, funds and campaigns; D-338 amended, no new decision) |
 | migration 0345, D-345, S-323 to S-324 | E4 (2026-12-07) | S-299 (0345: each stored OAI datestamp row's collection; D-345: `setSpec` in every header and a set's deleted headers); S-323 to S-324 follow-ups or questions for John |
@@ -228,6 +231,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0340 (built as 0332, then 0335), D-338, S-302 (S-303 released, unused) | E1 (2026-12-07; used, on main) | T-142a (0340: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
 | D-337, S-300 to S-301 | E2 (2026-12-07) | T-145c (D-337: the offline queue, what the browser keeps, for how long, and when it is cleared); S-300 to S-301 follow-ups or questions for John |
 | migration 0348 (0333 and 0344 released: main reached 0339, then 0346, first), D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0348: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
+| D-346, S-325 to S-326 | E3 (2026-12-07) | T-162a (D-346: the public API's reference and the sync model); S-325 to S-326 follow-ups or questions for John |
+| migration 0353, D-350, S-327 to S-328 | E3 (2026-12-07) | T-162b1 (0353: API keys; D-350: what a key is, who makes one, what it changes on the public routes); S-327 to S-328 follow-ups or questions for John |
 | D-336, S-298 to S-299 | E3 (2026-12-07) | S-281 (D-336: OAI-PMH sets, which sets and what they reveal); S-298 to S-299 follow-ups or questions for John |
 | D-335, S-296 to S-297 | E2 (2026-12-07) | T-192a (D-335: the new field kinds, their values and checks); S-296 to S-297 follow-ups or questions for John |
 | migration 0334 (built as 0330: main reached 0331, and 0332 and 0333 were reserved), D-331 (used, on main; S-292 to S-293 released, unused) | E4 (2026-12-07) | T-159a (0330: collection management events; D-331: what an event is, who adds and reads one); S-292 to S-293 follow-ups or questions for John |

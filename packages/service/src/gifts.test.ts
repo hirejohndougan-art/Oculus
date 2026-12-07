@@ -420,3 +420,104 @@ describe("gifts", () => {
     ).toEqual(["unknown_agent"]);
   });
 });
+
+describe("pledges (T-142d)", () => {
+  const pledge = (agentId: string, extra: Record<string, unknown> = {}) => ({
+    agentId,
+    pledgedOn: "2026-01-15",
+    total: { amount: "300.00", currency: "USD" },
+    schedule: "monthly",
+    installments: 3,
+    firstDueOn: "2026-02-01",
+    fundKey: "general",
+    status: "open",
+    ...extra,
+  });
+
+  it("are paid by gifts of the same giver and currency, standing shown only with finances.view", async () => {
+    const w = await world();
+    await withDesignations(w);
+    expect(
+      codes(
+        await service.savePledge(at(w.org, w.donor1), null, pledge(w.ada), { expectedVersion: 0 }),
+      ),
+    ).toEqual(["not_permitted"]);
+    const made = ok(
+      await service.savePledge(at(w.org, w.treasurer), null, pledge(w.ada), { expectedVersion: 0 }),
+    );
+    const id = made.pledge.id;
+    ok(
+      await service.saveGift(at(w.org, w.treasurer), null, gift(w.ada, { pledgeId: id }), {
+        expectedVersion: 0,
+      }),
+    );
+    // Another giver's, or another currency: refused.
+    expect(
+      codes(
+        await service.saveGift(at(w.org, w.root), null, gift(w.bob, { pledgeId: id }), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_pledge"]);
+    expect(
+      codes(
+        await service.saveGift(
+          at(w.org, w.root),
+          null,
+          gift(w.ada, { pledgeId: id, amount: { amount: "5", currency: "CAD" } }),
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["unknown_pledge"]);
+    const seen = ok(await service.listPledges(at(w.org, w.treasurer), w.ada));
+    expect(seen[0]?.standing?.paid).toEqual({ amount: "100.00", currency: "USD" });
+    expect(seen[0]?.standing?.remaining).toEqual({ amount: "200.00", currency: "USD" });
+    // Donor relations: the pledge, no total, no standing.
+    const plain = ok(await service.listPledges(at(w.org, w.donor1), w.ada));
+    expect(plain[0]?.standing).toBeUndefined();
+    expect(JSON.stringify(plain)).not.toContain("300.00");
+    expect(JSON.stringify(ok(await service.pledgeHistory(at(w.org, w.donor1), id)))).not.toContain(
+      "300.00",
+    );
+    // Out of reach: as missing.
+    expect(codes(await service.listPledges(at(w.org, w.manager2), w.ada))).toEqual([
+      "unknown_member",
+    ]);
+    expect(codes(await service.pledgeHistory(at(w.org, w.manager2), id))).toEqual([
+      "unknown_pledge",
+    ]);
+    expect(
+      codes(
+        await service.savePledge(at(w.org, w.treasurer), null, pledge(w.bob), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_agent"]);
+    // The giver and the currency never change; a cancelled pledge takes no new gift.
+    expect(
+      codes(await service.savePledge(at(w.org, w.root), id, pledge(w.bob), { expectedVersion: 1 })),
+    ).toEqual(["giver_changed"]);
+    expect(
+      codes(
+        await service.savePledge(
+          at(w.org, w.root),
+          id,
+          pledge(w.ada, { total: { amount: "300", currency: "CAD" } }),
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["currency_changed"]);
+    ok(
+      await service.savePledge(at(w.org, w.root), id, pledge(w.ada, { status: "cancelled" }), {
+        expectedVersion: 1,
+      }),
+    );
+    expect(
+      codes(
+        await service.saveGift(at(w.org, w.root), null, gift(w.ada, { pledgeId: id }), {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_pledge"]);
+  });
+});
