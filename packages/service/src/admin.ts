@@ -708,7 +708,7 @@ export function adminOperations(run: Runner): AdminOperations {
         let publicPath: string | null = null;
         if (asked === undefined && options?.suggest === true) {
           const stored = new Set(await storedPathSiteNames(tx));
-          for (const f of options?.fixed ?? []) stored.add(f.name);
+          for (const f of options.fixed ?? []) stored.add(f.name);
           publicPath = suggestPathSiteName(made.value.name, (n) => stored.has(n)) ?? null;
         } else if (typeof asked === "string") {
           publicPath = asked;
