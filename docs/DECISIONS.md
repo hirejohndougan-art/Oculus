@@ -3853,6 +3853,14 @@ John's rule (2026-12-04): Oculus runs on shared hosting out of the box and is li
 - **Not built here (T-159b):** the record page's list and "Add an event", events added automatically by the actions that cause them (a batch rehousing, an assessment, a batch upload's digitization), and events in custom reports (T-143).
 - **Rejected:** events as entries in the change log (that log is what changed in the data, and is written by triggers on every save); letting events be edited (an event is a statement of what happened; a correction keeps both).
 
+## D-343 — Measurements shown in both systems of units, and in one base unit per quantity for search (T-192e; 2026-12-07, E2)
+
+- **Status:** accepted (T-192e built by E2). Builds on D-335 (the measurement kind: one to three positive sizes and a unit).
+- **Display.** The words a person reads for a measurement (`newKindText`: public pages, Dublin Core, JSON-LD, the EAD export's notes, reports) are the value as entered, then the same in the other system in brackets: "8 × 10 in. (20.3 × 25.4 cm)", "20.3 × 25.4 cm (8 × 10 in.)". The other system's unit is chosen by the largest size: inches, or feet from 120 in.; centimetres, or metres from 10 m; ounces, or pounds from 1 lb; grams, or kilograms from 1 kg. One decimal (whole grams), or two significant digits when that would read 0. Volumes (millilitres and litres, the only volume units) are not converted. The stored value never changes: what was measured is what is kept.
+- **Search.** `measurementInBaseUnits` (in field-kinds.ts, so start-up loads no module more) gives every size in millimetres, grams or millilitres, so a range filter (T-192c) can compare 8 inches with 20 centimetres; lengths, weights and volumes never compare with each other.
+- **Factors** are the exact international ones (1 in = 25.4 mm, 1 ft = 304.8 mm, 1 lb = 453.59237 g, 1 oz = 28.349523125 g; NIST Handbook 44, Appendix C).
+- *Rejected:* storing a converted copy (two values to keep in step, and a rounding that becomes a "measurement"); a per-site choice of system (a setting for something both kinds of reader need); converting to the nearest fraction of an inch (museum labels in the US use decimals as often, and fractions hide the rounding).
+
 ## D-338 — Members, donations and fundraising: kept beside the donor register, staff-only, amounts behind a Finances permission that only system managers hand out (T-142a; 2026-12-07, E1)
 
 - **Status:** accepted for T-142a (the permission, built, not reviewed; risky: who sees money); the shapes below guide T-142b to T-142h, each of which records its own details here. Builds on D-036 (roles), D-074 and S-059 (the donor register scoped by site), D-194 (who may grant a role), Q-16 and D-196 (money on loans readable by few), D-004 (no outside service), D-210 (the Claude connection's abilities).
