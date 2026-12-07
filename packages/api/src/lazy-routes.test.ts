@@ -4,8 +4,14 @@
 // answers with its module's handler.
 import { describe, expect, it } from "vitest";
 import { authorityMergeApiRoutes } from "./authority-merge-api.js";
+import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
-import { AUTHORITY_MERGE_ROUTES, SAVED_REPORT_ROUTES, lazyRoutes } from "./staff-api.js";
+import {
+  AUTHORITY_MERGE_ROUTES,
+  EAC_CPF_IMPORT_ROUTES,
+  SAVED_REPORT_ROUTES,
+  lazyRoutes,
+} from "./staff-api.js";
 import type { OculusRoute } from "./routes.js";
 
 const shared = {
@@ -20,16 +26,16 @@ const shape = (routes: readonly OculusRoute[]) =>
     .sort((a, b) => `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`));
 
 describe("lazy routes", () => {
-  it("list exactly their modules' routes, none a form, credentials or upload route", () => {
+  it("list exactly their modules' routes and upload limits, none a form or credentials route", () => {
     for (const [listed, routes] of [
       [SAVED_REPORT_ROUTES, savedReportApiRoutes(shared)],
       [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
+      [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
     ] as const) {
-      expect(shape(listed.map((r) => ({ ...r, handler: () => undefined })))).toEqual(shape(routes));
+      expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));
       for (const r of routes) {
         expect(r.form ?? false).toBe(false);
         expect(r.credentials ?? false).toBe(false);
-        expect(r.upload).toBeUndefined();
       }
     }
   });

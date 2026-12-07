@@ -254,7 +254,6 @@ import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
-import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -267,6 +266,12 @@ export const SAVED_REPORT_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/reports/saved/:id" },
 ] as const);
 
+/** EAC-CPF import's routes (T-136b), uploads of at most 5 MiB, their module loaded on first use. */
+export const EAC_CPF_IMPORT_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/eac-cpf/plan", upload: { maxBytes: 5 * 1024 * 1024 } },
+  { method: "POST", path: "/api/eac-cpf", upload: { maxBytes: 5 * 1024 * 1024 } },
+] as const);
+
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
 export const AUTHORITY_MERGE_ROUTES = Object.freeze([
   { method: "POST", path: "/api/authorities/:id/merge" },
@@ -277,17 +282,23 @@ export const AUTHORITY_MERGE_ROUTES = Object.freeze([
  * Routes whose module loads on their first request (one-request mode's
  * start-up budget): each listed method and path answers with the loaded
  * module's route of the same method and path. The listed routes must match
- * the module's (a test checks), and none may be a form, credentials or
- * upload route (their body handling is decided before the handler runs).
+ * the module's (a test checks), with the same upload limit: the body's
+ * handling is decided before the handler runs. Never a form or credentials
+ * route.
  */
 export function lazyRoutes(
-  listed: readonly { readonly method: OculusRoute["method"]; readonly path: string }[],
+  listed: readonly {
+    readonly method: OculusRoute["method"];
+    readonly path: string;
+    readonly upload?: { readonly maxBytes: number };
+  }[],
   load: () => Promise<readonly OculusRoute[]>,
 ): OculusRoute[] {
   let loaded: Promise<readonly OculusRoute[]> | undefined;
   return listed.map((r) => ({
     method: r.method,
     path: r.path,
+    ...(r.upload === undefined ? {} : { upload: { maxBytes: r.upload.maxBytes } }),
     handler: async (request: OculusRequest, reply: OculusReply) => {
       const routes = await (loaded ??= load());
       const route = routes.find((x) => x.method === r.method && x.path === r.path);
@@ -2931,7 +2942,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       (await import("./saved-reports-api.js")).savedReportApiRoutes({ service, log, signedIn }),
     ),
     // EAC-CPF import into a draft agent (T-136b, D-302).
-    ...eacCpfImportApiRoutes({ service, log, signedIn }),
+    ...lazyRoutes(EAC_CPF_IMPORT_ROUTES, async () =>
+      (await import("./eac-cpf-import-api.js")).eacCpfImportApiRoutes({ service, log, signedIn }),
+    ),
     // Merging authorities, and undoing a merge (T-138d1, D-315).
     ...lazyRoutes(AUTHORITY_MERGE_ROUTES, async () =>
       (await import("./authority-merge-api.js")).authorityMergeApiRoutes({
