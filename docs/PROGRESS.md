@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 13:48 CT — G3 — S-224 Answers streamed to the front; S-188e Less memory per request in one-request mode
+- Result: done (merged, not reviewed in Stage 3; S-224 risky)
+- What changed: S-224: `answerWithServer` reads answers with inject's `payloadAsStream` when the front takes a file and writes past 256 KiB straight to a private body file (`takeAnswer`, `createAnswerFile`); a failed write ends the route's stream at once. S-188e: nodemailer imported on first send (mail.ts, host check), on the gate's load-when-used list; `@oculus/db` loads the setup and reseal commands when called (`terminal-ask.ts`). S-268 filed.
+- Decisions: D-312, D-313 (D-282's "Not covered" closed)
+- Review: independent subagent on S-224: one finding (stream left open in the always-running app when the answer file fails), fixed with a test that fails without it
+- Gate: npm run gate on autopilot/S-188e with main (13:33 CT): PASS, 8843 tests (the run before failed only at budgets on main's own 331 of 330, fixed by this branch and by E1/E2); main then gained S-188c and E1/E2's merges: merged in under the lock, typecheck, lint, Prettier, 626 targeted tests and the start-up count (327 of 330) passed
+- Next: S-268 (needs index.php and the release build); on the server, nothing beyond the usual update; the library's large PDFs can be downloaded through the admin to see the flat memory
+
 ## 2026-12-07 13:40 CT — G1 — S-188c Updates download a release built once
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: .github/workflows/server-build.yml (each commit on main built once, production dependencies plus tsc's, archive and SHA-256 on the prerelease server-builds); scripts/check-runtime-deps.mjs (every server module loads without dev dependencies; checked against a real `npm ci --omit=dev`: 144 MB); update.sh downloads, checks and unpacks the archive, waits for one not yet published (status `waiting_for_build`, shown in the Updates tab and Problems), builds on the host otherwise; .gitignore ignores a node_modules link too.
