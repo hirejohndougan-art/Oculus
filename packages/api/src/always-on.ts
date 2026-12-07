@@ -43,6 +43,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { argon2OnMainThread } from "@oculus/core";
+import { eadOnCallingThread } from "@oculus/service";
 import { openDatabase, type Database } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { writerConnectionRefusal } from "./admin-cli.js";
@@ -177,6 +178,8 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
   // One request per process in one-request mode; here, the same reason
   // holds for every request: shared hosting may refuse a worker thread (D-241).
   argon2OnMainThread(true);
+  // EAD files too, with smaller limits (S-174, D-272).
+  eadOnCallingThread(true);
   const url = env.OCULUS_DATABASE_URL?.trim() ?? "";
   const paths: PathSites | undefined = pathSitesFromEnv(env);
   const serverEnv = frontServerEnv(env, paths);

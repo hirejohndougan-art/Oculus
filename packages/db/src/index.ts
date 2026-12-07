@@ -1156,3 +1156,12 @@ export {
   type CronOutcome,
   type CronRuns,
 } from "./cron-runs.js";
+export {
+  MAX_STORED_PATH_SITES,
+  SITE_PUBLIC_PATH_TABLE_PRIVILEGES,
+  listStoredPathSites,
+  readSitePublicPath,
+  storedPathSiteNames,
+  writeSitePublicPath,
+  type StoredPathSite,
+} from "./site-public-paths.js";

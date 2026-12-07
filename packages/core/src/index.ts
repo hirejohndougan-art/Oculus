@@ -1217,3 +1217,10 @@ export {
   isArtifactIconId,
 } from "./artifact-icons.js";
 export type { ArtifactIcon } from "./artifact-icons.js";
+export {
+  MAX_PATH_SITE_NAME,
+  RESERVED_PATH_SITE_NAMES,
+  isPathSiteNameShape,
+  pathSiteNameIssue,
+  suggestPathSiteName,
+} from "./site-path-names.js";

@@ -27,6 +27,7 @@ import { SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES } from "./site-public-access.js";
 import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
 import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
+import { SITE_PUBLIC_PATH_TABLE_PRIVILEGES } from "./site-public-paths.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
 import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
@@ -194,6 +195,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_MENU_TABLE_PRIVILEGES,
   // A site's redirects from old links (T-088a, D-167): made, changed and removed.
   ...SITE_REDIRECT_TABLE_PRIVILEGES,
+  ...SITE_PUBLIC_PATH_TABLE_PRIVILEGES,
   ...SITE_PAGE_TABLE_PRIVILEGES,
   // What visitors send through a site's forms (T-088h1, D-173): made, then only its status changed.
   ...PUBLIC_SUBMISSION_TABLE_PRIVILEGES,

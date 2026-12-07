@@ -40,7 +40,13 @@ export type {
 } from "./definitions.js";
 export { contextFromSession, NOT_PERMITTED_MESSAGE } from "./access.js";
 export type { SessionLike } from "./access.js";
-export type { AdminOperations, MyAccess, RoleRequest } from "./admin.js";
+export type {
+  AdminOperations,
+  MyAccess,
+  PathSiteOptions,
+  RoleRequest,
+  SitePublicPath,
+} from "./admin.js";
 export { ADOPT_QUIET_MS, FILE_LEASE_RENEW_MS } from "./files.js";
 export { hostKey } from "./lease-lock.js";
 export {
@@ -208,6 +214,12 @@ export type {
   EadImportUnitSummary,
 } from "./ead-import.js";
 export { MAX_EAD_IMPORT_UNITS, MAX_EAD_JOB_UNITS } from "./ead-import.js";
+export {
+  CALLING_THREAD_MAX_BYTES,
+  CALLING_THREAD_MAX_UNITS,
+  eadOnCallingThread,
+  eadReadsOnCallingThread,
+} from "./ead-offthread.js";
 export type { EadImportJobStarted, EadImportJobStatus, EadJobState } from "./ead-import-jobs.js";
 export type {
   DeedTemplateOperations,

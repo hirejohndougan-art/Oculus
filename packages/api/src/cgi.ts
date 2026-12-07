@@ -39,12 +39,14 @@ import { isAbsolute, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { argon2OnMainThread } from "@oculus/core";
+import { eadOnCallingThread } from "@oculus/service";
 import { pathToFileURL } from "node:url";
 import { openDatabase, type Database, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import {
+  loadPathSites,
   pathSitesFromEnv,
   replaceStandIns,
   isRootRobots,
@@ -201,6 +203,8 @@ export async function answerCgiRequest(
   // One request per process: password hashing on this thread, never a
   // worker thread, whose V8 shared hosting may refuse memory for (D-241).
   argon2OnMainThread(true);
+  // EAD files too, with smaller limits (S-174, D-272).
+  eadOnCallingThread(true);
   const method = request.method.toUpperCase();
   if (!METHODS.has(method)) return errorAnswer(405, "Method not allowed");
   const url = env.OCULUS_DATABASE_URL;
@@ -209,16 +213,20 @@ export async function answerCgiRequest(
   }
   // Public sites at a path on the admin's host (D-230): checked first, and a
   // bare `/<name>` is sent on to `/<name>/` before anything is built.
-  let paths: PathSites | undefined;
+  let envPaths: PathSites | undefined;
   try {
-    paths = pathSitesFromEnv(env);
+    envPaths = pathSitesFromEnv(env);
   } catch (error) {
     err(`Oculus refused this request: ${error instanceof Error ? error.message : "bad settings"}`);
     return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
   }
+  const db = openDatabase(url, cgiPoolOptions());
+  // With the names kept in Oculus (S-197, D-289): one small query.
+  const paths = await loadPathSites(env, envPaths, db, err);
   const route: PathRoute =
     paths === undefined ? { kind: "other" } : routePathSite(paths, request.url, request.headers);
   if (route.kind === "redirect") {
+    await db.close().catch(() => undefined);
     return {
       status: 308,
       headers: { location: route.location, "cache-control": "no-store" },
@@ -231,7 +239,6 @@ export async function answerCgiRequest(
   const spooled = await requestBodyFile(request, env, err);
   if (spooled === "refused") return errorAnswer(503, "Oculus could not read this request's body.");
   const phpLimits = phpLimitsFrom(request.phpLimits);
-  const db = openDatabase(url, cgiPoolOptions());
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
   const publicDb =
     publicUrl !== undefined && publicUrl.trim() !== ""
