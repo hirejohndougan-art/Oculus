@@ -68,7 +68,6 @@ import type { Queryable } from "./client.js";
 import { validateRecordChange } from "./record-versions.js";
 import { accessionUses } from "./accessions.js";
 import { loanUses } from "./loans.js";
-import { exhibitionUses } from "./exhibitions.js";
 import { storageUses } from "./storage.js";
 import { sql } from "./sql.js";
 import { clearRecordTerms } from "./vocabularies.js";
@@ -404,4 +403,24 @@ function ownValue(value: unknown, key: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** Whether an exhibition shows the record, or names it as a curator (record deletion). */
+async function exhibitionUses(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<{ readonly shown: boolean; readonly curator: boolean }> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) {
+    return { shown: false, curator: false };
+  }
+  const [row] = await db.rows<{ shown: boolean; curator: boolean }>(sql`
+    SELECT
+      EXISTS (SELECT 1 FROM public.exhibition_records
+              WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+                AND role = 'object') AS shown,
+      EXISTS (SELECT 1 FROM public.exhibition_records
+              WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+                AND role = 'curator') AS curator`);
+  return { shown: row?.shown === true, curator: row?.curator === true };
 }

@@ -6,6 +6,9 @@ export default defineConfig({
     // Tests run before the build, so packages import each other's sources.
     alias: {
       "@oculus/core": fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)),
+      "@oculus/db/on-demand": fileURLToPath(
+        new URL("./packages/db/src/on-demand.ts", import.meta.url),
+      ),
       "@oculus/db/owner-check": fileURLToPath(
         new URL("./packages/db/src/owner-check.ts", import.meta.url),
       ),

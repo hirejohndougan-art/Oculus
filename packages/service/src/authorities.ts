@@ -40,17 +40,19 @@ import {
   type SiteId,
 } from "@oculus/core";
 import {
-  agentsRelatedTo,
-  countAuthorities,
-  readAuthorities,
   readRecordPlace,
-  recordsLinkingTo,
   sql,
   type AuthorityRow,
   type AuthoritySites,
   type LinkingRecord,
   type Queryable,
 } from "@oculus/db";
+import {
+  agentsRelatedTo,
+  countAuthorities,
+  readAuthorities,
+  recordsLinkingTo,
+} from "@oculus/db/on-demand";
 import { RecordAccess, noSuchRecord, notPermitted, readAccess, wholeSites } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";

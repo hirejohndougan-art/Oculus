@@ -23,7 +23,8 @@ import {
   issue,
   type RecordId,
 } from "@oculus/core";
-import { readAuthorities, readTemplate, recordsWithNames, sql, type NamedRecord } from "@oculus/db";
+import { readTemplate, sql, type NamedRecord } from "@oculus/db";
+import { readAuthorities, recordsWithNames } from "@oculus/db/on-demand";
 import { own } from "./admin.js";
 import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";

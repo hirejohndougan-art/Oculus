@@ -53,7 +53,6 @@ import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
 import { DEED_FORM_LINK_TABLE_PRIVILEGES } from "./deed-form-links.js";
 import { SITE_MEDIA_TABLE_PRIVILEGES } from "./site-media.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
-import { EXHIBITION_TABLE_PRIVILEGES } from "./exhibitions.js";
 import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
@@ -164,7 +163,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...LOAN_TABLE_PRIVILEGES,
   // Exhibitions (T-154a, D-316): made and changed, never deleted. The records
   // they name and their history are the migration's trigger's.
-  ...EXHIBITION_TABLE_PRIVILEGES,
+  exhibitions: ["INSERT", "UPDATE"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while

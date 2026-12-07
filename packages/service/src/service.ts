@@ -196,10 +196,10 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
-import { exhibitionOperations, type ExhibitionOperations } from "./exhibitions.js";
-import { authorityOperations, type AuthorityOperations } from "./authorities.js";
-import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
-import { nameOperations, type NameOperations } from "./free-text-names.js";
+import type { ExhibitionOperations } from "./exhibitions.js";
+import type { AuthorityOperations } from "./authorities.js";
+import type { DataCleaningOperations } from "./data-cleaning.js";
+import type { NameOperations } from "./free-text-names.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
@@ -1748,6 +1748,29 @@ function withoutHiddenUses<T extends { readonly ok: false; readonly issues: read
       ...refused.issues.filter((i) => !HIDDEN_USES.has(i.code)),
     ],
   };
+}
+
+/**
+ * Operations only some staff screens use, loaded with `import()` on their
+ * first call, never at one-request start-up (S-188's budget, D-273): each
+ * named method loads the module once and calls through. `names` must list
+ * every method of `T` (the service's own tests call each one).
+ */
+function onDemand<T extends object>(
+  load: () => Promise<T>,
+  names: readonly (keyof T & string)[],
+): T {
+  let loaded: Promise<T> | undefined;
+  const out: Record<string, unknown> = {};
+  for (const name of names) {
+    out[name] = async (...args: unknown[]): Promise<unknown> => {
+      loaded ??= load();
+      const operations = await loaded;
+      const method = operations[name] as (...a: unknown[]) => Promise<unknown>;
+      return method.apply(operations, args);
+    };
+  }
+  return out as T;
 }
 
 /** A site the person has no role on, answered as one that doesn't exist. */
@@ -5443,16 +5466,36 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...submissionOperations(run, clock),
     ...loanOperations(run),
     // Physical exhibitions (T-154a, D-316).
-    ...exhibitionOperations(run),
+    ...onDemand<ExhibitionOperations>(
+      async () => (await import("./exhibitions.js")).exhibitionOperations(run),
+      [
+        "listExhibitions",
+        "readExhibition",
+        "saveExhibition",
+        "exhibitionHistory",
+        "recordExhibitions",
+        "installExhibition",
+        "closeExhibition",
+      ],
+    ),
     ...customRoleOperations(run),
     // The Omeka details in staff notes, moved to public fields (S-183, D-281).
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
-    ...authorityOperations(run, searchTimeoutMs),
+    ...onDemand<AuthorityOperations>(
+      async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
+      ["listAuthorities", "authorityUses"],
+    ),
     // The Data Cleaning screen (T-138e1, D-298).
-    ...dataCleaningOperations(run, searchTimeoutMs),
+    ...onDemand<DataCleaningOperations>(
+      async () => (await import("./data-cleaning.js")).dataCleaningOperations(run, searchTimeoutMs),
+      ["dataCleaning"],
+    ),
     // Reconciling free-text names (T-138e2, D-319).
-    ...nameOperations(run, searchTimeoutMs),
+    ...onDemand<NameOperations>(
+      async () => (await import("./free-text-names.js")).nameOperations(run, searchTimeoutMs),
+      ["nameGroups"],
+    ),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

@@ -11,6 +11,7 @@
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
       "@oculus/db": ["../db/src/index.ts"],
+      "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/owner-check": ["../db/src/owner-check.ts"],
       "@oculus/service": ["../service/src/index.ts"]
     }

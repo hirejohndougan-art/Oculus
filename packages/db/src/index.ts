@@ -277,49 +277,18 @@ export {
   MAX_SEARCH_LIMIT,
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
-export { MAX_NAME_RECORDS, recordsWithNames } from "./free-text-names.js";
 export type { NamedRecord, NamedRecords } from "./free-text-names.js";
-export {
-  MAX_CLEANING_OFFSET,
-  MAX_CLEANING_PAGE,
-  lcTermsWithoutUri,
-  staleLinkLabels,
-} from "./data-cleaning.js";
 export type {
   CleaningPage,
   CleaningSites,
   StaleLinkRow,
   TermWithoutUriRow,
 } from "./data-cleaning.js";
-export {
-  EXHIBITION_TABLE_PRIVILEGES,
-  MAX_EXHIBITIONS,
-  MAX_EXHIBITION_VERSIONS,
-  countExhibitions,
-  onOpenExhibition,
-  exhibitionUses,
-  exhibitionsOfRecord,
-  insertExhibition,
-  readExhibition,
-  readExhibitionHistory,
-  readExhibitions,
-  recordTitles,
-  updateExhibition,
-} from "./exhibitions.js";
 export type {
   ExhibitionSaveOutcome,
   StoredExhibition,
   StoredExhibitionVersion,
 } from "./exhibitions.js";
-export {
-  MAX_AUTHORITIES,
-  MAX_LINKING_PAGE,
-  MAX_RELATED_AGENTS,
-  agentsRelatedTo,
-  countAuthorities,
-  readAuthorities,
-  recordsLinkingTo,
-} from "./authorities.js";
 export type {
   RelatedAgentRow,
   RelatedAgentRows,
@@ -774,6 +743,7 @@ export {
   insertLoan,
   loanUses,
   onAgreedLoan,
+  onOpenExhibition,
   readAccessionRecordsMap,
   readConditionChecks,
   readLoanHistory,

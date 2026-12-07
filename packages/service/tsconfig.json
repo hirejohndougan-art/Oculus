@@ -10,7 +10,8 @@
     // built types instead; they build first (workspaces build in name order).
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
-      "@oculus/db": ["../db/src/index.ts"]
+      "@oculus/db": ["../db/src/index.ts"],
+      "@oculus/db/on-demand": ["../db/src/on-demand.ts"]
     }
   },
   "include": ["src"]

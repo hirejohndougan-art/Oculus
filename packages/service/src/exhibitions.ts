@@ -47,16 +47,7 @@ import {
   type RolePermission,
 } from "@oculus/core";
 import {
-  MAX_EXHIBITIONS,
-  countExhibitions,
-  exhibitionsOfRecord,
-  insertExhibition,
-  readExhibition,
-  readExhibitionHistory,
-  readExhibitions,
   readRecordPlace,
-  recordTitles,
-  updateExhibition,
   insertStorageMove,
   lockStorage,
   readStorage,
@@ -66,6 +57,17 @@ import {
   type StoredExhibition,
   type StoredStorage,
 } from "@oculus/db";
+import {
+  MAX_EXHIBITIONS,
+  countExhibitions,
+  exhibitionsOfRecord,
+  insertExhibition,
+  readExhibition,
+  readExhibitionHistory,
+  readExhibitions,
+  recordTitles,
+  updateExhibition,
+} from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";

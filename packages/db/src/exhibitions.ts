@@ -12,8 +12,10 @@
  *   is `missing_record`.
  * - `readExhibitionHistory` reads one's saved versions, oldest first.
  * - `exhibitionsOfRecord` lists the exhibitions that show a record.
- * - `exhibitionUses` says whether a record is shown in, or named as the
- *   curator of, an exhibition (record deletion).
+ * - Loaded on demand (`@oculus/db/on-demand`, S-188's start-up budget);
+ *   what one-request start-up needs (the writer's privileges, record
+ *   deletion's and moves' checks) is in roles.ts, record-delete.ts and
+ *   loans.ts.
  *
  * STAFF ONLY: nothing here may reach a public reply.
  */
@@ -26,16 +28,6 @@ import {
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
-
-/**
- * The writer's privileges (roles.ts): exhibitions made and changed, never
- * deleted. `exhibition_records` and `exhibition_versions` are written by
- * the migration's trigger, not the writer.
- */
-export const EXHIBITION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    exhibitions: ["INSERT", "UPDATE"],
-  });
 
 /** The most exhibitions one organization's list reads. */
 export const MAX_EXHIBITIONS = 10_000;
@@ -227,27 +219,6 @@ export async function exhibitionsOfRecord(
   return Object.freeze(rows.map(stored));
 }
 
-/**
- * Whether a planned or installed exhibition names the record (an object or
- * a curator): such a record keeps its home site (D-316, as loans' S-020
- * rule), since an exhibition shows only to people who may view every
- * record it names.
- */
-export async function onOpenExhibition(
-  db: Queryable,
-  organizationId: OrganizationId,
-  recordId: RecordId,
-): Promise<boolean> {
-  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
-  const [row] = await db.rows<{ open: boolean }>(sql`
-    SELECT EXISTS (
-      SELECT 1 FROM public.exhibition_records x
-      JOIN public.exhibitions e ON e.organization_id = x.organization_id AND e.id = x.exhibition_id
-      WHERE x.organization_id = ${organizationId}::uuid AND x.record_id = ${recordId}::uuid
-        AND e.definition ->> 'status' IN ('planned', 'installed')) AS open`);
-  return row?.open === true;
-}
-
 /** How many exhibitions the organization has. */
 export async function countExhibitions(
   db: Queryable,
@@ -258,26 +229,6 @@ export async function countExhibitions(
     SELECT count(*)::integer AS n FROM public.exhibitions
     WHERE organization_id = ${organizationId}::uuid`);
   return row?.n ?? 0;
-}
-
-/** Whether an exhibition shows the record, or names it as a curator (record deletion). */
-export async function exhibitionUses(
-  db: Queryable,
-  organizationId: OrganizationId,
-  recordId: RecordId,
-): Promise<{ readonly shown: boolean; readonly curator: boolean }> {
-  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) {
-    return { shown: false, curator: false };
-  }
-  const [row] = await db.rows<{ shown: boolean; curator: boolean }>(sql`
-    SELECT
-      EXISTS (SELECT 1 FROM public.exhibition_records
-              WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
-                AND role = 'object') AS shown,
-      EXISTS (SELECT 1 FROM public.exhibition_records
-              WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
-                AND role = 'curator') AS curator`);
-  return { shown: row?.shown === true, curator: row?.curator === true };
 }
 
 /**
