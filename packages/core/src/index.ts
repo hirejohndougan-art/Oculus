@@ -142,6 +142,8 @@ export {
   FIELD_KINDS,
   FIELD_VISIBILITIES,
   MAX_TEMPLATE_FIELDS,
+  MAX_SORTABLE_FIELDS,
+  SORTABLE_FIELD_KINDS,
   MAX_LABEL_LENGTH,
   MAX_HELP_LENGTH,
   MAX_LIST_OPTIONS,
@@ -453,6 +455,7 @@ export {
   storageLocation,
   locationByBarcode,
   calculateExtent,
+  containerTrail,
   profileCubicFeet,
   containerProfile,
   containerProfiles,
@@ -1159,6 +1162,7 @@ export {
   MAX_HEADER_FOOTER_BLOCKS,
   headerFooterLinks,
   MAX_NOTICE_TEXT,
+  MAX_ITEM_TAB_LABEL,
   noticeInstant,
   noticeRunning,
   validateSiteHeaderFooter,
@@ -1166,6 +1170,7 @@ export {
 export type {
   HeaderFooterBlock,
   HeaderFooterPart,
+  ItemTabLabels,
   SiteHeaderFooter,
   SiteNotice,
 } from "./site-header-footer.js";
@@ -1329,3 +1334,5 @@ export type {
   EacCpfWriteOptions,
   EacRelationField,
 } from "./eac-cpf.js";
+export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
+export type { StarterPageKey, StarterSite } from "./starter-site.js";

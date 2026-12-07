@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MAX_REPEATS,
   MAX_TEMPLATE_FIELDS,
+  MAX_SORTABLE_FIELDS,
   MAX_TEXT_LENGTH,
   MAX_REGISTRY_TEMPLATES,
   checkRecordAgainstTemplate,
@@ -910,5 +911,31 @@ describe("template registries and record template keys (D-029)", () => {
     }));
     const r = indexTemplates(many);
     expect(r.ok ? [] : r.issues.map((i) => i.code)).toEqual(["too_many"]);
+  });
+});
+
+describe("validateTemplate: sortable fields (S-214)", () => {
+  const withFields = (fields: Record<string, unknown>[]) =>
+    validateTemplate({ ...fullTemplate(), fields });
+  it("accepts a public date field marked sortable", () => {
+    const r = withFields([field({ key: "made_on", kind: "date", sortable: true })]);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.fields[0]?.sortable).toBe(true);
+  });
+  it("refuses sortable on a staff-only field: its values would reach the public index", () => {
+    expect(
+      codes(withFields([field({ kind: "date", visibility: "staff", sortable: true })])),
+    ).toEqual(["sortable_not_public"]);
+  });
+  it("refuses sortable on kinds that don't sort, and a non-boolean", () => {
+    expect(codes(withFields([field({ kind: "text", sortable: true })]))).toEqual(["not_for_kind"]);
+    expect(codes(withFields([field({ kind: "date", sortable: "yes" })]))).toEqual(["required"]);
+  });
+  it("refuses more than MAX_SORTABLE_FIELDS sortable fields", () => {
+    const many = Array.from({ length: MAX_SORTABLE_FIELDS + 1 }, (_, i) =>
+      field({ key: `date_${String(i)}`, kind: "date", sortable: true }),
+    );
+    expect(codes(withFields(many))).toEqual(["too_many_sortable"]);
+    expect(withFields(many.slice(0, MAX_SORTABLE_FIELDS)).ok).toBe(true);
   });
 });

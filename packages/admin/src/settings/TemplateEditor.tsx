@@ -59,10 +59,15 @@ const templatesKey = (organizationId: string) => ["system-templates", organizati
 function Check(props: {
   readonly label: string;
   readonly isSelected: boolean;
+  readonly isDisabled?: boolean;
   readonly onChange: (value: boolean) => void;
 }) {
   return (
-    <CheckboxField isSelected={props.isSelected} onChange={props.onChange}>
+    <CheckboxField
+      isSelected={props.isSelected}
+      isDisabled={props.isDisabled ?? false}
+      onChange={props.onChange}
+    >
       <CheckboxButton className={styles.check}>
         <span className={styles.box} aria-hidden="true" />
         {props.label}
@@ -812,6 +817,23 @@ function FieldCard(props: {
           }}
           help="Optional. Leave empty for the usual limit."
         />
+      ) : null}
+      {field.kind === "date" ? (
+        <div className={styles.checks}>
+          <Check
+            label="Offer as a sort on the public search"
+            isSelected={field.sortable}
+            isDisabled={field.visibility !== "public"}
+            onChange={(v) => {
+              onChange({ sortable: v });
+            }}
+          />
+          <p className={records.meta}>
+            {field.visibility === "public"
+              ? "Visitors can sort search results by this date, oldest or newest first."
+              : "Only a public field can be offered as a sort."}
+          </p>
+        </div>
       ) : null}
       {field.kind === "list" ? <OptionsEditor field={field} onChange={onChange} /> : null}
     </section>
