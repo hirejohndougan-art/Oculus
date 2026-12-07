@@ -594,6 +594,13 @@ export function deaccessionChange(before: Deaccession, after: Deaccession): read
     }
   }
   if (before.status !== "proposed") {
+    // Once approved, a donor who must be told stays so until told.
+    if (
+      before.donorNotice !== after.donorNotice &&
+      !(before.donorNotice === "to_notify" && after.donorNotice === "notified")
+    ) {
+      issues.add(["donorNotice"], "fixed", "A donor to be told stays so until told.");
+    }
     if (!same(before.approval, after.approval)) {
       issues.add(["approval"], "fixed", "The approval is fixed once given.");
     }

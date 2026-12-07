@@ -384,6 +384,14 @@ describe("deaccessions (T-146a)", () => {
     expect(seen.deaccession.approval).toBeUndefined();
     expect(seen.checks).toBeUndefined();
     expect(JSON.stringify(seen)).not.toContain("worse condition");
+    // Nor through the history or the record's list (review of T-146a).
+    const reader = at(w.org, w.reader1);
+    expect(
+      JSON.stringify(ok(await service.deaccessionHistory(reader, made.deaccession.id))),
+    ).not.toContain("worse condition");
+    expect(JSON.stringify(ok(await service.recordDeaccessions(reader, w.lantern)))).not.toContain(
+      "worse condition",
+    );
   });
 
   it("is decided only by people who may publish; a cataloger proposes; others don't see it", async () => {
@@ -644,5 +652,87 @@ describe("deaccessions (T-146a)", () => {
       expectedVersion: 1,
     });
     expect(codes(del)).toContain("in_deaccession");
+  });
+
+  it("keeps a donor to be told until told, and the proceeds to those who may see money", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.reviewer, w.s1);
+    const r2 = at(w.org, w.reviewer2, w.s1);
+    const made = ok(
+      await service.saveDeaccession(c, null, proposal(w, { donorNotice: "to_notify" }), {
+        expectedVersion: 0,
+      }),
+    );
+    const approval = { kind: "person", by: w.reviewer2, approvedOn: today };
+    const base = {
+      ...proposal(w, { donorNotice: "to_notify" }),
+      proposedBy: w.reviewer,
+      status: "approved",
+      approval,
+    };
+    ok(await service.saveDeaccession(r2, made.deaccession.id, base, { expectedVersion: 1 }));
+    expect(
+      codes(
+        await service.saveDeaccession(
+          c,
+          made.deaccession.id,
+          { ...base, donorNotice: "not_needed" },
+          {
+            expectedVersion: 2,
+          },
+        ),
+      ),
+    ).toEqual(["fixed"]);
+    // A reviewer has no finances.view: proceeds can't be given, and stored ones aren't shown.
+    const sale = {
+      method: "sale",
+      recipient: "Invented auction house",
+      proceeds: "100.00",
+      currency: "USD",
+    };
+    expect(
+      codes(
+        await service.saveDeaccession(
+          c,
+          made.deaccession.id,
+          { ...base, disposal: sale },
+          {
+            expectedVersion: 2,
+          },
+        ),
+      ),
+    ).toEqual(["not_permitted"]);
+    const root = at(w.org, folks.root);
+    ok(
+      await service.saveDeaccession(
+        root,
+        made.deaccession.id,
+        { ...base, disposal: sale },
+        { expectedVersion: 2 },
+      ),
+    );
+    const asReviewer = ok(await service.readDeaccession(c, made.deaccession.id));
+    expect(asReviewer.deaccession.disposal?.method).toBe("sale");
+    expect(JSON.stringify(asReviewer)).not.toContain("100.00");
+    // Saving it again without the money keeps the stored proceeds.
+    const { proceeds: _p, currency: _c, ...noMoney } = sale;
+    ok(
+      await service.saveDeaccession(
+        c,
+        made.deaccession.id,
+        {
+          ...base,
+          disposal: { ...noMoney, disposedOn: today },
+          donorNotice: "notified",
+          notifiedOn: today,
+        },
+        { expectedVersion: 3 },
+      ),
+    );
+    expect(
+      ok(await service.readDeaccession(root, made.deaccession.id)).deaccession.disposal?.proceeds,
+    ).toBe("100.00");
+    expect([_p, _c]).toEqual(["100.00", "USD"]);
   });
 });

@@ -9,11 +9,13 @@
  * disposal take `records.edit` on the home site of every record it names
  * (before and after the change). Deciding (approving, rejecting), completing
  * and cancelling take `records.publish` there as well: the same people who
- * decide what the public sees decide what leaves the collection. A second
- * person's approval is never by the one who proposed it; a board decision
- * may be recorded by anyone who may decide, the proposer included, with its
- * date and minute. System managers may do everything but approve their own
- * proposal as the second person. The database checks the steps again (0344).
+ * decide what the public sees decide what leaves the collection. The
+ * approval, a board decision included, is never recorded by the one who
+ * proposed it (S-311 asks John whether one person may do both). People who
+ * may view but not edit every record get a brief view; the proceeds are
+ * shown only with `finances.view` and changed only with `finances.edit`
+ * (D-338). System managers may do everything but approve their own
+ * proposal. The database checks the steps again (0344).
  *
  * **Before approval** (Spectrum's research step): no record may be on an
  * agreed loan or in a planned or installed exhibition; when an accession
@@ -40,6 +42,7 @@ import {
   validateDeaccession,
   type Access,
   type Deaccession,
+  type DeaccessionDisposal,
   type Issue,
   type OrganizationId,
   type RecordId,
@@ -136,7 +139,7 @@ const BAD_VERSION = (): Refusal =>
     "Give the version you edited (a whole number; 0 for a new one) as expectedVersion.",
   );
 
-type Need = "records.view" | "records.edit" | "records.publish";
+type Need = "records.view" | "records.edit" | "records.publish" | "finances.view" | "finances.edit";
 
 function holdsSomewhere(access: Access, permission: RolePermission): boolean {
   if (access.systemManager) return true;
@@ -261,8 +264,31 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
     d: Deaccession,
     stored: StoredDeaccession,
   ): Promise<{ view: DeaccessionView; whole: boolean }> {
-    const whole = await mayAll(tx, org, access, d.recordIds, "records.edit");
-    return { view: viewOf(whole ? d : brief(d), stored), whole };
+    return {
+      view: viewOf(await shown(tx, org, access, d), stored),
+      whole: await mayAll(tx, org, access, d.recordIds, "records.edit"),
+    };
+  }
+
+  /** `d` as this person may see it: brief, or whole without the proceeds unless they may see money. */
+  async function shown(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    d: Deaccession,
+  ): Promise<Deaccession> {
+    if (!(await mayAll(tx, org, access, d.recordIds, "records.edit"))) return brief(d);
+    if (await mayAll(tx, org, access, d.recordIds, "finances.view")) return d;
+    return withoutMoney(d);
+  }
+
+  function withoutMoney(d: Deaccession): Deaccession {
+    if (d.disposal === undefined) return d;
+    const rest: Record<string, unknown> = { ...d.disposal };
+    delete rest.proceeds;
+    delete rest.currency;
+    delete rest.proceedsFund;
+    return Object.freeze({ ...d, disposal: Object.freeze(rest) as unknown as DeaccessionDisposal });
   }
 
   async function titled(
@@ -473,7 +499,50 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
             `An organization keeps at most ${String(MAX_DEACCESSIONS)} deaccessions.`,
           );
         }
-        const named = input as Record<string, unknown>;
+        let named = input as Record<string, unknown>;
+        // Money (D-338): only with `finances.edit` may proceeds be given or
+        // changed; without `finances.view` the stored ones, which the person
+        // never saw, are kept as they are.
+        const recordsNow = [
+          ...(before?.recordIds ?? []),
+          ...(Array.isArray(named.recordIds)
+            ? (named.recordIds as unknown[]).filter((id): id is RecordId => isRecordId(id))
+            : []),
+        ];
+        const seesMoney = await mayAll(tx, org, may.access, recordsNow, "finances.view");
+        const editsMoney = await mayAll(tx, org, may.access, recordsNow, "finances.edit");
+        const givenDisposal =
+          typeof named.disposal === "object" &&
+          named.disposal !== null &&
+          !Array.isArray(named.disposal)
+            ? (named.disposal as Record<string, unknown>)
+            : undefined;
+        if (givenDisposal !== undefined) {
+          const money = (
+            x: { proceeds?: unknown; currency?: unknown; proceedsFund?: unknown } | undefined,
+          ) => JSON.stringify([x?.proceeds, x?.currency, x?.proceedsFund]);
+          const keptMoney = before?.disposal;
+          if (!seesMoney) {
+            if (
+              ["proceeds", "currency", "proceedsFund"].some((k) => Object.hasOwn(givenDisposal, k))
+            ) {
+              return NOT_PERMITTED();
+            }
+            named = {
+              ...named,
+              disposal: {
+                ...givenDisposal,
+                ...(keptMoney?.proceeds === undefined ? {} : { proceeds: keptMoney.proceeds }),
+                ...(keptMoney?.currency === undefined ? {} : { currency: keptMoney.currency }),
+                ...(keptMoney?.proceedsFund === undefined
+                  ? {}
+                  : { proceedsFund: keptMoney.proceedsFund }),
+              },
+            };
+          } else if (!editsMoney && money(givenDisposal) !== money(keptMoney)) {
+            return NOT_PERMITTED();
+          }
+        }
         // The ID, organization and proposer are the service's.
         for (const key of ["id", "organizationId", "proposedBy"] as const) {
           const own = Object.hasOwn(named, key) ? named[key] : undefined;
@@ -604,7 +673,8 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
           versions.push(
             Object.freeze({
               version: v.version,
-              deaccession: d.value,
+              // As the person may see it (review of T-146a): brief, or without money.
+              deaccession: await shown(tx, org, may.access, d.value),
               savedBy: v.savedBy,
               savedAt: v.savedAt,
             }),
@@ -631,7 +701,7 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
           const d = readStored(stored);
           if (d === undefined) continue;
           if (await mayAll(tx, org, may.access, d.recordIds, "records.view")) {
-            out.push(viewOf(d, stored));
+            out.push((await seen(tx, org, may.access, d, stored)).view);
           }
         }
         return { ok: true, value: Object.freeze(out) };

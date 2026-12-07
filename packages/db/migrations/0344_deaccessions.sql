@@ -133,6 +133,10 @@ BEGIN
        OR (before_status <> 'proposed'
            AND NEW.definition -> 'approval' IS DISTINCT FROM OLD.definition -> 'approval')
        OR (before_status <> 'proposed'
+           AND NEW.definition ->> 'donorNotice' IS DISTINCT FROM OLD.definition ->> 'donorNotice'
+           AND NOT (OLD.definition ->> 'donorNotice' = 'to_notify'
+                    AND NEW.definition ->> 'donorNotice' = 'notified'))
+       OR (before_status <> 'proposed'
            AND NEW.definition -> 'restrictionsReviewed'
                IS DISTINCT FROM OLD.definition -> 'restrictionsReviewed')) THEN
     RAISE EXCEPTION 'what was proposed and approved is fixed'
