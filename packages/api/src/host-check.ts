@@ -32,7 +32,6 @@ import { open, stat, statfs, unlink } from "node:fs/promises";
 import { createServer } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
-import nodemailer from "nodemailer";
 import {
   findToolsAtLeast,
   readCronRuns,
@@ -193,6 +192,8 @@ export const defaultHostCheckDeps: HostCheckDeps = {
     return pingClamd({ ...settings.clamd, timeoutMs: PROBE_TIMEOUT_MS });
   },
   verifySmtp: async (config) => {
+    // Loaded when used, never at start (S-188e, D-313).
+    const { default: nodemailer } = await import("nodemailer");
     const transporter = nodemailer.createTransport({
       host: config.host,
       port: config.port,

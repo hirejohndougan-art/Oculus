@@ -455,7 +455,7 @@ async function arrangementIssues(
 // read them) so one-request mode loads no module more (D-273).
 /**
  * Stored relationship types (T-155b1, D-318): the rows of
- * `0325_relationship_types.sql`. Core checks each type and the whole list
+ * `0331_relationship_types.sql`. Core checks each type and the whole list
  * (`validateRelationshipType`, `indexRelationshipTypes`); who may change
  * them is the service's. These functions only read and write, in the
  * caller's transaction, within one organization.

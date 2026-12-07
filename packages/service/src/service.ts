@@ -195,6 +195,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
+import type { SavedReportOperations } from "./saved-reports.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import type { RelationshipTypeOperations } from "./relationship-types.js";
@@ -317,6 +318,29 @@ import {
   MAX_AFFECTED_PUBLISHED,
   readStorage,
 } from "@oculus/db";
+// Loaded only when a merge is made or undone (one-request mode's start-up budget).
+import type * as AuthorityMerges from "@oculus/db/authority-merges";
+import type { MergeChange } from "@oculus/db/authority-merges";
+import type { SiteRunner } from "./authorities.js";
+
+/** db's authority-merges module, loaded on first use. */
+function loadMerges(): Promise<typeof AuthorityMerges> {
+  return import("@oculus/db/authority-merges");
+}
+
+/** The saved-report operations, their module loaded on first use. */
+function lazySavedReports(run: SiteRunner): SavedReportOperations {
+  let loaded: Promise<SavedReportOperations> | undefined;
+  const ops = () =>
+    (loaded ??= import("./saved-reports.js").then((m) => m.savedReportOperations(run)));
+  return {
+    listSavedReports: async (context) => (await ops()).listSavedReports(context),
+    readSavedReport: async (context, id) => (await ops()).readSavedReport(context, id),
+    saveReport: async (context, id, input) => (await ops()).saveReport(context, id, input),
+    deleteReport: async (context, id, expectedVersion) =>
+      (await ops()).deleteReport(context, id, expectedVersion),
+  };
+}
 
 /**
  * Who is writing, and in which organization: built by the caller from the
@@ -695,6 +719,12 @@ export interface SiteAbilities {
    * from whether the site's theme happened to load (T-084a2b2).
    */
   readonly design: boolean;
+  /**
+   * Whether they see every record of the working site (`records.view` for
+   * the whole site, or a system manager): what the Authorities screen lists
+   * (D-293); the admin shows its link only then (S-242).
+   */
+  readonly view: boolean;
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -763,6 +793,19 @@ export interface ReviewQueue {
 export const MAX_VERSION_PAGE = 100;
 
 /** The service: every write of a record and its related rows, and who may make them. */
+/** A merge of two authorities (T-138d1, D-315). */
+export interface AuthorityMerge {
+  readonly mergeId: string;
+  readonly keptId: RecordId;
+  readonly mergedId: RecordId;
+  /** The records whose links moved. */
+  readonly moved: number;
+  readonly undone: boolean;
+}
+
+/** Merge and undo touch at most this many records. */
+export const MAX_MERGED_RECORDS = 500;
+
 export interface RecordService
   extends
     AdminOperations,
@@ -789,6 +832,7 @@ export interface RecordService
     CustomRoleOperations,
     OmekaDetailOperations,
     AuthorityOperations,
+    SavedReportOperations,
     DataCleaningOperations,
     DeedTemplateOperations,
     PaperDeedOperations,
@@ -979,6 +1023,27 @@ export interface RecordService
     version: number,
     options: RestoreOptions,
   ): Promise<ServiceResult<RecordVersion>>;
+  /**
+   * Merges the authority `mergedId` into `keptId` (T-138d1, D-315): both
+   * agents, places or events of the same kind, at the versions given. In one
+   * transaction every record of the organization linking to the merged one
+   * links to the kept one instead (each a new version, in the change log);
+   * the merged one's title and variant names become the kept one's variant
+   * names (agents with a `variant_names` field); the merged one gets a note
+   * (a `maintenance_notes` field) and stays, for a person to delete or keep.
+   * Refused, without naming any, when a linking record is one the person
+   * may not change (S-241), and when the approval step would hold a change.
+   */
+  mergeAuthorities(context: ServiceContext, input: unknown): Promise<ServiceResult<AuthorityMerge>>;
+  /**
+   * Undoes a merge while every record it wrote is still at the version it
+   * made (`changed_since` otherwise): each goes back to its version before,
+   * as a new version.
+   */
+  undoAuthorityMerge(
+    context: ServiceContext,
+    mergeId: string,
+  ): Promise<ServiceResult<AuthorityMerge>>;
   /** Deletes the record, leaving its history and a deletion version (D-067). */
   deleteRecord(
     context: ServiceContext,
@@ -1420,6 +1485,49 @@ function readConfirmDropped(options: Plain): ServiceResult<ReadonlySet<string>> 
 }
 
 /** A draft's content, with the organization it names (if any) checked against the session's. */
+/**
+ * A record's fields with every link to `from` (a `record_link` value's or a
+ * place's `recordId`, anywhere in a value) pointing at `to` instead; labels
+ * are kept (T-138d1).
+ */
+function replaceLinks(
+  fields: Readonly<Record<string, JsonValue>>,
+  from: RecordId,
+  to: RecordId,
+): Record<string, JsonValue> {
+  const walk = (v: JsonValue): JsonValue => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (typeof v === "object" && v !== null) {
+      const out: Record<string, JsonValue> = {};
+      for (const [k, x] of Object.entries(v))
+        out[k] = k === "recordId" && x === from ? to : walk(x);
+      return out;
+    }
+    return v;
+  };
+  const out: Record<string, JsonValue> = {};
+  for (const [k, v] of Object.entries(fields)) out[k] = walk(v);
+  return out;
+}
+
+/** A record's fields without any link to `to` (list entries dropped; a lone value removed). */
+function withoutLinks(
+  fields: Readonly<Record<string, JsonValue>>,
+  to: RecordId,
+): Record<string, JsonValue> {
+  const links = (v: JsonValue): boolean =>
+    typeof v === "object" &&
+    v !== null &&
+    !Array.isArray(v) &&
+    (v as Readonly<Record<string, JsonValue>>).recordId === to;
+  const out: Record<string, JsonValue> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (Array.isArray(v)) out[k] = (v as readonly JsonValue[]).filter((x) => !links(x));
+    else if (!links(v)) out[k] = v;
+  }
+  return out;
+}
+
 function readDraft(
   draft: unknown,
   organizationId: OrganizationId,
@@ -4588,6 +4696,308 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       );
     },
 
+    async mergeAuthorities(context, input) {
+      return run(
+        "mergeAuthorities",
+        context,
+        async (tx, who): Promise<ServiceResult<AuthorityMerge>> => {
+          const org = who.organizationId;
+          const user = actorUser(who.actor);
+          if (user === undefined) return notPermitted();
+          const opts = readOptions(input, ["keptId", "mergedId", "keptVersion", "mergedVersion"]);
+          if (!opts.ok) return opts;
+          const keptId = opts.value.keptId;
+          const mergedId = opts.value.mergedId;
+          if (!isRecordId(keptId) || !isRecordId(mergedId)) {
+            return refusal(["keptId"], "invalid_id", "Both records are record IDs.");
+          }
+          if (keptId === mergedId) {
+            return refusal(["mergedId"], "same_record", "A record can't be merged into itself.");
+          }
+          const versions: number[] = [];
+          for (const key of ["keptVersion", "mergedVersion"] as const) {
+            const v = opts.value[key];
+            if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v >= 2 ** 31 - 1) {
+              return refusal([key], "invalid_version", "Name the version you saw of each record.");
+            }
+            versions.push(v);
+          }
+          // Both readable, editable authorities of one kind.
+          const kept = await mayChange(tx, who, keptId, "no_key_update", ["records.edit"]);
+          if (!kept.ok) return kept;
+          const merged = await mayChange(tx, who, mergedId, "no_key_update", ["records.edit"]);
+          if (!merged.ok) return merged;
+          const kinds = ["agent", "place", "event"];
+          if (!kinds.includes(kept.place.kind) || kept.place.kind !== merged.place.kind) {
+            return refusal(
+              ["mergedId"],
+              "not_same_kind",
+              "Only two people, families or organizations, two places or two events are merged.",
+            );
+          }
+
+          // The two as the person saw them, before anything is written.
+          const keptStored = await readStoredRecord(tx, org, keptId);
+          const mergedStored = await readStoredRecord(tx, org, mergedId);
+          if (keptStored === undefined || !keptStored.ok || !mergedStored?.ok) {
+            return noSuchRecord();
+          }
+          const conflict = (path: string): ServiceResult<AuthorityMerge> =>
+            refusal([path], "version_conflict", "It was changed since you looked: look again.");
+          if (keptStored.value.version !== (versions[0] ?? 0)) return conflict("keptVersion");
+          if (mergedStored.value.version !== (versions[1] ?? 0)) return conflict("mergedVersion");
+          // Every record of the organization that links to the merged one (S-241).
+          const linkers = await (
+            await loadMerges()
+          ).recordsLinkingAnywhere(tx, org, mergedId, keptId);
+          if (linkers.length > MAX_MERGED_RECORDS) {
+            return refusal(
+              ["mergedId"],
+              "too_many_links",
+              `More than ${String(MAX_MERGED_RECORDS)} records link to it: too many to merge at once.`,
+            );
+          }
+          const reason = "Authority merge: a link moved to the kept record.";
+          const held: ServiceResult<AuthorityMerge> = refusal(
+            ["mergedId"],
+            "review_required",
+            "Published records would change, and this organization reviews changes that reach the public: merge it when the step is off, or change those links one by one for review.",
+          );
+          const changes: MergeChange[] = [];
+          const hidden: ServiceResult<AuthorityMerge> = refusal(
+            ["mergedId"],
+            "links_you_cannot_change",
+            "Other records you can't change link to it, so it can't be merged here. Ask a system manager.",
+          );
+          for (const id of linkers) {
+            const stored = await readStoredRecord(tx, org, id);
+            if (!stored?.ok) return hidden;
+            const fields = replaceLinks(stored.value.record.fields, mergedId, keptId);
+            const saved = await updateRecordIn(
+              tx,
+              who,
+              id,
+              { ...stored.value.record, fields },
+              { expectedVersion: stored.value.version, reason },
+            );
+            if (!saved.ok) {
+              const codes = saved.issues.map((i) => i.code);
+              // What the person may not see or change stays unnamed (D-074).
+              if (codes.some((c) => c === "unknown_record" || c === "not_permitted")) return hidden;
+              return saved;
+            }
+            if (await reviewHolds(tx, org, id)) {
+              return refusal(
+                ["mergedId"],
+                "review_required",
+                "Published records link to it, and this organization reviews changes that reach the public: merge it when the step is off, or change those links one by one for review.",
+              );
+            }
+            changes.push({ recordId: id, version: saved.value.version });
+          }
+          const keptTemplate = await readTemplate(tx, org, keptStored.value.record.templateKey);
+          const hasField = (template: typeof keptTemplate, key: string, kind: string) =>
+            template?.ok === true &&
+            template.value.template.fields.some((f) => f.key === key && f.kind === kind);
+          {
+            // Its own links to the merged record go (they'd link to itself),
+            // and the merged one's names become variants where it has the field.
+            const k = keptStored.value.record;
+            const m = mergedStored.value.record;
+            const fields = withoutLinks(k.fields, mergedId);
+            if (hasField(keptTemplate, "variant_names", "text")) {
+              const list = (v: unknown): string[] =>
+                (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).filter(
+                  (x): x is string => typeof x === "string",
+                );
+              const names = [...list(k.fields.variant_names)];
+              for (const n of [m.title, ...list(m.fields.variant_names)]) {
+                if (n !== k.title && !names.includes(n)) names.push(n);
+              }
+              fields.variant_names = names;
+            }
+            const saved = await updateRecordIn(
+              tx,
+              who,
+              keptId,
+              { ...k, fields },
+              {
+                expectedVersion: keptStored.value.version,
+                reason: "Authority merge: names kept as variants.",
+              },
+            );
+            if (!saved.ok) return saved;
+            if (await reviewHolds(tx, org, keptId)) return held;
+            if (saved.value.changed)
+              changes.push({ recordId: keptId, version: saved.value.version });
+          }
+          const time = now();
+          if (!time.ok) return time;
+          const today = time.value.slice(0, 10);
+          const mergedTemplate = await readTemplate(tx, org, mergedStored.value.record.templateKey);
+          if (hasField(mergedTemplate, "maintenance_notes", "long_text")) {
+            const m = mergedStored.value.record;
+            const before =
+              typeof m.fields.maintenance_notes === "string" ? m.fields.maintenance_notes : "";
+            const note = `Merged into ${keptStored.value.record.title} (${keptId}) on ${today}.`;
+            const saved = await updateRecordIn(
+              tx,
+              who,
+              mergedId,
+              {
+                ...m,
+                fields: {
+                  ...m.fields,
+                  maintenance_notes: before === "" ? note : `${before}\n\n${note}`,
+                },
+              },
+              {
+                expectedVersion: mergedStored.value.version,
+                reason: "Authority merge: merged into another record.",
+              },
+            );
+            if (!saved.ok) return saved;
+            if (await reviewHolds(tx, org, mergedId)) return held;
+            if (saved.value.changed)
+              changes.push({ recordId: mergedId, version: saved.value.version });
+          }
+          // Every link moved, including any written meanwhile or nested
+          // where the kept record's own fields couldn't drop it.
+          if ((await (await loadMerges()).recordsLinkingAnywhere(tx, org, mergedId)).length > 0) {
+            return refusal(
+              ["mergedId"],
+              "links_left",
+              "Some links to it couldn't be moved (one was added meanwhile, or sits inside another value): look again and merge again.",
+            );
+          }
+          if (changes.length === 0) {
+            return refusal(
+              ["mergedId"],
+              "nothing_to_merge",
+              "Nothing links to it and nothing would change.",
+            );
+          }
+          const mergeId = randomUUID();
+          await (
+            await loadMerges()
+          ).insertMerge(tx, {
+            organizationId: org,
+            id: mergeId,
+            keptId,
+            mergedId,
+            mergedBy: user,
+            changes,
+          });
+          return {
+            ok: true,
+            value: Object.freeze({
+              mergeId,
+              keptId,
+              mergedId,
+              moved: linkers.length,
+              undone: false,
+            }),
+          };
+        },
+      );
+    },
+
+    async undoAuthorityMerge(context, mergeId) {
+      return run(
+        "undoAuthorityMerge",
+        context,
+        async (tx, who): Promise<ServiceResult<AuthorityMerge>> => {
+          const org = who.organizationId;
+          const user = actorUser(who.actor);
+          if (user === undefined) return notPermitted();
+          const missing: ServiceResult<AuthorityMerge> = refusal(
+            ["mergeId"],
+            "unknown_merge",
+            "There is no such merge.",
+          );
+          const merge = await (
+            await loadMerges()
+          ).readMerge(tx, org, typeof mergeId === "string" ? mergeId : "", {
+            lock: true,
+          });
+          if (merge === undefined) return missing;
+          // Someone who may change both records may undo it.
+          for (const id of [merge.keptId, merge.mergedId]) {
+            const may = await mayChange(tx, who, id, "no_key_update", ["records.edit"]);
+            if (!may.ok) return missing;
+          }
+          if (merge.undoneAt !== null) {
+            return refusal(["mergeId"], "already_undone", "This merge was undone already.");
+          }
+          // Each record it changed: one the person may change, before anything
+          // is said about it (D-074).
+          for (const change of merge.changes) {
+            const may = await mayChange(tx, who, change.recordId, "no_key_update", [
+              "records.edit",
+            ]);
+            if (!may.ok) {
+              return refusal(
+                ["mergeId"],
+                "links_you_cannot_change",
+                "Other records you can't change were part of the merge, so it can't be undone here. Ask a system manager.",
+              );
+            }
+          }
+          for (const change of merge.changes) {
+            const stored = await readStoredRecord(tx, org, change.recordId);
+            if (stored === undefined || !stored.ok || stored.value.version !== change.version) {
+              return refusal(
+                ["mergeId"],
+                "changed_since",
+                "Records the merge changed have been changed again since, so it can't be undone here. Change the links back by hand.",
+              );
+            }
+          }
+          for (const change of merge.changes) {
+            // The record as it was just before the merge, written as its next
+            // version with every check an edit gets.
+            const prior = await readVersion(tx, org, change.recordId, change.version - 1);
+            if (!prior?.ok) return missing;
+            const restored = await updateRecordIn(tx, who, change.recordId, prior.value.record, {
+              expectedVersion: change.version,
+              reason: "Authority merge undone.",
+            });
+            if (!restored.ok) {
+              const codes = restored.issues.map((i) => i.code);
+              if (codes.some((c) => c === "unknown_record" || c === "not_permitted")) {
+                return refusal(
+                  ["mergeId"],
+                  "links_you_cannot_change",
+                  "Other records you can't change were part of the merge, so it can't be undone here. Ask a system manager.",
+                );
+              }
+              return restored;
+            }
+            if (await reviewHolds(tx, org, change.recordId)) {
+              return refusal(
+                ["mergeId"],
+                "review_required",
+                "This organization reviews changes that reach the public, and undoing this merge would change published records.",
+              );
+            }
+          }
+          await (await loadMerges()).markMergeUndone(tx, org, merge.id, user);
+          return {
+            ok: true,
+            value: Object.freeze({
+              mergeId: merge.id,
+              keptId: merge.keptId,
+              mergedId: merge.mergedId,
+              moved: merge.changes.filter(
+                (c) => c.recordId !== merge.keptId && c.recordId !== merge.mergedId,
+              ).length,
+              undone: true,
+            }),
+          };
+        },
+      );
+    },
+
     async deleteRecord(context, recordId, deleteOptions) {
       return run("deleteRecord", context, async (tx, who) => {
         if (!isRecordId(recordId)) {
@@ -5455,6 +5865,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               design:
                 site !== null &&
                 permits(access.value, "site.settings", { on: "site", siteId: site }),
+              view:
+                access.value.systemManager ||
+                (site !== null &&
+                  access.value.grants.some(
+                    (g) =>
+                      (g.siteId === null || g.siteId === site) &&
+                      g.scope === null &&
+                      grantPermissions(g).includes("records.view"),
+                  )),
             }),
           };
         },
@@ -5512,6 +5931,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
     ...authorityOperations(run, searchTimeoutMs),
+    // Saved reports (T-143b) load their module on first use.
+    ...lazySavedReports(run),
     // The Data Cleaning screen (T-138e1, D-298).
     ...dataCleaningOperations(run, searchTimeoutMs),
     submitForReview: workflowAction("submit_for_review"),

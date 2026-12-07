@@ -37,6 +37,8 @@ import {
   SiteNewRecord,
   SiteBatchUpload,
   SiteAuthorities,
+  SiteReports,
+  SiteQuickCapture,
   SiteAuthority,
   SiteDataCleaning,
   SiteEadImport,
@@ -198,6 +200,8 @@ export const ROUTES: RouteObject[] = [
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
           { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },
+          { path: "sites/:siteId/reports", element: <SiteReports /> },
+          { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },

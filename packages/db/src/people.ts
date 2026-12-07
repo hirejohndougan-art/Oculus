@@ -885,7 +885,7 @@ export const DEFINITION_SUBJECTS = Object.freeze([
   "site_theme",
   // T-133a: container profiles (0306).
   "container_profile",
-  // T-155b1: relationship types (0325).
+  // T-155b1: relationship types (0331).
   "relationship_type",
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];

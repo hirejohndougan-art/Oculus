@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0325_relationship_types.sql";
+export const CATALOG_DETAIL_MIGRATION = "0331_relationship_types.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -21,6 +21,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "9ce1f2a427847277",
     assistant_levels: "a198706904083e51",
     assistant_settings: "7a78a1467e3c25d5",
+    authority_merges: "4a3607b37a26ee13",
     backup_links: "f155a0b5f02e5d55",
     backup_runs: "24b3d58f779859e6",
     backup_settings: "335faa3aa1569f19",
@@ -84,6 +85,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "77481e266ec85e66",
     request_counts: "5becc655640df233",
     role_assignments: "356a00f2f8311164",
+    saved_reports: "c10526de3c668328",
     second_factor_key_losses: "fa31178dc34117eb",
     second_factors: "dc3dd7aefe9f437a",
     second_step_alert_notices: "c08692eb5d946d03",
@@ -160,6 +162,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "53eb5b6c210951ef",
     assistant_levels: "3c5973dbee4e514c",
     assistant_settings: "3e0db7c43c3cdf01",
+    authority_merges: "28c902763e6cc3e6",
     backup_links: "c68b5010a077d386",
     backup_runs: "110596bfacb1e25d",
     backup_settings: "658b5dcc47808038",
@@ -222,6 +225,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "4d487d6bc4ed66bd",
     request_counts: "467909bfc1ad3102",
     role_assignments: "2d7fd5db891eb823",
+    saved_reports: "29ad369d03a9f209",
     second_factor_key_losses: "4eceddce0b638682",
     second_factors: "0ea0b0dc7e47d3d8",
     second_step_alert_notices: "eeb4cc5b3e8ec696",
@@ -297,6 +301,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "d4dad6cbc64a61e3",
     assistant_levels: "741c8a2a6ea03e15",
     assistant_settings: "24bb51ef923685c6",
+    authority_merges: "7f4b25004ec39e29",
     backup_links: "6511612c76b821b6",
     backup_runs: "70cb444ad8bb79ac",
     backup_settings: "a0dead2db148ea28",
@@ -359,6 +364,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "038e1812662bc969",
     request_counts: "7150ead68a6ff623",
     role_assignments: "3afc87654b12904d",
+    saved_reports: "80cf4fd134bbd9ae",
     second_factor_key_losses: "768ded89e49e0506",
     second_factors: "21b9f76937df67ad",
     second_step_alert_notices: "d1a31dafe5d6cf4e",
@@ -432,6 +438,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "13e434f86aa247ff",
     assistant_levels: "99a7eb24e09c58e9",
     assistant_settings: "c811ce1c405d4d2e",
+    authority_merges: "56390816d632718f",
     backup_links: "8354053865de9ad9",
     backup_runs: "7aa89f494a4906a5",
     backup_settings: "5e80f6b29c6e218f",
@@ -494,6 +501,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     relationship_types: "bada1dd23ecbb518",
     request_counts: "dde7cac986439d7a",
     role_assignments: "7da4160c3f7596bd",
+    saved_reports: "e0c81f0e4bade545",
     second_factor_key_losses: "25a3cd1b3f7114d8",
     second_factors: "c244f08b8585bbe4",
     second_step_alert_notices: "73ecce616e4d7bc1",
@@ -568,6 +576,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     arrangement_lock: "36e29680de24171f",
     arrangement_lock_shared: "b67f0329f1cb9d21",
     arrangement_require_read_committed: "484f935cb3238ddb",
+    authority_merges_guard: "1a7a66f156a29a8f",
     catalog_keep_identity: "ec9e712a9aed5ff7",
     condition_checks_guard: "cac13267c6a24df7",
     custom_role_events_append_only: "479e5b71251dfc80",
@@ -678,6 +687,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     role_assignments_check_new: "a252bf33686d2177",
     role_assignments_check_role: "24dc9bcfad470bcf",
     role_permissions: "674cb942e8561467",
+    saved_reports_guard: "7292a558048d6793",
     search_fold: "eb3dc7d38a3c6564",
     second_factor_key_loss_here: "220c7da033e4b81a",
     second_factor_key_losses_check_change: "87c37d426139fc4c",
@@ -783,6 +793,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     approval_step_events: "f671a8c8a7e12224",
     assistant_actions: "c85b319d7fd5a308",
     assistant_events: "fb2e23851e35542c",
+    authority_merges: "43f273493acdfaad",
     condition_checks: "159d5c73c4061135",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",
@@ -827,6 +838,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "f7711f1a6cc6504d",
     relationship_types: "46fd7c02f7852222",
     role_assignments: "e7a472389eb148cf",
+    saved_reports: "11358ab98f198e48",
     second_factor_key_losses: "a99ac6c72477db38",
     second_factors: "01e2e9e643747b03",
     second_step_alert_notices: "0f12bcc83c24b2be",

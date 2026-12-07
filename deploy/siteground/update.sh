@@ -34,6 +34,15 @@
 #   (no pg_dump as new as the database here), nothing changes unless you add
 #   --host-backup-confirmed, saying you made one with your host yourself.
 # - One run at a time (a lock folder); everything goes to ~/oculus-update.log.
+# - Built once, not here (S-188c, D-309): GitHub builds every commit on main
+#   and publishes it on the release `server-builds`. The update downloads the
+#   archive for its commit (curl, HTTPS), checks its SHA-256 and every entry
+#   (only node_modules, packages/*/dist and oculus-build.json naming the same
+#   commit; no links, no ..), and unpacks it into the other copy instead of
+#   running npm ci and Vite. A cron run waits up to 30 minutes after the commit
+#   for its archive (OCULUS_BUILD_WAIT_MINUTES); after that, or when the archive
+#   is bad or curl is missing, it builds here as before. OCULUS_BUILD_DOWNLOAD:
+#   another address for the archives, or off.
 set -uo pipefail
 
 APP="${OCULUS_APP_LINK:-$HOME/oculus-app}"
@@ -76,6 +85,92 @@ export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-1}" MALLOC_ARENA_MAX="${MALLOC_AR
 # refuses; Node's own fetch (undici) loads WebAssembly, and the admin's
 # build died there ("Cannot allocate Wasm memory", 2026-12-03).
 export NODE_OPTIONS="${NODE_OPTIONS:---v8-pool-size=1 --disable-wasm-trap-handler}"
+
+# Where the built archives are (S-188c): OCULUS_BUILD_DOWNLOAD, or the
+# release server-builds of the GitHub repository the copy was cloned from.
+build_base() {
+  local origin
+  if [ -n "${OCULUS_BUILD_DOWNLOAD:-}" ]; then
+    printf '%s' "$OCULUS_BUILD_DOWNLOAD"
+    return
+  fi
+  origin="$(git -C "$NEXT" remote get-url origin 2>/dev/null)"
+  if [[ "$origin" =~ ^(https://github\.com/|git@github\.com:)([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$ ]]; then
+    printf 'https://github.com/%s/%s/releases/download/server-builds' \
+      "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]%.git}"
+  fi
+}
+
+# Downloads, checks and unpacks NEW's built archive into NEXT (S-188c).
+# 0 done; 1 not there (not published yet, or the network); 2 no curl,
+# sha256sum or tar; 3 refused (bad checksum, an entry outside the build's
+# folders, a link, another commit's). The download folder never stays.
+download_build() {
+  local dir="$STATE/.oculus-build-download" code
+  command -v curl >/dev/null 2>&1 && command -v sha256sum >/dev/null 2>&1 &&
+    command -v tar >/dev/null 2>&1 || return 2
+  rm -rf "$dir" && (umask 077 && mkdir -p "$dir") || return 2
+  download_into "$1" "$dir"
+  code=$?
+  rm -rf "$dir"
+  return "$code"
+}
+download_into() {
+  local base="$1" dir="$2" name proto expected actual d p sub
+  proto='=https'
+  [[ "$base" == file://* ]] && proto='=file'
+  name="oculus-build-$NEW.tar.gz"
+  curl -fsSL --proto "$proto" --max-time 60 --max-filesize 1024 \
+    -o "$dir/$name.sha256" "$base/$name.sha256" 2>>"$LOG" || return 1
+  curl -fsSL --proto "$proto" --max-time 900 --retry 2 --max-filesize 524288000 \
+    -o "$dir/$name" "$base/$name" 2>>"$LOG" || return 1
+  expected="$(head -c 64 "$dir/$name.sha256")"
+  actual="$(sha256sum "$dir/$name" | head -c 64)"
+  if ! [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || [ "$expected" != "$actual" ]; then
+    log "update: the downloaded build of ${NEW:0:8} doesn't match its checksum; refused."
+    return 3
+  fi
+  # Only plain files and folders, only where a build goes, nothing climbing out.
+  if ! tar -tzvf "$dir/$name" > "$dir/list" 2>>"$LOG" || grep -qv '^[-d]' "$dir/list" ||
+    ! tar -tzf "$dir/$name" > "$dir/names" 2>>"$LOG" ||
+    grep -Evq '^(\./)?(oculus-build\.json|node_modules(/.*)?|packages/[a-z][a-z0-9-]*/(dist|node_modules)(/.*)?)$' "$dir/names" ||
+    grep -Eq '(^|/)\.\.(/|$)' "$dir/names"; then
+    log "update: the downloaded build of ${NEW:0:8} holds something other than built files; refused."
+    return 3
+  fi
+  mkdir "$dir/x" && tar -xzf "$dir/$name" -C "$dir/x" --no-same-owner --no-same-permissions 2>>"$LOG" || return 3
+  if ! grep -q "\"commit\":\"$NEW\"" "$dir/x/oculus-build.json" 2>/dev/null ||
+    [ ! -d "$dir/x/node_modules" ] || [ ! -f "$dir/x/packages/api/dist/cgi.js" ]; then
+    log "update: the downloaded build isn't ${NEW:0:8}'s, or is incomplete; refused."
+    return 3
+  fi
+  # Only for packages this commit has.
+  for d in "$dir"/x/packages/*/; do
+    p="$(basename "$d")"
+    if [ ! -f "$NEXT/packages/$p/package.json" ]; then
+      log "update: the downloaded build has a package ($p) this commit doesn't; refused."
+      return 3
+    fi
+  done
+  rm -rf "$NEXT/node_modules" "$NEXT"/packages/*/dist "$NEXT"/packages/*/node_modules || return 3
+  mv "$dir/x/node_modules" "$NEXT/node_modules" || return 3
+  for d in "$dir"/x/packages/*/; do
+    p="$(basename "$d")"
+    for sub in dist node_modules; do
+      if [ -d "$d$sub" ]; then mv "$d$sub" "$NEXT/packages/$p/$sub" || return 3; fi
+    done
+  done
+  # The links the archive leaves out: the workspaces, and tsc for npm scripts.
+  mkdir -p "$NEXT/node_modules/@oculus" "$NEXT/node_modules/.bin" || return 3
+  for d in "$NEXT"/packages/*/; do
+    p="$(basename "$d")"
+    [ -f "$d/package.json" ] && { ln -sfn "../../packages/$p" "$NEXT/node_modules/@oculus/$p" || return 3; }
+  done
+  if [ -f "$NEXT/node_modules/typescript/bin/tsc" ]; then
+    ln -sfn ../typescript/bin/tsc "$NEXT/node_modules/.bin/tsc"
+  fi
+  return 0
+}
 
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }
@@ -250,21 +345,61 @@ if ! { git fetch -q origin "$BRANCH" && git checkout -q --force --detach "$NEW";
   say "update: couldn't check out ${NEW:0:8} in $NEXT; nothing changed."
   exit 1
 fi
+# Built once, elsewhere (S-188c, D-309): the archive for this commit, when
+# GitHub has published it. The wait for it is counted from when this server
+# first saw the commit.
+DOWNLOADED=""
+BASE="$(build_base)"
+if [ -z "$BASE" ]; then
+  log "update: the copy's origin isn't a GitHub repository this script knows; building here (set OCULUS_BUILD_DOWNLOAD for another address)."
+elif [ "$BASE" != off ]; then
+  WAIT_FILE="$STATE/.oculus-build-wait"
+  SEEN="$(cat "$WAIT_FILE" 2>/dev/null)"
+  if [ "${SEEN%% *}" != "$NEW" ] || ! [[ "${SEEN##* }" =~ ^[0-9]+$ ]]; then
+    SEEN="$NEW $(date +%s)"
+    printf '%s\n' "$SEEN" > "$WAIT_FILE" 2>/dev/null
+  fi
+  WAIT_UNTIL=$(( ${SEEN##* } + 60 * ${OCULUS_BUILD_WAIT_MINUTES:-30} ))
+  while :; do
+    download_build "$BASE"
+    GOT=$?
+    if [ "$GOT" -eq 0 ]; then
+      DOWNLOADED=yes
+      rm -f "$WAIT_FILE"
+      log "update: downloaded ${NEW:0:8}'s build and checked it; nothing built here."
+      break
+    fi
+    if [ "$GOT" -eq 2 ] || [ "$(date +%s)" -ge "$WAIT_UNTIL" ]; then
+      log "update: no usable published build of ${NEW:0:8} (code $GOT); building here."
+      break
+    fi
+    if [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ]; then
+      # A cron run: say so, and try again at the next run.
+      log "update: ${NEW:0:8}'s build isn't published yet (code $GOT); trying again at the next run."
+      RESULT=waiting_for_build
+      exit 0
+    fi
+    # Asked for by a person (--migrate, the admin): wait here a little.
+    sleep "${OCULUS_BUILD_RETRY_SECONDS:-60}"
+  done
+fi
 # The admin's build is the heaviest step (Vite; it has run out of memory
 # under cron, 2026-12-04). When nothing it is built from changed and the
 # running copy has a whole build, that build is copied instead (S-184).
 RUN_BUILD="$BUILD"
-if [ "${OCULUS_UPDATE_ALWAYS_BUILD_ADMIN:-}" != "on" ] &&
+if [ -n "$DOWNLOADED" ]; then
+  RUN_BUILD=""
+elif [ "${OCULUS_UPDATE_ALWAYS_BUILD_ADMIN:-}" != "on" ] &&
   [ -f "$ACTIVE/packages/admin/dist/index.html" ] &&
   git -C "$NEXT" diff --quiet "$CUR" "$NEW" -- packages/admin packages/core package.json package-lock.json 2>>"$LOG"; then
   RUN_BUILD="${OCULUS_UPDATE_SERVER_BUILD:-npm ci --no-audit --no-fund && npm run build:server}"
   log "update: the admin is unchanged since ${CUR:0:8}; its build is copied, not made again."
 fi
-if ! bash -c "$RUN_BUILD" >>"$LOG" 2>&1; then
+if [ -n "$RUN_BUILD" ] && ! bash -c "$RUN_BUILD" >>"$LOG" 2>&1; then
   say "update: the build of ${NEW:0:8} failed (details above in $LOG); the site stays on ${CUR:0:8}."
   exit 1
 fi
-if [ "$RUN_BUILD" != "$BUILD" ]; then
+if [ -n "$RUN_BUILD" ] && [ "$RUN_BUILD" != "$BUILD" ]; then
   if ! { rm -rf "$NEXT/packages/admin/dist" && cp -a "$ACTIVE/packages/admin/dist" "$NEXT/packages/admin/dist"; } >>"$LOG" 2>&1; then
     say "update: couldn't copy the admin's build to $NEXT; the site stays on ${CUR:0:8}."
     exit 1

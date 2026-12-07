@@ -14,6 +14,7 @@ import { StatePill } from "../records/controls";
 import { KIND_LABELS, recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
 import { AttentionMarks, authorityPath } from "./Authorities";
+import { MergePanel } from "./MergePanel";
 import { ATTENTION_HELP, ATTENTION_LABELS, useAuthorityUses } from "./queries";
 
 export function AuthorityScreen(props: { readonly siteId: string; readonly recordId: string }) {
@@ -114,6 +115,8 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
           ) : null}
         </section>
       )}
+
+      <MergePanel key={authority.recordId} siteId={siteId} authority={authority} />
 
       <section aria-labelledby="uses-heading">
         <h2 id="uses-heading">Records that use it</h2>

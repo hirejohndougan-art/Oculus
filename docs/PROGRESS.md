@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 14:15 CT — E3 — T-138d1, T-138d2, S-241, S-242, T-143b, T-143c, T-143e, T-145b Merging authorities; saved reports, the Reports screen and PDF; quick capture from a phone
+- Result: done (merged, not reviewed in Stage 3; T-138d1, S-241 and T-143b risky, see REVIEW-LATER)
+- What changed: authority merges and undo (migration 0326, `POST /api/authorities/:id/merge`, `POST /api/authority-merges/:id/undo`, the merge panel); saved reports (migration 0327, `/api/reports/saved`), the Reports screen (`/sites/:siteId/reports`), `?format=pdf` on `/api/reports/run`; quick capture (`/sites/:siteId/capture`, "Take photos" with the back camera); the sidebar's Authorities and Reports items only with records.view
+- Decisions: D-315, D-326, D-327, D-329
+- Review: independent subagents on T-138d1 and S-241/T-138d2 (fixes made) and T-143b (fixes made)
+- Gate: PASS (npm run gate on autopilot/E3-batch3 at d3704344 with main as of 13:05 CT): tests_passing 8861. Migrations renumbered at the merge: 0311 → 0326, 0322 → 0327. The first gate failed on the one-request start-up budget (main itself had reached 331 of 330 modules): authority merges, saved reports and EAC-CPF import now load on first use (db subpaths, lazy service operations, `lazyRoutes` in staff-api.ts with a test that they match their modules); then main's S-188e brought it to 326
+- Next: T-150b (built on autopilot/T-150b, reviewed, fixes made; merging next)
+
+## 2026-12-07 13:48 CT — G3 — S-224 Answers streamed to the front; S-188e Less memory per request in one-request mode
+- Result: done (merged, not reviewed in Stage 3; S-224 risky)
+- What changed: S-224: `answerWithServer` reads answers with inject's `payloadAsStream` when the front takes a file and writes past 256 KiB straight to a private body file (`takeAnswer`, `createAnswerFile`); a failed write ends the route's stream at once. S-188e: nodemailer imported on first send (mail.ts, host check), on the gate's load-when-used list; `@oculus/db` loads the setup and reseal commands when called (`terminal-ask.ts`). S-268 filed.
+- Decisions: D-312, D-313 (D-282's "Not covered" closed)
+- Review: independent subagent on S-224: one finding (stream left open in the always-running app when the answer file fails), fixed with a test that fails without it
+- Gate: npm run gate on autopilot/S-188e with main (13:33 CT): PASS, 8843 tests (the run before failed only at budgets on main's own 331 of 330, fixed by this branch and by E1/E2); main then gained S-188c and E1/E2's merges: merged in under the lock, typecheck, lint, Prettier, 626 targeted tests and the start-up count (327 of 330) passed
+- Next: S-268 (needs index.php and the release build); on the server, nothing beyond the usual update; the library's large PDFs can be downloaded through the admin to see the flat memory
+
+## 2026-12-07 13:40 CT — G1 — S-188c Updates download a release built once
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: .github/workflows/server-build.yml (each commit on main built once, production dependencies plus tsc's, archive and SHA-256 on the prerelease server-builds); scripts/check-runtime-deps.mjs (every server module loads without dev dependencies; checked against a real `npm ci --omit=dev`: 144 MB); update.sh downloads, checks and unpacks the archive, waits for one not yet published (status `waiting_for_build`, shown in the Updates tab and Problems), builds on the host otherwise; .gitignore ignores a node_modules link too.
+- Decisions: D-309
+- Review: an independent subagent: two must-fix findings (a committed node_modules link; @types/node dropped, breaking npm run setup and restore) and the rest fixed
+- Gate: npm run gate on autopilot/S-188c (13:00 CT): tests 8841 passed, build passed, then the budgets step failed on main's own 331 of 330 (fixed on main since by E2's T-135b); e2e (12 passed), npm audit (no high) and licenses run by hand and passed. Main then gained E2's MARC: merged in with Prettier, lint and the updates tests; `npm run typecheck` on a clean tree fails on main in `@oculus/core/marc` (E2's new entry point has no tsconfig path, as T-126's owner-check had; T-126's was fixed at 1cd3e7ad), not from this task. Baseline unchanged (main's floor is higher).
+- Next: nothing left for G1; on the server, nothing to do (the first build appears after this merge's workflow run)
+
 ## 2026-12-07 13:32 CT — E1 — T-133e2/T-133e3, T-153a; main's start-up budget fixed
 - Result: done (merged, not reviewed in Stage 3; T-133e3 risky)
 - What changed: box and folder text into containers (core plan, service, API, the Storage panel's check-then-do); duplicate a record (D-317); main's gate failed `npm run budgets` (331 modules at one-request start-up, budget 330) after the day's merges: the storage routes now live in loans-api.ts and container-text in storage.ts (330, then 329 with main's MARC work as a subpath)

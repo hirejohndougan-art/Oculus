@@ -11,7 +11,15 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Reply, type Sent } from "../testing.fixtures";
+import {
+  SITE_1,
+  SITE_2,
+  fakeServer,
+  me,
+  renderAt,
+  type Reply,
+  type Sent,
+} from "../testing.fixtures";
 import {
   A1,
   ALL,
@@ -639,6 +647,28 @@ describe("leaving and creating", () => {
         fields: { note: "Brass." },
       },
     });
+  });
+});
+
+describe("a record that lives on another site (S-242)", () => {
+  it("says so, and opens it there when the person works on that site", async () => {
+    const A2 = { ...A1, siteId: SITE_2, siteName: "Invented second site" };
+    server([200, recordReply({ record: { siteId: SITE_2 } })], {
+      "GET /api/me": [200, me([A1, A2])],
+    });
+    renderAt(PATH);
+    await opened();
+    expect(await screen.findByText(/This record lives on Invented second site/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open it there" }).getAttribute("href")).toBe(
+      `/sites/${SITE_2}/records/${RECORD_ID}`,
+    );
+  });
+
+  it("says nothing for a record of the working site", async () => {
+    server([200, recordReply()]);
+    renderAt(PATH);
+    await opened();
+    expect(screen.queryByText(/This record lives on/)).toBeNull();
   });
 });
 

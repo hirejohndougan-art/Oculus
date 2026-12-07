@@ -166,9 +166,9 @@ const COVERED = [
   // passes) and rewrites people_events' kind check with one more kind (the
   // seed's events, which must still pass).
   "0321_system_managers.sql",
-  // 0325 (T-155b1, E1) adds the subject `relationship_type` to
+  // 0331 (T-155b1, E1) adds the subject `relationship_type` to
   // definition_events' subject check: the 0128 test above covers it.
-  "0325_relationship_types.sql",
+  "0331_relationship_types.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
