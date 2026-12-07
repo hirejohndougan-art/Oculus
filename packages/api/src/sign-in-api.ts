@@ -187,8 +187,8 @@ export interface SignInApiOptions {
    */
   readonly deliverTwoStepCode?: EmailCodeDelivery;
   /**
-   * Whether email really goes out (SMTP is set up; not the development
-   * sender, which only logs). Emailed codes need it (D-215): while it is
+   * Whether email really goes out (`Mailer.realSender`: SMTP or an email
+   * service over HTTPS, not the development sender, which only logs; D-280). Emailed codes need it (D-215): while it is
    * false, an authenticator stands in even under "emailed code only".
    */
   readonly mailAvailable?: boolean;
