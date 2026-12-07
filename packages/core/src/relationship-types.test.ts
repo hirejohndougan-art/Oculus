@@ -58,14 +58,14 @@ describe("a link's relation", () => {
     "t-link",
   );
   const agent = { ...record("agent", "Invented photographer", {}), templateKey: "t-link" };
-  const linked = (relation: unknown): CatalogRecord =>
+  const linked = (relation: string): CatalogRecord =>
     ({
       ...record("object", "Invented print", {
         rights: { uri: CNE },
         related: [{ recordId: agent.id, label: "Invented photographer", relation }],
       }),
       templateKey: "t-link",
-    }) as CatalogRecord;
+    });
 
   function codes(r: CatalogRecord, withTypes: boolean): string[] {
     const links = ok(
