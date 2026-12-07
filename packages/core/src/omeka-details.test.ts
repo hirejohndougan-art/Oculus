@@ -271,4 +271,52 @@ describe("planOmekaDetails", () => {
       planOmekaDetails({ staff_notes: notes }, template(), "staff_notes");
     expect(Date.now() - started).toBeLessThan(1000);
   });
+
+  it("keeps remarks in a value, and the rest of the note exactly as it was", () => {
+    const plan = planOmekaDetails(
+      {
+        staff_notes: [
+          "Identifier: DS24C41N0116 (internal, do not publish)",
+          "Publisher: Acme Note:donor wants anonymity",
+          "Spatial: Dickinson; League City",
+          "  indented line with trailing spaces   ",
+          "",
+          "",
+          "",
+          "last",
+        ].join("\r\n"),
+      },
+      template(),
+      "staff_notes",
+    );
+    expect(plan.fields.identifier).toBeUndefined();
+    expect(plan.fields.publisher).toBeUndefined();
+    expect(plan.fields.spatial).toEqual(["Dickinson", "League City"]);
+    expect(plan.fields.staff_notes).toBe(
+      [
+        "Identifier: DS24C41N0116 (internal, do not publish)",
+        "Publisher: Acme Note:donor wants anonymity",
+        "  indented line with trailing spaces   ",
+        "",
+        "",
+        "",
+        "last",
+      ].join("\r\n"),
+    );
+  });
+
+  it("tidies a hostile note in linear time", () => {
+    const started = Date.now();
+    planOmekaDetails(
+      { staff_notes: "Identifier: X\n" + " ".repeat(99_000) + "x" },
+      template(),
+      "staff_notes",
+    );
+    planOmekaDetails(
+      { staff_notes: "Format: P\n" + "\n".repeat(99_000) },
+      template(),
+      "staff_notes",
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });

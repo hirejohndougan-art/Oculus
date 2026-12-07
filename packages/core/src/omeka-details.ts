@@ -213,8 +213,12 @@ const NOT_PLAIN =
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
   /[\u0000-\u0008\u000a-\u001f\u007f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const URL = /https?:\/\/[^\s<>"'()[\]]+/gi;
-/** Another `Label:` inside a value ("DS1 Rights: In Copyright"): the line stays. */
-const ANOTHER_LABEL = /[A-Za-z)\]]\s?:(?:\s|$)/;
+/**
+ * What a value may not hold, outside its addresses: a colon (another
+ * `Label:`, "DS1 Rights: In Copyright", "Note:secret") or a bracket (a
+ * remark, "DS1 (internal, do not publish)"). Such a line stays whole.
+ */
+const REMARK = /[:()[\]{}]/;
 
 /**
  * A line's label and value, read by hand (no backtracking pattern runs on
@@ -264,7 +268,9 @@ export function findOmekaDetailLines(notes: string): readonly OmekaDetailLine[] 
 
 function valuesOf(field: OmekaDetailField, text: string): readonly JsonValue[] | undefined {
   if (text.length === 0 || text.length > MAX_VALUE || NOT_PLAIN.test(text)) return undefined;
-  if (ANOTHER_LABEL.test(text.replace(URL, " "))) return undefined;
+  if (REMARK.test(field.kind === "link" ? text.replace(URL, " ").replace(/<\s*>/g, " ") : text)) {
+    return undefined;
+  }
   const parts = text
     .split(/;|\s\|\s/)
     .map((p) => p.trim())
@@ -424,12 +430,7 @@ export function planOmekaDetails(
     if (gone.size === 0) {
       return Object.freeze({ ...nothing, kept: Object.freeze(kept) });
     }
-    const remaining = tidy(
-      notes
-        .split(/\r\n|\r|\n/)
-        .filter((_, i) => !gone.has(i))
-        .join("\n"),
-    );
+    const remaining = withoutLines(notes, gone);
     const after =
       remaining === ""
         ? Object.fromEntries(Object.entries(next).filter(([key]) => key !== notesKey))
@@ -449,10 +450,17 @@ export function planOmekaDetails(
   }
 }
 
-/** Blank lines at the ends dropped, and runs of blank lines made one. */
-function tidy(text: string): string {
-  return text
-    .replace(/[ \t]+$/gm, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+/**
+ * The note without the moved lines; every other line exactly as it was,
+ * only blank lines left at its start or end dropped. Linear: no pattern
+ * runs over the whole note (S-183 review).
+ */
+function withoutLines(notes: string, gone: ReadonlySet<number>): string {
+  const lines = notes.split(/\r\n|\r|\n/).filter((_, i) => !gone.has(i));
+  const blank = (line: string | undefined): boolean => line?.trim() === "";
+  let first = 0;
+  let last = lines.length;
+  while (first < last && blank(lines[first])) first++;
+  while (last > first && blank(lines[last - 1])) last--;
+  return lines.slice(first, last).join(notes.includes("\r\n") ? "\r\n" : "\n");
 }

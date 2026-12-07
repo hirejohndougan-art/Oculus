@@ -288,6 +288,7 @@ describe("planOmekaDetails (S-183)", () => {
     expect(plan.mappingToAdd).toHaveLength(9);
     expect(plan.records.map((r) => r.recordId).sort()).toEqual([w.draft.id, w.published.id].sort());
     const one = plan.records.find((r) => r.recordId === w.draft.id);
+    expect(one?.mentionsOmeka).toBe(true);
     expect(one?.moves.find((m) => m.field === "spatial")?.values).toEqual([
       "Dickinson",
       "League City",
@@ -435,7 +436,7 @@ describe("moveOmekaDetails (S-183)", () => {
     expect(after.fields.identifier).toBeUndefined();
   });
 
-  it("publishes only the fields it added; a detail field already public but unmapped stays unmapped", async () => {
+  it("never maps a detail field that already holds values; a record's value there stays unpublished", async () => {
     await ready();
     const w = await world(false);
     const me = as_(w, w.root);
@@ -447,6 +448,15 @@ describe("moveOmekaDetails (S-183)", () => {
         { expectedVersion: t.version, confirmPublished: true },
       ),
     );
+    const pub = ok(await service.readRecord(me, w.published.id));
+    ok(
+      await service.updateRecord(
+        me,
+        w.published.id,
+        { ...pub.record, fields: { ...pub.record.fields, format: ["Lantern slide"] } },
+        { expectedVersion: pub.version },
+      ),
+    );
     const plan = ok(await service.planOmekaDetails(me));
     expect(plan.unmappedFields).toEqual(["format"]);
     expect(plan.mappingToAdd.map((e) => e.field)).not.toContain("format");
@@ -456,6 +466,8 @@ describe("moveOmekaDetails (S-183)", () => {
       entries: { field: string }[];
     };
     expect(mapping.entries.map((e) => e.field)).not.toContain("format");
-    expect(JSON.stringify(await publicOf(w, w.published))).not.toContain("Photograph");
+    const out = JSON.stringify(await publicOf(w, w.published));
+    expect(out).not.toContain("Photograph");
+    expect(out).not.toContain("Lantern slide");
   });
 });

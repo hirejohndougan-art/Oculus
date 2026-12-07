@@ -319,7 +319,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "move_omeka_details",
     description:
-      "Moves what plan_omeka_details showed: adds the missing public fields to the template and its Dublin Core mapping, then moves each record's named lines out of its staff notes into those fields. Every other line stays staff-only, and the rights are left alone. A published record whose organization reviews changes is sent for review instead of changed. Run plan_omeka_details first and pass its templateVersion and the records to move with their versions (leave out those waitingForReview).",
+      "Moves what plan_omeka_details showed: adds the missing public fields to the template and its Dublin Core mapping, then moves each record's named lines out of its staff notes into those fields. Every other line stays staff-only, and the rights are left alone. A published record whose organization reviews changes is sent for review instead of changed. Run plan_omeka_details first and pass its templateVersion and the records to move with their versions (leave out those waitingForReview, and check any whose notes don't mention Omeka).",
     input_schema: schema(
       {
         templateKey: { type: "string", description: "The template's key; item when left out." },

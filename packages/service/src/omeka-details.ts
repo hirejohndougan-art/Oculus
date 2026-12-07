@@ -77,6 +77,12 @@ export interface OmekaRecordPlan {
   readonly version: number;
   /** A change of it already waits for a reviewer: the move leaves it alone. */
   readonly waitingForReview: boolean;
+  /**
+   * Its notes say "Omeka" somewhere. The labels are generic ("Type:"), so a
+   * record whose notes don't is likely not a copied Omeka item: check its
+   * values before naming it to the move.
+   */
+  readonly mentionsOmeka: boolean;
   /** The values each field gains (only new ones). */
   readonly moves: readonly { readonly field: string; readonly values: readonly JsonValue[] }[];
   /** Lines that name a detail but stay in the notes, with why (line numbers from 1). */
@@ -100,14 +106,15 @@ export interface OmekaDetailsPlan {
   /** Detail fields the template has with another kind or staff-only: never written. */
   readonly fieldsInTheWay: readonly string[];
   /**
-   * The Dublin Core entries the mapping gains: only for the fields added
-   * now, which hold no value yet, so no published record shows anything
-   * new when they are saved. None when the template has no mapping.
+   * The Dublin Core entries the mapping gains: detail fields (added now or
+   * earlier) that no record of the template holds a value in yet, so no
+   * published record shows anything new when they are saved. None when
+   * the template has no mapping.
    */
   readonly mappingToAdd: readonly DublinCoreEntry[];
   /**
-   * Detail fields the template already has as public but its mapping
-   * doesn't publish: the move leaves the mapping of these to a person
+   * Detail fields the template has as public, unmapped, and holding values
+   * in some record: the move leaves the mapping of these to a person
    * (Settings, Dublin Core), as publishing them shows values at once.
    */
   readonly unmappedFields: readonly string[];
@@ -298,6 +305,17 @@ export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
           ORDER BY r.id
           LIMIT ${MAX_OMEKA_PLAN_RECORDS + 1}::integer`);
         const facts = new Map(ids.map((r) => [r.id, r]));
+        // The detail fields some record of the template holds a value in.
+        const held = new Set(
+          (
+            await tx.rows<{ key: string }>(sql`
+              SELECT k AS key FROM unnest(${OMEKA_DETAIL_FIELDS.map((f) => f.key)}::text[]) AS k
+              WHERE EXISTS (
+                SELECT 1 FROM public.records r
+                WHERE r.organization_id = ${org}::uuid AND r.template_key = ${templateKey}
+                  AND (r.fields -> k) IS NOT NULL)`)
+          ).map((r) => r.key),
+        );
         if (ids.length > MAX_OMEKA_PLAN_RECORDS) {
           return refusal(
             [],
@@ -323,6 +341,11 @@ export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
                 title: typeof record.title === "string" ? record.title : "",
                 version: facts.get(String(record.id))?.version ?? 0,
                 waitingForReview: facts.get(String(record.id))?.pending ?? false,
+                mentionsOmeka:
+                  (fields as Record<string, unknown>)[notesField]
+                    ?.toString()
+                    .toLowerCase()
+                    .includes("omeka") ?? false,
                 moves: plan.moves,
                 kept: Object.freeze(
                   plan.kept.map((k) => Object.freeze({ ...k, line: k.line + 1 })),
@@ -344,11 +367,19 @@ export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
             mappingToAdd:
               mapping === undefined
                 ? Object.freeze([])
-                : missingMappingEntries(planned.template, mapping, new Set(planned.added)),
+                : Object.freeze(
+                    missingMappingEntries(planned.template, mapping).filter(
+                      (e) => !held.has(e.field),
+                    ),
+                  ),
             unmappedFields:
               mapping === undefined
                 ? Object.freeze([])
-                : Object.freeze(missingMappingEntries(current, mapping).map((e) => e.field)),
+                : Object.freeze(
+                    missingMappingEntries(current, mapping)
+                      .filter((e) => held.has(e.field))
+                      .map((e) => e.field),
+                  ),
             mappingStored: mapping !== undefined,
             records: Object.freeze(records),
           }),
@@ -455,9 +486,13 @@ export async function moveOmekaDetails(
       ? undefined
       : validateDublinCoreMapping(mapping.value.mapping, read.value.template);
   if (checked?.ok === true) {
-    // Only the fields added just now: they hold no value yet, so publishing
-    // them shows nothing new until a record's own save (reviewed as usual).
-    const toAdd = missingMappingEntries(template, checked.value, new Set(withFields.added));
+    // Only the fields the plan found empty in every record (those added
+    // just now among them): publishing them shows nothing new until a
+    // record's own save, reviewed as usual. (A record saved with a value in
+    // one of them between the plan and this save is published with it: a
+    // window of milliseconds, D-281.)
+    const empty = new Set(plan.value.mappingToAdd.map((e) => e.field));
+    const toAdd = missingMappingEntries(template, checked.value, empty);
     if (toAdd.length > 0) {
       const next = { ...checked.value, entries: [...checked.value.entries, ...toAdd] };
       const base = { expectedVersion: mapping.value.version, confirmPublished: true };
