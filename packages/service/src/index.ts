@@ -267,3 +267,18 @@ export type {
 export { isAssistantRequest } from "./assistant.js";
 export type { AssistantOperations, MyAssistant } from "./assistant.js";
 export type { ProblemOperations } from "./problems.js";
+// The Omeka details in staff notes, moved to public fields (S-183, D-281).
+export {
+  MAX_OMEKA_MOVE_RECORDS,
+  MAX_OMEKA_PLAN_RECORDS,
+  OMEKA_MOVE_REASON,
+  moveOmekaDetails,
+} from "./omeka-details.js";
+export type {
+  OmekaDetailOperations,
+  OmekaDetailsMoved,
+  OmekaDetailsPlan,
+  OmekaMoveService,
+  OmekaRecordMoved,
+  OmekaRecordPlan,
+} from "./omeka-details.js";
