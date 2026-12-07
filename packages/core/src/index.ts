@@ -894,6 +894,27 @@ export { MAX_EAD_NOTICES, readEad } from "./ead-read.js";
 export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-read.js";
 
 export { writeEad } from "./ead-write.js";
+// MARC 21 for a collection-level record (T-135a, D-291).
+export {
+  MARC_FORMATS,
+  MARCXML_NAMESPACE,
+  MAX_MARC_RECORD_BYTES,
+  marcFromFindingAid,
+  marcText,
+  writeMarc,
+  writeMarc21,
+  writeMarcXml,
+} from "./marc-export.js";
+export type {
+  MarcAudience,
+  MarcControlField,
+  MarcDataField,
+  MarcExport,
+  MarcExportOptions,
+  MarcFormat,
+  MarcRecord,
+  MarcSubfield,
+} from "./marc-export.js";
 export type { EadWriteOptions, EadWritten } from "./ead-write.js";
 
 export {
