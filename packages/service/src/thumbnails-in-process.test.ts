@@ -355,7 +355,6 @@ describe("a progressive file's scans in process (S-172, D-251)", () => {
     // jpeg-js's whole decode (measured 2026-12-07), in under 20 KB.
     const bytes = manyScans(1400);
     expect(bytes.length).toBeLessThan(32 * 1024);
-    expect(() => planDecode("image/jpeg", bytes, IN_PROCESS_LIMITS)).toThrow("too_large");
     const started = performance.now();
     expect(codeOf(await fresh().render("image/jpeg", bytes, 480))).toBe("not_here");
     expect(performance.now() - started).toBeLessThan(250);
@@ -386,7 +385,9 @@ describe("a progressive file's scans in process (S-172, D-251)", () => {
   it("still makes real progressive photographs, whole and scaled", async () => {
     const levels = (k: number, bx: number, by: number): number =>
       (k * 70 + bx * 13 + by * 29) % 256;
-    for (const side of [640, 2000]) {
+    // 3,600² is made at 1/8, which skips the AC scans: never refused for
+    // their work (review).
+    for (const side of [640, 2000, 3600]) {
       const photo = blockJpeg(side, side, levels, { progressive: true, successive: 1 });
       expect(codeOf(await fresh().render("image/jpeg", photo, 480)), String(side)).toBe("ok");
     }

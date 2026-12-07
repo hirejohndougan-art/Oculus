@@ -2274,11 +2274,6 @@ export function planDecode(
     }
   } else if (format === "image/jpeg") {
     const layout = walkJpeg(bytes, true);
-    // In process (S-172, D-251): scans that add up to more block visits than
-    // `scanWork` are too large here, whatever the scale, before any decode.
-    if (limits.scanWork !== undefined && !((layout.scanBlocks ?? 0) <= limits.scanWork)) {
-      throw new ImageRefused("too_large");
-    }
     jpegLayout = layout;
     ({ width, height } = layout);
     // jpeg-js's copy of the input, ours rebuilt from the walk, its blocks,
@@ -2627,8 +2622,21 @@ export function decodeImage(
     if (format === "image/jpeg") {
       // jpeg-js reads the file rebuilt from the strict walk (T-072): only
       // the segments walked, each exactly as long as what it reads.
-      const canonical = check === "planned" ? walkJpeg(bytes, true, true).canonical : undefined;
+      const walked = check === "planned" ? walkJpeg(bytes, true, true) : undefined;
+      const canonical = walked?.canonical;
       if (check === "planned" && canonical === undefined) throw new ImageRefused("jpeg_marker");
+      // In process (S-172, D-251): a whole decode (jpeg-js, no work limit of
+      // its own) whose scans add up to more work than `scanWork` is too
+      // large here. A scaled decode reads only the scans its scale needs
+      // and counts them itself (`decodeJpegDc`'s work limit), so a large
+      // photograph at 1/8 isn't refused for AC scans it skips (review).
+      if (
+        size?.scale === undefined &&
+        limits.scanWork !== undefined &&
+        !((walked?.scanBlocks ?? 0) <= limits.scanWork)
+      ) {
+        throw new ImageRefused("too_large");
+      }
       if (size?.scale !== undefined && canonical !== undefined) {
         // Too large to decode whole: at 1/8 from its DC terms (T-074a), or
         // at 1/4 or 1/2 from its lowest terms (T-074b1).

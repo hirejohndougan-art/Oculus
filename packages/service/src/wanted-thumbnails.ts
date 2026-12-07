@@ -20,11 +20,13 @@
  *   asks again);
  * - busy: the note stays for the next pass, and the pass stops for that
  *   organization (the renderer is full);
- * - failed for a reason that says nothing about the image (a crash, an
- *   allocation): the note counts the attempt and stays; after
- *   `WANTED_ATTEMPTS` it is cached as `timeout` (tried again after
- *   `THUMBNAIL_RETRY_MS`), so one content that always fails can neither be
- *   decoded every pass nor hold up the others (independent review).
+ * - a decoder process that never started: as busy, not counted;
+ * - failed after starting, for a reason that says nothing about the image
+ *   (a crash, an allocation): the note counts the attempt and stays, and
+ *   the pass stops for that organization; after `WANTED_ATTEMPTS` passes it
+ *   is cached as `timeout` (tried again after `THUMBNAIL_RETRY_MS`), so one
+ *   content that always fails is neither decoded every pass for ever nor
+ *   holds up the others for more than a few passes (independent review).
  *
  * A note whose copy has gone, or whose thumbnail is already cached, is
  * dropped. Nothing here decides what is public: the card's route checks
@@ -169,8 +171,17 @@ export async function makeWantedThumbnails(
           stopped = true;
           break;
         default:
-          // Failed, saying nothing about the image: counted, and after a
-          // few attempts it waits as a timeout does.
+          // A decoder process that never started is the host's trouble, not
+          // this image's: not counted, as busy (review).
+          if (result.notStarted === true) {
+            left++;
+            stopped = true;
+            break;
+          }
+          // Failed after starting, saying nothing about the image: counted,
+          // and after a few passes it waits as a timeout does. Nothing more
+          // is started in this pass, so a passing trouble costs one attempt
+          // on one note, never on every note (review).
           if (want.attempts + 1 >= WANTED_ATTEMPTS) {
             await keep("timeout");
             await drop();
@@ -181,6 +192,7 @@ export async function makeWantedThumbnails(
               .catch(() => undefined);
             left++;
           }
+          stopped = true;
       }
     }
   }

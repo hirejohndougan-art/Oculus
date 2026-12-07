@@ -44,12 +44,12 @@ export const IN_PROCESS_LIMITS: Required<ImageLimits> = Object.freeze({
   maxPixels: 16_000_000,
   maxSide: 10_000,
   budgetBytes: 64 * 1024 * 1024,
-  // 67,108,864 units of scan work, every scan's together (S-172, D-251):
-  // each block a scan visits weighs 8 plus its band's coefficients. Real
-  // progressive photographs the plan accepts here take 20 to 60 million
-  // (a 4,000 × 3,000 4:2:0 one about 56 million); hostile files of a
-  // thousand scans held jpeg-js's whole decode for 1 to 2.7 seconds at
-  // 240 to 570 million. About 0.3 s at most on the build machine.
+  // 67,108,864 units of scan work for a whole decode (S-172, D-251): each
+  // block a scan visits weighs 8 plus its band's coefficients. Hostile
+  // files of a thousand scans held jpeg-js's whole decode for 1 to 2.7
+  // seconds at 240 to 570 million; real photographs decoded whole here
+  // (about 1,500² at most) take under 20 million. A scaled decode is held
+  // by the same number as its AC work limit instead.
   scanWork: 2 ** 26,
 });
 
