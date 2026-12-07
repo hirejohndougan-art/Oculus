@@ -142,6 +142,7 @@ async function catalogOrganization(name: string): Promise<OrganizationId> {
         field("creator", "record_link", { recordKinds: ["agent"] }),
         field("subjects", "record_link", { repeatable: true }),
         field("where", "place"),
+        field("topics", "controlled_term", { repeatable: true }),
       ],
     }),
   );
@@ -219,6 +220,14 @@ async function world(): Promise<World> {
     object("Invented lantern", {
       creator: { recordId: smith, label: "Smith, John" },
       where: { label: "The depot", recordId: depot },
+      topics: [
+        { label: "Railroads", vocabulary: "lcsh" },
+        {
+          label: "Lanterns",
+          vocabulary: "lcsh",
+          uri: "http://id.loc.gov/authorities/subjects/sh85074470",
+        },
+      ],
     }),
   );
   const o2 = await make(
@@ -229,12 +238,17 @@ async function world(): Promise<World> {
         { recordId: smithAgain, label: "Dr. John Smith" },
         { recordId: smith, label: "Smith,   John" },
       ],
+      topics: [
+        { label: "Railroads", vocabulary: "lcsh" },
+        { label: "Ledgers", vocabulary: "local" },
+      ],
     }),
   );
   const o3 = await make(
     s2,
     object("Invented other-site photograph", {
       creator: { recordId: smith, label: "Invented private label on site two" },
+      topics: [{ label: "Invented site-two heading", vocabulary: "lcnaf" }],
     }),
   );
   return {
@@ -392,5 +406,60 @@ describe("authorityUses", () => {
     expect(codes(await service.authorityUses(at(w.org, w.reader2, w.s2), w.smith))).toEqual(
       missing,
     );
+  });
+});
+
+describe("dataCleaning (T-138e1)", () => {
+  it("lists the site's LC terms with no URI, grouped, and nothing of another site", async () => {
+    await ready();
+    const w = await world();
+    const terms = ok(await service.dataCleaning(at(w.org, w.cataloger, w.s1)));
+    expect(terms.report).toBe("terms");
+    expect(terms.total).toBe(1);
+    expect(terms.entries).toEqual([
+      {
+        vocabulary: "lcsh",
+        label: "Railroads",
+        uses: 2,
+        records: 2,
+        sampleRecordId: w.o1,
+        sampleTitle: "Invented lantern",
+      },
+    ]);
+    const two = ok(await service.dataCleaning(at(w.org, w.reader2, w.s2), { report: "terms" }));
+    expect(two.entries.map((t) => t.label)).toEqual(["Invented site-two heading"]);
+  });
+
+  it("lists link labels that differ, only where both records are on the site", async () => {
+    await ready();
+    const w = await world();
+    const labels = ok(
+      await service.dataCleaning(at(w.org, w.cataloger, w.s1), { report: "labels" }),
+    );
+    if (labels.report !== "labels") throw new Error("not the labels report");
+    expect(labels.entries.map((l) => [l.recordId, l.field, l.label, l.linkedRecordId])).toEqual([
+      [w.o1, "where", "The depot", w.depot],
+      [w.o2, "creator", "J. Smith", w.smith],
+    ]);
+    expect(JSON.stringify(labels)).not.toContain("Invented private label on site two");
+    // Site two's link names a site-one record: never listed there, nor its name.
+    const two = ok(await service.dataCleaning(at(w.org, w.reader2, w.s2), { report: "labels" }));
+    expect(two.entries).toEqual([]);
+    expect(JSON.stringify(two)).not.toContain("Smith");
+    const page = ok(
+      await service.dataCleaning(at(w.org, w.cataloger, w.s1), { report: "labels", limit: 1 }),
+    );
+    expect(page.entries).toHaveLength(1);
+    expect(page.next).toBe(1);
+  });
+
+  it("refuses bad options, and a site the person doesn't work on", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    expect(codes(await service.dataCleaning(c, { report: "all" }))).toEqual(["invalid_report"]);
+    expect(codes(await service.dataCleaning(c, { other: 1 }))).toEqual(["invalid_options"]);
+    expect(codes(await service.dataCleaning(c, { after: "20000" }))).toEqual(["invalid_after"]);
+    expect(codes(await service.dataCleaning(at(w.org, w.reader2, w.s1)))).toEqual(["unknown_site"]);
   });
 });
