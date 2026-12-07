@@ -217,7 +217,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 |---|---|---|
 | migration 0322, D-326, S-282 to S-283 | E3 (2026-12-07) | T-143b (0322: saved reports; D-326: who sees and changes a saved report); S-282 to S-283 follow-ups or questions for John |
 | D-325, S-280 to S-281 | E2 (2026-12-07) | T-135b (D-325: MARC import through the EAD import); S-280 to S-281 follow-ups or questions for John |
-| migration 0320 | E1 (2026-12-07) | T-155b (relationship types) |
+| migration 0325 (0320 released: main reached 0321 first) | E1 (2026-12-07) | T-155b1 (relationship types) |
 | D-318 | E1 (2026-12-07) | T-155a (the flexible data model's shapes) |
 | D-317 | E1 (2026-12-07) | T-153a (duplicate a record: what is copied) |
 | migration 0312, D-316, S-274 to S-275 | E4 (2026-12-07) | T-154a (0312: exhibitions and the objects shown; D-316: physical exhibitions, from Spectrum 5.1 and CollectionSpace); S-274 to S-275 follow-ups or questions for John |
