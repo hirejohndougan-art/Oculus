@@ -5,14 +5,20 @@
  * the template's date, location and notes when it has them) and then take
  * its photos. Photos go through the item's files (ItemFiles, D-224): each
  * becomes a scan record linked to the item, uploaded with the ordinary
- * calls, so the server checks everything as it always does. Nothing is kept
- * in the browser: a photo not sent is shown as failed, to send again.
+ * calls, so the server checks everything as it always does. Photos and a
+ * draft saved without signal wait on the phone until sent (T-145c, D-337):
+ * see captureQueue.ts.
  */
 import { useState } from "react";
-import { api, problemText } from "../api";
+import { FileTrigger } from "react-aria-components";
+import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { useMe } from "../frame/useMe";
+import { CaptureQueuePanel } from "./CaptureQueuePanel";
+import type { PhotoTarget } from "./captureQueue";
 import { Choice, TextInput } from "./controls";
-import { ItemFiles } from "./ItemFiles";
+import { ItemFiles, scanMediaType, scanTemplateFor } from "./ItemFiles";
+import { useCaptureQueue } from "./useCaptureQueue";
 import { newDraft, recordDraft, recordPath, type ListedRecord } from "./model";
 import type { FieldDefinition, FieldTemplate } from "./model";
 import { useRecord, useRecordTypes, useSiteAbilities, useTemplates } from "./queries";
@@ -49,7 +55,30 @@ export function quickFields(template: FieldTemplate | undefined): QuickField[] {
   return out;
 }
 
-function Chosen(props: { readonly siteId: string; readonly recordId: string }) {
+/** The longest title a new scan is given, as on the item's own page. */
+const MAX_SCAN_TITLE = 200;
+
+/** Photos handed to the queue: the chosen files and what they go on. */
+type QueuePhotos = (
+  files: readonly File[],
+  templateKey: string,
+  target: PhotoTarget,
+  targetTitle: string,
+) => Promise<void>;
+
+/** A server that can't be reached or can't answer now: worth keeping the draft for later. */
+function unreachable(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500)
+  );
+}
+
+function Chosen(props: {
+  readonly siteId: string;
+  readonly recordId: string;
+  readonly queue?: QueuePhotos;
+}) {
   const record = useRecord(props.siteId, props.recordId);
   if (record.data === undefined) {
     return record.error === null ? (
@@ -85,6 +114,13 @@ function Chosen(props: { readonly siteId: string; readonly recordId: string }) {
             canAdd={can.edit}
             published={state === "published"}
             camera
+            {...(props.queue === undefined
+              ? {}
+              : {
+                  queue: (files: readonly File[], templateKey: string) =>
+                    props.queue?.(files, templateKey, { recordId: r.id }, r.title) ??
+                    Promise.resolve(),
+                })}
           />
         </>
       )}
@@ -106,6 +142,13 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
   const [problem, setProblem] = useState<string>();
   const [note, setNote] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const me = useMe();
+  const queue = useCaptureQueue(siteId, me.data?.userId);
+  const [queuedDraft, setQueuedDraft] = useState<{
+    readonly key: number;
+    readonly title: string;
+    readonly templateKey?: string;
+  }>();
 
   const creatable = (types.data ?? []).filter(
     (t) => abilities.data?.createKinds.includes(t.kind) === true,
@@ -139,6 +182,34 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
       if (reply.records.length === 1) setChosen(reply.records[0]?.recordId);
     });
 
+  const queuePhotos: QueuePhotos = async (files, templateKey, target, targetTitle) => {
+    setProblem(undefined);
+    let kept = 0;
+    try {
+      for (const file of files) {
+        if (file.size === 0) continue;
+        await queue.add({
+          kind: "photo",
+          target,
+          targetTitle,
+          templateKey,
+          name: file.name.trim().slice(0, MAX_SCAN_TITLE) || "Untitled file",
+          mediaType: scanMediaType(file),
+          file,
+        });
+        kept++;
+      }
+    } catch (error) {
+      setProblem(problemText(error));
+    }
+    if (kept > 0) {
+      setNote(
+        `${String(kept)} ${kept === 1 ? "photo is" : "photos are"} kept on this phone until sent.`,
+      );
+      void queue.send();
+    }
+  };
+
   const create = () =>
     attempt(async () => {
       if (type === undefined || template === undefined) return;
@@ -146,11 +217,37 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
       const fields = { ...draft.fields };
       for (const q of quick) fields[q.field.key] = values[q.field.key] ?? "";
       const record = recordDraft({ ...draft, title, fields }, template);
-      const saved = await api<{ record: { id: string }; version: number }>("/api/records", {
-        method: "POST",
-        body: { record },
-        site: siteId,
-      });
+      let saved: { record: { id: string }; version: number };
+      try {
+        saved = await api<{ record: { id: string }; version: number }>("/api/records", {
+          method: "POST",
+          body: { record },
+          site: siteId,
+        });
+      } catch (error) {
+        if (!queue.available || !unreachable(error)) throw error;
+        // No signal: keep the draft on the phone, and its photos with it.
+        const key = await queue.add({
+          kind: "draft",
+          title: title.trim(),
+          record: record as unknown as Readonly<Record<string, unknown>>,
+        });
+        const scanTemplate = scanTemplateFor(templates.data ?? [], type.defaultTemplateKey);
+        setQueuedDraft({
+          key,
+          title: title.trim(),
+          ...(scanTemplate === undefined ? {} : { templateKey: scanTemplate }),
+        });
+        setChosen(undefined);
+        setFound(undefined);
+        setTitle("");
+        setValues({});
+        setNote(
+          "The server can't be reached, so this draft is kept on this phone and sent when the signal is back. You can take its photos now.",
+        );
+        return;
+      }
+      setQueuedDraft(undefined);
       setChosen(saved.record.id);
       setFound(undefined);
       setTitle("");
@@ -209,7 +306,44 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
             ))}
           </ul>
         )}
-        {chosen === undefined ? null : <Chosen key={chosen} siteId={siteId} recordId={chosen} />}
+        {chosen === undefined ? null : (
+          <Chosen
+            key={chosen}
+            siteId={siteId}
+            recordId={chosen}
+            {...(queue.available ? { queue: queuePhotos } : {})}
+          />
+        )}
+        {queuedDraft === undefined || chosen !== undefined ? null : (
+          <div>
+            <p>
+              <strong>{queuedDraft.title}</strong> (a new draft, kept on this phone until sent)
+            </p>
+            {queuedDraft.templateKey === undefined ? (
+              <Note tone="amber">
+                No template allows scans and recordings, so photos can&apos;t be added yet.
+              </Note>
+            ) : (
+              <FileTrigger
+                allowsMultiple
+                acceptedFileTypes={["image/*"]}
+                defaultCamera="environment"
+                onSelect={(selected) => {
+                  const templateKey = queuedDraft.templateKey;
+                  if (selected === null || templateKey === undefined) return;
+                  void queuePhotos(
+                    [...selected],
+                    templateKey,
+                    { draftKey: queuedDraft.key },
+                    queuedDraft.title,
+                  );
+                }}
+              >
+                <Button variant="primary">Take photos</Button>
+              </FileTrigger>
+            )}
+          </div>
+        )}
       </section>
 
       <section className={styles.panel} aria-labelledby="new-title">
@@ -261,6 +395,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         )}
       </section>
       {note === undefined ? null : <Note tone="blue">{note}</Note>}
+      <CaptureQueuePanel queue={queue} />
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}
