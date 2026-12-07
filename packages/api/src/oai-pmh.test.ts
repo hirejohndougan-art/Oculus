@@ -48,7 +48,15 @@ import {
 import { PublicSubjects } from "./public-subjects.js";
 import { checkPublicSites, type PublicSite } from "./public-sites.js";
 import { buildServer } from "./server.js";
-import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  makeAs,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -394,7 +402,7 @@ describe("GET /oai on a public host", () => {
         true,
       ],
       ["verb=ListRecords&metadataPrefix=oai_dc&resumptionToken=abc", "badArgument", false],
-      ["verb=ListRecords&metadataPrefix=oai_dc&set=photos", "noSetHierarchy", true],
+      ["verb=ListRecords&metadataPrefix=oai_dc&set=photos", "noRecordsMatch", true],
       ["verb=ListRecords&metadataPrefix=marc", "cannotDisseminateFormat", true],
       ["verb=ListSets", "noSetHierarchy", true],
       ["verb=ListSets&resumptionToken=abc", "badResumptionToken", true],
@@ -1928,5 +1936,176 @@ describe("a list request's last seconds (S-104)", () => {
         }),
       ).toThrow(RangeError);
     }
+  });
+});
+
+describe("sets: one per top-level collection (S-281, D-336)", () => {
+  const ids: Record<string, string> = {};
+  const unit = async (title: string, level: string, parentId?: string) =>
+    makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level,
+      ...(parentId === undefined ? {} : { parentId }),
+      title,
+      templateKey: "t-unit",
+      fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+    });
+  const setSpecs = (body: string): string[] =>
+    [...body.matchAll(/<setSpec>([^<]*)<\/setSpec>/g)].map((m) => m[1] ?? "");
+  const listAll = async (query: string): Promise<string[]> => {
+    const seen: string[] = [];
+    let reply = await oai(query);
+    for (let pages = 0; pages < 10; pages++) {
+      if (errorCode(reply.body) !== undefined) return [`error:${String(errorCode(reply.body))}`];
+      seen.push(...identifiers(reply.body));
+      const token = tokenIn(reply.body);
+      if (token === undefined) return seen;
+      reply = await oai(`verb=${/verb=(\w+)/.exec(query)?.[1] ?? ""}&resumptionToken=${token}`);
+    }
+    throw new Error("too many pages");
+  };
+
+  beforeAll(async () => {
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-unit",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-asset",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    // A fonds: a public series with a file, and a secret series whose file is published.
+    ids.fonds = await unit("Invented family fonds", "fonds");
+    await publishAs(w, w.a, ids.fonds);
+    ids.s1 = await unit("Invented series A", "series", ids.fonds);
+    await publishAs(w, w.a, ids.s1);
+    ids.f1 = await unit("Invented file A1", "file", ids.s1);
+    await publishAs(w, w.a, ids.f1);
+    ids.secret = await unit("Invented secret series", "series", ids.fonds);
+    ids.f2 = await unit("Invented file under the secret series", "file", ids.secret);
+    await publishAs(w, w.a, ids.f2);
+    // A scan of the public file: in the fonds' set too.
+    ids.scan = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/jpeg",
+      represents: ids.f1,
+      title: "Invented scan of file A1",
+      templateKey: "t-asset",
+      fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+    });
+    await publishAs(w, w.a, ids.scan);
+    // A second collection, a draft one, and one on another site.
+    ids.other = await unit("Invented club minutes", "collection");
+    await publishAs(w, w.a, ids.other);
+    ids.draftFonds = await unit("Invented draft fonds", "fonds");
+    ids.onA2 = await makeAs(w, w.a, w.a2, {
+      kind: "archival_unit",
+      level: "fonds",
+      title: "Invented fonds on A2",
+      templateKey: "t-unit",
+      fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+    });
+    await publishAs(w, w.a, ids.onA2);
+    await stamps.check();
+  }, 120_000);
+
+  it("ListSets names the site's shown top-level collections by their public titles, nothing else", async () => {
+    const reply = await oai("verb=ListSets");
+    expect(errorCode(reply.body)).toBeUndefined();
+    expect(setSpecs(reply.body).sort()).toEqual(
+      [`collection:${ids.fonds ?? ""}`, `collection:${ids.other ?? ""}`].sort(),
+    );
+    expect(reply.body).toContain("<setName>Invented family fonds</setName>");
+    expect(reply.body).toContain("<setName>Invented club minutes</setName>");
+    for (const hidden of ["secret", "draft fonds", "on A2", "series A"]) {
+      expect(reply.body).not.toContain(hidden);
+    }
+    expect(tokenIn(reply.body)).toBeUndefined();
+  });
+
+  it("a set's list holds the collection, its shown parts and their scans, each with the set's spec; never what sits under a part the site doesn't show", async () => {
+    const listed = await listAll(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.fonds ?? ""}`,
+    );
+    expect(listed.sort()).toEqual(
+      [ids.fonds, ids.s1, ids.f1, ids.scan].map((id) => `${PREFIX}${id ?? ""}`).sort(),
+    );
+    const reply = await oai(
+      `verb=ListRecords&metadataPrefix=oai_dc&set=collection:${ids.fonds ?? ""}`,
+    );
+    expect(setSpecs(reply.body)).toEqual(Array(4).fill(`collection:${ids.fonds ?? ""}`));
+    expect(reply.body).not.toContain("secret");
+    const other = await listAll(
+      `verb=ListRecords&metadataPrefix=oai_dc&set=collection:${ids.other ?? ""}`,
+    );
+    expect(other).toEqual([`${PREFIX}${ids.other ?? ""}`]);
+  });
+
+  it("a set that isn't a shown top-level collection here matches nothing, and says nothing of it", async () => {
+    for (const spec of [
+      `collection:${ids.s1 ?? ""}`,
+      `collection:${ids.secret ?? ""}`,
+      `collection:${ids.draftFonds ?? ""}`,
+      `collection:${ids.onA2 ?? ""}`,
+      `collection:${published}`,
+      `collection:${newRecordId()}`,
+      `collection:${(ids.fonds ?? "").toUpperCase()}`,
+      `type:${ids.fonds ?? ""}`,
+      "collection:",
+    ]) {
+      const reply = await oai(
+        `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${encodeURIComponent(spec)}`,
+      );
+      expect([spec, errorCode(reply.body)]).toEqual([spec, "noRecordsMatch"]);
+      expect(reply.body).not.toContain("<header");
+    }
+  });
+
+  it("a set's resumption token keeps the set, and a ListSets token isn't a list's", async () => {
+    // More than a page in the club minutes' set.
+    const files: string[] = [];
+    for (let i = 0; i < OAI_PAGE_SIZE + 2; i++) {
+      const id = await unit(`Invented minutes ${String(i)}`, "file", ids.other);
+      await publishAs(w, w.a, id);
+      files.push(id);
+    }
+    await stamps.check();
+    const first = await oai(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.other ?? ""}`,
+    );
+    const token = tokenIn(first.body);
+    expect(token).toBeDefined();
+    const listed = await listAll(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.other ?? ""}`,
+    );
+    expect(listed.sort()).toEqual([ids.other ?? "", ...files].map((id) => `${PREFIX}${id}`).sort());
+    // A list token given to ListSets, and the other way round, is refused.
+    const sets = await oai(`verb=ListSets&resumptionToken=${token ?? ""}`);
+    expect(errorCode(sets.body)).toBe("badResumptionToken");
+  }, 120_000);
+
+  it("a collection that stops being shown leaves ListSets, and its set lists nothing more", async () => {
+    ok(
+      await w.service.withdraw(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ids.fonds as never,
+        { expectedVersion: 2 },
+      ),
+    );
+    await stamps.check();
+    const reply = await oai("verb=ListSets");
+    expect(setSpecs(reply.body)).toEqual([`collection:${ids.other ?? ""}`]);
+    const set = await oai(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=collection:${ids.fonds ?? ""}`,
+    );
+    expect(errorCode(set.body)).toBe("noRecordsMatch");
   });
 });

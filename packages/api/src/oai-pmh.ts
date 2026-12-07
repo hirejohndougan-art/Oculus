@@ -3,7 +3,8 @@
  *
  * `GET /oai` on a host `OCULUS_PUBLIC_SITES` maps to a site answers the six
  * verbs (Identify, ListMetadataFormats, ListSets, ListIdentifiers,
- * ListRecords, GetRecord) with `oai_dc` only, and no sets. On any other
+ * ListRecords, GetRecord) with `oai_dc` only. Its sets (S-281, D-336) are
+ * the site's top-level archival units, `collection:<record ID>`. On any other
  * host it is the unknown path's 404. It is mounted only when
  * `OCULUS_OAI_ADMIN_EMAIL` names the address Identify must give.
  *
@@ -24,7 +25,8 @@
  * (in arguments) or dropped (in stored names).
  *
  * Choices (D-105): identifiers `oai:<host>:<record ID>`; datestamps to the
- * second, stored (S-041, D-108); `deletedRecord` `transient`; no sets; GET only (rule 5 needs an `Origin`
+ * second, stored (S-041, D-108); `deletedRecord` `transient`; a set per
+ * top-level collection (S-281); GET only (rule 5 needs an `Origin`
  * on POST); sealed resumption tokens of 25 records; each client address
  * may make `DEFAULT_RATE_LIMITS.oai` requests a minute (429 with
  * `Retry-After`), and a request holds one of the public pool's slots for
@@ -49,6 +51,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { isRecordId } from "@oculus/core";
 import {
   isDatabaseTimeout,
+  isOaiCollection,
+  listOaiCollections,
   listPublishedForOai,
   oaiRepository,
   oaiStoredStamp,
@@ -80,6 +84,8 @@ export const OAI_ADMIN_EMAIL_ENV = "OCULUS_OAI_ADMIN_EMAIL";
 
 /** Records (or headers) on one page of a list. */
 export const OAI_PAGE_SIZE = 25;
+/** Sets on one page of ListSets (S-281). */
+export const OAI_SETS_PAGE = 25;
 /** The most listed records one request reads, shown or held back. */
 export const OAI_MAX_SCAN = 200;
 /**
@@ -351,6 +357,20 @@ function windowOf(from: string | undefined, until: string | undefined): Window {
 interface Cursor {
   readonly window: Window;
   readonly after: OaiCandidate;
+  /** The collection a set's list is of (S-281). */
+  readonly collection?: string;
+}
+
+/** A set's spec for a collection (S-281, D-336): `collection:<record ID>`. */
+function setSpecFor(id: string): string {
+  return `collection:${id}`;
+}
+
+/** The collection a set spec names, or undefined (not one of ours). */
+function collectionOf(spec: string): string | undefined {
+  if (!spec.startsWith("collection:")) return undefined;
+  const id = spec.slice("collection:".length);
+  return isRecordId(id) ? id : undefined;
 }
 
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -365,12 +385,34 @@ class TokenSeal {
   private readonly key = randomBytes(32);
 
   seal(cursor: Cursor, site: string): string {
-    const plain = [
-      cursor.window.from ?? "",
-      cursor.window.before ?? "",
-      cursor.after.stamp,
-      cursor.after.id,
-    ];
+    return this.sealParts(
+      [
+        "list",
+        cursor.window.from ?? "",
+        cursor.window.before ?? "",
+        cursor.after.stamp,
+        cursor.after.id,
+        cursor.collection ?? "",
+      ],
+      site,
+    );
+  }
+
+  /** ListSets' place (S-281): the last collection a page read. */
+  sealSets(after: string, site: string): string {
+    return this.sealParts(["sets", after], site);
+  }
+
+  openSets(token: string, site: string): string {
+    const plain = this.openParts(token, site);
+    const [kind, after] = plain;
+    if (plain.length !== 2 || kind !== "sets" || after === undefined || !isRecordId(after)) {
+      return fail("badResumptionToken");
+    }
+    return after;
+  }
+
+  private sealParts(plain: readonly string[], site: string): string {
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", this.key, nonce);
     // Tied to the site: another site's token is refused.
@@ -379,7 +421,7 @@ class TokenSeal {
     return Buffer.concat([nonce, body, cipher.getAuthTag()]).toString("base64url");
   }
 
-  open(token: string, site: string): Cursor {
+  private openParts(token: string, site: string): string[] {
     if (!/^[A-Za-z0-9_-]{40,400}$/.test(token)) return fail("badResumptionToken");
     const bytes = Buffer.from(token, "base64url");
     if (bytes.toString("base64url") !== token || bytes.length < 29) {
@@ -398,10 +440,23 @@ class TokenSeal {
     } catch {
       return fail("badResumptionToken");
     }
-    if (!Array.isArray(plain) || plain.length !== 4 || !plain.every((p) => typeof p === "string")) {
+    if (!Array.isArray(plain) || !plain.every((p) => typeof p === "string")) {
       return fail("badResumptionToken");
     }
-    const [from, before, stamp, id] = plain as [string, string, string, string];
+    return plain;
+  }
+
+  open(token: string, site: string): Cursor {
+    const plain = this.openParts(token, site);
+    if (plain.length !== 6 || plain[0] !== "list") return fail("badResumptionToken");
+    const [, from, before, stamp, id, collection] = plain as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
     const stampOk = (value: string): boolean =>
       STAMP.test(value) &&
       !Number.isNaN(Date.parse(value)) &&
@@ -410,13 +465,15 @@ class TokenSeal {
       (from !== "" && !stampOk(from)) ||
       (before !== "" && !stampOk(before)) ||
       !stampOk(stamp) ||
-      !isRecordId(id)
+      !isRecordId(id) ||
+      (collection !== "" && !isRecordId(collection))
     ) {
       return fail("badResumptionToken");
     }
     return {
       window: { ...(from === "" ? {} : { from }), ...(before === "" ? {} : { before }) },
       after: { stamp, id },
+      ...(collection === "" ? {} : { collection }),
     };
   }
 }
@@ -579,8 +636,15 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     return true;
   }
 
-  function header(host: string, id: string, stamp: string, deleted = false): string {
-    return `<header${deleted ? ' status="deleted"' : ""}>${element("identifier", identifierFor(host, id))}${element("datestamp", secondsOf(stamp))}</header>`;
+  function header(
+    host: string,
+    id: string,
+    stamp: string,
+    deleted = false,
+    collection?: string,
+  ): string {
+    const set = collection === undefined ? "" : element("setSpec", setSpecFor(collection));
+    return `<header${deleted ? ' status="deleted"' : ""}>${element("identifier", identifierFor(host, id))}${element("datestamp", secondsOf(stamp))}${set}</header>`;
   }
 
   /** The staff reads' time limit (S-043a), as the public reads'. */
@@ -695,7 +759,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     verb: "ListIdentifiers" | "ListRecords",
     args: Record<string, string>,
   ): Promise<string> {
-    let cursor: { window: Window; after?: OaiCandidate };
+    let cursor: { window: Window; after?: OaiCandidate; collection?: string };
     const token = args.resumptionToken;
     if (token !== undefined) {
       // resumptionToken is exclusive (OAI-PMH §3.5).
@@ -704,9 +768,31 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     } else {
       if (args.metadataPrefix === undefined) return fail("badArgument", false);
       if (args.metadataPrefix !== OAI_DC_PREFIX) return fail("cannotDisseminateFormat");
-      if (args.set !== undefined) return fail("noSetHierarchy");
-      cursor = { window: windowOf(args.from, args.until) };
+      const window = windowOf(args.from, args.until);
+      let collection: string | undefined;
+      if (args.set !== undefined) {
+        // A set is a collection the site shows now (S-281): shown when the
+        // pass last ran, and read again through the public reader, so a set
+        // of a collection public output holds back lists nothing (as an
+        // unknown set), and says nothing of where its records sit.
+        collection = collectionOf(args.set);
+        if (
+          collection === undefined ||
+          !(await isOaiCollection(
+            options.db,
+            site.organizationId,
+            site.siteId,
+            collection,
+            staffRead,
+          )) ||
+          (await publicRecord(site, collection)) === undefined
+        ) {
+          return fail("noRecordsMatch");
+        }
+      }
+      cursor = { window, ...(collection === undefined ? {} : { collection }) };
     }
+    const collection = cursor.collection;
     const shown: string[] = [];
     let after = cursor.after;
     let scanned = 0;
@@ -733,6 +819,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         candidates = await listPublishedForOai(options.db, site.organizationId, site.siteId, {
           ...cursor.window,
           ...(after === undefined ? {} : { after }),
+          ...(collection === undefined ? {} : { collection }),
           limit: want,
           timeLimitMs: Math.max(
             1,
@@ -765,7 +852,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           // (OAI-PMH §2.5.1); nothing to read.
           scanned += 1;
           after = candidate;
-          const gone = header(host, candidate.id, candidate.stamp, true);
+          const gone = header(host, candidate.id, candidate.stamp, true, collection);
           shown.push(verb === "ListIdentifiers" ? gone : `<record>\n${gone}\n</record>`);
           continue;
         }
@@ -844,8 +931,8 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         if (output === undefined) continue;
         shown.push(
           verb === "ListIdentifiers"
-            ? header(host, candidate.id, candidate.stamp)
-            : `<record>\n${header(host, candidate.id, candidate.stamp)}\n${metadata(output.oaiDcXml)}\n</record>`,
+            ? header(host, candidate.id, candidate.stamp, false, collection)
+            : `<record>\n${header(host, candidate.id, candidate.stamp, false, collection)}\n${metadata(output.oaiDcXml)}\n</record>`,
         );
       }
     }
@@ -856,13 +943,79 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     if (!exhausted && after !== undefined) {
       resumption = element(
         "resumptionToken",
-        tokens.seal({ window: cursor.window, after }, `${site.organizationId}:${site.siteId}`),
+        tokens.seal(
+          { window: cursor.window, after, ...(collection === undefined ? {} : { collection }) },
+          `${site.organizationId}:${site.siteId}`,
+        ),
       );
     } else if (token !== undefined) {
       // The last page of a list that was resumed ends with an empty token.
       resumption = "<resumptionToken/>";
     }
     return [`<${verb}>`, ...shown, ...(resumption === "" ? [] : [resumption]), `</${verb}>`].join(
+      "\n",
+    );
+  }
+
+  /**
+   * ListSets (S-281, D-336): the site's top-level collections, `OAI_SETS_PAGE`
+   * a page by ID, each read through the public reader first and named by
+   * its public title; one public output holds back is left out, ID and all.
+   * A site with none answers `noSetHierarchy`.
+   */
+  async function listSets(site: PublicSite, args: Record<string, string>): Promise<string> {
+    const token = args.resumptionToken;
+    const seal = `${site.organizationId}:${site.siteId}`;
+    let after = token === undefined ? undefined : tokens.openSets(token, seal);
+    const sets: string[] = [];
+    let exhausted = false;
+    const deadline = clock() + pageTimeLimitMs;
+    const requestEnd = Date.now() + requestBudgetMs;
+    let read = 0;
+    while (sets.length < OAI_SETS_PAGE && read < OAI_MAX_SCAN && !exhausted) {
+      if (read > 0 && (clock() >= deadline || requestEnd - Date.now() < 1)) break;
+      const want = Math.min(OAI_SETS_PAGE - sets.length + 5, OAI_MAX_SCAN - read, 100);
+      const ids = await listOaiCollections(options.db, site.organizationId, site.siteId, {
+        ...(after === undefined ? {} : { after }),
+        limit: want,
+        ...staffRead,
+      });
+      if (ids.length < want) exhausted = true;
+      for (const id of ids) {
+        if (sets.length >= OAI_SETS_PAGE) {
+          exhausted = false;
+          break;
+        }
+        const capMs = requestEnd - Date.now();
+        if (read > 0 && (capMs < 1 || clock() >= deadline)) {
+          exhausted = false;
+          break;
+        }
+        let output: Awaited<ReturnType<typeof publicRecord>>;
+        try {
+          output = await publicRecord(site, id, capMs, true);
+        } catch (thrown) {
+          // The page's first read running out of time is busy; a later one
+          // ends the page before it, to be read first next time.
+          if (read === 0 || !isDatabaseTimeout(thrown)) throw thrown;
+          exhausted = false;
+          break;
+        }
+        read += 1;
+        after = id;
+        if (output === undefined) continue;
+        const title = output.dublinCore.title?.[0] ?? "Untitled collection";
+        sets.push(`<set>${element("setSpec", setSpecFor(id))}${element("setName", title)}</set>`);
+      }
+    }
+    if (sets.length === 0 && exhausted && token === undefined) return fail("noSetHierarchy");
+    let resumption = "";
+    if (!exhausted && after !== undefined) {
+      resumption = element("resumptionToken", tokens.sealSets(after, seal));
+    } else if (token !== undefined) {
+      resumption = "<resumptionToken/>";
+    }
+    return ["<ListSets>", ...sets, ...(resumption === "" ? [] : [resumption]), "</ListSets>"].join(
       "\n",
     );
   }
@@ -892,9 +1045,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         return formats();
       }
       case "ListSets":
-        return args.resumptionToken === undefined
-          ? fail("noSetHierarchy")
-          : fail("badResumptionToken");
+        return listSets(site, args);
       case "GetRecord":
         return getRecord(site, host, args);
       case "ListIdentifiers":
