@@ -100,6 +100,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           <TextLink href={`/sites/${props.siteId}/records/new?kind=agent`}>
             + New person, family or organization
           </TextLink>
+          <TextLink href={`/sites/${siteId}/data-cleaning`}>Data cleaning</TextLink>
         </div>
       </div>
       <EacCpfImport siteId={props.siteId} />

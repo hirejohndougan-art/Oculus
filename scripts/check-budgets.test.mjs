@@ -10,9 +10,10 @@ function file(path, text) {
   mkdirSync(join(root, path, ".."), { recursive: true });
   writeFileSync(join(root, path), text);
 }
-function build({ js = "x", deedAtStart = false } = {}) {
+function build({ js = "x", icons = "y", deedAtStart = false } = {}) {
   root = mkdtempSync(join(tmpdir(), "oculus-budgets-"));
   file("packages/admin/dist/assets/index.js", js);
+  file("packages/admin/dist/assets/artifact-icon-drawings-AbC123.js", icons);
   file("packages/admin/dist/assets/index.css", "body{}");
   file("packages/api/dist/cgi.js", 'import { a } from "./a.js";\nimport fastify from "fastify";\n');
   file("packages/api/dist/a.js", 'export { b } from "@oculus/service";\nimport "node:fs";\n');
@@ -27,7 +28,13 @@ function build({ js = "x", deedAtStart = false } = {}) {
     'import {\n  PDFDocument,\n  rgb,\n} from "pdf-lib";\nimport fontkit from "@pdf-lib/fontkit";\n',
   );
 }
-const budgets = { adminJsGzipBytes: 1024, adminCssGzipBytes: 1024, startupModules: 10 };
+const budgets = {
+  adminJsGzipBytes: 1024,
+  adminCssGzipBytes: 1024,
+  adminIconsGzipBytes: 1024,
+  startupModules: 10,
+};
+const bulky = Array.from({ length: 4000 }, (_, i) => `v${String(i * 7919)}`).join(";");
 
 describe("the shared-hosting budgets (S-188b)", () => {
   afterEach(() => {
@@ -62,6 +69,17 @@ describe("the shared-hosting budgets (S-188b)", () => {
     const { problems } = checkBudgets(root, { ...budgets, startupModules: 2 });
     expect(problems.join("\n")).toContain("The admin's JavaScript is");
     expect(problems.join("\n")).toContain("over its budget of 2");
+  });
+
+  it("holds the artifact icons' drawings to their own budget, apart from the admin's", () => {
+    build({ icons: bulky });
+    const { problems, facts } = checkBudgets(root, budgets);
+    expect(problems.join("\n")).toContain("The artifact icons' drawings are");
+    expect(problems.join("\n")).not.toContain("The admin's JavaScript is");
+    expect(facts.join("\n")).toContain("artifact icon drawings:");
+    rmSync(root, { recursive: true, force: true });
+    build({ js: bulky });
+    expect(checkBudgets(root, budgets).problems.join("\n")).not.toContain("icons' drawings");
   });
 
   it("says when the server isn't built", () => {

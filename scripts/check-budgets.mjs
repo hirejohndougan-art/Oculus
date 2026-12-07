@@ -3,6 +3,8 @@
 //
 // 1. The admin's bundle: its JavaScript and CSS, gzipped (what a browser
 //    downloads on a first visit), against budgets with headroom over today.
+//    The artifact icons' drawings (T-124, D-294) are a file of their own,
+//    loaded after the first screen, with a budget of their own.
 // 2. What one-request mode loads to answer any request (SH-1: every request
 //    starts Oculus afresh): the static import graph of packages/api/dist/
 //    cgi.js and always-on.js. Packages only some requests need (deed PDFs)
@@ -22,6 +24,8 @@ export const BUDGETS = {
   // 2026-12-07: 430 KB of JavaScript and 8 KB of CSS, gzipped.
   adminJsGzipBytes: 480 * 1024,
   adminCssGzipBytes: 12 * 1024,
+  // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
+  adminIconsGzipBytes: 112 * 1024,
   // 2026-12-07: 297 of Oculus's own modules for cgi.js and always-on.js.
   startupModules: 330,
 };
@@ -29,12 +33,21 @@ export const BUDGETS = {
 /** Packages that must be loaded only when used, never at start-up. */
 export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit"];
 
-/** Gzipped sizes of the admin's built JavaScript and CSS. */
+/** The artifact icons' drawings, a file of their own (D-294). */
+const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
+
+/** Gzipped sizes of the admin's built JavaScript (the icon drawings apart) and CSS. */
 export function adminBundle(root) {
   const assets = join(root, "packages", "admin", "dist", "assets");
-  const sizes = { js: 0, css: 0, files: 0 };
+  const sizes = { js: 0, css: 0, icons: 0, files: 0 };
   for (const name of readdirSync(assets)) {
-    const kind = name.endsWith(".js") ? "js" : name.endsWith(".css") ? "css" : undefined;
+    const kind = ICON_DRAWINGS.test(name)
+      ? "icons"
+      : name.endsWith(".js")
+        ? "js"
+        : name.endsWith(".css")
+          ? "css"
+          : undefined;
     if (kind === undefined) continue;
     sizes[kind] += gzipSync(readFileSync(join(assets, name)), { level: 9 }).length;
     sizes.files += 1;
@@ -89,6 +102,14 @@ export function checkBudgets(root, budgets = BUDGETS) {
   if (bundle.js > budgets.adminJsGzipBytes) {
     problems.push(
       `The admin's JavaScript is ${String(Math.round(bundle.js / 1024))} KB gzipped, over its budget of ${String(budgets.adminJsGzipBytes / 1024)} KB: load the new screens with import() (code splitting), or raise the budget in scripts/check-budgets.mjs with a reason in the commit.`,
+    );
+  }
+  facts.push(
+    `artifact icon drawings: ${String(Math.round(bundle.icons / 1024))} KB gzipped, loaded after the first screen (budget ${String(budgets.adminIconsGzipBytes / 1024)} KB)`,
+  );
+  if (bundle.icons > budgets.adminIconsGzipBytes) {
+    problems.push(
+      `The artifact icons' drawings are ${String(Math.round(bundle.icons / 1024))} KB gzipped, over their budget of ${String(budgets.adminIconsGzipBytes / 1024)} KB: simplify the newest drawings, or raise the budget in scripts/check-budgets.mjs with a reason in the commit.`,
     );
   }
   if (bundle.css > budgets.adminCssGzipBytes) {

@@ -38,6 +38,7 @@ import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
+import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
@@ -1131,6 +1132,7 @@ function Editor(props: EditorProps) {
 
         {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
         {reply?.record.kind === "agent" ? <EacCpfPanel recordId={reply.record.id} /> : null}
+        {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
 
         {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
         {reply !== undefined ? (

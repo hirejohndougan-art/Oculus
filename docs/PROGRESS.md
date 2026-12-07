@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 10:52 CT — E4 — T-138e1 The Data Cleaning screen
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: db data-cleaning.ts (LC terms with no URI, link labels that differ, in SQL from records' own fields); service data-cleaning.ts (scoped as the Authorities screen); `GET /api/data-cleaning`; the admin's Data cleaning page, linked from Authorities; stale-label spaces now match core's `\s` whatever the database's locale
+- Decisions: D-298
+- Review: an independent subagent: safe; two paging bugs (unstable order, a next page past the deepest) and the space-matching gap fixed with tests
+- Gate: PASS (npm run gate on autopilot/T-138e1 with main as of 10:03 CT: tests_passing 8498); main then gained E1's containers and I1's icons, merged in with typecheck, lint, format and the touched tests passing (full gate not re-run; baseline kept at main's 8509)
+- Next: T-138e2 (reconcile free-text names)
+
+## 2026-12-07 10:36 CT — E1 — T-133a to T-133f3 Container management (all but labels and EAD import)
+- Result: done (merged, not reviewed in Stage 3; T-133a, T-133b, T-133f1 and T-133f3 risky)
+- What changed: containers on storage locations (type, indicator, barcode, profile), container profiles (migration 0306), a record's folder in its box, barcode look-up and box contents; staff API routes; the Storage screen, a container's page, the shelf report, All containers (bulk change, merge, CSV); calculate extent and a Storage panel on the record page
+- Decisions: D-290
+- Review: independent subagents on T-133a, T-133b and T-133f1: all findings fixed with tests (see REVIEW-LATER.md)
+- Gate: PASS (npm run gate on autopilot/T-133f3 at af824862, 2026-12-07 10:30 CT): tests_passing 8509 (main's floor 8492); main then gained the Authorities work and icons: merged in under the lock (staff-api.ts routes side by side), typecheck, Prettier, lint and targeted tests (81) passed
+- Next: T-133e1 (built, on its way); T-133d needs Code 128's symbol table read from a source this run couldn't fetch; T-133e2, T-133e3
+
+## 2026-12-07 10:13 CT — I1 — T-124a to T-124h Artifact icons: the 779 colour variations replaced by drawings
+- Result: merged, not reviewed (REVIEW-LATER.md; none risky)
+- What changed: eight batches of new drawings (tools/artifact-icons/batch1.py to batch8.py, 779 in all, real objects a museum, archive or historical society holds, none repeating another), so all 1,100 icons are drawings of their own; every old variation id answers as an alias of the drawing that replaced it (aliases.py, checked on every build); the admin loads the drawings as a file of their own after the first screen, with their own budget (admin JavaScript 458 KB to 419 KB; drawings 103 KB of 112 KB)
+- Decisions: D-294; S-243 filed (public sites: load the drawings only for the icon route)
+- Review: none (Stage 2b rule: merged, not reviewed); every drawing looked at on a contact sheet before it went in
+- Gate: PASS (npm run gate on i1-batch, autopilot/T-124h with main as of 09:36 CT): tests_passing 8467 (floor then 8463; main's floor is now 8492 from T-138a, left as is), admin 419 KB, icon drawings 103 KB; then main gained T-138a (code): merged in under the lock, typecheck, format:check and the icon, budget and admin icon tests passed
+- Next: S-243; T-124i (choosing icons) can now offer 1,100 different pictures
+
 ## 2026-12-07 10:02 CT — E4 — T-138a The Authorities screen
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core authorities.ts (kinds, attention marks, name key for likely duplicates, authority-file hosts); db authorities.ts (authorities with link counts, records linking to one, counted in SQL from records' own fields); service authorities.ts (scoped as the items list; `wholeSites` moved to access.ts); `GET /api/authorities` and `/api/authorities/:id/uses`; the admin's Authorities screen and an authority's page; "Open the linked record" in the record editor

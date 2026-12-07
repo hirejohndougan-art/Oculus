@@ -10,6 +10,9 @@
  * - `GET /api/authorities/:id/uses?after=&limit=`: `{ authority, records,
  *   next }`, the records linking to one. Another site's or organization's
  *   record, an item record and a missing one all answer `404`.
+ * - `GET /api/data-cleaning?report=terms|labels&after=&limit=` (T-138e1,
+ *   D-298): `{ report, entries, total, next }`, LC terms with no URI or
+ *   link labels that differ, on the working site.
  *
  * Reads only; staff search's rate bucket. Every value in a reply is data:
  * nothing here is rendered as markup.
@@ -76,6 +79,29 @@ export function authorityApiRoutes(shared: Shared): OculusRoute[] {
         });
         if (!result.ok) return refused(result, reply, log);
         return { ...result.value, next: result.value.next ?? null };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/data-cleaning",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const report = queryText(request, "report");
+        const after = queryText(request, "after");
+        const limit = queryNumber(request, "limit", 100);
+        if (
+          (report !== undefined && report !== "terms" && report !== "labels") ||
+          (after !== undefined && !AFTER.test(after))
+        ) {
+          throw new Refusal(400, "bad_query");
+        }
+        const result = await service.dataCleaning(context, {
+          ...(report === undefined ? {} : { report }),
+          ...(after === undefined ? {} : { after }),
+          ...(limit === undefined ? {} : { limit }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        const { next, ...rest } = result.value;
+        return { ...rest, next: next === undefined ? null : String(next) };
       }),
     },
   ];

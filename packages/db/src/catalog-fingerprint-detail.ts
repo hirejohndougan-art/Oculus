@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0305_public_search_research.sql";
+export const CATALOG_DETAIL_MIGRATION = "0306_container_profiles.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -126,6 +126,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "99aff17166f1eff0",
     site_visitor_unlocks: "4b81f17fdda49d15",
     sites: "e7cd749820df0b8d",
+    storage_container_profiles: "da3189f848f91de3",
     storage_levels: "cfbea7888a517767",
     storage_locations: "7235fea075ee997d",
     storage_moves: "dba3827079a1b028",
@@ -260,6 +261,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "0fdb31d7a899c033",
     site_visitor_unlocks: "b148147140c96eaa",
     sites: "14e18096417ca7c1",
+    storage_container_profiles: "840b9082a268e798",
     storage_levels: "74e4c8dd5c8dfbc2",
     storage_locations: "17885f990dd57d88",
     storage_moves: "13419d6e7d557440",
@@ -309,7 +311,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_sites: "a8aa423ff6160e36",
     deed_template_versions: "1664adc16bdcb1bc",
     deed_templates: "b4689b45f46965da",
-    definition_events: "dcc7e9b33e85f6eb",
+    definition_events: "f57577bdba2f8efb",
     desktop_install: "df01f57c9c12e1fa",
     donor_contacts: "109ea9c08e4283f4",
     dublin_core_mappings: "c69781a626c7070f",
@@ -394,6 +396,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "afee0d5554eeaf91",
     site_visitor_unlocks: "442be5443fcd19f0",
     sites: "0bdc18d6eda6ca07",
+    storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
     storage_locations: "9f64debbc7917fcd",
     storage_moves: "03ff9dc225dcafd8",
@@ -526,8 +529,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "1ab2c0e94d50f33a",
     site_visitor_unlocks: "9768e6a048f2eacf",
     sites: "866b33086a7fb71c",
+    storage_container_profiles: "19be3922b95e2298",
     storage_levels: "45f1a40b79127397",
-    storage_locations: "f6f88eae6d20bdb2",
+    storage_locations: "c1060c55f7459e4f",
     storage_moves: "2470cc453fa3db56",
     stored_file_events: "b423dd27df5f95e0",
     stored_file_holds: "d559b862063ed412",
@@ -729,7 +733,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks_check_new: "fedf62876be96cf0",
     site_visitor_unlocks_fixed: "6a4bbc4dd0ad0bda",
     storage_moves_guard: "19bf1f2c6472293c",
-    storage_versioned_guard: "cee5ad8ea75e9376",
+    storage_versioned_guard: "e0e8eb5274b328fa",
     stored_content_kept: "411a5693064ab2a6",
     stored_content_same_size: "535b25ba5d9fc61a",
     stored_file_events_stamp: "5bb8ef7874e7342a",
@@ -840,6 +844,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "4e7f20f6f694d9a7",
     site_visitor_unlocks: "35dc792e7209bb84",
     sites: "e0c63a73d7d6ad84",
+    storage_container_profiles: "c59ec715704b3232",
     storage_levels: "6e17969e8a6789e3",
     storage_locations: "715ee10f81f8ef6e",
     storage_moves: "f13d8dfd6cf8977f",

@@ -272,6 +272,18 @@ export {
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
 export {
+  MAX_CLEANING_OFFSET,
+  MAX_CLEANING_PAGE,
+  lcTermsWithoutUri,
+  staleLinkLabels,
+} from "./data-cleaning.js";
+export type {
+  CleaningPage,
+  CleaningSites,
+  StaleLinkRow,
+  TermWithoutUriRow,
+} from "./data-cleaning.js";
+export {
   MAX_AUTHORITIES,
   MAX_LINKING_PAGE,
   MAX_RELATED_AGENTS,
@@ -695,6 +707,7 @@ export {
   readStorage,
   saveStorageLevels,
   saveStorageLocation,
+  saveContainerProfile,
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
