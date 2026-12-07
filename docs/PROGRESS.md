@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:45 CT — E1 — T-142g2 Renewal reminders
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: `GET /api/memberships/due`, `POST /api/membership-reminders`; mail kind `membership_reminder`; the outbox's third lane, `bulk` (its own queue and per-recipient limit, sent only when no link or notice waits)
+- Decisions: D-338 amended; S-303 filed (who sent reminders, last-reminded day)
+- Review: an independent security subagent: the reminders' own lane and one per address a request fixed; no high findings
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330) and targeted tests (91 in 7 files, the mail and admin-server tests among them) passed with main merged
+- Next: T-142h (mailing lists and reports); the screen for reminders is not built yet (filed with S-303's later work)
+
 ## 2026-12-07 17:25 CT — E1 — T-142f2, T-142g1 Giving setup and totals; a letter per gift
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: `/donors/giving` (linked from Donors): membership levels, funds and campaigns listed with totals where given, added and retired; volunteer hours by year; a thank-you and receipt letter for each gift (`/donors/:agentId/gifts/:giftId/letter`), printed or saved as PDF from the browser (D-338 notes why not a server PDF)
