@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 04:58 CT — C4 — S-199 Large uploads on shared hosting without running out of memory
+- Result: done (MERGED, NOT REVIEWED; risky)
+- What changed: index.php spools request bodies over 256 KiB to a private file in ~/.oculus-bodies and passes its path; cgi.ts and the always-running app check it (name, folder, O_NOFOLLOW, owner, mode, one link) and stream it into the route; answers over 256 KiB come back in a file index.php sends with readfile; cron sweeps leftovers; memory_limit out of the files cap when index.php spools; health screen text; README; S-224 filed. Branch autopilot/S-199.
+- Decisions: D-282
+- Review: two independent subagent reviews; every real finding fixed (see REVIEW-LATER), the rest filed (S-224) or noted
+- Gate: PASS on the branch (tests_passing 8218, was 8193) before main gained S-175, S-174, S-197; after merging them typecheck, Prettier, ESLint and the touched tests pass · npm audit clean
+- Next: John copies the new deploy/siteground/index.php into public_html, then tries the library's 4 to 84 MB PDFs; S-224
+
 ## 2026-12-07 06:05 CT — L2 — T-122 Show a published record on more than one site
 - Result: built, not reviewed
 - What changed: migration 0298 (`record_site_showings` and its log; `record_public_on_site` reads it; rows end on any change of state or home site), `record-site-showings.ts`, the service's `site-showings.ts`, four staff routes, "Show on these sites" in the record editor. Branch autopilot/T-122.
