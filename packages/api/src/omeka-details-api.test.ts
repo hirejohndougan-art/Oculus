@@ -101,7 +101,7 @@ describe("the Omeka details over HTTP (S-183)", () => {
   it("only a system manager plans or moves", async () => {
     for (const who of ["manager", "cataloger"]) {
       expect((await call("GET", URL_ITEM, who)).status).toBe(403);
-      const moved = await call("POST", URL_ITEM, who, { expectedTemplateVersion: 1 });
+      const moved = await call("POST", URL_ITEM, who, { expectedTemplateVersion: 1, records: [] });
       expect(moved.status).toBe(403);
     }
   });
@@ -114,11 +114,15 @@ describe("the Omeka details over HTTP (S-183)", () => {
     expect((plan.json.records as { recordId: string }[]).map((r) => r.recordId)).toEqual([
       recordId,
     ]);
-    expect(codes(await call("POST", URL_ITEM, "root", { expectedTemplateVersion: 7 }))).toEqual([
-      "version_conflict",
-    ]);
+    expect(
+      codes(await call("POST", URL_ITEM, "root", { expectedTemplateVersion: 7, records: [] })),
+    ).toEqual(["version_conflict"]);
     expect((await call("POST", URL_ITEM, "root", { other: 1 })).status).toBe(422);
-    const moved = await call("POST", URL_ITEM, "root", { expectedTemplateVersion: 1 });
+    const records = (plan.json.records as { recordId: string; version: number }[]).map((r) => ({
+      recordId: r.recordId,
+      version: r.version,
+    }));
+    const moved = await call("POST", URL_ITEM, "root", { expectedTemplateVersion: 1, records });
     expect(moved.status).toBe(200);
     expect(moved.json.records).toEqual([
       { recordId, outcome: "saved", fields: ["identifier", "format"] },

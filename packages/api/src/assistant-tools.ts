@@ -319,7 +319,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "move_omeka_details",
     description:
-      "Moves what plan_omeka_details showed: adds the missing public fields to the template and its Dublin Core mapping, then moves each record's named lines out of its staff notes into those fields. Every other line stays staff-only, and the rights are left alone. A published record whose organization reviews changes is sent for review instead of changed. Run plan_omeka_details first and pass its templateVersion.",
+      "Moves what plan_omeka_details showed: adds the missing public fields to the template and its Dublin Core mapping, then moves each record's named lines out of its staff notes into those fields. Every other line stays staff-only, and the rights are left alone. A published record whose organization reviews changes is sent for review instead of changed. Run plan_omeka_details first and pass its templateVersion and the records to move with their versions (leave out those waitingForReview).",
     input_schema: schema(
       {
         templateKey: { type: "string", description: "The template's key; item when left out." },
@@ -327,16 +327,30 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           type: "integer",
           description: "The templateVersion plan_omeka_details gave.",
         },
+        records: {
+          type: "array",
+          description:
+            "Up to 100 of the plan's records to move, each { recordId, version } exactly as plan_omeka_details gave them. A record changed since is not moved.",
+          items: {
+            type: "object",
+            properties: { recordId: RECORD_ID, version: { type: "integer" } },
+            required: ["recordId", "version"],
+          },
+        },
       },
-      ["expectedTemplateVersion"],
+      ["expectedTemplateVersion", "records"],
     ),
     kind: "risky",
-    summary: (input) => ({ templateKey: str(input, "templateKey") }),
+    summary: (input) => ({
+      templateKey: str(input, "templateKey"),
+      records: Array.isArray(input.records) ? input.records.length : 0,
+    }),
     run: async (service, context, input) =>
       outcome(
         await moveOmekaDetails(service, context, {
           ...(typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {}),
           expectedTemplateVersion: num(input, "expectedTemplateVersion"),
+          records: input.records,
         }),
       ),
   },

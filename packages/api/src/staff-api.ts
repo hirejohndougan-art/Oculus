@@ -2762,13 +2762,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/templates/:key/omeka-details",
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["expectedTemplateVersion"], reply);
+        const extra = onlyKeys(body, ["expectedTemplateVersion", "records"], reply);
         if (extra) return extra;
         // It adds public fields and shows values on published records (S-060a).
         recentSignIn(session);
         const result = await moveOmekaDetails(service, context, {
           templateKey: request.params.key ?? "",
           expectedTemplateVersion: body.expectedTemplateVersion,
+          records: body.records,
         });
         return answer(result, reply, (value) => value);
       }),

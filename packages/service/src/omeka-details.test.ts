@@ -239,6 +239,15 @@ async function world(review: boolean): Promise<World> {
 
 const as_ = (w: World, user: UserId) => ({ organizationId: w.org, actor: actorOf(user) });
 
+/** Plans, then moves every record the plan lists, as shown. */
+async function moveAll(me: { organizationId: OrganizationId; actor: string }) {
+  const plan = ok(await service.planOmekaDetails(me));
+  return moveOmekaDetails(service, me, {
+    expectedTemplateVersion: plan.templateVersion,
+    records: plan.records.map((r) => ({ recordId: r.recordId, version: r.version })),
+  });
+}
+
 /** What the public sites get for a record, with the stored mapping. */
 async function publicOf(w: World, record: CatalogRecord): Promise<unknown> {
   const out = ok(
@@ -255,7 +264,12 @@ describe("planOmekaDetails (S-183)", () => {
     const w = await world(false);
     expect(codes(await service.planOmekaDetails(as_(w, w.manager)))).toEqual(["not_permitted"]);
     expect(
-      codes(await moveOmekaDetails(service, as_(w, w.manager), { expectedTemplateVersion: 1 })),
+      codes(
+        await moveOmekaDetails(service, as_(w, w.manager), {
+          expectedTemplateVersion: 1,
+          records: [],
+        }),
+      ),
     ).toEqual(["not_permitted"]);
     const plan = ok(await service.planOmekaDetails(as_(w, w.root)));
     expect(plan.templateVersion).toBe(1);
@@ -297,9 +311,20 @@ describe("planOmekaDetails (S-183)", () => {
     expect(codes(await service.planOmekaDetails(me, { other: 1 }))).toEqual(["unknown_option"]);
     expect(codes(await service.planOmekaDetails(me, [] as never))).toEqual(["invalid_options"]);
     expect(codes(await moveOmekaDetails(service, me, {}))).toEqual(["invalid_version"]);
-    expect(codes(await moveOmekaDetails(service, me, { expectedTemplateVersion: 2 }))).toEqual([
-      "version_conflict",
+    expect(
+      codes(await moveOmekaDetails(service, me, { expectedTemplateVersion: 2, records: [] })),
+    ).toEqual(["version_conflict"]);
+    expect(codes(await moveOmekaDetails(service, me, { expectedTemplateVersion: 1 }))).toEqual([
+      "invalid_records",
     ]);
+    expect(
+      codes(
+        await moveOmekaDetails(service, me, {
+          expectedTemplateVersion: 1,
+          records: [{ recordId: "x", version: 1 }],
+        }),
+      ),
+    ).toEqual(["invalid_records"]);
   });
 });
 
@@ -308,13 +333,12 @@ describe("moveOmekaDetails (S-183)", () => {
     await ready();
     const w = await world(true);
     const me = as_(w, w.root);
-    const moved = ok(await moveOmekaDetails(service, me, { expectedTemplateVersion: 1 }));
+    const moved = ok(await moveAll(me));
     expect(moved.fieldsAdded).toHaveLength(9);
     expect(moved.templateVersion).toBe(2);
     expect(moved.mappingAdded).toContainEqual({ field: "rights_holder", term: "rightsHolder" });
     const outcome = Object.fromEntries(moved.records.map((r) => [r.recordId, r.outcome]));
     expect(outcome).toEqual({ [w.draft.id]: "saved", [w.published.id]: "proposed" });
-    expect(moved.remaining).toBe(0);
 
     // The template: public fields with their terms; the old ones as they were.
     const template = ok(await service.readTemplate(me, "item")).template;
@@ -357,16 +381,20 @@ describe("moveOmekaDetails (S-183)", () => {
     expect(again.fieldsToAdd).toEqual([]);
     expect(again.mappingToAdd).toEqual([]);
     expect(again.records.map((r) => r.recordId)).toEqual([w.published.id]);
-    const second = ok(await moveOmekaDetails(service, me, { expectedTemplateVersion: 2 }));
+    expect(again.records[0]?.waitingForReview).toBe(true);
+    const second = ok(await moveAll(me));
     expect(second.fieldsAdded).toEqual([]);
-    expect(second.records.map((r) => r.outcome)).toEqual(["already_pending"]);
+    // Never proposed twice.
+    expect(second.records.map((r) => r.outcome)).toEqual(["waiting_for_review"]);
+    const stillOne = ok(await service.listPendingChanges(me));
+    expect(stillOne.changes.filter((c) => c.recordId === w.published.id)).toHaveLength(1);
   });
 
   it("saves a published record at once when the organization doesn't review, and the public sees only the named values", async () => {
     await ready();
     const w = await world(false);
     const me = as_(w, w.root);
-    const moved = ok(await moveOmekaDetails(service, me, { expectedTemplateVersion: 1 }));
+    const moved = ok(await moveAll(me));
     expect(moved.records.every((r) => r.outcome === "saved")).toBe(true);
     const out = JSON.stringify(await publicOf(w, w.published));
     expect(out).toContain("DS24C41N0116");
@@ -374,5 +402,60 @@ describe("moveOmekaDetails (S-183)", () => {
     expect(out).not.toContain(PRIVATE_LINE);
     expect(out).not.toContain("Copied from Omeka");
     expect(out).not.toContain("Free Use");
+  });
+
+  it("moves only what the plan showed: a record changed since is left alone", async () => {
+    await ready();
+    const w = await world(false);
+    const me = as_(w, w.root);
+    const plan = ok(await service.planOmekaDetails(me));
+    const shown = plan.records.find((r) => r.recordId === w.draft.id);
+    const read = ok(await service.readRecord(me, w.draft.id));
+    ok(
+      await service.updateRecord(
+        me,
+        w.draft.id,
+        {
+          ...read.record,
+          fields: { ...read.record.fields, staff_notes: `${NOTES}\nIdentifier: ADDED-LATER` },
+        },
+        { expectedVersion: read.version },
+      ),
+    );
+    const moved = ok(
+      await moveOmekaDetails(service, me, {
+        expectedTemplateVersion: plan.templateVersion,
+        records: [{ recordId: w.draft.id, version: shown?.version ?? 0 }],
+      }),
+    );
+    expect(moved.records).toEqual([
+      { recordId: w.draft.id, outcome: "version_conflict", fields: [] },
+    ]);
+    const after = ok(await service.readRecord(me, w.draft.id)).record;
+    expect(after.fields.identifier).toBeUndefined();
+  });
+
+  it("publishes only the fields it added; a detail field already public but unmapped stays unmapped", async () => {
+    await ready();
+    const w = await world(false);
+    const me = as_(w, w.root);
+    const t = ok(await service.readTemplate(me, "item"));
+    ok(
+      await service.saveTemplate(
+        me,
+        { ...t.template, fields: [...t.template.fields, field("format", "text", "public", true)] },
+        { expectedVersion: t.version, confirmPublished: true },
+      ),
+    );
+    const plan = ok(await service.planOmekaDetails(me));
+    expect(plan.unmappedFields).toEqual(["format"]);
+    expect(plan.mappingToAdd.map((e) => e.field)).not.toContain("format");
+    const moved = ok(await moveAll(me));
+    expect(moved.mappingAdded.map((e) => e.field)).not.toContain("format");
+    const mapping = ok(await service.readDublinCoreMapping(me, "item")).mapping as {
+      entries: { field: string }[];
+    };
+    expect(mapping.entries.map((e) => e.field)).not.toContain("format");
+    expect(JSON.stringify(await publicOf(w, w.published))).not.toContain("Photograph");
   });
 });
