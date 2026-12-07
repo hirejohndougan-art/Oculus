@@ -212,6 +212,7 @@ export {
   CALLING_THREAD_MAX_BYTES,
   CALLING_THREAD_MAX_UNITS,
   eadOnCallingThread,
+  eadReadsOnCallingThread,
 } from "./ead-offthread.js";
 export type { EadImportJobStarted, EadImportJobStatus, EadJobState } from "./ead-import-jobs.js";
 export type {

@@ -58,6 +58,30 @@ export function eadOnCallingThread(on: boolean): void {
   onCallingThread = on;
 }
 
+/** Whether EAD files are read on the calling thread here (for messages and tests). */
+export function eadReadsOnCallingThread(): boolean {
+  return onCallingThread;
+}
+
+/** Component tags (`<c>`, `<c01>` to `<c12>`, any prefix), counted in the raw bytes. */
+const COMPONENT_TAG = /<(?:[A-Za-z_][\w.-]*:)?c(?:0[1-9]|1[0-2])?[\s>/]/g;
+
+/**
+ * The units a file describes, counted from its raw bytes without parsing it
+ * (S-174 review): every component tag plus the archival description. A
+ * tag inside a comment or CDATA counts too, so it can only be too high;
+ * a file in UTF-16 counts none and is left to the reader's own count.
+ */
+export function estimateUnits(content: Uint8Array): number {
+  const text = Buffer.from(content.buffer, content.byteOffset, content.byteLength).toString(
+    "latin1",
+  );
+  let count = 0;
+  COMPONENT_TAG.lastIndex = 0;
+  while (COMPONENT_TAG.exec(text) !== null) count += 1;
+  return count + 1;
+}
+
 export type EadPlanResult =
   | { readonly ok: true; readonly plan: EadImportPlan }
   | { readonly ok: false; readonly stage: "read" | "plan"; readonly issues: readonly Issue[] }
@@ -105,6 +129,15 @@ function planOnCallingThread(job: EadPlanJob): EadPlanResult {
     };
   }
   const limit = Math.min(job.maxUnits, CALLING_THREAD_MAX_UNITS);
+  // Counted before the file is parsed: on this thread nothing can stop the
+  // parse once it starts, and a file just under the size limit can hold
+  // over 100,000 small units (several seconds and hundreds of MB).
+  const estimate = estimateUnits(job.content);
+  if (estimate > limit) {
+    return limit < job.maxUnits
+      ? { ok: false, tooManyUnits: estimate, limit }
+      : { ok: false, tooManyUnits: estimate };
+  }
   const result = planInThread({ ...job, maxUnits: limit });
   return "tooManyUnits" in result && limit < job.maxUnits ? { ...result, limit } : result;
 }

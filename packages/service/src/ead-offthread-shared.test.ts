@@ -28,6 +28,7 @@ const {
   CALLING_THREAD_MAX_BYTES,
   CALLING_THREAD_MAX_UNITS,
   eadOnCallingThread,
+  estimateUnits,
   planInThread,
   runEadPlan,
 } = await import("./ead-offthread.js");
@@ -96,6 +97,22 @@ describe("one-request mode: the calling thread, no worker (S-174)", () => {
     // A caller whose own limit is lower keeps its own message (no `limit`).
     const own = await runEadPlan({ content: bytes(many(30)), maxUnits: 10, options });
     expect(own).toEqual({ ok: false, tooManyUnits: 31 });
+  });
+
+  it("counts units from the raw bytes and refuses before parsing anything (review)", async () => {
+    eadOnCallingThread(true);
+    expect(estimateUnits(bytes(many(30)))).toBe(31);
+    expect(
+      estimateUnits(
+        bytes('<e:ead><e:c01><e:c02 level="file"></e:c02></e:c01><c/><cx/><chronlist>'),
+      ),
+    ).toBe(4);
+    // Not XML past its first component: a parse would refuse it, so the
+    // refusal can only have come from the count.
+    const n = CALLING_THREAD_MAX_UNITS + 1;
+    const unparsable = bytes(`${'<c level="file">'.repeat(n)}<<<`);
+    const result = await runEadPlan({ content: unparsable, maxUnits: 25_000, options });
+    expect(result).toEqual({ ok: false, tooManyUnits: n + 1, limit: CALLING_THREAD_MAX_UNITS });
   });
 
   it("off, a refused worker refuses the one file, never the server", async () => {
