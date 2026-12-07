@@ -6,6 +6,7 @@
  * that doesn't exist, without asking the server. Items shared with the
  * site (T-041e) have a list and a read-only view of their own.
  */
+import { RapidEntry } from "../records/RapidEntry";
 import type { ReactNode } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
@@ -144,6 +145,26 @@ export function SiteAuthority() {
             <h1 className={styles.pageTitle}>Authority not found</h1>
             <Note tone="amber">There is no such authority on this site.</Note>
             <TextLink href={`/sites/${site.siteId}/authorities`}>Back to authorities</TextLink>
+          </>
+        )
+      }
+    />
+  );
+}
+
+/** `/sites/:siteId/records/:recordId/rapid-entry` (T-153b). */
+export function SiteRapidEntry() {
+  const { recordId } = useParams();
+  return (
+    <SiteGuard
+      render={(site) =>
+        isRecordId(recordId) ? (
+          <RapidEntry key={recordId} siteId={site.siteId} recordId={recordId} />
+        ) : (
+          <>
+            <h1 className={styles.pageTitle}>Record not found</h1>
+            <Note tone="amber">There is no such record, or it isn't one you can open.</Note>
+            <TextLink href={`/sites/${site.siteId}`}>Back to item records</TextLink>
           </>
         )
       }

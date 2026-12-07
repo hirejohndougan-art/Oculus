@@ -1115,6 +1115,13 @@ function Editor(props: EditorProps) {
           />
         ) : null}
 
+        {reply?.record.kind === "archival_unit" && can.edit ? (
+          <p>
+            <TextLink href={`/sites/${siteId}/records/${reply.record.id}/rapid-entry`}>
+              Add many records below this one
+            </TextLink>
+          </p>
+        ) : null}
         {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
         {reply === undefined ? null : <StoragePanel recordId={reply.record.id} />}
 
