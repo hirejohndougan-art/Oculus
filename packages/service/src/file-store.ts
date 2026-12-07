@@ -31,8 +31,10 @@
  * the temporary name and fsyncs the folders, all before the lock is
  * released, so a stored copy has exactly one link. If the content is
  * already there it is kept only when it is a regular file with one link,
- * owned by us, of the same size and SHA-256; anything else is replaced in
- * one step by rename. Nothing is ever written in place. `discard` removes
+ * owned by us, of the same size and SHA-256 (hashed by `inspect` before the
+ * lock, and still the same size, time and inode under it; nothing is hashed
+ * under the lock, S-171); anything else is replaced in one step by rename.
+ * Nothing is ever written in place. `discard` removes
  * the temporary file and releases its share of the organization's total.
  *
  * **The folder belongs to one install**: a marker file in its root
@@ -294,9 +296,11 @@ export interface FileStore {
   inspect(file: ReceivedFile): Promise<PlaceCheck | undefined>;
   /**
    * Puts the received bytes at their content path (see the module header).
-   * With `prior` (from `inspect`), nothing is hashed: a copy there that
-   * still matches it is kept if it was the same content, and anything else
-   * is replaced by the received bytes. Without, the copy there is hashed.
+   * Nothing is hashed (it runs under the organization's file lock, S-171):
+   * with `prior` (from `inspect`), a copy there that still matches it (size,
+   * time and inode) is kept if it was the same content; anything else, and
+   * any copy there when there is no `prior`, is replaced by the received
+   * bytes.
    */
   place(file: ReceivedFile, prior?: PlaceCheck): Promise<"stored" | "already_stored">;
   /** Removes the temporary file and releases its share; safe to call more than once. */
@@ -1440,9 +1444,15 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
           return "stored";
         }
       }
-      // Already there: keep it only if it is surely the same content. With
-      // `prior`, by the hash taken before the lock (S-052 second review: no
-      // hashing under it), if the copy is still the one hashed.
+      // Already there: keep it only if it is surely the same content, by
+      // the hash `inspect` took before the lock (S-052 second review), if
+      // the copy is still the one hashed: same size, time and inode. Nothing
+      // is hashed here, under the organization's file lock (S-171): with a
+      // very large file, other attaches in the organization would meet the
+      // staff pool's 10 s lock limit. Without `prior` (nothing was there
+      // when `inspect` looked, or it couldn't hash it), whatever is there now
+      // is replaced by the received bytes, whose SHA-256 `receive` checked:
+      // the same content, put there in one step.
       const existing = await lstat(target, { bigint: true });
       const plain =
         existing.isFile() &&
@@ -1450,13 +1460,12 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         safeOwnership({ uid: Number(existing.uid), mode: Number(existing.mode) }) &&
         Number(existing.size) === file.size;
       const same =
-        prior === undefined
-          ? plain && (await hashFile(target)) === file.sha256
-          : plain &&
-            prior.same &&
-            prior.mtimeNs === existing.mtimeNs &&
-            prior.ino === existing.ino &&
-            prior.size === file.size;
+        prior !== undefined &&
+        plain &&
+        prior.same &&
+        prior.mtimeNs === existing.mtimeNs &&
+        prior.ino === existing.ino &&
+        prior.size === file.size;
       if (same) {
         await settle();
         return "already_stored";
