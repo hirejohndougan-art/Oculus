@@ -600,11 +600,7 @@ function mapUnit(
     const field = fields.get("storage_location");
     // Where things are is staff-only (D-040, D-290): a staff export writes
     // containers unmarked, so read back they stay out of public fields.
-    if (
-      field !== undefined &&
-      field.visibility === "staff" &&
-      (field.kind === "text" || field.kind === "long_text")
-    ) {
+    if (field?.visibility === "staff" && (field.kind === "text" || field.kind === "long_text")) {
       v.push("storage_location", text);
     } else {
       v.text("notes", text, true, "Location");
