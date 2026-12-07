@@ -1271,3 +1271,5 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+export { STARTER_PAGE_KEYS, starterSite } from "./starter-site.js";
+export type { StarterPageKey, StarterSite } from "./starter-site.js";
