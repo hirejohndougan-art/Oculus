@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 05:10 CT — J1 chat — S-175 Backups on shared hosting when pg_dump is missing or older than the server
+- Result: done (merged, not reviewed in Stage 3; its own independent review done)
+- What changed: backup.ts `toolCandidates`/`findToolsAtLeast` (PATH, versioned install folders, PG_BIN alone when set); host check uses the server's version; update.sh --migrate backs up into ~/oculus-backups first, or stops unless --host-backup-confirmed; README and D-271. Branch autopilot/S-175.
+- Decisions: D-271
+- Review: independent subagent review: no security hole; two bugs (an old or broken first pg_dump stopped the search before it ran) and relative PATH entries, fixed with tests
+- Gate: full gate on the branch before the review fixes: 8173 passed, 8 failed, all environment-only or flaky (also on main here); after fixes: targeted tests 428 passed, typecheck, lint, Prettier · npm audit not rerun
+- Next: L1 (T-130) builds on it; T-126 must use D-271's rule
+
 ## 2026-12-07 04:25 CT — L2 — T-123a Decision: data-only widget and section packs
 - Result: built, not reviewed (decision only, as the task says; T-123 split into T-123a to T-123d, T-123b waits on T-131b and T-131e)
 - What changed: D-283 (amends D-025 and D-132): what a pack may hold, the check before install, who installs, presets copied not linked, the signed directory. Branch autopilot/T-123a.
