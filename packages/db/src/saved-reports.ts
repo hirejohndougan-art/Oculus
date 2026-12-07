@@ -12,11 +12,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's privileges here (roles.ts). */
-export const SAVED_REPORT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    saved_reports: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-  });
+export { SAVED_REPORT_TABLE_PRIVILEGES } from "./roles.js";
 
 /** At most this many saved reports are listed for one person. */
 export const MAX_LISTED_REPORTS = 500;

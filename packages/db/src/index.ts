@@ -1324,24 +1324,6 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
-export {
-  AUTHORITY_MERGE_TABLE_PRIVILEGES,
-  MAX_MERGE_LINKERS,
-  insertMerge,
-  markMergeUndone,
-  readMerge,
-  recordsLinkingAnywhere,
-} from "./authority-merges.js";
-export type { MergeChange, StoredMerge } from "./authority-merges.js";
-export {
-  MAX_LISTED_REPORTS,
-  MAX_OWN_REPORTS,
-  SAVED_REPORT_TABLE_PRIVILEGES,
-  countOwnReports,
-  deleteSavedReport,
-  insertSavedReport,
-  listSavedReports,
-  readSavedReport,
-  updateSavedReport,
-} from "./saved-reports.js";
-export type { StoredReport } from "./saved-reports.js";
+// Authority merges (T-138d1) and saved reports (T-143b) are subpaths,
+// `@oculus/db/authority-merges` and `@oculus/db/saved-reports`, loaded only
+// when used (one-request mode's start-up budget).

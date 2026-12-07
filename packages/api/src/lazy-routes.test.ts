@@ -1,0 +1,48 @@
+// Routes whose module loads on first use (one-request mode's start-up
+// budget): the lists in staff-api.ts match their modules' routes exactly,
+// none needing body handling decided before the handler, and a listed route
+// answers with its module's handler.
+import { describe, expect, it } from "vitest";
+import { authorityMergeApiRoutes } from "./authority-merge-api.js";
+import { savedReportApiRoutes } from "./saved-reports-api.js";
+import { AUTHORITY_MERGE_ROUTES, SAVED_REPORT_ROUTES, lazyRoutes } from "./staff-api.js";
+import type { OculusRoute } from "./routes.js";
+
+const shared = {
+  service: {} as never,
+  log: () => undefined,
+  signedIn: () => () => Promise.resolve("handled"),
+};
+
+const shape = (routes: readonly OculusRoute[]) =>
+  routes
+    .map((r) => ({ method: r.method, path: r.path }))
+    .sort((a, b) => `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`));
+
+describe("lazy routes", () => {
+  it("list exactly their modules' routes, none a form, credentials or upload route", () => {
+    for (const [listed, routes] of [
+      [SAVED_REPORT_ROUTES, savedReportApiRoutes(shared)],
+      [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
+    ] as const) {
+      expect(shape(listed.map((r) => ({ ...r, handler: () => undefined })))).toEqual(shape(routes));
+      for (const r of routes) {
+        expect(r.form ?? false).toBe(false);
+        expect(r.credentials ?? false).toBe(false);
+        expect(r.upload).toBeUndefined();
+      }
+    }
+  });
+
+  it("answers with the module's handler, loading it once", async () => {
+    let loads = 0;
+    const routes = lazyRoutes(SAVED_REPORT_ROUTES, () => {
+      loads += 1;
+      return Promise.resolve(savedReportApiRoutes(shared));
+    });
+    for (const r of routes) {
+      expect(await r.handler({} as never, {} as never)).toBe("handled");
+    }
+    expect(loads).toBe(1);
+  });
+});

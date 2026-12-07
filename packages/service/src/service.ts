@@ -197,7 +197,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
-import { savedReportOperations, type SavedReportOperations } from "./saved-reports.js";
+import type { SavedReportOperations } from "./saved-reports.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
@@ -317,13 +317,31 @@ import {
   type StateListEntry,
   sql,
   MAX_AFFECTED_PUBLISHED,
-  insertMerge,
-  markMergeUndone,
-  readMerge,
-  recordsLinkingAnywhere,
-  type MergeChange,
   readStorage,
 } from "@oculus/db";
+// Loaded only when a merge is made or undone (one-request mode's start-up budget).
+import type * as AuthorityMerges from "@oculus/db/authority-merges";
+import type { MergeChange } from "@oculus/db/authority-merges";
+import type { SiteRunner } from "./authorities.js";
+
+/** db's authority-merges module, loaded on first use. */
+function loadMerges(): Promise<typeof AuthorityMerges> {
+  return import("@oculus/db/authority-merges");
+}
+
+/** The saved-report operations, their module loaded on first use. */
+function lazySavedReports(run: SiteRunner): SavedReportOperations {
+  let loaded: Promise<SavedReportOperations> | undefined;
+  const ops = () =>
+    (loaded ??= import("./saved-reports.js").then((m) => m.savedReportOperations(run)));
+  return {
+    listSavedReports: async (context) => (await ops()).listSavedReports(context),
+    readSavedReport: async (context, id) => (await ops()).readSavedReport(context, id),
+    saveReport: async (context, id, input) => (await ops()).saveReport(context, id, input),
+    deleteReport: async (context, id, expectedVersion) =>
+      (await ops()).deleteReport(context, id, expectedVersion),
+  };
+}
 
 /**
  * Who is writing, and in which organization: built by the caller from the
@@ -4661,7 +4679,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (keptStored.value.version !== (versions[0] ?? 0)) return conflict("keptVersion");
           if (mergedStored.value.version !== (versions[1] ?? 0)) return conflict("mergedVersion");
           // Every record of the organization that links to the merged one (S-241).
-          const linkers = await recordsLinkingAnywhere(tx, org, mergedId, keptId);
+          const linkers = await (
+            await loadMerges()
+          ).recordsLinkingAnywhere(tx, org, mergedId, keptId);
           if (linkers.length > MAX_MERGED_RECORDS) {
             return refusal(
               ["mergedId"],
@@ -4775,7 +4795,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           // Every link moved, including any written meanwhile or nested
           // where the kept record's own fields couldn't drop it.
-          if ((await recordsLinkingAnywhere(tx, org, mergedId)).length > 0) {
+          if ((await (await loadMerges()).recordsLinkingAnywhere(tx, org, mergedId)).length > 0) {
             return refusal(
               ["mergedId"],
               "links_left",
@@ -4790,7 +4810,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             );
           }
           const mergeId = randomUUID();
-          await insertMerge(tx, {
+          await (
+            await loadMerges()
+          ).insertMerge(tx, {
             organizationId: org,
             id: mergeId,
             keptId,
@@ -4825,7 +4847,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "unknown_merge",
             "There is no such merge.",
           );
-          const merge = await readMerge(tx, org, typeof mergeId === "string" ? mergeId : "", {
+          const merge = await (
+            await loadMerges()
+          ).readMerge(tx, org, typeof mergeId === "string" ? mergeId : "", {
             lock: true,
           });
           if (merge === undefined) return missing;
@@ -4889,7 +4913,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               );
             }
           }
-          await markMergeUndone(tx, org, merge.id, user);
+          await (await loadMerges()).markMergeUndone(tx, org, merge.id, user);
           return {
             ok: true,
             value: Object.freeze({
@@ -5827,7 +5851,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
     ...authorityOperations(run, searchTimeoutMs),
-    ...savedReportOperations(run),
+    // Saved reports (T-143b) load their module on first use.
+    ...lazySavedReports(run),
     // The Data Cleaning screen (T-138e1, D-298).
     ...dataCleaningOperations(run, searchTimeoutMs),
     submitForReview: workflowAction("submit_for_review"),

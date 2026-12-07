@@ -29,7 +29,7 @@ import {
   readSavedReport,
   updateSavedReport,
   type StoredReport,
-} from "@oculus/db";
+} from "@oculus/db/saved-reports";
 import { actorUser, notPermitted } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import { sitesFor, type SiteRunner } from "./authorities.js";

@@ -14,11 +14,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's privileges here (roles.ts). */
-export const AUTHORITY_MERGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    authority_merges: Object.freeze(["INSERT", "UPDATE"]),
-  });
+export { AUTHORITY_MERGE_TABLE_PRIVILEGES } from "./roles.js";
 
 /** The most records a merge moves links on; more is refused (too much for one request). */
 export const MAX_MERGE_LINKERS = 500;

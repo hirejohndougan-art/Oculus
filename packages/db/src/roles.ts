@@ -64,8 +64,6 @@ import { HOST_CHECK_TABLE_PRIVILEGES } from "./host-checks.js";
 import { CRON_RUN_TABLE_PRIVILEGES } from "./cron-runs.js";
 import { SCHEDULED_BACKUP_TABLE_PRIVILEGES } from "./scheduled-backups.js";
 import { BACKUP_LINK_TABLE_PRIVILEGES } from "./backup-links.js";
-import { AUTHORITY_MERGE_TABLE_PRIVILEGES } from "./authority-merges.js";
-import { SAVED_REPORT_TABLE_PRIVILEGES } from "./saved-reports.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
@@ -81,6 +79,17 @@ import { sql } from "./sql.js";
  * deletes organizations, templates, record types, identifier types or terms,
  * and versions are only ever inserted.
  */
+/**
+ * Authority merges (T-138d1, D-315): made, then marked undone. Here rather
+ * than in authority-merges.ts, which is loaded only when used.
+ */
+export const AUTHORITY_MERGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({ authority_merges: Object.freeze(["INSERT", "UPDATE"]) });
+
+/** Saved reports (T-143b, D-326). Here for the same reason. */
+export const SAVED_REPORT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({ saved_reports: Object.freeze(["INSERT", "UPDATE", "DELETE"]) });
+
 export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   organizations: ["INSERT", "UPDATE"],
   templates: ["INSERT"],
