@@ -1035,11 +1035,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
 
   /**
    * A scan's files when it represents an item shared into `site` (S-190,
-   * D-314), as its home site serves them; `undefined` otherwise.
+   * D-314), as its home site serves them; `undefined` otherwise. Beyond the
+   * database's rule (`shared_scan_home`: published, the share accepted, the
+   * item published at home), the scan's public output must read on its home
+   * site, as its home host asks before sending a file (the publish check:
+   * an unsigned deed or an access restriction in force, rights, the
+   * mapping), and, with `item`, the shared item's own output must read here
+   * (`readSharedPublicRecord`, the same check its page passes). The page
+   * has just read the item, so it leaves `item` out.
    */
   const sharedScanFiles = async (
     site: PublicSite,
     id: string,
+    check: { readonly item: boolean },
   ): Promise<Awaited<ReturnType<typeof readSharedScanFiles>>> => {
     if (files === undefined || !isRecordId(id)) return undefined;
     const found = await readSharedScanFiles(
@@ -1050,6 +1058,24 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       timeLimit,
     );
     if (found === undefined) return undefined;
+    const atHome = await readPublicRecord(
+      options.db,
+      found.home.organizationId,
+      found.home.siteId,
+      id,
+      { baseUrl: `${site.origin}/records/`, ...timeLimit },
+    );
+    if (!atHome.ok) return undefined;
+    if (check.item) {
+      const item = await readSharedPublicRecord(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        found.home.itemId,
+        { baseUrlFor: () => `${site.origin}/records/`, ...timeLimit },
+      );
+      if (!item.ok) return undefined;
+    }
     return {
       home: found.home,
       files: found.files.filter((f) => publicFileServed(f, files.scanLimitBytes)),
@@ -1127,10 +1153,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           // site's files, while the item's share and both records' public
           // state hold.
           operation = "readSharedScanFiles";
-          const scan = await sharedScanFiles(site, id);
+          const scan = await sharedScanFiles(site, id, { item: true });
           if (scan !== undefined) {
             owner = scan.home.organizationId;
-            origin = homeOrigin(scan.home) ?? site.origin;
+            // Named under this host, as the item page names them.
+            origin = site.origin;
             file = scan.files.find((f) => f.id === fileId);
           }
         }
@@ -1647,7 +1674,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   id,
                 );
                 for (const scanId of scanIds) {
-                  const scan = await sharedScanFiles(site, scanId);
+                  const scan = await sharedScanFiles(site, scanId, { item: false });
                   if (scan?.home.itemId !== id) continue;
                   const store = { ...site, organizationId: scan.home.organizationId };
                   for (const f of scan.files) {

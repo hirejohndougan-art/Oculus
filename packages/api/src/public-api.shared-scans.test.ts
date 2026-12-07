@@ -24,6 +24,7 @@ import {
   grantPublicReaderRole,
   openDatabase,
   queueScan,
+  readPublicRecord,
   readSharedScanFiles,
   recordScanResult,
   sql,
@@ -38,7 +39,11 @@ import {
   type ThumbnailRenderer,
 } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
-import { storeDirectVersion, testServerUrl } from "../../db/src/test-database.fixtures.js";
+import {
+  storeDirectVersion,
+  testServerUrl,
+  writeRecordDirectly,
+} from "../../db/src/test-database.fixtures.js";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { publicApiRoutes, type PublicItemView } from "./public-api.js";
@@ -400,6 +405,37 @@ describe("a shared item's scans on the receiving site (S-190)", () => {
       expect(await pageView(t.item)).toBeUndefined();
       expect((await get(`/records/${t.scans.one}/files/${t.files.picture}`)).statusCode).toBe(404);
     }
+  });
+
+  it("a scan, or its item, that its home site's publish check holds back is held back here too", async () => {
+    const t = await itemWithScans(w.b, w.b1, "An invented chart held back");
+    await share(w.b, w.b1, t.item);
+    const path = `/records/${t.scans.one}/files/${t.files.picture}`;
+    expect((await get(path)).statusCode).toBe(200);
+    // Still published, but its output no longer passes the publish check at
+    // home (here: its rights statement gone, as a hold, a deed or a rights
+    // change can make it): the home site sends none of its files, so neither
+    // does this one, and the item's page here lists none.
+    const strip = (record: string) =>
+      writeRecordDirectly(
+        w.db,
+        sql`UPDATE public.records SET fields = '{}'::jsonb, version = version + 1
+            WHERE organization_id = ${w.b}::uuid AND id = ${record}::uuid`,
+        w.b,
+        record,
+      );
+    await strip(t.scans.one);
+    const home = await readPublicRecord(reader, w.b, w.b1, t.scans.one as never, {
+      baseUrl: `${PUBLIC}/records/`,
+    });
+    expect(home.ok).toBe(false);
+    expect((await get(path)).statusCode).toBe(404);
+    expect((await get(`${path}/iiif/info.json`)).statusCode).toBe(404);
+    expect(fileIds(await pageView(t.item))).toEqual([t.files.text]);
+    // The item held back at home: its page and its scans' files, gone here.
+    await strip(t.item);
+    expect(await pageView(t.item)).toBeUndefined();
+    expect((await get(`/records/${t.scans.two}/files/${t.files.text}`)).statusCode).toBe(404);
   });
 
   it("answers nothing from the database read for every refused case", async () => {
