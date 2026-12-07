@@ -389,6 +389,41 @@ describe("the no-results page (S-203)", () => {
     expect(r.body).toContain('href="/browse"');
   });
 
+  it("counts nothing where nothing readable is shown: a record withdrawn since the last pass", async () => {
+    const id = await makeAs(
+      w,
+      w.a,
+      w.a1,
+      objectDraft("An invented quillwort letter", { rights: { uri: INC }, note: "x", secret: "y" }),
+    );
+    await publishAs(w, w.a, id);
+    const counted = await publicTermCountsForStaff(w.db, w.a, w.a1, {
+      baseUrl: `${PUBLIC}/records/`,
+      terms: ["subject"],
+    });
+    if (!counted.ok) throw new Error("not counted");
+    await writePublicSearchDocuments(w.db, w.a, w.a1, counted.value.searchDocuments);
+    ok(
+      await w.service.withdraw({ organizationId: w.a, actor: actorOf(w.root) }, id as never, {
+        expectedVersion: 2,
+      }),
+    );
+    const r = await get("/search?q=quillwort&in=title&did=in&view=research");
+    expect(r.statusCode).toBe(200);
+    expect(links(r.body)).toEqual([]);
+    expect(r.body).toContain("Nothing matches “quillwort”");
+    expect(r.body).not.toContain("1 result");
+    expect(r.body).not.toContain("without:");
+    expect(r.body).not.toContain('class="date-bars"');
+    expect(r.body).not.toContain("quillwort letter");
+  });
+
+  it("treats an exact phrase of nothing but quotes as no search", async () => {
+    const r = await get(`/search?q=${encodeURIComponent('" "')}&exact=1`);
+    expect(r.statusCode).toBe(200);
+    expect(links(r.body)).toEqual([]);
+  });
+
   it("answers what no page of ours makes with 404", async () => {
     for (const bad of [
       "q=a&view=table",

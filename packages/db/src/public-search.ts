@@ -641,7 +641,8 @@ export const MAX_SITE_WORDS = 5_000;
 /**
  * The words in what the site showed at the last pass (S-203's spelling
  * suggestion on the no-results page), the ones in most records first (at most
- * `MAX_SITE_WORDS`, letters only, 3 to 30 of them). Public words only: the
+ * `MAX_SITE_WORDS`, letters only, 3 to 30 of them), from at most
+ * `MAX_FACET_HITS` of its rows (S-188). Public words only: the
  * index holds nothing else (D-153).
  */
 export async function wordsOfSite(
@@ -662,8 +663,8 @@ export async function wordsOfSite(
     const rows = await tx.rows<{ value: string; count: string }>(sql`
       SELECT s.word AS value, s.ndoc::text AS count
       FROM pg_catalog.ts_stat(pg_catalog.format(
-        'SELECT document FROM public.public_search_documents WHERE organization_id = %L::uuid AND site_id = %L::uuid',
-        ${organizationId}::text, ${siteId}::text)) AS s
+        'SELECT document FROM public.public_search_documents WHERE organization_id = %L::uuid AND site_id = %L::uuid LIMIT %s',
+        ${organizationId}::text, ${siteId}::text, ${MAX_FACET_HITS}::integer)) AS s
       WHERE s.word ~ '^[[:alpha:]]{3,30}$'
       ORDER BY s.ndoc DESC, s.word
       LIMIT ${MAX_SITE_WORDS}`);
@@ -828,7 +829,9 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
         FROM counted
       )
       SELECT facet, value, n::text AS count FROM ranked
-      WHERE place <= ${FACET_VALUES_SHOWN}
+      -- Decades all (to MAX_DECADES_SHOWN): the Research view's date bars (S-203).
+      WHERE place <= CASE WHEN facet = 'decades' THEN ${MAX_DECADES_SHOWN}::bigint
+                          ELSE ${FACET_VALUES_SHOWN}::bigint END
       ORDER BY facet, place`);
     const of = (facet: string): FacetCount[] =>
       rows

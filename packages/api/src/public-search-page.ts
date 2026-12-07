@@ -240,9 +240,12 @@ export function parseSearchState(
 
 /** The words the index is asked for (S-203): the box's, as one phrase when Exact, then the conditions. */
 export function searchWordsOf(state: SearchState): SearchWords {
+  const phrase = state.q.replace(/"/g, " ").trim();
+  // A phrase of nothing but quotes is no phrase: no words at all.
+  const exact = state.exact && phrase !== "";
   return {
-    words: state.exact ? state.q.replace(/"/g, " ").trim() : state.q,
-    ...(state.exact ? { exact: true } : {}),
+    words: state.exact ? phrase : state.q,
+    ...(exact ? { exact: true } : {}),
     ...(state.conditions.length === 0 ? {} : { conditions: state.conditions }),
   };
 }
@@ -250,7 +253,7 @@ export function searchWordsOf(state: SearchState): SearchWords {
 /** Whether the state asks anything of the index (words, conditions or a limit). */
 export function isSearch(state: SearchState): boolean {
   return (
-    state.q.trim() !== "" ||
+    searchWordsOf(state).words.trim() !== "" ||
     state.conditions.some((c) => c.words.trim() !== "") ||
     hasFilters(state.filters)
   );
@@ -516,7 +519,10 @@ const HELP = Object.freeze({
 
 /** A view switch's address: through `SEARCH_VIEW_PATH`, which keeps the choice. */
 export function switchHref(state: SearchState, view: SearchView): string {
-  return `${SEARCH_VIEW_PATH}?view=${view}&return=${encodeURIComponent(stateHref(state))}`;
+  const back = stateHref(state);
+  // Past the return path's limit, a plain link (the choice isn't kept, the search is).
+  if (back.length > SEARCH_RETURN_MAX) return back;
+  return `${SEARCH_VIEW_PATH}?view=${view}&return=${encodeURIComponent(back)}`;
 }
 
 function viewSwitch(state: SearchState, view: SearchView): SafeHtml {
@@ -1046,7 +1052,15 @@ export function searchResultsPage(
   results: SearchResults | undefined,
   options: { readonly tooLong?: boolean; readonly siteFacets?: SearchFacets } = {},
 ): PageReply {
-  const keep = withState(state, { q: "", page: 1, sort: state.sort, part: state.part });
+  // New words keep the narrowing by values and the sort, not the old words' fine-tuning.
+  const keep = withState(state, {
+    q: "",
+    page: 1,
+    sort: state.sort,
+    part: undefined,
+    exact: false,
+    conditions: [],
+  });
   const form = html`<form class="site-search" action="/search" method="get" role="search">
     <label for="q">Search the collection</label>
     <input
@@ -1252,6 +1266,9 @@ export function spellingSuggestion(
     });
   return changes.count > 0 ? out.join(" ") : undefined;
 }
+
+/** The longest search address the view switch carries back (`RETURN_PATH_MAX`). */
+export const SEARCH_RETURN_MAX = 2048;
 
 /** The view switch's address: it keeps the choice, then goes back to the search. */
 export const SEARCH_VIEW_PATH = "/site/search-view";

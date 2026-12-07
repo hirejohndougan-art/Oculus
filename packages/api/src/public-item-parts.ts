@@ -79,9 +79,17 @@ export function itemKind(dc: Values): string | undefined {
 
 const GIVEN = /^(?:gift of|given by|donated by|donor:)\s+/i;
 
-/** A search link for a value (S-203's addresses). */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/**
+ * A search link for a value (S-203's addresses), only for a value a search
+ * can take (at most 200 characters, no control character); else plain text.
+ */
 function searchLink(value: string, href: string): SafeHtml {
-  return html`<a href="${href}">${value}</a>`;
+  return value.length <= 200 && !CONTROL.test(value)
+    ? html`<a href="${href}">${value}</a>`
+    : html`${value}`;
 }
 
 function dateHtml(value: string): SafeHtml {
@@ -246,6 +254,13 @@ const ABOUT_TERMS = [
 
 /** Terms Technical details lists, in order (S-204 part 2). */
 const DETAIL_TERMS = [
+  // Every value of what the first block shows only the first few of (S-204's review).
+  "type",
+  "creator",
+  "date",
+  "created",
+  "spatial",
+  "coverage",
   "format",
   "extent",
   "medium",
@@ -271,6 +286,12 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = Object.freeze({
   isFormatOf: "Format of",
   hasFormat: "Has format",
   bibliographicCitation: "Published in",
+  type: "Type",
+  creator: "Creators",
+  date: "Dates",
+  created: "Date created",
+  spatial: "Places",
+  coverage: "Coverage",
   format: "Format",
   extent: "Extent",
   medium: "Medium",
@@ -290,6 +311,13 @@ function valueHtml(value: string): SafeHtml {
     : html`${value}`;
 }
 
+/** One value in a tab: dates and DCMI types in words (S-187), links as links. */
+function termHtml(term: string, value: string): SafeHtml {
+  if (term === "date" || term === "created" || term === "temporal") return dateHtml(value);
+  if (term === "type") return html`${typeWords(value)}`;
+  return valueHtml(value);
+}
+
 function fieldList(dc: Values, terms: readonly string[], extra: SafeHtml[] = []): SafeHtml | "" {
   const rows = terms.flatMap((term) => {
     const values = valuesOf(dc, term);
@@ -297,7 +325,7 @@ function fieldList(dc: Values, terms: readonly string[], extra: SafeHtml[] = [])
       ? []
       : [
           html`<dt>${DETAIL_LABELS[term] ?? term}</dt>
-            ${values.map((v) => html`<dd>${term === "temporal" ? dateHtml(v) : valueHtml(v)}</dd>`)}`,
+            ${values.map((v) => html`<dd>${termHtml(term, v)}</dd>`)}`,
         ];
   });
   if (rows.length === 0 && extra.length === 0) return "";
@@ -400,10 +428,7 @@ export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "
         <h2 id="item-where">Where</h2>
         <ul class="page-links">
           ${places.map(
-            (p) =>
-              html`<li>
-                <a href="/search?place=${encodeURIComponent(p)}">${p}</a>
-              </li>`,
+            (p) => html`<li>${searchLink(p, `/search?place=${encodeURIComponent(p)}`)}</li>`,
           )}
         </ul>
       </section>`,
@@ -421,7 +446,9 @@ export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "
     parts.push(
       html`<section aria-labelledby="item-related">
         <h2 id="item-related">Related items</h2>
-        <p><a href="/search?subject=${encodeURIComponent(subject)}">More about ${subject}</a></p>
+        <p>
+          ${searchLink(`More about ${subject}`, `/search?subject=${encodeURIComponent(subject)}`)}
+        </p>
       </section>`,
     );
   }

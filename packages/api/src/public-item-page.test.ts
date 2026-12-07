@@ -97,6 +97,34 @@ describe("the item page's first facts (S-204)", () => {
   });
 });
 
+describe("every published value (S-204's review)", () => {
+  it("is in Technical details, past the few the first block shows", () => {
+    const creators = Array.from({ length: 8 }, (_, i) => `Invented maker ${String(i + 1)}`);
+    const body = page(
+      {
+        title: ["x"],
+        creator: creators,
+        date: ["1952"],
+        created: ["1950/1955"],
+        type: ["http://purl.org/dc/dcmitype/StillImage", "Postcard"],
+        spatial: ["A", "B", "C", "D", "E"],
+      },
+      "details",
+    );
+    for (const c of creators) expect(body).toContain(c);
+    expect(body).toContain("Date created");
+    expect(body).toContain("Postcard");
+    expect(body).toContain(">E<");
+  });
+
+  it("links a value only when a search can take it", () => {
+    const long = "y".repeat(201);
+    const body = page({ title: ["x"], spatial: [long] });
+    expect(body).not.toContain(`/search?place=${long}`);
+    expect(body).toContain(long);
+  });
+});
+
 describe("the item page's tabs (S-204)", () => {
   it("are links that work with scripts off, the open one marked", () => {
     const about = page({ title: ["x"], format: ["Glass plate"], language: ["English"] });

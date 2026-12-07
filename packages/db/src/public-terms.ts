@@ -351,8 +351,8 @@ async function countIn(
     }
     // Which shown records the site has a picture of (S-203's "has image"):
     // a published asset's own image file, or a scan's for the item it
-    // represents, as the public reader's file list gives them, leaving out
-    // one found infected or released and not found clean since. Same snapshot.
+    // represents, as the public reader's file list gives them: found clean,
+    // or stored with no scanner (never pending, failed or infected). Same snapshot.
     if (!(await remaining())) return tooSlow();
     const shownIds = [...shownDublinCore.keys()];
     const pictured = new Set<string>();
@@ -365,9 +365,11 @@ async function countIn(
           SELECT 1 FROM pg_catalog.jsonb_array_elements(
             public.public_record_files(${organizationId}::uuid, ${siteId}::uuid, a.id)) AS f
           WHERE f->>'mediaType' LIKE 'image/%'
-            AND coalesce(f->>'scanState', '') <> 'infected'
-            AND NOT (coalesce((f->>'released')::boolean, false)
-                     AND coalesce(f->>'scanState', '') <> 'clean'))`)) {
+            -- Found clean, or never scanned (no scanner): never pending,
+            -- failed, infected or released and not found clean since.
+            AND (f->>'scanState' = 'clean'
+                 OR (f->>'scanState' IS NULL
+                     AND NOT coalesce((f->>'released')::boolean, false))))`)) {
       pictured.add(row.id);
       if (row.represents !== null) pictured.add(row.represents);
     }

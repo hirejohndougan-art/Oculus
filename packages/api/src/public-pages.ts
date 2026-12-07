@@ -2222,9 +2222,8 @@ export function itemPage(
             size: sizeText(f.size),
           })),
           manifest: images,
-          ead:
-            contents !== undefined ||
-            (dc.type ?? []).includes("http://purl.org/dc/dcmitype/Collection"),
+          // Only an archival unit's page has contents; only units have an EAD.
+          ead: contents !== undefined,
         })
       : aboutPanel(dc, noun, contact);
   const hasScript = view.files.some((f) => f.image !== undefined) || tab === "details";
@@ -3556,8 +3555,12 @@ export function publicPages(options: PublicPageOptions): {
     let suggestion: string | undefined;
     if (state.q.trim() !== "") {
       try {
+        // A read that fails or runs out of time is kept as none, so a large
+        // site doesn't scan its words again on every search that finds nothing.
         const words = await cached("site-words", () =>
-          wordsOfSite(listDb, site.organizationId, site.siteId, timeLimit),
+          wordsOfSite(listDb, site.organizationId, site.siteId, timeLimit).catch(
+            (): readonly FacetCount[] => [],
+          ),
         );
         suggestion = spellingSuggestion(state.q, words);
       } catch {
@@ -3567,7 +3570,7 @@ export function publicPages(options: PublicPageOptions): {
     const subjects = new Map<string, number>();
     for (const word of typedWords) {
       try {
-        const found = await cached(`choices ${word}`, () =>
+        const found = await cached(`near-subjects ${word}`, () =>
           facetChoices(listDb, site.organizationId, site.siteId, "subjects", word, {
             limit: 6,
             ...timeLimit,
@@ -5033,6 +5036,21 @@ export function publicPages(options: PublicPageOptions): {
           const at = site.siteId;
           const cached = <T>(key: string, load: () => Promise<T>): Promise<T> =>
             searchCache.get(`${at} ${key}`, load);
+          // An optional read: in a slot of its own (none free, it is left
+          // out), cached, and a failure left out too.
+          const optional = async <T>(
+            key: string,
+            load: () => Promise<T>,
+          ): Promise<T | undefined> => {
+            if (!slots.take()) return undefined;
+            try {
+              return await cached(key, load);
+            } catch {
+              return undefined;
+            } finally {
+              slots.give();
+            }
+          };
           const siteFacetsOf = async (): Promise<SearchFacets | undefined> => {
             try {
               return await cached("site-facets", () =>
@@ -5042,38 +5060,45 @@ export function publicPages(options: PublicPageOptions): {
               return undefined;
             }
           };
-          // A subject typed into an old advanced search (S-196): matched to
-          // the site's own whatever its case, or searched for as words.
+          // A subject from a link or the old advanced search (S-196): kept
+          // when the site has it exactly; else matched to the site's own
+          // whatever its case, or searched for as words. When the check
+          // can't run (no slot free), the subject is kept as given.
           const typedSubject = state.filters.subject;
           if (typedSubject !== undefined) {
-            let found: string | undefined;
-            try {
-              const choices = await cached(`choices ${typedSubject.toLowerCase()}`, () =>
+            const exactly = await optional(`subject-count ${typedSubject}`, () =>
+              countSearch(listDb, site.organizationId, site.siteId, "", {
+                filters: { subject: typedSubject },
+                ...timeLimit,
+              }),
+            );
+            if (exactly === 0) {
+              const choices = await optional(`subject-match ${typedSubject.toLowerCase()}`, () =>
                 facetChoices(listDb, site.organizationId, site.siteId, "subjects", typedSubject, {
                   limit: MAX_FACET_CHOICES,
                   ...timeLimit,
                 }),
               );
-              const wanted = typedSubject.trim().toLowerCase();
-              found = choices.find((c) => c.value.toLowerCase() === wanted)?.value;
-            } catch {
-              found = undefined;
-            }
-            if (found !== typedSubject) {
-              const rest = filtersWithout(state.filters, "subject");
-              state =
-                found === undefined
-                  ? {
-                      ...state,
-                      filters: rest,
-                      q: `${state.q} ${typedSubject.replace(/["-]/g, " ")}`.trim(),
-                    }
-                  : { ...state, filters: { ...rest, subject: found } };
+              if (choices !== undefined) {
+                const wanted = typedSubject.trim().toLowerCase();
+                const found = choices.find((c) => c.value.toLowerCase() === wanted)?.value;
+                const rest = filtersWithout(state.filters, "subject");
+                state =
+                  found === undefined
+                    ? {
+                        ...state,
+                        filters: rest,
+                        q: `${state.q} ${typedSubject.replace(/["-]/g, " ")}`.trim(),
+                      }
+                    : { ...state, filters: { ...rest, subject: found } };
+              }
             }
           }
           if (!isSearch(state)) {
             if (format === "csv") throw new Refusal(404, "not_found");
-            const siteFacets = await siteFacetsOf();
+            const siteFacets = await optional("site-facets", () =>
+              facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit),
+            );
             return searchResultsPage(draw, state, view, undefined, {
               ...(siteFacets === undefined ? {} : { siteFacets }),
             });
@@ -5146,6 +5171,23 @@ export function publicPages(options: PublicPageOptions): {
           const chipCounts = new Map<string, number>();
           let noResults: NoResultsHelp | undefined;
           try {
+            // Nothing readable on this page: no counts of the index at all,
+            // so a record withdrawn since the last pass is never counted
+            // where nothing is shown (S-203's review).
+            if (entries.length === 0) {
+              total = state.page === 1 ? 0 : undefined;
+              if (state.page === 1) {
+                noResults = await noResultsHelpOf(site, look, state, listDb, cached, siteFacetsOf);
+              }
+              return searchResultsPage(draw, state, view, {
+                state,
+                view,
+                entries,
+                more: false,
+                ...(total === undefined ? {} : { total }),
+                ...(noResults === undefined ? {} : { noResults }),
+              });
+            }
             total = await count(state);
             try {
               facets = await cached(`facets ${key}`, () =>
@@ -5165,9 +5207,6 @@ export function publicPages(options: PublicPageOptions): {
                 const n = await count(chip.without);
                 if (n !== undefined) chipCounts.set(chip.key, n);
               }
-            }
-            if (entries.length === 0 && state.page === 1) {
-              noResults = await noResultsHelpOf(site, look, state, listDb, cached, siteFacetsOf);
             }
           } finally {
             slots.give();
