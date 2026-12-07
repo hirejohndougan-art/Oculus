@@ -318,6 +318,16 @@ reaches the site within half an hour, without a review (D-003).
   only then does the link switch, in one step. If GitHub can't be reached or
   the build fails, the site stays as it was and `~/oculus-update.log` says
   why.
+- **Built once, on GitHub** (S-188c, D-309). Each commit on `main` is built
+  by the project's GitHub workflow and published on the release
+  `server-builds`. The update downloads the build for its commit (it needs
+  `curl`, `sha256sum` and `tar`, which SiteGround has), checks its SHA-256
+  and contents, and unpacks it instead of running `npm ci` and Vite here.
+  If GitHub hasn't published it yet, the job waits up to 30 minutes after the
+  commit (`OCULUS_BUILD_WAIT_MINUTES`) before building here as before; a bad
+  archive is refused and built here too. `OCULUS_BUILD_DOWNLOAD='off'` in the
+  cron job's environment turns downloads off; a fork's own workflow publishes
+  its own builds, found from the copy's `origin`.
 - **Fast-forward only.** If `main`'s history was rewritten, nothing is
   updated and the log says a person must look.
 - **Database changes wait for you.** An update that adds files to

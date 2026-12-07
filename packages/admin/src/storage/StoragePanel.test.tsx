@@ -74,4 +74,65 @@ describe("the record's storage panel", () => {
     });
     expect(screen.queryByRole("heading", { name: "Storage" })).toBeNull();
   });
+
+  it("checks, then places records from their box and folder text (T-133e3)", async () => {
+    const ROOM = "a1111111-1111-4111-8111-111111111111";
+    const sent = fakeServer({
+      [`GET /api/records/${RECORD}/storage`]: [200, { whereabouts: null, history: [] }],
+      "GET /api/storage": [
+        200,
+        {
+          levels: { levels: ["Room", "Shelf", "Box", "Folder"] },
+          levelsVersion: 0,
+          locations: [
+            {
+              location: { id: ROOM, kind: "storage", name: "Invented Room", level: 0 },
+              version: 1,
+            },
+          ],
+          profiles: [],
+        },
+      ],
+      "POST /api/storage/text-links": (request) => {
+        const apply = (request.body as { link: { apply: boolean } }).link.apply;
+        return [
+          200,
+          {
+            applied: apply,
+            made: ["Invented Room › Box 4"],
+            placed: [{ recordId: RECORD, label: "Invented Room › Box 4" }],
+            unplaced: [{ recordId: BOX, text: "Shelf 3, Room B", reason: "unreadable" }],
+          },
+        ];
+      },
+    });
+    show();
+    expect(await screen.findByText("No location recorded yet.")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: /On which shelf or place/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Invented Room" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /Day they were placed/ }),
+      "2026-12-01",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect((await screen.findByText(/It would make 1 container/)).textContent).toContain(
+      "place 1 record",
+    );
+    expect(screen.getByText(/Shelf 3, Room B/).textContent).toContain("isn't a list");
+    await userEvent.click(screen.getByRole("button", { name: "Do it" }));
+    expect(await screen.findByText(/Done: made 1 container/)).toBeTruthy();
+    const posts = sent.filter((x) => x.method === "POST").map((x) => x.body);
+    expect(posts).toEqual([
+      { link: { placeId: ROOM, recordId: RECORD, movedOn: "2026-12-01", apply: false } },
+      {
+        link: {
+          placeId: ROOM,
+          recordId: RECORD,
+          movedOn: "2026-12-01",
+          apply: true,
+          expect: { made: 1, placed: 1 },
+        },
+      },
+    ]);
+  });
 });

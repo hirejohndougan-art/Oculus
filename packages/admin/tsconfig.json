@@ -20,6 +20,7 @@
     // built; Playwright runs against their builds.
     "paths": {
       "@oculus/core": ["../core/src/index.ts"],
+      "@oculus/core/marc": ["../core/src/marc.ts"],
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],
       "@oculus/db/saved-reports": ["../db/src/saved-reports.ts"],

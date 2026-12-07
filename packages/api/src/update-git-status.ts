@@ -27,6 +27,8 @@ const STATES = [
   "failed",
   "unreachable",
   "not_fast_forward",
+  // S-188c: the newer commit's build isn't published on GitHub yet.
+  "waiting_for_build",
 ] as const;
 
 export type GitUpdateState = (typeof STATES)[number];
@@ -196,6 +198,12 @@ export function gitUpdateSelfCheck(status: GitUpdateStatus): {
         ok: false,
         detail:
           "The update job couldn't reach GitHub at its last run. It tries again in half an hour; if this lasts, read ~/oculus-update.log.",
+      };
+    case "waiting_for_build":
+      return {
+        check,
+        ok: true,
+        detail: `A newer version (${status.latest.slice(0, 8)}) is being built on GitHub; the update job installs it when its build is published, or builds it here after 30 minutes.`,
       };
     case "not_fast_forward":
       return {

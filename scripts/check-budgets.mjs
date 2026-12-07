@@ -31,7 +31,8 @@ export const BUDGETS = {
 };
 
 /** Packages that must be loaded only when used, never at start-up. */
-export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit"];
+// nodemailer: only a request that sends mail needs it (S-188e, D-313).
+export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit", "nodemailer"];
 
 /** The artifact icons' drawings, a file of their own (D-294). */
 const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
