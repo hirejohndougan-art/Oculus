@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 16:07 CT — E1 — T-142b Membership levels and memberships
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validateMembershipLevel`, `validateMembership`, `termEnds`, `dueToRenew`, `levelWithoutDues`; migration 0342 (`membership_levels`, `memberships` and their versions; built as 0333, renumbered as main moved); the service's operations, loaded on demand; `GET/POST /api/membership-levels`, `PUT /api/membership-levels/:key`, `GET /api/records/:id/memberships`, `POST /api/memberships`, `PUT /api/memberships/:id`, `GET /api/memberships/:id/history`; record deletion refuses an agent with memberships
+- Decisions: D-338 amended
+- Review: an independent security subagent: no high or medium findings; fixed card numbers however separated, counts held by advisory locks, a level gone meanwhile named; accepted timing and the deletion message as the donor register already does
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints and targeted tests (memberships core, service and API, migrations and the upgrade test, routes' attacks, lazy routes, record deletion's neighbours) passed after merging main. Budgets not measured
+- Next: T-142c (gifts, funds and campaigns)
+
 ## 2026-12-07 15:58 CT — E1 — S-285, S-276, T-142a The deed templates test under load; Link typed names past 20,000; the Finances permission
 - Result: done (merged, not reviewed in Stage 3; T-142a risky)
 - What changed: the deed templates' starter choice waits for the starters and its test re-finds the button (14 of 14 runs passed under load, 3 of 6 failed before); Link typed names reads in chunks, pairs a link spelled otherwise with one name, leaves out and counts records whose change waits for review, checks a pasted ID's kind once; `finances.view` and `finances.edit` (migration 0340, built as 0332), no built-in role holding them, only system managers granting a role that does
