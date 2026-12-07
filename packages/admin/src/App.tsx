@@ -41,6 +41,7 @@ import {
   SiteQuickCapture,
   SiteAuthority,
   SiteDataCleaning,
+  SiteLinkNames,
   SiteEadImport,
   SiteRecord,
   SiteReview,
@@ -56,6 +57,8 @@ import { DonorScreen, Donors } from "./accessions/Donors";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
+import { ExhibitionList } from "./exhibitions/Exhibitions";
+import { ExhibitionScreen } from "./exhibitions/ExhibitionScreen";
 import { StorageScreen } from "./storage/Storage";
 import { ContainerScreen } from "./storage/Container";
 import { ShelfReportScreen } from "./storage/ShelfReport";
@@ -202,6 +205,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
+          { path: "sites/:siteId/link-names", element: <SiteLinkNames /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
@@ -228,6 +232,9 @@ export const ROUTES: RouteObject[] = [
           { path: "loans/overdue", element: <OverdueLoans /> },
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
+          { path: "exhibitions", element: <ExhibitionList /> },
+          { path: "exhibitions/new", element: <ExhibitionScreen isNew /> },
+          { path: "exhibitions/:exhibitionId", element: <ExhibitionScreen /> },
           { path: "storage", element: <StorageScreen /> },
           { path: "storage/shelf-report", element: <ShelfReportScreen /> },
           { path: "storage/containers", element: <BoxesScreen /> },

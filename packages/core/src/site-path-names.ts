@@ -32,6 +32,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "deeds",
   "donor-links",
   "donors",
+  // The exhibitions screens (T-154b, D-316).
+  "exhibitions",
   "forgot",
   "health",
   "icon-192",

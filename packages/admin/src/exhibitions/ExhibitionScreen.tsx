@@ -1,0 +1,449 @@
+/**
+ * One exhibition (T-154b, D-316): its number, title, type, status, venue,
+ * gallery, dates, curators, online exhibit and notes, and the objects
+ * shown, each with its section, case, position and display days. Saved
+ * whole, from the version read (`If-Match`). Objects and curators are found
+ * in the catalog (the items list's search); the server checks every one.
+ *
+ * STAFF ONLY.
+ */
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiError, problemText } from "../api";
+import { CatalogPicker } from "../accessions/CatalogPicker";
+import { Button, Note, TextLink } from "../components/ui";
+import { Choice, TextInput } from "../records/controls";
+import { isRecordId } from "../records/model";
+import { useStorage } from "../storage/queries";
+import styles from "../records/Records.module.css";
+import {
+  EXHIBITIONS_KEY,
+  EXHIBITION_STATUSES,
+  EXHIBITION_TYPES,
+  STATUS_LABELS,
+  TYPE_LABELS,
+  exhibitionKey,
+  moveExhibition,
+  saveExhibition,
+  useExhibition,
+  type Exhibition,
+  type ExhibitedObject,
+  type ExhibitionView,
+} from "./queries";
+
+type Text = Record<
+  | "number"
+  | "title"
+  | "type"
+  | "status"
+  | "venue"
+  | "gallery"
+  | "opensOn"
+  | "closesOn"
+  | "onlineExhibit"
+  | "notes"
+  | "locationId",
+  string
+>;
+
+type ObjectRow = Record<
+  "recordId" | "section" | "case" | "position" | "onDisplayFrom" | "onDisplayUntil" | "note",
+  string
+>;
+
+const OBJECT_PARTS = [
+  "section",
+  "case",
+  "position",
+  "onDisplayFrom",
+  "onDisplayUntil",
+  "note",
+] as const;
+const OBJECT_LABELS: Readonly<Record<(typeof OBJECT_PARTS)[number], string>> = {
+  section: "Section",
+  case: "Case or wall",
+  position: "Position",
+  onDisplayFrom: "On display from (YYYY-MM-DD)",
+  onDisplayUntil: "On display until (YYYY-MM-DD)",
+  note: "Note",
+};
+
+function textOf(e: Exhibition | undefined): Text {
+  return {
+    number: e?.number ?? "",
+    title: e?.title ?? "",
+    type: e?.type ?? "temporary",
+    status: e?.status ?? "planned",
+    venue: e?.venue ?? "",
+    gallery: e?.gallery ?? "",
+    opensOn: e?.opensOn ?? "",
+    closesOn: e?.closesOn ?? "",
+    onlineExhibit: e?.onlineExhibit ?? "",
+    notes: e?.notes ?? "",
+    locationId: e?.locationId ?? "",
+  };
+}
+
+function rowOf(o: ExhibitedObject): ObjectRow {
+  return {
+    recordId: o.recordId,
+    section: o.section ?? "",
+    case: o.case ?? "",
+    position: o.position ?? "",
+    onDisplayFrom: o.onDisplayFrom ?? "",
+    onDisplayUntil: o.onDisplayUntil ?? "",
+    note: o.note ?? "",
+  };
+}
+
+/** Only what is filled in, trimmed: an empty box is left out, never sent as "". */
+function filled<K extends string>(
+  values: Record<K, string>,
+  keys: readonly K[],
+): Partial<Record<K, string>> {
+  const out: Partial<Record<K, string>> = {};
+  for (const k of keys) {
+    const v = values[k].trim();
+    if (v !== "") out[k] = v;
+  }
+  return out;
+}
+
+/** The exhibition to send, from the form. */
+export function exhibitionBody(
+  text: Text,
+  curators: readonly string[],
+  objects: readonly ObjectRow[],
+): Omit<Exhibition, "id" | "organizationId"> {
+  return {
+    ...filled(text, [
+      "venue",
+      "gallery",
+      "opensOn",
+      "closesOn",
+      "onlineExhibit",
+      "notes",
+      "locationId",
+    ] as const),
+    number: text.number.trim(),
+    title: text.title.trim(),
+    type: text.type,
+    status: text.status,
+    curatorIds: [...curators],
+    objects: objects.map((o) => ({ recordId: o.recordId, ...filled(o, OBJECT_PARTS) })),
+  };
+}
+
+function Form(props: { readonly view: ExhibitionView | undefined }) {
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const view = props.view;
+  const [text, setText] = useState<Text>(textOf(view?.exhibition));
+  const [curators, setCurators] = useState<string[]>([...(view?.exhibition.curatorIds ?? [])]);
+  const [objects, setObjects] = useState<ObjectRow[]>((view?.exhibition.objects ?? []).map(rowOf));
+  const [names, setNames] = useState<Record<string, string>>({ ...(view?.titles ?? {}) });
+  const [status, setStatus] = useState<{
+    tone: "green" | "amber";
+    text: string;
+    issues?: string[];
+  }>();
+  const [busy, setBusy] = useState(false);
+  const set = (key: keyof Text) => (v: string) => {
+    setText({ ...text, [key]: v });
+  };
+  const nameOf = (id: string) => names[id] ?? id;
+  const storage = useStorage();
+  const places = (storage.data?.locations ?? [])
+    .map((l) => l.location)
+    .filter((l) => l.kind !== "external");
+
+  async function move(action: "install" | "close") {
+    if (view === undefined) return;
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      const done = await moveExhibition(view.exhibition.id, action, view.version);
+      queries.setQueryData(exhibitionKey(done.view.exhibition.id), done.view);
+      await queries.invalidateQueries({ queryKey: EXHIBITIONS_KEY });
+      // The server may have filled in the opening or closing day too.
+      setText(textOf(done.view.exhibition));
+      const leftOut = done.left.map((l) => nameOf(l.recordId));
+      setStatus({
+        tone: "green",
+        text: `${action === "install" ? "Installed" : "Closed"}: ${String(done.moved.length)} ${
+          done.moved.length === 1 ? "object moved" : "objects moved"
+        }${leftOut.length === 0 ? "" : `; left where they were: ${leftOut.join(", ")}`}.`,
+      });
+    } catch (error) {
+      setStatus({ tone: "amber", text: `Nothing moved. ${problemText(error)}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      const saved = await saveExhibition(
+        exhibitionBody(text, curators, objects),
+        view?.exhibition.id,
+        view?.version ?? 0,
+      );
+      await queries.invalidateQueries({ queryKey: EXHIBITIONS_KEY });
+      queries.setQueryData(exhibitionKey(saved.exhibition.id), saved);
+      if (view === undefined) {
+        await navigate(`/exhibitions/${saved.exhibition.id}`, { replace: true });
+        return;
+      }
+      setStatus({ tone: "green", text: "Saved." });
+    } catch (error) {
+      const issues =
+        error instanceof ApiError && Array.isArray(error.body.issues)
+          ? (error.body.issues as { path?: unknown[]; message?: unknown }[]).map(
+              (i) =>
+                `${Array.isArray(i.path) ? i.path.join(" › ") : ""}: ${typeof i.message === "string" ? i.message : ""}`,
+            )
+          : [];
+      setStatus({
+        tone: "amber",
+        text:
+          error instanceof ApiError && error.status === 412
+            ? "Someone else saved this exhibition since you opened it. Reload it to see their changes."
+            : `Not saved. ${problemText(error)}`,
+        issues,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className={styles.header}>
+        <div>
+          <h1 className={styles.pageTitle}>
+            {view === undefined ? "New exhibition" : view.exhibition.title}
+          </h1>
+          <p className={styles.lead}>
+            {view === undefined
+              ? "An exhibition in the building or at another venue, and the objects it shows."
+              : `${view.exhibition.number} · version ${String(view.version)}`}
+          </p>
+        </div>
+        <div className={styles.actions}>
+          <TextLink href="/exhibitions">Back to exhibitions</TextLink>
+        </div>
+      </div>
+
+      {view !== undefined && view.overlaps.length > 0 ? (
+        <Note tone="amber">
+          Also shown at the same time in:{" "}
+          {view.overlaps.map((o) => `${nameOf(o.recordId)} in ${o.title} (${o.number})`).join("; ")}
+          .
+        </Note>
+      ) : null}
+
+      <div className={styles.grid}>
+        <TextInput
+          label="Exhibition number"
+          value={text.number}
+          onChange={set("number")}
+          isRequired
+        />
+        <TextInput label="Title" value={text.title} onChange={set("title")} isRequired />
+        <Choice
+          label="Type"
+          value={text.type}
+          onChange={set("type")}
+          options={EXHIBITION_TYPES.map((t) => ({ id: t, label: TYPE_LABELS[t] ?? t }))}
+        />
+        <Choice
+          label="Status"
+          value={text.status}
+          onChange={set("status")}
+          options={EXHIBITION_STATUSES.map((t) => ({ id: t, label: STATUS_LABELS[t] ?? t }))}
+        />
+        <TextInput
+          label="Venue"
+          help="Leave empty for your own building."
+          value={text.venue}
+          onChange={set("venue")}
+        />
+        <TextInput label="Gallery" value={text.gallery} onChange={set("gallery")} />
+        <TextInput label="Opens (YYYY-MM-DD)" value={text.opensOn} onChange={set("opensOn")} />
+        <TextInput label="Closes (YYYY-MM-DD)" value={text.closesOn} onChange={set("closesOn")} />
+        <TextInput
+          label="Online exhibit"
+          help="A page on your sites (/exhibits/railroads) or a web address."
+          value={text.onlineExhibit}
+          onChange={set("onlineExhibit")}
+        />
+        <TextInput label="Notes" value={text.notes} onChange={set("notes")} multiline />
+        {places.length === 0 ? null : (
+          <Choice
+            label="Where the objects go when installed"
+            value={text.locationId}
+            onChange={set("locationId")}
+            options={[
+              { id: "", label: "Not chosen yet" },
+              ...places.map((l) => ({ id: l.id, label: l.name })),
+            ]}
+          />
+        )}
+      </div>
+
+      <section aria-labelledby="curators-heading">
+        <h2 id="curators-heading">Curators</h2>
+        {curators.length === 0 ? <p>None listed.</p> : null}
+        <ul>
+          {curators.map((id) => (
+            <li key={id}>
+              {nameOf(id)}{" "}
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setCurators(curators.filter((c) => c !== id));
+                }}
+              >
+                Remove {nameOf(id)}
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <CatalogPicker
+          label="Find a curator in the catalog"
+          want="agent"
+          verb="Add"
+          onChoose={(hit) => {
+            if (!isRecordId(hit.recordId) || curators.includes(hit.recordId)) return;
+            setNames({ ...names, [hit.recordId]: hit.title });
+            setCurators([...curators, hit.recordId]);
+          }}
+        />
+      </section>
+
+      <section aria-labelledby="objects-heading">
+        <h2 id="objects-heading">Objects shown</h2>
+        {objects.length === 0 ? <p>None yet.</p> : null}
+        {objects.map((o, i) => (
+          <fieldset key={o.recordId} className={styles.fieldset}>
+            <legend className={styles.legend}>{nameOf(o.recordId)}</legend>
+            <div className={styles.parts}>
+              {OBJECT_PARTS.map((part) => (
+                <TextInput
+                  key={part}
+                  label={OBJECT_LABELS[part]}
+                  value={o[part]}
+                  onChange={(v) => {
+                    setObjects(objects.map((x, j) => (j === i ? { ...x, [part]: v } : x)));
+                  }}
+                />
+              ))}
+            </div>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setObjects(objects.filter((_, j) => j !== i));
+              }}
+            >
+              Take {nameOf(o.recordId)} off the exhibition
+            </Button>
+          </fieldset>
+        ))}
+        <CatalogPicker
+          label="Find an object in the catalog"
+          want="record"
+          verb="Add"
+          onChoose={(hit) => {
+            if (!isRecordId(hit.recordId) || objects.some((o) => o.recordId === hit.recordId))
+              return;
+            setNames({ ...names, [hit.recordId]: hit.title });
+            setObjects([
+              ...objects,
+              {
+                recordId: hit.recordId,
+                section: "",
+                case: "",
+                position: "",
+                onDisplayFrom: "",
+                onDisplayUntil: "",
+                note: "",
+              },
+            ]);
+          }}
+        />
+      </section>
+
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          isDisabled={busy}
+          onPress={() => {
+            void save();
+          }}
+        >
+          {busy ? "Saving…" : view === undefined ? "Make the exhibition" : "Save"}
+        </Button>
+        {view?.exhibition.status === "planned" && view.exhibition.locationId !== undefined ? (
+          <Button
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => {
+              void move("install");
+            }}
+          >
+            Install: move the objects there
+          </Button>
+        ) : null}
+        {view?.exhibition.status === "installed" ? (
+          <Button
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => {
+              void move("close");
+            }}
+          >
+            Close: move the objects back
+          </Button>
+        ) : null}
+      </div>
+      {status === undefined ? null : (
+        <div role="status">
+          <Note tone={status.tone}>{status.text}</Note>
+          {status.issues === undefined || status.issues.length === 0 ? null : (
+            <ul className={styles.issues}>
+              {status.issues.map((t, i) => (
+                <li key={String(i)}>{t}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** `/exhibitions/new` and `/exhibitions/:exhibitionId`. */
+export function ExhibitionScreen(props: { readonly isNew?: boolean }) {
+  const { exhibitionId } = useParams();
+  const id = props.isNew === true ? undefined : exhibitionId;
+  const valid = id !== undefined && isRecordId(id);
+  const read = useExhibition(id ?? "", valid);
+  if (props.isNew === true) return <Form view={undefined} />;
+  if (!valid || read.isError) {
+    return (
+      <>
+        <h1 className={styles.pageTitle}>Exhibition not found</h1>
+        <Note tone="amber">
+          There is no such exhibition, or it names a record you can&apos;t open.
+          {read.isError ? ` ${problemText(read.error)}` : ""}
+        </Note>
+        <TextLink href="/exhibitions">Back to exhibitions</TextLink>
+      </>
+    );
+  }
+  if (read.isPending) return <p role="status">Loading…</p>;
+  return <Form key={read.data.exhibition.id} view={read.data} />;
+}

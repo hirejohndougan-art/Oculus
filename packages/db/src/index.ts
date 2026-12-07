@@ -277,27 +277,18 @@ export {
   MAX_SEARCH_LIMIT,
 } from "./search.js";
 export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
-export {
-  MAX_CLEANING_OFFSET,
-  MAX_CLEANING_PAGE,
-  lcTermsWithoutUri,
-  staleLinkLabels,
-} from "./data-cleaning.js";
+export type { NamedRecord, NamedRecords } from "./free-text-names.js";
 export type {
   CleaningPage,
   CleaningSites,
   StaleLinkRow,
   TermWithoutUriRow,
 } from "./data-cleaning.js";
-export {
-  MAX_AUTHORITIES,
-  MAX_LINKING_PAGE,
-  MAX_RELATED_AGENTS,
-  agentsRelatedTo,
-  countAuthorities,
-  readAuthorities,
-  recordsLinkingTo,
-} from "./authorities.js";
+export type {
+  ExhibitionSaveOutcome,
+  StoredExhibition,
+  StoredExhibitionVersion,
+} from "./exhibitions.js";
 export type {
   RelatedAgentRow,
   RelatedAgentRows,
@@ -754,6 +745,7 @@ export {
   insertLoan,
   loanUses,
   onAgreedLoan,
+  onOpenExhibition,
   readAccessionRecordsMap,
   readConditionChecks,
   readLoanHistory,
@@ -912,6 +904,8 @@ export {
   findingAidUnitIds,
   readPublicFindingAid,
 } from "./finding-aids.js";
+export { MAX_PUBLIC_EAC_RELATIONS, readPublicAgent } from "./finding-aids.js";
+export type { PublicAgent } from "./finding-aids.js";
 export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,

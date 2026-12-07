@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./on-demand": {
+      "types": "./dist/on-demand.d.ts",
+      "import": "./dist/on-demand.js"
+    },
     "./owner-check": {
       "types": "./dist/owner-check.d.ts",
       "import": "./dist/owner-check.js"

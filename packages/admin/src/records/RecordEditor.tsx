@@ -27,6 +27,7 @@
  * Record text is shown as text only. The page's address holds nothing but
  * the record's ID.
  */
+import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -1219,6 +1220,9 @@ function Editor(props: EditorProps) {
             siteId={siteId}
           />
         ) : null}
+
+        {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
+        {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}
 
         {reply !== undefined && can.history ? (
           <HistoryPanel

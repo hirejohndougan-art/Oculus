@@ -301,6 +301,27 @@ export async function deleteRecord(
         ),
       );
     }
+    // Exhibitions (T-154a, D-316): the foreign keys would refuse anyway;
+    // said first, naming no exhibition.
+    const exhibitions = await exhibitionUses(db, org, recordId);
+    if (exhibitions.shown) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_exhibition",
+          "An exhibition lists this record among the objects it shows. Take it off the exhibition first (an exhibition you can't open: ask someone who can).",
+        ),
+      );
+    }
+    if (exhibitions.curator) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "exhibition_curator",
+          "An exhibition names this agent as a curator. Take it off the exhibition first (an exhibition you can't open: ask someone who can).",
+        ),
+      );
+    }
     const storage = await storageUses(db, org, recordId);
     if (storage.moves) {
       problems.push(
@@ -382,4 +403,24 @@ function ownValue(value: unknown, key: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** Whether an exhibition shows the record, or names it as a curator (record deletion). */
+async function exhibitionUses(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<{ readonly shown: boolean; readonly curator: boolean }> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) {
+    return { shown: false, curator: false };
+  }
+  const [row] = await db.rows<{ shown: boolean; curator: boolean }>(sql`
+    SELECT
+      EXISTS (SELECT 1 FROM public.exhibition_records
+              WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+                AND role = 'object') AS shown,
+      EXISTS (SELECT 1 FROM public.exhibition_records
+              WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+                AND role = 'curator') AS curator`);
+  return { shown: row?.shown === true, curator: row?.curator === true };
 }
