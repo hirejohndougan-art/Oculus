@@ -1,0 +1,193 @@
+// T-143a (D-296): custom reports over records. Every record is invented.
+import { describe, expect, it } from "vitest";
+import {
+  MAX_REPORT_ROWS,
+  reportCsv,
+  runReport,
+  validateReportDefinition,
+  type ReportDefinition,
+  type ReportField,
+  type ReportRecord,
+} from "./report.js";
+
+const FIELDS: ReportField[] = [
+  { key: "date", label: "Date", kind: "date" },
+  {
+    key: "format",
+    label: "Format",
+    kind: "list",
+    options: [
+      { value: "photo", label: "Photograph" },
+      { value: "letter", label: "Letter" },
+    ],
+  },
+  { key: "subjects", label: "Subjects", kind: "controlled_term" },
+  { key: "identifier", label: "Number", kind: "identifier" },
+  { key: "notes", label: "Notes", kind: "long_text" },
+];
+
+function rec(title: string, fields: Record<string, unknown>, state = "draft"): ReportRecord {
+  return {
+    title,
+    state: state as ReportRecord["state"],
+    updatedAt: "2026-12-01T10:00:00.000Z",
+    fields,
+  };
+}
+
+const RECORDS: ReportRecord[] = [
+  rec("Depot", {
+    date: "1920/1935",
+    format: "photo",
+    subjects: [{ label: "Railroads" }, { label: "Depots" }],
+    identifier: { type: "accession", value: "2020.1.1" },
+  }),
+  rec("Letter home", { date: "1918-05-02", format: "letter" }, "published"),
+  rec("Bayou", { date: "195X", format: "photo", notes: '=HYPERLINK("x")' }),
+  rec("Undated", { format: "photo" }),
+];
+
+function def(input: unknown): ReportDefinition {
+  const v = validateReportDefinition(input);
+  if (!v.ok) throw new Error(JSON.stringify(v.issues));
+  return v.value;
+}
+
+function run(input: unknown) {
+  const r = runReport(def(input), FIELDS, RECORDS);
+  if (!r.ok) throw new Error(JSON.stringify(r.issues));
+  return r.value;
+}
+
+describe("validateReportDefinition (T-143a)", () => {
+  it("accepts a full definition and refuses bad shapes", () => {
+    expect(
+      validateReportDefinition({
+        recordType: "item",
+        columns: ["title", "date"],
+        filters: [{ column: "date", op: "from", value: "1920" }],
+        state: "published",
+        sort: { column: "title", direction: "desc" },
+        groupBy: "format",
+      }).ok,
+    ).toBe(true);
+    for (const bad of [
+      null,
+      { recordType: "item", columns: [] },
+      { recordType: "Item!", columns: ["title"] },
+      { recordType: "item", columns: ["title", "title"] },
+      { recordType: "item", columns: ["__proto__"] },
+      { recordType: "item", columns: Array.from({ length: 31 }, (_, i) => `f${String(i)}`) },
+      {
+        recordType: "item",
+        columns: ["title"],
+        filters: [{ column: "date", op: "from", value: "May" }],
+      },
+      { recordType: "item", columns: ["title"], filters: [{ column: "date", op: "is" }] },
+      {
+        recordType: "item",
+        columns: ["title"],
+        filters: [{ column: "date", op: "empty", value: "x" }],
+      },
+      {
+        recordType: "item",
+        columns: ["title"],
+        filters: [{ column: "date", op: "regex", value: "x" }],
+      },
+      { recordType: "item", columns: ["title"], state: "lost" },
+      { recordType: "item", columns: ["title"], sort: { column: "title", direction: "up" } },
+      { recordType: "item", columns: ["title"], extra: 1 },
+      {
+        recordType: "item",
+        columns: ["title"],
+        filters: Array.from({ length: 11 }, () => ({ column: "title", op: "not_empty" })),
+      },
+    ]) {
+      expect(validateReportDefinition(bad).ok).toBe(false);
+    }
+  });
+});
+
+describe("runReport (T-143a)", () => {
+  it("lists columns as people read them", () => {
+    const r = run({
+      recordType: "item",
+      columns: ["title", "format", "subjects", "identifier", "state"],
+    });
+    expect(r.columns.map((c) => c.label)).toEqual([
+      "Title",
+      "Format",
+      "Subjects",
+      "Number",
+      "Status",
+    ]);
+    expect(r.rows[0]).toEqual(["Depot", "Photograph", "Railroads; Depots", "2020.1.1", "draft"]);
+    expect(r.total).toBe(4);
+  });
+
+  it("filters by value, emptiness, state and dates", () => {
+    const titles = (input: Record<string, unknown>) =>
+      run({ recordType: "item", columns: ["title"], ...input }).rows.map((row) => row[0]);
+    expect(titles({ filters: [{ column: "format", op: "is", value: "photograph" }] })).toEqual([
+      "Depot",
+      "Bayou",
+      "Undated",
+    ]);
+    expect(titles({ filters: [{ column: "title", op: "contains", value: "home" }] })).toEqual([
+      "Letter home",
+    ]);
+    expect(titles({ filters: [{ column: "date", op: "empty" }] })).toEqual(["Undated"]);
+    expect(titles({ state: "published" })).toEqual(["Letter home"]);
+    expect(titles({ filters: [{ column: "date", op: "from", value: "1930" }] })).toEqual([
+      "Depot",
+      "Bayou",
+    ]);
+    expect(
+      titles({
+        filters: [
+          { column: "date", op: "from", value: "1918-05" },
+          { column: "date", op: "to", value: "1919" },
+        ],
+      }),
+    ).toEqual(["Letter home"]);
+    expect(titles({ filters: [{ column: "updated", op: "to", value: "2026-11-30" }] })).toEqual([]);
+  });
+
+  it("sorts with empty values last, and groups with counts", () => {
+    const r = run({
+      recordType: "item",
+      columns: ["title", "date"],
+      sort: { column: "date", direction: "desc" },
+      groupBy: "format",
+    });
+    expect(r.rows.map((row) => row[0])).toEqual(["Bayou", "Depot", "Letter home", "Undated"]);
+    expect(r.groups).toEqual([
+      { value: "Photograph", count: 3 },
+      { value: "Letter", count: 1 },
+    ]);
+  });
+
+  it("refuses a column the record type doesn't have", () => {
+    const r = runReport(
+      def({ recordType: "item", columns: ["title", "valuation"] }),
+      FIELDS,
+      RECORDS,
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.issues[0]?.code).toBe("unknown_columns");
+  });
+
+  it("stops at the row limit", () => {
+    const many = Array.from({ length: MAX_REPORT_ROWS + 10 }, (_, i) => rec(`R${String(i)}`, {}));
+    const r = runReport(def({ recordType: "item", columns: ["title"] }), FIELDS, many);
+    if (!r.ok) throw new Error("refused");
+    expect(r.value.total).toBe(MAX_REPORT_ROWS);
+  });
+
+  it("writes CSV that a spreadsheet can't run as a formula", () => {
+    const csv = reportCsv(run({ recordType: "item", columns: ["title", "notes"] }));
+    expect(csv.split("\r\n")[0]).toBe('"Title","Notes"');
+    expect(csv).toContain('"Bayou","\'=HYPERLINK(""x"")"');
+    expect(csv.endsWith("\r\n")).toBe(true);
+  });
+});

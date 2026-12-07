@@ -1239,3 +1239,29 @@ export type {
   OmekaDetailsPlan,
   KeptReason as OmekaKeptReason,
 } from "./omeka-details.js";
+// Custom reports over records (T-143a, D-296).
+export {
+  MAX_REPORT_CELL,
+  MAX_REPORT_COLUMNS,
+  MAX_REPORT_FILTERS,
+  MAX_REPORT_FILTER_VALUE,
+  MAX_REPORT_ROWS,
+  REPORT_BUILT_IN_COLUMNS,
+  REPORT_FILTER_OPS,
+  reportCellText,
+  reportCsv,
+  reportCsvCell,
+  runReport,
+  unknownReportColumns,
+  validateReportDefinition,
+} from "./report.js";
+export type {
+  ReportBuiltInColumn,
+  ReportDefinition,
+  ReportField,
+  ReportFilter,
+  ReportFilterOp,
+  ReportRecord,
+  ReportResult,
+  ReportSort,
+} from "./report.js";
