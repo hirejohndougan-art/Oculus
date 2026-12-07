@@ -468,6 +468,30 @@ async function liveFactor(q: Queryable, userId: UserId): Promise<FactorRow | und
   return rows[0];
 }
 
+/**
+ * S-165's option B (T-150c, D-301): true while there are two or more active
+ * system managers, `managerId`'s set-up in use came from email (an email
+ * factor, or an authenticator from a move) and `targetUserId` has an
+ * authenticator in use. 0308's pass guard says the same.
+ */
+async function emailManagerMayNotReset(
+  q: Queryable,
+  managerId: UserId,
+  targetUserId: UserId,
+): Promise<boolean> {
+  const rows = await q.rows<{ refused: boolean }>(sql`
+    SELECT (SELECT count(*) FROM public.users u
+            WHERE u.system_admin AND u.disabled_at IS NULL) >= 2
+       AND EXISTS (SELECT 1 FROM public.second_factors t
+                   WHERE t.user_id = ${targetUserId}::uuid AND t.kind = 'totp'
+                     AND t.state <> 'revoked'
+                     AND NOT (t.state = 'pending' AND t.replaces IS NOT NULL))
+       AND EXISTS (SELECT 1 FROM public.second_factors m
+                   WHERE m.user_id = ${managerId}::uuid AND m.state = 'active'
+                     AND (m.kind = 'email' OR m.replaces IS NOT NULL)) AS refused`);
+  return rows[0]?.refused === true;
+}
+
 /** The additional data a factor's secret is sealed with. Not exported from `@oculus/db`. */
 export function secretContext(factorId: string, userId: UserId): string {
   return `oculus totp secret v1\u0000${factorId}\u0000${userId}`;
@@ -2542,6 +2566,16 @@ export async function resetSecondFactor(
             "Resetting someone's authenticator app needs your own authenticator app or a recovery code. Ask a system manager who uses an authenticator, or use one of your recovery codes.",
           );
         }
+      }
+      // S-165's option B (T-150c, D-301): with two or more active system
+      // managers, one whose set-up came from email (still on email, or an
+      // authenticator from a move) resets no one's authenticator, by any
+      // code; the database refuses that pass too.
+      if (await emailManagerMayNotReset(db, admin.user_id, targetUserId)) {
+        return refused(
+          "not_permitted",
+          "Your two-step sign-in came from an emailed code, so another system manager must reset this person's authenticator app, or reset yours first so that you set up an authenticator app of your own.",
+        );
       }
       checked = await checkCode(db, keys, who, factor, code, "admin_reset");
       if (!checked.ok) return refused(checked.code, checked.message);

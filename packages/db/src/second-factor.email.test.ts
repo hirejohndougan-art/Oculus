@@ -12,6 +12,7 @@ import {
   newOrganizationId,
   newSessionId,
   newSessionToken,
+  normalizeRecoveryCode,
   type OrganizationId,
   type SessionId,
   type UserId,
@@ -897,5 +898,80 @@ describe("attacks", () => {
       Promise.reject(new Error("mail server down")),
     );
     expect(failed).toMatchObject({ code: "delivery_failed" });
+  });
+});
+
+// S-165's option B (T-150c, D-301, 0308): with two or more active system
+// managers, one whose set-up came from email resets no one's authenticator,
+// recovery codes included; the database refuses the writer's pass too.
+describe("a system manager on email, beside another (T-150c)", () => {
+  it("can't reset anyone's authenticator, by any code, while another system manager can", async () => {
+    await ready();
+    await setRule("either");
+    const org = await organization();
+    const manager = await emailPerson(org);
+    // Made a system manager as the owner, past 0308's grant check (its own
+    // tests are system-managers.test.ts): only the outcome matters here.
+    await db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER users_system_admin_change`);
+      await q.execute(
+        sql`UPDATE public.users SET system_admin = true WHERE id = ${manager.userId}::uuid`,
+      );
+      await q.execute(
+        sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_system_admin_change`,
+      );
+    });
+    // Their sessions ended as they became one: a new one, by email.
+    const p = await pending(manager.userId, org);
+    ok2(await sendSecondStepCode(db, p.token, "sign_in", manager.mail.deliver));
+    const signedIn = await completeSecondStep(db, keys, p.token, {
+      source: source(),
+      code: manager.mail.last(),
+    });
+    if (!signedIn.ok) throw new Error(JSON.stringify(signedIn));
+    const target = await member(org);
+    await giveTestFactor(db, keys, target.userId, 3);
+    expect(
+      await resetSecondFactor(
+        db,
+        keys,
+        signedIn.token,
+        target.userId,
+        { source: source(), recoveryCode: manager.recoveryCodes[0] ?? "" },
+        () => Promise.resolve(),
+      ),
+    ).toMatchObject({ ok: false, issues: [{ code: "not_permitted" }] });
+    // The writer's own pass with one of their recovery codes is refused too.
+    const writer = await writerDatabase();
+    const [mf] = await db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.second_factors
+      WHERE user_id = ${manager.userId}::uuid AND state = 'active'`);
+    await expect(
+      writer.transaction((tx) =>
+        tx.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, target_user_id, created_at,
+             created_xact, recovery_code)
+          VALUES (gen_random_uuid(), ${manager.userId}::uuid, ${mf?.id ?? ""}::uuid,
+                  ${p.sessionId}::uuid, 'admin_reset', 'recovery', ${target.userId}::uuid,
+                  clock_timestamp(), pg_current_xact_id(),
+                  ${normalizeRecoveryCode(manager.recoveryCodes[1]) ?? ""})`),
+      ),
+    ).rejects.toMatchObject({ constraint: "second_step_passes_reset_by_email_manager" });
+    expect(
+      await db.rows(sql`SELECT state FROM public.second_factors
+                        WHERE user_id = ${target.userId}::uuid`),
+    ).toEqual([{ state: "active" }]);
+    // Someone with no authenticator is still theirs to reset (D-215).
+    const plain = await emailPerson(org);
+    const again = await resetSecondFactor(
+      db,
+      keys,
+      signedIn.token,
+      plain.userId,
+      { source: source(), recoveryCode: manager.recoveryCodes[2] ?? "" },
+      () => Promise.resolve(),
+    );
+    expect(again).toMatchObject({ ok: true });
   });
 });

@@ -193,3 +193,41 @@ ALTER TABLE public.people_events ADD CONSTRAINT people_events_kind_known
   CHECK (kind IN ('invited', 'account_disabled', 'account_enabled', 'role_granted',
                   'role_revoked', 'second_factor_reset', 'password_reset_sent',
                   'sessions_ended', 'system_manager_made'));
+
+-- S-165's option B (T-150c, John 2026-12-02): while the install has two or
+-- more active system managers, one whose two-step set-up came from email
+-- (still on email, or an authenticator from a move, 0268's `replaces`)
+-- can't reset anyone's authenticator by any method, recovery codes
+-- included, until another system manager resets them (their next set-up is
+-- then a new authenticator of their own). A lone system manager keeps
+-- option A. Beside 0268's pass guard, for every writer and in replica mode:
+-- second_step_passes_reset_by_email_manager.
+CREATE FUNCTION public.second_step_passes_check_reset_manager() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.purpose = 'admin_reset'
+     AND (SELECT count(*) FROM public.users u
+          WHERE u.system_admin AND u.disabled_at IS NULL) >= 2
+     AND EXISTS (
+       SELECT 1 FROM public.second_factors t
+       WHERE t.user_id = NEW.target_user_id AND t.kind = 'totp' AND t.state <> 'revoked'
+         AND NOT (t.state = 'pending' AND t.replaces IS NOT NULL))
+     AND EXISTS (
+       SELECT 1 FROM public.second_factors m
+       WHERE m.user_id = NEW.user_id AND m.state = 'active'
+         AND (m.kind = 'email' OR m.replaces IS NOT NULL)) THEN
+    RAISE EXCEPTION 'A system manager whose two-step came from email resets no one''s authenticator while another system manager can.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'second_step_passes_reset_by_email_manager';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER second_step_passes_check_reset_manager
+  BEFORE INSERT ON public.second_step_passes
+  FOR EACH ROW EXECUTE FUNCTION public.second_step_passes_check_reset_manager();
+
+ALTER TABLE public.second_step_passes ENABLE ALWAYS TRIGGER second_step_passes_check_reset_manager;
