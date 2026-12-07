@@ -12,7 +12,8 @@ describe("an artifact icon in the admin (T-124, D-294)", () => {
   it("keeps its size and shows nothing until the drawings arrive, then the drawing", async () => {
     expect(artifactIconDrawingsLoaded()).toBe(false);
     const { container } = render(<ArtifactIcon id="anchor" size={32} />);
-    const span = container.querySelector("[data-artifact-icon]") as HTMLElement;
+    const span = container.querySelector<HTMLElement>("[data-artifact-icon]");
+    if (span === null) throw new Error("no icon");
     expect(span.getAttribute("aria-hidden")).toBe("true");
     expect(span.style.width).toBe("32px");
     expect(span.style.backgroundImage).toBe("");

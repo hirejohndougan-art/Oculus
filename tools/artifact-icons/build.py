@@ -184,7 +184,7 @@ drawing_lines = lines[start:end]
 admin_index = lines[:start] + lines[end + 1:]
 open(os.path.join(ROOT, "packages/admin/src/icons/artifact-icons-data.ts"), "w").write("\n".join(admin_index))
 open(os.path.join(ROOT, "packages/admin/src/icons/artifact-icon-drawings.ts"), "w").write(
-    "\n".join(lines[:3] + ["/** Loaded with import() by artifact-icons.ts (D-294). */"] + drawing_lines + [""]))
+    "\n".join(lines[:1] + ["// Loaded with import() by artifact-icons.ts (D-294)."] + drawing_lines + [""]))
 
 helper = open(os.path.join(HERE, "artifact-icons.ts.tmpl")).read()
 open(os.path.join(ROOT, "packages/core/src/artifact-icons.ts"), "w").write(helper)
