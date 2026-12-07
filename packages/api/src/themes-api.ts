@@ -23,6 +23,8 @@
  *   pair and the ratio); ones close to the line are saved and listed in
  *   `warnings`.
  *
+ * - `GET /api/themes/:key/preview.svg`: a theme's preview picture (an
+ *   installed theme's, else a starter's), for its card on the Themes tab.
  * - `GET /api/themes/starters`: the designed themes that come with Oculus
  *   (T-081c, T-110c, D-217: all twenty but Reading Room, which is always
  *   installed) not installed yet, for those who may list themes, each with
@@ -40,7 +42,8 @@
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the theme settings as a draft, checked as the live ones are.
  * - `POST /api/sites/:id/design/publish` `{}` or `{ confirm }`: publishes
- *   every draft (`409`-style refusals: `published_changed` when the live
+ *   every draft (or with `only: ["theme"]` just those parts', as the Themes
+ *   tab's Apply button does) (`409`-style refusals: `published_changed` when the live
  *   settings changed since the draft started, `nothing_to_publish`). The
  *   accessibility check (T-083, D-162) runs first on the whole design as it
  *   would be live: serious findings are `422 invalid` with their own codes;
@@ -103,6 +106,7 @@
 import { issue, STARTER_THEMES, starterTheme, starterThemeNotes } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
+import { themePreviewSvg } from "./theme-preview.js";
 import { Refusal } from "./errors.js";
 import type { PublicSiteHost } from "./public-sites.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -163,6 +167,21 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
             notes: starterThemeNotes(t.key) ?? "",
           })),
         };
+      }),
+    },
+    // A theme's preview picture for its card (John, 2026-12-07): an installed
+    // theme's, else a starter's; drawn from the checked theme file.
+    {
+      method: "GET",
+      path: "/api/themes/:key/preview.svg",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const key = request.params.key ?? "";
+        const result = await service.listThemes(context);
+        if (!result.ok) return refused(result, reply, log);
+        const theme = result.value.find((t) => t.theme.key === key)?.theme ?? starterTheme(key);
+        if (theme === undefined) throw new Refusal(404, "not_found");
+        reply.type("image/svg+xml; charset=utf-8");
+        return themePreviewSvg(theme);
       }),
     },
     // "Install all" (T-110c, D-217): every designed theme not installed yet.
@@ -606,13 +625,12 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/design/publish",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["confirm"], reply);
+        const extra = onlyKeys(body, ["confirm", "only"], reply);
         if (extra) return extra;
-        const result = await service.publishSiteDesign(
-          context,
-          request.params.id ?? "",
-          body.confirm === undefined ? {} : { confirm: body.confirm },
-        );
+        const result = await service.publishSiteDesign(context, request.params.id ?? "", {
+          ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+          ...(body.only === undefined ? {} : { only: body.only }),
+        });
         if (!result.ok) return refused(result, reply, log);
         return result.value;
       }),

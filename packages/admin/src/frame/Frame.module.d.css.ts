@@ -7,8 +7,9 @@ declare const styles: {
   readonly brand: string;
   readonly card: string;
   readonly cardLine: string;
-  readonly cardTitle: string;
   readonly cards: string;
+  readonly cardTitle: string;
+  readonly cog: string;
   readonly content: string;
   readonly frame: string;
   readonly icon: string;
@@ -42,6 +43,7 @@ declare const styles: {
   readonly selectorButton: string;
   readonly selectorLabel: string;
   readonly separator: string;
+  readonly settingsButton: string;
   readonly sidebar: string;
   readonly skip: string;
   readonly topbar: string;

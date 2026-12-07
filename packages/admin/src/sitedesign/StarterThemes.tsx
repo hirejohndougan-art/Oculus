@@ -20,10 +20,12 @@ import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { Swatch } from "./Swatch";
+import { ThemePreview } from "./ThemePreview";
 
 interface Starter {
   readonly key: string;
   readonly name: string;
+  readonly version?: string;
   readonly description?: string;
   readonly notes?: string;
   readonly colors?: Readonly<Record<string, string>>;
@@ -92,6 +94,10 @@ export function StarterThemes() {
       <ul className={styles.themeList}>
         {list.map((starter) => (
           <li key={starter.key} className={styles.themeCard}>
+            <ThemePreview
+              themeKey={starter.key}
+              {...(starter.version === undefined ? {} : { version: starter.version })}
+            />
             {starter.colors === undefined ? null : (
               <div className={styles.swatches}>
                 {SWATCH_ROLES.map((role) => (

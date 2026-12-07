@@ -68,6 +68,7 @@ import {
   type Validated,
 } from "@oculus/core";
 import {
+  DESIGN_PARTS,
   deleteDesignDrafts,
   insertDesignPublication,
   listTemplates,
@@ -91,6 +92,7 @@ import {
   sitesUsingTheme,
   writeSiteTheme,
   writeTheme,
+  type DesignPart,
   type Queryable,
 } from "@oculus/db";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
@@ -202,7 +204,11 @@ export interface ThemeOperations {
   publishSiteDesign(
     context: unknown,
     siteId: unknown,
-    options?: { readonly confirm?: unknown },
+    /**
+     * `only: ["theme"]` publishes just those parts' drafts and leaves the
+     * others as drafts: the Themes tab's Apply button (John, 2026-12-07).
+     */
+    options?: { readonly confirm?: unknown; readonly only?: unknown },
   ): Promise<ServiceResult<{ readonly published: readonly string[] }>>;
   /**
    * The site's live menus (T-084c, D-159): `{ main: [], footer: [] }` and
@@ -477,6 +483,27 @@ function readConfirm(options: unknown): ServiceResult<ReadonlySet<string>> {
     out.add(`${code}\u0000${key}`);
   }
   return { ok: true, value: out };
+}
+
+/** `options.only`: the design parts to publish, or undefined for all. */
+function readOnlyParts(options: unknown): ServiceResult<readonly DesignPart[] | undefined> {
+  const list = options === undefined || options === null ? undefined : own(options, "only");
+  if (list === undefined) return { ok: true, value: undefined };
+  if (
+    !Array.isArray(list) ||
+    list.length === 0 ||
+    list.length > DESIGN_PARTS.length ||
+    !(list as readonly unknown[]).every(
+      (p) => typeof p === "string" && (DESIGN_PARTS as readonly string[]).includes(p),
+    )
+  ) {
+    return refusal(
+      ["options", "only"],
+      "invalid_option",
+      `only lists the parts to publish: ${DESIGN_PARTS.join(", ")}.`,
+    );
+  }
+  return { ok: true, value: Object.freeze([...new Set(list as DesignPart[])]) };
 }
 
 /** More warnings than a design can have (every block and link of every page, with room). */
@@ -1228,9 +1255,13 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!may.ok) return may;
         const confirmed = readConfirm(options);
         if (!confirmed.ok) return confirmed;
+        const only = readOnlyParts(options);
+        if (!only.ok) return only;
         const site = await managedSite(tx, who.organizationId, may.access, siteId);
         if (!site.ok) return site;
-        const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId, { lock: true });
+        const drafts = (
+          await readDesignDrafts(tx, who.organizationId, site.siteId, { lock: true })
+        ).filter((d) => only.value === undefined || only.value.includes(d.part));
         if (drafts.length === 0) {
           return refusal(["siteId"], "nothing_to_publish", "This site has no changes to publish.");
         }
@@ -1412,7 +1443,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           confirmed.value,
         );
         if (!checked.ok) return checked;
-        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
+        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId, only.value);
         await insertDesignPublication(tx, {
           organizationId: who.organizationId,
           siteId: site.siteId,

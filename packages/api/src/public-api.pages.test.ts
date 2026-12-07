@@ -422,7 +422,8 @@ describe("a public record's page", () => {
     const r = await get(`/records/${ids.object ?? ""}`, BROWSER);
     expect(r.statusCode).toBe(200);
     expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
-    expect(String(r.headers["content-security-policy"])).not.toContain("script-src");
+    // Only the server's own script, for the item page's tabs (John, 2026-12-07).
+    expect(String(r.headers["content-security-policy"])).toContain("script-src 'self'");
     expect(r.body).toContain("<h1>An invented &lt;lantern&gt; &amp; lamp</h1>");
     // The description reads first, in larger type (S-204).
     expect(r.body).toContain('<div class="item-description">');
@@ -430,7 +431,9 @@ describe("a public record's page", () => {
     expect(r.body).toContain('<a href="http://rightsstatements.org/vocab/InC/1.0/">');
     expect(r.body).not.toContain("Back room.");
     expect(r.body).not.toContain("staffWarnings");
-    expect(r.body).not.toMatch(/<script/i);
+    expect(r.body.match(/<script[^>]*>/gi)).toEqual([
+      expect.stringMatching(/^<script src="\/site\/search\.js\?v=[0-9a-f]{16}">$/),
+    ]);
     // A data request still gets the JSON.
     const data = await get(`/records/${ids.object ?? ""}`, "application/json");
     expect(Object.keys(data.json<Record<string, unknown>>()).sort()).toEqual([
@@ -468,6 +471,7 @@ describe("a public record's page", () => {
     expect(r.body).toContain('alt="An invented harbour photograph"');
     expect(r.body.match(/<script[^>]*>/gi)).toEqual([
       expect.stringMatching(/^<script src="\/site\/zoom\.js\?v=[0-9a-f]{16}">$/),
+      expect.stringMatching(/^<script src="\/site\/search\.js\?v=[0-9a-f]{16}">$/),
     ]);
     expect(String(r.headers["content-security-policy"])).toContain("script-src 'self'");
     expect(r.body).not.toContain("Private");
@@ -486,10 +490,9 @@ describe("a public record's page", () => {
     expect(js.headers["x-content-type-options"]).toBe("nosniff");
     expect(js.body).toContain("figure.zoom[data-zoom]");
     expect((await get("/site/zoom.js", undefined, "localhost")).statusCode).not.toBe(200);
-    // A page with no image loads no script.
+    // A page with no image loads no viewer, only the tabs' script.
     const object = await get(`/records/${ids.object ?? ""}`, BROWSER);
-    expect(object.body).not.toMatch(/<script/i);
-    expect(String(object.headers["content-security-policy"])).not.toContain("script-src");
+    expect(object.body).not.toContain("/site/zoom.js");
   });
 
   it("answers every 'not here' asked for as a page with the same page-not-found page", async () => {
