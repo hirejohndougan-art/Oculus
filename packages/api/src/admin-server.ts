@@ -72,6 +72,7 @@
  * `NODE_ENV` gets the strict checks.
  */
 import { pathSiteSettings } from "./path-sites.js";
+import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
@@ -138,6 +139,7 @@ import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
   PUBLIC_DATABASE_URL_ENV,
   checkPublicSites,
+  publicOriginKey,
   publicOriginsBySite,
   publicSitesFromEnv,
 } from "./public-sites.js";
@@ -951,8 +953,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
   // Sites at a path on the admin's host (D-230, S-197): behind the PHP front only.
   const pathSites = pathSiteSettings(env, options.servingMode);
+  // What Claude's tools say about addresses (S-198): each public site's, as
+  // "View public site" shows it, and where path names go.
+  const originsBySite = publicOriginsBySite(publicSites);
+  const toolSetting: ToolSetting = {
+    ...(pathSites === undefined ? {} : { pathSites }),
+    publicOrigin: (organizationId, siteId) => {
+      const origin = originsBySite.get(publicOriginKey(organizationId, siteId));
+      return origin === undefined ? null : (options.publicAddress?.(origin) ?? origin);
+    },
+  };
   const agent = createAgent({
-    ...(pathSites === undefined ? {} : { setting: { pathSites } }),
+    setting: toolSetting,
     db: options.db,
     service,
     keyring: keys,
@@ -965,6 +977,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log,
       files,
       ...(pathSites === undefined ? {} : { pathSites }),
+      toolSetting,
       mailAvailable: realMail,
       // The Claude connector (T-128, D-240): on the admin's origin only.
       ...(adminOrigin === undefined || adminOrigin === ""

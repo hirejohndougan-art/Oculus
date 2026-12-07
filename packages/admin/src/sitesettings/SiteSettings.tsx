@@ -22,6 +22,7 @@
  * default, live when saved, in the audit trail. It needs no password again
  * (it changes only one line of the footer).
  */
+import { NoPublicAddressNote } from "../frame/ViewPublicSite";
 import { useState, type SubmitEvent } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -101,6 +102,9 @@ export function SiteSettings() {
   return (
     <>
       {heading}
+      {site === undefined ? null : (
+        <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
+      )}
       {state.data === undefined ? (
         state.error === null ? (
           <p role="status">Loading…</p>
