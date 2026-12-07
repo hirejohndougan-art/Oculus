@@ -39,9 +39,12 @@
 #   archive for its commit (curl, HTTPS), checks its SHA-256 and every entry
 #   (only node_modules, packages/*/dist and oculus-build.json naming the same
 #   commit; no links, no ..), and unpacks it into the other copy instead of
-#   running npm ci and Vite. A cron run waits up to 30 minutes after the commit
-#   for its archive (OCULUS_BUILD_WAIT_MINUTES); after that, or when the archive
-#   is bad or curl is missing, it builds here as before. OCULUS_BUILD_DOWNLOAD:
+#   running npm ci and Vite. A cron run (--when-due) waits up to 30 minutes
+#   after the commit for its archive (OCULUS_BUILD_WAIT_MINUTES), trying again
+#   at each run; after that, or when the archive is bad or curl is missing, it
+#   builds here as before. A run a person asked for (by hand, --migrate, the
+#   admin's Update button) checks once and builds here at once when there is
+#   no archive yet (S-328, D-348). OCULUS_BUILD_DOWNLOAD:
 #   another address for the archives, or off.
 set -uo pipefail
 
@@ -177,6 +180,8 @@ say() { log "$*"; printf '%s\n' "$*"; }
 
 MIGRATE_ENV=""
 HOST_BACKUP_CONFIRMED=""
+# Cron's runs (--when-due) wait for a published build; a person's don't (S-328).
+WHEN_DUE=""
 if [ "${1:-}" = "--migrate" ]; then
   MIGRATE_ENV="${2:-}"
   if [ -z "$MIGRATE_ENV" ] || [ ! -r "$MIGRATE_ENV" ]; then
@@ -190,6 +195,7 @@ if [ "${1:-}" = "--migrate" ]; then
     exit 2
   fi
 elif [ "${1:-}" = "--when-due" ]; then
+  WHEN_DUE=yes
   # Cron every 5 minutes: a real run only when someone pressed "Check for
   # updates now", or when the last run is 25 minutes old (so still about
   # every half hour otherwise). Nothing is written when it isn't due.
@@ -370,17 +376,19 @@ elif [ "$BASE" != off ]; then
       break
     fi
     if [ "$GOT" -eq 2 ] || [ "$(date +%s)" -ge "$WAIT_UNTIL" ]; then
-      log "update: no usable published build of ${NEW:0:8} (code $GOT); building here."
+      say "update: no usable published build of ${NEW:0:8} (code $GOT); building it here (this takes a few minutes)."
       break
     fi
-    if [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ]; then
-      # A cron run: say so, and try again at the next run.
-      log "update: ${NEW:0:8}'s build isn't published yet (code $GOT); trying again at the next run."
-      RESULT=waiting_for_build
-      exit 0
+    if [ -z "$WHEN_DUE" ] || [ -n "$FROM_ADMIN" ]; then
+      # Asked for by a person (by hand, --migrate, the admin's Update button,
+      # S-328): checked once, then built here at once rather than waited for.
+      say "update: ${NEW:0:8}'s build isn't published on GitHub yet; building it here now instead of waiting (this takes a few minutes)."
+      break
     fi
-    # Asked for by a person (--migrate, the admin): wait here a little.
-    sleep "${OCULUS_BUILD_RETRY_SECONDS:-60}"
+    # Cron, with nobody waiting: say so, and try again at the next run.
+    log "update: ${NEW:0:8}'s build isn't published yet (code $GOT); trying again at the next run."
+    RESULT=waiting_for_build
+    exit 0
   done
 fi
 # The admin's build is the heaviest step (Vite; it has run out of memory
