@@ -18,6 +18,7 @@ import {
   holdsForWholeCatalog,
   isRecordId,
   issue,
+  MAX_EVENT_LINE,
   newCollectionEventId,
   validateCollectionEvent,
   type Access,
@@ -28,6 +29,7 @@ import {
 import { readRecordPlace, sql, type Queryable } from "@oculus/db";
 import {
   insertCollectionEvent,
+  insertCollectionEvents,
   readCollectionEvent,
   readCollectionEvents,
 } from "@oculus/db/on-demand";
@@ -208,4 +210,64 @@ export function collectionEventOperations(run: Runner): CollectionEventOperation
       });
     },
   };
+}
+
+/** An event an action adds by itself (T-159b2). */
+export interface AutomaticEvent {
+  readonly recordId: RecordId;
+  readonly type: "rehoused" | "digitized" | "appraised";
+  /** The day of the action; a day after the organization's today is taken as today. */
+  readonly on: string;
+  readonly outcome?: string;
+}
+
+/**
+ * One line of at most `MAX_EVENT_LINE` UTF-16 units, cut between whole
+ * characters (never half of a surrogate pair), with an ellipsis when cut.
+ */
+export function eventLine(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= MAX_EVENT_LINE) return flat;
+  let out = "";
+  for (const ch of flat) {
+    if (out.length + ch.length > MAX_EVENT_LINE - 1) break;
+    out += ch;
+  }
+  return `${out.trimEnd()}…`;
+}
+
+/**
+ * Adds the events an action causes (T-159b2, D-331), in the action's own
+ * transaction, in one statement, as the person who did it: a container
+ * merge or a rehousing move adds "rehoused". The caller has already
+ * checked that the person may edit every record named. An event that
+ * doesn't validate is left out rather than stopping the action (it can't
+ * from these inputs: the day is clamped and the outcome cut to one line).
+ */
+export async function addAutomaticEvents(
+  tx: Queryable,
+  org: OrganizationId,
+  userId: string,
+  events: readonly AutomaticEvent[],
+): Promise<number> {
+  if (events.length === 0) return 0;
+  const [row] = await tx.rows<{ today: string | null }>(
+    sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+  );
+  const today = row?.today ?? new Date().toISOString().slice(0, 10);
+  const valid: CollectionEvent[] = [];
+  for (const e of events) {
+    const fields: Record<string, unknown> = {
+      id: newCollectionEventId(),
+      organizationId: org,
+      recordId: e.recordId,
+      type: e.type,
+      on: e.on > today ? today : e.on,
+    };
+    const outcome = e.outcome === undefined ? "" : eventLine(e.outcome);
+    if (outcome !== "") fields.outcome = outcome;
+    const checked = validateCollectionEvent(fields, today);
+    if (checked.ok) valid.push(checked.value);
+  }
+  return insertCollectionEvents(tx, valid, userId);
 }
