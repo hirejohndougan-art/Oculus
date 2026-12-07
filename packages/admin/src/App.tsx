@@ -41,6 +41,7 @@ import {
   SiteDataCleaning,
   SiteEadImport,
   SiteRecord,
+  SiteRapidEntry,
   SiteReview,
   SiteShared,
   SiteSharedItem,
@@ -199,6 +200,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
+          { path: "sites/:siteId/records/:recordId/rapid-entry", element: <SiteRapidEntry /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
