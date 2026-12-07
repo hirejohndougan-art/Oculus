@@ -158,6 +158,9 @@ const COVERED = [
   // definition_events' subject check (newer than the seed): the 0128 test
   // above migrates that table's rows through it to the newest file.
   "0306_container_profiles.sql",
+  // 0309 (S-214, G4) adds sort_fields to public_search_documents (newer
+  // than the seed): a test of its own below.
+  "0309_public_search_field_sorts.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1057,6 +1060,34 @@ describe("upgrading a database that holds data", () => {
     await expect(
       db.execute(sql`UPDATE public.public_search_documents
         SET decades = ARRAY(SELECT generate_series(1000, 1500, 10))
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
+  it("keeps public search documents through 0309's sort_fields, empty until the next pass", async () => {
+    const { db, url } = await migratedTo("0309");
+    const org = randomUUID();
+    const site = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.public_search_documents (organization_id, site_id, record_id, document)
+        VALUES (${org}::uuid, ${site}::uuid, ${randomUUID()}::uuid,
+          to_tsvector('simple', 'invented mill'))`);
+    });
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0309_public_search_field_sorts.sql");
+    expect(
+      await db.rows(sql`SELECT sort_fields FROM public.public_search_documents
+        WHERE organization_id = ${org}::uuid`),
+    ).toEqual([{ sort_fields: {} }]);
+    await expect(
+      db.execute(sql`UPDATE public.public_search_documents SET sort_fields = '[]'::jsonb
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
   });

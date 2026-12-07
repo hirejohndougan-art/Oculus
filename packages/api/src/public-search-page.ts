@@ -37,13 +37,16 @@ import {
   isDecade,
   isFacetValue,
   isSearchYear,
+  isSortFieldKey,
   type FacetCount,
+  type FieldSort,
   type PublicSearchFilters,
   type SearchCondition,
   type SearchFacets,
   type SearchPart,
   type SearchSort,
   type SearchWords,
+  type SortableField,
 } from "@oculus/db";
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
 import { dateWords, typeWords } from "./public-words.js";
@@ -64,11 +67,34 @@ export interface SearchState {
   readonly part?: SearchPart;
   readonly exact: boolean;
   readonly conditions: readonly SearchCondition[];
-  readonly sort: SearchSort;
+  /** A fixed sort, or (S-214) `f.<field>` / `f.<field>.desc` for a sortable field. */
+  readonly sort: SearchSortName;
   readonly filters: PublicSearchFilters;
   readonly page: number;
   /** The change just made, when the address came from one of the page's own controls. */
   readonly did?: SearchChange;
+}
+
+/** A sort an address may name: a fixed one, or a sortable field's (S-214, D-304). */
+export type SearchSortName = SearchSort | `f.${string}`;
+
+const FIELD_SORT = /^f\.([a-z][a-z0-9_]{0,63})(\.desc)?$/;
+
+/** What `searchShownOnSite` takes for a sort name (S-214). */
+export function sortOptionsOf(sort: SearchSortName): {
+  readonly sort: SearchSort;
+  readonly fieldSort?: FieldSort;
+} {
+  const m = FIELD_SORT.exec(sort);
+  if (m === null) return { sort: sort as SearchSort };
+  return { sort: "relevance", fieldSort: { field: m[1] ?? "", descending: m[2] !== undefined } };
+}
+
+/** Whether `value` is a sort an address may name (S-214: a field's only by a valid key). */
+export function isSearchSortName(value: string): value is SearchSortName {
+  if ((SEARCH_SORTS as readonly string[]).includes(value)) return true;
+  const m = FIELD_SORT.exec(value);
+  return m !== null && isSortFieldKey(m[1]);
 }
 
 /** How many hits a search page lists (both views). */
@@ -176,7 +202,7 @@ export function parseSearchState(
   }
   if (got.exact !== undefined && got.exact !== "1") return "bad";
   const sort = got.sort ?? "relevance";
-  if (!(SEARCH_SORTS as readonly string[]).includes(sort)) return "bad";
+  if (!isSearchSortName(sort)) return "bad";
   const did = got.did;
   if (did !== undefined && did !== "in" && did !== "exact" && did !== "cond") return "bad";
   const filters: Record<string, string | number | true> = {};
@@ -231,7 +257,7 @@ export function parseSearchState(
     ...(part === undefined || part === "all" ? {} : { part: part as SearchPart }),
     exact: got.exact === "1",
     conditions,
-    sort: sort as SearchSort,
+    sort,
     filters,
     page,
     ...(did === undefined ? {} : { did }),
@@ -451,6 +477,8 @@ export interface SearchResults {
   readonly noResults?: NoResultsHelp;
   /** The site's own decades, for the date bars when the hits' are short. */
   readonly siteFacets?: SearchFacets;
+  /** S-214: the sortable fields the Sort offers (public fields' keys and labels only). */
+  readonly sortFields?: readonly SortableField[];
 }
 
 /** The page's look, layout and card drawing (from public-pages.ts, passed in to avoid an import cycle). */
@@ -513,7 +541,7 @@ const HELP = Object.freeze({
   </p>`,
   sort: html`<p>
     Relevance puts the best matches first. You can also sort by date (either way), by identifier or
-    by title.
+    by title, and by any other date the collection offers. Records without that date come last.
   </p>`,
 });
 
@@ -816,16 +844,18 @@ function researchSidebar(results: SearchResults): SafeHtml {
   </aside>`;
 }
 
-function sortControl(state: SearchState): SafeHtml {
+function sortControl(state: SearchState, fields: readonly SortableField[]): SafeHtml {
+  const option = (value: string, label: string) =>
+    html`<option value="${value}" ${value === state.sort ? html`selected` : ""}>${label}</option>`;
   return html`<form class="sort-form" action="/search" method="get">
     ${hiddenFields(withState(state, { sort: "relevance" }))}
     <label for="sort">Sort</label>
     <select id="sort" name="sort">
-      ${SEARCH_SORTS.map(
-        (s) =>
-          html`<option value="${s}" ${s === state.sort ? html`selected` : ""}>
-            ${SORT_LABELS[s]}
-          </option>`,
+      ${SEARCH_SORTS.map((s) => option(s, SORT_LABELS[s]))}
+      ${fields.map(
+        (f) =>
+          html`${option(`f.${f.key}`, `${f.label}, oldest first`)}
+          ${option(`f.${f.key}.desc`, `${f.label}, newest first`)}`,
       )}
     </select>
     <button type="submit">Sort</button>
@@ -1148,7 +1178,7 @@ export function searchResultsPage(
               nothing
                 ? ""
                 : html`<div class="research-tools">
-                    ${sortControl(state)}
+                    ${sortControl(state, results.sortFields ?? [])}
                     <a
                       class="csv-link"
                       href="${stateHref(withState(state, { page: state.page, view: "research" }), "csv")}"
@@ -1160,7 +1190,11 @@ export function searchResultsPage(
           </div>
         </div>`;
     } else {
-      body = html`${top} ${nothing ? "" : quickChips(results)} ${list}
+      // S-214: the Browse view offers the sort only when the site has a sortable field
+      // (its fixed sorts stay the Research view's, as S-203 drew it).
+      const sortFields = results.sortFields ?? [];
+      const browseSort = nothing || sortFields.length === 0 ? "" : sortControl(state, sortFields);
+      body = html`${top} ${nothing ? "" : quickChips(results)} ${browseSort} ${list}
       ${nothing ? "" : draw.pageNumbers(state.page, pages, pageHref)}
       ${nothing ? "" : keepExploring(results)}`;
     }
