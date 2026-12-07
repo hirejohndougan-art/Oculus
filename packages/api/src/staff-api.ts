@@ -212,6 +212,7 @@ import {
 } from "@oculus/db";
 import {
   contextFromSession,
+  moveOmekaDetails,
   type FileStore,
   type RecordService,
   type ServiceContext,
@@ -2741,6 +2742,35 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });
+      }),
+    },
+    // The Omeka details in a template's records' staff notes (S-183, D-281):
+    // the plan (nothing written), then the move from the plan's version.
+    // System managers only (the service checks `catalog.definitions`).
+    {
+      method: "GET",
+      path: "/api/templates/:key/omeka-details",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.planOmekaDetails(context, {
+          templateKey: request.params.key ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/templates/:key/omeka-details",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["expectedTemplateVersion"], reply);
+        if (extra) return extra;
+        // It adds public fields and shows values on published records (S-060a).
+        recentSignIn(session);
+        const result = await moveOmekaDetails(service, context, {
+          templateKey: request.params.key ?? "",
+          expectedTemplateVersion: body.expectedTemplateVersion,
+        });
+        return answer(result, reply, (value) => value);
       }),
     },
     // Saving a record type (T-047b1, D-037): those who may change

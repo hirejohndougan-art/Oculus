@@ -2150,6 +2150,16 @@ function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
   </section>`;
 }
 
+/**
+ * A term's values as the item page lists them: the Identifier is the item's
+ * own number, never the page's address (S-183), which Dublin Core and
+ * OAI-PMH still carry; a record with no number shows no Identifier.
+ */
+function shownValues(term: string, values: unknown, address: string): unknown {
+  if (term !== "identifier" || !Array.isArray(values)) return values;
+  return (values as unknown[]).filter((v) => v !== address);
+}
+
 export function itemPage(
   look: Look,
   view: PublicItemView,
@@ -2164,13 +2174,15 @@ export function itemPage(
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
-  const terms = Object.entries(view.dublinCore).filter(
-    (entry): entry is [string, readonly string[]] =>
-      entry[0] !== "title" &&
-      Object.hasOwn(TERM_LABELS, entry[0]) &&
-      Array.isArray(entry[1]) &&
-      entry[1].length > 0,
-  );
+  const terms = Object.entries(view.dublinCore)
+    .map(([term, values]) => [term, shownValues(term, values, view.id)] as const)
+    .filter(
+      (entry): entry is [string, readonly string[]] =>
+        entry[0] !== "title" &&
+        Object.hasOwn(TERM_LABELS, entry[0]) &&
+        Array.isArray(entry[1]) &&
+        entry[1].length > 0,
+    );
   const fields =
     terms.length === 0
       ? html``

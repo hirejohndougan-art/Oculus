@@ -111,7 +111,8 @@ describe("publicOutput: the three forms", () => {
     expect(o.id).toBe(url);
     expect(o.dublinCore).toEqual({
       title: ["Dickinson Station and Park"],
-      identifier: [url, "2026.015"],
+      // The record's own number first, its address last (S-183).
+      identifier: ["2026.015", url],
       type: ["http://purl.org/dc/dcmitype/PhysicalObject"],
       rights: [CNE],
       description: ["A postcard of the station."],
@@ -161,8 +162,8 @@ describe("publicOutput: the three forms", () => {
         '<?xml version="1.0" encoding="UTF-8"?>',
         `<oai_dc:dc xmlns:oai_dc="${OAI_DC_NAMESPACE}" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="${OAI_DC_NAMESPACE} http://www.openarchives.org/OAI/2.0/oai_dc.xsd">`,
         "  <dc:title>Dickinson Station and Park</dc:title>",
-        `  <dc:identifier>${url}</dc:identifier>`,
         "  <dc:identifier>2026.015</dc:identifier>",
+        `  <dc:identifier>${url}</dc:identifier>`,
         "  <dc:type>http://purl.org/dc/dcmitype/PhysicalObject</dc:type>",
         `  <dc:rights>${CNE}</dc:rights>`,
         "  <dc:description>A postcard of the station.</dc:description>",

@@ -26,6 +26,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { RecordId } from "@oculus/core";
+import { moveOmekaDetails } from "@oculus/service";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { bugReportLink } from "./problems.js";
 
@@ -218,6 +219,23 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     run: async (service, context) => outcome(await service.listTemplates(context)),
   },
   {
+    name: "plan_omeka_details",
+    description:
+      "For records copied from Omeka S: which details left in their staff notes (identifier, type, format, language, publisher, place covered, time period, rights holder, LCSH subject addresses) move_omeka_details would move to public fields, which fields it would add to the template, and which lines stay in the notes and why. Writes nothing. System managers only.",
+    input_schema: schema({
+      templateKey: { type: "string", description: "The template's key; item when left out." },
+    }),
+    kind: "read",
+    summary: (input) => ({ templateKey: str(input, "templateKey") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.planOmekaDetails(
+          context,
+          typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {},
+        ),
+      ),
+  },
+  {
     name: "list_record_types",
     description: "The organization's record types.",
     input_schema: schema({}),
@@ -296,6 +314,30 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           expectedVersion: num(input, "expectedVersion"),
         }),
         (saved) => ({ recordId: saved.record.id, version: saved.version, changed: saved.changed }),
+      ),
+  },
+  {
+    name: "move_omeka_details",
+    description:
+      "Moves what plan_omeka_details showed: adds the missing public fields to the template and its Dublin Core mapping, then moves each record's named lines out of its staff notes into those fields. Every other line stays staff-only, and the rights are left alone. A published record whose organization reviews changes is sent for review instead of changed. Run plan_omeka_details first and pass its templateVersion.",
+    input_schema: schema(
+      {
+        templateKey: { type: "string", description: "The template's key; item when left out." },
+        expectedTemplateVersion: {
+          type: "integer",
+          description: "The templateVersion plan_omeka_details gave.",
+        },
+      },
+      ["expectedTemplateVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ templateKey: str(input, "templateKey") }),
+    run: async (service, context, input) =>
+      outcome(
+        await moveOmekaDetails(service, context, {
+          ...(typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {}),
+          expectedTemplateVersion: num(input, "expectedTemplateVersion"),
+        }),
       ),
   },
   {
