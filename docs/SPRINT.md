@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-303, S-258 to S-259 | E4 (2026-12-07) | T-138e2 (D-303: reconciling free-text names, read on the server and saved through the record routes); S-258 to S-259 follow-ups or questions for John |
 | D-302, S-256 to S-257 | E3 (2026-12-07) | T-136a (D-302: EAC-CPF import and export, the mapping to the agent preset and what a public file may hold); S-256 to S-257 follow-ups or questions for John |
 | migration 0308, D-301, S-254 to S-255 | E2 (2026-12-07) | T-150a (0308: more than one system manager; D-301: who may make one and what guards the last); S-254 to S-255 follow-ups or questions for John |
 | D-300, S-252 to S-253 | E2 (2026-12-07) | T-145a (D-300: the installable admin, what its service worker may keep); S-252 to S-253 follow-ups or questions for John |
