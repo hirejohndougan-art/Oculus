@@ -661,7 +661,7 @@ describe("the name search in SQL (S-241)", () => {
           { kind: "agent", agentType: "person", title, templateKey: "t-authority", fields: {} },
         ),
       ).record.id;
-    const jose = await make(w.s1, "Pérez, José María");
+    const jose = await make(w.s1, "PÉREZ, José María");
     await make(w.s1, "Pereira, Ana");
     await make(w.s2, "Pérez, José (site two)");
     const read = (words: string[]) =>
@@ -672,6 +672,7 @@ describe("the name search in SQL (S-241)", () => {
     expect(await read(["per", "mar"])).toEqual([jose]);
     expect(await read(["ose"])).toEqual([]);
     await expect(read(["a b"])).rejects.toThrow(TypeError);
+    await expect(read(["josé"])).rejects.toThrow(TypeError);
     await expect(read(["x%"])).rejects.toThrow(TypeError);
   });
 });

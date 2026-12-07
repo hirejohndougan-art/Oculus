@@ -112,11 +112,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
         </section>
       )}
 
-      <MergePanel
-        key={`${authority.recordId}-${String(authority.version)}`}
-        siteId={siteId}
-        authority={authority}
-      />
+      <MergePanel key={authority.recordId} siteId={siteId} authority={authority} />
 
       <section aria-labelledby="uses-heading">
         <h2 id="uses-heading">Records that use it</h2>

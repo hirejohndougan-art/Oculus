@@ -138,8 +138,10 @@ export async function readAuthorities(
   /**
    * Folded name words (core's `foldName`, split on spaces) each of which
    * must begin a word of the title (S-241): the search in SQL, so it reaches
-   * past the first `MAX_AUTHORITIES`. A wider net than the service's own
-   * match (marks outside U+0300 to U+036F stay), which it applies after.
+   * past the first `MAX_AUTHORITIES`. Plain ASCII words only (letters a to
+   * z and digits): the database's locale may not know other letters, and
+   * only those words make this a wider net than the service's own match,
+   * which it applies after. The caller passes the ASCII ones.
    */
   words: readonly string[] = [],
 ): Promise<AuthorityRows> {
@@ -148,7 +150,7 @@ export async function readAuthorities(
     throw new TypeError("Not an authority kind.");
   }
   if (!checkSites(sites)) throw new TypeError('sites is "all" or a list of site IDs.');
-  if (words.length > 20 || !words.every((w) => /^[\p{L}\p{N}]{1,100}$/u.test(w))) {
+  if (words.length > 20 || !words.every((w) => /^[a-z0-9]{1,100}$/.test(w))) {
     throw new TypeError("Not a list of folded words.");
   }
   const all = sites === "all";
@@ -178,7 +180,7 @@ export async function readAuthorities(
         AND (NOT ${anyWords}::boolean OR NOT EXISTS (
           SELECT 1 FROM unnest(${[...words]}::text[]) AS w
           WHERE ' ' || regexp_replace(
-                  regexp_replace(lower(normalize(r.title, NFKD)), '[\u0300-\u036f]', '', 'g'),
+                  lower(regexp_replace(normalize(r.title, NFKD), '[\u0300-\u036f]', '', 'g')),
                   '[^[:alnum:]]+', ' ', 'g')
                 NOT LIKE '% ' || w || '%'))
       ORDER BY lower(r.title), r.title, r.id

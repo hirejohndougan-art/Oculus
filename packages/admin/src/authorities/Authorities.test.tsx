@@ -7,7 +7,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { SITE_1, fakeServer, me, renderAt, type Reply, type Sent } from "../testing.fixtures";
 import { A1, RECORD_ID } from "../records/records.fixtures";
 
 afterEach(() => {
@@ -40,7 +40,7 @@ const LIST = {
   truncated: false,
 };
 
-function server(routes: Record<string, Reply> = {}) {
+function server(routes: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
@@ -236,11 +236,16 @@ describe("An authority's page", () => {
 
   it("merges a duplicate found by name into this one, then undoes it (T-138d2)", async () => {
     const DUP = "66666666-6666-4666-8666-666666666666";
+    let reads = 0;
     const sent = server({
-      [`GET /api/authorities/${AGENT_ID}/uses?limit=50`]: [
-        200,
-        { authority: AUTHORITY, records: [], next: null },
-      ],
+      // The kept record's version goes up with the merge: the panel stays.
+      [`GET /api/authorities/${AGENT_ID}/uses?limit=50`]: () => {
+        reads += 1;
+        return [
+          200,
+          { authority: { ...AUTHORITY, version: reads > 1 ? 2 : 1 }, records: [], next: null },
+        ];
+      },
       "GET /api/authorities?kind=agent&q=Teller&limit=50": [
         200,
         {

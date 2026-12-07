@@ -297,7 +297,7 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
             who.organizationId,
             kind,
             sites.value,
-            words.filter((w) => w.length <= 100).slice(0, 20),
+            words.filter((w) => /^[a-z0-9]{1,100}$/.test(w)).slice(0, 20),
           );
           const attentionCounts: Record<AuthorityAttention, number> = {
             no_uri: 0,
