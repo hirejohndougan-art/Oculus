@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 06:05 CT — L2 — T-122 Show a published record on more than one site
+- Result: built, not reviewed
+- What changed: migration 0298 (`record_site_showings` and its log; `record_public_on_site` reads it; rows end on any change of state or home site), `record-site-showings.ts`, the service's `site-showings.ts`, four staff routes, "Show on these sites" in the record editor. Branch autopilot/T-122.
+- Decisions: D-288
+- Review: independent security subagent; its findings fixed or filed (S-232)
+- Gate: not run in full yet (L2's batch runs it); tests listed on the roadmap line
+- Next: L2's batch merge (T-123a, T-122)
+
 ## 2026-12-07 04:54 CT — C3 — S-197 A new site gets its public address in Oculus
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: `site_public_paths` and its change log (migration 0292); core's name rules and reserved names (every admin route segment); service createSite/setSitePublicPath/listSitePublicPaths; `GET /api/sites/public-paths`, `PUT /api/sites/:id/public-path`; connector `create_site` (publicPath) and `set_site_public_path`; Settings › Sites column and field; cgi.ts and cgi-cron.ts read the names (`loadPathSites`). Branch autopilot/S-197.
