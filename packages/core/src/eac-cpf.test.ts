@@ -270,6 +270,43 @@ describe("mapping to and from agent records", () => {
     expect(checkRecordAgainstTemplate(record, AGENT)).toEqual([]);
   });
 
+  it("leaves out, with a notice, values the template would refuse, and flags deleted or repeated parts", () => {
+    const long = "x".repeat(2000);
+    const hostile = V2.replace(
+      '<nameEntry status="alternative"><part>Jane Q. Example</part></nameEntry>',
+      `<nameEntry status="alternative"><part>${long}</part></nameEntry>`,
+    )
+      .replace(
+        "<identityId>local-77</identityId>",
+        "<identityId>http://u:p@example.org\\x</identityId>",
+      )
+      .replace('maintenanceStatus="new"', 'maintenanceStatus="deleted"')
+      .replace("</biogHist>", "</biogHist><biogHist><p>Second</p></biogHist>");
+    const read = ok(readEacCpf(hostile));
+    expect(read.notices.map((n) => n.code)).toEqual(
+      expect.arrayContaining(["marked_deleted", "only_first"]),
+    );
+    const draft = eacCpfToAgentDraft(read, AGENT);
+    // A variant name is cut to what a text field holds; a bad address is left out.
+    expect((draft.fields.variant_names as string[])[0]?.length).toBe(1000);
+    expect(JSON.stringify(draft.fields.authority_uris ?? [])).not.toContain("u:p@");
+    expect(draft.notices.some((n) => n.code === "value_refused")).toBe(true);
+    const record = ok(
+      validateRecord({
+        kind: "agent",
+        agentType: draft.agentType,
+        id: newRecordId(),
+        title: draft.title,
+        organizationId: ORG,
+        templateKey: AGENT.key,
+        createdAt: "2026-12-07T16:00:00.000Z",
+        updatedAt: "2026-12-07T16:00:00.000Z",
+        fields: draft.fields,
+      }),
+    );
+    expect(checkRecordAgainstTemplate(record, AGENT)).toEqual([]);
+  });
+
   it("reports what a smaller template has no field for", () => {
     const small: FieldTemplate = {
       ...AGENT,

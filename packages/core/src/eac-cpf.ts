@@ -32,8 +32,16 @@
 import { isEdtf } from "./edtf.js";
 import { issue, type Validated } from "./issues.js";
 import { withoutBadText } from "./plain-data.js";
-import type { AgentType, FieldValue } from "./records.js";
-import type { FieldDefinition, FieldTemplate } from "./templates.js";
+import { newRecordId } from "./record-id.js";
+import { MAX_TITLE_LENGTH, validateRecord, type AgentType, type FieldValue } from "./records.js";
+import {
+  MAX_LONG_TEXT_LENGTH,
+  MAX_SHORT_TEXT_LENGTH,
+  MAX_TEXT_LENGTH,
+  checkRecordAgainstTemplate,
+  type FieldDefinition,
+  type FieldTemplate,
+} from "./templates.js";
 import { parseXml, type XmlElement } from "./xml-tree.js";
 
 export const EAC_CPF_2_NS = "https://archivists.org/ns/eac/v2";
@@ -159,10 +167,19 @@ function rawText(el: XmlElement | undefined): string {
   return el.children.map((c) => (typeof c === "string" ? c : rawText(c))).join(" ");
 }
 /** One line of plain text, or undefined when empty. */
+/** At most `max` characters, never splitting a surrogate pair, trimmed. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return Array.from(text.slice(0, max + 1))
+    .join("")
+    .slice(0, max)
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trim();
+}
 function line(el: XmlElement | undefined): string | undefined {
   const text = withoutBadText(rawText(el)).replace(/\s+/g, " ").trim();
   if (text === "") return undefined;
-  return text.length > MAX_EAC_CPF_TEXT ? text.slice(0, MAX_EAC_CPF_TEXT) : text;
+  return cut(text, MAX_EAC_CPF_TEXT);
 }
 /** Paragraphs (`p` children, else the whole text), blank line between. */
 function paragraphs(el: XmlElement | undefined): string | undefined {
@@ -172,7 +189,7 @@ function paragraphs(el: XmlElement | undefined): string | undefined {
     .filter((p): p is string => p !== undefined);
   const text = ps.length > 0 ? ps.join("\n\n") : line(el);
   if (text === undefined) return undefined;
-  return text.length > MAX_EAC_CPF_TEXT ? text.slice(0, MAX_EAC_CPF_TEXT) : text;
+  return cut(text, MAX_EAC_CPF_TEXT);
 }
 /** Every descendant named `name`, in document order. */
 function deep(el: XmlElement | undefined, name: string): XmlElement[] {
@@ -388,6 +405,33 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
   }
   const control = kid(root, "control");
   const cpf = kid(root, "cpfDescription");
+  const status =
+    version === "2" ? attr(control, "maintenanceStatus") : line(kid(control, "maintenanceStatus"));
+  if (status !== undefined && /^(deleted|cancelled)/.test(status)) {
+    notice(
+      "marked_deleted",
+      `The file marks this record "${status}": check before keeping the draft.`,
+    );
+  }
+  for (const [name, what] of [
+    ["biogHist", "history"],
+    ["existDates", "dates of existence"],
+    ["legalStatus", "legal status"],
+    ["dateRange", "date range of the dates of existence"],
+  ] as const) {
+    const n = deep(kid(cpf, "description"), name).length;
+    if (n > 1) {
+      notice(
+        "only_first",
+        `Only the first ${what} of ${String(n)} is read; the original file keeps the rest.`,
+      );
+    }
+  }
+  for (const name of ["useDates", "targetRole", "dateSet"]) {
+    if (deep(root, name).length > 0) {
+      notice("not_imported", `<${name}> isn't read into Oculus; the original file keeps it.`);
+    }
+  }
   if (cpf === undefined) {
     return {
       ok: false,
@@ -556,7 +600,7 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
   }
   if (record.identifiers.length > 0) {
     notice(
-      "not_imported",
+      "kept_in_notes",
       "Identifiers that aren't web addresses are kept in the maintenance notes.",
     );
   }
@@ -702,7 +746,8 @@ export function writeEacCpf(record: EacCpf, options: EacCpfWriteOptions): string
   x.close("control");
 
   x.open("cpfDescription").open("identity");
-  if (!v2) for (const id of record.identifierUris) x.leaf("entityId", id);
+  if (!v2)
+    for (const id of [...record.identifierUris, ...record.identifiers]) x.leaf("entityId", id);
   if (v2) x.empty("entityType", { value: V2_TYPE[record.entityType] });
   else x.leaf("entityType", V2_TYPE[record.entityType]);
   x.open("nameEntry", v2 ? { status: "authorized" } : {}).leaf("part", record.authorizedName);
@@ -719,11 +764,13 @@ export function writeEacCpf(record: EacCpf, options: EacCpfWriteOptions): string
     for (const n of record.parallelNames) x.open("nameEntry").leaf("part", n).close("nameEntry");
     x.close(v2 ? "nameEntrySet" : "nameEntryParallel");
   }
-  if (v2) for (const id of record.identifierUris) x.leaf("identityId", id);
+  if (v2)
+    for (const id of [...record.identifierUris, ...record.identifiers]) x.leaf("identityId", id);
   x.close("identity");
 
   const hasDescription =
     record.existDates !== undefined ||
+    record.existDatesText !== undefined ||
     record.history !== undefined ||
     record.places.length > 0 ||
     record.legalStatus !== undefined ||
@@ -745,9 +792,10 @@ export function writeEacCpf(record: EacCpf, options: EacCpfWriteOptions): string
       for (const t of list) x.open(one).leaf("term", t).close(one);
       if (v2) x.close(wrap);
     };
-    if (!v2 && record.existDates !== undefined) {
+    if (!v2 && (record.existDates !== undefined || record.existDatesText !== undefined)) {
       x.open("existDates");
-      writeDates(x, record.existDates);
+      if (record.existDates === undefined) x.leaf("date", record.existDatesText ?? "");
+      else writeDates(x, record.existDates);
       x.close("existDates");
     }
     if (!v2 && record.places.length > 0) {
@@ -767,9 +815,10 @@ export function writeEacCpf(record: EacCpf, options: EacCpfWriteOptions): string
       for (const p of record.places) x.open("place").leaf("placeName", p).close("place");
       x.close("places");
     }
-    if (v2 && record.existDates !== undefined) {
+    if (v2 && (record.existDates !== undefined || record.existDatesText !== undefined)) {
       x.open("existDates");
-      writeDates(x, record.existDates);
+      if (record.existDates === undefined) x.leaf("date", record.existDatesText ?? "");
+      else writeDates(x, record.existDates);
       x.close("existDates");
     }
     narrative("structureOrGenealogy", record.structure);
@@ -845,7 +894,8 @@ export function eacCpfToAgentDraft(read: EacCpfRead, template: FieldTemplate): A
       missing(what);
       return;
     }
-    fields[key] = f.kind === "text" ? value.replace(/\s+/g, " ").slice(0, 1000) : value;
+    const max = f.maxLength ?? (f.kind === "text" ? MAX_TEXT_LENGTH : MAX_LONG_TEXT_LENGTH);
+    fields[key] = cut(f.kind === "text" ? value.replace(/\s+/g, " ").trim() : value, max);
   };
   const list = (
     key: string,
@@ -861,7 +911,11 @@ export function eacCpfToAgentDraft(read: EacCpfRead, template: FieldTemplate): A
       return;
     }
     const made = values.map((v): FieldValue =>
-      as === "text" ? v : as === "link" ? { url: v } : { label: v },
+      as === "text"
+        ? cut(v, f.maxLength ?? MAX_TEXT_LENGTH)
+        : as === "link"
+          ? { url: v }
+          : { label: cut(v, MAX_SHORT_TEXT_LENGTH) },
     );
     fields[key] = f.repeatable ? made : (made[0] ?? null);
   };
@@ -920,11 +974,46 @@ export function eacCpfToAgentDraft(read: EacCpfRead, template: FieldTemplate): A
     if (notices.length >= MAX_EAC_CPF_NOTICES) break;
     notices.push({
       code: "relation_to_link",
-      message: `Link by hand: ${RELATION_WORDS[rel.field]} ${rel.name}${rel.href === undefined ? "" : ` (${rel.href})`}.`,
+      message: `Link by hand: ${RELATION_WORDS[rel.field]} ${cut(rel.name, 300)}${rel.href === undefined ? "" : ` (${cut(rel.href, 300)})`}.`,
     });
   }
+  const title = cut(r.authorizedName, MAX_TITLE_LENGTH);
+  // Every value is checked as the service will check the draft: one the
+  // template refuses is left out, with a notice, never saved half-right.
+  const probe = validateRecord({
+    kind: "agent",
+    agentType: r.entityType,
+    id: newRecordId(),
+    title,
+    organizationId: template.organizationId,
+    templateKey: template.key,
+    createdAt: "2000-01-01T00:00:00.000Z",
+    updatedAt: "2000-01-01T00:00:00.000Z",
+    fields,
+  });
+  const refused = new Set<string>();
+  if (!probe.ok) {
+    for (const i of probe.issues) if (i.path[0] === "fields") refused.add(String(i.path[1]));
+  } else {
+    for (const i of checkRecordAgainstTemplate(probe.value, template)) {
+      if (i.path[0] === "fields" && typeof i.path[1] === "string" && i.code !== "required") {
+        refused.add(i.path[1]);
+      }
+    }
+  }
+  for (const key of refused) {
+    if (!Object.hasOwn(fields, key)) continue;
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- keys from the template's own field list
+    delete fields[key];
+    if (notices.length < MAX_EAC_CPF_NOTICES) {
+      notices.push({
+        code: "value_refused",
+        message: `The file's value for "${key}" doesn't fit the template's field, so it isn't imported.`,
+      });
+    }
+  }
   return Object.freeze({
-    title: r.authorizedName.slice(0, 1000),
+    title,
     agentType: r.entityType,
     fields: Object.freeze(fields),
     notices: Object.freeze(notices),
