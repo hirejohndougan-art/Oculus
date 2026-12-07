@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 17:52 CT — E1 — T-155d1, T-155d2, T-155e
+- Result: done (merged, not reviewed in Stage 3; T-155d1 and T-155e risky)
+- What changed: the `group` field kind (core templates, values, checks, public output, EAD; admin record form and template editor); screens per role (core `screens` and `screenFor`, the record read's `screen`, `GET /api/working-site`'s `roles`, the record form's "Show all fields", the template editor's "Screens for roles")
+- Decisions: D-318 "As built" notes for T-155d1 and T-155e
+- Review: independent subagents for T-155d1 and T-155e; every finding fixed (for T-155e: fields fixed stay shown, a field made required joins every screen, a site-scope test)
+- Gate: PASS on autopilot/T-155e (2026-12-07 17:45 CT; tests_passing 9129; e2e, audit, licences and baseline run after the e2e fix). Main had broken three gate checks meanwhile, fixed here: storage.attacks (memberships.ts), the settings e2e (System settings moved to the Settings menu), start-up 331 of 330 (home-banner folded into public-pages). Main merged again under the lock: typecheck, Prettier, budgets (329) and targeted tests (590) passed
+- Next: the next ready task in E1's sections
+
 ## 2026-12-07 17:42 CT — U1 — S-330 The Updates tab (John's 16:30 CT findings)
 - Result: done (merged, not reviewed in Stage 3; risky).
 - What changed: one Update button; a courier holds the owner's password in memory until the cron job listens, so the page may close (fallback: keep it open, said plainly); progress with steps, elapsed time and a heartbeat on the server; website and database versions in words with what the update brings; a notice when it ends.
