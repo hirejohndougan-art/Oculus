@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-294, S-243 | I1 (2026-12-07) | T-124a to T-124h (D-294: drawn icons replace colour variations, old ids kept as aliases; S-243 a follow-up or question for John) |
 | migration 0307, D-293, S-241 to S-242 | E4 (2026-12-07) | T-138a (0307 only if the screen needs an index or view; D-293: the Authorities screen, what "needs attention" means and who sees it); S-241 to S-242 follow-ups or questions for John |
 | D-292, S-239 to S-240 | E3 (2026-12-07) | T-137a (D-292: the ISAD(G) and RAD presets share DACS's field keys where the element is the same); S-239 to S-240 follow-ups or questions for John |
 | D-291, S-237 to S-238 | E2 (2026-12-07) | T-135a (D-291: MARC export, the DACS-to-MARC mapping and what the public file may hold); S-237 to S-238 follow-ups or questions for John |
