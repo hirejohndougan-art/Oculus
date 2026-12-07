@@ -4,4 +4,4 @@
 
 LOCKED: E3, 2026-12-07 15:25 CT, T-150b, T-150d (autopilot/T-150d)
 LOCKED: J1 chat (S-304 to S-308), 2026-12-07 15:30 CT
-LOCKED: E2 · T-192a, T-192b, T-192e, S-284, T-145c, S-254, T-198a (e2-batch-3) · 2026-12-07 16:32 CT
+FREE
