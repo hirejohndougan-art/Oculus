@@ -17,6 +17,7 @@ import {
 } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
 import { forgetLists } from "../records/listMemory";
+import { clearCaptureQueue, forgetOtherPeople } from "../records/captureQueue";
 import { endSession, isSessionEnded } from "../session";
 import { Button, Note } from "../components/ui";
 import { AdminNav } from "../people/AdminNav";
@@ -149,6 +150,11 @@ export function Frame() {
     // next person signs in here.
     if (ended || isSessionEnded(me.error)) endSession(queries);
   }, [ended, me.error, queries]);
+  const userId = me.data?.userId;
+  useEffect(() => {
+    // Quick capture's queue keeps only the signed-in person's entries (T-145c, D-337).
+    if (userId !== undefined) void forgetOtherPeople(userId);
+  }, [userId]);
 
   if (ended) {
     // "Connect Claude" opened before signing in (T-128): come back to it.
@@ -189,6 +195,8 @@ export function Frame() {
     setStatus(undefined);
     // Every other tab of this session clears its screen too (T-062, D-098).
     announceSignedOut(person.sessionMarker, "manual");
+    // Signing out deletes what Quick capture kept on this phone (T-145c, D-337).
+    await clearCaptureQueue();
     endSession(queries);
     await navigate("/sign-in", {
       replace: true,
@@ -343,6 +351,13 @@ export function Frame() {
             </li>
             {abilities.data?.view === false ? null : (
               <>
+                {/* The site's fonds and collections and their trees (S-310). */}
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/collections`}>
+                    <NavIcon id="archive-box-teal" />
+                    Collections
+                  </NavLink>
+                </li>
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
                     <NavIcon id="address-book" />

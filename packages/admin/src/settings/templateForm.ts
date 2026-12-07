@@ -15,7 +15,7 @@
  * The server checks everything (core's `validateTemplate`, D-076's
  * confirmations); nothing here decides what is allowed.
  */
-import { FIELD_KINDS, RECORD_KINDS, type FieldKind } from "../records/model";
+import { FIELD_KINDS, RECORD_KINDS, STAFF_ONLY_KINDS, type FieldKind } from "../records/model";
 
 export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
   text: "Short text",
@@ -77,6 +77,9 @@ export interface FieldDraft {
   readonly maxLength: string;
   /** `date` fields: offered as a sort on the public search (S-214); public fields only. */
   readonly sortable: boolean;
+  /** `number` fields: the smallest and largest value allowed, as typed, or "" for none (D-335). */
+  readonly min: string;
+  readonly max: string;
 }
 
 export interface TemplateDraft {
@@ -126,6 +129,8 @@ export function fieldDraft(field: unknown): FieldDraft {
     options,
     maxLength: typeof f.maxLength === "number" ? String(f.maxLength) : "",
     sortable: f.sortable === true,
+    min: typeof f.min === "number" ? String(f.min) : "",
+    max: typeof f.max === "number" ? String(f.max) : "",
   };
 }
 
@@ -146,6 +151,8 @@ export function newFieldDraft(): FieldDraft {
     options: [],
     maxLength: "",
     sortable: false,
+    min: "",
+    max: "",
   };
 }
 
@@ -179,14 +186,23 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   const dropped = Object.entries(KIND_ONLY)
     .filter(([, kinds]) => !kinds.includes(d.kind))
     .map(([k]) => k);
-  const out = without(d.base, [...dropped, "help", "options", "maxLength", "sortable"]);
+  const out = without(d.base, [
+    ...dropped,
+    "help",
+    "options",
+    "maxLength",
+    "sortable",
+    "min",
+    "max",
+  ]);
   out.key = d.key.trim();
   out.label = d.label.trim();
   if (d.help.trim() !== "") out.help = d.help.trim();
   out.kind = d.kind;
   out.required = d.required;
   out.repeatable = d.repeatable;
-  out.visibility = d.visibility;
+  // Money, email and phone are never public (D-335): the form can't make them so.
+  out.visibility = STAFF_ONLY_KINDS.has(d.kind) ? "staff" : d.visibility;
   out.inherited = d.inherited;
   // Sent only when on, and only for a public field (S-214: the server refuses it otherwise).
   if (d.kind === "date" && d.sortable && d.visibility === "public") out.sortable = true;
@@ -197,6 +213,14 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   if ((d.kind === "text" || d.kind === "long_text") && length !== "") {
     // Not a whole number: sent as typed, so the server says what's wrong.
     out.maxLength = /^[0-9]{1,9}$/.test(length) ? Number(length) : length;
+  }
+  if (d.kind === "number") {
+    for (const bound of ["min", "max"] as const) {
+      const typed = d[bound].trim().replace(/,/g, "");
+      if (typed === "") continue;
+      // Not a number: sent as typed, so the server says what's wrong.
+      out[bound] = /^-?(?:\d+\.?\d*|\.\d+)$/.test(typed) ? Number(typed) : d[bound].trim();
+    }
   }
   return out;
 }

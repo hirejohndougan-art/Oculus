@@ -42,11 +42,20 @@ import {
   type RecordId,
   type RolePermission,
 } from "@oculus/core";
-import { readRecordPlace, recordsNamedWithSource, sitesBelow, type Queryable } from "@oculus/db";
+import {
+  readDonorContact,
+  readRecordPlace,
+  recordsNamedWithSource,
+  sitesBelow,
+  sql,
+  type Queryable,
+} from "@oculus/db";
 import {
   countMembershipLevels,
   countMemberships,
+  MAX_DUE_MEMBERSHIPS,
   insertMembership,
+  membershipsDue,
   lockAgentMemberships,
   lockMembershipLevels,
   readMembership,
@@ -76,6 +85,27 @@ export interface MembershipView {
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/** A membership due to renew, as the reminders list shows it. */
+export interface DueMembership {
+  readonly membership: Membership;
+  readonly agentTitle: string;
+  readonly levelName: string;
+  readonly hasEmail: boolean;
+}
+
+/** Where one reminder goes, or why it doesn't. */
+export type ReminderRecipient =
+  | {
+      readonly membershipId: string;
+      readonly email: string;
+      readonly levelName: string;
+      readonly expiresOn: string;
+    }
+  | {
+      readonly membershipId: string;
+      readonly skipped: "not_found" | "not_due" | "no_email";
+    };
 
 /** One saved version of a membership. */
 export interface MembershipVersion {
@@ -115,6 +145,31 @@ export interface MembershipOperations {
     membership: unknown,
     options?: unknown,
   ): Promise<ServiceResult<MembershipView>>;
+  /**
+   * Active memberships ending within `withinDays` (0 to 366) of the
+   * organization's day, soonest first, whose member the person reaches with
+   * `donors.view` (T-142g2), with the member's name, the level's and whether
+   * a contact email is saved.
+   */
+  membershipsDue(
+    context: unknown,
+    withinDays: unknown,
+  ): Promise<ServiceResult<readonly DueMembership[]>>;
+  /**
+   * Who a renewal reminder for each of `membershipIds` (1 to 200) goes to
+   * (T-142g2): only memberships whose member the person reaches with
+   * `donors.edit`, active, with an end day and a saved email; the rest are
+   * named as skipped with why. Sends nothing itself.
+   */
+  reminderRecipients(
+    context: unknown,
+    membershipIds: unknown,
+  ): Promise<
+    ServiceResult<{
+      readonly organizationName: string;
+      readonly recipients: readonly ReminderRecipient[];
+    }>
+  >;
   /** A membership's saved versions, oldest first. */
   membershipHistory(
     context: unknown,
@@ -421,6 +476,117 @@ export function membershipOperations(run: Runner): MembershipOperations {
               }),
             ),
           ),
+        };
+      });
+    },
+
+    async membershipsDue(context, withinDays) {
+      return run("membershipsDue", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.view");
+        if (!may.ok) return may;
+        if (
+          typeof withinDays !== "number" ||
+          !Number.isInteger(withinDays) ||
+          withinDays < 0 ||
+          withinDays > 366
+        ) {
+          return refusal(["withinDays"], "invalid_days", "withinDays is 0 to 366.");
+        }
+        const [row] = await tx.rows<{ until: string | null }>(sql`
+          SELECT to_char(public.organization_local_day(${who.organizationId}::uuid)::date
+                         + ${withinDays}::integer, 'YYYY-MM-DD') AS until`);
+        const until =
+          row?.until ?? new Date(Date.now() + withinDays * 86_400_000).toISOString().slice(0, 10);
+        const levels = new Map(
+          (await readMembershipLevels(tx, who.organizationId)).map((l) => {
+            const level = l.definition as MembershipLevel;
+            return [level.key, level.label] as const;
+          }),
+        );
+        const due: DueMembership[] = [];
+        for (const m of await membershipsDue(tx, who.organizationId, until)) {
+          const membership = m.definition as Membership;
+          if (
+            !(await reaches(tx, who.organizationId, may.access, "donors.view", membership.agentId))
+          ) {
+            continue;
+          }
+          const contact = await readDonorContact(tx, who.organizationId, membership.agentId);
+          const email = (contact?.definition as { email?: unknown } | undefined)?.email;
+          due.push(
+            Object.freeze({
+              membership,
+              agentTitle: m.agentTitle,
+              levelName: levels.get(membership.levelKey) ?? membership.levelKey,
+              hasEmail: typeof email === "string" && email !== "",
+            }),
+          );
+        }
+        return { ok: true, value: Object.freeze(due) };
+      });
+    },
+
+    async reminderRecipients(context, membershipIds) {
+      return run("reminderRecipients", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.edit");
+        if (!may.ok) return may;
+        if (
+          !Array.isArray(membershipIds) ||
+          membershipIds.length < 1 ||
+          membershipIds.length > MAX_DUE_MEMBERSHIPS ||
+          new Set(membershipIds).size !== membershipIds.length
+        ) {
+          return refusal(
+            ["membershipIds"],
+            "invalid_list",
+            `Give 1 to ${String(MAX_DUE_MEMBERSHIPS)} different membership IDs.`,
+          );
+        }
+        const levels = new Map(
+          (await readMembershipLevels(tx, who.organizationId)).map((l) => {
+            const level = l.definition as MembershipLevel;
+            return [level.key, level.label] as const;
+          }),
+        );
+        const out: ReminderRecipient[] = [];
+        for (const id of membershipIds as unknown[]) {
+          const membershipId = typeof id === "string" ? id : "";
+          const row = isMembershipId(id)
+            ? await readMembership(tx, who.organizationId, id)
+            : undefined;
+          const membership = row?.definition as Membership | undefined;
+          if (
+            membership === undefined ||
+            !(await reaches(tx, who.organizationId, may.access, "donors.edit", membership.agentId))
+          ) {
+            out.push({ membershipId, skipped: "not_found" });
+            continue;
+          }
+          if (membership.status !== "active" || membership.expiresOn === undefined) {
+            out.push({ membershipId, skipped: "not_due" });
+            continue;
+          }
+          const contact = await readDonorContact(tx, who.organizationId, membership.agentId);
+          const email = (contact?.definition as { email?: unknown } | undefined)?.email;
+          if (typeof email !== "string" || email === "") {
+            out.push({ membershipId, skipped: "no_email" });
+            continue;
+          }
+          out.push({
+            membershipId,
+            email,
+            levelName: levels.get(membership.levelKey) ?? membership.levelKey,
+            expiresOn: membership.expiresOn,
+          });
+        }
+        const [org] = await tx.rows<{ name: string }>(sql`
+          SELECT name FROM public.organizations WHERE id = ${who.organizationId}::uuid`);
+        return {
+          ok: true,
+          value: Object.freeze({
+            organizationName: org?.name ?? "Your historical society",
+            recipients: Object.freeze(out),
+          }),
         };
       });
     },

@@ -114,7 +114,9 @@ describe("newKindText", () => {
   it("writes each kind as a person reads it", () => {
     expect(newKindText("number", 1234567)).toBe("1,234,567");
     expect(newKindText("number", 2.5)).toBe("2.5");
-    expect(newKindText("measurement", { dimensions: [8, 10], unit: "in" })).toBe("8 × 10 in.");
+    expect(newKindText("measurement", { dimensions: [8, 10], unit: "in" })).toBe(
+      "8 × 10 in. (20.3 × 25.4 cm)",
+    );
     expect(newKindText("money", { amount: 1250, currency: "USD" })).toBe("1,250.00 USD");
     expect(newKindText("yes_no", true)).toBe("Yes");
     expect(newKindText("yes_no", false)).toBe("No");
@@ -271,7 +273,7 @@ describe("public output of the new kinds", () => {
   it("writes the words a person reads", () => {
     const o = out({ size: { dimensions: [8, 10], unit: "in" }, length: "PT1H5M", count: 3 });
     if (!o.ok) throw new Error(JSON.stringify(o.issues));
-    expect(o.value.dublinCore.extent).toEqual(["8 × 10 in.", "1 h 5 min"]);
+    expect(o.value.dublinCore.extent).toEqual(["8 × 10 in. (20.3 × 25.4 cm)", "1 h 5 min"]);
     expect(o.value.dublinCore.description).toEqual(["3"]);
   });
 
@@ -287,7 +289,9 @@ describe("review fixes", () => {
     expect(newKindText("coordinates", { lat: 1e-7, lon: -0 })).toBe("0.0000001, 0");
     expect(newKindText("number", 123456.125)).toBe("123,456.125");
     expect(newKindText("money", { amount: -0, currency: "USD" })).toBe("0.00 USD");
-    expect(newKindText("measurement", { dimensions: [1e-7], unit: "mm" })).toBe("0.0000001 mm");
+    expect(newKindText("measurement", { dimensions: [1e-7], unit: "mm" })).toBe(
+      "0.0000001 mm (0.0000000039 in.)",
+    );
   });
 
   it("never reads an inherited name as a unit", () => {
@@ -298,7 +302,9 @@ describe("review fixes", () => {
   });
 
   it("checks before writing words for exports, and refuses getters and odd objects", () => {
-    expect(checkedKindText("measurement", { dimensions: [8, 10], unit: "in" })).toBe("8 × 10 in.");
+    expect(checkedKindText("measurement", { dimensions: [8, 10], unit: "in" })).toBe(
+      "8 × 10 in. (20.3 × 25.4 cm)",
+    );
     expect(checkedKindText("money", { amount: 1.005, currency: "USD" })).toBeUndefined();
     let reads = 0;
     const tricky = {
@@ -329,7 +335,9 @@ describe("review fixes", () => {
 
   it("puts measurements and money in report cells as words", () => {
     const size = { key: "size", label: "Size", kind: "measurement" } as const;
-    expect(reportCellText(size, { dimensions: [8, 10], unit: "in" })).toBe("8 × 10 in.");
+    expect(reportCellText(size, { dimensions: [8, 10], unit: "in" })).toBe(
+      "8 × 10 in. (20.3 × 25.4 cm)",
+    );
     const ok = { key: "ok", label: "OK", kind: "yes_no" } as const;
     expect(reportCellText(ok, [true, false])).toBe("Yes; No");
   });

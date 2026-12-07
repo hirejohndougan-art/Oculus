@@ -199,7 +199,9 @@ import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { CollectionEventOperations } from "./collection-events.js";
+import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
+import type { CollectionOperations } from "./collections.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
 import type { NameOperations } from "./free-text-names.js";
 import type { SavedReportOperations } from "./saved-reports.js";
@@ -840,10 +842,12 @@ export interface RecordService
     GiftOperations,
     VolunteerOperations,
     CollectionEventOperations,
+    ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
     AuthorityOperations,
+    CollectionOperations,
     SavedReportOperations,
     DataCleaningOperations,
     NameOperations,
@@ -6000,6 +6004,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "listMemberships",
         "saveMembership",
         "membershipHistory",
+        "membershipsDue",
+        "reminderRecipients",
       ],
     ),
     // Gifts, funds and campaigns (T-142c, D-338).
@@ -6030,9 +6036,28 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./collection-events.js")).collectionEventOperations(run),
       ["collectionEvents", "addCollectionEvent"],
     ),
+    // Reading-room researchers and their visits (T-198a, D-344).
+    ...onDemand<ResearcherOperations>(
+      async () => (await import("./researchers.js")).researcherOperations(run),
+      [
+        "researchers",
+        "researcher",
+        "addResearcher",
+        "updateResearcher",
+        "deleteResearcher",
+        "addResearcherVisit",
+        "removeResearcherVisit",
+        "researcherHistory",
+      ],
+    ),
     ...onDemand<AuthorityOperations>(
       async () => (await import("./authorities.js")).authorityOperations(run, searchTimeoutMs),
       ["listAuthorities", "authorityUses"],
+    ),
+    // The Collections screen (S-310, D-341).
+    ...onDemand<CollectionOperations>(
+      async () => (await import("./collections.js")).collectionOperations(run, searchTimeoutMs),
+      ["listCollections", "collectionParts"],
     ),
     // Saved reports (T-143b) load their module on first use.
     ...lazySavedReports(run),

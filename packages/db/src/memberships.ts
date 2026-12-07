@@ -327,3 +327,39 @@ export async function lockAgentMemberships(
     sql`SELECT pg_advisory_xact_lock(343, hashtext(${organizationId} || ' ' || ${agentId}))`,
   );
 }
+
+/** The most memberships `membershipsDue` reads. */
+export const MAX_DUE_MEMBERSHIPS = 200;
+
+/**
+ * Active memberships of the organization ending on or before `until`
+ * (`YYYY-MM-DD`), soonest first, with their member's title (T-142g2): at
+ * most `MAX_DUE_MEMBERSHIPS`. STAFF ONLY: the service keeps only those whose
+ * member the person reaches.
+ */
+export async function membershipsDue(
+  db: Queryable,
+  organizationId: OrganizationId,
+  until: string,
+): Promise<readonly (StoredMembership & { readonly agentTitle: string })[]> {
+  if (!isOrganizationId(organizationId) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+    return Object.freeze([]);
+  }
+  const rows = await db.rows<MembershipRow & { agent_title: string }>(sql`
+    SELECT m.definition, m.version, m.created_by::text AS created_by,
+           to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+           m.updated_by::text AS updated_by,
+           to_char(m.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
+           r.title AS agent_title
+    FROM public.memberships m
+    JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.agent_id
+    WHERE m.organization_id = ${organizationId}::uuid
+      AND m.definition ->> 'status' = 'active'
+      AND m.definition ? 'expiresOn'
+      AND (m.definition ->> 'expiresOn') <= ${until}
+    ORDER BY m.definition ->> 'expiresOn', m.id
+    LIMIT ${MAX_DUE_MEMBERSHIPS}::integer`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ ...storedMembership(r), agentTitle: r.agent_title })),
+  );
+}
