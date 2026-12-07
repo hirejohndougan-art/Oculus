@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 15:37 CT — E4 — T-159a Collection management events
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: events of a record (processed, rehoused, digitized, conserved, appraised, restrictions reviewed, cataloged, other), never changed, corrections by later events; migration 0330; `GET`/`POST /api/records/:id/events`; loaded on demand
+- Decisions: D-331
+- Review: an independent subagent: safe; one speed-up made
+- Gate: PASS (npm run gate on autopilot/T-159a-2 with main as of 14:55 CT): tests_passing 8937
+- Next: T-159b (the record page's events and events added by the actions that cause them)
+
 ## 2026-12-07 15:32 CT — J1 chat — S-304 to S-308 John's requests from the live site
 - Result: done (merged, not reviewed in Stage 3; S-304 and S-308 risky)
 - What changed: theme cards get Apply (publishes the theme part only) and a preview picture; public menu and footer centred; item page tabs switch without a reload; admin sidebar hover readable and settings moved to a cog by the account's name; Health's database role check honours D-226, accepted host warnings stay off the Problems list, unrenderable IIIF images log why
