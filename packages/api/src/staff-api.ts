@@ -253,6 +253,7 @@ import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
+import { authorityMergeApiRoutes } from "./authority-merge-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -2789,6 +2790,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...newsApiRoutes({ service, log, signedIn }),
     // EAC-CPF import into a draft agent (T-136b, D-302).
     ...eacCpfImportApiRoutes({ service, log, signedIn }),
+    // Merging authorities, and undoing a merge (T-138d1, D-315).
+    ...authorityMergeApiRoutes({ service, log, signedIn }),
     ...authorityLookupApiRoutes({
       log,
       signedIn,
