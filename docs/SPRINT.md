@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 for follow-ups or questions for John (released if unused) |
 | migrations 0295 to 0297, D-284 to D-287, S-226 to S-229 | L1 (2026-12-07) | T-130a to T-130d (scheduled backups, the download link, the full system backup, restoring one); S-226 to S-229 for follow-ups or (needs John) questions, released if unused |
 | D-283 | L2 (2026-12-07) | T-123a (D-283: data-only widget and section packs, what they may hold and how they are checked) |
 | D-282, S-224 to S-225 | C4 (2026-12-07) | S-199 (D-282: request bodies over 256 KiB spooled to a file by index.php and streamed into the route, in one-request mode and the always-running app); S-224 to S-225 for follow-ups or questions for John (released if unused) |
