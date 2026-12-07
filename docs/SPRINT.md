@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migrations 0295 to 0297, D-284 to D-287, S-226 to S-229 | L1 (2026-12-07) | T-130a to T-130d (scheduled backups, the download link, the full system backup, restoring one); S-226 to S-229 for follow-ups or (needs John) questions, released if unused |
 | D-283 | L2 (2026-12-07) | T-123a (D-283: data-only widget and section packs, what they may hold and how they are checked) |
 | D-282, S-224 to S-225 | C4 (2026-12-07) | S-199 (D-282: request bodies over 256 KiB spooled to a file by index.php and streamed into the route, in one-request mode and the always-running app); S-224 to S-225 for follow-ups or questions for John (released if unused) |
 | D-281, S-222 to S-223 | D3 (2026-12-07) | S-183 (D-281: the Omeka details in staff notes moved to public Dublin Core fields of the `item` template); S-222 to S-223 for follow-ups or questions for John (released if unused) |
