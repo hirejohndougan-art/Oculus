@@ -254,6 +254,8 @@ export const MAX_LOCATION_BATCH = 500;
 export const MAX_MERGE_RECORDS = 2000;
 const UNKNOWN_LOCATION = (): Refusal =>
   refusal(["locationId"], "unknown_location", "There is no such location.");
+const UNREADABLE = (): Refusal =>
+  refusal(["storage"], "unreadable_storage", "The stored locations can't be read now.");
 const DUPLICATE_BARCODE = (): Refusal =>
   refusal(
     ["barcode"],
@@ -700,7 +702,14 @@ export function storageOperations(run: Runner): StorageOperations {
           }
           const id = own(change, "locationId");
           const expected = expectedOf(own(change, "expectedVersion"));
-          if (!isLocationId(id) || seen.has(id)) {
+          if (seen.has(id as string)) {
+            return refusal(
+              ["changes", i, "locationId"],
+              "duplicate_location",
+              "This location is changed twice in one save.",
+            );
+          }
+          if (!isLocationId(id)) {
             return refusal(
               ["changes", i, "locationId"],
               "unknown_location",
@@ -830,7 +839,7 @@ export function storageOperations(run: Runner): StorageOperations {
           stored.locations.map((l) => l.definition),
           profilesOf(stored),
         );
-        if (!index.ok) return UNKNOWN_LOCATION();
+        if (!index.ok) return UNREADABLE();
         const source = storageLocation(index.value, from);
         const target = storageLocation(index.value, into);
         if (source === undefined || target === undefined) return UNKNOWN_LOCATION();
@@ -865,7 +874,8 @@ export function storageOperations(run: Runner): StorageOperations {
         // Records that belong in `from` but are out now would come back to an
         // empty box: they are moved first, one at a time.
         const away = awayFromNormal(log.log);
-        if (away.ok && away.value.some((w) => w.normal?.id === from && w.current.id !== from)) {
+        if (!away.ok) return UNREADABLE();
+        if (away.value.some((w) => w.normal?.id === from && w.current.id !== from)) {
           return refusal(
             ["from"],
             "records_away",
@@ -913,7 +923,16 @@ export function storageOperations(run: Runner): StorageOperations {
         const made: StorageMove[] = [];
         for (const recordId of held.value) {
           const where = whereabouts(current, recordId);
-          if (!where.ok || where.value === null) return UNKNOWN_LOCATION();
+          if (!where.ok || where.value === null) return UNREADABLE();
+          // A merge dated before a record got there would be filed before
+          // that move and leave the record where it is.
+          if (typeof movedOn === "string" && movedOn < where.value.since) {
+            return refusal(
+              ["movedOn"],
+              "merge_before_move",
+              `Something came into this container on ${where.value.since}. Date the merge then or later.`,
+            );
+          }
           const fields: Record<string, unknown> = {
             organizationId: who.organizationId,
             recordId,
@@ -926,10 +945,29 @@ export function storageOperations(run: Runner): StorageOperations {
           if (note !== undefined) fields.note = note;
           const move = createStorageMove(fields as never, new Date(now));
           if (!move.ok) return { ok: false, issues: move.issues };
-          const next = withMove(current, move.value, new Date(now));
-          if (!next.ok) return wholeRefusal(next.issues);
-          current = next.value;
           made.push(move.value);
+        }
+        // The whole log checked once with the new moves (withMove per record
+        // copies the log each time, too slow under the lock for a big box).
+        if (made.length > 0) {
+          const after = indexLocations(
+            levelsOf(who.organizationId, stored),
+            locations,
+            profilesOf(stored),
+          );
+          if (!after.ok) return wholeRefusal(after.issues);
+          const all = indexMoves(after.value, [...stored.moves, ...made]);
+          if (!all.ok) return wholeRefusal(all.issues);
+          for (const recordId of held.value) {
+            const now = whereabouts(all.value, recordId);
+            if (!now.ok || now.value?.current.id !== into) {
+              return refusal(
+                ["movedOn"],
+                "merge_before_move",
+                "Date the merge on or after the last move into this container.",
+              );
+            }
+          }
         }
         for (const kid of kids) {
           const row = stored.locations.find(

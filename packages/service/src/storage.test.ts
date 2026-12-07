@@ -811,6 +811,16 @@ describe("many containers at once, and merging two (T-133f1)", () => {
         }),
       ),
     ).toEqual(["inside_itself"]);
+    // Dated before the record went in: refused, nothing written.
+    expect(
+      codes(
+        await service.mergeContainers(ctx(w, w.cataloger), {
+          from: a.location.id,
+          into: b.location.id,
+          movedOn: "2025-12-01",
+        }),
+      ),
+    ).toEqual(["merge_before_move"]);
     const done = ok(
       await service.mergeContainers(ctx(w, w.cataloger), {
         from: a.location.id,
