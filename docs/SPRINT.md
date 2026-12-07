@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-299, S-250 to S-251 | E3 (2026-12-07) | T-138f (D-299: look-ups in outside authority files: which hosts, what is sent, limits and the shared-hosting fallback); S-250 to S-251 follow-ups or questions for John |
 | D-298, S-248 to S-249 | E4 (2026-12-07) | T-138e1 (D-298: the Data Cleaning screen, what it reads and who sees it); S-248 to S-249 follow-ups or questions for John |
 | D-296, S-246 to S-247 | E2 (2026-12-07) | T-143a (D-296: report definitions, what a report may read and its limits); S-246 to S-247 follow-ups or questions for John |
 | D-295, D-297, S-244 to S-245 | E3 (2026-12-07) | T-138b1 (D-295: the ISAAR(CPF) agent preset and the name composer), T-138c1 (D-297: relationships between authorities as link fields, both sides in core); S-244 to S-245 follow-ups or questions for John |
