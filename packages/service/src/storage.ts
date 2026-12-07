@@ -32,6 +32,8 @@
 import {
   DEFAULT_STORAGE_LEVELS,
   awayFromNormal,
+  planContainerLinks,
+  MAX_LINK_RECORDS,
   calculateExtent,
   grantPermissions,
   createStorageMove,
@@ -40,6 +42,7 @@ import {
   indexMoves,
   containerProfile,
   isContainerProfileId,
+  isIsoDay,
   isLocationId,
   locationByBarcode,
   locationChildren,
@@ -105,6 +108,21 @@ export interface FoundContainer {
   readonly version: number;
   /** Its path, e.g. "Archive room › Shelf A › Box 12". */
   readonly label: string;
+}
+
+/** What linking box and folder text did, or would do (T-133e3). */
+export interface ContainerLinkReply {
+  readonly applied: boolean;
+  /** The containers made (or to make), by path. */
+  readonly made: readonly string[];
+  /** Each record placed (or to place) and the path of its container. */
+  readonly placed: readonly { readonly recordId: RecordId; readonly label: string }[];
+  /** The records left for staff, with their text and why. */
+  readonly unplaced: readonly {
+    readonly recordId: RecordId;
+    readonly text: string;
+    readonly reason: string;
+  }[];
 }
 
 /** What is in a container (or any location): "what's in this box?" (T-133a). */
@@ -185,6 +203,14 @@ export interface StorageOperations {
    * with a draft for its extent field. Only records the person may see count.
    */
   calculateExtent(context: unknown, recordId: unknown): Promise<ServiceResult<ExtentFound>>;
+  /**
+   * Box and folder text into containers (T-133e2, T-133e3): for a record
+   * and everything filed under it, read each one's storage-location text
+   * ("Box 1; Folder 2"), find or make those containers under `placeId`, and
+   * place the records there on `movedOn`. With `apply: false` only says
+   * what it would do. Only records the person may edit are looked at.
+   */
+  linkContainerText(context: unknown, input: unknown): Promise<ServiceResult<ContainerLinkReply>>;
   recordMove(context: unknown, move: unknown): Promise<ServiceResult<StorageMove>>;
   recordStorage(context: unknown, recordId: unknown): Promise<ServiceResult<RecordStorage>>;
   overdueReturns(context: unknown): Promise<ServiceResult<readonly Whereabouts[]>>;
@@ -1035,6 +1061,153 @@ export function storageOperations(run: Runner): StorageOperations {
         const log = logOf(who.organizationId, await readStorage(tx, who.organizationId));
         if (!log.ok) return log;
         return { ok: true, value: calculateExtent(log.log, seen) };
+      });
+    },
+
+    linkContainerText(context, input) {
+      return run("linkContainerText", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        if (!hasOnly(input, ["placeId", "recordId", "movedOn", "apply"])) {
+          return refusal(
+            ["link"],
+            "invalid_request",
+            "Linking is { placeId, recordId, movedOn, apply }.",
+          );
+        }
+        const placeId = own(input, "placeId");
+        const apply = own(input, "apply");
+        const movedOn = own(input, "movedOn");
+        if (typeof apply !== "boolean") {
+          return refusal(["apply"], "invalid_request", "apply is true or false.");
+        }
+        const target = await onRecord(
+          tx,
+          who.organizationId,
+          may.access,
+          own(input, "recordId"),
+          "records.edit",
+        );
+        if (!target.ok) return target;
+        if (!isLocationId(placeId)) return UNKNOWN_LOCATION();
+        // The record and everything filed under it, with their text, in a fixed order.
+        const rows = await tx.rows<{ id: string; site_id: string | null; text: string | null }>(sql`
+          WITH RECURSIVE down(id) AS (
+            SELECT ${target.recordId}::uuid
+            UNION
+            SELECT r.id FROM public.records r JOIN down ON r.parent_id = down.id
+            WHERE r.organization_id = ${who.organizationId}::uuid
+          )
+          SELECT r.id::text AS id, r.site_id::text AS site_id,
+                 CASE WHEN jsonb_typeof(r.fields -> 'storage_location') = 'string'
+                      THEN r.fields ->> 'storage_location' END AS text
+          FROM public.records r JOIN down ON r.id = down.id
+          WHERE r.organization_id = ${who.organizationId}::uuid
+          ORDER BY r.id
+          LIMIT ${MAX_LINK_RECORDS + 1}::integer`);
+        if (rows.length > MAX_LINK_RECORDS) {
+          return refusal(
+            ["recordId"],
+            "too_many",
+            `At most ${String(MAX_LINK_RECORDS)} records can be linked at once; choose a unit lower down.`,
+          );
+        }
+        // Only records the person may edit are looked at; the rest stay out of the plan.
+        const items = rows
+          .filter(
+            (row) =>
+              row.text !== null &&
+              (may.access.systemManager ||
+                (row.site_id !== null &&
+                  holdsForWholeCatalog(may.access, "records.edit", row.site_id as SiteId))),
+          )
+          .map((row) => ({ recordId: row.id as RecordId, text: row.text ?? "" }));
+        if (apply) await lockStorage(tx, who.organizationId);
+        const stored = await readStorage(tx, who.organizationId);
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok) return UNREADABLE();
+        const plan = planContainerLinks(index.value, log.log, placeId, items);
+        if (plan === undefined) return UNKNOWN_LOCATION();
+        // New containers get their IDs now, so the plan's labels and moves can name them.
+        const ids = new Map(plan.make.map((m) => [m.key, newLocationId()]));
+        const idOf = (t: { existing: LocationId } | { made: string }): LocationId =>
+          // Every made key has an ID (the map is built from the same plan).
+          "existing" in t ? t.existing : (ids.get(t.made) ?? placeId);
+        const made: StorageLocation[] = plan.make.map((m) => ({
+          id: idOf({ made: m.key }),
+          organizationId: who.organizationId,
+          kind: storageLocation(index.value, placeId)?.kind === "display" ? "display" : "storage",
+          name: m.name,
+          level: m.level,
+          parentId: idOf(m.parent),
+          container: true,
+          containerType: m.containerType,
+          indicator: m.indicator,
+        }));
+        const locations = [...stored.locations.map((l) => l.definition), ...made];
+        const after = indexLocations(
+          levelsOf(who.organizationId, stored),
+          locations,
+          profilesOf(stored),
+        );
+        if (!after.ok) return wholeRefusal(after.issues);
+        const label = (id: LocationId): string => locationLabel(after.value, id) ?? "";
+        const reply = {
+          applied: apply,
+          made: Object.freeze(made.map((m) => label(m.id))),
+          placed: Object.freeze(
+            plan.place.map((p) =>
+              Object.freeze({ recordId: p.recordId, label: label(idOf(p.into)) }),
+            ),
+          ),
+          unplaced: plan.unplaced,
+        };
+        if (!apply) return { ok: true, value: Object.freeze(reply) };
+        if (!isIsoDay(movedOn)) {
+          return refusal(["movedOn"], "invalid_date", "movedOn must be a day written YYYY-MM-DD.");
+        }
+        const now = await storageNow(tx);
+        const moves: StorageMove[] = [];
+        for (const p of plan.place) {
+          const move = createStorageMove(
+            {
+              organizationId: who.organizationId,
+              recordId: p.recordId,
+              locationId: idOf(p.into),
+              movedOn,
+              reason: "placement",
+            },
+            new Date(now),
+          );
+          if (!move.ok) return { ok: false, issues: move.issues };
+          moves.push(move.value);
+        }
+        // The whole storage checked once with everything new, before anything is written.
+        const all = indexMoves(after.value, [...stored.moves, ...moves]);
+        if (!all.ok) return wholeRefusal(all.issues);
+        for (const m of made) {
+          const saved = await saveStorageLocation(tx, who.organizationId, m.id, m, may.userId, 0);
+          if (!saved.ok) return CONFLICT();
+        }
+        for (const move of moves) {
+          const saved = await insertStorageMove(
+            tx,
+            who.organizationId,
+            move.id,
+            move,
+            may.userId,
+            move.recordedAt,
+          );
+          if (!saved.ok) return UNKNOWN_RECORD();
+        }
+        return { ok: true, value: Object.freeze(reply) };
       });
     },
 

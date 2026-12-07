@@ -21,6 +21,9 @@
  * - `POST /api/storage/location-changes` `{ changes }`: many locations
  *   changed in one save (T-133f1), each `{ locationId, expectedVersion,
  *   location }`, all or none: `{ locations }` with their new versions.
+ * - `POST /api/storage/text-links` `{ link: { placeId, recordId, movedOn,
+ *   apply } }`: box and folder text into containers (T-133e3): `{ applied,
+ *   made, placed, unplaced }`; `apply: false` only says what it would do.
  * - `POST /api/storage/merges` `{ merge: { from, into, movedOn, note? } }`:
  *   empty one container into another (T-133f1): `{ moved, rehoused }`.
  * - `GET /api/storage/locations/:id/contents[?within=true]`: what is in it
@@ -170,6 +173,17 @@ export function storageApiRoutes(shared: Shared): OculusRoute[] {
         const result = await service.saveStorageLocations(context, body.changes);
         if (!result.ok) return locationRefused(result, reply, log);
         return { locations: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/storage/text-links",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["link"], reply);
+        if (extra) return extra;
+        const result = await service.linkContainerText(context, body.link);
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {

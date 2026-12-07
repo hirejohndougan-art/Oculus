@@ -9,8 +9,11 @@ import { useState } from "react";
 import { api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
+import { Choice, TextInput } from "../records/controls";
 import { containerPath } from "./Container";
 import { errorText } from "./Storage";
+import { pathOf } from "./boxList";
+import { useStorage } from "./queries";
 
 interface RecordStorage {
   readonly whereabouts: {
@@ -20,6 +23,132 @@ interface RecordStorage {
     readonly since: string;
     readonly away: boolean;
   } | null;
+}
+
+interface LinkReply {
+  readonly applied: boolean;
+  readonly made: readonly string[];
+  readonly placed: readonly { readonly recordId: string; readonly label: string }[];
+  readonly unplaced: readonly {
+    readonly recordId: string;
+    readonly text: string;
+    readonly reason: string;
+  }[];
+}
+
+const REASONS: Readonly<Record<string, string>> = {
+  unreadable: 'the text isn\'t a list like "Box 1; Folder 2"',
+  ambiguous: "two containers there match",
+  already_placed: "it already has a location",
+  too_deep: "there are no more storage levels below",
+  name_taken: "a place there already has that name",
+  too_many: "too many new containers at once",
+};
+
+/** "Box 1; Folder 2" text into containers (T-133e3): check first, then do it. */
+function LinkText(props: { readonly recordId: string }) {
+  const storage = useStorage();
+  const [placeId, setPlaceId] = useState("");
+  const [movedOn, setMovedOn] = useState("");
+  const [reply, setReply] = useState<LinkReply | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const view = storage.data;
+  if (view === undefined) return null;
+  const places = view.locations
+    .map((l) => l.location)
+    .filter((l) => l.kind !== "external")
+    .map((l) => ({ id: l.id, label: pathOf(view, l.id) }))
+    .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }));
+
+  async function send(apply: boolean) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      setReply(
+        await api<LinkReply>("/api/storage/text-links", {
+          method: "POST",
+          body: { link: { placeId, recordId: props.recordId, movedOn: movedOn.trim(), apply } },
+        }),
+      );
+    } catch (error) {
+      setProblem(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <fieldset className={styles.fieldset}>
+      <legend className={styles.legend}>Place in boxes from the storage-location text</legend>
+      <p className={styles.meta}>
+        For this record and everything filed under it: text like &ldquo;Box 1; Folder 2&rdquo; in
+        the storage location becomes containers on the place you choose. Records that already have a
+        location are left alone.
+      </p>
+      <Choice
+        label="On which shelf or place"
+        value={placeId}
+        options={places}
+        onChange={setPlaceId}
+      />
+      <TextInput
+        label="Day they were placed"
+        value={movedOn}
+        onChange={setMovedOn}
+        maxLength={10}
+        help="YYYY-MM-DD"
+      />
+      <div className={styles.actions}>
+        <Button
+          variant="secondary"
+          onPress={() => void send(false)}
+          isDisabled={busy || placeId === ""}
+        >
+          Check
+        </Button>
+        {reply !== null && !reply.applied && reply.placed.length > 0 ? (
+          <Button variant="primary" onPress={() => void send(true)} isDisabled={busy}>
+            Do it
+          </Button>
+        ) : null}
+      </div>
+      {reply === null ? null : (
+        <div role="status">
+          <p>
+            {reply.applied ? "Done: " : "It would "}
+            {reply.applied ? "made" : "make"} {reply.made.length} container
+            {reply.made.length === 1 ? "" : "s"} and {reply.applied ? "placed" : "place"}{" "}
+            {reply.placed.length} record{reply.placed.length === 1 ? "" : "s"}.
+          </p>
+          {reply.made.length === 0 ? null : (
+            <ul className={styles.parts} aria-label="New containers">
+              {reply.made.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          )}
+          {reply.unplaced.length === 0 ? null : (
+            <>
+              <p>Left for you to place:</p>
+              <ul className={styles.parts} aria-label="Not placed">
+                {reply.unplaced.map((u) => (
+                  <li key={u.recordId}>
+                    &ldquo;{u.text}&rdquo;: {REASONS[u.reason] ?? u.reason}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+      {problem === null ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+    </fieldset>
+  );
 }
 
 interface ExtentFound {
@@ -88,6 +217,7 @@ export function StoragePanel(props: { readonly recordId: string }) {
           {problem}
         </Note>
       )}
+      <LinkText recordId={props.recordId} />
     </section>
   );
 }
