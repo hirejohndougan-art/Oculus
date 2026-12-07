@@ -343,6 +343,13 @@ export function Frame() {
             </li>
             {abilities.data?.view === false ? null : (
               <>
+                {/* The site's fonds and collections and their trees (S-310). */}
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/collections`}>
+                    <NavIcon id="archive-box-teal" />
+                    Collections
+                  </NavLink>
+                </li>
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
                     <NavIcon id="address-book" />
