@@ -73,7 +73,7 @@ export type {
   ReceiveResult,
   StoreMarker,
 } from "./file-store.js";
-export { MAX_THUMBNAIL_SOURCE_BYTES, VIEW_HEADER_BYTES } from "./files.js";
+export { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS, VIEW_HEADER_BYTES } from "./files.js";
 export { scanStalled, shownScanState } from "./files.js";
 export {
   CLAMD_DEFAULT_STREAM_MAX_BYTES,
@@ -115,6 +115,13 @@ export {
   type ImageWork,
   type InProcessRendererOptions,
 } from "./thumbnails-in-process.js";
+export {
+  CARD_THUMBNAIL_SIZE,
+  WANTED_PER_PASS,
+  makeWantedThumbnails,
+  type WantedThumbnailsOptions,
+  type WantedThumbnailsPass,
+} from "./wanted-thumbnails.js";
 export {
   createThumbnailRenderer,
   type RenderResult,
@@ -257,8 +264,8 @@ export type {
 export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
-export { blankDeedPdf } from "./deed-pdf.js";
-export { signedDeedPdf } from "./signed-deed-pdf.js";
+// Loaded when a deed is made, not at start-up (S-188e).
+export { blankDeedPdf, signedDeedPdf } from "./deed-pdf-load.js";
 export type { SignedDeedSource } from "./signed-deed-pdf.js";
 export type { DeedPdf, DeedPdfOptions, DeedPdfValues } from "./deed-pdf.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";

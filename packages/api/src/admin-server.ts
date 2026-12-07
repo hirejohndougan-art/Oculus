@@ -72,6 +72,7 @@
  * `NODE_ENV` gets the strict checks.
  */
 import { pathSiteSettings } from "./path-sites.js";
+import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
@@ -100,6 +101,7 @@ import {
   createChosenRenderer,
   createInProcessRenderer,
   createThumbnailRenderer,
+  makeWantedThumbnails,
   type ImageWork,
   type ThumbnailRenderer,
   FILE_LEASE_RENEW_MS,
@@ -138,6 +140,7 @@ import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
   PUBLIC_DATABASE_URL_ENV,
   checkPublicSites,
+  publicOriginKey,
   publicOriginsBySite,
   publicSitesFromEnv,
 } from "./public-sites.js";
@@ -260,6 +263,12 @@ export const FILE_SCAN_EVERY_MS = 60_000;
 
 /** How often a server on a port looks for queued connector downloads (it is also kicked). */
 export const DOWNLOADS_EVERY_MS = 10_000;
+
+/** How often a server on a port makes the public cards' wanted pictures (S-194). */
+export const CARD_PICTURES_EVERY_MS = 60_000;
+
+/** How many it makes a minute for an organization there when images are made in its own process. */
+export const CARD_PICTURES_IN_PROCESS = 4;
 
 /** How often the file sweep runs (and once at startup). */
 export const FILE_SWEEP_EVERY_MS = 15 * 60_000;
@@ -905,6 +914,59 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       })
     : undefined;
   if (cronRun) downloadWorker?.kick();
+  // The public cards' pictures (S-194, D-270): thumbnails a visitor's page
+  // wanted, made here in the background job, never in the request. A
+  // server on a port looks every minute; on shared hosting the cron run
+  // does, pass after pass while there is work, until it closes.
+  const cardPictures =
+    thumbnails !== undefined &&
+    publicSites.length > 0 &&
+    options.housekeeping !== false &&
+    (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const renderer = thumbnails;
+          const organizations = [...new Set(publicSites.map((p) => p.organizationId))];
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              for (;;) {
+                // On a server that stays up and makes images in its own
+                // process, visitors share its event loop: a few a minute
+                // (independent review). The cron run serves nobody.
+                const inProcess =
+                  !cronRun && (await renderer.where?.().catch(() => undefined)) === "in-process";
+                const done = await makeWantedThumbnails({
+                  store: files,
+                  renderer,
+                  organizations,
+                  signal: stop.signal,
+                  ...(inProcess ? { perOrganization: CARD_PICTURES_IN_PROCESS } : {}),
+                });
+                // Again only in the cron run, and only while the last pass made progress.
+                if (!cronRun || stop.signal.aborted || done.made + done.marked === 0) break;
+              }
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "cardPictures", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, CARD_PICTURES_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
   const pages =
@@ -950,8 +1012,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
   // Sites at a path on the admin's host (D-230, S-197): behind the PHP front only.
   const pathSites = pathSiteSettings(env, options.servingMode);
+  // What Claude's tools say about addresses (S-198): each public site's, as
+  // "View public site" shows it, and where path names go.
+  const originsBySite = publicOriginsBySite(publicSites);
+  const toolSetting: ToolSetting = {
+    ...(pathSites === undefined ? {} : { pathSites }),
+    publicOrigin: (organizationId, siteId) => {
+      const origin = originsBySite.get(publicOriginKey(organizationId, siteId));
+      return origin === undefined ? null : (options.publicAddress?.(origin) ?? origin);
+    },
+  };
   const agent = createAgent({
-    ...(pathSites === undefined ? {} : { setting: { pathSites } }),
+    setting: toolSetting,
     db: options.db,
     service,
     keyring: keys,
@@ -964,6 +1036,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       log,
       files,
       ...(pathSites === undefined ? {} : { pathSites }),
+      toolSetting,
       mailAvailable: realMail,
       // The Claude connector (T-128, D-240): on the admin's origin only.
       ...(adminOrigin === undefined || adminOrigin === ""
@@ -1266,6 +1339,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       onClose: async () => {
         // The cron run stays until every queued download has run (D-246).
         await downloadWorker?.stop({ drain: cronRun });
+        await cardPictures?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

@@ -1,0 +1,29 @@
+/**
+ * The deed PDFs, loaded when one is made (S-188e, D-273). pdf-lib and its
+ * font kit took about 250 ms to load, a quarter of every request's time in
+ * one-request mode (SH-1), where each request starts Oculus afresh; only a
+ * request that makes a deed needs them. These wrappers import the real
+ * modules (deed-pdf.ts, signed-deed-pdf.ts) on first use and keep them.
+ */
+import type * as DeedPdfModule from "./deed-pdf.js";
+import type { DeedPdf, DeedPdfOptions, DeedPdfValues } from "./deed-pdf.js";
+import type { SignedDeedSource } from "./signed-deed-pdf.js";
+
+/** The longest merge value drawn (an organization's name or address, not a document). */
+export const MAX_VALUE_LENGTH = 500;
+
+/** A blank (or filled) deed of gift as a PDF: deed-pdf.ts's `blankDeedPdf`. */
+export async function blankDeedPdf(
+  ...args: Parameters<typeof DeedPdfModule.blankDeedPdf>
+): ReturnType<typeof DeedPdfModule.blankDeedPdf> {
+  const { blankDeedPdf: make } = await import("./deed-pdf.js");
+  return make(...args);
+}
+
+/** A signed deed as a PDF: signed-deed-pdf.ts's `signedDeedPdf`. */
+export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> {
+  const { signedDeedPdf: make } = await import("./signed-deed-pdf.js");
+  return make(source);
+}
+
+export type { DeedPdf, DeedPdfOptions, DeedPdfValues, SignedDeedSource };

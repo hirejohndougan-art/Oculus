@@ -2,6 +2,39 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 05:55 CT — D2 — S-191, S-172, S-194: image work in process and card-size pictures
+- Result: done (merged, not reviewed in Stage 3; S-172 and S-194 risky)
+- What changed: S-191 removes S-181's whole-image path for visitors in process (D-250). S-172: no public IIIF image service in process; this process's own refused decoder processes move it in process for an hour; a scan-work limit on whole JPEG decodes in process (measured: a 15 KB progressive file of 990 scans held jpeg-js 2.7 s; real photographs 0.06 to 0.48 s, unchanged); "too large here" under its own cache marker (D-251). S-194: public cards ask `?size=card` for the cached staff medium thumbnail; a miss serves the original and leaves a note; the cron run (or a minute timer on an always-running server) makes them (D-270).
+- Decisions: D-250, D-251, D-270 (D-250 and D-251 taken over from H1's stale reservation)
+- Review: independent subagent, two rounds: round 1 found a bypass of the scan-work count, an old marker hiding a newer timeout, and one failing note blocking an organization's cards; round 2 found the fix refusing large photographs at 1/8 and failures burning attempts on every note. All fixed with tests.
+- Gate: PASS on the branch · tests_passing 8212 (main's floor since raised to 8250 by others; unchanged) · npm audit clean; after merging main again: typecheck, lint, Prettier, 343 targeted tests
+- Server: nothing to do. Card pictures fill in as visitors browse, a few each cron run (24 per organization per pass).
+- Next: S-215, S-216 released unused
+
+## 2026-12-07 05:35 CT — C3 — S-198 Say when a site has no public address, instead of a 404
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `NoPublicAddressNote` on Site settings and Site Design; View public site's reason says how; the admin's catch-all `NotFound` (S-198 (3)); `addressFor` in assistant-tools.ts for `list_sites`, `create_site`, `set_site_public_path`; one `ToolSetting` (path sites and each site's public origin) passed to the in-admin assistant and the connector. Branch autopilot/S-198.
+- Decisions: none (follows D-289)
+- Review: not risky; no independent review
+- Gate: PASS on the branch · tests_passing 8250 (was 8219) · npm audit clean; after merging main: typecheck, Prettier, targeted tests
+- Next: S-233, S-234 (follow-ups of S-197)
+
+## 2026-12-07 05:30 CT — J1 chat — S-188a, S-188b and S-188e's first fix: what Oculus costs a shared host
+- Result: done (S-188a, S-188b merged, not reviewed; S-188e partly: its first fix)
+- What changed: docs/SHARED-HOSTING.md (measured in the sandbox: one-request start-up, server-side builds, the admin's bundle, requests per public page); a gate step after the build, `npm run budgets` (admin JS ≤ 480 KB and CSS ≤ 12 KB gzipped; ≤ 330 of Oculus's modules at one-request start-up; no pdf-lib at start-up); deed PDFs loaded with import() (one request 0.9 s/155 MB → 0.75 s/130 MB). Branch autopilot/S-188.
+- Decisions: D-273
+- Review: n/a (not risky)
+- Gate: no full gate; whole-tree lint, typecheck, Prettier, build and `npm run budgets` pass; targeted tests 170 passed
+- Next: S-188c (updates download a release built once) is the largest remaining cost
+
+## 2026-12-07 04:58 CT — C4 — S-199 Large uploads on shared hosting without running out of memory
+- Result: done (MERGED, NOT REVIEWED; risky)
+- What changed: index.php spools request bodies over 256 KiB to a private file in ~/.oculus-bodies and passes its path; cgi.ts and the always-running app check it (name, folder, O_NOFOLLOW, owner, mode, one link) and stream it into the route; answers over 256 KiB come back in a file index.php sends with readfile; cron sweeps leftovers; memory_limit out of the files cap when index.php spools; health screen text; README; S-224 filed. Branch autopilot/S-199.
+- Decisions: D-282
+- Review: two independent subagent reviews; every real finding fixed (see REVIEW-LATER), the rest filed (S-224) or noted
+- Gate: PASS on the branch (tests_passing 8218, was 8193) before main gained S-175, S-174, S-197; after merging them typecheck, Prettier, ESLint and the touched tests pass · npm audit clean
+- Next: John copies the new deploy/siteground/index.php into public_html, then tries the library's 4 to 84 MB PDFs; S-224
+
 ## 2026-12-07 06:05 CT — L2 — T-122 Show a published record on more than one site
 - Result: built, not reviewed
 - What changed: migration 0298 (`record_site_showings` and its log; `record_public_on_site` reads it; rows end on any change of state or home site), `record-site-showings.ts`, the service's `site-showings.ts`, four staff routes, "Show on these sites" in the record editor. Branch autopilot/T-122.

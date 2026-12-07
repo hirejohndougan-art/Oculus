@@ -1,0 +1,330 @@
+// The public cards' pictures made in the background (S-194, D-270): a note
+// left beside the copies, read back and checked, made by the background
+// pass with the staff renderer and cached as the staff medium thumbnail,
+// with the staff route's markers; busy and failing renderers leave the
+// notes; a copy that has gone takes its note with it. Every image is
+// invented (images.fixtures.ts).
+import { mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newOrganizationId, type OrganizationId } from "@oculus/core";
+import { openFileStore, type FileStore } from "./file-store.js";
+import { THUMBNAIL_RETRY_MS } from "./files.js";
+import { makeJpeg } from "./images.fixtures.js";
+import type { RenderResult, ThumbnailRenderer } from "./thumbnails.js";
+import { CARD_THUMBNAIL_SIZE, makeWantedThumbnails } from "./wanted-thumbnails.js";
+import { createInProcessRenderer } from "./thumbnails-in-process.js";
+
+let dir: string;
+let store: FileStore;
+const org: OrganizationId = newOrganizationId();
+
+async function* chunksOf(...parts: Uint8Array[]): AsyncIterable<Uint8Array> {
+  for (const part of parts) {
+    await Promise.resolve();
+    yield part;
+  }
+}
+
+/** Stores bytes as an organization's content; its SHA-256 and size. */
+async function stored(bytes: Uint8Array): Promise<{ sha256: string; size: number }> {
+  const got = await store.receive(org, chunksOf(bytes));
+  if (!got.ok) throw new Error(got.code);
+  await store.place(got.file);
+  await store.discard(got.file);
+  return { sha256: got.file.sha256, size: got.file.size };
+}
+
+/** A renderer that answers each job from a list, counting calls. */
+function scripted(...answers: RenderResult[]): ThumbnailRenderer & { calls: () => number } {
+  let calls = 0;
+  return {
+    render: () => {
+      calls++;
+      return Promise.resolve(answers.shift() ?? { ok: false, code: "busy" });
+    },
+    processesStarted: () => 0,
+    close: () => Promise.resolve(),
+    calls: () => calls,
+  };
+}
+
+const want = (c: { sha256: string; size: number }, mediaType = "image/jpeg") =>
+  store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, { mediaType, bytes: c.size });
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "oculus-s194-"));
+  store = await openFileStore({ dir });
+});
+
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("wanted notes in the file store (S-194)", () => {
+  it("are written once for a copy that is here, read back, and dropped", async () => {
+    const c = await stored(makeJpeg(64, 48));
+    await want(c);
+    await want(c);
+    const listed = await store.wantedThumbnails(org, 10);
+    expect(listed.filter((w) => w.sha256 === c.sha256)).toEqual([
+      {
+        sha256: c.sha256,
+        size: CARD_THUMBNAIL_SIZE,
+        mediaType: "image/jpeg",
+        bytes: c.size,
+        attempts: 0,
+      },
+    ]);
+    await store.dropWantedThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
+    await store.dropWantedThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
+    expect((await store.wantedThumbnails(org, 10)).some((w) => w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("are never written for a copy that isn't here, nor with a wrong size", async () => {
+    const absent = { sha256: "ab".repeat(32), size: 10 };
+    await want(absent);
+    const c = await stored(makeJpeg(30, 20));
+    await store.wantThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, {
+      mediaType: "image/jpeg",
+      bytes: c.size + 1,
+    });
+    const listed = await store.wantedThumbnails(org, 100);
+    expect(listed.some((w) => w.sha256 === absent.sha256 || w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("refuse names and values that aren't ours before touching a path", async () => {
+    const c = await stored(makeJpeg(20, 20));
+    await expect(
+      store.wantThumbnail(org, "../../etc/passwd", "medium", { mediaType: "image/jpeg", bytes: 1 }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      store.wantThumbnail(org, c.sha256, "../x", { mediaType: "image/jpeg", bytes: c.size }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      store.wantThumbnail(org, c.sha256, "medium", { mediaType: "text/html\n1", bytes: c.size }),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      store.wantThumbnail("../x" as OrganizationId, c.sha256, "medium", {
+        mediaType: "image/jpeg",
+        bytes: c.size,
+      }),
+    ).rejects.toThrow(TypeError);
+  });
+
+  it("drop a note that isn't one of ours when read, and never list it", async () => {
+    const c = await stored(makeJpeg(22, 22));
+    await want(c);
+    const path = join(
+      dir,
+      org,
+      "thumbnails",
+      "wanted",
+      c.sha256.slice(0, 2),
+      `${c.sha256}.medium.want`,
+    );
+    writeFileSync(path, "text/html\n12\n");
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+    expect(() => statSync(path)).toThrow();
+  });
+
+  it("never take the notes' folder for a thumbnail size", async () => {
+    const c = await stored(makeJpeg(27, 27));
+    await expect(store.readThumbnail(org, c.sha256, "wanted")).rejects.toThrow(TypeError);
+    await expect(store.writeThumbnail(org, c.sha256, "wanted", "none")).rejects.toThrow(TypeError);
+  });
+
+  it("go to the trash with their copy", async () => {
+    const c = await stored(makeJpeg(26, 26));
+    await want(c);
+    const mtimeNs = statSync(store.pathFor(org, c.sha256), { bigint: true }).mtimeNs;
+    expect(await store.trashContent(org, c.sha256, mtimeNs)).toBe("trashed");
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+    expect(await store.deleteTrashed(org, c.sha256, mtimeNs)).toBe("deleted");
+  });
+});
+
+describe("placeholder markers (S-172, review)", () => {
+  it("answer whichever of not-here and timeout was written last", async () => {
+    const c = await stored(makeJpeg(33, 21));
+    const folder = join(dir, org, "thumbnails", "small", c.sha256.slice(0, 2));
+    const old = new Date(Date.now() - 2 * THUMBNAIL_RETRY_MS);
+    await store.writeThumbnail(org, c.sha256, "small", "not_here");
+    utimesSync(join(folder, `${c.sha256}.v1.nothere`), old, old);
+    await store.writeThumbnail(org, c.sha256, "small", "timeout");
+    const newer = await store.readThumbnail(org, c.sha256, "small");
+    expect(newer).not.toHaveProperty("notHere");
+    expect(Date.now() - (newer as { timedOutAt: number }).timedOutAt).toBeLessThan(60_000);
+    // And the other way round.
+    utimesSync(join(folder, `${c.sha256}.v1.timeout`), old, old);
+    await store.writeThumbnail(org, c.sha256, "small", "not_here");
+    expect(await store.readThumbnail(org, c.sha256, "small")).toMatchObject({ notHere: true });
+  });
+});
+
+describe("the background pass (S-194, D-270)", () => {
+  it("makes a wanted picture with the staff renderer, as the staff medium thumbnail, and drops the note", async () => {
+    const c = await stored(makeJpeg(900, 600));
+    await want(c);
+    const renderer = createInProcessRenderer();
+    try {
+      const pass = await makeWantedThumbnails({ store, renderer, organizations: [org] });
+      expect(pass.made).toBeGreaterThanOrEqual(1);
+    } finally {
+      await renderer.close();
+    }
+    const cached = await store.readThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE);
+    expect(cached).toBeInstanceOf(Uint8Array);
+    expect((await store.wantedThumbnails(org, 100)).some((w) => w.sha256 === c.sha256)).toBe(false);
+  });
+
+  it("caches the staff route's markers: none for a refusal, not here, and a timeout", async () => {
+    const refused = await stored(makeJpeg(40, 40));
+    const notHere = await stored(makeJpeg(41, 40));
+    const slow = await stored(makeJpeg(42, 40));
+    // Only these three are wanted now (earlier tests left none).
+    for (const c of [refused, notHere, slow]) await want(c);
+    const answers = new Map<number, RenderResult>([
+      [refused.size, { ok: false, code: "refused" }],
+      [notHere.size, { ok: false, code: "not_here" }],
+      [slow.size, { ok: false, code: "timeout" }],
+    ]);
+    const renderer: ThumbnailRenderer = {
+      render: (_format, source) => {
+        const fd = (source as { fd: number }).fd;
+        const size = statSync(`/proc/self/fd/${String(fd)}`).size;
+        return Promise.resolve(answers.get(size) ?? { ok: false, code: "failed" });
+      },
+      processesStarted: () => 0,
+      close: () => Promise.resolve(),
+    };
+    const pass = await makeWantedThumbnails({ store, renderer, organizations: [org] });
+    expect(pass).toEqual({ made: 0, marked: 3, left: 0 });
+    expect(await store.readThumbnail(org, refused.sha256, CARD_THUMBNAIL_SIZE)).toBe("none");
+    expect(await store.readThumbnail(org, notHere.sha256, CARD_THUMBNAIL_SIZE)).toMatchObject({
+      notHere: true,
+    });
+    const timedOut = await store.readThumbnail(org, slow.sha256, CARD_THUMBNAIL_SIZE);
+    expect(timedOut).toHaveProperty("timedOutAt");
+    expect(timedOut).not.toHaveProperty("notHere");
+    expect(await store.wantedThumbnails(org, 100)).toEqual([]);
+  });
+
+  it("counts a failed attempt once a pass, and after three passes waits as a timeout (review)", async () => {
+    const failing = await stored(makeJpeg(80, 40));
+    await want(failing);
+    const renderer = (): ThumbnailRenderer & { calls: () => number } =>
+      scripted({ ok: false, code: "failed" }, { ok: false, code: "failed" });
+    const first = renderer();
+    expect(await makeWantedThumbnails({ store, renderer: first, organizations: [org] })).toEqual({
+      made: 0,
+      marked: 0,
+      left: 1,
+    });
+    expect(await store.wantedThumbnails(org, 100)).toMatchObject([
+      { sha256: failing.sha256, attempts: 1 },
+    ]);
+    await makeWantedThumbnails({ store, renderer: renderer(), organizations: [org] });
+    expect(
+      await makeWantedThumbnails({ store, renderer: renderer(), organizations: [org] }),
+    ).toEqual({ made: 0, marked: 1, left: 0 });
+    expect(await store.wantedThumbnails(org, 100)).toEqual([]);
+    expect(await store.readThumbnail(org, failing.sha256, CARD_THUMBNAIL_SIZE)).toHaveProperty(
+      "timedOutAt",
+    );
+  });
+
+  it("stops the pass after a failure, so a passing trouble costs one attempt on one note", async () => {
+    const a = await stored(makeJpeg(82, 40));
+    const b = await stored(makeJpeg(83, 40));
+    await want(a);
+    await want(b);
+    const failing = scripted({ ok: false, code: "failed" }, { ok: false, code: "failed" });
+    await makeWantedThumbnails({ store, renderer: failing, organizations: [org] });
+    expect(failing.calls()).toBe(1);
+    const notes = await store.wantedThumbnails(org, 100);
+    expect(notes.map((n) => n.attempts).sort()).toEqual([0, 1]);
+    // A decoder process that never started counts nothing.
+    const refused = scripted({ ok: false, code: "failed", notStarted: true });
+    await makeWantedThumbnails({ store, renderer: refused, organizations: [org] });
+    expect((await store.wantedThumbnails(org, 100)).map((n) => n.attempts).sort()).toEqual([0, 1]);
+    const fine = scripted(
+      { ok: true, jpeg: makeJpeg(16, 12) },
+      { ok: true, jpeg: makeJpeg(16, 12) },
+    );
+    await makeWantedThumbnails({ store, renderer: fine, organizations: [org] });
+    expect(await store.wantedThumbnails(org, 100)).toEqual([]);
+  });
+
+  it("leaves the notes when the renderer is busy, and starts nothing more that pass", async () => {
+    const a = await stored(makeJpeg(50, 40));
+    const b = await stored(makeJpeg(51, 40));
+    await want(a);
+    await want(b);
+    const busy = scripted({ ok: false, code: "busy" }, { ok: false, code: "busy" });
+    expect(await makeWantedThumbnails({ store, renderer: busy, organizations: [org] })).toEqual({
+      made: 0,
+      marked: 0,
+      left: 2,
+    });
+    expect(busy.calls()).toBe(1);
+    expect((await store.wantedThumbnails(org, 100)).length).toBe(2);
+    // Then it is made by a later pass.
+    const fine = scripted(
+      { ok: true, jpeg: makeJpeg(16, 12) },
+      { ok: true, jpeg: makeJpeg(16, 12) },
+    );
+    expect((await makeWantedThumbnails({ store, renderer: fine, organizations: [org] })).made).toBe(
+      2,
+    );
+    expect(await store.wantedThumbnails(org, 100)).toEqual([]);
+  });
+
+  it("drops a note whose picture is cached, or whose placeholder still holds, without rendering", async () => {
+    const c = await stored(makeJpeg(60, 40));
+    await store.writeThumbnail(org, c.sha256, CARD_THUMBNAIL_SIZE, "timeout");
+    await want(c);
+    const renderer = scripted();
+    await makeWantedThumbnails({ store, renderer, organizations: [org] });
+    expect(renderer.calls()).toBe(0);
+    expect(await store.wantedThumbnails(org, 100)).toEqual([]);
+    // Once the wait is over, it is made again.
+    await want(c);
+    const later = scripted({ ok: true, jpeg: makeJpeg(16, 12) });
+    await makeWantedThumbnails({
+      store,
+      renderer: later,
+      organizations: [org],
+      now: () => Date.now() + THUMBNAIL_RETRY_MS + 1000,
+    });
+    expect(later.calls()).toBe(1);
+  });
+
+  it("makes at most the pass's number for an organization, and stops when aborted", async () => {
+    const many = [];
+    for (let k = 0; k < 4; k++) many.push(await stored(makeJpeg(70 + k, 30)));
+    for (const c of many) await want(c);
+    const renderer = scripted(
+      ...many.map((): RenderResult => ({ ok: true, jpeg: makeJpeg(16, 12) })),
+    );
+    expect(
+      (await makeWantedThumbnails({ store, renderer, organizations: [org], perOrganization: 3 }))
+        .made,
+    ).toBe(3);
+    const stop = new AbortController();
+    stop.abort();
+    const none = scripted();
+    expect(
+      await makeWantedThumbnails({
+        store,
+        renderer: none,
+        organizations: [org],
+        signal: stop.signal,
+      }),
+    ).toEqual({ made: 0, marked: 0, left: 0 });
+    expect(none.calls()).toBe(0);
+    await makeWantedThumbnails({ store, renderer, organizations: [org] });
+    expect(await store.wantedThumbnails(org, 100)).toEqual([]);
+  });
+});
