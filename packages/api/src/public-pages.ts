@@ -268,6 +268,7 @@ import {
   MAX_CHIP_COUNTS,
   MAX_RESULTS_PAGE,
   RESULTS_PAGE_SIZE,
+  SEARCH_VIEW_PATH,
   SEARCH_VIEW_SECONDS,
   SearchCache,
   chipsOf,
@@ -4994,7 +4995,7 @@ export function publicPages(options: PublicPageOptions): {
         // a page, or its CSV (S-203). Search first, narrow after (S-203, D-268).
         method: "GET",
         path: "/search",
-        handler: async (request, reply) => {
+        handler: async (request) => {
           const site = siteOf(request);
           const listDb = options.listDb;
           const format = request.query.format;
@@ -5019,12 +5020,8 @@ export function publicPages(options: PublicPageOptions): {
           if (stored === undefined) throw new Refusal(503, "unavailable");
           const look = lookOf(stored, logoServed(stored), now());
           // The view: the address's, else the visitor's last choice (a
-          // first-party cookie, no tracking), else the theme's (S-203).
-          if (state.view !== undefined && format !== "csv") {
-            reply.setCookie(OCULUS_COOKIES.searchView, state.view, {
-              maxAgeSeconds: SEARCH_VIEW_SECONDS,
-            });
-          }
+          // first-party cookie set by SEARCH_VIEW_PATH, no tracking), else
+          // the theme's (S-203).
           const remembered = request.cookies[OCULUS_COOKIES.searchView];
           const view: SearchView =
             state.view ??
@@ -5124,9 +5121,14 @@ export function publicPages(options: PublicPageOptions): {
           }
           if (format === "csv") {
             slots.give();
-            reply.type("text/csv; charset=utf-8");
-            reply.header("content-disposition", 'attachment; filename="search-results.csv"');
-            return resultsCsv(site.origin, entries);
+            const csv = Buffer.from(resultsCsv(site.origin, entries), "utf8");
+            return fileReply({
+              body: csv,
+              size: csv.byteLength,
+              mediaType: "text/csv",
+              fileName: "search-results.csv",
+              disposition: "attachment",
+            });
           }
           // Counts and facets: of the public index only, cached with the page
           // for a short while, and left off rather than fail the page (S-188).
@@ -5187,6 +5189,26 @@ export function publicPages(options: PublicPageOptions): {
             chipCounts,
             ...(noResults === undefined ? {} : { noResults }),
           });
+        },
+      },
+      {
+        // The search's view switch (S-203, D-268): keeps the visitor's
+        // choice in a small first-party cookie on the site's own host
+        // ("browse" or "research", nothing else) and sends them back to the
+        // search (`safeReturnPath`: this host only). Reads nothing.
+        method: "GET",
+        path: SEARCH_VIEW_PATH,
+        handler: (request: OculusRequest, reply: OculusReply) => {
+          siteOf(request);
+          const view = request.query.view;
+          const back = request.query.return;
+          if ((view !== "browse" && view !== "research") || Array.isArray(back)) {
+            throw new Refusal(404, "not_found");
+          }
+          const to = safeReturnPath(back);
+          reply.setCookie(OCULUS_COOKIES.searchView, view, { maxAgeSeconds: SEARCH_VIEW_SECONDS });
+          reply.status(303).header("location", to.startsWith("/search") ? to : "/search");
+          return undefined;
         },
       },
       {

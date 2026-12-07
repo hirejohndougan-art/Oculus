@@ -514,12 +514,17 @@ const HELP = Object.freeze({
   </p>`,
 });
 
+/** A view switch's address: through `SEARCH_VIEW_PATH`, which keeps the choice. */
+export function switchHref(state: SearchState, view: SearchView): string {
+  return `${SEARCH_VIEW_PATH}?view=${view}&return=${encodeURIComponent(stateHref(state))}`;
+}
+
 function viewSwitch(state: SearchState, view: SearchView): SafeHtml {
   const link = (v: SearchView, label: string) =>
     v === view
       ? html`<li><span class="view-here" aria-current="page">${label}</span></li>`
       : html`<li>
-          <a href="${stateHref(withState(state, { view: v, page: state.page }))}">${label}</a>
+          <a href="${switchHref(withState(state, { view: v, page: state.page }), v)}">${label}</a>
         </li>`;
   return html`<div class="view-switch">
     <nav aria-label="View">
@@ -1243,6 +1248,9 @@ export function spellingSuggestion(
     });
   return changes.count > 0 ? out.join(" ") : undefined;
 }
+
+/** The view switch's address: it keeps the choice, then goes back to the search. */
+export const SEARCH_VIEW_PATH = "/site/search-view";
 
 /** How long the remembered search view is kept: 180 days. */
 export const SEARCH_VIEW_SECONDS = 180 * 24 * 60 * 60;
