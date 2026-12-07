@@ -681,6 +681,17 @@ describe("GET /records/:id/marc and /api/records/:id/marc (T-135a)", () => {
     expect(mrc.rawPayload.toString("utf8")).not.toContain("STAFF");
   });
 
+  it("lists and reads the top unit alone with topOnly", async () => {
+    const read = await readPublicFindingAid(reader, w.a, w.a1, id("fonds"), {
+      staffDb: w.db,
+      baseUrl: `${PUBLIC}/records/`,
+      topOnly: true,
+    });
+    if (!read.ok) throw new Error(JSON.stringify(read.issues));
+    expect(read.value.findingAid.archdesc.title).toBe("Invented fonds");
+    expect(read.value.findingAid.archdesc.children).toEqual([]);
+  });
+
   it("answers a draft, an unknown record or a bad format as the unknown path's 404", async () => {
     const unknown = await get("127.0.0.1", "/no-such-path");
     for (const url of [
@@ -706,12 +717,9 @@ describe("GET /records/:id/marc and /api/records/:id/marc (T-135a)", () => {
     expect(xml).toMatch(
       /<datafield tag="590"[^>]*>\s*<subfield code="a">Staff only \(Appraisal\): STAFF appraisal of draftfonds\./,
     );
-    expect(xml).not.toMatch(/tag="583"[^]*STAFF/);
-    const mrc = await get(
-      "localhost",
-      `/api/records/${id("fonds")}/marc?format=mrc`,
-      marcToken,
-    );
+    // Only the 590 note holds the staff value.
+    expect(xml.split("STAFF appraisal")).toHaveLength(2);
+    const mrc = await get("localhost", `/api/records/${id("fonds")}/marc?format=mrc`, marcToken);
     expect(mrc.statusCode).toBe(200);
     expect(mrc.rawPayload[mrc.rawPayload.byteLength - 1]).toBe(0x1d);
   });
@@ -724,11 +732,7 @@ describe("GET /records/:id/marc and /api/records/:id/marc (T-135a)", () => {
     expect(stranger.statusCode).toBeGreaterThanOrEqual(403);
     expect(stranger.body).not.toContain("Invented");
     expect((await get("localhost", `/api/records/${id("fonds")}/marc`)).statusCode).toBe(401);
-    const bad = await get(
-      "localhost",
-      `/api/records/${id("fonds")}/marc?format=json`,
-      marcToken,
-    );
+    const bad = await get("localhost", `/api/records/${id("fonds")}/marc?format=json`, marcToken);
     expect([400, 422]).toContain(bad.statusCode);
   });
 });

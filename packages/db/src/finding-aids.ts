@@ -129,6 +129,7 @@ export async function readPublicFindingAid(
     siteId,
     rootId,
     timeLimitMs,
+    options.topOnly === true ? 0 : 64,
   );
   if (listed === null) return { ok: false, issues: NOT_AVAILABLE };
   return db.transaction(async (tx) => {
@@ -246,7 +247,7 @@ function linksByAddress(value: JsonValue): JsonValue {
  * The archival units public on `siteId` below `rootId` (the top unit first),
  * reached only through such units, on the **staff** connection (see the
  * header): null when the top unit isn't one, `{ tooMany: true }` past
- * `MAX_PUBLIC_FINDING_AID_UNITS`. Their IDs never leave the server unread:
+ * `MAX_PUBLIC_FINDING_AID_UNITS`; `maxDepth` 0 lists the top unit alone. Their IDs never leave the server unread:
  * `readPublicFindingAid` reads each through the public reader.
  */
 async function listPublicFindingAidUnits(
@@ -255,6 +256,8 @@ async function listPublicFindingAidUnits(
   siteId: SiteId,
   rootId: RecordId,
   timeLimitMs: number,
+  /** How deep below the top unit to walk: 0 for the top unit alone (T-135a's MARC record). */
+  maxDepth: number,
 ): Promise<{ tooMany?: boolean; units?: UnitRow[]; settings?: EadSettings } | null> {
   return staffDb.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
@@ -275,7 +278,7 @@ async function listPublicFindingAidUnits(
           ON c.organization_id = ${organizationId}::uuid AND c.parent_id = tree.id
         WHERE c.kind = 'archival_unit' AND c.site_id = ${siteId}::uuid
           AND public.record_public_on_site(c, ${siteId}::uuid)
-          AND tree.depth < 64
+          AND tree.depth < ${maxDepth}::int
       )
       -- At most one unit more than the limit is walked at all.
       , limited AS (SELECT * FROM tree LIMIT ${MAX_PUBLIC_FINDING_AID_UNITS + 1})

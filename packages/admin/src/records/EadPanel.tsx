@@ -1,7 +1,7 @@
 /**
- * EAD export for an archival unit (T-059b, D-120): two download links, EAD
- * 2002 (what TARO takes) and EAD3, and the unit alone as MARC (T-135a), for the unit and everything below it the
- * person may view. The server sends a download (never shown in the admin's
+ * EAD export for an archival unit (T-059b, D-120): download links for EAD
+ * 2002 (what TARO takes) and EAD3, for the unit and everything below it the
+ * person may view, and for the unit alone as MARC (T-135a). The server sends a download (never shown in the admin's
  * origin); staff-only values are in the file, marked audience="internal".
  */
 import styles from "./Records.module.css";

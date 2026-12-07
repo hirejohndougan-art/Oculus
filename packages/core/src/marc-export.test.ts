@@ -81,9 +81,9 @@ describe("marcFromFindingAid (T-135a)", () => {
     expect(sub(rec, "100", "0")).toEqual(["http://id.loc.gov/authorities/names/n00000000"]);
     expect(sub(rec, "110", "a")).toEqual([]);
     expect(sub(rec, "710", "a")).toEqual(["Creator 1"]);
-    expect(sub(rec, "700", "a")).toEqual(["Creator 2"]);
-    expect(sub(rec, "720", "a")).toEqual(["Creator 3"]);
-    expect(sub(rec, "041", "a")).toEqual(["eng"]);
+    expect(sub(rec, "700", "a")).toEqual(["Creator 2", "Creator 3"]);
+    expect(sub(rec, "720", "a")).toEqual([]);
+    expect(sub(rec, "041", "a")).toEqual(["eng", "cze"]);
     expect(sub(rec, "546", "a")).toEqual(["English, Czech."]);
     expect(sub(rec, "099", "a")).toEqual(["F-1"]);
     expect(sub(rec, "040", "e")).toEqual(["dacs"]);
@@ -108,6 +108,9 @@ describe("marcFromFindingAid (T-135a)", () => {
     const local = sub(rec, "590", "a");
     expect(local.some((t) => t.startsWith("Staff only (Head of accessrestrict): "))).toBe(true);
     expect(local).toContain("Staff only (Location): Room 2");
+    // The repository is the organization's public name: 852, not a staff note.
+    expect(sub(rec, "852", "a")).toEqual(["Invented Society"]);
+    expect(local.some((t) => t.includes("Repository"))).toBe(false);
     expect(local).toContain("Staff only (Container): Box 1");
     // The staff-only accessrestrict paragraph never reaches 506.
     expect(sub(rec, "506", "a").join(" ")).not.toContain("Paragraph of accessrestrict.");
@@ -296,5 +299,73 @@ describe("the writers (T-135a)", () => {
     };
     expect(writeMarcXml(bad).ok).toBe(false);
     expect(writeMarc21(bad).ok).toBe(false);
+  });
+});
+
+describe("records as findingAidFromUnits makes them (T-135a review)", () => {
+  function fromFields(level: "collection" | "item", fields: EadExportUnit["fields"]): MarcRecord {
+    const aid = findingAidFromUnits(
+      ID as RecordId,
+      [{ id: ID as RecordId, level, title: "Invented papers", fields }],
+      { audience: "public", fileId: ID },
+    );
+    if (!aid.ok) throw new Error(JSON.stringify(aid.issues));
+    return record(aid.value.findingAid, { audience: "public", recordId: ID, generatedAt: AT });
+  }
+
+  it("writes creators as 1XX and 7XX with their authority URI", () => {
+    const rec = fromFields("collection", [
+      {
+        key: "creators",
+        label: "Creators",
+        kind: "controlled_term",
+        value: [
+          {
+            label: "Invented, Ada, 1880-1950",
+            uri: "http://id.loc.gov/authorities/names/n00000001",
+            vocabulary: "lcnaf",
+          },
+          { label: "Invented Historical Society" },
+          { label: "Invented family" },
+        ],
+        staffOnly: false,
+      },
+    ]);
+    expect(sub(rec, "100", "a")).toEqual(["Invented, Ada, 1880-1950"]);
+    expect(sub(rec, "100", "0")).toEqual(["http://id.loc.gov/authorities/names/n00000001"]);
+    expect(tags(rec, "245")[0]?.ind1).toBe("1");
+    expect(sub(rec, "710", "a")).toEqual(["Invented Historical Society"]);
+    expect(tags(rec, "700")[0]?.ind1).toBe("3");
+    expect(tags(rec, "720")).toEqual([]);
+  });
+
+  it("finds language codes from labels for 041 and 008", () => {
+    const rec = fromFields("collection", [
+      {
+        key: "languages",
+        label: "Languages",
+        kind: "controlled_term",
+        value: [{ label: "Spanish" }, { label: "English" }, { label: "Klingon" }],
+        staffOnly: false,
+      },
+    ]);
+    expect(sub(rec, "041", "a")).toEqual(["spa", "eng"]);
+    expect(sub(rec, "546", "a")).toEqual(["Spanish, English, Klingon."]);
+    expect(rec.controlFields.find((c) => c.tag === "008")?.value.slice(35, 38)).toBe("spa");
+  });
+
+  it("keeps 008 at 40 characters in both written formats", () => {
+    const rec = fromFields("item", [
+      { key: "date", label: "Date", kind: "date", value: "1920/1935", staffOnly: false },
+    ]);
+    expect(rec.leader.slice(7, 8)).toBe("d");
+    const text = xml(rec);
+    const f008 = /<controlfield tag="008">([^<]*)<\/controlfield>/.exec(text)?.[1] ?? "";
+    expect(f008).toHaveLength(40);
+    expect(f008.slice(35, 38)).toBe("und");
+    const bin = writeMarc21(rec);
+    if (!bin.ok) throw new Error("not written");
+    const body = new TextDecoder().decode(bin.value);
+    expect(body).toContain(f008 + "\u001e");
   });
 });

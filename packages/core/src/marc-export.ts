@@ -147,6 +147,84 @@ export function marcText(text: string): string {
 
 const ENCODER = new TextEncoder();
 
+/**
+ * A control field's text: control characters become spaces, but spaces are
+ * kept as they are, since 008's values sit at fixed positions.
+ */
+function controlText(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\ud800-\udfff\ufffe\uffff]/g, " ");
+}
+
+/** ISO 639-2/B codes for language names a catalog is likely to hold. */
+const LANGUAGE_CODES: ReadonlyMap<string, string> = new Map([
+  ["english", "eng"],
+  ["spanish", "spa"],
+  ["french", "fre"],
+  ["german", "ger"],
+  ["italian", "ita"],
+  ["portuguese", "por"],
+  ["dutch", "dut"],
+  ["czech", "cze"],
+  ["polish", "pol"],
+  ["slovak", "slo"],
+  ["latin", "lat"],
+  ["greek", "gre"],
+  ["russian", "rus"],
+  ["ukrainian", "ukr"],
+  ["swedish", "swe"],
+  ["norwegian", "nor"],
+  ["danish", "dan"],
+  ["finnish", "fin"],
+  ["icelandic", "ice"],
+  ["irish", "gle"],
+  ["welsh", "wel"],
+  ["hungarian", "hun"],
+  ["croatian", "hrv"],
+  ["serbian", "srp"],
+  ["slovenian", "slv"],
+  ["romanian", "rum"],
+  ["turkish", "tur"],
+  ["hebrew", "heb"],
+  ["yiddish", "yid"],
+  ["arabic", "ara"],
+  ["chinese", "chi"],
+  ["japanese", "jpn"],
+  ["korean", "kor"],
+  ["vietnamese", "vie"],
+  ["tagalog", "tgl"],
+  ["filipino", "fil"],
+  ["hindi", "hin"],
+  ["urdu", "urd"],
+  ["persian", "per"],
+  ["thai", "tha"],
+  ["lithuanian", "lit"],
+  ["latvian", "lav"],
+  ["estonian", "est"],
+  ["bulgarian", "bul"],
+  ["american sign language", "sgn"],
+  ["choctaw", "cho"],
+  ["cherokee", "chr"],
+  ["navajo", "nav"],
+  ["comanche", "nai"],
+  ["creoles and pidgins, french-based", "cpf"],
+  ["no linguistic content", "zxx"],
+  ["multiple languages", "mul"],
+]);
+
+/**
+ * A language's ISO 639-2/B code: the code given; a label that is a code or
+ * an id.loc.gov language address; or a known name. Undefined otherwise.
+ */
+export function languageCode(code: string | undefined, label: string): string | undefined {
+  if (code !== undefined && /^[a-z]{3}$/.test(code)) return code;
+  const text = label.trim().toLowerCase();
+  if (/^[a-z]{3}$/.test(text)) return text;
+  const uri = /id\.loc\.gov\/vocabulary\/languages\/([a-z]{3})$/.exec(text);
+  if (uri !== null) return uri[1];
+  return LANGUAGE_CODES.get(text);
+}
+
 function bytes(text: string): number {
   return ENCODER.encode(text).byteLength;
 }
@@ -232,19 +310,34 @@ function extentText(extent: EadExtent): string {
   return "text" in extent ? extent.text : `${extent.quantity} ${extent.unit}`;
 }
 
-/** 1XX / 7XX for a creator. `name` (unknown kind) goes in 720, uncontrolled. */
+/**
+ * Words that mark an organization's name. Creators from a record come as
+ * `name`, of no stated kind (the creators field holds a term, not an agent
+ * record), so a name with one of these is written as a corporate name (110,
+ * 710) and any other as a personal name (100, 700), its authority URI kept.
+ * When creators link agent records (T-138), their own kind decides (S-238).
+ */
+const CORPORATE =
+  /\b(?:society|company|co\.|corporation|corp\.?|inc\.?|ltd\.?|llc|association|church|school|university|college|department|club|bank|museum|library|committee|board|council|county|city|state|united states|government|office|bureau|commission|agency|institute|foundation|hospital|railroad|railway|lodge|union|league|federation|chamber|newspaper|press|archives|parish|diocese|congregation|post|district|county|navy|army|guard)\b/i;
+
+/** The kind a `name` creator is written as. */
+function nameKind(name: EadName): "persname" | "corpname" | "famname" {
+  if (name.element !== "name") return name.element;
+  if (/\bfamily\b/i.test(name.label)) return "famname";
+  return CORPORATE.test(name.label) ? "corpname" : "persname";
+}
+
+/** 1XX / 7XX for a creator, with $e role and $0 authority URI. */
 function nameField(name: EadName, main: boolean): MarcDataField | undefined {
   const role: readonly [string, string | undefined] = ["e", name.role];
   const uri: readonly [string, string | undefined] = ["0", name.identifier];
-  switch (name.element) {
+  switch (nameKind(name)) {
     case "persname":
       return field(main ? "100" : "700", "1", " ", [["a", name.label], role, uri]);
     case "famname":
       return field(main ? "100" : "700", "3", " ", [["a", name.label], role, uri]);
     case "corpname":
       return field(main ? "110" : "710", "2", " ", [["a", name.label], role, uri]);
-    case "name":
-      return field("720", " ", " ", [["a", name.label], role]);
   }
 }
 
@@ -391,9 +484,13 @@ export function marcFromFindingAid(
   const agency = marcAgency(options.agencyCode);
   if (agency !== undefined) control.push({ tag: "003", value: agency });
   control.push({ tag: "005", value: time });
-  const codes = unit.languages
-    .map((l) => l.code)
-    .filter((c): c is string => c !== undefined && /^[a-z]{3}$/.test(c));
+  const codes = [
+    ...new Set(
+      unit.languages
+        .map((l) => languageCode(l.code, l.label))
+        .filter((c): c is string => c !== undefined),
+    ),
+  ];
   control.push({
     tag: "008",
     value: field008(options.generatedAt, unit.dates, codes[0] ?? "und"),
@@ -422,7 +519,7 @@ export function marcFromFindingAid(
   for (const id of unit.identifiers.slice(0, 1)) add(field("099", " ", "9", [["a", id]]));
 
   const creators = unit.creators;
-  const mainCreator = creators.find((c) => c.element !== "name");
+  const mainCreator = creators[0];
   if (mainCreator !== undefined) add(nameField(mainCreator, true));
 
   const inclusive = unit.dates.filter((d) => d.type !== "bulk").map((d) => d.text);
@@ -466,7 +563,6 @@ export function marcFromFindingAid(
     if (made !== undefined) notes.push(made);
   }
   if (staff) {
-    if (unit.repository !== undefined) notes.push(...staffNotes("Repository", [unit.repository]));
     for (const place of unit.physicalLocations) notes.push(...staffNotes("Location", [place]));
     for (const box of unit.containers) {
       notes.push(...staffNotes("Container", [`${box.type ?? ""} ${box.value}`]));
@@ -495,9 +591,8 @@ export function marcFromFindingAid(
   }
   added.sort((a, b) => a.tag.localeCompare(b.tag));
   data.push(...added);
-  // Repository as a holding location, on public records too (it's the publisher's own name).
-  if (!staff && unit.repository !== undefined)
-    add(field("852", " ", " ", [["a", unit.repository]]));
+  // The repository, the organization's own public name: a holding location.
+  if (unit.repository !== undefined) add(field("852", " ", " ", [["a", unit.repository]]));
 
   for (const link of unit.links) {
     add(
@@ -521,7 +616,8 @@ export function marcFromFindingAid(
     value: {
       record: {
         // Lengths (0-4, 12-16) are filled in by the writers.
-        leader: "00000npcaa2200000 c 4500",
+        // 7: a collection, or a part of one (d) for a file or item.
+        leader: `00000np${unit.level === "file" || unit.level === "item" ? "d" : "c"}aa2200000 c 4500`,
         controlFields: control,
         dataFields: data,
       },
@@ -559,7 +655,7 @@ export function writeMarc21(record: MarcRecord): Validated<Uint8Array> {
   const encoder = new TextEncoder();
   const fields: { tag: string; body: Uint8Array }[] = [];
   for (const c of record.controlFields) {
-    fields.push({ tag: c.tag, body: encoder.encode(marcText(c.value) + FIELD_END) });
+    fields.push({ tag: c.tag, body: encoder.encode(controlText(c.value) + FIELD_END) });
   }
   for (const d of record.dataFields) {
     const text =
@@ -630,7 +726,9 @@ export function writeMarcXml(record: MarcRecord): Validated<string> {
     `    <leader>${escapeXml(record.leader)}</leader>`,
   ];
   for (const c of record.controlFields) {
-    lines.push(`    <controlfield tag="${c.tag}">${escapeXml(marcText(c.value))}</controlfield>`);
+    lines.push(
+      `    <controlfield tag="${c.tag}">${escapeXml(controlText(c.value))}</controlfield>`,
+    );
   }
   for (const d of record.dataFields) {
     lines.push(`    <datafield tag="${d.tag}" ind1="${d.ind1}" ind2="${d.ind2}">`);

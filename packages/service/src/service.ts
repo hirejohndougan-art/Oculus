@@ -3721,7 +3721,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return refusal(
         ["recordId"],
         "not_archival_unit",
-        "Only an archival unit (a fonds, series, collection, file or item) can be exported as EAD.",
+        topOnly
+          ? "Only an archival unit (a fonds, series, collection, file or item) can be exported as MARC."
+          : "Only an archival unit (a fonds, series, collection, file or item) can be exported as EAD.",
       );
     }
     const tree = await findingAidUnitIds(tx, who.organizationId, recordId);
