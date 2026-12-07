@@ -8,7 +8,8 @@
  * checks a person.
  *
  * Light on a shared host (S-188): every read is one statement over the
- * `records_parent` and `records_site` indexes, a page at most
+ * `records_parent` index (a unit's parts, the walks) or `records_top_units`
+ * (migration 0336: a site's units filed in nothing), a page at most
  * `MAX_COLLECTION_PAGE` rows, and what is counted below each unit stops
  * at `MAX_COUNTED_BELOW` units (the reply says so), so no page walks a
  * whole archive. The walk below a unit follows only units on the sites
@@ -50,7 +51,11 @@ export interface CollectionUnitRow {
   readonly parentId: RecordId | null;
   readonly state: WorkflowState;
   readonly version: number;
-  /** Units filed directly in it (on the sites given), up to `MAX_COUNTED_BELOW`. */
+  /**
+   * Units filed directly in it (on the sites given), counted to
+   * `MAX_COUNTED_BELOW` + 1: more than `MAX_COUNTED_BELOW` means "more than
+   * that many".
+   */
   readonly parts: number;
   /**
    * Everything below it (on the sites given), when asked for (`deep`):
@@ -179,6 +184,13 @@ export async function readCollectionUnits(
   const everywhere = parent === "any";
   const parentId = top || everywhere ? null : parent;
   const byTitle = top || everywhere;
+  // Written out, not a parameter, so the planner takes `records_top_units`
+  // (migration 0336) for the top level and `records_parent` for a unit's parts.
+  const where = top
+    ? sql`AND r.parent_id IS NULL`
+    : parentId === null
+      ? sql`AND TRUE`
+      : sql`AND r.parent_id = ${parentId}::uuid`;
   // Top level and "any" by title; a unit's parts by identifier, then title.
   const order = byTitle
     ? sql`lower(title), title, id`
@@ -193,10 +205,9 @@ export async function readCollectionUnits(
       WHERE r.organization_id = ${organizationId}::uuid
         AND r.kind = 'archival_unit'
         AND (${all}::boolean OR r.site_id = ANY(${siteList}::uuid[]))
-        AND (NOT ${top}::boolean OR r.parent_id IS NULL)
+        ${where}
         AND (NOT ${noItems}::boolean OR r.level <> 'item')
         AND (${selfId}::uuid IS NULL OR r.id = ${selfId}::uuid)
-        AND (${parentId}::uuid IS NULL OR r.parent_id = ${parentId}::uuid)
         AND (NOT ${anyWords}::boolean OR NOT EXISTS (
           SELECT 1 FROM unnest(${[...words]}::text[]) AS w
           WHERE ' ' || regexp_replace(
@@ -216,7 +227,7 @@ export async function readCollectionUnits(
               WHERE c.organization_id = ${organizationId}::uuid AND c.parent_id = p.id
                 AND c.kind = 'archival_unit'
                 AND (${all}::boolean OR c.site_id = ANY(${siteList}::uuid[]))
-              LIMIT ${MAX_COUNTED_BELOW}::integer) AS direct) AS parts,
+              LIMIT ${MAX_COUNTED_BELOW + 1}::integer) AS direct) AS parts,
            d.units, d.items, d.capped
     FROM page p
     LEFT JOIN LATERAL (

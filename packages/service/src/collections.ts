@@ -134,6 +134,9 @@ const TIMEOUT = (): ServiceRefusal =>
     "The list took too long and was stopped. Try more specific words.",
   );
 
+const PARTS_TIMEOUT = (): ServiceRefusal =>
+  refusal([], "timeout", "Reading these parts took too long and was stopped. Try again.");
+
 export function collectionOperations(
   run: SiteRunner,
   searchTimeoutMs: number,
@@ -250,7 +253,7 @@ export function collectionOperations(
             }),
           };
         } catch (error) {
-          if (timedOut(error)) return TIMEOUT();
+          if (timedOut(error)) return PARTS_TIMEOUT();
           throw error;
         }
       });

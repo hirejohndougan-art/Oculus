@@ -118,10 +118,16 @@ export function useCollectionUnit(siteId: string, recordId: string) {
   });
 }
 
+/** A unit's own parts, in words; the server counts past 2,000 only as "more". */
+export function partsText(parts: number): string {
+  if (parts > 2000) return "more than 2,000 parts";
+  return parts === 1 ? "1 part" : `${String(parts)} parts`;
+}
+
 /** What is below a unit, in words: "3 units and 12 items", "more than 2,000 below". */
 export function belowText(unit: CollectionUnit): string {
   const below = unit.below;
-  if (below === undefined) return unit.parts === 1 ? "1 part" : `${String(unit.parts)} parts`;
+  if (below === undefined) return partsText(unit.parts);
   if (below.capped) return "More than 2,000 units and items";
   if (below.units === 0 && below.items === 0) return "Nothing yet";
   const units = below.units === 1 ? "1 unit" : `${String(below.units)} units`;

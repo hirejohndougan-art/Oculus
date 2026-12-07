@@ -59,7 +59,7 @@ const SERIES_ROW = unit(SERIES, "Invented correspondence", "series", {
   parentId: FONDS,
   parts: 1,
 });
-const FILE_ROW = unit(FILE, "Invented letters, 1901", "file", { parentId: SERIES, parts: 1 });
+const FILE_ROW = unit(FILE, "Invented letters, 1901", "file", { parentId: SERIES, parts: 2001 });
 
 const TEMPLATES = {
   templates: [
@@ -150,6 +150,15 @@ describe("Collections list", () => {
     await user.click(await screen.findByRole("button", { name: "New collection" }));
     const form = await screen.findByRole("form", { name: "New collection" });
     expect(document.activeElement).toBe(form);
+    // A new collection is a collection or a fonds: nothing else sits at the top.
+    await user.click(within(form).getByRole("button", { name: /Level/ }));
+    const levels = await screen.findByRole("listbox");
+    expect(
+      within(levels)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Collection", "Fonds"]);
+    await user.keyboard("{Escape}");
     await user.click(within(form).getByRole("button", { name: "Make the collection" }));
     expect(await within(form).findByText("Give it a title.")).toBeTruthy();
     expect(sent.some((s) => s.method === "POST")).toBe(false);
@@ -207,6 +216,8 @@ describe("A unit and its tree", () => {
     const fileRow = await within(treeEl).findByRole("row", { name: /Invented letters, 1901/ });
     expect(seriesRow.getAttribute("aria-expanded")).toBe("true");
     expect(fileRow.getAttribute("aria-level")).toBe("2");
+    // Past 2,000 the server counts only "more".
+    expect(within(fileRow).getByText(/File · more than 2,000 parts/)).toBeTruthy();
     expect(sent.some((s) => s.path === `/api/collections/${SERIES}/parts?limit=25`)).toBe(true);
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(fileRow);

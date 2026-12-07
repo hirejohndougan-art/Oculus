@@ -31,7 +31,6 @@ import { recordPath, type RecordAbilities, type StoredRecord } from "../records/
 import { recordKey, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
 import {
-  LEVELS_ORDER,
   collectionsUrl,
   isLevel,
   levelName,
@@ -40,6 +39,9 @@ import {
   type CollectionListReply,
   type Level,
 } from "./queries";
+
+/** What a new collection may be: the levels the arrangement rules put at the top (D-007). */
+const TOP_LEVELS: readonly Level[] = ["collection", "fonds"];
 
 /** The unit a form acts on. */
 export interface UnitRef {
@@ -120,6 +122,7 @@ async function refreshLists(
   await Promise.all([
     queries.invalidateQueries({ queryKey: ["collections", siteId] }),
     queries.invalidateQueries({ queryKey: ["collection-parts", siteId] }),
+    queries.invalidateQueries({ queryKey: ["collection-targets", siteId] }),
     queries.invalidateQueries({ queryKey: ["items", siteId] }),
   ]);
 }
@@ -139,7 +142,7 @@ export function NewUnitPanel(props: {
   const templates = useTemplates(siteId);
   const parentLevel = parent !== undefined && isLevel(parent.level) ? parent.level : undefined;
   const allowed: readonly Level[] =
-    parent === undefined ? LEVELS_ORDER : parentLevel === undefined ? [] : partLevels(parentLevel);
+    parent === undefined ? TOP_LEVELS : parentLevel === undefined ? [] : partLevels(parentLevel);
   const [title, setTitle] = useState("");
   const [level, setLevel] = useState<string>(
     parent === undefined
@@ -279,7 +282,7 @@ export function MovePanel(props: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const found = useQuery({
-    queryKey: ["collections", siteId, "targets", asked],
+    queryKey: ["collection-targets", siteId, asked],
     queryFn: () =>
       api<CollectionListReply>(collectionsUrl({ q: asked, targets: true, limit: 20 }), {
         site: siteId,
@@ -373,7 +376,7 @@ export function MovePanel(props: {
           Find
         </Button>
       </div>
-      <div aria-live="polite" aria-busy={found.isFetching}>
+      <div aria-busy={found.isFetching}>
         {found.isPending ? (
           <p role="status">Finding units…</p>
         ) : found.isError ? (
@@ -382,6 +385,11 @@ export function MovePanel(props: {
           </Note>
         ) : (
           <RadioGroup className={choice.group} value={target} onChange={setTarget}>
+            <p className={styles.meta} role="status">
+              {asked === ""
+                ? `${String(choices.length)} units to choose from.`
+                : `${String(choices.length)} units match.`}
+            </p>
             <Label className={choice.label}>Where it goes</Label>
             {unit.parentId === null ? null : (
               <RadioField value={TOP}>

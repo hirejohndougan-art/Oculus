@@ -45,6 +45,7 @@ import tree from "./Collections.module.css";
 import {
   belowText,
   levelName,
+  partsText,
   partsUrl,
   useCollectionUnit,
   useCollections,
@@ -433,9 +434,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
               <span className={tree.title}>{part.title}</span>
               <span className={tree.meta}>
                 {unitMeta(part)}
-                {hasParts
-                  ? ` · ${part.parts === 1 ? "1 part" : `${String(part.parts)} parts`}`
-                  : ""}
+                {hasParts ? ` · ${partsText(part.parts)}` : ""}
               </span>
               <StatePill state={part.state} />
               {canMake ? (
