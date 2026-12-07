@@ -1,0 +1,152 @@
+/**
+ * Merges of authorities, kept for undo (T-138d1, D-315; migration 0311).
+ * The service decides who may merge and writes the records; this module
+ * finds every record of the organization that links to an authority, and
+ * keeps and reads the merge rows. STAFF ONLY.
+ */
+import {
+  isOrganizationId,
+  isRecordId,
+  type OrganizationId,
+  type RecordId,
+  type UserId,
+} from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql } from "./sql.js";
+
+/** The writer's privileges here (roles.ts). */
+export const AUTHORITY_MERGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    authority_merges: Object.freeze(["INSERT", "UPDATE"]),
+  });
+
+/** The most records a merge moves links on; more is refused (too much for one request). */
+export const MAX_MERGE_LINKERS = 500;
+
+/**
+ * Every record of the organization, on any site, whose fields link to
+ * `recordId` (a `record_link` or a place's `recordId`), by ID; at most
+ * `MAX_MERGE_LINKERS + 1`, so the caller can tell there are too many.
+ * Locks nothing; the service locks each record as it writes it.
+ */
+export async function recordsLinkingAnywhere(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly RecordId[]> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (!isRecordId(recordId)) throw new TypeError("Not a record ID.");
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.id <> ${recordId}::uuid
+      AND jsonb_path_exists(r.fields, '$.** ? (@.recordId == $id)',
+                            jsonb_build_object('id', ${recordId}::text))
+    ORDER BY r.id
+    LIMIT ${MAX_MERGE_LINKERS + 1}::integer`);
+  return Object.freeze(
+    rows.map((r) => {
+      if (!isRecordId(r.id)) throw new Error("A stored record ID doesn't read as one.");
+      return r.id;
+    }),
+  );
+}
+
+export interface MergeChange {
+  readonly recordId: RecordId;
+  /** The version the merge wrote. */
+  readonly version: number;
+}
+
+export interface StoredMerge {
+  readonly id: string;
+  readonly keptId: RecordId;
+  readonly mergedId: RecordId;
+  readonly mergedBy: string;
+  readonly mergedAt: string;
+  readonly changes: readonly MergeChange[];
+  readonly undoneAt: string | null;
+}
+
+export async function insertMerge(
+  db: Queryable,
+  merge: {
+    readonly organizationId: OrganizationId;
+    readonly id: string;
+    readonly keptId: RecordId;
+    readonly mergedId: RecordId;
+    readonly mergedBy: UserId;
+    readonly changes: readonly MergeChange[];
+  },
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.authority_merges
+      (organization_id, id, kept_id, merged_id, merged_by, changes)
+    VALUES (${merge.organizationId}::uuid, ${merge.id}::uuid, ${merge.keptId}::uuid,
+            ${merge.mergedId}::uuid, ${merge.mergedBy}::uuid,
+            ${JSON.stringify(merge.changes)}::jsonb)`);
+}
+
+function readChanges(value: unknown): MergeChange[] {
+  if (!Array.isArray(value)) throw new Error("A stored merge doesn't read as one.");
+  return value.map((c: unknown) => {
+    const o = c as { recordId?: unknown; version?: unknown };
+    if (!isRecordId(o.recordId) || typeof o.version !== "number" || !Number.isInteger(o.version)) {
+      throw new Error("A stored merge doesn't read as one.");
+    }
+    return Object.freeze({ recordId: o.recordId, version: o.version });
+  });
+}
+
+/** One merge of the organization, locked FOR UPDATE when asked (an undo). */
+export async function readMerge(
+  db: Queryable,
+  organizationId: OrganizationId,
+  mergeId: string,
+  options: { readonly lock?: boolean } = {},
+): Promise<StoredMerge | undefined> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(mergeId)) {
+    return undefined;
+  }
+  const [row] = await db.rows<{
+    id: string;
+    kept_id: string;
+    merged_id: string;
+    merged_by: string;
+    merged_at: Date;
+    changes: unknown;
+    undone_at: Date | null;
+  }>(
+    options.lock === true
+      ? sql`SELECT id::text, kept_id::text, merged_id::text, merged_by::text, merged_at, changes, undone_at
+            FROM public.authority_merges
+            WHERE organization_id = ${organizationId}::uuid AND id = ${mergeId}::uuid FOR UPDATE`
+      : sql`SELECT id::text, kept_id::text, merged_id::text, merged_by::text, merged_at, changes, undone_at
+            FROM public.authority_merges
+            WHERE organization_id = ${organizationId}::uuid AND id = ${mergeId}::uuid`,
+  );
+  if (row === undefined) return undefined;
+  if (!isRecordId(row.kept_id) || !isRecordId(row.merged_id)) {
+    throw new Error("A stored merge doesn't read as one.");
+  }
+  return Object.freeze({
+    id: row.id,
+    keptId: row.kept_id,
+    mergedId: row.merged_id,
+    mergedBy: row.merged_by,
+    mergedAt: row.merged_at.toISOString(),
+    changes: Object.freeze(readChanges(row.changes)),
+    undoneAt: row.undone_at === null ? null : row.undone_at.toISOString(),
+  });
+}
+
+export async function markMergeUndone(
+  db: Queryable,
+  organizationId: OrganizationId,
+  mergeId: string,
+  undoneBy: UserId,
+): Promise<void> {
+  await db.execute(sql`
+    UPDATE public.authority_merges SET undone_by = ${undoneBy}::uuid, undone_at = clock_timestamp()
+    WHERE organization_id = ${organizationId}::uuid AND id = ${mergeId}::uuid AND undone_at IS NULL`);
+}

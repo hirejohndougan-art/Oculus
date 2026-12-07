@@ -1308,3 +1308,12 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+export {
+  AUTHORITY_MERGE_TABLE_PRIVILEGES,
+  MAX_MERGE_LINKERS,
+  insertMerge,
+  markMergeUndone,
+  readMerge,
+  recordsLinkingAnywhere,
+} from "./authority-merges.js";
+export type { MergeChange, StoredMerge } from "./authority-merges.js";

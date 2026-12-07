@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0306_container_profiles.sql";
+export const CATALOG_DETAIL_MIGRATION = "0311_authority_merges.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -21,6 +21,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "9ce1f2a427847277",
     assistant_levels: "a198706904083e51",
     assistant_settings: "7a78a1467e3c25d5",
+    authority_merges: "4a3607b37a26ee13",
     backup_links: "f155a0b5f02e5d55",
     backup_runs: "24b3d58f779859e6",
     backup_settings: "335faa3aa1569f19",
@@ -158,6 +159,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "53eb5b6c210951ef",
     assistant_levels: "3c5973dbee4e514c",
     assistant_settings: "3e0db7c43c3cdf01",
+    authority_merges: "28c902763e6cc3e6",
     backup_links: "c68b5010a077d386",
     backup_runs: "110596bfacb1e25d",
     backup_settings: "658b5dcc47808038",
@@ -293,6 +295,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "d4dad6cbc64a61e3",
     assistant_levels: "741c8a2a6ea03e15",
     assistant_settings: "24bb51ef923685c6",
+    authority_merges: "7f4b25004ec39e29",
     backup_links: "6511612c76b821b6",
     backup_runs: "70cb444ad8bb79ac",
     backup_settings: "a0dead2db148ea28",
@@ -426,6 +429,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     assistant_events: "13e434f86aa247ff",
     assistant_levels: "99a7eb24e09c58e9",
     assistant_settings: "c811ce1c405d4d2e",
+    authority_merges: "56390816d632718f",
     backup_links: "8354053865de9ad9",
     backup_runs: "7aa89f494a4906a5",
     backup_settings: "5e80f6b29c6e218f",
@@ -560,6 +564,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     arrangement_lock: "36e29680de24171f",
     arrangement_lock_shared: "b67f0329f1cb9d21",
     arrangement_require_read_committed: "484f935cb3238ddb",
+    authority_merges_guard: "1a7a66f156a29a8f",
     catalog_keep_identity: "ec9e712a9aed5ff7",
     condition_checks_guard: "cac13267c6a24df7",
     custom_role_events_append_only: "479e5b71251dfc80",
@@ -766,6 +771,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     approval_step_events: "f671a8c8a7e12224",
     assistant_actions: "c85b319d7fd5a308",
     assistant_events: "fb2e23851e35542c",
+    authority_merges: "43f273493acdfaad",
     condition_checks: "159d5c73c4061135",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",
