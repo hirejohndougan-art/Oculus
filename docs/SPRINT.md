@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0306, D-290, S-235 to S-236 | E1 (2026-12-07) | T-133a (0306: container profiles and the barcode index; D-290: containers, profiles and positions); S-235 to S-236 follow-ups or questions for John |
 | migration 0298, D-288, S-230 to S-232 | L2 (2026-12-07) | T-122 (0298: the (record, site) showing rows; D-288: show a published record on more than one of its organization's sites); S-230 to S-232 follow-ups (all used, on main) |
 | migrations 0301 and 0302 (0295 to 0297 released, unused: main reached 0298 first), D-284 to D-287, S-226 to S-228 (S-229 released, unused) | L1 (2026-12-07) | T-130a to T-130d (scheduled backups, the download link, the full system backup, restoring one); S-226 to S-228 follow-ups filed (used, on main) |
 | D-283 | L2 (2026-12-07) | T-123a (D-283: data-only widget and section packs, what they may hold and how they are checked; used, on main) |
