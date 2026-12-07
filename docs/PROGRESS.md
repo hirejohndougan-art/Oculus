@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 10:13 CT — I1 — T-124a to T-124h Artifact icons: the 779 colour variations replaced by drawings
+- Result: merged, not reviewed (REVIEW-LATER.md; none risky)
+- What changed: eight batches of new drawings (tools/artifact-icons/batch1.py to batch8.py, 779 in all, real objects a museum, archive or historical society holds, none repeating another), so all 1,100 icons are drawings of their own; every old variation id answers as an alias of the drawing that replaced it (aliases.py, checked on every build); the admin loads the drawings as a file of their own after the first screen, with their own budget (admin JavaScript 458 KB to 419 KB; drawings 103 KB of 112 KB)
+- Decisions: D-294; S-243 filed (public sites: load the drawings only for the icon route)
+- Review: none (Stage 2b rule: merged, not reviewed); every drawing looked at on a contact sheet before it went in
+- Gate: PASS (npm run gate on i1-batch, autopilot/T-124h with main as of 09:36 CT): tests_passing 8467 (floor then 8463; main's floor is now 8492 from T-138a, left as is), admin 419 KB, icon drawings 103 KB; then main gained T-138a (code): merged in under the lock, typecheck, format:check and the icon, budget and admin icon tests passed
+- Next: S-243; T-124i (choosing icons) can now offer 1,100 different pictures
+
 ## 2026-12-07 10:02 CT — E4 — T-138a The Authorities screen
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core authorities.ts (kinds, attention marks, name key for likely duplicates, authority-file hosts); db authorities.ts (authorities with link counts, records linking to one, counted in SQL from records' own fields); service authorities.ts (scoped as the items list; `wholeSites` moved to access.ts); `GET /api/authorities` and `/api/authorities/:id/uses`; the admin's Authorities screen and an authority's page; "Open the linked record" in the record editor
