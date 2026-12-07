@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-303, S-258 | G6 (2026-12-07) | S-222 (D-303: the admin screen for S-183's Omeka move, what it shows and sends); S-258 a follow-up or question for John |
 | D-303, S-258 to S-259 | E4 (2026-12-07) | T-138e2 (D-303: reconciling free-text names, read on the server and saved through the record routes); S-258 to S-259 follow-ups or questions for John |
 | migration 0309, D-303 to D-305, S-258 to S-260 | G4 (2026-12-07) | S-195 (D-303: the starter page set a new site gets), S-214 (migration 0309 and D-304: template fields marked sortable and their sort keys in the public index), S-213 and S-188d (D-305 if needed); S-258 to S-260 follow-ups or questions for John |
 | D-302, S-256 to S-257 | E3 (2026-12-07) | T-136a (D-302: EAC-CPF import and export, the mapping to the agent preset and what a public file may hold); S-256 to S-257 follow-ups or questions for John |
