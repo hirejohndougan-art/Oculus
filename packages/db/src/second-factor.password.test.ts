@@ -272,7 +272,8 @@ describe("a rule that allows the password alone", () => {
     const sessionId = (
       await db.rows<{ id: SessionId }>(sql`
         SELECT id::text AS id FROM public.sessions WHERE user_id = ${person.userId}::uuid`)
-    )[0]!.id;
+    )[0]?.id;
+    if (sessionId === undefined) throw new Error("no session");
     for (const purpose of ["recovery_codes", "move"]) {
       await expect(
         writer.transaction(async (tx) => {
