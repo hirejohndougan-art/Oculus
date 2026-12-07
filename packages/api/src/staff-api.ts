@@ -201,6 +201,7 @@ import {
   type Issue,
   type RecordId,
   grantPermissions,
+  STANDARD_PRESETS,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -2761,6 +2762,49 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         );
         return answer(result, reply, (value) => {
           if (precondition === "new") reply.status(201);
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    // The built-in presets a template can start from (T-137b, D-292): what
+    // the Templates screen offers. Plain, organization-free data.
+    {
+      method: "GET",
+      path: "/api/template-presets",
+      handler: signedIn("read", false, async (_request, _reply, { context }) => {
+        // Anyone who may read templates (the same check as GET /api/templates).
+        const allowed = await service.listTemplates(context);
+        if (!allowed.ok) return answer(allowed, _reply, () => ({}));
+        return {
+          presets: STANDARD_PRESETS.map((p) => ({
+            key: p.key,
+            label: p.label,
+            description: p.description ?? "",
+            appliesTo: p.appliesTo,
+            fields: p.fields.length,
+          })),
+        };
+      }),
+    },
+    // A new template from a preset, with its Dublin Core mapping (T-137b):
+    // those who may change definitions, a new key only.
+    {
+      method: "POST",
+      path: "/api/template-presets/:preset",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["key", "label"], reply);
+        if (extra) return extra;
+        // As any template save (S-060a).
+        recentSignIn(session);
+        const result = await service.createTemplateFromPreset(context, {
+          preset: request.params.preset ?? "",
+          key: body.key,
+          ...(body.label === undefined ? {} : { label: body.label }),
+        });
+        return answer(result, reply, (value) => {
+          reply.status(201);
           reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });
