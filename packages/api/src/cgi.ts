@@ -350,7 +350,7 @@ export async function answerWithServer(
       body: method === "HEAD" ? "" : Buffer.from(text).toString("base64"),
     };
   }
-  const headers: Record<string, string> =
+  let headers: Record<string, string> =
     route.kind === "site" ? { ...route.headers } : { ...request.headers };
   if (request.remoteAddress !== undefined) headers["x-forwarded-for"] = request.remoteAddress;
   headers["x-forwarded-proto"] = request.https === false ? "http" : "https";
@@ -359,11 +359,11 @@ export async function answerWithServer(
     // Streamed from the file a piece at a time, never read whole (S-199):
     // its length is the file's, whatever the client said.
     body = spooled.stream;
-    for (const name of Object.keys(headers)) {
+    const kept = Object.entries(headers).filter(([name]) => {
       const lower = name.toLowerCase();
-      if (lower === "content-length" || lower === "transfer-encoding") delete headers[name];
-    }
-    headers["content-length"] = String(spooled.size);
+      return lower !== "content-length" && lower !== "transfer-encoding";
+    });
+    headers = { ...Object.fromEntries(kept), "content-length": String(spooled.size) };
   } else if (request.body !== undefined && request.body !== "") {
     body = Buffer.from(request.body, "base64");
   }

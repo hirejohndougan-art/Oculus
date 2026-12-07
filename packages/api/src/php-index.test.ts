@@ -87,8 +87,9 @@ describe.skipIf(!hasPhp())("index.php and PHP's limits (T-111g)", () => {
     expect(phpUploadBytes(limits)).toBe(64 * 1024 * 1024);
     // An index.php from before S-199 (no spoolsBodies): the smaller of
     // post_max_size and a quarter of what memory_limit leaves.
-    const { spoolsBodies: _, ...older } = limits ?? {};
-    expect(phpUploadBytes(older)).toBe(Math.floor((248 * 1024 * 1024) / 4));
+    expect(phpUploadBytes({ ...limits, spoolsBodies: false })).toBe(
+      Math.floor((248 * 1024 * 1024) / 4),
+    );
   });
 
   it("reads no limit as none, and shorthand in G and K", () => {
