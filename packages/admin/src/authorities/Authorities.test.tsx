@@ -138,6 +138,46 @@ describe("An authority's page", () => {
     ).toBe(SITE_1);
   });
 
+  it("lists an agent's relationships from both sides, each linking to the other's page (T-138c2)", async () => {
+    const OTHER = "44444444-4444-4444-8444-444444444444";
+    server({
+      [`GET /api/authorities/${AGENT_ID}/uses?limit=50`]: [
+        200,
+        {
+          authority: AUTHORITY,
+          records: [],
+          next: null,
+          relations: {
+            list: [
+              {
+                field: "parents",
+                label: "Parent",
+                otherId: OTHER,
+                otherTitle: "Invented Teller <b>parent</b>",
+                recordedOn: "other",
+              },
+            ],
+            truncated: false,
+          },
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
+    expect(
+      await screen.findByRole("heading", { name: "Related people, families and organizations" }),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Invented Teller <b>parent</b>" });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/authorities/${OTHER}`);
+    expect(document.querySelector("b")).toBeNull();
+  });
+
+  it("offers a new person, family or organization from the list (T-138b2)", async () => {
+    server();
+    renderAt(`/sites/${SITE_1}/authorities`);
+    const link = await screen.findByRole("link", { name: "+ New person, family or organization" });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/new?kind=agent`);
+  });
+
   it("answers a missing authority plainly, and never asks for an address that isn't an ID", async () => {
     server();
     renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);

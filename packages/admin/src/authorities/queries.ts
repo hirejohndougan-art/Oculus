@@ -70,8 +70,22 @@ export interface LinkingRecord {
   readonly labels: readonly string[];
 }
 
+/** One relationship of an agent, named from its side (T-138c2, D-297). */
+export interface AuthorityRelation {
+  readonly field: string;
+  readonly label: string;
+  readonly otherId: string;
+  readonly otherTitle: string;
+  readonly recordedOn: "own" | "other";
+}
+
 export interface AuthorityUsesReply {
   readonly authority: ListedAuthority;
+  /** Agents only: relationships to other agents on the sites seen here. */
+  readonly relations?: {
+    readonly list: readonly AuthorityRelation[];
+    readonly truncated: boolean;
+  };
   readonly records: readonly LinkingRecord[];
   readonly next: string | null;
 }

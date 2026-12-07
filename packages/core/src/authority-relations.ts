@@ -29,7 +29,20 @@
  * Pure, never throws for the records' contents.
  */
 import { isRecordId, type RecordId } from "./record-id.js";
-import type { CatalogRecord } from "./records.js";
+import type { FieldValue, RecordKind } from "./records.js";
+import type { OrganizationId } from "./organizations.js";
+
+/**
+ * What `authorityRelations` reads of a record: a `CatalogRecord` is one, and
+ * so is the db's lighter row with only the relationship fields.
+ */
+export interface RelationRecord {
+  readonly id: RecordId;
+  readonly kind: RecordKind;
+  readonly organizationId: OrganizationId;
+  readonly title: string;
+  readonly fields: Readonly<Record<string, FieldValue>>;
+}
 
 /** One kind of relationship: its field, the inverse field, and its names. */
 export interface AuthorityRelationKind {
@@ -101,7 +114,7 @@ function linksIn(value: unknown): { id: RecordId; label: string }[] {
   return out;
 }
 
-function fieldOf(record: CatalogRecord, key: string): unknown {
+function fieldOf(record: RelationRecord, key: string): unknown {
   const slot = Object.getOwnPropertyDescriptor(record.fields, key);
   return slot !== undefined && "value" in slot ? (slot.value as unknown) : undefined;
 }
@@ -112,8 +125,8 @@ function fieldOf(record: CatalogRecord, key: string): unknown {
  * skipped); it may include `record` itself.
  */
 export function authorityRelations(
-  record: CatalogRecord,
-  records: readonly CatalogRecord[],
+  record: RelationRecord,
+  records: readonly RelationRecord[],
 ): AuthorityRelations {
   const found: AuthorityRelation[] = [];
   const seen = new Set<string>();

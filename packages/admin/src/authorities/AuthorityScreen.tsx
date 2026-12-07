@@ -12,7 +12,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { StatePill } from "../records/controls";
 import { KIND_LABELS, recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
-import { AttentionMarks } from "./Authorities";
+import { AttentionMarks, authorityPath } from "./Authorities";
 import { ATTENTION_HELP, ATTENTION_LABELS, useAuthorityUses } from "./queries";
 
 export function AuthorityScreen(props: { readonly siteId: string; readonly recordId: string }) {
@@ -34,7 +34,7 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
       </>
     );
   }
-  const { authority, records, next } = uses.data;
+  const { authority, records, next, relations } = uses.data;
   const own = recordPath(siteId, authority.recordId);
   const linked = authority.linkedRecords;
 
@@ -71,6 +71,42 @@ export function AuthorityScreen(props: { readonly siteId: string; readonly recor
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {relations === undefined ? null : (
+        <section aria-labelledby="relations-heading">
+          <h2 id="relations-heading">Related people, families and organizations</h2>
+          {relations.list.length === 0 ? (
+            <p>
+              None recorded. Add them in the record's relationship fields, on either record: each
+              shows on both.
+            </p>
+          ) : (
+            <ul>
+              {relations.list.map((r) => {
+                const href = authorityPath(siteId, r.otherId);
+                return (
+                  <li key={`${r.field}-${r.otherId}`}>
+                    <strong>{r.label}:</strong>{" "}
+                    {href === undefined ? (
+                      r.otherTitle
+                    ) : (
+                      <TextLink href={href}>{r.otherTitle}</TextLink>
+                    )}
+                    {r.recordedOn === "other" ? (
+                      <span className={styles.meta}> (recorded on {r.otherTitle})</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {relations.truncated ? (
+            <Note tone="amber">
+              Not every relationship could be listed here: there are too many.
+            </Note>
+          ) : null}
         </section>
       )}
 

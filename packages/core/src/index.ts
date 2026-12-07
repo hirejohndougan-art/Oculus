@@ -1275,6 +1275,7 @@ export type {
   AuthorityRelation,
   AuthorityRelationKind,
   AuthorityRelations,
+  RelationRecord,
 } from "./authority-relations.js";
 export {
   LOOKUP_HOSTS,
