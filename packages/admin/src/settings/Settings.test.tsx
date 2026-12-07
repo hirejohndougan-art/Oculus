@@ -83,6 +83,23 @@ const TEMPLATE = {
   },
 };
 
+const PRESETS = [
+  {
+    key: "dacs-archival-unit",
+    label: "Archival unit (DACS)",
+    description: "DACS.",
+    appliesTo: ["archival_unit"],
+    fields: 27,
+  },
+  {
+    key: "isadg-archival-unit",
+    label: "Archival unit (ISAD(G))",
+    description: "ISAD(G), second edition.",
+    appliesTo: ["archival_unit"],
+    fields: 30,
+  },
+];
+
 function server(
   routes: Record<string, Reply | ((s: Sent) => Reply)> = {},
   person: unknown = admin,
@@ -91,6 +108,7 @@ function server(
     "GET /api/me": [200, person],
     "GET /api/templates": [200, { templates: [TEMPLATE] }],
     "GET /api/templates/lantern": [200, TEMPLATE],
+    "GET /api/template-presets": [200, { presets: PRESETS }],
     "GET /api/system-settings": [
       200,
       { settings: { sessionIdleMinutes: 240, sessionAbsoluteMinutes: 720 }, version: 0 },
@@ -397,6 +415,46 @@ describe("sign-in rules", () => {
 });
 
 describe("templates", () => {
+  it("starts a template from a standard (T-137b): the key defaults to the standard's, then opens it", async () => {
+    const sent = server({
+      "POST /api/template-presets/isadg-archival-unit": (s) => [
+        201,
+        {
+          key: (s.body as { key: string }).key,
+          version: 1,
+          template: { ...TEMPLATE.template, key: "isadg-units" },
+          mappingVersion: 1,
+        },
+      ],
+      "GET /api/templates/isadg-units": [200, { ...TEMPLATE, key: "isadg-units", version: 1 }],
+    });
+    const user = userEvent.setup();
+    const { router } = renderAt("/settings/templates");
+    const make = await screen.findByRole("button", { name: "Make the template" });
+    expect(make.hasAttribute("disabled")).toBe(true);
+    await user.click(screen.getByRole("button", { name: /Standard/ }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Archival unit (DACS)",
+      "Archival unit (ISAD(G))",
+    ]);
+    await user.click(screen.getByRole("option", { name: "Archival unit (ISAD(G))" }));
+    const key = screen.getByRole("textbox", { name: /^Key/ });
+    expect((key as HTMLInputElement).value).toBe("isadg-archival-unit");
+    await user.clear(key);
+    await user.type(key, "Bad Key");
+    expect(await screen.findByText(/Use 1 to 64 lower case letters/)).toBeTruthy();
+    await user.clear(key);
+    await user.type(key, "isadg-units");
+    await user.click(screen.getByRole("button", { name: "Make the template" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/settings/templates/isadg-units");
+    });
+    const post = sent.find((s) => s.method === "POST");
+    expect(post?.path).toBe("/api/template-presets/isadg-archival-unit");
+    expect(post?.body).toEqual({ key: "isadg-units" });
+    expect(post?.headers["x-oculus-csrf"]).toBe("f".repeat(43));
+  });
+
   it("lists the organization's templates, labels as text, each linking to its editor", async () => {
     server();
     const { container } = renderAt("/settings/templates");

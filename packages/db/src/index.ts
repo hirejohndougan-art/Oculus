@@ -292,18 +292,30 @@ export type {
 export {
   MAX_AUTHORITIES,
   MAX_LINKING_PAGE,
+  MAX_RELATED_AGENTS,
+  agentsRelatedTo,
   countAuthorities,
   readAuthorities,
   recordsLinkingTo,
 } from "./authorities.js";
 export type {
+  RelatedAgentRow,
+  RelatedAgentRows,
   AuthorityRow,
   AuthorityRows,
   AuthoritySites,
   LinkingRecord,
   LinkingRecords,
 } from "./authorities.js";
-export { listRecords, listRecordTypes, MAX_LIST_LIMIT, MAX_LIST_OFFSET } from "./record-list.js";
+export {
+  listRecords,
+  listRecordTypes,
+  MAX_LIST_LIMIT,
+  MAX_LIST_OFFSET,
+  MAX_REPORT_SCAN,
+  readReportRecords,
+} from "./record-list.js";
+export type { ReportRecordRow } from "./record-list.js";
 export type {
   ListedRecord,
   RecordList,
@@ -439,6 +451,8 @@ export {
   regenerateRecoveryCodes,
   secondFactorStatus,
   resetSecondFactor,
+  makeSystemManagerWithSecondStep,
+  emailManagerMayNot,
   resealSecondFactorSecrets,
   sendSecondStepCode,
   startEmailEnrolment,

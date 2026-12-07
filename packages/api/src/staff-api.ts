@@ -201,6 +201,10 @@ import {
   type Issue,
   type RecordId,
   grantPermissions,
+  reportCsv,
+  STANDARD_PRESETS,
+  agentToEacCpf,
+  writeEacCpf,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -249,6 +253,8 @@ import type { DeedFormLinkMailInput } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
+import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
+import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -283,7 +289,10 @@ export interface ApiLogRecord {
     // Software updates (T-060): the step in `operation`, a version in `code`.
     | "update_event"
     // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.
-    | "oai_record_skipped";
+    | "oai_record_skipped"
+    // A look-up in an outside authority file failed (T-138f1): the source as
+    // `operation`, the reason as `code`; never the words looked up.
+    | "authority_lookup_failed";
   readonly operation?: string;
   readonly code?: string;
   readonly name?: string;
@@ -323,6 +332,8 @@ export interface StaffApiOptions {
   readonly backups?: BackupsApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  /** Look-ups in outside authority files (T-138f1, D-299); off unless `enabled`. */
+  readonly authorityLookups?: AuthorityLookupOptions;
   /**
    * For donors' deed form links (T-067d2): each public site's origin, and
    * the mailer's sender for emailing a link.
@@ -2541,6 +2552,142 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // A MARC 21 record of an archival unit alone (T-135a, D-291):
+      // `?format=marcxml` (default) or `mrc` (ISO 2709). Shares the EAD
+      // export's rate bucket and its limit on exports at once: it reads the
+      // same way. A download, never rendered.
+      method: "GET",
+      path: "/api/records/:id/marc",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.exportMarc>>;
+        try {
+          result = await service.exportMarc(context, recordId(request), {
+            ...(format === undefined ? {} : { format }),
+          });
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        return fileReply({
+          body: result.value.bytes,
+          size: result.value.bytes.byteLength,
+          mediaType: result.value.mediaType,
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
+      // An agent as EAC-CPF (T-136c1, D-302): `?version=2` (default) or `1`.
+      // Everything the person may read of it, relationships to the agents
+      // they see on the working site; a download, as the EAD export.
+      method: "GET",
+      path: "/api/records/:id/eac-cpf",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        const version = queryText(request, "version") ?? "2";
+        if (version !== "1" && version !== "2") throw new Refusal(400, "bad_query");
+        const read = await service.readRecord(context, recordId(request));
+        if (!read.ok) return refused(read, reply, log);
+        const record = read.value.record;
+        if (record.kind !== "agent") {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(
+                ["recordId"],
+                "not_an_agent",
+                "Only people, families and organizations export as EAC-CPF.",
+              ),
+            ],
+          };
+        }
+        const template = await service.readTemplate(context, record.templateKey);
+        if (!template.ok) return refused(template, reply, log);
+        // Related agents: only those the Authorities screen shows this person here.
+        const titles = new Map<string, string>();
+        const uses = await service.authorityUses(context, record.id, { limit: 1 });
+        if (uses.ok) {
+          for (const r of uses.value.relations?.list ?? []) titles.set(r.otherId, r.otherTitle);
+        }
+        // Said in the file when relationships couldn't all be named (another
+        // working site, too many, or too slow to read).
+        const partial = !uses.ok || uses.value.relations?.truncated !== false;
+        const settings = await service.readEadSettings(context);
+        const agencyName =
+          (settings.ok ? settings.value.settings.agencyName : undefined) ?? "Oculus";
+        const model = agentToEacCpf(record, template.value.template, {
+          publicOnly: false,
+          titleOf: (id) => titles.get(id),
+        });
+        const xml = writeEacCpf(model, {
+          version,
+          agencyName,
+          now: new Date().toISOString(),
+          ...(partial
+            ? {
+                note: "Relationships to other people, families and organizations may be missing: open the record on its own site to export them all.",
+              }
+            : {}),
+        });
+        const bytes = new TextEncoder().encode(xml);
+        return fileReply({
+          body: bytes,
+          size: bytes.byteLength,
+          mediaType: "application/xml",
+          fileName: `agent-${record.id}-eac-cpf${version === "1" ? "-1" : ""}.xml`,
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
+      // A custom report (T-143a, D-296): the definition in the body; JSON,
+      // or with `?format=csv` a CSV download. Heavy like an EAD export (up
+      // to MAX_REPORT_SCAN records), so it shares that rate bucket and the
+      // limit on exports at once in this process.
+      method: "POST",
+      path: "/api/reports/run",
+      handler: signedIn("ead", true, async (request, reply, { context }) => {
+        const format = queryText(request, "format");
+        if (format !== undefined && format !== "csv" && format !== "json") {
+          throw new Refusal(400, "invalid_format");
+        }
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["definition"], reply);
+        if (extra) return extra;
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.runReport>>;
+        try {
+          result = await service.runReport(context, body.definition);
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        if (format === "csv") {
+          const bytes = new TextEncoder().encode(reportCsv(result.value));
+          return fileReply({
+            body: bytes,
+            size: bytes.byteLength,
+            mediaType: "text/csv",
+            fileName: "report.csv",
+            disposition: "attachment",
+          });
+        }
+        return answer(result, reply, (value) => ({
+          columns: value.columns,
+          rows: value.rows,
+          ...(value.groups === undefined ? {} : { groups: value.groups }),
+          total: value.total,
+          rowsCut: value.rowsCut,
+          truncated: value.truncated,
+        }));
+      }),
+    },
+    {
       method: "GET",
       path: "/api/records/:id/versions",
       handler: signedIn("read", false, async (request, reply, { context }) => {
@@ -2718,6 +2865,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),
+    // EAC-CPF import into a draft agent (T-136b, D-302).
+    ...eacCpfImportApiRoutes({ service, log, signedIn }),
+    ...authorityLookupApiRoutes({
+      log,
+      signedIn,
+      ...(options.authorityLookups === undefined ? {} : { lookups: options.authorityLookups }),
+    }),
     {
       method: "GET",
       path: "/api/templates",
@@ -2775,6 +2929,49 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         );
         return answer(result, reply, (value) => {
           if (precondition === "new") reply.status(201);
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    // The built-in presets a template can start from (T-137b, D-292): what
+    // the Templates screen offers. Plain, organization-free data.
+    {
+      method: "GET",
+      path: "/api/template-presets",
+      handler: signedIn("read", false, async (_request, _reply, { context }) => {
+        // Anyone who may read templates (the same check as GET /api/templates).
+        const allowed = await service.listTemplates(context);
+        if (!allowed.ok) return answer(allowed, _reply, () => ({}));
+        return {
+          presets: STANDARD_PRESETS.map((p) => ({
+            key: p.key,
+            label: p.label,
+            description: p.description ?? "",
+            appliesTo: p.appliesTo,
+            fields: p.fields.length,
+          })),
+        };
+      }),
+    },
+    // A new template from a preset, with its Dublin Core mapping (T-137b):
+    // those who may change definitions, a new key only.
+    {
+      method: "POST",
+      path: "/api/template-presets/:preset",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["key", "label"], reply);
+        if (extra) return extra;
+        // As any template save (S-060a).
+        recentSignIn(session);
+        const result = await service.createTemplateFromPreset(context, {
+          preset: request.params.preset ?? "",
+          key: body.key,
+          ...(body.label === undefined ? {} : { label: body.label }),
+        });
+        return answer(result, reply, (value) => {
+          reply.status(201);
           reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });

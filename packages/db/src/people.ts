@@ -459,6 +459,8 @@ export const PEOPLE_EVENT_KINDS = Object.freeze([
   "second_factor_reset",
   "password_reset_sent",
   "sessions_ended",
+  // T-150a (D-301): someone was made a system manager.
+  "system_manager_made",
 ] as const);
 
 export type PeopleEventKind = (typeof PEOPLE_EVENT_KINDS)[number];

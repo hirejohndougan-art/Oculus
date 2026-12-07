@@ -101,6 +101,9 @@ import {
   isRecordId,
   MAX_EAD_EXPORT_BYTES,
   writeEad,
+  marcFromFindingAid,
+  writeMarc,
+  type MarcFormat,
   withEadSettings,
   type DublinCoreValues,
   type RecordId,
@@ -1354,6 +1357,89 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             },
           },
         ];
+
+  // A collection's MARC record (T-135a, D-291): the archival unit alone, as
+  // its public finding aid reads it (readPublicFindingAid, top unit only,
+  // through the public reader), `?format=marcxml` (default) or `mrc`. Shares
+  // the EAD download's brake and slot; everything else answers 404 as an
+  // unknown record does. A download, never rendered.
+  if (staffDb !== undefined) {
+    eadRoutes.push({
+      method: "GET",
+      path: "/records/:id/marc",
+      handler: async (request) => {
+        const origin = originOf(request);
+        const site = origin === undefined ? undefined : byOrigin.get(origin);
+        if (site === undefined) throw NOT_FOUND();
+        if (!limiter.take(clientKey(request.ip), "ead")) {
+          throw new Refusal(429, "rate_limited");
+        }
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        const asked = request.query.format;
+        if (asked !== undefined && asked !== "marcxml" && asked !== "mrc") throw NOT_FOUND();
+        const format: MarcFormat = asked ?? "marcxml";
+        if (!eadSlots.take()) throw new Refusal(503, "busy");
+        if (!slots.take()) {
+          eadSlots.give();
+          throw new Refusal(503, "busy");
+        }
+        let file: { bytes: Uint8Array; mediaType: string; extension: string } | undefined;
+        let timedOut: boolean;
+        try {
+          const read = await readPublicFindingAid(
+            options.db,
+            site.organizationId,
+            site.siteId,
+            id,
+            {
+              staffDb,
+              baseUrl: `${site.origin}/records/`,
+              topOnly: true,
+              ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+            },
+          );
+          timedOut = !read.ok && read.issues.some((i) => i.code === "timeout");
+          const generatedAt = new Date(options.clock?.() ?? Date.now()).toISOString();
+          const agencyCode = read.ok ? read.value.settings.agencyCode : undefined;
+          const made = read.ok
+            ? marcFromFindingAid(read.value.findingAid, {
+                audience: "public",
+                recordId: id,
+                generatedAt,
+                findingAidUrl: `${site.origin}/records/${id}`,
+                ...(agencyCode === undefined ? {} : { agencyCode }),
+              })
+            : undefined;
+          const written = made?.ok === true ? writeMarc(made.value.record, format) : undefined;
+          if (written?.ok === true) file = written.value;
+        } catch (error) {
+          log({
+            event: "service_error",
+            operation: "readPublicFindingAid",
+            name: isDatabaseTimeout(error)
+              ? "timeout"
+              : error instanceof Error
+                ? error.constructor.name.slice(0, 40)
+                : "unknown",
+          });
+          throw new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+        } finally {
+          slots.give();
+          eadSlots.give();
+        }
+        if (timedOut) throw new Refusal(503, "busy");
+        if (file === undefined) throw NOT_FOUND();
+        return fileReply({
+          body: file.bytes,
+          size: file.bytes.byteLength,
+          mediaType: file.mediaType,
+          fileName: `${id}-marc.${file.extension}`,
+          disposition: "attachment",
+        });
+      },
+    });
+  }
 
   /**
    * A route whose "not here" (404) is the site's page-not-found page when the
