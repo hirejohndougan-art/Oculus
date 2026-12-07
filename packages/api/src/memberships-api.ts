@@ -407,3 +407,8 @@ export function volunteerApiRoutes(shared: Shared): OculusRoute[] {
     },
   ];
 }
+
+/** Every route of this module: loaded on first use (staff-api.ts `GIVING_ROUTES`, D-273). */
+export function givingApiRoutes(shared: Shared): OculusRoute[] {
+  return [...membershipApiRoutes(shared), ...giftApiRoutes(shared), ...volunteerApiRoutes(shared)];
+}
