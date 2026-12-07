@@ -87,7 +87,6 @@
  * organizations' templates (`mixed_organizations`). Presets (presets.ts)
  * have no organization; `templateFromPreset` makes an organization's copy.
  */
-import { isRelationshipKey } from "./relationship-types.js";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import {
   FORBIDDEN_KEYS,
@@ -1588,7 +1587,10 @@ function checkShape(
       }
       // T-155b1 (D-318): the relationship type, checked against the
       // organization's types by the record link checker.
-      if (v.relation !== undefined && !isRelationshipKey(v.relation)) {
+      if (
+        v.relation !== undefined &&
+        (typeof v.relation !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(v.relation))
+      ) {
         issues.add(
           [...path, "relation"],
           "invalid_relation",

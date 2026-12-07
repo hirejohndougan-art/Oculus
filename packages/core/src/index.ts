@@ -1391,5 +1391,5 @@ export {
   isRelationshipKey,
   RELATIONSHIP_KEY,
   MAX_RELATIONSHIP_TYPES,
-} from "./relationship-types.js";
-export type { RelationshipType } from "./relationship-types.js";
+} from "./record-links.js";
+export type { RelationshipType } from "./record-links.js";

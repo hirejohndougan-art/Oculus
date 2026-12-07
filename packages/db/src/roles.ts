@@ -56,7 +56,7 @@ import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
-import { RELATIONSHIP_TYPE_TABLE_PRIVILEGES } from "./relationship-types.js";
+import { RELATIONSHIP_TYPE_TABLE_PRIVILEGES } from "./record-checks.js";
 import { ASSISTANT_TABLE_PRIVILEGES } from "./assistant.js";
 import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { REQUEST_COUNT_TABLE_PRIVILEGES } from "./request-counts.js";

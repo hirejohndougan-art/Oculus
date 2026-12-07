@@ -1329,5 +1329,5 @@ export {
   readRelationshipTypes,
   saveRelationshipType,
   RELATIONSHIP_TYPE_TABLE_PRIVILEGES,
-} from "./relationship-types.js";
-export type { StoredRelationshipType } from "./relationship-types.js";
+} from "./record-checks.js";
+export type { StoredRelationshipType } from "./record-checks.js";

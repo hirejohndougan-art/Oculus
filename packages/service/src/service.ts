@@ -199,10 +199,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
-import {
-  relationshipTypeOperations,
-  type RelationshipTypeOperations,
-} from "./relationship-types.js";
+import type { RelationshipTypeOperations } from "./relationship-types.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import { paperDeedOperations, type PaperDeedOperations } from "./paper-deed.js";
@@ -5411,7 +5408,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
-    ...relationshipTypeOperations(run),
+    // Relationship types (T-155b1, D-318): loaded when first used, not by
+    // every request in one-request mode (D-273's start-up budget).
+    listRelationshipTypes: async (context) =>
+      (await import("./relationship-types.js"))
+        .relationshipTypeOperations(run)
+        .listRelationshipTypes(context),
+    saveRelationshipType: async (context, key, type, options) =>
+      (await import("./relationship-types.js"))
+        .relationshipTypeOperations(run)
+        .saveRelationshipType(context, key, type, options),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
