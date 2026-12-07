@@ -114,8 +114,6 @@ interface Pending {
   readonly source: ThumbnailSource;
   readonly box: number;
   readonly region?: RegionJob;
-  /** The whole image at a listed size (S-181): made even when regions are off. */
-  readonly whole?: boolean;
   readonly done: (result: RenderResult) => void;
 }
 
@@ -133,7 +131,7 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
 
   async function run(job: Pending): Promise<RenderResult> {
     if (!IN_PROCESS_TYPES.has(job.format)) return { ok: false, code: "not_here" };
-    if (job.region !== undefined && options.regions === false && job.whole !== true) {
+    if (job.region !== undefined && options.regions === false) {
       return { ok: false, code: "not_here" };
     }
     if (
@@ -223,22 +221,14 @@ export function createInProcessRenderer(options: InProcessRendererOptions = {}):
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
-      job?: { readonly whole?: boolean },
     ) =>
-      // With regions off (visitors' IIIF), only the whole image at a listed
-      // size is made: once, then cached, so a visitor can't repeat it (S-181).
-      options.regions === false && job?.whole !== true
+      // With regions off (visitors' IIIF), nothing is made, the whole image
+      // at a listed size included: a decode in a visitor's request can't be
+      // stopped, and since S-185 the item page shows the original file
+      // there instead (S-191, D-250).
+      options.regions === false
         ? Promise.resolve<RenderResult>({ ok: false, code: "not_here" })
-        : enqueue(
-            {
-              format,
-              source,
-              box: 0,
-              region: Object.freeze({ ...region }),
-              ...(job?.whole === true ? { whole: true } : {}),
-            },
-            signal,
-          ),
+        : enqueue({ format, source, box: 0, region: Object.freeze({ ...region }) }, signal),
     processesStarted: () => 0,
     where: () => Promise.resolve("in-process" as const),
     close(): Promise<void> {
@@ -315,12 +305,11 @@ export function createChosenRenderer(options: ChosenRendererOptions): ThumbnailR
       source: ThumbnailSource,
       region: RegionJob,
       signal?: AbortSignal,
-      job?: { readonly whole?: boolean },
     ): Promise<RenderResult> {
       if (closed) return busy;
       const renderer = await current();
       if (isClosed() || renderer.renderRegion === undefined) return busy;
-      return renderer.renderRegion(format, source, region, signal, job);
+      return renderer.renderRegion(format, source, region, signal);
     },
     processesStarted: () => processRenderer?.processesStarted() ?? 0,
     // Chosen first if it hasn't been (a cached answer comes before any render).

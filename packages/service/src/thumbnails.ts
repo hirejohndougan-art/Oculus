@@ -128,12 +128,6 @@ export interface ThumbnailRenderer {
     region: RegionJob,
     /** Aborted while the job still waits: it leaves the queue, answered `busy` (S-089b2). */
     signal?: AbortSignal,
-    /**
-     * `whole`: the job is the whole image at one of `info.json`'s listed
-     * sizes, made once and cached (S-181). A renderer that makes no regions
-     * for visitors (in process) still makes these; others ignore it.
-     */
-    job?: { readonly whole?: boolean },
   ): Promise<RenderResult>;
   /** How many decoder processes it has started (one a job, two for a job killed once). */
   processesStarted(): number;

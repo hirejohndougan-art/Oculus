@@ -288,21 +288,21 @@ describe("hostile and oversized images, made in process (T-111f)", () => {
     expect((await r.render("image/jpeg", makeJpeg(64, 64), 32)).ok).toBe(true);
   });
 
-  it("still makes the whole image at a listed size with regions off (S-181)", async () => {
+  it("makes not even the whole image at a listed size with regions off (S-191, D-250)", async () => {
+    // S-181 once made this one for visitors; since S-185 the item page shows
+    // the original file in process, and a decode in a visitor's request
+    // can't be stopped, so nothing is made for them here.
     const r = fresh({ regions: false });
-    const whole = { x: 0, y: 0, w: 64, h: 64, width: 32, height: 32 };
+    const whole = { x: 0, y: 0, w: 64, h: 64, width: 64, height: 64 };
     const fd = onDisk(makeJpeg(64, 64));
     try {
-      const answer = await r.renderRegion?.("image/jpeg", { fd }, whole, undefined, {
-        whole: true,
-      });
-      expect(answer?.ok).toBe(true);
-      // Not marked whole (a zoom tile): still refused.
-      const tile = await r.renderRegion?.("image/jpeg", { fd }, whole, undefined, {});
-      expect(tile === undefined ? "" : codeOf(tile)).toBe("not_here");
+      const answer = await r.renderRegion?.("image/jpeg", { fd }, whole);
+      expect(answer === undefined ? "" : codeOf(answer)).toBe("not_here");
     } finally {
       closeSync(fd);
     }
+    // Staff thumbnails are still made by the same renderer.
+    expect((await r.render("image/jpeg", makeJpeg(64, 64), 32)).ok).toBe(true);
   });
 
   it("decodes nothing more once closed, even a job already started on its way", async () => {

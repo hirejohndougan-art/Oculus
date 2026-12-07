@@ -234,16 +234,6 @@ export async function iiifImage(
         height: rendering.size.height,
       },
       signal,
-      // The whole image at a listed size (the item page's picture, S-181):
-      // made even where zoom regions aren't, since it is cached once made.
-      {
-        whole:
-          listed &&
-          rendering.region.x === 0 &&
-          rendering.region.y === 0 &&
-          rendering.region.w === size.value.width &&
-          rendering.region.h === size.value.height,
-      },
     );
   } catch {
     result = { ok: false, code: "failed" };
