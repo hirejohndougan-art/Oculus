@@ -27,6 +27,7 @@
  * Record text is shown as text only. The page's address holds nothing but
  * the record's ID.
  */
+import { RecordEvents } from "../events/RecordEvents";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
@@ -1270,6 +1271,16 @@ function Editor(props: EditorProps) {
 
         {/* Its exhibition history (T-154b): only exhibitions the person sees whole. */}
         {reply !== undefined ? <RecordExhibitions recordId={reply.record.id} /> : null}
+
+        {/* What was done to it and when (T-159b1, D-331): staff who may view it read, editors add. */}
+        {reply !== undefined ? (
+          <RecordEvents
+            key={`events-${reply.record.id}`}
+            recordId={reply.record.id}
+            canAdd={can.edit}
+            userId={props.userId}
+          />
+        ) : null}
 
         {reply !== undefined && can.history ? (
           <HistoryPanel

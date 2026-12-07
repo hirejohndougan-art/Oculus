@@ -18,7 +18,7 @@
  *   same origin, no `<base>`), whatever the handler set. A page reply made
  *   any other way (a copy, a look-alike) is refused like any other value.
  */
-import { redirectTarget } from "@oculus/core";
+import { artifactIconSvg, isArtifactIconId, redirectTarget } from "@oculus/core";
 
 /** Makes a `SafeHtml`: this module's alone (set in the class's static block). */
 let make: (text: string) => SafeHtml;
@@ -298,4 +298,15 @@ export function wantsPage(accept: string | undefined): boolean {
     if (type.trim() === "application/json") jsonQ = Math.max(jsonQ, w);
   }
   return htmlQ > 0 && htmlQ >= jsonQ;
+}
+
+/**
+ * An artifact icon's own `<svg>`, drawn inline (the home page's banner,
+ * John 2026-12-07): the fixed drawings from @oculus/core, chosen by exact id
+ * (anything else is refused), never text from a request or a record. Inline
+ * so a page with many icons costs one request, not one per icon.
+ */
+export function artifactIconHtml(id: string, size = 48): SafeHtml {
+  if (!isArtifactIconId(id)) throw new TypeError("Not an artifact icon.");
+  return make(artifactIconSvg(id, size));
 }

@@ -22,7 +22,13 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
-import { FIELD_KINDS, KIND_LABELS, OFFERED_FIELD_KINDS, RECORD_KINDS } from "../records/model";
+import {
+  FIELD_KINDS,
+  KIND_LABELS,
+  OFFERED_FIELD_KINDS,
+  RECORD_KINDS,
+  STAFF_ONLY_KINDS,
+} from "../records/model";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
@@ -788,16 +794,25 @@ function FieldCard(props: {
           label="Kind"
           value={field.kind}
           options={FIELD_KINDS.filter(
-            (k) => k === field.kind || (OFFERED_FIELD_KINDS as readonly string[]).includes(k),
+            (k) => k === field.kind || OFFERED_FIELD_KINDS.includes(k),
           ).map((k) => ({ id: k, label: KIND_NAMES[k] }))}
           onChange={(v) => {
             const kind = FIELD_KINDS.find((k) => k === v);
-            if (kind !== undefined) onChange({ kind });
+            // Money, email and phone are staff only (D-335).
+            if (kind !== undefined) {
+              onChange(STAFF_ONLY_KINDS.has(kind) ? { kind, visibility: "staff" } : { kind });
+            }
           }}
         />
         <Choice
           label="Who sees it"
-          value={field.visibility}
+          value={STAFF_ONLY_KINDS.has(field.kind) ? "staff" : field.visibility}
+          isDisabled={STAFF_ONLY_KINDS.has(field.kind)}
+          help={
+            STAFF_ONLY_KINDS.has(field.kind)
+              ? "Money, email addresses and phone numbers are always staff only."
+              : undefined
+          }
           options={[
             { id: "staff", label: "Staff only" },
             { id: "public", label: "Public, once published" },
@@ -849,6 +864,26 @@ function FieldCard(props: {
           }}
           help="Optional. Leave empty for the usual limit."
         />
+      ) : null}
+      {field.kind === "number" ? (
+        <div className={records.grid}>
+          <TextInput
+            label="Smallest value allowed"
+            value={field.min}
+            onChange={(v) => {
+              onChange({ min: v });
+            }}
+            help="Optional."
+          />
+          <TextInput
+            label="Largest value allowed"
+            value={field.max}
+            onChange={(v) => {
+              onChange({ max: v });
+            }}
+            help="Optional."
+          />
+        </div>
       ) : null}
       {field.kind === "date" ? (
         <div className={styles.checks}>

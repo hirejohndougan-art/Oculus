@@ -13,6 +13,7 @@ import { Button, TextLink } from "../components/ui";
 import { Choice, TextInput } from "./controls";
 import {
   partsOf,
+  MEASUREMENT_UNITS,
   PART_LABELS,
   emptyPart,
   recordPath,
@@ -40,6 +41,28 @@ import styles from "./Records.module.css";
 
 const DATE_HELP = "An EDTF date: 1909, 1909-04-25, 1909~ for about 1909, 195X for the 1950s.";
 
+/** What to type for each of the new kinds (T-192b, D-335). */
+const KIND_HELP: Readonly<Partial<Record<string, string>>> = {
+  number: "A number, such as 12 or 3.5.",
+  measurement: "One to three sizes in one unit, such as 8 and 10 inches.",
+  money: "An amount with at most two decimals, and its currency.",
+  duration: "Hours, minutes and seconds; leave out any you don't need.",
+  coordinates: "In decimal degrees, such as 29.46 and -95.05.",
+  email: "An email address.",
+  phone: "A phone number, with its country code if it isn't local.",
+};
+
+/** A number field's allowed range, in words. */
+function rangeHelp(field: FieldDefinition): string | undefined {
+  if (field.kind !== "number") return undefined;
+  if (field.min !== undefined && field.max !== undefined) {
+    return `From ${String(field.min)} to ${String(field.max)}.`;
+  }
+  if (field.min !== undefined) return `At least ${String(field.min)}.`;
+  if (field.max !== undefined) return `At most ${String(field.max)}.`;
+  return undefined;
+}
+
 export interface FieldInputProps {
   readonly field: FieldDefinition;
   readonly value: FormValue;
@@ -65,6 +88,10 @@ function helpOf(field: FieldDefinition): string | undefined {
   const parts: string[] = [];
   if (field.help !== undefined) parts.push(field.help);
   if (field.kind === "date") parts.push(DATE_HELP);
+  const kindHelp = KIND_HELP[field.kind];
+  if (kindHelp !== undefined) parts.push(kindHelp);
+  const range = rangeHelp(field);
+  if (range !== undefined) parts.push(range);
   if (field.visibility === "staff") parts.push("Never shown on public sites.");
   return parts.length === 0 ? undefined : parts.join(" ");
 }
@@ -116,6 +143,29 @@ function OneValue(props: {
   const parts = partsOf(field);
   if (parts === undefined || typeof props.value === "string") {
     const text = typeof props.value === "string" ? props.value : "";
+    if (field.kind === "yes_no") {
+      return (
+        <Choice
+          label={props.label}
+          value={text}
+          help={props.help}
+          errors={props.errors}
+          isDisabled={props.isReadOnly}
+          isRequired={field.required}
+          onChange={(v) => {
+            props.onChange(v);
+            props.onBlur();
+          }}
+          options={[
+            { id: "", label: "Not said" },
+            { id: "yes", label: "Yes" },
+            { id: "no", label: "No" },
+            // A stored value that is neither stays visible until it is changed.
+            ...(text === "" || text === "yes" || text === "no" ? [] : [{ id: text, label: text }]),
+          ]}
+        />
+      );
+    }
     if (field.kind === "list") {
       return (
         <Choice
@@ -219,6 +269,28 @@ function OneValue(props: {
                 maxLength={sub.maxLength}
                 isReadOnly={props.isReadOnly}
                 {...(sub.kind === "date" ? { help: "A date such as 1921 or 1921-05-03." } : {})}
+              />
+            );
+          }
+          if (field.kind === "measurement" && part === "unit") {
+            const unit = value[part] ?? "";
+            return (
+              <Choice
+                key={part}
+                label={PART_LABELS[part] ?? part}
+                value={unit}
+                isDisabled={props.isReadOnly}
+                onChange={(v) => {
+                  set(part, v);
+                  props.onBlur();
+                }}
+                options={[
+                  { id: "", label: "Choose a unit" },
+                  ...MEASUREMENT_UNITS,
+                  ...(unit === "" || MEASUREMENT_UNITS.some((u) => u.id === unit)
+                    ? []
+                    : [{ id: unit, label: unit }]),
+                ]}
               />
             );
           }

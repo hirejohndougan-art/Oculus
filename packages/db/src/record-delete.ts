@@ -329,7 +329,7 @@ export async function deleteRecord(
         issue(
           ["recordId"],
           "has_memberships",
-          "This agent has memberships. They are kept for good, so the agent is kept too.",
+          "Memberships, gifts, pledges or volunteer hours name this record. They are kept for good, so the record is kept too.",
         ),
       );
     }
@@ -437,7 +437,7 @@ function ownValue(value: unknown, key: string): unknown {
   }
 }
 
-/** Whether the record is an agent with a membership (record deletion). */
+/** Whether the record is an agent with a membership or a gift (record deletion; T-142b, T-142c). */
 async function hasMemberships(
   db: Queryable,
   organizationId: OrganizationId,
@@ -447,6 +447,19 @@ async function hasMemberships(
   const rows = await db.rows(sql`
     SELECT 1 FROM public.memberships
     WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.gifts
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.pledges
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.volunteers
+    WHERE organization_id = ${organizationId}::uuid AND agent_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.volunteer_hours
+    WHERE organization_id = ${organizationId}::uuid
+      AND (agent_id = ${recordId}::uuid OR event_id = ${recordId}::uuid)
     LIMIT 1`);
   return rows.length > 0;
 }

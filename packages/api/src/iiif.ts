@@ -51,6 +51,8 @@ export const TERM_LABELS: Readonly<Record<string, string>> = Object.freeze({
   hasPart: "Has part",
   isFormatOf: "Format of",
   hasFormat: "Has format",
+  replaces: "Replaces",
+  isReplacedBy: "Replaced by",
   coverage: "Coverage",
   spatial: "Place",
   temporal: "Time period",

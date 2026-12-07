@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./researchers": {
+      "types": "./dist/researchers.d.ts",
+      "import": "./dist/researchers.js"
+    },
     "./marc": {
       "types": "./dist/marc.d.ts",
       "import": "./dist/marc.js"

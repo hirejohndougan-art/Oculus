@@ -15,7 +15,7 @@
  * The server checks everything (core's `validateTemplate`, D-076's
  * confirmations); nothing here decides what is allowed.
  */
-import { FIELD_KINDS, RECORD_KINDS, type FieldKind } from "../records/model";
+import { FIELD_KINDS, RECORD_KINDS, STAFF_ONLY_KINDS, type FieldKind } from "../records/model";
 
 export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
   text: "Short text",
@@ -95,6 +95,9 @@ export interface FieldDraft {
   readonly sortable: boolean;
   /** `group` fields: the parts of one value (T-155d). */
   readonly subfields: readonly SubfieldDraft[];
+  /** `number` fields: the smallest and largest value allowed, as typed, or "" for none (D-335). */
+  readonly min: string;
+  readonly max: string;
 }
 
 export interface TemplateDraft {
@@ -165,6 +168,8 @@ export function fieldDraft(field: unknown): FieldDraft {
     subfields: Array.isArray(f.subfields)
       ? (f.subfields as unknown[]).filter(isPlain).map(subfieldDraft)
       : [],
+    min: typeof f.min === "number" ? String(f.min) : "",
+    max: typeof f.max === "number" ? String(f.max) : "",
   };
 }
 
@@ -225,6 +230,8 @@ export function newFieldDraft(): FieldDraft {
     maxLength: "",
     sortable: false,
     subfields: [],
+    min: "",
+    max: "",
   };
 }
 
@@ -305,6 +312,8 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
     "maxLength",
     "sortable",
     "subfields",
+    "min",
+    "max",
   ]);
   out.key = d.key.trim();
   out.label = d.label.trim();
@@ -312,7 +321,8 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   out.kind = d.kind;
   out.required = d.required;
   out.repeatable = d.repeatable;
-  out.visibility = d.visibility;
+  // Money, email and phone are never public (D-335): the form can't make them so.
+  out.visibility = STAFF_ONLY_KINDS.has(d.kind) ? "staff" : d.visibility;
   out.inherited = d.inherited;
   // Sent only when on, and only for a public field (S-214: the server refuses it otherwise).
   if (d.kind === "date" && d.sortable && d.visibility === "public") out.sortable = true;
@@ -324,6 +334,14 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   if ((d.kind === "text" || d.kind === "long_text") && length !== "") {
     // Not a whole number: sent as typed, so the server says what's wrong.
     out.maxLength = /^[0-9]{1,9}$/.test(length) ? Number(length) : length;
+  }
+  if (d.kind === "number") {
+    for (const bound of ["min", "max"] as const) {
+      const typed = d[bound].trim().replace(/,/g, "");
+      if (typed === "") continue;
+      // Not a number: sent as typed, so the server says what's wrong.
+      out[bound] = /^-?(?:\d+\.?\d*|\.\d+)$/.test(typed) ? Number(typed) : d[bound].trim();
+    }
   }
   return out;
 }

@@ -74,6 +74,9 @@ const ALL_TABLES = [
   "file_store_binding",
   "file_store_epochs",
   "former_identifiers",
+  "gift_designations",
+  "gift_versions",
+  "gifts",
   "host_checks",
   "identifier_counters",
   "identifier_holdings",
@@ -93,6 +96,8 @@ const ALL_TABLES = [
   "password_resets",
   "pending_record_changes",
   "people_events",
+  "pledge_versions",
+  "pledges",
   "public_search_documents",
   "public_submissions",
   "record_identifiers",
@@ -107,6 +112,9 @@ const ALL_TABLES = [
   "records",
   "relationship_types",
   "request_counts",
+  "researcher_events",
+  "researcher_visits",
+  "researchers",
   "role_assignments",
   "saved_reports",
   "second_factor_key_losses",
@@ -171,6 +179,9 @@ const ALL_TABLES = [
   "terms",
   "themes",
   "users",
+  "volunteer_hours",
+  "volunteer_hours_versions",
+  "volunteers",
 ];
 
 const FIRST = readFileSync(join(defaultMigrationsDir(), "0001_migrations_table.sql"));

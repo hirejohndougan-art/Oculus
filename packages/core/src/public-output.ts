@@ -379,6 +379,8 @@ const RANGE: ReadonlyMap<DublinCoreTerm, Range> = new Map<DublinCoreTerm, Range>
   ["hasPart", "any"],
   ["isFormatOf", "any"],
   ["hasFormat", "any"],
+  ["replaces", "any"],
+  ["isReplacedBy", "any"],
 ]);
 
 /** The `oai_dc` element each term is written as: itself, or the element it refines. */
@@ -408,6 +410,8 @@ const OAI_DC_ELEMENT: ReadonlyMap<DublinCoreTerm, string | undefined> = new Map<
   ["hasPart", "relation"],
   ["isFormatOf", "relation"],
   ["hasFormat", "relation"],
+  ["replaces", "relation"],
+  ["isReplacedBy", "relation"],
   ["coverage", "coverage"],
   ["spatial", "coverage"],
   ["temporal", "coverage"],
