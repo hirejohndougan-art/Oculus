@@ -2,14 +2,6 @@
 
 Newest at the bottom. Each entry gives the choice, what was rejected, and why.
 
-## D-317 — Duplicate a record: a new draft with the fields, never the identifiers, files, history or links kept elsewhere (T-153a; 2026-12-07, E1)
-
-- **Status:** accepted (built by E1 from T-153's brief; ArchivesSpace 4.0's "Duplicate" as the model).
-- **Copied:** kind, record type, template, title, the fields as saved (staff-only ones too: the copy is a staff draft), an archival unit's level and parent, an agent's type, a place's coordinates. The copy is made in the working site, checked as any new record (`createOne`), and starts as a draft at version 1.
-- **Not copied:** identifiers (the identifier set, and any field of kind `identifier`: they must stay unique); files; history; workflow state and publication; accession links, deeds, shares, storage moves and loans (kept in their own tables, about the original).
-- **Who:** anyone who can see the record (it answers like a missing one otherwise) and may create a record in the working site.
-- **Rejected:** duplicating a digital asset (its file is what it is; upload again); copying identifiers with a suffix (numbers are the organization's to give).
-
 ## D-001 — Public repository (2026-11-20, John)
 Oculus is developed in a public GitHub repository. Nothing private goes in it: no secrets, no private data about real people, and no code from John's private repositories (see D-002).
 
@@ -3299,6 +3291,14 @@ John (2026-12-01), after the first SiteGround install needed `~/oculus.env` and 
 - **Decision.** A gate step after the build, "Shared-hosting budgets" (`npm run budgets`, `scripts/check-budgets.mjs`), fails the gate when: the admin's JavaScript is over 480 KB gzipped or its CSS over 12 KB (today 430 KB and 8 KB); one-request mode's start-up (the static import graph of `cgi.js` and `always-on.js`) loads more than 330 of Oculus's own modules (today 297); or it loads a package on the "load when used" list (pdf-lib and its font kit). Raising a budget is allowed, with the reason in the commit: the point is that getting heavier is a decision, not an accident.
 - **First fix.** The deed PDFs (pdf-lib, @pdf-lib/fontkit) are loaded with `import()` when a deed is made (`deed-pdf-load.ts`): about 250 ms and 25 MB off every request in one-request mode (one request: about 0.9 s and 155 MB before, 0.75 s and 130 MB after, measured in the sandbox).
 - **Rejected:** a time budget for start-up in the gate (it depends on the machine and would fail at random on a busy one; it is printed instead); counting every file in node_modules (the packages' own sizes are theirs; what matters is whether a request needs them); Node's compile cache (`NODE_COMPILE_CACHE`: no measurable gain here, and a folder to keep).
+
+## D-317 — Duplicate a record: a new draft with the fields, never the identifiers, files, history or links kept elsewhere (T-153a; 2026-12-07, E1)
+
+- **Status:** accepted (built by E1 from T-153's brief; ArchivesSpace 4.0's "Duplicate" as the model).
+- **Copied:** kind, record type, template, title, the fields as saved (staff-only ones too: the copy is a staff draft), an archival unit's level and parent, an agent's type, a place's coordinates. The copy is made in the working site, checked as any new record (`createOne`), and starts as a draft at version 1.
+- **Not copied:** identifiers (the identifier set, and any field of kind `identifier`: they must stay unique); files; history; workflow state and publication; accession links, deeds, shares, storage moves and loans (kept in their own tables, about the original).
+- **Who:** anyone who can see the record (it answers like a missing one otherwise) and may create a record in the working site.
+- **Rejected:** duplicating a digital asset (its file is what it is; upload again); copying identifiers with a suffix (numbers are the organization's to give).
 
 ## D-290 — Containers: type, indicator, barcode and profile on container locations; container profiles; a record's position in its container (T-133a; 2026-12-07, E1)
 
