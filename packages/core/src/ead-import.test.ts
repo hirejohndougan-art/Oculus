@@ -140,6 +140,19 @@ describe("planEadImport", () => {
     expect(p.units.every((u) => u.missing.length === 0 && u.filled.length === 0)).toBe(true);
   });
 
+  it("never puts containers in a public field (T-133e1: staff files write them unmarked)", () => {
+    const open: FieldTemplate = {
+      ...DACS,
+      fields: DACS.fields.map((f) =>
+        f.key === "storage_location" || f.key === "notes" ? { ...f, visibility: "public" } : f,
+      ),
+    };
+    const p = ok(plan(SAMPLE, { fillMissing: true, template: open }));
+    const letters = unitAt(p, [0, 0]);
+    expect(letters.fields.storage_location).toBeUndefined();
+    expect(JSON.stringify(letters.fields)).not.toContain("Box 1; Folder 2");
+  });
+
   it("keeps containers in the storage location and a dao only where a link field takes it", () => {
     const p = ok(plan(SAMPLE, { fillMissing: true }));
     const letters = unitAt(p, [0, 0]);

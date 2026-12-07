@@ -4474,7 +4474,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             const notices: Issue[] = [];
             // Where each unit is (T-133e1, D-290): staff-only, so only in this
             // staff file, and only for units whose storage the person may see.
-            const storage = await readStorage(tx, who.organizationId);
+            const seesStorage =
+              allowed.checker.access.systemManager ||
+              allowed.checker.access.grants.some(
+                (g) => g.scope === null && grantPermissions(g).includes("records.view"),
+              );
+            const storage = seesStorage
+              ? await readStorage(tx, who.organizationId, { lock: false })
+              : { levels: undefined, locations: [], moves: [], profiles: [] };
             const storageIndex = indexLocations(
               storage.levels?.definition ?? {
                 organizationId: who.organizationId,
@@ -4486,7 +4493,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             const storageLog = storageIndex.ok
               ? indexMoves(storageIndex.value, storage.moves)
               : storageIndex;
-            if (!storageLog.ok) {
+            if (seesStorage && !storageLog.ok) {
               notices.push(
                 issue(
                   [],
