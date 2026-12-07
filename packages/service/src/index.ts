@@ -20,6 +20,7 @@ export type {
   RestoreOptions,
   DeleteOptions,
   ReadRecord,
+  RecordScreen,
   FindingAidFile,
   VersionSummary,
   VersionList,

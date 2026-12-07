@@ -141,6 +141,7 @@ import {
   type SiteId,
   type WorkflowAction,
   type WorkflowState,
+  screenFor,
 } from "@oculus/core";
 import {
   RecordAccess,
@@ -714,6 +715,20 @@ export interface ReadRecord {
    * being published. Left out otherwise.
    */
   readonly staffOnlyImport?: StaffOnlyImport;
+  /**
+   * The simpler form chosen for the person's roles where the record is
+   * (T-155e, D-318), when its template has one for them: the fields the
+   * form shows first. Left out for the full form, and always for a system
+   * manager. Never a permission: every save is checked in full.
+   */
+  readonly screen?: RecordScreen;
+}
+
+/** A screen of a record's template (T-155e): what a simpler form shows. */
+export interface RecordScreen {
+  readonly key: string;
+  readonly label: string;
+  readonly fields: readonly string[];
 }
 
 /** What the person may do in the working site (T-046): which buttons the admin offers. */
@@ -734,6 +749,12 @@ export interface SiteAbilities {
    * (D-293); the admin shows its link only then (S-242).
    */
   readonly view: boolean;
+  /**
+   * The roles they hold on the working site (T-155e), so a new record's
+   * form can start on the template's screen for them; empty for a system
+   * manager (always the full form) and with no working site.
+   */
+  readonly roles: readonly string[];
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -4049,6 +4070,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           value,
           staffOnly: !shown,
           ...(def?.options === undefined ? {} : { options: def.options }),
+          ...(def?.subfields === undefined ? {} : { subfields: def.subfields }),
         });
       }
       seen.add(record.id);
@@ -5169,6 +5191,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const above = await underUnconfirmedStaffOnly(tx, who.organizationId, recordId);
           if (unit || above) staffOnlyImport = Object.freeze({ unit, above });
         }
+        // The screen for the roles the person holds at the record's home
+        // site (T-155e). Only someone who may edit needs a form; a system
+        // manager always gets the full one.
+        let screen: RecordScreen | undefined;
+        const access = allowed.checker.access;
+        if (can.edit && !access.systemManager) {
+          const roles = [
+            ...new Set(
+              access.grants
+                .filter((g) => g.siteId === null || g.siteId === place.siteId)
+                .map((g) => g.role),
+            ),
+          ];
+          const template = await readTemplate(tx, who.organizationId, record.templateKey);
+          const chosen =
+            template?.ok === true ? screenFor(template.value.template, roles) : undefined;
+          if (chosen !== undefined) {
+            screen = Object.freeze({
+              key: chosen.key,
+              label: chosen.label,
+              fields: Object.freeze([...chosen.fields]),
+            });
+          }
+        }
         return {
           ok: true,
           value: Object.freeze({
@@ -5178,6 +5224,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             can,
             inherited,
             ...(staffOnlyImport === undefined ? {} : { staffOnlyImport }),
+            ...(screen === undefined ? {} : { screen }),
           }),
         };
       });
@@ -5930,6 +5977,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                       g.scope === null &&
                       grantPermissions(g).includes("records.view"),
                   )),
+              roles: Object.freeze(
+                site === null || access.value.systemManager
+                  ? []
+                  : [
+                      ...new Set(
+                        access.value.grants
+                          .filter((g) => g.siteId === null || g.siteId === site)
+                          .map((g) => g.role),
+                      ),
+                    ],
+              ),
             }),
           };
         },
@@ -6070,7 +6128,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./data-cleaning.js")).dataCleaningOperations(run, searchTimeoutMs),
       ["dataCleaning"],
     ),
-    // Reconciling free-text names (T-138e2, D-319).
+    // Reconciling free-text names (T-138e2, D-318).
     ...onDemand<NameOperations>(
       async () => (await import("./free-text-names.js")).nameOperations(run, searchTimeoutMs),
       ["nameGroups"],
