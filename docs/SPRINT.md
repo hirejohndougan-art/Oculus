@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migrations 0293 to 0294, D-271 to D-273 | J1 chat (2026-12-07) | S-175 (backups without pg_dump), S-174 (EAD import on the calling thread), and S-188 / T-126 if they reach a claim |
 | migration 0292, D-270, S-215 to S-216 | C3 (2026-12-07) | S-197 (migration 0292: each site's public path name in the database; D-270: path sites from the database as well as `OCULUS_PATH_SITES`, amends D-230) and S-198; S-215 to S-216 for follow-ups or questions for John (released if unused) |
 | migration 0291, D-268, D-269, S-212 to S-214 | F1 (2026-12-07) | S-203 (migration 0291: the public search index's place, collection, picture, sort and per-field columns; D-268: public search views, fine-tuning after the search, chip counts) and S-204 (D-269: the public item page's facts and tabs); S-212 to S-214 for follow-ups or questions for John |
 | D-254 | S-186 run (2026-12-07) | S-186: static files served by Apache, and the always-running Node.js app on SiteGround with one-request mode as the fallback |
