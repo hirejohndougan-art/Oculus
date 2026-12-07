@@ -5463,7 +5463,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // import itself would be refused), without its record or who made it.
         const tops = earlier.flatMap((e) => (e.topRecordId === null ? [] : [e.topRecordId]));
         const hidden = await allowed.value.hiddenAmong(tops);
-        return { ok: true, value: dryRunOf(planned.value.plan, earlier, hidden) };
+        const dry = dryRunOf(planned.value.plan, earlier, hidden);
+        return {
+          ok: true,
+          value:
+            checked.value.marcNotices === undefined
+              ? dry
+              : Object.freeze({ ...dry, marcNotices: checked.value.marcNotices }),
+        };
       });
     },
 

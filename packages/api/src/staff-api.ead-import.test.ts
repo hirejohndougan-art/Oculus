@@ -624,6 +624,7 @@ describe("MARC import (?from=marc)", () => {
     });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(JSON.stringify(r.json)).toContain("Invented lighthouse papers");
+    expect(JSON.stringify(r.json.marcNotices)).toContain("kept_as_note");
     expect(await units(w.a)).toBe(before);
   });
 
@@ -641,6 +642,12 @@ describe("MARC import (?from=marc)", () => {
       SELECT workflow_state AS state, fields::text AS fields FROM public.records
       WHERE organization_id = ${w.a}::uuid AND title = 'Invented lighthouse papers'`);
     expect(row?.state).toBe("draft");
+    // The MARC file itself is the original kept (and the one scanned).
+    const original = await call("GET", `/api/ead-imports/${String(r.json.importId)}/original`, {
+      as: "marc1",
+    });
+    expect(original.status).toBe(200);
+    expect(original.res.rawPayload.equals(MARC)).toBe(true);
     const again = await importIt({
       as: "marc2",
       body: MARC,

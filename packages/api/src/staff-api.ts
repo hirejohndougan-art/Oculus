@@ -204,7 +204,7 @@ import {
   type RecordId,
   grantPermissions,
   reportCsv,
-  marcToEad,
+  MAX_MARC_FILE_BYTES,
   STANDARD_PRESETS,
   agentToEacCpf,
   writeEacCpf,
@@ -1263,13 +1263,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     const identifierType = queryText(request, "identifierType");
     const fillMissing = flag("fillMissing");
     const asCopy = flag("asCopy");
-    // `?from=marc` (T-135b): the upload is one MARC record, not EAD.
+    // `?from=marc` (T-135b): the upload is one MARC record, not EAD; the
+    // service reads it into EAD and keeps the MARC file as the original.
     const from = queryText(request, "from");
     if (from !== undefined && from !== "marc") throw new Refusal(400, "bad_query");
     const fileName = uploadName(request);
     const declared = upload.declaredBytes;
     if (declared === 0) throw new Refusal(400, "empty_file");
-    if (declared !== undefined && declared > MAX_EAD_IMPORT_BYTES) {
+    if (
+      declared !== undefined &&
+      declared > (from === "marc" ? MAX_MARC_FILE_BYTES : MAX_EAD_IMPORT_BYTES)
+    ) {
       throw new Refusal(413, "payload_too_large");
     }
     const may = await service.mayImportEad(context);
@@ -1293,22 +1297,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }
     if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
     if (size === 0) throw new Refusal(400, "empty_file");
-    let content: Uint8Array = Buffer.concat(parts, size);
-    let name = fileName;
-    if (from === "marc") {
-      // A MARC record (T-135b, D-325), read into EAD 2002 and imported as one.
-      const converted = marcToEad(content);
-      if (!converted.ok) {
-        reply.status(422);
-        return { refusal: { error: "invalid", issues: converted.issues } };
-      }
-      content = new TextEncoder().encode(converted.value.xml);
-      name = `${fileName}.ead.xml`;
-    }
     return {
       input: {
-        content,
-        fileName: name,
+        content: Buffer.concat(parts, size),
+        fileName,
+        ...(from === undefined ? {} : { from }),
         templateKey: template,
         ...(identifierType === undefined ? {} : { identifierType }),
         ...(fillMissing === undefined ? {} : { fillMissing }),

@@ -159,3 +159,52 @@ describe("marcToEad (T-135b)", () => {
     expect(a.value.xml).toContain('audience="internal"');
   });
 });
+
+describe("the review's cases (T-135b)", () => {
+  const rec = (fields: string) =>
+    enc(`<record xmlns="http://www.loc.gov/MARC21/slim"><leader>00000npcaa2200000 c 4500</leader>
+<datafield tag="245" ind1="0" ind2="0"><subfield code="a">Invented papers</subfield><subfield code="f">March 3, 1901</subfield><subfield code="c">kept</subfield></datafield>${fields}</record>`);
+
+  it("keeps MARC's private notes, purchase prices and nonpublic notes staff-only", () => {
+    const got = read(
+      rec(`<datafield tag="541" ind1="0" ind2=" "><subfield code="a">Invented Donor</subfield><subfield code="h">$5000</subfield></datafield>
+<datafield tag="583" ind1="1" ind2=" "><subfield code="a">appraised</subfield><subfield code="x">Nonpublic: invented</subfield></datafield>
+<datafield tag="852" ind1=" " ind2=" "><subfield code="a">Invented Society</subfield><subfield code="x">shelf 9, nonpublic</subfield></datafield>`),
+    );
+    const notes = got.findingAid.archdesc.notes;
+    expect(notes.find((n) => n.paragraphs[0] === "Invented Donor")?.internal).toBe(true);
+    expect(notes.find((n) => n.paragraphs[0] === "$5000")?.internal).toBe(true);
+    expect(notes.find((n) => n.paragraphs[0] === "appraised")?.internal).toBe(false);
+    expect(notes.find((n) => n.paragraphs[0] === "Nonpublic: invented")?.internal).toBe(true);
+    expect(notes.find((n) => n.paragraphs[0] === "shelf 9, nonpublic")?.internal).toBe(true);
+    // Nothing private in a public note.
+    for (const n of notes.filter((x) => !x.internal)) {
+      expect(n.paragraphs.join(" ")).not.toMatch(/\$5000|Nonpublic|shelf 9/);
+    }
+  });
+
+  it("keeps a date with a comma whole, and subfields with no place as notes", () => {
+    const got = read(rec(""));
+    expect(got.findingAid.archdesc.dates).toEqual([{ text: "March 3, 1901", type: "inclusive" }]);
+    expect(got.findingAid.archdesc.notes).toContainEqual({
+      kind: "odd",
+      head: "MARC 245 c",
+      paragraphs: ["kept"],
+      internal: false,
+    });
+  });
+
+  it("refuses a directory that points two fields at the same bytes", () => {
+    const bytes = exported("mrc");
+    const base = Number(new TextDecoder().decode(bytes.slice(12, 17)));
+    const dir = new TextDecoder().decode(bytes.slice(24, base - 1));
+    // The second entry pointed at the first entry's bytes.
+    const first = dir.slice(0, 12);
+    const second = dir.slice(12, 24);
+    const forged = dir.replace(second, second.slice(0, 3) + first.slice(3));
+    const bad = new Uint8Array(bytes);
+    bad.set(enc(forged), 24);
+    const r = readMarcRecord(bad);
+    expect(r.ok).toBe(false);
+  });
+});

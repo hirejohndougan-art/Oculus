@@ -118,6 +118,20 @@ function readIso2709(bytes: Uint8Array): Validated<MarcRecord> {
     ind2: string;
     subfields: { code: string; value: string }[];
   }[] = [];
+  // No two fields share bytes: a directory pointing many entries at one
+  // field would make a small file read as a huge one (the review).
+  const spans: [number, number][] = [];
+  for (let i = 0; i < directory.length; i += 12) {
+    const entry = directory.slice(i, i + 12);
+    const at = base + Number(entry.slice(7, 12));
+    spans.push([at, at + Number(entry.slice(3, 7))]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < spans.length; i++) {
+    if ((spans[i]?.[0] ?? 0) < (spans[i - 1]?.[1] ?? 0)) {
+      return fail("not_marc", "The record's directory points two fields at the same bytes.");
+    }
+  }
   for (let i = 0; i < directory.length; i += 12) {
     const entry = directory.slice(i, i + 12);
     if (!/^[0-9A-Za-z]{3}\d{9}$/.test(entry))
@@ -194,8 +208,8 @@ function readMarcXml(bytes: Uint8Array): Validated<MarcRecord> {
     subfields: { code: string; value: string }[];
   }[] = [];
   for (const child of record.children) {
-    if (typeof child === "string") continue;
-    if (control.length + data.length > MAX_MARC_FIELDS) {
+    if (typeof child === "string" || child.ns !== record.ns) continue;
+    if (control.length + data.length >= MAX_MARC_FIELDS) {
       return fail("not_marc", "This record has too many fields.");
     }
     if (child.name === "leader") leader = textOf(child);
@@ -234,10 +248,20 @@ export function readMarcRecord(bytes: Uint8Array): Validated<MarcRecord> {
 type Field = MarcRecord["dataFields"][number];
 
 /** One line of text, cut to what the model takes; undefined when empty. */
+/** Set while a record is read: whether any text had to be cut. */
+const reading = { cut: false };
+
+function textWasCut(): boolean {
+  return reading.cut;
+}
+
 function clean(text: string | undefined): string | undefined {
   if (text === undefined) return undefined;
   let value = marcText(text);
-  if (value.length > MAX_EAD_TEXT_LENGTH) value = value.slice(0, MAX_EAD_TEXT_LENGTH).trim();
+  if (value.length > MAX_EAD_TEXT_LENGTH) {
+    reading.cut = true;
+    value = value.slice(0, MAX_EAD_TEXT_LENGTH).trim();
+  }
   return value === "" ? undefined : value;
 }
 
@@ -422,6 +446,7 @@ function wholeText(field: Field): string | undefined {
  * has no title at all.
  */
 export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
+  reading.cut = false;
   const notices: Issue[] = [];
   const fields = record.dataFields;
   const byTag = (tag: string): Field[] => fields.filter((f) => f.tag === tag);
@@ -440,7 +465,14 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
   const dates: EadDate[] = [];
   if (title245 !== undefined) {
     for (const f of subs(title245, "f")) {
-      for (const part of f.split(/\s*,\s*/)) {
+      // T-135a joins dates with ", "; a date like "March 3, 1901" stays whole.
+      const split = f.split(/\s*,\s*/);
+      const parts = split.every((p) =>
+        /^(?:\d{4}(?:\s*[-–]\s*\d{4})?|undated|n\.d\.)$/i.test(p.trim()),
+      )
+        ? split
+        : [f];
+      for (const part of parts) {
         const text = clean(part);
         if (text === undefined) continue;
         const n = normal(text);
@@ -483,6 +515,7 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
   }
 
   const languages: EadLanguage[] = [];
+  const extraNotes: EadNote[] = [];
   const names = new Map([...LANGUAGE_CODES.entries()].map(([name, code]) => [code, name]));
   for (const f of byTag("041")) {
     for (const code of subs(f, "a")) {
@@ -495,10 +528,18 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
       });
     }
   }
-  if (languages.length === 0) {
-    for (const f of byTag("546")) {
-      const text = clean(subs(f, "ab").join(" "));
-      if (text !== undefined) languages.push({ label: text.replace(/\.$/, "") });
+  const from041 = languages.length > 0;
+  for (const f of byTag("546")) {
+    const text = clean(subs(f, "ab").join(" "));
+    if (text === undefined) continue;
+    if (!from041) languages.push({ label: text.replace(/\.$/, "") });
+    else {
+      // Codes came from 041; the note's words (other languages, scripts) stay a note.
+      const codesSay = languages.map((l) => l.label).join(", ");
+      if (text.replace(/\.$/, "") !== codesSay) {
+        // (pushed below, with the other notes)
+        extraNotes.push({ kind: "odd", head: "Language", paragraphs: [text], internal: false });
+      }
     }
   }
 
@@ -518,7 +559,15 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
   for (const f of fields) {
     const kind = NOTE_FOR_TAG[f.tag];
     if (kind !== undefined) {
-      add(note(kind, f, "abcdefghijklmnopqrstuvwxyz3"));
+      // First indicator 0 on 541, 561 and 583 is MARC's "private": staff-only.
+      const isPrivate = ["541", "561", "583"].includes(f.tag) && f.ind1 === "0";
+      // 541 $h (purchase price) and 583 $x (nonpublic note) are staff-only always.
+      const hidden = f.tag === "541" ? "h" : f.tag === "583" ? "x" : "";
+      const codes = "abcdefghijklmnopqrstuvwxyz3".replace(hidden, "");
+      add(note(kind, f, codes, undefined, isPrivate));
+      if (hidden !== "") {
+        add(note(kind, f, hidden, f.tag === "541" ? "Purchase price" : "Nonpublic note", true));
+      }
       continue;
     }
     switch (f.tag) {
@@ -586,6 +635,54 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
   }
 
   const repository = clean(byTag("852").flatMap((f) => subs(f, "a"))[0]);
+  // Subfields of fields read above that have no place of their own: kept as
+  // notes headed with the tag and codes, never dropped (the review).
+  const READ: Readonly<Record<string, string>> = {
+    "245": "abnpfg6",
+    "300": "afc",
+    "100": "abcdqe01",
+    "700": "abcdqe01",
+    "110": "abcdne01",
+    "710": "abcdne01",
+    "111": "abcdne01",
+    "711": "abcdne01",
+    "720": "ae",
+    "041": "a",
+    "520": "ab",
+    "351": "abc",
+    "544": "abcden",
+    "852": "a",
+    "856": "u3zy",
+    "099": "ab",
+    "090": "ab",
+    "092": "ab",
+    "050": "ab",
+  };
+  for (const f of fields) {
+    const read = READ[f.tag];
+    if (read === undefined) continue;
+    const seconds = f.tag === "245" && f !== title245;
+    const rest = f.subfields.filter((s) => seconds || !read.includes(s.code));
+    const text = clean(rest.map((s) => s.value).join(" "));
+    if (text === undefined) continue;
+    const codes = [...new Set(rest.map((s) => s.code))].join("");
+    // 852 $x is MARC's nonpublic note.
+    const isPrivate = f.tag === "852" && codes.includes("x");
+    extraNotes.push({
+      kind: "odd",
+      head: `MARC ${f.tag} ${codes}`.trim(),
+      paragraphs: [text],
+      internal: isPrivate,
+    });
+    notices.push(
+      issue(
+        [f.tag],
+        "kept_as_note",
+        `Part of field ${f.tag} has no place of its own, so it is kept as a note.`,
+      ),
+    );
+  }
+  notes.push(...extraNotes);
   const unit: EadUnit = {
     level,
     internal: false,
@@ -605,6 +702,15 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
     children: [],
   };
   const id = clean(record.controlFields.find((c) => c.tag === "001")?.value);
+  if (textWasCut()) {
+    notices.push(
+      issue(
+        [],
+        "text_cut",
+        `Text longer than ${String(MAX_EAD_TEXT_LENGTH)} characters was cut to fit.`,
+      ),
+    );
+  }
   return {
     ok: true,
     value: {
