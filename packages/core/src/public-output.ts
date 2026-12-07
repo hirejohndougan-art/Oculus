@@ -155,7 +155,8 @@
  */
 import { types } from "node:util";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
-import { shown, type JsonValue } from "./plain-data.js";
+import { IssueList, shown, type JsonValue } from "./plain-data.js";
+import { checkNewKindValue, isNewFieldKind, newKindText } from "./field-kinds.js";
 import { publicViewOrigin } from "./effective-brand.js";
 import {
   MAX_RECORD_SET,
@@ -1345,6 +1346,19 @@ function valueOf(
   ctx: Context,
   invalid: () => never,
 ): OutValue | undefined {
+  if (isNewFieldKind(def.kind)) {
+    // T-192a (D-335): the value must pass the same check as when it was
+    // saved (a field edited since may hold an older shape), and is written
+    // as the words a person reads.
+    // Money, email and phone fields are staff only (D-335, S-296); should
+    // one reach here (a template from before that rule), it puts out nothing.
+    if (def.kind === "money" || def.kind === "email" || def.kind === "phone") return undefined;
+    if (types.isProxy(value)) return invalid();
+    const issues = new IssueList(1);
+    checkNewKindValue(def.kind, value, def, [], "", issues);
+    const text = issues.count === 0 ? newKindText(def.kind, value) : undefined;
+    return text === undefined ? invalid() : outValue(text);
+  }
   switch (def.kind) {
     case "text":
     case "long_text":
