@@ -101,7 +101,7 @@ export interface EadExportOptions {
 
 /** A unit's containers, for a staff file only. */
 function containersOf(unit: EadExportUnit, staff: boolean): readonly EadContainer[] {
-  const given = Array.isArray(unit.containers) ? unit.containers : [];
+  const given: readonly EadContainer[] = unit.containers ?? [];
   if (given.length > 0 && !staff) throw new StaffInPublic();
   return given.flatMap((c) => {
     const value = line(c.value);
