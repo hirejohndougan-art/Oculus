@@ -1,9 +1,10 @@
 // The shared-hosting settings file's one rule (with-env.ts, D-225): what
 // index.php and the cron launcher both read. Every value is invented.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseEnvFile, runWithEnv } from "./with-env.js";
 
@@ -74,5 +75,18 @@ describe("the shared-hosting settings file (D-225)", () => {
     expect(readFileSync(seen, "utf8")).toBe("Invented Society & Friends");
     expect(await runWithEnv([file, "node"], {}, (line) => err.push(line))).toBe(2);
     expect(await runWithEnv([join(dir, "missing"), "--", "node"], {}, () => undefined)).toBe(2);
+  });
+
+  it("reads the settings from standard input with -, and gives the command none (T-126)", () => {
+    const withEnv = fileURLToPath(new URL("./with-env.ts", import.meta.url));
+    const script =
+      'let n = 0; process.stdin.on("data", (d) => { n += d.length; }).on("end", () => { console.log(process.env.OCULUS_DATABASE_URL + " " + String(n)); });';
+    const r = spawnSync(process.execPath, [withEnv, "-", "--", process.execPath, "-e", script], {
+      input: "OCULUS_DATABASE_URL='postgresql://owner:in%40vented@localhost/db'\n",
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "" },
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe("postgresql://owner:in%40vented@localhost/db 0");
   });
 });
