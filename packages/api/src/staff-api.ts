@@ -251,6 +251,7 @@ import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { authorityLookupApiRoutes, type AuthorityLookupOptions } from "./authority-lookup-api.js";
+import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -2770,6 +2771,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),
+    // EAC-CPF import into a draft agent (T-136b, D-302).
+    ...eacCpfImportApiRoutes({ service, log, signedIn }),
     ...authorityLookupApiRoutes({
       log,
       signedIn,

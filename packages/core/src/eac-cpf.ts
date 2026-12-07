@@ -400,7 +400,7 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
   for (const [name, count] of [...others].slice(0, 50)) {
     notice(
       "not_imported",
-      `<${withoutBadText(name).slice(0, 100)}> (${String(count)}) isn't read into Oculus; the original file keeps it.`,
+      `<${withoutBadText(name).slice(0, 100)}> (${String(count)}) isn't read into Oculus.`,
     );
   }
   const control = kid(root, "control");
@@ -423,13 +423,13 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
     if (n > 1) {
       notice(
         "only_first",
-        `Only the first ${what} of ${String(n)} is read; the original file keeps the rest.`,
+        `Only the first ${what} of ${String(n)} is read; the rest isn't imported.`,
       );
     }
   }
   for (const name of ["useDates", "targetRole", "dateSet"]) {
     if (deep(root, name).length > 0) {
-      notice("not_imported", `<${name}> isn't read into Oculus; the original file keeps it.`);
+      notice("not_imported", `<${name}> isn't read into Oculus.`);
     }
   }
   if (cpf === undefined) {

@@ -3,18 +3,21 @@
 // person sees them on the working site. Every person here is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  EAC_CPF_2_NS,
+  csrfTokenFor,
   ISAAR_CPF_AGENT_PRESET,
   readEacCpf,
   templateFromPreset,
   type OrganizationId,
+  type RecordId,
   type UserId,
 } from "@oculus/core";
 import { insertTemplateVersion } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
-import { SITE_HEADER, staffApiRoutes } from "./staff-api.js";
-import { fullSession, makeAs, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
+import { actorOf, fullSession, makeAs, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 let w: World;
@@ -29,7 +32,12 @@ beforeAll(async () => {
   w = await makeWorld();
   app = await buildServer({
     env: TEST_ENV,
-    routes: staffApiRoutes({ db: w.db, service: w.service, log: () => undefined }),
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: () => undefined,
+      rateLimits: { import: 1000, ead: 1000 },
+    }),
   });
   const make = async (name: string, user: UserId, org: OrganizationId) => {
     tokens[name] = (await fullSession(w.db, user, org)).token;
@@ -113,5 +121,91 @@ describe("the staff EAC-CPF export", () => {
     expect((await get(`/api/records/${lantern}/eac-cpf`, "cataloger")).statusCode).toBe(422);
     expect((await get(`/api/records/${jane}/eac-cpf`, "other", w.a2)).statusCode).toBe(404);
     expect((await get(`/api/records/${jane}/eac-cpf`, "stranger", w.b1)).statusCode).toBe(404);
+  });
+});
+
+const FILE = `<?xml version="1.0" encoding="UTF-8"?>
+<eac xmlns="${EAC_CPF_2_NS}">
+  <control maintenanceStatus="new">
+    <recordId>inv-9</recordId>
+    <maintenanceAgency><agencyName>Elsewhere</agencyName></maintenanceAgency>
+    <maintenanceHistory><maintenanceEvent maintenanceEventType="created"><agent agentType="human">x</agent><eventDateTime>2020</eventDateTime></maintenanceEvent></maintenanceHistory>
+  </control>
+  <cpfDescription>
+    <identity>
+      <entityType value="person"/>
+      <nameEntry status="authorized"><part>Example, Ann</part></nameEntry>
+    </identity>
+    <description>
+      <existDates><dateRange><fromDate standardDate="1910">1910</fromDate><toDate standardDate="1990">1990</toDate></dateRange></existDates>
+      <biogHist><p>Imported life.</p></biogHist>
+    </description>
+    <relations><relation><targetEntity targetType="person"><part>Example, Jane</part></targetEntity><relationType>parent</relationType></relation></relations>
+  </cpfDescription>
+</eac>`;
+
+async function post(path: string, as: string, payload: string | Buffer, csrf = true) {
+  const token = tokens[as] ?? "";
+  const res = await app.inject({
+    method: "POST",
+    url: path,
+    headers: {
+      origin: SAME_ORIGIN.origin,
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [SITE_HEADER]: w.a1,
+      "content-type": "application/octet-stream",
+      ...(csrf ? { [CSRF_HEADER]: csrfTokenFor(token) ?? "" } : {}),
+    },
+    payload,
+  });
+  return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
+}
+
+const T = `template=${ISAAR_CPF_AGENT_PRESET.key}`;
+
+describe("EAC-CPF import (T-136b)", () => {
+  it("plans without writing: the draft, the notices and a likely duplicate", async () => {
+    const r = await post(`/api/eac-cpf/plan?${T}`, "cataloger", FILE);
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({
+      version: "2",
+      title: "Example, Ann",
+      agentType: "person",
+      fields: { dates_of_existence: "1910/1990", history: "Imported life." },
+      duplicates: [{ recordId: ann, title: "Example, Ann" }],
+    });
+    const notices = r.json.notices as { code: string; message: string }[];
+    expect(
+      notices.some(
+        (n) => n.code === "relation_to_link" && n.message.includes("parent Example, Jane"),
+      ),
+    ).toBe(true);
+  });
+
+  it("imports one new draft on the working site, never over an existing record", async () => {
+    const r = await post(`/api/eac-cpf?${T}`, "cataloger", FILE);
+    expect(r.status).toBe(201);
+    const id = r.json.recordId as string;
+    expect(id).not.toBe(ann);
+    const read = ok(
+      await w.service.readRecord({ organizationId: w.a, actor: actorOf(w.root) }, id as RecordId),
+    );
+    expect(read.state).toBe("draft");
+    expect(read.record.title).toBe("Example, Ann");
+    expect(read.record.siteId).toBe(w.a1);
+  });
+
+  it("refuses hostile, foreign and wrong files, wrong templates, no CSRF and people who may not make records", async () => {
+    const xxe = `<?xml version="1.0"?><!DOCTYPE eac [<!ENTITY x SYSTEM "file:///etc/passwd">]><eac xmlns="${EAC_CPF_2_NS}">&x;</eac>`;
+    expect((await post(`/api/eac-cpf/plan?${T}`, "cataloger", xxe)).status).toBe(422);
+    expect((await post(`/api/eac-cpf/plan?${T}`, "cataloger", "<ead/>")).status).toBe(422);
+    expect((await post("/api/eac-cpf/plan?template=t-object", "cataloger", FILE)).status).toBe(422);
+    expect((await post("/api/eac-cpf/plan?template=../x", "cataloger", FILE)).status).toBe(400);
+    expect((await post(`/api/eac-cpf?${T}`, "cataloger", FILE, false)).status).toBe(403);
+    expect(
+      (await post(`/api/eac-cpf/plan?${T}`, "cataloger", Buffer.alloc(5 * 1024 * 1024 + 10, 32)))
+        .status,
+    ).toBe(413);
+    expect((await post(`/api/eac-cpf?${T}`, "stranger", FILE)).status).not.toBe(201);
   });
 });

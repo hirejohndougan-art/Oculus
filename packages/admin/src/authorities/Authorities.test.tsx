@@ -171,6 +171,51 @@ describe("An authority's page", () => {
     expect(document.querySelector("b")).toBeNull();
   });
 
+  it("checks an EAC-CPF file, says what it becomes and any likely duplicate, then imports it (T-136b)", async () => {
+    const NEW = "55555555-5555-4555-8555-555555555555";
+    const TEMPLATE = { key: "t-agent", label: "People", appliesTo: ["agent"], fields: [] };
+    const sent = server({
+      "GET /api/templates": [
+        200,
+        { templates: [{ key: "t-agent", version: 1, template: TEMPLATE }] },
+      ],
+      "POST /api/eac-cpf/plan?template=t-agent": [
+        200,
+        {
+          version: "2",
+          title: "Invented <i>Ann</i>",
+          agentType: "person",
+          fields: {},
+          notices: [{ code: "relation_to_link", message: "Link by hand: parent Jane." }],
+          duplicates: [{ recordId: AGENT_ID, title: "Invented Ann" }],
+        },
+      ],
+      "POST /api/eac-cpf?template=t-agent": [
+        201,
+        { recordId: NEW, version: 1, notices: [], duplicates: [] },
+      ],
+    });
+    const { router } = renderAt(`/sites/${SITE_1}/authorities`);
+    await userEvent.click(await screen.findByRole("button", { name: "Import an EAC-CPF file" }));
+    await userEvent.upload(
+      screen.getByLabelText(/^File/),
+      new File(["<eac/>"], "ann.xml", { type: "application/xml" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText("Invented <i>Ann</i>")).toBeTruthy();
+    expect(document.querySelector("i")).toBeNull();
+    expect(screen.getByText("Link by hand: parent Jane.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Invented Ann" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Import as a draft" }));
+    await vi.waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/records/${NEW}`);
+    });
+    expect(sent.filter((s) => s.method === "POST").map((s) => s.path)).toEqual([
+      "/api/eac-cpf/plan?template=t-agent",
+      "/api/eac-cpf?template=t-agent",
+    ]);
+  });
+
   it("offers a new person, family or organization from the list (T-138b2)", async () => {
     server();
     renderAt(`/sites/${SITE_1}/authorities`);
