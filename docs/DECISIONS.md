@@ -3616,3 +3616,13 @@ D-075 left "Show on these sites" to Phase 5 as (record, site) rows beside the re
 - **Status:** accepted (built by G4 from S-213's roadmap line; amends D-269's fixed labels).
 - **Where it lives.** An optional `itemTabs: { about?, details? }` in the site's header and footer document (D-149's `header_footer` part, `validateSiteHeaderFooter`), edited on Site Design's Headers and Footers tab as "Item page tabs" and drafted and published with it. Rejected: a new design part or table (a migration and a new draft kind for two words); the field-display document (read by a database function for hiding fields only).
 - **The text.** Plain text, 1 to 60 characters each (the menus' rule: NFC, trimmed, no control or format characters), drawn escaped; a label left out or empty keeps the default. In the first, `{type}` stands for the item's type in words ("About this {type}" is the default). The open panel's heading follows the label.
+
+## D-326 — Saved reports: the owner's, or shared with one site's staff; running one reads what the runner may (T-143b; 2026-12-07, E3)
+
+- **Status:** accepted (built by E3 from T-143b's brief). Builds on D-296.
+- **What is kept** (`saved_reports`, migration 0322): a name (one line, up to 200 characters), the definition as `validateReportDefinition` returns it (at most 64 KiB), its owner, an optional shared site, a version.
+- **Who sees one:** its owner; and, when shared with a site, everyone who sees every record of that site (D-074's whole sites, as the report itself reads). Sharing is with the working site, and only by someone who sees it whole. Anyone else, another site's staff or another organization's, gets 404 as for a missing report.
+- **Who changes one:** the owner only (`not_owner`), from the version they opened (`version_conflict`); the same for deleting. Others save a copy under a new ID.
+- **Running one** is `POST /api/reports/run` with its definition: it reads what the runner may read, never what the owner may (D-296), so a shared report shares a definition, not a view. A filter's words are part of the definition and are seen by those it is shared with.
+- **Routes:** `GET /api/reports/saved`, `GET`/`PUT`/`DELETE /api/reports/saved/:id` (the client makes a new report's ID, `expectedVersion` 0). The screen is T-143c.
+- **Rejected:** sharing with the whole organization (people of one site would see filters written for another's records); storing results (stale, and the runner's own reads are the point).

@@ -1324,3 +1324,13 @@ export {
   type BackupLinkUse,
   type NewBackupLink,
 } from "./backup-links.js";
+export {
+  MAX_LISTED_REPORTS,
+  SAVED_REPORT_TABLE_PRIVILEGES,
+  deleteSavedReport,
+  insertSavedReport,
+  listSavedReports,
+  readSavedReport,
+  updateSavedReport,
+} from "./saved-reports.js";
+export type { StoredReport } from "./saved-reports.js";

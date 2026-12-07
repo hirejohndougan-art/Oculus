@@ -197,6 +197,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { authorityOperations, type AuthorityOperations } from "./authorities.js";
+import { savedReportOperations, type SavedReportOperations } from "./saved-reports.js";
 import { dataCleaningOperations, type DataCleaningOperations } from "./data-cleaning.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
@@ -789,6 +790,7 @@ export interface RecordService
     CustomRoleOperations,
     OmekaDetailOperations,
     AuthorityOperations,
+    SavedReportOperations,
     DataCleaningOperations,
     DeedTemplateOperations,
     PaperDeedOperations,
@@ -5432,6 +5434,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...omekaDetailOperations(run),
     // The Authorities screen (T-138a, D-293).
     ...authorityOperations(run, searchTimeoutMs),
+    ...savedReportOperations(run),
     // The Data Cleaning screen (T-138e1, D-298).
     ...dataCleaningOperations(run, searchTimeoutMs),
     submitForReview: workflowAction("submit_for_review"),
