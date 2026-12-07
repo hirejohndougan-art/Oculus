@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0331_relationship_types.sql";
+export const CATALOG_DETAIL_MIGRATION = "0333_deaccessions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -32,6 +32,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     cron_runs: "6a1b03fc8250a3db",
     custom_role_events: "d32949d854c7c6a8",
     custom_roles: "4a70e0eb6b271eff",
+    deaccession_records: "8bfe4dbe6b67f9d2",
+    deaccession_versions: "025ef420654b55c7",
+    deaccessions: "f4fdf10eb82d43cf",
     deed_form_file_events: "5c359462aff96822",
     deed_form_files: "a94516bf399697f4",
     deed_form_links: "89c3118f5d5e7b31",
@@ -176,6 +179,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     cron_runs: "d841c662bf093345",
     custom_role_events: "e8d53aaed7cbfab6",
     custom_roles: "be88074a32e0629f",
+    deaccession_records: "57ddfb3a820930ca",
+    deaccession_versions: "465f5e462ea0abea",
+    deaccessions: "f3c5b652bb2632cf",
     deed_form_file_events: "85e2b2633e6a6ea0",
     deed_form_files: "b75a235b589d6ac3",
     deed_form_links: "fc76d8bed27122b1",
@@ -318,6 +324,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     cron_runs: "2b71a919f93c9257",
     custom_role_events: "e52e05d6bffd3504",
     custom_roles: "4199a5042b69f735",
+    deaccession_records: "e932c4913d27f534",
+    deaccession_versions: "b8a030a82278ea34",
+    deaccessions: "cfaf1d6212cf7e53",
     deed_form_file_events: "5a716e9644a9b9be",
     deed_form_files: "6a043757ee52b5ab",
     deed_form_links: "f633bb489524360e",
@@ -458,6 +467,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     cron_runs: "a9161fef17ce68d5",
     custom_role_events: "1847e31ce97bff3a",
     custom_roles: "ef3eec18368ca2c5",
+    deaccession_records: "7e5ded8156dbb7c7",
+    deaccession_versions: "0b69646a1fe796d8",
+    deaccessions: "85b71588dbf6861c",
     deed_form_file_events: "356bf09aa73b751b",
     deed_form_files: "7c3c602f1ae8307d",
     deed_form_links: "ad7d2c6e5c23a8f6",
@@ -595,6 +607,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     custom_role_events_check_new: "20326be5995f7dd7",
     custom_roles_check_delete: "919b52bc69877f9c",
     custom_roles_version_step: "a3d5a5f264e4e04e",
+    deaccessions_after: "986a66d98704a1a2",
+    deaccessions_guard: "b050980d5814e5df",
     deed_form_files_check: "37f9bf76b691256b",
     deed_form_links_check: "94ae7fa54ab9c5b5",
     deed_submissions_keep_signed: "7d7ac6d0ec357e05",
@@ -692,6 +706,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_close_stale_changes: "e1b5014cc201ff01",
     records_delete_needs_version: "f2bea9436ed627d8",
     records_no_truncate: "370d40641747f0ea",
+    records_not_deaccessioned: "6ba424b58806a966",
     records_not_deleted: "443dcb8e0a3dc8f6",
     records_require_version: "fd11353fa8cde6c6",
     records_version_step: "7c0d3e99b96b7cd6",
@@ -811,6 +826,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     condition_checks: "159d5c73c4061135",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",
+    deaccessions: "0de5d21cb3067fd1",
     deed_form_file_events: "361b436a7102d07d",
     deed_form_files: "6e91898fc4655046",
     deed_form_links: "eb5057d6c81e2ce1",
@@ -850,7 +866,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "84609de9eba7caa0",
     record_types: "6fee160adc8ddf97",
     record_versions: "97dbc29141d7d182",
-    records: "f7711f1a6cc6504d",
+    records: "bb62eb634738e816",
     relationship_types: "46fd7c02f7852222",
     role_assignments: "e7a472389eb148cf",
     saved_reports: "11358ab98f198e48",

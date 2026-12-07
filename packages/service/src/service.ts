@@ -194,6 +194,7 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
+import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { DataCleaningOperations } from "./data-cleaning.js";
@@ -832,6 +833,7 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    DeaccessionOperations,
     EadImportOperations,
     CustomRoleOperations,
     OmekaDetailOperations,
@@ -5965,6 +5967,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...submissionOperations(run, clock),
     ...loanOperations(run),
     // Physical exhibitions (T-154a, D-316).
+    // Deaccessioning (T-146a, D-339).
+    ...onDemand<DeaccessionOperations>(
+      async () => (await import("./deaccessions.js")).deaccessionOperations(run),
+      [
+        "listDeaccessions",
+        "readDeaccession",
+        "saveDeaccession",
+        "deaccessionHistory",
+        "recordDeaccessions",
+      ],
+    ),
     ...onDemand<ExhibitionOperations>(
       async () => (await import("./exhibitions.js")).exhibitionOperations(run),
       [

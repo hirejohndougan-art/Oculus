@@ -1,0 +1,529 @@
+/**
+ * Deaccessioning through the service (T-146a, D-339; core:
+ * deaccessions.ts; db: deaccessions.ts, 0333).
+ *
+ * **Who.** Reading deaccessions takes `records.view` from a whole-catalog
+ * grant on any site, and shows only deaccessions whose every record the
+ * person may view on its home site; another answers like a missing one.
+ * Proposing one, changing it while it is proposed, and recording the
+ * disposal take `records.edit` on the home site of every record it names
+ * (before and after the change). Deciding (approving, rejecting), completing
+ * and cancelling take `records.publish` there as well: the same people who
+ * decide what the public sees decide what leaves the collection. A second
+ * person's approval is never by the one who proposed it; a board decision
+ * may be recorded by anyone who may decide, the proposer included, with its
+ * date and minute. System managers may do everything but approve their own
+ * proposal as the second person. The database checks the steps again (0333).
+ *
+ * **Before approval** (Spectrum's research step): no record may be on an
+ * agreed loan or in a planned or installed exhibition; when an accession
+ * of a record has the donor's restrictions or an access restriction in its
+ * deed, the approval must say the restrictions were reviewed
+ * (`restrictionsReviewed`); the person learns only that a deed restricts,
+ * never what it says (that is behind `donors.view`). **Completing** needs
+ * the disposal recorded, the donor told (or not needing it), and none of
+ * the records published: withdraw them first, so every public page of them
+ * is the missing page's 404 (D-133); the database never lets one be
+ * published again.
+ *
+ * STAFF ONLY: nothing here is ever public. Deaccessions are never deleted.
+ */
+import {
+  deaccessionChange,
+  deaccessionNumberKey,
+  grantPermissions,
+  holdsForWholeCatalog,
+  isDeaccessionId,
+  isRecordId,
+  issue,
+  newDeaccessionId,
+  validateDeaccession,
+  type Access,
+  type Deaccession,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type RolePermission,
+} from "@oculus/core";
+import { readRecordPlace, type Queryable } from "@oculus/db";
+import {
+  MAX_DEACCESSIONS,
+  deaccessionChecks,
+  deaccessionsOfRecord,
+  insertDeaccession,
+  readDeaccession,
+  readDeaccessionHistory,
+  readDeaccessions,
+  recordTitles,
+  updateDeaccession,
+  type DeaccessionCheckRow,
+  type StoredDeaccession,
+} from "@oculus/db/on-demand";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import type { Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** A deaccession as staff see it. */
+export interface DeaccessionView {
+  readonly deaccession: Deaccession;
+  readonly version: number;
+  readonly updatedAt: string;
+  /** What approval and completion look at, per record (read and save only). */
+  readonly checks?: readonly DeaccessionCheckRow[];
+  /** The titles of the records it names, by ID (read and save only). */
+  readonly titles?: Readonly<Record<string, string>>;
+}
+
+export interface DeaccessionVersion {
+  readonly version: number;
+  readonly deaccession: Deaccession;
+  readonly savedBy: string;
+  readonly savedAt: string;
+}
+
+export interface DeaccessionOperations {
+  /** Every deaccession the person may see, newest first. */
+  listDeaccessions(context: unknown): Promise<ServiceResult<readonly DeaccessionView[]>>;
+  readDeaccession(
+    context: unknown,
+    deaccessionId: unknown,
+  ): Promise<ServiceResult<DeaccessionView>>;
+  /**
+   * Saves a deaccession: a new (proposed) one when `deaccessionId` is null
+   * (expected version 0; the service gives it its ID, organization and
+   * proposer), otherwise the whole deaccession again at `expectedVersion`,
+   * one step on from the stored one (core's `deaccessionChange`).
+   */
+  saveDeaccession(
+    context: unknown,
+    deaccessionId: unknown,
+    deaccession: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<DeaccessionView>>;
+  deaccessionHistory(
+    context: unknown,
+    deaccessionId: unknown,
+  ): Promise<ServiceResult<readonly DeaccessionVersion[]>>;
+  /** The deaccessions naming a record the person may view, oldest first. */
+  recordDeaccessions(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<readonly DeaccessionView[]>>;
+}
+
+type Refusal = ServiceRefusal;
+
+function refusal(path: (string | number)[], code: string, message: string): Refusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN = (): Refusal =>
+  refusal(["deaccessionId"], "unknown_deaccession", "There is no such deaccession here.");
+const UNKNOWN_RECORD = (path: (string | number)[]): Refusal =>
+  refusal(path, "unknown_record", "There is no such record here.");
+const CONFLICT = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "version_conflict",
+    "It was saved by someone else since you opened it. Read it again.",
+  );
+const BAD_VERSION = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "invalid_version",
+    "Give the version you edited (a whole number; 0 for a new one) as expectedVersion.",
+  );
+
+type Need = "records.view" | "records.edit" | "records.publish";
+
+function holdsSomewhere(access: Access, permission: RolePermission): boolean {
+  if (access.systemManager) return true;
+  return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
+}
+
+function prefixed(issues: readonly Issue[]): Refusal {
+  return {
+    ok: false,
+    issues: issues.map((i) => issue(["deaccession", ...i.path], i.code, i.message)),
+  };
+}
+
+function readStored(stored: StoredDeaccession): Deaccession | undefined {
+  const valid = validateDeaccession(stored.definition);
+  return valid.ok ? valid.value : undefined;
+}
+
+export function deaccessionOperations(run: Runner): DeaccessionOperations {
+  async function accessOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+  ): Promise<{ ok: true; access: Access; userId: string } | Refusal> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    return { ok: true, access: access.value, userId: access.userId };
+  }
+
+  /** Whether the person holds `permission` for every record of `ids` on its home site. */
+  async function mayAll(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    ids: readonly RecordId[],
+    permission: Need,
+  ): Promise<boolean> {
+    if (access.systemManager) return true;
+    for (const id of new Set(ids)) {
+      const place = await readRecordPlace(tx, org, id);
+      if (place?.siteId == null || !holdsForWholeCatalog(access, permission, place.siteId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function visible(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+  ): Promise<{ deaccession: Deaccession; stored: StoredDeaccession }[]> {
+    const out: { deaccession: Deaccession; stored: StoredDeaccession }[] = [];
+    for (const stored of await readDeaccessions(tx, org)) {
+      const deaccession = readStored(stored);
+      if (deaccession === undefined) continue;
+      if (await mayAll(tx, org, access, deaccession.recordIds, "records.view")) {
+        out.push({ deaccession, stored });
+      }
+    }
+    return out;
+  }
+
+  function viewOf(deaccession: Deaccession, stored: StoredDeaccession): DeaccessionView {
+    return Object.freeze({ deaccession, version: stored.version, updatedAt: stored.updatedAt });
+  }
+
+  async function full(
+    tx: Queryable,
+    org: OrganizationId,
+    view: DeaccessionView,
+  ): Promise<DeaccessionView> {
+    const ids = view.deaccession.recordIds;
+    const titles = await recordTitles(tx, org, ids);
+    const checks = await deaccessionChecks(tx, org, ids);
+    return Object.freeze({
+      ...view,
+      checks,
+      titles: Object.freeze(Object.fromEntries(titles)),
+    });
+  }
+
+  /** The records a candidate names exist here, are collection items, and the person may edit them all. */
+  async function checkRecords(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    d: Deaccession,
+  ): Promise<Refusal | undefined> {
+    for (const [i, id] of d.recordIds.entries()) {
+      const path = ["deaccession", "recordIds", i];
+      const place = await readRecordPlace(tx, org, id);
+      if (place === undefined) return UNKNOWN_RECORD(path);
+      if (
+        !access.systemManager &&
+        (place.siteId === null || !holdsForWholeCatalog(access, "records.edit", place.siteId))
+      ) {
+        return place.siteId !== null && holdsForWholeCatalog(access, "records.view", place.siteId)
+          ? NOT_PERMITTED()
+          : UNKNOWN_RECORD(path);
+      }
+      if (["agent", "place", "event"].includes(place.kind)) {
+        return refusal(
+          path,
+          "not_a_collection_item",
+          "Only objects, archival units and scans leave the collection; authorities don't.",
+        );
+      }
+    }
+    const recipient = d.disposal?.recipientId;
+    if (recipient !== undefined) {
+      const path = ["deaccession", "disposal", "recipientId"];
+      const place = await readRecordPlace(tx, org, recipient);
+      if (
+        place === undefined ||
+        (!access.systemManager &&
+          (place.siteId === null || !holdsForWholeCatalog(access, "records.view", place.siteId)))
+      ) {
+        return UNKNOWN_RECORD(path);
+      }
+      if (place.kind !== "agent") {
+        return refusal(path, "not_an_agent", "The recipient is a person or organization record.");
+      }
+    }
+    return undefined;
+  }
+
+  /** Spectrum's research step, before approval and again at completion. */
+  async function checkBeforeDecision(
+    tx: Queryable,
+    org: OrganizationId,
+    d: Deaccession,
+    step: "approve" | "complete",
+  ): Promise<Refusal | undefined> {
+    const checks = await deaccessionChecks(tx, org, d.recordIds);
+    if (checks.some((c) => c.onAgreedLoan)) {
+      return refusal(
+        ["deaccession", "recordIds"],
+        "on_agreed_loan",
+        "A record is on an agreed loan. Close the loan first.",
+      );
+    }
+    if (checks.some((c) => c.inOpenExhibition)) {
+      return refusal(
+        ["deaccession", "recordIds"],
+        "in_open_exhibition",
+        "A planned or installed exhibition names a record. Take it off the exhibition first.",
+      );
+    }
+    if (
+      step === "approve" &&
+      checks.some((c) => c.deedRestricted) &&
+      d.restrictionsReviewed !== true
+    ) {
+      return refusal(
+        ["deaccession", "restrictionsReviewed"],
+        "deed_restrictions",
+        "A record's deed of gift has restrictions. Read them (or ask someone who works with donors), then say they were reviewed.",
+      );
+    }
+    if (step === "complete" && checks.some((c) => c.published)) {
+      return refusal(
+        ["deaccession", "recordIds"],
+        "withdraw_first",
+        "Withdraw its published records from the public sites first.",
+      );
+    }
+    return undefined;
+  }
+
+  return {
+    listDeaccessions(context) {
+      return run("listDeaccessions", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const all = await visible(tx, who.organizationId, may.access);
+        return {
+          ok: true,
+          value: Object.freeze(all.map((x) => viewOf(x.deaccession, x.stored)).reverse()),
+        };
+      });
+    },
+
+    readDeaccession(context, deaccessionId) {
+      return run("readDeaccession", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        if (!isDeaccessionId(deaccessionId)) return UNKNOWN();
+        const stored = await readDeaccession(tx, org, deaccessionId);
+        const d = stored === undefined ? undefined : readStored(stored);
+        if (stored === undefined || d === undefined) return UNKNOWN();
+        if (!(await mayAll(tx, org, may.access, d.recordIds, "records.view"))) return UNKNOWN();
+        return { ok: true, value: await full(tx, org, viewOf(d, stored)) };
+      });
+    },
+
+    saveDeaccession(context, deaccessionId, input, options) {
+      return run("saveDeaccession", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.edit")) return NOT_PERMITTED();
+        const expected = options.expectedVersion;
+        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0) {
+          return BAD_VERSION();
+        }
+        if (typeof input !== "object" || input === null || Array.isArray(input)) {
+          return refusal(["deaccession"], "not_an_object", "The deaccession is an object.");
+        }
+        const isNew = deaccessionId === null;
+        if (isNew && expected !== 0) return BAD_VERSION();
+        if (!isNew && !isDeaccessionId(deaccessionId)) return UNKNOWN();
+        let before: Deaccession | undefined;
+        if (!isNew) {
+          const stored = await readDeaccession(tx, org, deaccessionId);
+          before = stored === undefined ? undefined : readStored(stored);
+          if (stored === undefined || before === undefined) return UNKNOWN();
+          if (!(await mayAll(tx, org, may.access, before.recordIds, "records.view"))) {
+            return UNKNOWN();
+          }
+          if (!(await mayAll(tx, org, may.access, before.recordIds, "records.edit"))) {
+            return NOT_PERMITTED();
+          }
+          if (stored.version !== expected) return CONFLICT();
+        } else if ((await readDeaccessions(tx, org)).length >= MAX_DEACCESSIONS) {
+          return refusal(
+            ["deaccession"],
+            "too_many",
+            `An organization keeps at most ${String(MAX_DEACCESSIONS)} deaccessions.`,
+          );
+        }
+        const named = input as Record<string, unknown>;
+        // The ID, organization and proposer are the service's.
+        for (const key of ["id", "organizationId", "proposedBy"] as const) {
+          const own = Object.hasOwn(named, key) ? named[key] : undefined;
+          const wanted =
+            key === "id"
+              ? isNew
+                ? undefined
+                : deaccessionId
+              : key === "organizationId"
+                ? org
+                : isNew
+                  ? undefined
+                  : before?.proposedBy;
+          if (own !== undefined && own !== wanted) {
+            return refusal(
+              ["deaccession", key],
+              "not_allowed",
+              `Leave ${key} out: the service sets it.`,
+            );
+          }
+        }
+        const candidate = validateDeaccession({
+          ...named,
+          id: isNew ? newDeaccessionId() : deaccessionId,
+          organizationId: org,
+          proposedBy: isNew ? may.userId : before?.proposedBy,
+        });
+        if (!candidate.ok) return prefixed(candidate.issues);
+        const next = candidate.value;
+        if (isNew && next.status !== "proposed") {
+          return refusal(
+            ["deaccession", "status"],
+            "wrong_step",
+            "A new deaccession starts as proposed.",
+          );
+        }
+        if (before !== undefined) {
+          const change = deaccessionChange(before, next);
+          if (change.length > 0) return prefixed(change);
+        }
+        const from = before?.status ?? "proposed";
+        const into = next.status;
+        const deciding = from !== into;
+        if (deciding && !(await mayAll(tx, org, may.access, next.recordIds, "records.publish"))) {
+          return NOT_PERMITTED();
+        }
+        const refused = await checkRecords(tx, org, may.access, next);
+        if (refused !== undefined) return refused;
+        if (from === "proposed" && into === "approved") {
+          const approval = next.approval;
+          if (approval?.by !== may.userId) {
+            return refusal(
+              ["deaccession", "approval", "by"],
+              "not_allowed",
+              "An approval is recorded by the person saving it.",
+            );
+          }
+          if (approval.kind === "person" && next.proposedBy === may.userId) {
+            return refusal(
+              ["deaccession", "approval"],
+              "second_person",
+              "Someone other than the proposer approves it, or record the board's decision.",
+            );
+          }
+          const blocked = await checkBeforeDecision(tx, org, next, "approve");
+          if (blocked !== undefined) return blocked;
+        }
+        if (into === "completed" && from === "approved") {
+          const blocked = await checkBeforeDecision(tx, org, next, "complete");
+          if (blocked !== undefined) return blocked;
+        }
+        const key = deaccessionNumberKey(next.number);
+        const saved = isNew
+          ? await insertDeaccession(tx, next, key, may.userId)
+          : await updateDeaccession(tx, next, key, may.userId, expected);
+        if (!saved.ok) {
+          switch (saved.code) {
+            case "duplicate_number":
+              return refusal(
+                ["deaccession", "number"],
+                "duplicate_number",
+                "Another deaccession has this number.",
+              );
+            case "in_another_deaccession":
+              return refusal(
+                ["deaccession", "recordIds"],
+                "in_another_deaccession",
+                "A record is already in another deaccession (proposed, approved or completed).",
+              );
+            case "missing_record":
+              return UNKNOWN_RECORD(["deaccession"]);
+            case "refused":
+              return refusal(
+                ["deaccession"],
+                saved.constraint ?? "refused",
+                "The database refused this step.",
+              );
+            default:
+              return CONFLICT();
+          }
+        }
+        return { ok: true, value: await full(tx, org, viewOf(next, saved.value)) };
+      });
+    },
+
+    deaccessionHistory(context, deaccessionId) {
+      return run("deaccessionHistory", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        if (!isDeaccessionId(deaccessionId)) return UNKNOWN();
+        const stored = await readDeaccession(tx, org, deaccessionId);
+        const now = stored === undefined ? undefined : readStored(stored);
+        if (now === undefined) return UNKNOWN();
+        const versions: DeaccessionVersion[] = [];
+        for (const v of await readDeaccessionHistory(tx, org, deaccessionId)) {
+          const d = validateDeaccession(v.definition);
+          if (!d.ok) continue;
+          versions.push(
+            Object.freeze({
+              version: v.version,
+              deaccession: d.value,
+              savedBy: v.savedBy,
+              savedAt: v.savedAt,
+            }),
+          );
+        }
+        // Every record any version named must be visible, not only today's.
+        const named = [...now.recordIds, ...versions.flatMap((v) => v.deaccession.recordIds)];
+        if (!(await mayAll(tx, org, may.access, named, "records.view"))) return UNKNOWN();
+        return { ok: true, value: Object.freeze(versions) };
+      });
+    },
+
+    recordDeaccessions(context, recordId) {
+      return run("recordDeaccessions", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!isRecordId(recordId)) return UNKNOWN_RECORD(["recordId"]);
+        if (!(await mayAll(tx, org, may.access, [recordId], "records.view"))) {
+          return UNKNOWN_RECORD(["recordId"]);
+        }
+        const out: DeaccessionView[] = [];
+        for (const stored of await deaccessionsOfRecord(tx, org, recordId)) {
+          const d = readStored(stored);
+          if (d === undefined) continue;
+          if (await mayAll(tx, org, may.access, d.recordIds, "records.view")) {
+            out.push(viewOf(d, stored));
+          }
+        }
+        return { ok: true, value: Object.freeze(out) };
+      });
+    },
+  };
+}

@@ -288,7 +288,9 @@ function checkDay(
   if (!isIsoDay(value)) issues.add(path, "invalid_date", "A day is written YYYY-MM-DD.");
 }
 
-function plainObject(value: JsonValue | undefined): Readonly<Record<string, JsonValue>> | undefined {
+function plainObject(
+  value: JsonValue | undefined,
+): Readonly<Record<string, JsonValue>> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Readonly<Record<string, JsonValue>>)
     : undefined;
@@ -533,8 +535,18 @@ const NEXT: Readonly<Record<DeaccessionStatus, readonly DeaccessionStatus[]>> = 
   completed: [],
 };
 
+/** Plain data as text with its keys in order, so a stored copy (jsonb reorders keys) compares equal. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function same(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return canonical(a) === canonical(b);
 }
 
 /**
@@ -551,9 +563,7 @@ export function deaccessionChange(before: Deaccession, after: Deaccession): read
   if (!NEXT[before.status].includes(after.status)) {
     issues.add(
       ["status"],
-      before.status === "proposed" || before.status === "approved"
-        ? "wrong_step"
-        : "final",
+      before.status === "proposed" || before.status === "approved" ? "wrong_step" : "final",
       before.status === "proposed" || before.status === "approved"
         ? `A ${before.status} deaccession can't become ${after.status}.`
         : `A ${before.status} deaccession doesn't change any more.`,
