@@ -3,7 +3,7 @@
 // note longer than allowed refused; nobody without donors.edit sends any.
 // Everything is invented; no mail leaves the test.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oculus/core";
+import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -17,7 +17,6 @@ let app: FastifyInstance;
 const tokens: Record<string, string> = {};
 let ada = "";
 const sentMail: MembershipReminderMailInput[] = [];
-let bob = "";
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -74,7 +73,6 @@ beforeAll(async () => {
     return made.value.record.id;
   };
   ada = await create(w.a1, "Invented Ada Member");
-  bob = await create(w.a2, "Invented Bob Member");
 }, 120_000);
 
 afterAll(async () => {
