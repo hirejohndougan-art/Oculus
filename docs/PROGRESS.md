@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:13 CT — O4 — T-179 The wizard framework
+- Result: merged, not reviewed (branch autopilot/T-179)
+- What changed: core `wizard-drafts.ts`; migration 0416 `wizard_drafts` (owner-only, per site, versioned); service and `/api/wizard-drafts` (lazy routes); the admin's `Wizard` screen, `stepsFromTemplate`, Unfinished wizards (`/sites/:id/wizards`, a Wizards item in the sidebar), and the full form taking a wizard's answers.
+- Decisions: D-385
+- Review: independent subagent: safe; fixed hidden drafts that couldn't be cleared, the size check in bytes, NUL and lone surrogates, answers left in history state.
+- Gate: targeted: typecheck; core, service (PostgreSQL), api lazy routes, db migrate and fingerprints, admin wizard and record editor tests; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-138g, then T-139a (O4).
+
 ## 2026-12-08 04:10 CT — O1 — S-318 Set up two-step sign-in from a signed-in account
 - Result: merged, not reviewed (branch autopilot/S-318)
 - What changed: with Password only ticked, someone with no set-up finds "Set up two-step sign-in" in the account menu: an authenticator app or an emailed code as the rule allows, from a full session with the password entered in the last 10 minutes, 10 recovery codes, other sessions ended, the two-step-changed notice sent. Migration 0422 adds the `enrol` pass and code purpose the database checks. Guides updated.
