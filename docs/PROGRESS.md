@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:43 CT — E1 — S-275 Merging an authority that curates an exhibition
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: `mergeAuthorities` refuses (`exhibition_curator`, naming no exhibition) while an exhibition names the merged record as a curator; db `namedAsCurator` locks the record's row FOR UPDATE first
+- Decisions: D-315 amended (refuse rather than move; S-341 for the other tables naming an agent by ID)
+- Review: an independent subagent: no high or medium findings; the race closed with the FOR UPDATE lock, the test checks the refusal names no exhibition title, number or ID
+- Gate: the full gate on autopilot/S-275 passed every step but one flaky test (memberships.test.ts, a random ID holding "35", since settled on main) and the admin budget (main's, since raised to 496 KB by another worker); after merging main: typecheck, Prettier, build, budgets (admin 486 of 496 KB, start-up 329 of 330), e2e (13) and targeted tests passed
+- Next: the next ready task in E1's sections
+
 ## 2026-12-07 18:45 CT — E3 — T-162b1, T-162b2 Read-only API keys
 - Result: done (merged, not reviewed in Stage 3; T-162b1 risky, see REVIEW-LATER)
 - What changed: migration 0382 (`api_keys`: SHA-256 of the secret, a hint, a scale, revoked once, never deleted); db functions in people.ts (no module more at start-up); the service (on demand) and `/api/system/api-keys` (loaded on first use, recent sign-in); `ApiKeyBook` in public-api.ts and the new request header `x-oculus-api-key`; System settings › API keys. The public API's reference is version 1.1.0 (the optional key).

@@ -49,6 +49,35 @@ export async function recordsLinkingAnywhere(
   );
 }
 
+/**
+ * Whether an exhibition names `recordId` as a curator (S-275). Exhibitions
+ * keep their curators by record ID in their own table (D-316), not as links
+ * in fields, so a merge can't move them: the service refuses while one is
+ * named. Locks the record's row FOR UPDATE, so no exhibition can name it
+ * until the transaction ends. Names no exhibition.
+ */
+export async function namedAsCurator(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (!isRecordId(recordId)) throw new TypeError("Not a record ID.");
+  // The record's row FOR UPDATE first: an exhibition naming it as a curator
+  // takes a KEY SHARE lock on it (the foreign key), so none can be saved
+  // naming it until the merge ends.
+  await db.rows(sql`
+    SELECT 1 FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid
+    FOR UPDATE`);
+  const rows = await db.rows<{ one: number }>(sql`
+    SELECT 1 AS one FROM public.exhibition_records
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND role = 'curator'
+    LIMIT 1`);
+  return rows.length > 0;
+}
+
 export interface MergeChange {
   readonly recordId: RecordId;
   /** The version the merge wrote. */
