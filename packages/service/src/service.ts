@@ -197,6 +197,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ApiKeyOperations } from "./api-keys.js";
+import type { SyncKeyOperations } from "./sync-keys.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
@@ -880,6 +881,7 @@ export interface RecordService
     IntakeOperations,
     ExitOperations,
     ApiKeyOperations,
+    SyncKeyOperations,
     DeaccessionOperations,
     MembershipOperations,
     GiftOperations,
@@ -6179,6 +6181,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<ApiKeyOperations>(
       async () => (await import("./api-keys.js")).apiKeyOperations(run),
       ["listApiKeys", "makeApiKey", "revokeApiKey"],
+    ),
+    // Sync keys between installs (T-162c2a, D-361).
+    ...onDemand<SyncKeyOperations>(
+      async () => (await import("./sync-keys.js")).syncKeyOperations(run),
+      ["listSyncKeys", "makeSyncKey", "revokeSyncKey"],
     ),
     // Deaccessioning (T-146a, D-339).
     ...onDemand<DeaccessionOperations>(

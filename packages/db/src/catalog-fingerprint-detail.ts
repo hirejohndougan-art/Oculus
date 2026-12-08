@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0392_exits.sql";
+export const CATALOG_DETAIL_MIGRATION = "0395_sync_keys.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -167,6 +167,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "c17ecbf4408569fc",
     stored_file_holds: "589e8f5b778645d2",
     stored_files: "678dd7def5b49b46",
+    sync_keys: "f311b8eb5e28cfc5",
     system_events: "8090012e0c2ae2aa",
     system_manager_grants: "6512d6dea311430e",
     system_manager_removals: "5058b1b1e36c463a",
@@ -339,6 +340,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "83b5cdb738ea74b2",
     stored_file_holds: "d71336c20cc7a2ca",
     stored_files: "8dd8696f64d7e177",
+    sync_keys: "157f72853f6de1e3",
     system_events: "3364faa858e1e0d1",
     system_manager_grants: "8b3ec6c1eace6c7d",
     system_manager_removals: "ff501024a5293ece",
@@ -509,6 +511,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "669beb4c625ab11a",
     stored_file_holds: "610a8fcdaabd6b3c",
     stored_files: "dfeca92d7d126997",
+    sync_keys: "4637d5a946f46c85",
     system_events: "f89e0b488d4805f1",
     system_manager_grants: "67d74ccd6204b91f",
     system_manager_removals: "68f10630a30075d6",
@@ -679,6 +682,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "b423dd27df5f95e0",
     stored_file_holds: "d559b862063ed412",
     stored_files: "9d6d915d2cf4a85a",
+    sync_keys: "2986d158b5f5a783",
     system_events: "0632b60aba2bcb8b",
     system_manager_grants: "688e0b180bbc7171",
     system_manager_removals: "a37aeea88d321a60",
@@ -922,6 +926,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files_check_new: "9df9ea937bee3c82",
     stored_files_fixed: "cc011fdf29ce0b3a",
     stored_files_hold_new: "f0292dedc312f1ab",
+    sync_keys_guard: "b9ebf4395e329e57",
     system_events_append_only: "92892d0ad752cce8",
     system_events_check_key_loss: "5a805da526c22de3",
     system_events_check_new: "133ffc84fa16d0f1",
@@ -1064,6 +1069,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "5cd8388fbb8e14c4",
     stored_file_holds: "dbcafa85c871fd41",
     stored_files: "ce705a86abf459b7",
+    sync_keys: "9b4fc5195d11fd18",
     system_events: "24dc6c78a8ed707b",
     system_manager_grants: "16b1a05fde25ef8e",
     system_manager_removals: "65cd7c909acc820f",
