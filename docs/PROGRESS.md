@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:03 CT — E3 — T-162c1 The sync plan in core
+- Result: merged, not reviewed (branch autopilot/T-162c1)
+- What changed: core's planSync: what to copy between two installs, what is a conflict, tombstones, records that left the set, bounded batches; no network yet. T-162c split into T-162c1 to T-162c4. S-353 made a question for John.
+- Decisions: D-359
+- Review: independent review; seven findings fixed or written as rules for T-162c2 to T-162d
+- Gate: core typecheck, ESLint and Prettier on the changed files, the sync plan's tests (8) passed; full gate not run (ESLint over the whole tree runs out of memory here, S-350)
+- Next: T-162c2 (read-write sync keys and routes), or the next ready task
+
 ## 2026-12-07 22:05 CT — E2 — T-141a Playing a recording: byte ranges and a play read
 - Result: merged, not reviewed (branch autopilot/T-141a)
 - What changed: T-141 split into T-141a to T-141e. T-141a: file replies honour one `Range` for audio and video shown inline (206 at most 4 MiB, 416, Accept-Ranges; everything else the whole file), the file store opens a slice, the service's `play` read by sniffed type and the staff route `/api/records/:id/files/:fileId/play`; works in one-request mode. Also fixed e2e/settings.spec.ts, broken on main since S-349 made the Settings cog a link.
