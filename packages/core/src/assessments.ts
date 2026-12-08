@@ -280,7 +280,7 @@ export function validateAssessment(input: unknown, today: string): Validated<Ass
       const f = d.linearFeet;
       if (typeof f !== "number" || !Number.isFinite(f) || f <= 0 || f > MAX_LINEAR_FEET) {
         issues.add(["linearFeet"], "out_of_range", "linearFeet is a positive number of feet.");
-      } else if (Math.round(f * 100) !== f * 100) {
+      } else if (Math.abs(Math.round(f * 100) - f * 100) > 1e-6) {
         issues.add(["linearFeet"], "too_precise", "linearFeet has at most two decimal places.");
       }
     }

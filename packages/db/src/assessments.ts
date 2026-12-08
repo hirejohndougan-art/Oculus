@@ -126,16 +126,17 @@ export async function readSiteCurrentAssessments(
   if (!isOrganizationId(organizationId) || !isRecordId(siteId)) {
     return Object.freeze({ rows: Object.freeze([]), more: false });
   }
+  // From the assessments, not the site's records: a site with many
+  // records and few assessments reads only the assessed ones.
   const rows = await db.rows<{ record_id: string; title: string | null; definition: unknown }>(sql`
-    SELECT r.id::text AS record_id, r.title, latest.definition
-    FROM public.records r
-    CROSS JOIN LATERAL (
-      SELECT a.definition FROM public.collection_assessments a
-      WHERE a.organization_id = r.organization_id AND a.record_id = r.id
-      ORDER BY a.definition ->> 'on' DESC, a.recorded_at DESC, a.id
-      LIMIT 1) latest
-    WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ${siteId}::uuid
-    ORDER BY r.title, r.id
+    SELECT record_id, title, definition FROM (
+      SELECT DISTINCT ON (a.record_id) a.record_id::text AS record_id, r.title, a.definition
+      FROM public.collection_assessments a
+      JOIN public.records r ON r.organization_id = a.organization_id AND r.id = a.record_id
+      WHERE a.organization_id = ${organizationId}::uuid AND a.record_id IS NOT NULL
+        AND r.site_id = ${siteId}::uuid
+      ORDER BY a.record_id, a.definition ->> 'on' DESC, a.recorded_at DESC, a.id) latest
+    ORDER BY title, record_id
     LIMIT ${MAX_REPORT_TARGETS + 1}::integer`);
   return Object.freeze({
     rows: Object.freeze(

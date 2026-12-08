@@ -208,6 +208,7 @@ describe("collection assessments (T-134)", () => {
       "invalid_currency",
     ]);
     expect(codes(await add({ ...base, linearFeet: -1 }))).toEqual(["out_of_range"]);
+    expect(codes(await add({ ...base, linearFeet: 1.234 }))).toEqual(["too_precise"]);
     expect(codes(await add({ ...base, items: 1.5 }))).toEqual(["out_of_range"]);
     expect(codes(await add({ ...base, sneaky: true }))).toEqual(["invalid_request"]);
     // The target is the address's: naming another in the body is refused.
@@ -268,7 +269,7 @@ describe("collection assessments (T-134)", () => {
         condition: "needs_conservation",
         processing: "unprocessed",
         priority: "urgent",
-        linearFeet: 0.25,
+        linearFeet: 0.29,
         items: 5,
         valuation: { amount: "0.57", currency: "USD" },
       },
@@ -279,7 +280,7 @@ describe("collection assessments (T-134)", () => {
     expect(all.json.withValuation).toBe(true);
     const totals = all.json.totals as Record<string, unknown>;
     expect(totals.assessed).toBe(2);
-    expect(totals.linearFeet).toBe(12.75);
+    expect(totals.linearFeet).toBe(12.79);
     expect(totals.items).toBe(305);
     expect(totals.valuation).toEqual({ USD: "98766" });
     expect(totals.byPriority).toEqual({ urgent: 2 });

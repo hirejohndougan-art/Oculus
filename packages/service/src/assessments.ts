@@ -234,7 +234,7 @@ export function assessmentOperations(run: SiteRunner): AssessmentOperations {
           const parts = [
             assessment.condition === undefined
               ? undefined
-              : `condition ${assessment.condition.replace("_", " ")}`,
+              : `condition ${assessment.condition.replaceAll("_", " ")}`,
             assessment.priority === undefined ? undefined : `priority ${assessment.priority}`,
           ].filter((p): p is string => p !== undefined);
           await addAutomaticEvents(tx, org, access.userId, [
