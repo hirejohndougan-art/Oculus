@@ -41,12 +41,15 @@
  */
 import { createHash } from "node:crypto";
 import {
+  durationParts,
   isFieldKey,
   isOrganizationId,
   isRecordId,
   isSiteId,
   issue,
+  measurementInBaseUnits,
   parseEdtf,
+  SORTABLE_FIELD_KINDS,
   termUriKey,
   validateDublinCoreMapping,
   type FieldTemplate,
@@ -532,9 +535,37 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
   return row?.marker ?? "";
 }
 
+/** Numbers are kept to a thousandth: at most 10^12 either way, so 10^15, inside a safe integer. */
+const NUMBER_SCALE = 1000;
+
+/**
+ * One value's sort key (a safe integer), or null when it has none (T-192c,
+ * D-377): a date's EDTF key; a number to a thousandth; a measurement's
+ * largest size in millimetres, grams or millilitres to a thousandth (so 8
+ * in. and 20 cm compare; lengths, weights and volumes share one order, so
+ * a template should hold one quantity per field); a duration in seconds.
+ */
+function sortKeyOf(kind: string, value: unknown): number | null {
+  let key: number | null = null;
+  if (kind === "date") {
+    const parsed = parseEdtf(value);
+    key = parsed.ok ? parsed.value.sortKey : null;
+  } else if (kind === "number") {
+    key =
+      typeof value === "number" && Number.isFinite(value) ? Math.round(value * NUMBER_SCALE) : null;
+  } else if (kind === "measurement") {
+    const base = measurementInBaseUnits(value);
+    key = base === undefined ? null : Math.round(Math.max(...base.values) * NUMBER_SCALE);
+  } else if (kind === "duration") {
+    const parts = durationParts(value);
+    key = parts === undefined ? null : parts.h * 3600 + parts.m * 60 + parts.s;
+  }
+  return key !== null && Number.isSafeInteger(key) ? key : null;
+}
+
 /**
  * A record's sort keys for its template's sortable fields (S-214, D-304):
- * for each public `date` field marked `sortable` that the site's Dublin Core
+ * for each public `date`, `number`, `measurement` or `duration` field marked `sortable` that the site's Dublin Core
  * mapping shows (`shown`: after the site's hidden fields, T-082b), the EDTF
  * sort key of its earliest value in the record's public view. A field with
  * no readable date puts nothing. Undefined when there are none.
@@ -544,24 +575,27 @@ export function fieldSortKeys(
   shown: ReadonlySet<string>,
   entries: readonly { readonly key: string; readonly value: FieldValue }[],
 ): Readonly<Record<string, number>> | undefined {
-  const sortable = new Set(
+  const kindOf = new Map(
     template.fields
       .filter(
         (f) =>
-          f.sortable === true && f.kind === "date" && f.visibility === "public" && shown.has(f.key),
+          f.sortable === true &&
+          f.visibility === "public" &&
+          SORTABLE_FIELD_KINDS.includes(f.kind) &&
+          shown.has(f.key),
       )
-      .map((f) => f.key),
+      .map((f) => [f.key, f.kind] as const),
   );
-  if (sortable.size === 0) return undefined;
+  if (kindOf.size === 0) return undefined;
   const keys: Record<string, number> = {};
   let count = 0;
   for (const entry of entries) {
-    if (!sortable.has(entry.key) || count >= MAX_SORT_FIELDS) continue;
+    const kind = kindOf.get(entry.key);
+    if (kind === undefined || count >= MAX_SORT_FIELDS) continue;
     const values: readonly unknown[] = Array.isArray(entry.value) ? entry.value : [entry.value];
     let least: number | undefined;
     for (const value of values) {
-      const parsed = parseEdtf(value);
-      const key = parsed.ok ? parsed.value.sortKey : null;
+      const key = sortKeyOf(kind, value);
       if (key !== null && Number.isSafeInteger(key) && (least === undefined || key < least)) {
         least = key;
       }
