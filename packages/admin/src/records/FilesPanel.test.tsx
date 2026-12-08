@@ -420,13 +420,14 @@ describe("virus scans (S-040)", () => {
     expect(screen.queryByText(/have not been scanned for viruses/)).toBeNull();
   });
 
-  it("says plainly when files were not scanned, and still offers them", async () => {
+  it("says nothing about scanning on a server with no scanner, and still offers the files", async () => {
     fakeServer({ [LIST]: [200, { files: [scanned("not_scanned")], maxFileBytes: 1000 }] });
     show(false);
-    expect(await screen.findByText(/have not been scanned for viruses/)).toBeTruthy();
-    const table = screen.getByRole("table", { name: "Files on this record" });
-    expect(within(table).getByText("Not scanned")).toBeTruthy();
+    const table = await screen.findByRole("table", { name: "Files on this record" });
     expect(within(table).getByRole("link", { name: "Download photo.jpg" })).toBeTruthy();
+    // John (2026-12-07): only System settings › Virus scanning says scanning is off.
+    expect(screen.queryByText(/have not been scanned for viruses/)).toBeNull();
+    expect(within(table).queryByText("Not scanned")).toBeNull();
   });
 
   it("offers files from before scanning was turned on, and says why they aren't scanned yet", async () => {
