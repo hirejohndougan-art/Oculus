@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-345, D-355 | U2 (2026-12-07) | S-345 (D-355: what GitHub Actions still gates, and the server build's queue) |
 | S-344 | J1 chat (2026-12-07) | Several pictures in one viewer on the item page (John, 2026-12-07 19:19 CT) |
 | migration 0390 (0370, 0371, 0380 and 0382 released: others merged past each first), D-353 | E1 (2026-12-07) | T-147a (0390: record sets; D-353: saved sets and batch editing, who sees and changes a set) |
 | S-338 | E1 (2026-12-07) | the admin bundle over its budget on main (filed) |
