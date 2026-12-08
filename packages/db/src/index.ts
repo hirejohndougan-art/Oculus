@@ -461,6 +461,7 @@ export {
   authenticatorMoveFor,
   startAuthenticatorMove,
   confirmAuthenticatorMove,
+  accountEnrolmentLinkRequired,
   accountEnrolmentMethods,
   startAccountEnrolment,
   startAccountEmailEnrolment,

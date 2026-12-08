@@ -33,6 +33,7 @@ import { readSystemSettings, writeSystemSettings } from "./permissions.js";
 import { checkWriterConnection, grantWriterRole } from "./roles.js";
 import {
   completePasswordOnlySignIn,
+  accountEnrolmentLinkRequired,
   accountEnrolmentMethods,
   completeSecondStep,
   confirmAccountEnrolment,
@@ -398,30 +399,73 @@ describe("setting up from a signed-in account", () => {
     }
   });
 
-  it("isn't offered while a reset's enrolment link is outstanding", async () => {
+  it("after a reset, is offered with the set-up code from the link, and only with it (S-390)", async () => {
     await setRule(db, ["password", "authenticator"]);
     const person = await member();
     expect(await accountEnrolmentMethods(db, person.userId, false)).toEqual(["authenticator"]);
+    expect(await accountEnrolmentLinkRequired(db, person.userId)).toBe(false);
     // A system manager signed in with the password alone resets them.
     const adminSession = await signedIn(admin);
+    const links: string[] = [];
     const reset = await resetSecondFactor(
       db,
       keys,
       adminSession.token,
       person.userId,
       { source: source() },
-      () => Promise.resolve(),
+      (m) => {
+        links.push(m.token);
+        return Promise.resolve();
+      },
     );
     expect(reset).toMatchObject({ ok: true });
-    expect(
-      await db.rows(sql`SELECT public.second_step_token_required(${person.userId}::uuid) AS r`),
-    ).toEqual([{ r: true }]);
-    expect(await accountEnrolmentMethods(db, person.userId, false)).toEqual([]);
-    // And a start without the link is refused.
+    const link = links[0] ?? "";
+    expect(link).not.toBe("");
+    expect(await accountEnrolmentMethods(db, person.userId, false)).toEqual(["authenticator"]);
+    expect(await accountEnrolmentLinkRequired(db, person.userId)).toBe(true);
     const s = await signedIn(person.userId);
-    expect(await startAccountEnrolment(db, keys, s.token)).toMatchObject({
-      code: "enrolment_token_required",
+    // Without the code, or with a wrong one, refused.
+    for (const enrolmentToken of [undefined, "an-invented-wrong-set-up-code", link + "x"]) {
+      expect(
+        await startAccountEnrolment(
+          db,
+          keys,
+          s.token,
+          enrolmentToken === undefined ? {} : { enrolmentToken },
+        ),
+      ).toMatchObject({ code: "enrolment_token_required" });
+    }
+    // Another person's link is no use to them.
+    const other = await member();
+    const otherLinks: string[] = [];
+    expect(
+      await resetSecondFactor(
+        db,
+        keys,
+        adminSession.token,
+        other.userId,
+        { source: source() },
+        (m) => {
+          otherLinks.push(m.token);
+          return Promise.resolve();
+        },
+      ),
+    ).toMatchObject({ ok: true });
+    expect(
+      await startAccountEnrolment(db, keys, s.token, { enrolmentToken: otherLinks[0] ?? "" }),
+    ).toMatchObject({ code: "enrolment_token_required" });
+    // With the code from their own link: set up, and the link used up.
+    const start = await startAccountEnrolment(db, keys, s.token, { enrolmentToken: link });
+    if (!start.ok) throw new Error(JSON.stringify(start));
+    const secret = decodeBase32(start.secret);
+    if (secret === undefined) throw new Error("not base32");
+    const done = await confirmAccountEnrolment(db, keys, s.token, {
+      code: await codeAt(secret),
+      source: source(),
     });
+    expect(done).toMatchObject({ ok: true, method: "authenticator" });
+    expect(await accountEnrolmentLinkRequired(db, person.userId)).toBe(false);
+    expect(await accountEnrolmentMethods(db, person.userId, false)).toEqual([]);
   });
 
   it("needs a session at all", async () => {
