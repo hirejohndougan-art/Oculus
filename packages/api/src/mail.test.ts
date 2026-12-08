@@ -32,6 +32,7 @@ import {
   renderTwoStepChanged,
   renderUpdateRolledBack,
   renderTwoStepCode,
+  renderSystemManagerNotice,
 } from "./mail-messages.js";
 import {
   classifyMailError,
@@ -201,6 +202,49 @@ describe("the messages", () => {
         ORIGIN,
       ),
     ).toThrow();
+  });
+
+  it("tells the person two-step sign-in was set up from their account (S-318)", () => {
+    const mail = renderTwoStepChanged(
+      { email: TO, changedAt: "2026-12-08T10:00:00.000Z", change: "set_up" },
+      ORIGIN,
+    );
+    expect(mail.subject).toBe("Two-step sign-in was set up for your Oculus account");
+    expect(mail.text).not.toContain("Emailed codes");
+    expect(mail.secrets).toEqual([]);
+  });
+
+  it("tells every system manager who was made or asked about, with names as text (S-290)", () => {
+    const made = renderSystemManagerNotice(
+      {
+        email: TO,
+        what: "made",
+        subjectName: "Bea <b>Invented</b>",
+        byName: "Ada Invented",
+        at: "2026-12-08T10:00:00.000Z",
+      },
+      ORIGIN,
+    );
+    expect(made.kind).toBe("system_manager_notice");
+    expect(made.subject).toBe("Someone was made an Oculus system manager");
+    expect(made.text).toContain("Ada Invented made Bea <b>Invented</b> a system manager");
+    expect(made.html).not.toContain("<b>Invented</b>");
+    expect(laneOf("system_manager_notice")).toBe("notice");
+    const removal = renderSystemManagerNotice(
+      {
+        email: TO,
+        what: "removal_asked",
+        action: "disable",
+        subjectName: "Bea Invented",
+        byName: "Ada Invented",
+        at: "2026-12-08T10:00:00.000Z",
+      },
+      ORIGIN,
+    );
+    expect(removal.text).toContain("asked to disable the account of Bea Invented");
+    expect([...removal.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      `${ORIGIN}/sign-in`,
+    ]);
   });
 
   it("tells the person their two-step sign-in moved to an app, with no code and only the sign-in link (T-104d)", () => {

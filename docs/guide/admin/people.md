@@ -16,6 +16,12 @@ Each install has **one system manager**: the first account, the one `npm run set
 
 The system manager's account can't be disabled ("This is the last active system manager"). Keep its password and two-step sign-in safe, and its recovery codes somewhere other than the computer it signs in from.
 
+### More than one system manager
+
+A system manager can make another from the person's page (**System manager** panel), with their own code. **While there is more than one, one asks and another confirms** (S-290; John, 2026-12-07): **Ask to make a system manager…** records the request, and a different system manager, one for at least a week before it was asked for, confirms it within seven days with **Confirm…** and their own code. The one who asked can't confirm it; any system manager can cancel it. Demoting or disabling a system manager works the same way (**Ask to demote or disable…**). The only system manager makes a second alone, as there is nobody to ask.
+
+**Every active system manager gets an email** when someone is made a system manager, or asked to be made one, demoted or disabled, naming who and by whom. If you didn't expect one, check with the other system managers and cancel the open request from the person's page.
+
 ## Inviting people
 
 Under **People**, **Invite someone** (system manager only) sends an invitation to an email address. Oculus must be able to send email first ([email settings](settings.md#email)); until then the screen says so. The link works for 1 to 14 days (7 unless you choose), goes only to that address, and you never see it. The person chooses their own password when they accept it, and sets up two-step sign-in.

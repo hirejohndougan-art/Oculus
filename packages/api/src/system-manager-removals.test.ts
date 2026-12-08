@@ -85,6 +85,21 @@ async function makeManager(user: UserId): Promise<void> {
   expect(made.status, made.body).toBe(200);
 }
 
+/** S-290: another active system manager asks, then the first account confirms by making them one. */
+async function makeManagerAsked(user: UserId): Promise<void> {
+  const [other] = await w.db.rows<{ id: UserId }>(sql`
+    SELECT id::text AS id FROM public.users
+    WHERE system_admin AND disabled_at IS NULL AND id <> ${w.root}::uuid ORDER BY id LIMIT 1`);
+  if (other !== undefined) {
+    await signIn("asker", other.id);
+    const asked = await send("POST", `/api/people/${user}/system-manager-request`, "asker", {
+      confirm: true,
+    });
+    expect(asked.status, asked.body).toBe(201);
+  }
+  await makeManager(user);
+}
+
 async function ask(as: string, user: UserId, action: string): Promise<string> {
   const asked = await send("POST", `/api/people/${user}/system-manager-removal`, as, {
     action,
@@ -118,6 +133,13 @@ beforeAll(async () => {
   await signIn("deputy", deputy);
   await signIn("third", third);
   await makeManager(deputy);
+  // S-290 (D-388): with two system managers, one asks and another confirms
+  // making a third; the deputy asks and the first account confirms.
+  await signIn("deputy", deputy);
+  const asked = await send("POST", `/api/people/${third}/system-manager-request`, "deputy", {
+    confirm: true,
+  });
+  expect(asked.status, asked.body).toBe(201);
   await makeManager(third);
   await signIn("deputy", deputy);
   await signIn("third", third);
@@ -385,7 +407,7 @@ describe("confirming a removal (T-150b)", () => {
     const four = await w.member(w.a, "Fourth");
     const five = await w.member(w.a, "Fifth");
     const six = await w.member(w.a, "Sixth");
-    for (const user of [four, five, six]) await makeManager(user);
+    for (const user of [four, five, six]) await makeManagerAsked(user);
     await signIn("four", four);
     // Two sign-ins of the same system manager, so nothing per session
     // serializes the two confirmations before their transactions.

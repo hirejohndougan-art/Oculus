@@ -428,6 +428,59 @@ describe("system managers on a person's page (T-150d)", () => {
     });
   });
 
+  it("asks to make a system manager while there are two, and confirms another's request (S-290)", async () => {
+    const sent = server(
+      SYSTEM,
+      { sessions: [] },
+      {
+        "GET /api/system-manager-removals": [200, { removals: [] }],
+        "GET /api/system-manager-requests": [200, { requests: [], secondNeeded: true }],
+        [`POST /api/people/${PERSON}/system-manager-request`]: [201, { requestId: REMOVAL }],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Ask to make a system manager…" }),
+    );
+    expect(screen.queryByRole("button", { name: "Make a system manager…" })).toBeNull();
+    const confirm = screen.getByRole("region", { name: "Ask another system manager to confirm?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Ask" }));
+    await screen.findByText(/every system manager is told by email/);
+    expect(sent.find((s) => s.path.endsWith("/system-manager-request"))?.body).toEqual({
+      confirm: true,
+    });
+    cleanup();
+
+    server(
+      SYSTEM,
+      { sessions: [] },
+      {
+        "GET /api/system-manager-removals": [200, { removals: [] }],
+        "GET /api/system-manager-requests": [
+          200,
+          {
+            secondNeeded: true,
+            requests: [
+              {
+                id: REMOVAL,
+                userId: PERSON,
+                requestedBy: OTHER,
+                requestedByName: "Other <i>Invented</i>",
+                requestedAt: "2026-12-07T10:00:00.000Z",
+                expiresAt: "2026-12-14T10:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    expect(await screen.findByText(/Other <i>Invented<\/i> asked/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm…" }));
+    expect(screen.getByRole("region", { name: "Make them a system manager?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel the request…" })).toBeTruthy();
+  });
+
   it("asks to disable a system manager, and offers no one-step disabling", async () => {
     const sent = server(
       SYSTEM,
