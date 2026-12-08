@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 00:25 CT — E2 — T-141d The player in the admin
+- Result: merged, not reviewed (branch autopilot/T-141d)
+- What changed: Play beside each recording on a record opens the browser's own player (its own chunk) with the captions as tracks, a transcript beside it that marks the line playing, seeks and can be searched, the chapters, and a link to a moment; people who may upload add and remove tracks there. The admin's CSP (and the .htaccess copy) gains `media-src 'self'`. Admin JS budget 504 → 516 KB (main had reached about 503 KB).
+- Decisions: D-363 amended
+- Review: none (not risky alone)
+- Gate: targeted: typecheck, Prettier, ESLint on changed files, all admin tests (97 files), api admin-files/siteground-static/admin-server, build, budgets, every e2e spec (13).
+- Next: T-141e waits for the page builder (T-131). E2 takes the next ready task in its sections.
+
 ## 2026-12-07 23:50 CT — E2 — S-362 One-request start-up back within its budget
 - Result: merged, not reviewed (branch autopilot/S-362)
 - What changed: roles.ts no longer imports sync-keys.ts (an on-demand module) for its table's grants; `npm run budgets` on main passes again (start-up 330 of 330).
