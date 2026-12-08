@@ -2738,6 +2738,31 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The same finding aid as a printable PDF for staff (T-152c, D-358):
+      // staff-only parts marked "Staff only", box and folder numbers drawn.
+      // Shares the EAD export's brake and its count of exports running.
+      method: "GET",
+      path: "/api/records/:id/finding-aid.pdf",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.printFindingAid>>;
+        try {
+          result = await service.printFindingAid(context, recordId(request));
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        return fileReply({
+          body: result.value.pdf,
+          size: result.value.pdf.byteLength,
+          mediaType: "application/pdf",
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
       // A MARC 21 record of an archival unit alone (T-135a, D-291):
       // `?format=marcxml` (default) or `mrc` (ISO 2709). Shares the EAD
       // export's rate bucket and its limit on exports at once: it reads the

@@ -22,6 +22,7 @@ export type {
   ReadRecord,
   RecordScreen,
   FindingAidFile,
+  FindingAidPrint,
   VersionSummary,
   VersionList,
   ReviewQueue,

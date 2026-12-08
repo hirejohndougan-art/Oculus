@@ -878,3 +878,53 @@ describe("FindingAidPdfCache (T-152b)", () => {
     expect(cache.size).toBe(1);
   });
 });
+
+describe("GET /api/records/:id/finding-aid.pdf for staff (T-152c)", () => {
+  // Its own session: staff exports are braked per session.
+  let token = "";
+  beforeAll(async () => {
+    token = (await fullSession(w.db, w.cataloger, w.a)).token;
+  });
+  function textOf(pdf: Buffer): string {
+    const raw = pdf.toString("latin1");
+    const out: string[] = [];
+    for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+      const body = Buffer.from(m[1] ?? "", "latin1");
+      let text: string;
+      try {
+        text = inflateSync(body).toString("latin1");
+      } catch {
+        text = body.toString("latin1");
+      }
+      for (const h of text.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+        out.push(new TextDecoder("windows-1252").decode(Buffer.from(h[1] ?? "", "hex")));
+      }
+    }
+    return out.join("\n");
+  }
+
+  it("gives the whole tree with staff-only parts marked", async () => {
+    const reply = await get("localhost", `/api/records/${id("fonds")}/finding-aid.pdf`, token);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-disposition"]).toContain("attachment");
+    expect(reply.rawPayload.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const text = textOf(reply.rawPayload);
+    expect(text).toContain("For staff.");
+    for (const name of ["fonds", "series", "file", "draftfile", "hidden"]) {
+      expect(text).toContain(`Invented ${name}`);
+    }
+    expect(text).toContain("STAFF appraisal of fonds.");
+    expect(text).toContain("Staff only");
+  });
+
+  it("refuses someone who can't view the unit, and the signed out", async () => {
+    for (const who of [tokens.other, tokens.stranger]) {
+      const reply = await get("localhost", `/api/records/${id("fonds")}/finding-aid.pdf`, who);
+      expect(reply.statusCode).toBeGreaterThanOrEqual(403);
+      expect(reply.rawPayload.subarray(0, 5).toString("latin1")).not.toBe("%PDF-");
+      expect(reply.body).not.toContain("Invented");
+    }
+    const signedOut = await get("localhost", `/api/records/${id("fonds")}/finding-aid.pdf`);
+    expect(signedOut.statusCode).toBe(401);
+  });
+});
