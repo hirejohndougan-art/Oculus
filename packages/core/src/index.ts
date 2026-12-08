@@ -859,6 +859,7 @@ export {
   secondStepMethodsOf,
   signInMethodsOf,
   passwordOnlyAllowed,
+  passwordOnlyForSetUp,
   onlyEmailedCodes,
   SIGN_IN_METHODS,
   validateSystemSettings,

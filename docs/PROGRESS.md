@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 23:45 CT — E2 — S-361 A recording's track changes in the change log
+- Result: merged, not reviewed (branch autopilot/S-361)
+- What changed: migration 0404 `recording_track_events`, written by a trigger on every track added, replaced or removed (and removed with its file); the audit trail shows them as `track` lines for people who may see the record's site.
+- Decisions: D-363 amended
+- Review: independent subagent: fixed the REVOKE on the trigger function (D-064: it broke `--no-privileges` restores and the backup test), the record look-up reading every file event, the actor's format and an insert-only guard; filed S-367 (a pre-existing cursor bug: sync key and footer-credit keys).
+- Gate: targeted: typecheck, Prettier, ESLint on changed files, db backup/migrate/fingerprints/roles/migration objects, admin people screens, api file reads (tracks and the trail, paged one line at a time).
+- Next: E2 takes T-141d (the player in the admin) if the session allows.
+
+## 2026-12-08 00:08 CT — J1 chat — S-366 Password only for unticked methods
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: with Password only ticked and a person's code method unticked, they sign in and re-enter with the password alone (their set-up kept); migration 0403; screens and guides say so
+- Decisions: D-342 amended (S-366)
+- Review: self-review only (a scheduled build run with its own review was refused)
+- Gate: typecheck, ESLint, Prettier, db:fingerprints and 350 targeted tests (19 files, with a throwaway database) passed with main merged in
+- Next: an independent security review (REVIEW-LATER)
+
 ## 2026-12-07 23:21 CT — E1 — T-168d (batch-E1-8)
 - Result: merged, not reviewed
 - What changed: "Accession this", an intake into an accession in one step.

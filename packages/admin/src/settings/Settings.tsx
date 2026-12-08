@@ -690,13 +690,16 @@ function SignInForm(props: {
         <p id="sign-in-ways-help" className={records.meta}>
           An emailed code is easier; an authenticator app is safer: anyone who can read a person's
           email, or who has the database's password, can pass an emailed code. People already set up
-          keep their method and must still use it. Emailed codes need Oculus's email to be set up.
+          keep their method and use it while it is ticked; with Password only ticked and their
+          method unticked, they sign in with the password alone (their set-up is kept for when it is
+          ticked again). Emailed codes need Oculus's email to be set up.
         </p>
         {methods.includes("password") ? (
           <Note tone="amber">
             With password only allowed, anyone who learns a staff member&apos;s password gets in:
-            nothing else is asked of people who haven&apos;t set up a code. Only people who set one
-            up still need it.
+            nothing else is asked of people who haven&apos;t set up a code, or whose method
+            (authenticator app or emailed code) is unticked here, system managers included. Only
+            people whose method is still ticked still need their code.
           </Note>
         ) : null}
         {methodsProblem ? (
@@ -743,7 +746,8 @@ type SignInMethod = "password" | "email" | "authenticator";
 const SIGN_IN_METHODS: readonly SignInMethod[] = ["password", "email", "authenticator"];
 
 const METHOD_LABELS: Readonly<Record<SignInMethod, string>> = {
-  password: "Password only (no code for people who haven't set one up)",
+  password:
+    "Password only (no code for people who haven't set one up, or whose method is unticked)",
   email: "Password and an emailed code",
   authenticator: "Password and a code from an authenticator app",
 };

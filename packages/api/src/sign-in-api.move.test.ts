@@ -426,10 +426,16 @@ describe("a rule with no authenticator (S-309)", () => {
     const person = await w.member(w.a, "PasswordRulePerson");
     await setUpByEmail(person);
     try {
+      // S-366: emailed codes unticked beside Password only, so their password
+      // alone signs them in, and nobody is told to move anywhere.
       await setRule(["password"]);
       const waiting = await password(person);
-      expect(waiting.body).toMatchObject({ next: "code", moveToAuthenticator: false });
+      expect(waiting.body).toMatchObject({ next: "signed_in" });
+      expect(waiting.body.moveToAuthenticator).not.toBe(true);
       await setRule(["password", "authenticator"]);
+      expect((await password(person)).body).toMatchObject({ next: "signed_in" });
+      // Without the password alone, the move to the app the rule allows.
+      await setRule(["authenticator"]);
       expect((await password(person)).body.moveToAuthenticator).toBe(true);
     } finally {
       await setRule("either");

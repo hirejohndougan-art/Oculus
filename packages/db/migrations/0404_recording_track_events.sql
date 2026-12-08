@@ -1,5 +1,5 @@
 -- A recording's track changes, kept for the change log (S-361, D-363
--- amended; tracks are 0401's).
+-- amended; tracks are 0401's). Numbered 0404 (built as 0402): main reached 0403 first.
 --
 -- STAFF ONLY: the public reader (D-080) has no privilege here.
 --

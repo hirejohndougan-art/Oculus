@@ -6,6 +6,7 @@ import {
   allowedSecondStepMethods,
   onlyEmailedCodes,
   passwordOnlyAllowed,
+  passwordOnlyForSetUp,
   secondStepMethodsOf,
   signInMethodsOf,
   validateSystemSettings,
@@ -100,5 +101,28 @@ describe("the allowed sign-in methods", () => {
     expect(onlyEmailedCodes(["email"])).toBe(true);
     expect(onlyEmailedCodes(["password", "email"])).toBe(false);
     expect(onlyEmailedCodes("either")).toBe(false);
+  });
+});
+
+describe("the password alone for a set-up whose method is unticked (S-366)", () => {
+  it("lets in someone with no set-up, or whose method the rule leaves out, only with password ticked", () => {
+    expect(passwordOnlyForSetUp(["password"], null)).toBe(true);
+    expect(passwordOnlyForSetUp(["password"], "authenticator")).toBe(true);
+    expect(passwordOnlyForSetUp(["password"], "email")).toBe(true);
+    expect(passwordOnlyForSetUp(["password", "authenticator"], "authenticator")).toBe(false);
+    expect(passwordOnlyForSetUp(["password", "authenticator"], "email")).toBe(true);
+    expect(passwordOnlyForSetUp(["password", "email"], "email")).toBe(false);
+    expect(passwordOnlyForSetUp(["password", "email"], "authenticator")).toBe(true);
+    for (const rule of [
+      "either",
+      "authenticator",
+      "email",
+      ["authenticator"],
+      ["email"],
+    ] as const) {
+      for (const setUp of [null, "authenticator", "email"] as const) {
+        expect(passwordOnlyForSetUp(rule, setUp)).toBe(false);
+      }
+    }
   });
 });

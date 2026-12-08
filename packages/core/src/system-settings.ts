@@ -100,6 +100,23 @@ export function passwordOnlyAllowed(rule: SecondStepRule): boolean {
 }
 
 /**
+ * Whether someone signs in with the password alone under `rule` (S-366,
+ * D-342's amendment; John, 2026-12-07: "Choosing password alone should let
+ * me in when I change to that option in settings"): the rule allows the
+ * password alone, and they have no set-up in use or the method of theirs
+ * (`authenticator` for an app, `email` for emailed codes) is no longer
+ * allowed. While their method is still allowed they keep using it. The
+ * database decides again when the pass is written (0403).
+ */
+export function passwordOnlyForSetUp(
+  rule: SecondStepRule,
+  setUp: "authenticator" | "email" | null,
+): boolean {
+  const methods = signInMethodsOf(rule);
+  return methods.includes("password") && (setUp === null || !methods.includes(setUp));
+}
+
+/**
  * Whether the rule allows emailed codes and nothing else (no password
  * alone, no authenticator): refused while Oculus's email isn't set up
  * (T-104b), since then nobody could set up.

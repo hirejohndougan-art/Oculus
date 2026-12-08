@@ -663,7 +663,7 @@ export type AuditEntry =
       /**
        * A recording's caption, subtitle, description or chapter track added,
        * replaced or removed, or removed with its file (S-361, D-363), from
-       * the tracks' own log (0402); scoped like file events.
+       * the tracks' own log (0404); scoped like file events.
        */
       readonly type: "track";
       readonly at: string;

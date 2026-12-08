@@ -7,7 +7,7 @@
 // every one of those is refused; and "emailed code only" in the new form is
 // refused while mail isn't set up. Every person is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { UserId } from "@oculus/core";
+import { totpAt, type UserId } from "@oculus/core";
 import { readSystemSettings, sql, writeSystemSettings } from "@oculus/db";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { TEST_PASSWORD } from "../../service/src/people.fixtures.js";
@@ -196,6 +196,26 @@ describe("the password alone over HTTP", () => {
     const refused = await send("POST", "/api/sign-in/password", {}, waiting);
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toEqual({ error: "code_required" });
+  });
+
+  it("signs in someone with an authenticator with the password alone once only Password only is ticked (S-366, John 2026-12-07)", async () => {
+    await setRule(["password"]);
+    const person = await w.member(w.a, "AuthenticatorAfterwards");
+    const factor = await giveTestFactor(w.db, keys, person, 2);
+    // "Choosing password alone should let me in when I change to that option in settings."
+    const signedIn = await password(person);
+    expect(signedIn.body.next).toBe("signed_in");
+    // With the authenticator ticked again, the code again, and it still works.
+    await setRule(["password", "authenticator"]);
+    const waiting = await password(person);
+    expect(waiting.body.next).toBe("code");
+    const code = await send(
+      "POST",
+      "/api/sign-in/code",
+      { code: totpAt(factor.secret, Math.floor(Date.now() / 1000)) },
+      waiting,
+    );
+    expect(code.statusCode).toBe(200);
   });
 
   it("is refused once the rule no longer allows it, for new sign-ins and re-entry", async () => {
