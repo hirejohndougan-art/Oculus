@@ -9,7 +9,6 @@ import { grantWriterRole } from "./roles.js";
 import {
   adoptBackupFile,
   backupFileName,
-  backupFileTime,
   backupSettingsProblem,
   backupsBeyond,
   beatBackupRun,
@@ -24,7 +23,8 @@ import {
   nextScheduledAt,
   readBackupSettings,
   requestBackup,
-  unrecordedBackupFiles,
+  planBackupFile,
+  unadoptedBackupRuns,
   writeBackupSettings,
   zonedInstant,
   type BackupSettings,
@@ -279,27 +279,46 @@ describe("claiming runs", () => {
     if (!next.claimed) throw new Error("unreachable");
     await finishBackupRun(db, next.run.id, { outcome: "failed", errorCode: "no_tools" });
 
+    await finishBackupRun(db, claim.run.id, {
+      outcome: "interrupted",
+      errorCode: "interrupted",
+    });
+    // A run names its file before making it; only an open run without one.
     const name = backupFileName("database", now, "0000abcd");
-    expect(backupFileTime(name)?.toISOString()).toBe("2026-12-07T10:00:00.000Z");
-    expect(backupFileTime("x")).toBeUndefined();
-    expect(await unrecordedBackupFiles(db, [name, "notes.txt"])).toEqual([name]);
-    // A full backup's file never goes to a database run; one far in time to none.
-    expect(await adoptBackupFile(db, backupFileName("full", now, "0000abce"), 3)).toBe(false);
-    const far = backupFileName("database", new Date("2026-12-07T11:00:00Z"), "0000abcf");
-    expect(await adoptBackupFile(db, far, 3)).toBe(false);
-    expect(await adoptBackupFile(db, name, 42)).toBe(true);
-    expect(await adoptBackupFile(db, name, 42)).toBe(false);
-    expect(await unrecordedBackupFiles(db, [name])).toEqual([]);
+    expect(await planBackupFile(db, claim.run.id, name)).toBe(false);
+    expect(await unadoptedBackupRuns(db)).toEqual([]);
+    await owner.execute(sql`UPDATE public.backup_runs SET file_name = ${name}
+      WHERE id = ${claim.run.id}::uuid`);
+    // A planned name isn't shown until the file is recorded.
+    expect((await listBackupRuns(db)).find((r) => r.id === claim.run.id)?.fileName).toBeUndefined();
+    expect(await unadoptedBackupRuns(db)).toEqual([{ id: claim.run.id, fileName: name }]);
+    expect(await adoptBackupFile(db, next.run.id, 3)).toBe(false);
+    expect(await adoptBackupFile(db, claim.run.id, 42)).toBe(true);
+    expect(await adoptBackupFile(db, claim.run.id, 42)).toBe(false);
+    expect(await unadoptedBackupRuns(db)).toEqual([]);
     const runs = await listBackupRuns(db);
     expect(runs.find((r) => r.id === claim.run.id)).toMatchObject({
       outcome: "ok",
       fileName: name,
       bytes: 42,
     });
-    // A failed run is never adopted, nor a malformed name.
-    const other = backupFileName("database", now, "0000abd0");
-    expect(await adoptBackupFile(db, other, 1)).toBe(false);
-    await expect(adoptBackupFile(db, "../x.oculus-backup", 1)).rejects.toThrow(TypeError);
+    // The slow process finishing later with its own name changes nothing; another name is refused.
+    await finishBackupRun(db, claim.run.id, { outcome: "ok", fileName: name, bytes: 42 });
+    await requestBackup(db, "database", ROOT);
+    const third = await claimBackupRun(db, now);
+    if (!third.claimed) throw new Error("unreachable");
+    const planned = backupFileName("database", now, "0000abd0");
+    expect(await planBackupFile(db, third.run.id, planned)).toBe(true);
+    expect(await planBackupFile(db, third.run.id, planned)).toBe(false);
+    await finishBackupRun(db, third.run.id, {
+      outcome: "ok",
+      fileName: backupFileName("database", now, "0000abd1"),
+      bytes: 1,
+    });
+    expect((await listBackupRuns(db)).find((r) => r.id === third.run.id)?.outcome).toBeUndefined();
+    await finishBackupRun(db, third.run.id, { outcome: "ok", fileName: planned, bytes: 1 });
+    expect((await listBackupRuns(db)).find((r) => r.id === third.run.id)?.fileName).toBe(planned);
+    await expect(adoptBackupFile(db, "../x", 1)).rejects.toThrow(TypeError);
   });
 
   it("lists the backups beyond the newest kept, and marks them removed", async () => {

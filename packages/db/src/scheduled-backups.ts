@@ -415,7 +415,8 @@ function runOf(r: RunRow): BackupRun {
     startedAt: new Date(Number(r.started_ms)),
     ...(finishedAt === undefined ? {} : { finishedAt }),
     ...(r.outcome === null ? {} : { outcome: r.outcome }),
-    ...(r.file_name === null ? {} : { fileName: r.file_name }),
+    // A planned name (planBackupFile) is shown only once the file is recorded.
+    ...(r.file_name === null || r.outcome !== "ok" ? {} : { fileName: r.file_name }),
     ...(r.byte_count === null ? {} : { bytes: Number(r.byte_count) }),
     ...(r.error_code === null ? {} : { errorCode: r.error_code }),
     ...(removedAt === undefined ? {} : { removedAt }),
@@ -557,7 +558,8 @@ export async function finishBackupRun(
         SET finished_at = clock_timestamp(), outcome = 'ok', file_name = ${result.fileName},
           byte_count = ${result.bytes}::bigint, error_code = NULL
       WHERE id = ${id}::uuid
-        AND (finished_at IS NULL OR (outcome = 'interrupted' AND file_name IS NULL))`);
+        AND (file_name IS NULL OR file_name = ${result.fileName})
+        AND (finished_at IS NULL OR (outcome = 'interrupted' AND byte_count IS NULL))`);
     return;
   }
   const code = ERROR_CODE.test(result.errorCode) ? result.errorCode : "failed";
@@ -567,69 +569,58 @@ export async function finishBackupRun(
     WHERE id = ${id}::uuid AND finished_at IS NULL`);
 }
 
-/** The time in a backup file's name (to the second, UTC), or undefined. */
-export function backupFileTime(name: string): Date | undefined {
-  const m =
-    /^oculus-(?:database|full)-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-/.exec(
-      name,
-    );
-  if (m === null || !isBackupFileName(name)) return undefined;
-  const [, y = "", mo = "", d = "", h = "", mi = "", se = ""] = m;
-  const when = new Date(`${y}-${mo}-${d}T${h}:${mi}:${se}Z`);
-  return Number.isNaN(when.getTime()) ? undefined : when;
-}
-
-/** Of `names`, those no run records (S-228). */
-export async function unrecordedBackupFiles(
+/**
+ * Writes the name a claimed run's file will have on the run before the file
+ * is made (S-228), so a file put in place by a process killed before it
+ * could record it belongs to exactly one run: never guessed by time, and
+ * never another install's file in a shared folder. False when the run is no
+ * longer open or already has a name. Only a good run shows its name.
+ */
+export async function planBackupFile(
   db: Queryable,
-  names: readonly string[],
-): Promise<readonly string[]> {
-  const ours = names.filter(isBackupFileName);
-  if (ours.length === 0) return [];
-  const rows = await db.rows<{ file_name: string }>(sql`
-    SELECT file_name FROM public.backup_runs WHERE file_name = ANY(${ours}::text[])`);
-  const known = new Set(rows.map((r) => r.file_name));
-  return ours.filter((n) => !known.has(n));
+  id: string,
+  fileName: string,
+): Promise<boolean> {
+  if (!isUserId(id) || !isBackupFileName(fileName)) throw new TypeError("a malformed run");
+  const n = await db.execute(sql`
+    UPDATE public.backup_runs SET file_name = ${fileName}
+    WHERE id = ${id}::uuid AND finished_at IS NULL AND file_name IS NULL`);
+  return n > 0;
 }
-
-/** How far a file's name time may be from its run's start to be taken as that run's. */
-export const ADOPT_WINDOW_MINUTES = 15;
 
 /**
- * Adopts a finished backup file no run records (S-228): its process was
- * killed after putting the file in place and before recording it, so its
- * run was closed as interrupted with no file. The run taken is that kind's
- * interrupted run with no file whose start is nearest the name's time,
- * within `ADOPT_WINDOW_MINUTES`; it becomes a good run with this file, so
- * the number kept counts it and the oldest are deleted as usual. False
- * when no such run exists (the file is left alone: after a restore from
- * an older backup, newer files are unrecorded too and must not be lost).
+ * Interrupted runs that had named their file (planBackupFile) but never
+ * recorded it: the file may be in place, finished, with nobody counting it.
+ * Started in the last week, newest first, at most 20.
  */
-export async function adoptBackupFile(
+export async function unadoptedBackupRuns(
   db: Queryable,
-  fileName: string,
-  bytes: number,
-): Promise<boolean> {
-  const when = backupFileTime(fileName);
-  if (when === undefined || !Number.isSafeInteger(bytes) || bytes < 0) {
-    throw new TypeError("a malformed backup file");
+): Promise<readonly { readonly id: string; readonly fileName: string }[]> {
+  const rows = await db.rows<{ id: string; file_name: string }>(sql`
+    SELECT id::text AS id, file_name FROM public.backup_runs
+    WHERE outcome = 'interrupted' AND file_name IS NOT NULL AND byte_count IS NULL
+      AND started_at > clock_timestamp() - interval '7 days'
+    ORDER BY started_at DESC, id LIMIT 20`);
+  return rows
+    .filter((r) => isBackupFileName(r.file_name))
+    .map((r) => ({ id: r.id, fileName: r.file_name }));
+}
+
+/**
+ * Adopts the finished file of an interrupted run that had named it (S-228):
+ * the run becomes a good one with the file's size, so the number kept
+ * counts it and the oldest are deleted as usual. False when the run isn't
+ * such a run (any more).
+ */
+export async function adoptBackupFile(db: Queryable, id: string, bytes: number): Promise<boolean> {
+  if (!isUserId(id) || !Number.isSafeInteger(bytes) || bytes < 0) {
+    throw new TypeError("a malformed run result");
   }
-  const kind: BackupKind = fileName.startsWith("oculus-full-") ? "full" : "database";
   const n = await db.execute(sql`
     UPDATE public.backup_runs
-      SET outcome = 'ok', file_name = ${fileName}, byte_count = ${bytes}::bigint, error_code = NULL
-    WHERE id = (
-      SELECT id FROM public.backup_runs
-      WHERE kind = ${kind} AND outcome = 'interrupted' AND file_name IS NULL
-        AND started_at BETWEEN ${when.toISOString()}::timestamptz
-              - make_interval(mins => ${ADOPT_WINDOW_MINUTES}::integer)
-          AND ${when.toISOString()}::timestamptz
-              + make_interval(mins => ${ADOPT_WINDOW_MINUTES}::integer)
-        AND NOT EXISTS (SELECT 1 FROM public.backup_runs WHERE file_name = ${fileName})
-      ORDER BY abs(extract(epoch FROM started_at - ${when.toISOString()}::timestamptz)), id
-      LIMIT 1
-      FOR UPDATE)
-      AND outcome = 'interrupted' AND file_name IS NULL`);
+      SET outcome = 'ok', byte_count = ${bytes}::bigint, error_code = NULL
+    WHERE id = ${id}::uuid AND outcome = 'interrupted' AND file_name IS NOT NULL
+      AND byte_count IS NULL`);
   return n > 0;
 }
 
