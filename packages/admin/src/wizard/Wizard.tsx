@@ -18,7 +18,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 import { WizardDraftKeeper, readWizardDraft } from "./drafts";
+import { wizardEntry } from "./registry";
 import {
   REVIEW_STEP,
   markNotSure,
@@ -78,6 +80,10 @@ export interface WizardProps<A> {
   readonly save: (answers: A, notSure: readonly string[]) => Promise<SavedRecord>;
   /** Offer "Save and start the next" (working through a batch), with these words. */
   readonly nextLabel?: string;
+  /** What the wizard makes, in the "Saved ..." line and on the save button ("a draft record"). */
+  readonly madeWhat?: string;
+  /** The save button's words; default "Save as a draft record". */
+  readonly saveLabel?: string;
 }
 
 export function Wizard<A>(props: WizardProps<A>) {
@@ -241,7 +247,8 @@ export function Wizard<A>(props: WizardProps<A>) {
   const savedNote =
     saved === undefined ? null : (
       <Note tone="green">
-        Saved {saved.title} as a draft record.{" "}
+        Saved {saved.title}
+        {props.madeWhat === "" ? "" : ` as ${props.madeWhat ?? "a draft record"}`}.{" "}
         {saved.href === undefined ? null : <TextLink href={saved.href}>Open it</TextLink>}
       </Note>
     );
@@ -271,6 +278,7 @@ export function Wizard<A>(props: WizardProps<A>) {
     );
   }
 
+  const icons = wizardEntry(props.wizard)?.icons ?? [];
   const fullFormButton = (
     <Button
       variant="link"
@@ -286,6 +294,7 @@ export function Wizard<A>(props: WizardProps<A>) {
     <div>
       <div className={styles.header}>
         <div>
+          {icons.length === 0 ? null : <EmptyPicture icons={icons} />}
           <TextLink href={`/sites/${siteId}/wizards`}>← Unfinished wizards</TextLink>
           <h1 className={styles.pageTitle}>{props.title}</h1>
           <p className={styles.lead}>{props.lead}</p>
@@ -481,7 +490,7 @@ function Review<A>(
             props.finish(false);
           }}
         >
-          Save as a draft record
+          {props.saveLabel ?? "Save as a draft record"}
         </Button>
         {props.nextLabel === undefined ? null : (
           <Button

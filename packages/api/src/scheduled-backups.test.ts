@@ -6,9 +6,10 @@
 import {
   chmodSync,
   existsSync,
+  readFileSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
+  readdirSync as listAll,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -32,6 +33,8 @@ import {
   backupPlace,
   HEARTBEAT_GIVE_UP_MS,
   keptBackupPath,
+  OWNER_MARKER,
+  removeFailedFiles,
   runDueBackup,
   type MakeBackup,
 } from "./scheduled-backups.js";
@@ -65,6 +68,8 @@ const env = () => ({
   OCULUS_FILES_DIR: join(home, "files"),
 });
 const appDir = () => join(home, "app");
+/** The folder's files, without the mark that names the install that owns it (S-392). */
+const listing = (dir: string): string[] => listAll(dir).filter((n) => n !== OWNER_MARKER);
 
 /** A stand-in backup: writes a few bytes, as backup.ts would (0600, never overwriting). */
 const fake: MakeBackup = ({ file }) => {
@@ -99,6 +104,39 @@ describe("where backups may go", () => {
     mkdirSync(join(home, "public_html"), { mode: 0o700 });
     symlinkSync(join(home, "public_html"), join(home, "sneaky"));
     expect(at(join(home, "sneaky", "backups"))).toMatchObject({ problem: "folder_public" });
+  });
+
+  it("marks the folder with the first install to use it, and refuses another install (S-392)", () => {
+    const live = { ...env(), OCULUS_BACKUP_DATABASE_URL: "postgresql://owner@db.example.org/live" };
+    const staging = {
+      ...env(),
+      OCULUS_BACKUP_DATABASE_URL: "postgresql://other:secret@db.example.org/staging",
+    };
+    mkdirSync(join(home, "backups"), { mode: 0o700 });
+    // Looking at a folder (the Backups tab) makes no mark.
+    expect(backupPlace(live, { appDir: appDir(), make: false })).toEqual({
+      dir: join(home, "backups"),
+    });
+    expect(existsSync(join(home, "backups", OWNER_MARKER))).toBe(false);
+    expect(backupPlace(live, { appDir: appDir() })).toEqual({ dir: join(home, "backups") });
+    expect(existsSync(join(home, "backups", OWNER_MARKER))).toBe(true);
+    // The mark holds a hash, never the connection or its password.
+    const text = readFileSync(join(home, "backups", OWNER_MARKER), "utf8");
+    expect(text).toMatch(/^\{"install":"[0-9a-f]{16}"\}\n$/);
+    // The same install again, even with another user or password, is fine.
+    const renewed = {
+      ...live,
+      OCULUS_BACKUP_DATABASE_URL: "postgresql://x:y@DB.example.org:5432/live",
+    };
+    expect(backupPlace(renewed, { appDir: appDir() })).toEqual({ dir: join(home, "backups") });
+    // A copy on another database is refused, in the tab and in the job.
+    expect(backupPlace(staging, { appDir: appDir(), make: false })).toMatchObject({
+      problem: "folder_shared",
+    });
+    expect(backupPlace(staging, { appDir: appDir() })).toMatchObject({ problem: "folder_shared" });
+    // A mark that isn't one is treated as none and made again.
+    writeFileSync(join(home, "backups", OWNER_MARKER), "not json");
+    expect(backupPlace(staging, { appDir: appDir() })).toEqual({ dir: join(home, "backups") });
   });
 
   it("finds a kept backup only by a name Oculus makes, directly in the folder", async () => {
@@ -150,9 +188,9 @@ describe("the background job", () => {
         now: () => new Date(Date.UTC(2026, 11, 7, 10, i)),
       });
       expect(tick).toMatchObject({ ran: true, outcome: "ok" });
-      names.push(...readdirSync(join(home, "backups")).filter((n) => !names.includes(n)));
+      names.push(...listing(join(home, "backups")).filter((n) => !names.includes(n)));
     }
-    const left = readdirSync(join(home, "backups")).sort();
+    const left = listing(join(home, "backups")).sort();
     expect(left).toHaveLength(2);
     expect(left).not.toContain(names[0]);
     const runs = await w.db.rows<{ removed: boolean }>(
@@ -246,7 +284,7 @@ describe("the background job", () => {
     });
     expect(tick).toMatchObject({ ran: true, outcome: "ok" });
     expect(problems()).toEqual(["interrupted"]);
-    const left = readdirSync(dir);
+    const left = listing(dir);
     expect(left).not.toContain(old);
     expect(left).toContain(fresh);
     expect(left).toContain(other);
@@ -284,7 +322,7 @@ describe("the background job", () => {
     });
     expect(problems()).toEqual([]);
     expect(tick).toMatchObject({ ran: true, outcome: "ok" });
-    const [name] = readdirSync(join(home, "backups"));
+    const [name] = listing(join(home, "backups"));
     expect(name).toMatch(/^oculus-full-.*\.oculus-full\.tar$/);
     const list = execFileSync("tar", ["-tf", join(home, "backups", name ?? "")], {
       encoding: "utf8",
@@ -379,7 +417,7 @@ describe("a run that can't beat, and a file never recorded (S-228)", () => {
     });
     expect(tick).toMatchObject({ ran: true, outcome: "failed" });
     expect(problems()).toEqual(["heartbeat_lost"]);
-    expect(readdirSync(join(home, "backups"))).toEqual([]);
+    expect(listing(join(home, "backups"))).toEqual([]);
   });
 
   it("adopts the file a killed run named, and never another install's", async () => {
@@ -431,7 +469,7 @@ describe("a run that can't beat, and a file never recorded (S-228)", () => {
     expect(runs).toHaveLength(2);
     expect(runs.map((r) => r.file_name)).not.toContain(neighbour);
     expect(runs.map((r) => r.file_name)).not.toContain(linked);
-    const left = readdirSync(dir);
+    const left = listing(dir);
     expect(left).toContain(neighbour);
     expect(left).toContain(orphan);
   });
@@ -453,8 +491,34 @@ describe("a run that can't beat, and a file never recorded (S-228)", () => {
       make: peek,
       appDir: appDir(),
     });
-    const [name] = readdirSync(join(home, "backups"));
+    const [name] = listing(join(home, "backups"));
     expect(planned).toBe(name);
+  });
+
+  it("removes the file of a run recorded as failed, and only what that run named (S-392)", async () => {
+    const dir = join(home, "backups");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const named = "oculus-database-20261205T083000Z-0a1b2c3d.oculus-backup";
+    const fresh = "oculus-database-20261205T083100Z-0a1b2c3e.oculus-backup";
+    const theirs = "oculus-database-20261205T083200Z-0a1b2c3f.oculus-backup";
+    const linked = "oculus-database-20261205T083300Z-0a1b2c40.oculus-backup";
+    for (const n of [named, fresh, linked]) {
+      await w.db.execute(sql`INSERT INTO public.backup_runs
+        (id, kind, started_at, heartbeat_at, finished_at, outcome, error_code, file_name)
+        VALUES (gen_random_uuid(), 'database', clock_timestamp() - interval '1 day',
+                clock_timestamp() - interval '1 day', clock_timestamp() - interval '1 day',
+                'failed', 'write_failed', ${n})`);
+    }
+    writeFileSync(join(dir, named), "half");
+    writeFileSync(join(dir, fresh), "still being written?");
+    writeFileSync(join(dir, theirs), "another install's backup");
+    writeFileSync(join(home, "secret"), "x");
+    symlinkSync(join(home, "secret"), join(dir, linked));
+    const old = new Date("2026-12-05T08:40:00Z");
+    for (const n of [named, theirs]) utimesSync(join(dir, n), old, old);
+    expect(await removeFailedFiles(db, dir, () => undefined)).toBe(1);
+    expect(listing(dir).sort()).toEqual([fresh, linked, theirs].sort());
+    expect(existsSync(join(home, "secret"))).toBe(true);
   });
 
   it("gives up counting from the claim, not after the clean-up", async () => {

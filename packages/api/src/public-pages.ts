@@ -2114,7 +2114,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
                   <a href="${searchHref("", { type: t.value })}"
                     ><img
                       class="home-tile-icon"
-                      src="/site/artifact-icons/${artifactIconFor(facetLabel("type", t.value))}.svg"
+                      src="/site/artifact-icons/${categoryIconFor(look.search, t.value, facetLabel("type", t.value))}.svg"
                       alt=""
                       width="48"
                       height="48"
@@ -2140,7 +2140,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
             <h2 id="home-recent">Recent additions</h2>
             <a href="/browse">Browse everything</a>
           </div>
-          ${homeCards(home.recent)}
+          ${homeCards(home.recent, look.search)}
         </section>`;
   const random =
     home.random === undefined || home.random.length === 0
@@ -2150,7 +2150,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
             <h2 id="home-random">From the collection</h2>
             <a href="/browse">Browse everything</a>
           </div>
-          ${homeCards(home.random)}
+          ${homeCards(home.random, look.search)}
         </section>`;
   const decades = decadesBlockHtml("Browse by decade", home.facets?.decades);
   return pageReply(
@@ -2164,8 +2164,21 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
   );
 }
 
+/**
+ * The icon a browse category shows (T-124i): the site's own choice for the
+ * record type, else the name-based guess.
+ */
+function categoryIconFor(
+  search: SiteSearchSettings | undefined,
+  type: string,
+  label: string,
+): string {
+  const chosen = search?.categoryIcons?.[type];
+  return chosen !== undefined && isArtifactIconId(chosen) ? chosen : artifactIconFor(label);
+}
+
 /** The home page's picture cards (T-113, S-189). */
-function homeCards(cards: readonly HomeCard[]): SafeHtml {
+function homeCards(cards: readonly HomeCard[], search?: SiteSearchSettings): SafeHtml {
   return html`<ul class="home-cards">
     ${cards.map(
       (e) =>
@@ -2177,7 +2190,7 @@ function homeCards(cards: readonly HomeCard[]): SafeHtml {
                 : e.fileId === undefined
                   ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"
                       ><img
-                        src="/site/artifact-icons/${artifactIconFor(e.type === undefined ? "" : facetLabel("type", e.type))}.svg"
+                        src="/site/artifact-icons/${categoryIconFor(search, e.type ?? "", e.type === undefined ? "" : facetLabel("type", e.type))}.svg"
                         alt=""
                         width="64"
                         height="64"
@@ -2804,7 +2817,7 @@ export function browsePage(
   const list =
     cards.length === 0
       ? html`<p class="muted">${page === 1 ? listing.none : "There are no more records."}</p>`
-      : homeCards(cards);
+      : homeCards(cards, look.search);
   return pageReply(
     200,
     layout(look, {
@@ -5596,7 +5609,7 @@ export function publicPages(options: PublicPageOptions): {
                 : "browse");
           const draw: SearchDrawing = {
             layout: (page) => layout(look, page),
-            cards: (cards) => homeCards(cards),
+            cards: (cards) => homeCards(cards, look.search),
             pageNumbers: (page, pages, href) => pageNumbers(page, pages, href),
             scriptSrc: `/site/search.js?v=${SEARCH_VERSION}`,
           };

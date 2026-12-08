@@ -17,6 +17,7 @@ import { Button, Note } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
+import { CategoryIcons } from "./CategoryIcons";
 import { reasonsAt } from "./links";
 
 /** The longest description (core's `MAX_SITE_DESCRIPTION`). */
@@ -27,6 +28,8 @@ export type SiteIndexing = "allow" | "ask_not";
 export interface SiteSearchSettings {
   readonly indexing: SiteIndexing;
   readonly description: string;
+  /** A record type's key to the artifact icon its browse category shows (T-124i). */
+  readonly categoryIcons?: Readonly<Record<string, string>>;
 }
 
 export interface SiteSearchView {
@@ -67,6 +70,9 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
   const [version, setVersion] = useState(props.start.version);
   const [indexing, setIndexing] = useState<SiteIndexing>(props.start.settings.indexing);
   const [description, setDescription] = useState(props.start.settings.description);
+  const [categoryIcons, setCategoryIcons] = useState<Readonly<Record<string, string>>>(
+    props.start.settings.categoryIcons ?? {},
+  );
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: (body: SiteSearchSettings) =>
@@ -81,13 +87,18 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
     event.preventDefault();
     setSaved(false);
     save.mutate(
-      { indexing, description },
+      {
+        indexing,
+        description,
+        ...(Object.keys(categoryIcons).length === 0 ? {} : { categoryIcons }),
+      },
       {
         onSuccess: (reply) => {
           queries.setQueryData(siteSearchKey(siteId), reply);
           setVersion(reply.version);
           setIndexing(reply.settings.indexing);
           setDescription(reply.settings.description);
+          setCategoryIcons(reply.settings.categoryIcons ?? {});
           setSaved(true);
         },
       },
@@ -128,6 +139,14 @@ function SearchForm(props: { readonly siteId: string; readonly start: SiteSearch
         onChange={(value) => {
           setSaved(false);
           setDescription(value);
+        }}
+      />
+      <CategoryIcons
+        siteId={siteId}
+        value={categoryIcons}
+        onChange={(next) => {
+          setSaved(false);
+          setCategoryIcons(next);
         }}
       />
       <Problems error={save.error} />

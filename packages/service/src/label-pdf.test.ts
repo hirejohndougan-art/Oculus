@@ -1,5 +1,6 @@
 import { inflateSync } from "node:zlib";
 import { PDFDocument, PDFRawStream, PDFName, PDFArray, PDFRef } from "pdf-lib";
+import { encode as encodeQr } from "uqr";
 import { describe, expect, it } from "vitest";
 import { code128Widths } from "./code128.js";
 import { LABEL_STOCKS, MAX_LABELS, MIN_MODULE, labelSheetPdf, labelStock } from "./label-pdf.js";
@@ -151,5 +152,49 @@ describe("label sheets (T-133d)", () => {
       });
       expect(made.labels).toBe(1);
     }
+  });
+});
+
+describe("QR codes on labels (T-166)", () => {
+  const stock = labelStock("avery-5163");
+  const base = { heading: "1975.12.3", lines: ["Invented lantern"], barcode: "1975.12.3" };
+  const address = "https://archive.example.org/records/b1111111-1111-4111-8111-111111111111";
+
+  it("draws the address's own modules, and still the barcode, beside the text", async () => {
+    if (stock === undefined) throw new Error("stock");
+    const plain = await labelSheetPdf({ stock, start: 1, labels: [base], title: "t", madeAt });
+    const withQr = await labelSheetPdf({
+      stock,
+      start: 1,
+      labels: [{ ...base, qr: address }],
+      title: "t",
+      madeAt,
+    });
+    expect(withQr.withoutQr).toBe(0);
+    expect(withQr.withoutBarcode).toBe(0);
+    const dark = encodeQr(address, { ecc: "M", border: 0 }).data.flat().filter(Boolean).length;
+    const before = (await rectangles(plain.pdf, 0)).length;
+    const after = await rectangles(withQr.pdf, 0);
+    expect(after.length - before).toBe(dark);
+    // Every module is a square, and the code sits inside the label's right half.
+    const squares = after.filter((r) => Math.abs((r[2] ?? 0) - (r[3] ?? 1)) < 1e-6);
+    expect(squares.length).toBeGreaterThanOrEqual(dark);
+  });
+
+  it("counts a wanted code that has no address or is too long, and draws none", async () => {
+    if (stock === undefined) throw new Error("stock");
+    const none = await labelSheetPdf({
+      stock,
+      start: 1,
+      labels: [
+        { ...base, qr: null },
+        { ...base, qr: `https://archive.example.org/${"a".repeat(200)}` },
+        base,
+      ],
+      title: "t",
+      madeAt,
+    });
+    expect(none.withoutQr).toBe(2);
+    expect(none.labels).toBe(3);
   });
 });

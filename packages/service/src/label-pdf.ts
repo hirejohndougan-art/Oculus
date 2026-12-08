@@ -28,6 +28,7 @@ import {
   rgb,
   setFillingRgbColor,
 } from "pdf-lib";
+import { encode as encodeQr } from "uqr";
 import { CODE128_QUIET_ZONE, code128Widths } from "./code128.js";
 import { facesFor, runsOf, widthOf, type Face } from "./deed-pdf.js";
 
@@ -98,6 +99,12 @@ export interface Label {
   readonly lines: readonly string[];
   /** What the barcode carries, printed under it; null for no barcode. */
   readonly barcode: string | null;
+  /**
+   * The address a QR code on the label opens (T-166): the record's own
+   * public address, never anything private; absent for no QR code, null when
+   * one was wanted but the record has no public address.
+   */
+  readonly qr?: string | null;
 }
 
 export interface LabelSheetInput {
@@ -115,7 +122,16 @@ export interface LabelSheet {
   readonly labels: number;
   /** Labels whose barcode text was too long for the label, or not ASCII, so printed as words only. */
   readonly withoutBarcode: number;
+  /** Labels asked to carry a QR code that could not (address too long for the label). */
+  readonly withoutQr: number;
 }
+
+/** The longest address a QR code on a label carries (version 8 at level M holds 152 bytes). */
+export const MAX_QR_TEXT = 150;
+/** The largest side of a QR code on a label, and the least a printer and a phone read. */
+const MAX_QR_SIDE = 0.8 * INCH;
+const MIN_QR_MODULE = 0.012 * INCH;
+const QR_GAP = 0.08 * INCH;
 
 /** The thinnest module drawn: 7.5 thousandths of an inch. */
 export const MIN_MODULE = 0.0075 * INCH;
@@ -171,6 +187,8 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
       .filter((x) => x !== "")
       .slice(0, 3),
     barcode: l.barcode === null ? null : clean(l.barcode),
+    qr: l.qr === undefined || l.qr === null || l.qr.length > MAX_QR_TEXT ? null : l.qr,
+    qrAsked: l.qr !== undefined,
   }));
 
   const doc = await PDFDocument.create();
@@ -198,6 +216,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
   const innerWidth = sheet.labelWidth - 2 * PADDING;
 
   let withoutBarcode = 0;
+  let withoutQr = 0;
   let page = doc.addPage([sheet.pageWidth, sheet.pageHeight]);
   let slot = input.start - 1;
 
@@ -221,14 +240,35 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
     const top = sheet.pageHeight - sheet.top - row * sheet.pitchY - PADDING;
     const bottom = sheet.pageHeight - sheet.top - row * sheet.pitchY - sheet.labelHeight + PADDING;
 
+    // A QR code takes the label's right side; the text keeps the rest.
+    let qrData: boolean[][] | null = null;
+    let qrSide = 0;
+    if (label.qr !== null) {
+      const matrix = encodeQr(label.qr, { ecc: "M", border: 0 });
+      const side = Math.min(MAX_QR_SIDE, sheet.labelHeight - 2 * PADDING, innerWidth * 0.4);
+      if (side / matrix.size >= MIN_QR_MODULE) {
+        qrData = matrix.data;
+        qrSide = side;
+      }
+    }
+    if (label.qrAsked && qrData === null) withoutQr += 1;
+    const colWidth = qrData === null ? innerWidth : innerWidth - qrSide - QR_GAP;
+    if (qrData !== null) {
+      const cell = qrSide / qrData.length;
+      const qx = x0 + innerWidth - qrSide;
+      const qy = top - qrSide;
+      const squares = [pushGraphicsState(), setFillingRgbColor(0, 0, 0)];
+      qrData.forEach((row, r) => {
+        row.forEach((dark, c) => {
+          if (dark)
+            squares.push(rectangle(qx + c * cell, qy + (qrData.length - 1 - r) * cell, cell, cell));
+        });
+      });
+      page.pushOperators(...squares, fill(), popGraphicsState());
+    }
+
     let y = top - headingSize;
-    write(
-      fitted(faces.bold, label.heading, headingSize, innerWidth),
-      x0,
-      y,
-      headingSize,
-      faces.bold,
-    );
+    write(fitted(faces.bold, label.heading, headingSize, colWidth), x0, y, headingSize, faces.bold);
 
     // The barcode and its caption take the bottom of the label; lines fill what's between.
     const widths = label.barcode === null ? null : code128Widths(label.barcode);
@@ -236,7 +276,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
     if (label.barcode !== null) {
       const modules = widths === null ? 0 : widths.reduce((a, b) => a + b, 0);
       const module =
-        widths === null ? 0 : Math.min(MAX_MODULE, innerWidth / (modules + 2 * CODE128_QUIET_ZONE));
+        widths === null ? 0 : Math.min(MAX_MODULE, colWidth / (modules + 2 * CODE128_QUIET_ZONE));
       const captionY = bottom;
       const room = y - headingSize * 0.3 - (captionY + captionSize * 1.2);
       const barHeight = Math.min(
@@ -245,7 +285,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
       );
       if (widths !== null && module >= MIN_MODULE && barHeight >= 0.18 * INCH) {
         const symbolWidth = (modules + 2 * CODE128_QUIET_ZONE) * module;
-        let bx = x0 + (innerWidth - symbolWidth) / 2 + CODE128_QUIET_ZONE * module;
+        let bx = x0 + (colWidth - symbolWidth) / 2 + CODE128_QUIET_ZONE * module;
         const by = captionY + captionSize * 1.2;
         // One path of rectangles filled once: a few bytes a bar, not a drawing call each.
         const bars = [pushGraphicsState(), setFillingRgbColor(0, 0, 0)];
@@ -262,11 +302,11 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
       let size = captionSize;
       if (barTop === bottom) {
         const whole = printable(faces.regular, label.barcode);
-        while (size > 4.5 && widthOf(faces.regular, whole, size) > innerWidth) size -= 0.5;
+        while (size > 4.5 && widthOf(faces.regular, whole, size) > colWidth) size -= 0.5;
       }
-      const caption = fitted(faces.regular, label.barcode, size, innerWidth);
+      const caption = fitted(faces.regular, label.barcode, size, colWidth);
       const cw = widthOf(faces.regular, caption, size);
-      write(caption, x0 + (innerWidth - cw) / 2, captionY, size, faces.regular);
+      write(caption, x0 + (colWidth - cw) / 2, captionY, size, faces.regular);
       if (barTop === bottom) barTop = captionY + captionSize * 1.2;
     }
 
@@ -274,10 +314,10 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
       const next = y - lineSize * 1.3;
       if (next < barTop + lineSize * 0.2) break;
       y = next;
-      write(fitted(faces.regular, line, lineSize, innerWidth), x0, y, lineSize, faces.regular);
+      write(fitted(faces.regular, line, lineSize, colWidth), x0, y, lineSize, faces.regular);
     }
   }
 
   const pdf = await doc.save({ useObjectStreams: false });
-  return { pdf, pages: doc.getPageCount(), labels: labels.length, withoutBarcode };
+  return { pdf, pages: doc.getPageCount(), labels: labels.length, withoutBarcode, withoutQr };
 }
