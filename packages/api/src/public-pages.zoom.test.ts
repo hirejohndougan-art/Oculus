@@ -80,6 +80,13 @@ describe("the item page's pictures (T-058d)", () => {
     expect(pageOf(serviceOf(1300, 700), 2).body).toContain(
       'alt="An invented &lt;harbour&gt; photograph, image 2 of 2"',
     );
+    // Several pictures are one viewer to flip through (John, 2026-12-07): its
+    // controls are drawn hidden, for the script; one picture has none.
+    const two = pageOf(serviceOf(1300, 700), 2).body;
+    expect(two).toMatch(/<section class="item-images" aria-label="Images"\s+data-gallery\s*>/);
+    expect(two).toMatch(/<div class="gallery-pager" hidden>/);
+    expect(two).toContain('aria-label="Show image 2 of 2"');
+    expect(pageOf(serviceOf(1300, 700)).body).not.toContain("gallery-pager");
     const plain = pageOf(undefined);
     // Without an image service only the tabs' script is loaded, not the viewer.
     expect(plain.body.match(/<script[^>]*>/gi)).toEqual([
