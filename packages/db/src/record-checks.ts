@@ -403,7 +403,11 @@ async function arrangementIssues(
       if (child.level === null) {
         if (!canFileItemIn(unit.level)) {
           problems.push(
-            issue(["level"], "wrong_level", "Items are filed in this unit, so it can't be an item."),
+            issue(
+              ["level"],
+              "wrong_level",
+              "Items are filed in this unit, so it can't be an item.",
+            ),
           );
         }
         continue;
