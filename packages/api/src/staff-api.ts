@@ -351,6 +351,7 @@ export const INTAKE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/intakes/:id" },
   { method: "PUT", path: "/api/intakes/:id" },
   { method: "GET", path: "/api/intakes/:id/history" },
+  { method: "POST", path: "/api/intakes/:id/accession" },
   { method: "GET", path: "/api/records/:id/intakes" },
 ] as const);
 

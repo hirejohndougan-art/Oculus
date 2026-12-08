@@ -22,7 +22,8 @@
  * `MAX_INTAKE_OBJECTS`: a one-line description, a count, an optional
  * record once catalogued, and its condition), `returnBy`,
  * `receiptAcceptedOn` (the day the owner accepted the receipt),
- * `returnedOn` (when it went back), `notes` and `packingNote`.
+ * `returnedOn` (when it went back), `notes`, `packingNote` and
+ * `accessionId` (the accession it became, T-168d).
  *
  * **Statuses.** `open` while it is here; `returned` once it went back (the
  * day needed); `accessioned` when it became part of the collection
@@ -116,6 +117,8 @@ export interface Intake {
   readonly returnedOn?: string;
   readonly notes?: string;
   readonly packingNote?: string;
+  /** The accession it became (T-168d): only on an `accessioned` intake. */
+  readonly accessionId?: string;
 }
 
 const KEYS = [
@@ -135,6 +138,7 @@ const KEYS = [
   "returnedOn",
   "notes",
   "packingNote",
+  "accessionId",
 ] as const;
 const OBJECT_KEYS = ["description", "count", "recordId", "condition"] as const;
 const PARTY_KEYS = ["recordId", "name"] as const;
@@ -354,6 +358,17 @@ export function validateIntake(input: unknown): Validated<Intake> {
     }
     if (isIsoDay(d.enteredOn) && isIsoDay(d.returnedOn) && d.returnedOn < d.enteredOn) {
       issues.add(["returnedOn"], "before_entry", "It went back before it arrived.");
+    }
+    if (d.accessionId !== undefined) {
+      if (typeof d.accessionId !== "string" || !isRecordId(d.accessionId)) {
+        issues.add(["accessionId"], "invalid_id", "The accession is named by its ID.");
+      } else if (d.status !== "accessioned") {
+        issues.add(
+          ["accessionId"],
+          "not_accessioned",
+          "Only an accessioned intake names its accession.",
+        );
+      }
     }
     if (d.status === "closed" && d.notes === undefined) {
       issues.add(["notes"], "required", "Say why it was closed.");

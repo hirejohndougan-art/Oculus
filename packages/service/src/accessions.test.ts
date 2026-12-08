@@ -309,6 +309,109 @@ describe("accessions through the service (T-018c)", () => {
     expect(list.accessions.map((a) => a.accession.id)).toEqual([made.accession.id]);
   });
 
+  it("accessions an open intake in one step: the accession, and the intake marked naming it (T-168d)", async () => {
+    await ready();
+    const w = await world();
+    const d = ctx(w, w.donorStaff);
+    const intake = ok(
+      await service.saveIntake(
+        { ...d, siteId: w.site },
+        null,
+        {
+          siteId: w.site,
+          number: "E-168D",
+          status: "open",
+          enteredOn: "2026-03-10",
+          reason: "offered_as_gift",
+          owner: { recordId: w.donor.id },
+          objects: [
+            { description: "The blue vase", recordId: w.vase.id },
+            { description: "A loose bundle of letters" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const input = (over: Record<string, unknown> = {}) => {
+      const all = accessionInput(w, over) as Record<string, unknown>;
+      delete all.sourceAgent;
+      delete all.records;
+      return all;
+    };
+    // A stale intake version, or a cataloger: refused, nothing made.
+    expect(
+      codes(await service.accessionIntake(d, intake.intake.id, input(), { intakeVersion: 9 })),
+    ).toEqual(["version_conflict"]);
+    expect(
+      codes(
+        await service.accessionIntake(ctx(w, w.cataloger), intake.intake.id, input(), {
+          intakeVersion: 1,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    const made = ok(
+      await service.accessionIntake(d, intake.intake.id, input(), { intakeVersion: 1 }),
+    );
+    // The source and records come from the intake.
+    expect(made.accession.sourceAgent.recordId).toBe(w.donor.id);
+    expect(made.accession.records.map((r) => r.recordId)).toEqual([w.vase.id]);
+    expect(made.intakeVersion).toBe(2);
+    const after = ok(await service.readIntake({ ...d, siteId: w.site }, intake.intake.id));
+    expect(after.intake.status).toBe("accessioned");
+    expect(after.intake.accessionId).toBe(made.accession.id);
+    // Once accessioned, not again; and the link isn't the person's to change.
+    expect(
+      codes(
+        await service.accessionIntake(
+          d,
+          intake.intake.id,
+          input({ number: { type: "accession_number", value: "2026.900" } }),
+          {
+            intakeVersion: 2,
+          },
+        ),
+      ),
+    ).toEqual(["intake_not_open"]);
+    const rest = Object.fromEntries(
+      Object.entries(after.intake).filter(([k]) => k !== "id" && k !== "organizationId"),
+    );
+    expect(
+      codes(
+        await service.saveIntake(
+          { ...d, siteId: w.site },
+          intake.intake.id,
+          { ...rest, accessionId: w.vase.id },
+          {
+            expectedVersion: 2,
+          },
+        ),
+      ),
+    ).toEqual(["not_allowed"]);
+    // Saved again as it is, the link stays.
+    const kept = ok(
+      await service.saveIntake(
+        { ...d, siteId: w.site },
+        intake.intake.id,
+        { ...rest, notes: "Thanked." },
+        {
+          expectedVersion: 2,
+        },
+      ),
+    );
+    expect(kept.intake.accessionId).toBe(made.accession.id);
+    // Nor reopened, which would let a second accession be made.
+    expect(
+      codes(
+        await service.saveIntake(
+          { ...d, siteId: w.site },
+          intake.intake.id,
+          { ...rest, status: "open" },
+          { expectedVersion: 3 },
+        ),
+      ),
+    ).toEqual(["accessioned"]);
+  });
+
   it("answers another organization's accession like a missing one", async () => {
     await ready();
     const a = await world();
