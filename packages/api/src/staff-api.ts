@@ -464,10 +464,16 @@ export interface StaffApiOptions {
    * files_unavailable`.
    */
   readonly files?: FileStore;
-  /** Limits on streamed files (defaults: 4 a session, 8 a person, 64 KiB every 10 s); tests change them. */
+  /**
+   * Limits on streamed files (defaults: 4 a session, 8 a person, 64 KiB every
+   * 10 s; played recordings' ranges counted apart, 6 a session, 12 a
+   * person); tests change them.
+   */
   readonly downloads?: {
     readonly perSession?: number;
     readonly perUser?: number;
+    readonly playsPerSession?: number;
+    readonly playsPerUser?: number;
     readonly minBytes?: number;
     readonly windowMs?: number;
     /** How often a running stream checks its session is still live (S-060b). */
@@ -526,6 +532,15 @@ export interface StaffApiOptions {
 export const MAX_DOWNLOADS_PER_SESSION = 4;
 /** Files streamed at once per person, across all their sessions (M-003). */
 export const MAX_DOWNLOADS_PER_USER = 8;
+/**
+ * Played recordings' ranges streamed at once per session (S-351): counted
+ * apart from downloads, so the players on one page don't use up the
+ * session's downloads. Each is at most 4 MiB (D-356) and a paused one is
+ * cut at the minimum rate.
+ */
+export const MAX_PLAYS_PER_SESSION = 6;
+/** Played recordings' ranges streamed at once per person (S-351). */
+export const MAX_PLAYS_PER_USER = 12;
 // Moved to download-limits.ts (S-081); still exported from here for callers.
 export { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS };
 /**
@@ -1187,6 +1202,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const downloadLimits = {
     perSession: options.downloads?.perSession ?? MAX_DOWNLOADS_PER_SESSION,
     perUser: options.downloads?.perUser ?? MAX_DOWNLOADS_PER_USER,
+    playsPerSession: options.downloads?.playsPerSession ?? MAX_PLAYS_PER_SESSION,
+    playsPerUser: options.downloads?.playsPerUser ?? MAX_PLAYS_PER_USER,
     minBytes: options.downloads?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: options.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
     sessionCheckMs: options.downloads?.sessionCheckMs ?? DOWNLOAD_SESSION_CHECK_MS,
@@ -1282,6 +1299,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   async function countedDownload(
     request: OculusRequest,
     session: FullSession,
+    // Played recordings count apart, against their own caps (S-351).
+    lane: "download" | "play",
     work: (
       send: (file: {
         /** Opens the file, or one slice of it when `ranges` asks (T-141a). */
@@ -1298,10 +1317,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }) => FileReply,
     ) => Promise<unknown>,
   ): Promise<unknown> {
-    const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
+    const play = lane === "play";
+    const keys = [
+      `${play ? "play-session" : "session"}:${session.sessionId}`,
+      `${play ? "play-user" : "user"}:${session.userId}`,
+    ];
     if (
-      streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
-      streaming.count(keys[1] ?? "") >= downloadLimits.perUser
+      streaming.count(keys[0] ?? "") >=
+        (play ? downloadLimits.playsPerSession : downloadLimits.perSession) ||
+      streaming.count(keys[1] ?? "") >=
+        (play ? downloadLimits.playsPerUser : downloadLimits.perUser)
     ) {
       throw new Refusal(429, "too_many_downloads");
     }
@@ -1346,7 +1371,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     context: ServiceContext,
     use: "download" | "view" | "play",
   ): Promise<unknown> {
-    return countedDownload(request, session, async (send) => {
+    return countedDownload(request, session, use === "play" ? "play" : "download", async (send) => {
       const result = await service.fileContent(
         context,
         recordId(request),
@@ -1383,7 +1408,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     context: ServiceContext,
     use: "download" | "view",
   ): Promise<unknown> {
-    return countedDownload(request, session, async (send) => {
+    return countedDownload(request, session, "download", async (send) => {
       const result = await service.accessionFileContent(
         context,
         request.params.id ?? "",
@@ -2173,7 +2198,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       method: "GET",
       path: "/api/sites/:siteId/logo/content",
       handler: signedIn("read", false, (request, reply, { session, context }) =>
-        countedDownload(request, session, async (send) => {
+        countedDownload(request, session, "download", async (send) => {
           const result = await service.siteLogoContent(context, request.params.siteId ?? "");
           if (!result.ok) {
             const fixed = fileRefusal(result);

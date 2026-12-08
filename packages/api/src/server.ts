@@ -583,6 +583,10 @@ function addRoute(
           // Its session ended (signed out, ended, disabled): wanted, so
           // its own event and no warning of a fault (S-094b).
           request.log.info({ failure: { code: "file_stream_session" } }, "file reply stopped");
+        } else if (why === "slow") {
+          // The reader fell below the minimum rate: a paused player or a
+          // stalled connection, cut off as designed, no fault (S-351).
+          request.log.info({ failure: { code: "file_stream_slow" } }, "file reply cut off");
         } else if (why !== "done" && why !== "client") {
           request.log.warn({ failure: { code: `file_stream_${why}` } }, "file reply cut off");
         }

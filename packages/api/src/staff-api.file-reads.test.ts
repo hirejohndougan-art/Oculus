@@ -261,6 +261,8 @@ async function serveAlso(
   downloads?: {
     perSession?: number;
     perUser?: number;
+    playsPerSession?: number;
+    playsPerUser?: number;
     minBytes?: number;
     windowMs?: number;
     sessionCheckMs?: number;
@@ -642,6 +644,52 @@ describe("playing a recording (T-141a, D-356)", () => {
     expect(r.headers["content-length"]).toBe("10");
     expect(r.body.length).toBe(0);
   });
+});
+
+describe("players and the download limits (S-351)", () => {
+  it("counts played recordings apart from downloads, each lane to its own cap", async () => {
+    const to = await serveAlso(
+      {},
+      { perSession: 1, playsPerSession: 1, minBytes: 1, windowMs: 60_000 },
+    );
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented long recording"));
+    const big = Buffer.concat([
+      Buffer.from("ID3\x04\x00\x00\x00\x00\x00\x00", "latin1"),
+      Buffer.alloc(40 * 1024 * 1024, 9),
+    ]);
+    const id = await add(asset, big, "long.mp3");
+    const token = tokens.cataloger ?? "";
+    const stalled: { destroy(): void }[] = [];
+    const startStalled = (path: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = httpRequest(
+          {
+            host: to.host,
+            port: to.port,
+            path,
+            headers: { host: "localhost", cookie: `${OCULUS_COOKIES.session}=${token}` },
+            agent: false,
+          },
+          (res) => {
+            res.pause();
+            res.on("error", () => undefined);
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on("error", reject);
+        stalled.push(req);
+        req.end();
+      });
+    // A download held open uses the session's one download…
+    expect(await startStalled(fileUrl(asset, id, "content"))).toBe(200);
+    expect((await send(fileUrl(asset, id, "content"), { as: "cataloger", to })).status).toBe(429);
+    // …but a player still plays, in its own lane, up to its own cap.
+    expect(await startStalled(fileUrl(asset, id, "play"))).toBe(200);
+    const second = await send(fileUrl(asset, id, "play"), { as: "cataloger", to });
+    expect(second.status).toBe(429);
+    expect(second.json.error).toBe("too_many_downloads");
+    for (const req of stalled) req.destroy();
+  }, 60_000);
 });
 
 describe("thumbnails", () => {
@@ -1335,7 +1383,7 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
         stalled.push(req);
         req.end();
       });
-    const cutBefore = serverLog.filter((l) => l.includes("file_stream_storage")).length;
+    const cutBefore = serverLog.filter((l) => l.includes("file_stream_slow")).length;
     expect(await startStalled()).toBe(200);
     expect(await startStalled()).toBe(200);
     // A third at once is refused.
@@ -1343,15 +1391,16 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     expect(third.status).toBe(429);
     expect(third.json.error).toBe("too_many_downloads");
     // The stalled ones are cut off by the server within a few windows (a
-    // paused client doesn't notice; the server's log says so, by code only).
+    // paused client doesn't notice; the server's log says so, by code only,
+    // as a slow reader, not a storage fault: S-351).
     const deadline = Date.now() + 10_000;
     while (
-      serverLog.filter((l) => l.includes("file_stream_storage")).length < cutBefore + 2 &&
+      serverLog.filter((l) => l.includes("file_stream_slow")).length < cutBefore + 2 &&
       Date.now() < deadline
     ) {
       await new Promise((r) => setTimeout(r, 100));
     }
-    expect(serverLog.filter((l) => l.includes("file_stream_storage")).length).toBe(cutBefore + 2);
+    expect(serverLog.filter((l) => l.includes("file_stream_slow")).length).toBe(cutBefore + 2);
     // Then the session may download again, whole.
     const again = await send(url, { as: "cataloger", to });
     expect(again.status).toBe(200);
