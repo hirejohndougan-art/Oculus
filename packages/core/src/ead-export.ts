@@ -27,7 +27,11 @@
  * `subjects` and `places` → `controlaccess`. Any other value goes in an
  * `odd` note headed with its field's label, so nothing a template holds is
  * lost. Links become `dao` only when they pass `webUrlProblem`; record
- * links are never written (their labels may name private records, D-045).
+ * links are never written (their labels may name private records, D-045),
+ * except one the caller vouches for as a link to a place published on the
+ * same site (`publishedPlaceLink`, S-375): it is written as a `geogname`
+ * with the title the public output gives it, as linked Dublin Core
+ * `spatial` is.
  */
 import {
   normalizeEadText,
@@ -70,6 +74,13 @@ export interface EadExportField {
   readonly staffOnly: boolean;
   /** A list field's options, to write labels rather than codes. */
   readonly options?: readonly { readonly value: string; readonly label: string }[];
+  /**
+   * A `record_link` field only (S-375): true when the caller has checked that
+   * each value's `label` is the public output's label for a link to a place
+   * published on the same site (the same check as public Dublin Core
+   * `spatial`). Written as `geogname`. Without it, record links are left out.
+   */
+  readonly publishedPlaceLink?: boolean;
   /** A group's subfields (T-155d1), to write "Label: value" for each part. */
   readonly subfields?: readonly {
     readonly key: string;
@@ -448,6 +459,16 @@ function mapField(
     if (values.length === 0) return;
   }
 
+  if (field.kind === "record_link" && field.publishedPlaceLink === true) {
+    // The caller vouches for each label (S-375); only the label is read.
+    for (const v of values) {
+      const label = line(prop(v, "label"));
+      if (label === undefined) continue;
+      if (b.accessPoints.some((p) => p.element === "geogname" && p.label === label)) continue;
+      b.accessPoints.push({ element: "geogname", label });
+    }
+    return;
+  }
   if (field.kind === "record_link") {
     // Never written: a record link's label may be copied from a private record (D-045).
     notices.push({

@@ -265,6 +265,110 @@ describe("GET /records/:id/ead on a public host", () => {
   });
 });
 
+describe("a public link to a place in a public EAD file (S-375)", () => {
+  it("writes a link to a place published on the site as geogname, and a draft's or another site's writes nothing", async () => {
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-s375-place",
+        organizationId: w.a,
+        label: "Place",
+        appliesTo: ["place"],
+        fields: [field("rights", "rights")],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-s375-place",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-s375-unit",
+        organizationId: w.a,
+        label: "Unit",
+        appliesTo: ["archival_unit"],
+        fields: [
+          field("scope_and_content", "long_text", { label: "Scope and content" }),
+          field("place_link", "record_link", {
+            label: "Place (linked record)",
+            repeatable: true,
+            recordKinds: ["place"],
+          }),
+          field("rights", "rights"),
+        ],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-s375-unit",
+        {
+          entries: [
+            { field: "rights", term: "rights" },
+            { field: "scope_and_content", term: "description" },
+            { field: "place_link", term: "spatial" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const ctx = (site: typeof w.a1) => ({
+      organizationId: w.a,
+      actor: actorOf(w.root),
+      siteId: site,
+    });
+    const place = async (title: string, site: typeof w.a1, publish: boolean): Promise<string> => {
+      const made = ok(
+        await w.service.createRecord(ctx(site), {
+          kind: "place",
+          title,
+          templateKey: "t-s375-place",
+          fields: { rights: { uri: INC } },
+        }),
+      );
+      if (publish) await publishAs(w, w.a, made.record.id);
+      return made.record.id;
+    };
+    const shown = await place("S375 Dickinson Bayou", w.a1, true);
+    const draft = await place("S375 Draft Place", w.a1, false);
+    const elsewhere = await place("S375 Other Site Place", w.a2, true);
+    const link = (recordId: string, label: string) => ({ recordId, label });
+    const made = ok(
+      await w.service.createRecord(ctx(w.a1), {
+        kind: "archival_unit",
+        level: "fonds",
+        title: "Invented S375 fonds",
+        templateKey: "t-s375-unit",
+        fields: {
+          scope_and_content: "Public scope.",
+          rights: { uri: INC },
+          place_link: [
+            link(shown, "S375 Dickinson Bayou"),
+            link(draft, "S375 Draft Place"),
+            link(elsewhere, "S375 Other Site Place"),
+          ],
+        },
+      }),
+    );
+    await publishAs(w, w.a, made.record.id);
+
+    const reply = await get("127.0.0.1", `/records/${made.record.id}/ead`);
+    expect(reply.statusCode).toBe(200);
+    const read = readEad(reply.body);
+    if (!read.ok) throw new Error(JSON.stringify(read.issues));
+    expect(read.value.findingAid.archdesc.accessPoints.map((p) => [p.element, p.label])).toEqual([
+      ["geogname", "S375 Dickinson Bayou"],
+    ]);
+    expect(reply.body).not.toContain("S375 Draft Place");
+    expect(reply.body).not.toContain("S375 Other Site Place");
+    expect(reply.body).not.toContain(draft);
+    expect(reply.body).not.toContain(elsewhere);
+  }, 60_000);
+});
+
 describe("GET /api/records/:id/ead for staff", () => {
   it("gives the whole tree with staff-only values marked staff-only", async () => {
     const reply = await get(

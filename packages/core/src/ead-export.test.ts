@@ -115,6 +115,32 @@ describe("findingAidFromUnits: public", () => {
     expect(notices.map((n) => n.code).sort()).toEqual(["link_left_out", "record_link_left_out"]);
   });
 
+  it("writes a record link the caller vouches for as a place published here as geogname, once (S-375)", () => {
+    const { findingAid, notices } = (() => {
+      const r = findingAidFromUnits(
+        ROOT,
+        units([
+          {
+            ...f("place_link", "record_link", [
+              { label: "Dickinson Bayou" },
+              { label: "Dickinson (Tex.)" },
+            ]),
+            publishedPlaceLink: true,
+          },
+        ]),
+        { audience: "public" },
+      );
+      if (!r.ok) throw new Error(JSON.stringify(r.issues));
+      return r.value;
+    })();
+    expect(findingAid.archdesc.accessPoints.map((p) => [p.element, p.label])).toEqual([
+      ["subject", "Floods"],
+      ["geogname", "Dickinson (Tex.)"],
+      ["geogname", "Dickinson Bayou"],
+    ]);
+    expect(notices.map((n) => n.code)).not.toContain("record_link_left_out");
+  });
+
   it("puts other fields in a headed odd note, so nothing is lost", () => {
     const aid = made(
       findingAidFromUnits(ROOT, units([f("local_note", "text", "Kept", false, "Local note")]), {

@@ -52,6 +52,9 @@
  *   password }`: hands the owner's password to the update run waiting for
  *   it (never stored, logged or answered); `409 update_job_not_waiting`
  *   until the run is listening.
+ * - the status's `dbUpdate.ownerRole`: the database owner's user name from
+ *   `OCULUS_OWNER_ROLE` (S-263), or null, for the form to fill in; the tab
+ *   still lets it be changed. The owner's password is never kept anywhere.
  * - `DELETE /api/system/update/git-database`: withdraws the request.
  *
  * Automatic updates (T-106b, D-208), when the updates folder and the check
@@ -107,6 +110,13 @@ export interface UpdateApiOptions {
    * (`OCULUS_GIT_UPDATES_STATUS`, D-229); shown when there's no manager.
    */
   readonly gitStatusFile?: string;
+  /**
+   * The database owner's user name from the server's settings
+   * (`OCULUS_OWNER_ROLE`, S-263): shown pre-filled on the Updates tab's
+   * form. A user name only, never the password. A value that is not a
+   * database user name is ignored.
+   */
+  readonly ownerRole?: string;
   /**
    * Starts the courier that holds the owner's password until the update job
    * listens (S-330, D-349); tests replace it. Default: a detached process.
@@ -213,7 +223,11 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
   async function dbUpdateStatus(file: string, userId: string) {
     const h = await handoff();
     const waiting = await h.readDbUpdateRequest(file);
+    const ownerRole = options.ownerRole?.trim();
     return {
+      // The saved owner user name, to pre-fill the form (S-263); null when
+      // none is set or it isn't a database user name. Never a password.
+      ownerRole: ownerRole !== undefined && h.OWNER_ROLE.test(ownerRole) ? ownerRole : null,
       request:
         waiting === null
           ? null

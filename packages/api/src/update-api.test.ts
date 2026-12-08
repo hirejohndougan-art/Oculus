@@ -35,6 +35,8 @@ let off: FastifyInstance;
 /** Not set up, but told where shared hosting's update script writes (D-229). */
 let offGit: FastifyInstance;
 let gitStatusFile = "";
+let ownerNamed: FastifyInstance;
+let ownerBad: FastifyInstance;
 /** The same, with a stand-in courier (S-330) in a folder of its own. */
 let offCourier: FastifyInstance;
 let courierStatusFile = "";
@@ -82,6 +84,7 @@ beforeAll(async () => {
     manager: UpdateManager | undefined;
     runningRoot?: string;
     gitStatusFile?: string;
+    ownerRole?: string;
     startCourier?: (
       file: string,
       message: { ticket: string; by: string; owner: string; password: string },
@@ -100,6 +103,24 @@ beforeAll(async () => {
   offGit = await buildServer({
     env: TEST_ENV,
     routes: routes({ manager: undefined, runningRoot: checkout, gitStatusFile }),
+  });
+  ownerNamed = await buildServer({
+    env: TEST_ENV,
+    routes: routes({
+      manager: undefined,
+      runningRoot: checkout,
+      gitStatusFile,
+      ownerRole: " oculus_owner ",
+    }),
+  });
+  ownerBad = await buildServer({
+    env: TEST_ENV,
+    routes: routes({
+      manager: undefined,
+      runningRoot: checkout,
+      gitStatusFile,
+      ownerRole: "bad name; drop",
+    }),
   });
   await mkdir(join(scratch, "courier"));
   courierStatusFile = join(scratch, "courier", "oculus-update-status.json");
@@ -132,6 +153,8 @@ afterAll(async () => {
   await app.close();
   await off.close();
   await offGit.close();
+  await ownerNamed.close();
+  await ownerBad.close();
   await offCourier.close();
   await w.db.close();
   await w.testDb.drop();
@@ -262,6 +285,21 @@ describe("the status", () => {
     });
   });
 
+  const dbUpdateOf = (json: unknown) => (json as { dbUpdate: { ownerRole: unknown } }).dbUpdate;
+  it("gives the saved database owner's user name for the form, never anything else, and null when none or not a name (S-263)", async () => {
+    const none = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect(dbUpdateOf(none.json).ownerRole).toBeNull();
+    const named = await call("GET", "/api/system/update", { as: "root", server: ownerNamed });
+    expect(dbUpdateOf(named.json).ownerRole).toBe("oculus_owner");
+    expect(JSON.stringify(named.json)).not.toMatch(/password/i);
+    const bad = await call("GET", "/api/system/update", { as: "root", server: ownerBad });
+    expect(dbUpdateOf(bad.json).ownerRole).toBeNull();
+    // System managers only, as the rest of the status.
+    expect(
+      (await call("GET", "/api/system/update", { as: "cataloger", server: ownerNamed })).status,
+    ).toBe(403);
+  });
+
   it("adds what shared hosting's update script did last, when told where it writes (D-229)", async () => {
     const plain = await call("GET", "/api/system/update", { as: "root", server: off });
     expect(plain.json.gitUpdates).toBeNull();
@@ -349,7 +387,12 @@ describe("the status", () => {
       );
     await held(commit);
     const before = await call("GET", "/api/system/update", { as: "root", server: offGit });
-    expect(before.json.dbUpdate).toEqual({ request: null, progress: null, courier: null });
+    expect(before.json.dbUpdate).toEqual({
+      request: null,
+      progress: null,
+      courier: null,
+      ownerRole: null,
+    });
     const ask = (as: string, body: unknown) =>
       call("POST", "/api/system/update/git-database", { as, server: offGit, body });
     // System managers only, signed in again in the last 10 minutes.

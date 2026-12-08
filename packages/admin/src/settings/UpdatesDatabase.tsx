@@ -78,6 +78,11 @@ export interface DbUpdate {
   } | null;
   readonly progress: DbUpdateProgress | null;
   readonly courier?: DbUpdateCourier | null;
+  /**
+   * The database owner's user name the server was told (`OCULUS_OWNER_ROLE`,
+   * S-263), to fill in the form. A user name only, never a password.
+   */
+  readonly ownerRole?: string | null;
 }
 
 /** The states in which the job is working on it (the status is polled). */
@@ -448,7 +453,9 @@ export function DatabaseUpdateInstall(props: {
   const fromCard = props.begin !== undefined;
   const skipBackup = props.begin?.backup === false;
   const [phase, setPhase] = useState<Phase>("idle");
-  const [owner, setOwner] = useState("");
+  // The saved owner user name fills the field (S-263) until the person types.
+  const [typedOwner, setOwner] = useState<string>();
+  const owner = typedOwner ?? props.dbUpdate?.ownerRole ?? "";
   const [password, setPassword] = useState("");
   const [hostBackup, setHostBackup] = useState(false);
   const [problem, setProblem] = useState<string>();

@@ -511,6 +511,10 @@ function TemplateForm(props: {
                     <TextLink href={`/settings/templates/${stored.key}/omeka-details`}>
                       Omeka details in staff notes
                     </TextLink>
+                    {" · "}
+                    <TextLink href={`/settings/templates/${stored.key}/starter-links`}>
+                      Starter link fields
+                    </TextLink>
                   </>
                 ) : null}
               </p>

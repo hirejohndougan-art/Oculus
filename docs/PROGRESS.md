@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:05 CT — J1 batch — S-350, S-375, S-376, S-263, T-124j (part)
+- Result: merged, not reviewed (branch autopilot/J1-batch1). John chose the lighter process (2026-12-08 02:43 CT): five quick tasks in one run, built by Sonnet, reviewed by Opus before merging, targeted checks here and the full gate on GitHub.
+- What changed: lint sized to the machine (S-350); public places in the EAD export (S-375); the starter link fields screen (S-376); the owner's user name pre-filled on the Updates tab from OCULUS_OWNER_ROLE (S-263); empty-screen icons on deed history, redirects and submissions (T-124j; the wizard headers wait for the wizards).
+- Decisions: none.
+- Review: Opus read the whole diff; one fix (the ESLint cache opt-in: with type-aware rules a cached run misses changes in other files).
+- Gate: typecheck; 343 tests over every changed area (28 files, PostgreSQL ones included); ESLint and Prettier on changed files; budgets (one-request start-up at its 330-module limit, unchanged). The full gate runs on GitHub (S-345).
+- Usage: the Sonnet builder used about 230,000 tokens for five tasks (about 46,000 a task).
+- Next: compare a few more batches' usage, then make the process changes (roadmap archive, automatic numbers, merge queue).
+
 ## 2026-12-08 02:03 CT — K1 — S-371c Boxes and folders through the connector
 - Result: merged, not reviewed (branch autopilot/S-371c); S-371 is now all merged (a to d)
 - What changed: connector tools `list_containers` (levels and places with paths, 150 at a time, filters by parent and name), `create_container` (a box or folder with type, number, parent; level from its parent or type) and `put_in_container` (up to 25 records on a day, check first if wanted), each a call of the admin's own storage operation with its checks.
