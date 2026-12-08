@@ -145,7 +145,7 @@ export async function readGitUpdateRequest(
 }
 
 /** Where to look when the update job has stopped (deploy/siteground/README.md). */
-const CRON_FIX =
+export const CRON_FIX =
   "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh --when-due` every 5 minutes, and read ~/oculus-update.log.";
 
 /**
