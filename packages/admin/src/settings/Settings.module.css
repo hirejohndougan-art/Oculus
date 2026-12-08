@@ -121,3 +121,9 @@
   gap: 10px;
   max-width: 420px;
 }
+
+/* A site's own settings, on the Sites tab (John, 2026-12-07). */
+.rowLink {
+  margin-right: 0.5rem;
+  white-space: nowrap;
+}

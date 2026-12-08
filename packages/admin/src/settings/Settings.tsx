@@ -25,7 +25,7 @@
  * join as their tasks build them (T-040, T-051).
  */
 import { useState, type SubmitEvent } from "react";
-import { NavLink, Outlet, useLocation, useOutletContext } from "react-router";
+import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-components";
@@ -366,6 +366,13 @@ function SiteRow(props: {
         )}
       </td>
       <td>
+        {/* A site's own settings, from here now the settings button goes
+            straight to System settings (John, 2026-12-07). */}
+        {site.organizationId === props.here ? (
+          <Link className={styles.rowLink} to={`/sites/${site.siteId}/settings`}>
+            Site settings<span className="visually-hidden">{` for ${site.siteName}`}</span>
+          </Link>
+        ) : null}{" "}
         {editing ? null : (
           <RowButton
             label={`Rename ${site.siteName}`}

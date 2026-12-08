@@ -12,6 +12,7 @@ declare const styles: {
   readonly passwordCell: string;
   readonly passwordForm: string;
   readonly row: string;
+  readonly rowLink: string;
   readonly tab: string;
   readonly tabs: string;
 };
