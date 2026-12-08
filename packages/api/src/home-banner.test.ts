@@ -1,5 +1,5 @@
-import { isArtifactIconId } from "@oculus/core";
-import { describe, expect, it } from "vitest";
+import { isArtifactIconId, loadArtifactIconDrawings } from "@oculus/core";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   DEFAULT_LOOK,
   HOME_BANNER_ICONS,
@@ -13,6 +13,11 @@ import {
 import { html } from "./pages.js";
 
 describe("the home page's banner of falling icons (John, 2026-12-07)", () => {
+  beforeAll(async () => {
+    // The home page's handler loads the drawings (S-243); these tests call the page directly.
+    await loadArtifactIconDrawings();
+  });
+
   it("chooses real drawings, a different set from day to day", () => {
     const today = homeBannerIcons(20_000);
     expect(today).toHaveLength(HOME_BANNER_ICONS);

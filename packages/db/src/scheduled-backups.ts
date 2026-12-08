@@ -415,7 +415,8 @@ function runOf(r: RunRow): BackupRun {
     startedAt: new Date(Number(r.started_ms)),
     ...(finishedAt === undefined ? {} : { finishedAt }),
     ...(r.outcome === null ? {} : { outcome: r.outcome }),
-    ...(r.file_name === null ? {} : { fileName: r.file_name }),
+    // A planned name (planBackupFile) is shown only once the file is recorded.
+    ...(r.file_name === null || r.outcome !== "ok" ? {} : { fileName: r.file_name }),
     ...(r.byte_count === null ? {} : { bytes: Number(r.byte_count) }),
     ...(r.error_code === null ? {} : { errorCode: r.error_code }),
     ...(removedAt === undefined ? {} : { removedAt }),
@@ -446,12 +447,17 @@ export async function readBackupRun(db: Queryable, id: string): Promise<BackupRu
  */
 export const STALE_RUN_MINUTES = 10;
 
-/** The process making a run is still at it. */
-export async function beatBackupRun(db: Queryable, id: string): Promise<void> {
+/**
+ * The process making a run is still at it. False when the run is no longer
+ * open (closed as interrupted for a missed heartbeat): the process must
+ * stop, since another run may already have started (S-228).
+ */
+export async function beatBackupRun(db: Queryable, id: string): Promise<boolean> {
   if (!isUserId(id)) throw new TypeError("a malformed run");
-  await db.execute(sql`
+  const n = await db.execute(sql`
     UPDATE public.backup_runs SET heartbeat_at = clock_timestamp()
     WHERE id = ${id}::uuid AND finished_at IS NULL`);
+  return n > 0;
 }
 
 export type BackupClaim =
@@ -552,7 +558,8 @@ export async function finishBackupRun(
         SET finished_at = clock_timestamp(), outcome = 'ok', file_name = ${result.fileName},
           byte_count = ${result.bytes}::bigint, error_code = NULL
       WHERE id = ${id}::uuid
-        AND (finished_at IS NULL OR (outcome = 'interrupted' AND file_name IS NULL))`);
+        AND (file_name IS NULL OR file_name = ${result.fileName})
+        AND (finished_at IS NULL OR (outcome = 'interrupted' AND byte_count IS NULL))`);
     return;
   }
   const code = ERROR_CODE.test(result.errorCode) ? result.errorCode : "failed";
@@ -560,6 +567,61 @@ export async function finishBackupRun(
     UPDATE public.backup_runs
       SET finished_at = clock_timestamp(), outcome = ${result.outcome}, error_code = ${code}
     WHERE id = ${id}::uuid AND finished_at IS NULL`);
+}
+
+/**
+ * Writes the name a claimed run's file will have on the run before the file
+ * is made (S-228), so a file put in place by a process killed before it
+ * could record it belongs to exactly one run: never guessed by time, and
+ * never another install's file in a shared folder. False when the run is no
+ * longer open or already has a name. Only a good run shows its name.
+ */
+export async function planBackupFile(
+  db: Queryable,
+  id: string,
+  fileName: string,
+): Promise<boolean> {
+  if (!isUserId(id) || !isBackupFileName(fileName)) throw new TypeError("a malformed run");
+  const n = await db.execute(sql`
+    UPDATE public.backup_runs SET file_name = ${fileName}
+    WHERE id = ${id}::uuid AND finished_at IS NULL AND file_name IS NULL`);
+  return n > 0;
+}
+
+/**
+ * Interrupted runs that had named their file (planBackupFile) but never
+ * recorded it: the file may be in place, finished, with nobody counting it.
+ * Started in the last week, newest first, at most 20.
+ */
+export async function unadoptedBackupRuns(
+  db: Queryable,
+): Promise<readonly { readonly id: string; readonly fileName: string }[]> {
+  const rows = await db.rows<{ id: string; file_name: string }>(sql`
+    SELECT id::text AS id, file_name FROM public.backup_runs
+    WHERE outcome = 'interrupted' AND file_name IS NOT NULL AND byte_count IS NULL
+      AND started_at > clock_timestamp() - interval '7 days'
+    ORDER BY started_at DESC, id LIMIT 20`);
+  return rows
+    .filter((r) => isBackupFileName(r.file_name))
+    .map((r) => ({ id: r.id, fileName: r.file_name }));
+}
+
+/**
+ * Adopts the finished file of an interrupted run that had named it (S-228):
+ * the run becomes a good one with the file's size, so the number kept
+ * counts it and the oldest are deleted as usual. False when the run isn't
+ * such a run (any more).
+ */
+export async function adoptBackupFile(db: Queryable, id: string, bytes: number): Promise<boolean> {
+  if (!isUserId(id) || !Number.isSafeInteger(bytes) || bytes < 0) {
+    throw new TypeError("a malformed run result");
+  }
+  const n = await db.execute(sql`
+    UPDATE public.backup_runs
+      SET outcome = 'ok', byte_count = ${bytes}::bigint, error_code = NULL
+    WHERE id = ${id}::uuid AND outcome = 'interrupted' AND file_name IS NOT NULL
+      AND byte_count IS NULL`);
+  return n > 0;
 }
 
 /**
