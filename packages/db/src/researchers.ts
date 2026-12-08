@@ -490,4 +490,212 @@ export async function listCopies(
     ORDER BY recorded_at DESC, id
     LIMIT ${limit}::integer`);
   return Object.freeze(rows.map(copyOf));
+// How long names stay, and statistics without names (T-198d, D-364; 0400)
+
+/** The period when an organization has set none, in years. */
+export const DEFAULT_NAME_YEARS = 3;
+/** The most visits and the most checkouts one forgetting pass turns into counts. */
+export const FORGET_BATCH = 1_000;
+
+/** An organization's period in whole years (`DEFAULT_NAME_YEARS` when none is set). */
+export async function readNameYears(db: Queryable, organizationId: string): Promise<number> {
+  if (!isId(organizationId)) return DEFAULT_NAME_YEARS;
+  const [row] = await db.rows<{ name_years: number }>(sql`
+    SELECT name_years FROM public.reading_room_retention
+    WHERE organization_id = ${organizationId}::uuid`);
+  return row?.name_years ?? DEFAULT_NAME_YEARS;
+}
+
+/** Sets an organization's period (1 to 50 years; the database checks it again). */
+export async function saveNameYears(
+  db: Queryable,
+  organizationId: string,
+  years: number,
+  userId: string,
+): Promise<void> {
+  if (!isId(organizationId) || !isId(userId)) throw new TypeError("Not an ID.");
+  if (!Number.isInteger(years) || years < 1 || years > 50) throw new RangeError("1 to 50 years.");
+  await db.execute(sql`
+    INSERT INTO public.reading_room_retention (organization_id, name_years, updated_by)
+    VALUES (${organizationId}::uuid, ${years}::integer, ${userId}::uuid)
+    ON CONFLICT (organization_id) DO UPDATE
+      SET name_years = EXCLUDED.name_years, updated_by = EXCLUDED.updated_by,
+          updated_at = clock_timestamp()`);
+}
+
+/**
+ * Turns visits and finished checkouts (returned or cancelled) older than
+ * each organization's period into counts by site and month, and deletes
+ * them (T-198d), at most `FORGET_BATCH` of each a call; the next call (the
+ * hourly cleanup) takes the rest. A returned checkout counts once for its
+ * record in the month it went out; a cancelled one went nowhere and counts
+ * nothing. Rows another transaction holds are left for the next pass.
+ * Every organization, or one. Run as the writer.
+ */
+export async function forgetOldReadingRoomNames(
+  db: Queryable,
+  organizationId?: string,
+): Promise<{ readonly visits: number; readonly checkouts: number }> {
+  if (organizationId !== undefined && !isId(organizationId)) return { visits: 0, checkouts: 0 };
+  const one = organizationId ?? null;
+  const visits = await db.rows<{ n: number }>(sql`
+    WITH due AS (
+      SELECT v.organization_id, v.id FROM public.researcher_visits v
+      LEFT JOIN public.reading_room_retention r ON r.organization_id = v.organization_id
+      WHERE (${one}::uuid IS NULL OR v.organization_id = ${one}::uuid)
+        AND (v.definition ->> 'on')::date
+            < (clock_timestamp() - make_interval(years => coalesce(r.name_years, ${DEFAULT_NAME_YEARS}::integer)))::date
+      ORDER BY v.organization_id, v.id
+      LIMIT ${FORGET_BATCH}::integer
+      FOR UPDATE OF v SKIP LOCKED
+    ), gone AS (
+      DELETE FROM public.researcher_visits v USING due
+      WHERE v.organization_id = due.organization_id AND v.id = due.id
+      RETURNING v.organization_id, v.site_id, date_trunc('month', (v.definition ->> 'on')::date)::date AS month
+    ), counted AS (
+      INSERT INTO public.reading_room_tallies AS t (organization_id, site_id, month, kind, count)
+      SELECT organization_id, site_id, month, 'visit', count(*)::integer FROM gone
+      GROUP BY organization_id, site_id, month
+      ON CONFLICT (organization_id, site_id, month, kind, record_key)
+        DO UPDATE SET count = t.count + EXCLUDED.count
+      RETURNING 1
+    )
+    SELECT (SELECT count(*) FROM gone)::integer AS n`);
+  const checkouts = await db.rows<{ n: number }>(sql`
+    WITH due AS (
+      SELECT c.organization_id, c.id FROM public.reading_room_checkouts c
+      LEFT JOIN public.reading_room_retention r ON r.organization_id = c.organization_id
+      WHERE (${one}::uuid IS NULL OR c.organization_id = ${one}::uuid)
+        AND c.status IN ('returned', 'cancelled')
+        AND coalesce(c.returned_at, c.cancelled_at)
+            < clock_timestamp() - make_interval(years => coalesce(r.name_years, ${DEFAULT_NAME_YEARS}::integer))
+      ORDER BY c.organization_id, c.id
+      LIMIT ${FORGET_BATCH}::integer
+      FOR UPDATE OF c SKIP LOCKED
+    ), gone AS (
+      DELETE FROM public.reading_room_checkouts c USING due
+      WHERE c.organization_id = due.organization_id AND c.id = due.id
+      RETURNING c.organization_id, c.site_id, c.record_id, c.status,
+                date_trunc('month', c.out_at)::date AS month
+    ), counted AS (
+      INSERT INTO public.reading_room_tallies AS t
+        (organization_id, site_id, month, kind, record_id, count)
+      SELECT organization_id, site_id, month, 'item', record_id, count(*)::integer FROM gone
+      WHERE status = 'returned'
+      GROUP BY organization_id, site_id, month, record_id
+      ON CONFLICT (organization_id, site_id, month, kind, record_key)
+        DO UPDATE SET count = t.count + EXCLUDED.count
+      RETURNING 1
+    )
+    SELECT (SELECT count(*) FROM gone)::integer AS n`);
+  return { visits: visits[0]?.n ?? 0, checkouts: checkouts[0]?.n ?? 0 };
+}
+
+/** One month of a reading room's use, from what is kept and what was counted. */
+export interface ReadingRoomMonthRow {
+  /** `YYYY-MM`. */
+  readonly month: string;
+  readonly visits: number;
+  /** Times a record went out to a researcher. */
+  readonly itemsOut: number;
+}
+
+/**
+ * A reading room's use by month from `from` to `to` (first days of months,
+ * inclusive): visits and items gone out, the kept rows and the counts
+ * (0400) added together; and the records that went out most (at most
+ * `top`), with how often. No names. STAFF ONLY.
+ */
+export async function readingRoomUse(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  from: string,
+  to: string,
+  top: number,
+): Promise<{
+  readonly months: readonly ReadingRoomMonthRow[];
+  readonly records: readonly { readonly recordId: string; readonly times: number }[];
+}> {
+  const day = /^\d{4}-\d{2}-01$/;
+  if (!isId(organizationId) || !isId(siteId) || !day.test(from) || !day.test(to)) {
+    return { months: [], records: [] };
+  }
+  const months = await db.rows<{ month: string; visits: number; items: number }>(sql`
+    WITH visits AS (
+      SELECT date_trunc('month', (v.definition ->> 'on')::date)::date AS month, count(*)::integer AS n
+      FROM public.researcher_visits v
+      WHERE v.organization_id = ${organizationId}::uuid AND v.site_id = ${siteId}::uuid
+      GROUP BY 1
+      UNION ALL
+      SELECT t.month, t.count FROM public.reading_room_tallies t
+      WHERE t.organization_id = ${organizationId}::uuid AND t.site_id = ${siteId}::uuid
+        AND t.kind = 'visit'
+    ), items AS (
+      SELECT date_trunc('month', c.out_at)::date AS month, count(*)::integer AS n
+      FROM public.reading_room_checkouts c
+      WHERE c.organization_id = ${organizationId}::uuid AND c.site_id = ${siteId}::uuid
+        AND c.out_at IS NOT NULL
+      GROUP BY 1
+      UNION ALL
+      SELECT t.month, t.count FROM public.reading_room_tallies t
+      WHERE t.organization_id = ${organizationId}::uuid AND t.site_id = ${siteId}::uuid
+        AND t.kind = 'item'
+    ), spans AS (
+      SELECT generate_series(${from}::date, ${to}::date, interval '1 month')::date AS month
+    )
+    SELECT to_char(s.month, 'YYYY-MM') AS month,
+           coalesce((SELECT sum(n) FROM visits WHERE visits.month = s.month), 0)::integer AS visits,
+           coalesce((SELECT sum(n) FROM items WHERE items.month = s.month), 0)::integer AS items
+    FROM spans s ORDER BY s.month`);
+  const records = await db.rows<{ record_id: string; times: number }>(sql`
+    WITH used AS (
+      SELECT c.record_id, count(*)::integer AS n FROM public.reading_room_checkouts c
+      WHERE c.organization_id = ${organizationId}::uuid AND c.site_id = ${siteId}::uuid
+        AND c.out_at IS NOT NULL
+        AND c.out_at >= ${from}::date AND c.out_at < (${to}::date + interval '1 month')
+      GROUP BY 1
+      UNION ALL
+      SELECT t.record_id, t.count FROM public.reading_room_tallies t
+      WHERE t.organization_id = ${organizationId}::uuid AND t.site_id = ${siteId}::uuid
+        AND t.kind = 'item' AND t.month BETWEEN ${from}::date AND ${to}::date
+    )
+    SELECT record_id::text AS record_id, sum(n)::integer AS times FROM used
+    GROUP BY record_id ORDER BY sum(n) DESC, record_id
+    LIMIT ${top}::integer`);
+  return {
+    months: months.map((m) => ({ month: m.month, visits: m.visits, itemsOut: m.items })),
+    records: records.map((r) => ({ recordId: r.record_id, times: r.times })),
+  };
+}
+
+/**
+ * The research topics of the site's researchers who visited between `from`
+ * and `to` (inclusive days), folded (trimmed, lower case, spaces made one),
+ * with how many researchers named each, most first (at most `top`). No
+ * names. STAFF ONLY: a rare topic may still point at one person, so only
+ * those who may see the register read it.
+ */
+export async function readingRoomTopics(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  from: string,
+  to: string,
+  top: number,
+): Promise<readonly { readonly topic: string; readonly researchers: number }[]> {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!isId(organizationId) || !isId(siteId) || !day.test(from) || !day.test(to)) return [];
+  const rows = await db.rows<{ topic: string; n: number }>(sql`
+    SELECT lower(regexp_replace(btrim(r.definition ->> 'topic'), '[[:space:]]+', ' ', 'g')) AS topic,
+           count(*)::integer AS n
+    FROM public.researchers r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ${siteId}::uuid
+      AND coalesce(btrim(r.definition ->> 'topic'), '') <> ''
+      AND EXISTS (SELECT 1 FROM public.researcher_visits v
+                  WHERE v.organization_id = r.organization_id AND v.researcher_id = r.id
+                    AND (v.definition ->> 'on') BETWEEN ${from} AND ${to})
+    GROUP BY 1 ORDER BY 2 DESC, 1
+    LIMIT ${top}::integer`);
+  return rows.map((r) => ({ topic: r.topic, researchers: r.n }));
 }
