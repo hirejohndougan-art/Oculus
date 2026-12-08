@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 14:11 CT — O9 — T-124k2 Sign-in pictures in the admin
+- Result: merged, not reviewed (branch autopilot/T-124k2); T-124k done (both parts).
+- What changed: the sign-in screens show the chosen pictures in turn with their credit lines (falling icons when none); "Use on the sign-in screens" on a digital asset's screen for system managers, with the organization's list.
+- Decisions: D-409 (extended). The admin's test fetch answers the picture list with none and leaves it out of counted requests.
+- Review: none separate (the signed-out routes were checked with T-124k1); screenshot of the sign-in screen checked.
+- Gate: targeted: typecheck; all admin tests (1,035); ESLint and Prettier on changed files; i18n check; build; budgets (admin 550 of 570 KB; start-up 330 of 330).
+- Next: none for O9 (S-420, S-421 filed).
+
 ## 2026-12-08 13:46 CT — O9 — T-124k1 Sign-in pictures chosen from the collection (T-124k split)
 - Result: partial: T-124k split into T-124k1 (merged, branch autopilot/T-124k) and T-124k2 (the admin's screens).
 - What changed: migration 0437 (`sign_in_pictures` and its log); system managers choose published digital assets with a credit line; `GET /api/sign-in-pictures` and each picture answered to anyone, only what the public may see (open site, public output, not hidden, clean image).
