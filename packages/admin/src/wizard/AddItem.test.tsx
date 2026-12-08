@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+// "Catalog an item" (T-180) on the wizard framework (T-179): the type, the
+// title, then the item template's fields in the order what / who / from /
+// lives / rights, and a draft item saved through the ordinary record route.
+// Every name is invented.
+import { cleanup, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SITE_1, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
+import { A1 } from "../records/records.fixtures";
+import type { FieldDefinition, FieldTemplate } from "../records/model";
+import { decodeItem, itemGroupOf, itemSteps } from "./AddItem";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const f = (key: string, label: string, extra: Partial<FieldDefinition> = {}): FieldDefinition => ({
+  key,
+  label,
+  kind: "text",
+  required: false,
+  repeatable: false,
+  visibility: "public",
+  inherited: false,
+  ...extra,
+});
+
+const ITEM: FieldTemplate = {
+  key: "dc-item",
+  label: "Item",
+  appliesTo: ["object"],
+  fields: [
+    f("storage_location", "Storage location", { visibility: "staff" }),
+    f("description", "Description", { kind: "long_text" }),
+    f("notes", "Notes"),
+    f("date", "Date", { kind: "date" }),
+  ],
+};
+
+const NEW_ID = "55555555-5555-4555-8555-555555555555";
+
+function server(extra: Record<string, (s: Sent) => readonly [number, unknown]> = {}) {
+  return fakeServer({
+    "GET /api/me": () => [200, me([A1])],
+    "GET /api/working-site": () => [200, { createKinds: ["object"], review: false }],
+    "GET /api/templates": () => [
+      200,
+      { templates: [{ key: ITEM.key, version: 1, template: ITEM }] },
+    ],
+    "GET /api/record-types": () => [
+      200,
+      {
+        recordTypes: [
+          { key: "photo", label: "Photograph", kind: "object", defaultTemplateKey: "dc-item" },
+        ],
+      },
+    ],
+    "GET /api/records?q=Invented+view&limit=5": () => [200, { records: [], next: null }],
+    "POST /api/records": () => [201, { record: { id: NEW_ID }, version: 1 }],
+    ...extra,
+  });
+}
+
+describe("Catalog an item (T-180)", () => {
+  it("asks the type, the title, then what, where it lives; saves a draft item", async () => {
+    const user = userEvent.setup();
+    const sent = server();
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await screen.findByRole("heading", { name: "What is it?" });
+    expect(screen.getByText("Step 1 of 6")).toBeTruthy();
+    // T-124j: the wizard's icon group sits in the header of every step.
+    expect(screen.getByTestId("empty-picture")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "What is it called? (required)" });
+    await user.type(screen.getByRole("textbox", { name: /^Title/ }), "Invented view");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Description" });
+    await user.type(screen.getByRole("textbox", { name: /^Description/ }), "A harbor");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Date" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "Storage location" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await screen.findByRole("heading", { name: "Check your answers" });
+    await user.click(screen.getByRole("button", { name: "Save as a draft record" }));
+    expect(await screen.findByText(/Saved Invented view as a draft record/)).toBeTruthy();
+    const post = sent.find((s) => s.method === "POST" && s.path === "/api/records");
+    expect(post?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect((post?.body as { record: Record<string, unknown> }).record).toMatchObject({
+      kind: "object",
+      title: "Invented view",
+      templateKey: "dc-item",
+      fields: { description: "A harbor" },
+    });
+  });
+
+  it("is only for people who may make item records", async () => {
+    server({ "GET /api/working-site": () => [200, { createKinds: [], review: false }] });
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    expect(await screen.findByText(/doesn.t include making item records/)).toBeTruthy();
+  });
+
+  it("orders the template's fields by group and leaves the rest to the full form", () => {
+    expect(itemSteps(ITEM, false).map((s) => s.key)).toEqual([
+      "title",
+      "field-description",
+      "field-date",
+      "field-storage_location",
+    ]);
+    expect(itemGroupOf(f("notes", "Notes"))).toBeUndefined();
+    expect(itemGroupOf(f("r", "Rights", { kind: "rights" }))).toBe("rights");
+  });
+
+  it("reads back only answers of its own shape", () => {
+    expect(decodeItem({ typeKey: 3, title: "x" }, ITEM)).toBeUndefined();
+    const back = decodeItem({ typeKey: "", title: "T", fields: { notes: "k", nope: "x" } }, ITEM);
+    expect(back?.fields.notes).toBe("k");
+    expect(back?.fields).not.toHaveProperty("nope");
+  });
+});

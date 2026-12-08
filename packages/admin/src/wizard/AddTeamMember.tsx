@@ -1,0 +1,344 @@
+/**
+ * "Add a team member" (T-187): who (an email to invite, or someone already
+ * in the organization), what they will do in plain words (catalog, scan,
+ * review, work with donors, manage the site, or only look) mapped to the
+ * roles, and on which site; the step says plainly what that lets them see
+ * and do, and what it doesn't. Sends through the routes the people screens
+ * use: `POST /api/invitations` (the link goes only to the address invited:
+ * this screen never sees it) and `POST /api/people/:id/roles`. Both need a
+ * recent sign-in (T-065): the wizard asks for the person's own password
+ * again in the same form the people screens use, then they choose Save
+ * again. No password of the new person is ever set or shown.
+ *
+ * A person invited by email joins first; the role is given once they have,
+ * from their page under People (the invitation carries no role), and the
+ * wizard says so. The wizard keeps a draft of its answers, as every wizard
+ * does: an address typed into an unfinished wizard is kept for its owner
+ * only, and can be deleted from "Unfinished wizards".
+ */
+import { useState } from "react";
+import { ApiError, api } from "../api";
+import { t } from "../i18n";
+import { Note, TextLink } from "../components/ui";
+import { useMe } from "../frame/useMe";
+import { Choice, TextInput } from "../records/controls";
+import styles from "../records/Records.module.css";
+import { Reauth } from "../people/Reauth";
+import { usePeople, useRoles, siteNames } from "../people/shared";
+import { PERMISSION_NAMES, ROLE_NAMES, type RoleEntry } from "../people/types";
+import { Wizard } from "./Wizard";
+import type { WizardStep } from "./model";
+
+export const ADD_TEAM_MEMBER = "add-team-member";
+
+export interface MemberAnswers {
+  readonly mode: "email" | "existing";
+  readonly email: string;
+  readonly userId: string;
+  readonly userLabel: string;
+  readonly job: string;
+  readonly siteId: string;
+}
+
+const EMPTY: MemberAnswers = Object.freeze({
+  mode: "email",
+  email: "",
+  userId: "",
+  userLabel: "",
+  job: "",
+  siteId: "",
+});
+
+/** The jobs people do, in plain words, and the role each is. */
+export const JOBS: readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly role: string;
+}[] = Object.freeze([
+  { id: "catalog", label: "Catalog: describe items and people", role: "cataloger" },
+  { id: "scan", label: "Scan: attach photographs and scans", role: "scanner" },
+  { id: "review", label: "Review: check others' work and publish it", role: "reviewer" },
+  { id: "donors", label: "Work with donors: gifts, deeds and thank-yous", role: "donor_relations" },
+  { id: "manage", label: "Manage the site: its settings and its people", role: "site_manager" },
+  { id: "look", label: "Only look: see records, change nothing", role: "read_only" },
+]);
+
+/** What a role doesn't allow, in the words that matter most, from the role's own permissions. */
+const SENSITIVE: readonly string[] = [
+  "donors.view",
+  "finances.view",
+  "researchers.view",
+  "records.publish",
+  "records.delete",
+  "site.settings",
+  "site.people",
+];
+
+export function roleSummary(role: RoleEntry): { can: string[]; cannot: string[] } {
+  const name = (p: string) => PERMISSION_NAMES[p] ?? p;
+  return {
+    can: role.permissions.map(name),
+    cannot: SENSITIVE.filter((p) => !role.permissions.includes(p)).map(name),
+  };
+}
+
+export const MEMBER_STEPS: readonly WizardStep[] = Object.freeze([
+  {
+    key: "who",
+    question: "Who is joining the team?",
+    why: "An invitation goes only to the address you type; its link is never shown here.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "job",
+    question: "What will they do?",
+    why: "Each job is a role, and the role decides what they can see and change.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "site",
+    question: "On which site?",
+    why: "A role works on one site, or on every site.",
+    required: true,
+    allowNotSure: false,
+  },
+]);
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function decodeMember(raw: unknown): MemberAnswers | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const a = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...EMPTY };
+  for (const k of Object.keys(EMPTY)) {
+    const v = a[k];
+    if (v === undefined) continue;
+    if (typeof v !== "string") return undefined;
+    out[k] = v.slice(0, 500);
+  }
+  if (out.mode !== "email" && out.mode !== "existing") return undefined;
+  return out as unknown as MemberAnswers;
+}
+
+export function memberAnswerText(
+  step: WizardStep,
+  a: MemberAnswers,
+  sites: ReadonlyMap<string, string>,
+): string {
+  if (step.key === "who") {
+    if (a.mode === "email") return EMAIL.test(a.email.trim()) ? `Invite ${a.email.trim()}` : "";
+    return a.userId === "" ? "" : a.userLabel || a.userId;
+  }
+  if (step.key === "job") return JOBS.find((j) => j.id === a.job)?.label ?? "";
+  if (a.siteId === "") return "";
+  return a.siteId === "*" ? "Every site" : (sites.get(a.siteId) ?? "");
+}
+
+export function AddTeamMember(props: {
+  readonly siteId: string;
+  readonly draftId?: string | null;
+}) {
+  const people = usePeople();
+  const roles = useRoles();
+  const me = useMe();
+  const [asking, setAsking] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+
+  if (people.isPending || roles.isPending || me.isPending)
+    return <p role="status">{t("common.loading")}</p>;
+  const rights = people.data?.rights;
+  if (
+    rights === undefined ||
+    me.data === undefined ||
+    (!rights.manageAccounts && rights.manageSites.length === 0)
+  ) {
+    return (
+      <>
+        <h1 className={styles.pageTitle}>{t("wizard.team.title")}</h1>
+        <Note tone="blue">{t("wizard.team.no_rights")}</Note>
+      </>
+    );
+  }
+  const names = siteNames(me.data);
+  const siteChoices: { id: string; label: string }[] = [
+    ...(rights.manageAccounts ? [...names.keys()] : rights.manageSites).map((id) => ({
+      id,
+      label: names.get(id) ?? "A site you manage",
+    })),
+    ...(rights.manageAccounts ? [{ id: "*", label: "Every site" }] : []),
+  ];
+  const jobChoices = JOBS.filter((j) => {
+    const role = roles.data?.find((r) => r.role === j.role);
+    return role?.grantable === true;
+  });
+  const members = (people.data?.people ?? []).filter(
+    (p) => p.nameOnly !== true && p.disabled !== true,
+  );
+
+  async function save(a: MemberAnswers) {
+    const job = JOBS.find((j) => j.id === a.job);
+    if (job === undefined) throw new ApiError(400, "bad_body", {});
+    try {
+      if (a.mode === "email") {
+        const sent = await api<{ email: string }>("/api/invitations", {
+          body: { email: a.email.trim(), expiresInDays: 7 },
+        });
+        return {
+          title: `the invitation to ${sent.email}. Once they have joined, give them the ${
+            ROLE_NAMES[job.role] ?? job.role
+          } role from their page under People`,
+          href: "/people",
+        };
+      }
+      await api(`/api/people/${encodeURIComponent(a.userId)}/roles`, {
+        body: { role: job.role, siteId: a.siteId === "*" ? null : a.siteId, scope: null },
+      });
+      return {
+        title: `${a.userLabel || "the person"} as ${ROLE_NAMES[job.role] ?? job.role}`,
+        href: `/people/${encodeURIComponent(a.userId)}`,
+      };
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "reauthentication_required") {
+        setAsking(true);
+        setConfirmed(false);
+        throw new ApiError(error.status, "reauthentication_asked", {});
+      }
+      throw error;
+    }
+  }
+
+  const role = (a: MemberAnswers) =>
+    roles.data?.find((r) => r.role === JOBS.find((j) => j.id === a.job)?.role);
+
+  return (
+    <>
+      {asking ? (
+        <Reauth
+          what="Adding someone to the team"
+          onDone={() => {
+            setAsking(false);
+            setConfirmed(true);
+          }}
+          onCancel={() => {
+            setAsking(false);
+          }}
+        />
+      ) : null}
+      {confirmed ? (
+        <Note tone="green" alert>
+          {t("wizard.team.save_again")}
+        </Note>
+      ) : null}
+      <Wizard<MemberAnswers>
+        key={props.draftId ?? "new"}
+        siteId={props.siteId}
+        wizard={ADD_TEAM_MEMBER}
+        title={t("wizard.team.title")}
+        lead={t("wizard.team.lead")}
+        steps={MEMBER_STEPS}
+        initial={EMPTY}
+        draftId={props.draftId ?? undefined}
+        decode={decodeMember}
+        encode={(a) => ({ ...a })}
+        label={(a) => (a.mode === "email" ? a.email.trim() : a.userLabel) || "A new team member"}
+        renderStep={(step, a, set) => {
+          if (step.key === "who") {
+            return (
+              <>
+                <Choice
+                  label={t("wizard.team.new_or_existing")}
+                  value={a.mode}
+                  onChange={(v) => {
+                    set({ ...a, mode: v === "existing" ? "existing" : "email" });
+                  }}
+                  options={[
+                    ...(rights.manageAccounts
+                      ? [{ id: "email", label: "Someone new: invite them by email" }]
+                      : []),
+                    { id: "existing", label: "Someone already in the organization" },
+                  ]}
+                />
+                {a.mode === "email" ? (
+                  <TextInput
+                    label={t("wizard.team.email")}
+                    value={a.email}
+                    onChange={(v) => {
+                      set({ ...a, email: v });
+                    }}
+                    maxLength={254}
+                    isRequired
+                  />
+                ) : (
+                  <Choice
+                    label={t("wizard.team.who")}
+                    value={a.userId}
+                    onChange={(v) => {
+                      set({
+                        ...a,
+                        userId: v,
+                        userLabel: members.find((p) => p.userId === v)?.displayName ?? "",
+                      });
+                    }}
+                    options={members.map((p) => ({ id: p.userId, label: p.displayName }))}
+                  />
+                )}
+              </>
+            );
+          }
+          if (step.key === "job") {
+            const picked = role(a);
+            const summary = picked === undefined ? undefined : roleSummary(picked);
+            return (
+              <>
+                <Choice
+                  label={t("wizard.team.job")}
+                  value={a.job}
+                  onChange={(v) => {
+                    set({ ...a, job: v });
+                  }}
+                  options={jobChoices.map((j) => ({ id: j.id, label: j.label }))}
+                />
+                {summary === undefined ? null : (
+                  <div aria-live="polite">
+                    <p>
+                      {t("wizard.team.can", {
+                        list: summary.can.join(", ") || t("wizard.team.nothing_yet"),
+                      })}
+                    </p>
+                    <p>
+                      {t("wizard.team.cannot", {
+                        list: summary.cannot.join(", ") || t("wizard.team.nothing_listed"),
+                      })}
+                    </p>
+                  </div>
+                )}
+              </>
+            );
+          }
+          return (
+            <Choice
+              label={t("wizard.team.site")}
+              value={a.siteId}
+              onChange={(v) => {
+                set({ ...a, siteId: v });
+              }}
+              options={siteChoices}
+            />
+          );
+        }}
+        answerText={(step, a) => memberAnswerText(step, a, names)}
+        fullForm={() => {
+          window.location.assign(`/people`);
+        }}
+        save={save}
+        madeWhat=""
+        saveLabel="Send the invitation or give the role"
+      />
+      <p>
+        <TextLink href="/people">{t("wizard.team.back_to_people")}</TextLink>
+      </p>
+    </>
+  );
+}

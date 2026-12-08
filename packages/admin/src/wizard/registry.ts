@@ -9,12 +9,20 @@ export interface WizardEntry {
   readonly label: string;
   /** Its address on a site, picking up `draftId` when given. */
   readonly path: (siteId: string, draftId?: string) => string;
+  /** The artifact icons (T-124j) shown in the header of every step: up to three, as decoration. */
+  readonly icons: readonly string[];
 }
 
-function entry(key: string, label: string, segment: string): WizardEntry {
+function entry(
+  key: string,
+  label: string,
+  segment: string,
+  icons: readonly string[] = [],
+): WizardEntry {
   return Object.freeze({
     key,
     label,
+    icons,
     path: (siteId: string, draftId?: string) =>
       `/sites/${siteId}/wizards/${segment}${
         draftId === undefined ? "" : `?draft=${encodeURIComponent(draftId)}`
@@ -24,7 +32,17 @@ function entry(key: string, label: string, segment: string): WizardEntry {
 
 export const WIZARDS: readonly WizardEntry[] = Object.freeze([
   // T-138g: a person, family or organization records can name.
-  entry("add-person", "Add a person", "add-person"),
+  entry("add-person", "Add a person", "add-person", ["id-badge", "quill-pen", "cabinet-card"]),
+  // T-180: the everyday cataloguing wizard.
+  entry("add-item", "Catalog an item", "add-item", ["catalog-card", "photograph", "letter"]),
+  // T-184: a loan out.
+  entry("add-loan", "Lend an item", "add-loan", ["archive-box", "shipping-label", "wax-seal"]),
+  // T-187: invite someone or give a role.
+  entry("add-team-member", "Add a team member", "add-team-member", [
+    "invitation",
+    "key",
+    "id-badge",
+  ]),
 ]);
 
 export function wizardEntry(key: string): WizardEntry | undefined {

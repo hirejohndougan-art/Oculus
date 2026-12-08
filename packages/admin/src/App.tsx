@@ -49,6 +49,9 @@ import {
   SiteLinkNames,
   SiteWizards,
   SiteAddPerson,
+  SiteAddItem,
+  SiteAddLoan,
+  SiteAddTeamMember,
   SiteEadImport,
   SiteSpreadsheetImport,
   SiteRecord,
@@ -237,6 +240,9 @@ export const ROUTES: RouteObject[] = [
           // Guided wizards, and the person's unfinished ones (T-179).
           { path: "sites/:siteId/wizards", element: <SiteWizards /> },
           { path: "sites/:siteId/wizards/add-person", element: <SiteAddPerson /> },
+          { path: "sites/:siteId/wizards/add-item", element: <SiteAddItem /> },
+          { path: "sites/:siteId/wizards/add-loan", element: <SiteAddLoan /> },
+          { path: "sites/:siteId/wizards/add-team-member", element: <SiteAddTeamMember /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           { path: "sites/:siteId/records/:recordId/rapid-entry", element: <SiteRapidEntry /> },
           // Items shared with the site (T-041e).

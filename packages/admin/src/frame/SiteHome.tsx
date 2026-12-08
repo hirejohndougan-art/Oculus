@@ -8,7 +8,7 @@
  */
 import { RapidEntry } from "../records/RapidEntry";
 import { lazy, Suspense, type ReactNode } from "react";
-import { useOutletContext, useParams } from "react-router";
+import { useOutletContext, useParams, useSearchParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";
 import { BatchUpload } from "../records/BatchUpload";
@@ -19,6 +19,9 @@ import { DataCleaning } from "../authorities/DataCleaning";
 import { LinkNames } from "../authorities/LinkNames";
 import { UnfinishedWizards } from "../wizard/UnfinishedWizards";
 import { AddPerson } from "../wizard/AddPerson";
+import { AddItem } from "../wizard/AddItem";
+import { AddLoan } from "../wizard/AddLoan";
+import { AddTeamMember } from "../wizard/AddTeamMember";
 import { Reports } from "../reports/Reports";
 import { SetList, SetScreen } from "../sets/Sets";
 import { QuickCapture } from "../records/QuickCapture";
@@ -287,6 +290,41 @@ export function SiteWizards() {
 /** `/sites/:siteId/wizards/add-person`: the "Add a person" wizard (T-138g). */
 export function SiteAddPerson() {
   return <SiteGuard render={(site) => <AddPerson key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/wizards/add-item`: the "Catalog an item" wizard (T-180). */
+export function SiteAddItem() {
+  return <SiteGuard render={(site) => <AddItem key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/wizards/add-loan`: the "Lend an item" wizard (T-184). */
+export function SiteAddLoan() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-team-member`: the "Add a team member" wizard (T-187). */
+export function SiteAddTeamMember() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <AddTeamMember
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
+      )}
+    />
+  );
 }
 
 /** `/sites/:siteId/authorities/:recordId`: one authority and the records that use it. */
