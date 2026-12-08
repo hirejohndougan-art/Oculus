@@ -37,7 +37,10 @@ export const RECORD_KINDS = [
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /** The kinds a record can be filed under an archival unit by `parentId` (D-007, D-373). */
-export const FILED_KINDS: ReadonlySet<RecordKind> = new Set<RecordKind>(["archival_unit", "object"]);
+export const FILED_KINDS: ReadonlySet<RecordKind> = new Set<RecordKind>([
+  "archival_unit",
+  "object",
+]);
 
 /**
  * The unit a record is filed under: an archival unit's parent, or the

@@ -341,9 +341,9 @@ export class RecordAccess {
     const filed = position.kind === "archival_unit" || position.kind === "object";
     const placeId = filed
       ? (position.parentId ?? null)
-        : position.kind === "digital_asset"
-          ? (position.represents ?? null)
-          : null;
+      : position.kind === "digital_asset"
+        ? (position.represents ?? null)
+        : null;
     if (placeId !== null) {
       const locked = await lockRecord(this.tx, this.organizationId, placeId, "share");
       const place =
