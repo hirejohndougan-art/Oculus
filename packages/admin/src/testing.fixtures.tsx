@@ -30,8 +30,19 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
       const headers = (init.headers ?? {}) as Record<string, string>;
       const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
       const request: Sent = { method: init.method ?? "GET", path: input, headers, body };
-      sent.push(request);
       const route = routes[`${request.method} ${input}`];
+      // The sign-in screens' pictures (T-124k2): a decoration every sign-in
+      // screen asks for. Unless a test answers it, none, and not counted
+      // among the requests a screen's own steps send.
+      if (route === undefined && request.method === "GET" && input === "/api/sign-in-pictures") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ pictures: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
+      sent.push(request);
       const [status, reply] =
         route === undefined
           ? ([404, { error: "not_found" }] as const)

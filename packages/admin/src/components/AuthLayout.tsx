@@ -1,11 +1,12 @@
 /**
- * The frame of the sign-in screens: the falling artifact icons (T-124) fill
- * the whole screen behind a rounded card in the middle (John, 2026-12-04)
+ * The frame of the sign-in screens: the falling artifact icons (T-124), or
+ * the organization's own pictures when a system manager chose some
+ * (T-124k2), fill the whole screen behind a rounded card in the middle (John, 2026-12-04)
  * holding the Oculus wordmark, the screen's heading and one plain sentence
  * about it, then the form.
  */
 import type { ReactNode } from "react";
-import { FallingIcons } from "../icons/FallingIcons";
+import { SignInPictures } from "./SignInPictures";
 import styles from "./AuthLayout.module.css";
 
 export function AuthLayout(props: {
@@ -19,7 +20,7 @@ export function AuthLayout(props: {
         Skip to main content
       </a>
       <div className={styles.picture} aria-hidden="true">
-        <FallingIcons />
+        <SignInPictures />
       </div>
       <main id="main" className={styles.panel} tabIndex={-1}>
         <div className={styles.column}>

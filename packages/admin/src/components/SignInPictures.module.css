@@ -1,0 +1,43 @@
+/* The sign-in screens' pictures from the collection (T-124k2): each fills
+   the screen behind the card, one at a time, fading into the next. */
+.pictures {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #1d3461;
+}
+.shown,
+.waiting {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 1.2s ease;
+}
+.shown {
+  opacity: 1;
+}
+.waiting {
+  opacity: 0;
+}
+.credit {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  max-width: min(32rem, calc(100% - 24px));
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgb(15 23 42 / 0.72);
+  color: #ffffff;
+  /* 13px at the browser's default size; rem so it follows the reader's setting. */
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shown,
+  .waiting {
+    transition: none;
+  }
+}

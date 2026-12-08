@@ -47,6 +47,7 @@ import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
 import { HiddenAssetPanel } from "./HiddenAssetPanel";
+import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
@@ -1309,6 +1310,15 @@ function Editor(props: EditorProps) {
         {reply?.record.kind === "digital_asset" && (can.edit || can.publish) ? (
           <HiddenAssetPanel
             key={`${reply.record.id}-hidden`}
+            siteId={siteId}
+            recordId={reply.record.id}
+          />
+        ) : null}
+
+        {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
+        {reply?.record.kind === "digital_asset" ? (
+          <SignInPicturePanel
+            key={`${reply.record.id}-sign-in`}
             siteId={siteId}
             recordId={reply.record.id}
           />

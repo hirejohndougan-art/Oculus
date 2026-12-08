@@ -220,6 +220,28 @@ export const EN: MessageCatalog = Object.freeze({
   "hidden.call.show": "show its files to the public again",
   // The public pages' placeholder for it (T-132c, D-404): these words only.
   "public.in_person": "Available to view in person",
+  // The sign-in screens' pictures from the collection (T-124k2, D-409).
+  "sign_in_pictures.title": "Use on the sign-in screens",
+  "sign_in_pictures.help":
+    "Chosen pictures fill the sign-in screens in turn, in place of the falling icons, each with its credit line. One shows only while its asset is published on a site open to everyone and not hidden from the public.",
+  "sign_in_pictures.credit": "Credit line",
+  "sign_in_pictures.credit_help":
+    "Shown on the picture, for example the photographer and year. One line.",
+  "sign_in_pictures.choose": "Use on the sign-in screens",
+  "sign_in_pictures.save": "Save the credit line",
+  "sign_in_pictures.remove": "Take off the sign-in screens",
+  "sign_in_pictures.count":
+    "{count, plural, =0 {No pictures chosen yet} one {# picture chosen} other {# pictures chosen}} of {max, number}.",
+  "sign_in_pictures.list": "Pictures on the sign-in screens",
+  "sign_in_pictures.unreadable": "The sign-in pictures couldn't be loaded. {problem}",
+  "sign_in_pictures.done.chosen": "Added to the sign-in screens.",
+  "sign_in_pictures.done.saved": "Credit line saved.",
+  "sign_in_pictures.done.removed": "Taken off the sign-in screens.",
+  "sign_in_pictures.problem.credit": "A credit line is one line of 1 to 200 characters.",
+  "sign_in_pictures.problem.too_many":
+    "The sign-in screens take at most 12 pictures. Take one away first.",
+  "sign_in_pictures.problem.not_an_asset":
+    "Only a digital asset's picture is shown when signing in.",
   // The audit trail's lines for it (T-132b).
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",
