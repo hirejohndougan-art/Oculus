@@ -23,6 +23,10 @@
     "./deaccessions": {
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
+    },
+    "./batch-edit": {
+      "types": "./dist/batch-edit.d.ts",
+      "import": "./dist/batch-edit.js"
     }
   },
   "scripts": {

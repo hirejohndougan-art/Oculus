@@ -11,7 +11,7 @@
  * `{ edits, after? }` (a page of the set's records with what would change),
  * `POST /api/sets/:id/batch-edit/apply` `{ edits, records: [{ id, version }], reason? }`
  * (each saved through the ordinary save, or proposed where review holds it),
- * `POST /api/sets/:id/batch-edit/undo` `{ steps, reason? }`.
+ * `POST /api/sets/:id/batch-edit/undo` `{ steps, reason?, confirmMadePublic? }`.
  *
  * STAFF ONLY. Every value in a reply is data.
  */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_BATCH_EDITS, applyBatchEdits, validateBatchEdits } from "./index.js";
+import { MAX_BATCH_EDITS, applyBatchEdits, validateBatchEdits } from "./batch-edit.js";
 
 function edits(input: unknown) {
   const r = validateBatchEdits(input);

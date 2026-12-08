@@ -185,10 +185,6 @@ function same(a: JsonValue, b: JsonValue): boolean {
   return false;
 }
 
-function own(fields: Readonly<Record<string, JsonValue>>, key: string): JsonValue | undefined {
-  return Object.prototype.hasOwnProperty.call(fields, key) ? fields[key] : undefined;
-}
-
 /**
  * What `edits` do to `fields` (a record's own fields). Pure: `fields` is
  * never changed; when nothing changes, it is returned as it was.
@@ -197,11 +193,11 @@ export function applyBatchEdits(
   fields: Readonly<Record<string, JsonValue>>,
   edits: readonly BatchFieldEdit[],
 ): BatchRecordOutcome {
-  const next: Record<string, JsonValue> = { ...fields };
+  const next = new Map<string, JsonValue>(Object.entries(fields));
   const changes: BatchFieldChange[] = [];
   const notices: Issue[] = [];
   for (const edit of edits) {
-    const before = own(next, edit.field);
+    const before = next.get(edit.field);
     let after: JsonValue | undefined = before;
     switch (edit.op) {
       case "set":
@@ -234,10 +230,10 @@ export function applyBatchEdits(
     const unchanged =
       after === undefined ? before === undefined : before !== undefined && same(before, after);
     if (unchanged) continue;
-    if (after === undefined) delete next[edit.field];
-    else next[edit.field] = after;
+    if (after === undefined) next.delete(edit.field);
+    else next.set(edit.field, after);
     changes.push({ field: edit.field, before: before ?? null, after: after ?? null });
   }
   if (changes.length === 0) return { fields, changes: [], notices };
-  return { fields: next, changes, notices };
+  return { fields: Object.fromEntries(next), changes, notices };
 }

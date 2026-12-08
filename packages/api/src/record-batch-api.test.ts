@@ -126,7 +126,7 @@ describe("batch edit of a set (T-147b)", () => {
     expect(preview.json.total).toBe(2);
     expect(rows[0]).toMatchObject({
       editable: true,
-      changes: [{ field: "note", before: null, after: "Gift of the Invented Society, 1923." }],
+      changes: [{ field: "note", before: "Tin.", after: "Gift of the Invented Society, 1923." }],
       issues: [],
     });
     // Nothing was written.
@@ -159,10 +159,19 @@ describe("batch edit of a set (T-147b)", () => {
     });
     expect((again.json.results as Result[])[0]?.outcome).toBe("unchanged");
 
+    const steps = results
+      .filter((r) => r.outcome === "saved")
+      .map((r) => ({ id: r.id, from: r.from, to: r.to }));
+    // Restoring a public field's value asks for confirmation, as History's restore does (D-065).
+    const unconfirmed = await call("POST", `/api/sets/${setId}/batch-edit/undo`, "cataloger", {
+      steps,
+    });
+    expect((unconfirmed.json.results as Result[]).map((r) => r.issues?.map((i) => i.code))).toEqual(
+      [["public_field_restored"], ["public_field_restored"]],
+    );
     const undone = await call("POST", `/api/sets/${setId}/batch-edit/undo`, "cataloger", {
-      steps: results
-        .filter((r) => r.outcome === "saved")
-        .map((r) => ({ id: r.id, from: r.from, to: r.to })),
+      steps,
+      confirmMadePublic: ["note"],
     });
     expect(undone.status).toBe(200);
     expect((undone.json.results as Result[]).map((r) => r.outcome)).toEqual([
@@ -170,22 +179,22 @@ describe("batch edit of a set (T-147b)", () => {
       "restored",
     ]);
     expect(ok(await w.service.readRecord(root(), one.id as RecordId)).record.fields.note).toBe(
-      undefined,
+      "Tin.",
     );
   });
 
   it("leaves a record saved since the preview alone, and shows what the checks would refuse", async () => {
     const one = await makeObject(w, w.a, w.a1, "Invented lamp");
     const setId = await makeSet("cataloger", [one.id]);
-    // A list in a one-value field: the save's dry run says so in the preview.
+    // A value the rights field can't hold: the save's dry run says so in the preview.
     const bad = await call("POST", `/api/sets/${setId}/batch-edit/preview`, "cataloger", {
-      edits: [{ field: "note", op: "add", value: "Second note" }],
+      edits: [{ field: "rights", op: "set", value: "Not a rights statement" }],
     });
     const row = (bad.json.rows as Row[])[0];
     expect(row?.changes).toHaveLength(1);
     expect(row?.issues.length).toBeGreaterThan(0);
     const refused = await call("POST", `/api/sets/${setId}/batch-edit/apply`, "cataloger", {
-      edits: [{ field: "note", op: "add", value: "Second note" }],
+      edits: [{ field: "rights", op: "set", value: "Not a rights statement" }],
       records: [{ id: one.id, version: one.version }],
     });
     expect((refused.json.results as Result[])[0]?.outcome).toBe("refused");
@@ -304,7 +313,7 @@ describe("batch edit of a set (T-147b)", () => {
     const badEdit = await call("POST", `/api/sets/${setId}/batch-edit/preview`, "cataloger", {
       edits: [{ field: "__proto__", op: "set", value: "x" }],
     });
-    expect([badEdit.status, codes(badEdit)]).toEqual([400, ["invalid_field"]]);
+    expect([badEdit.status, codes(badEdit)]).toEqual([422, ["invalid_field"]]);
     const tooMany = await call("POST", `/api/sets/${setId}/batch-edit/apply`, "cataloger", {
       edits: NOTE,
       records: Array.from({ length: 26 }, () => ({ id: randomUUID(), version: 1 })),

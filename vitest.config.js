@@ -15,6 +15,10 @@ export default defineConfig({
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),
+      // Batch editing too (T-147b, D-353): loaded only with the set routes.
+      "@oculus/core/batch-edit": fileURLToPath(
+        new URL("./packages/core/src/batch-edit.ts", import.meta.url),
+      ),
       "@oculus/db/researchers": fileURLToPath(
         new URL("./packages/db/src/researchers.ts", import.meta.url),
       ),

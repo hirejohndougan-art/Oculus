@@ -15,25 +15,24 @@
  *   (`restoreVersion`, or `proposeRecordRestore` where review holds it), at
  *   the version the batch made, and takes back each proposal it made
  *   (`withdrawRecordChange`). The steps are those apply answered; each is an
- *   ordinary restore or withdrawal, checked as one.
+ *   ordinary restore or withdrawal, checked as one, so a restore that would
+ *   change a public field's value asks for `confirmMadePublic` (D-065) as
+ *   the History panel's restore does.
  *
  * Every step names records of the set the person may see now (the set's
  * own rule, D-353); any other is `not_in_set` and untouched.
  *
  * STAFF ONLY. Every value in a reply is data.
  */
+import { isRecordId, issue, type Issue, type JsonValue, type RecordId } from "@oculus/core";
 import {
+  MAX_BATCH_EDITS,
   MAX_BATCH_RECORDS,
   applyBatchEdits,
-  isRecordId,
-  issue,
   validateBatchEdits,
   type BatchFieldChange,
   type BatchFieldEdit,
-  type Issue,
-  type JsonValue,
-  type RecordId,
-} from "@oculus/core";
+} from "@oculus/core/batch-edit";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 
 /** The longest reason a person may give for a batch. */
@@ -72,7 +71,10 @@ export type BatchUndoResult =
   | { readonly id: string; readonly outcome: "restored" | "proposed" | "withdrawn" }
   | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
 
-type Refusal = { readonly ok: false; readonly issues: readonly Issue[] };
+interface Refusal {
+  readonly ok: false;
+  readonly issues: readonly Issue[];
+}
 
 function refusal(path: (string | number)[], code: string, message: string): Refusal {
   return { ok: false, issues: [issue(path, code, message)] };
@@ -92,6 +94,7 @@ function unknownKeys(input: Record<string, unknown>, allowed: readonly string[])
 const VERSION_MAX = 2 ** 31 - 2;
 const isVersion = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= VERSION_MAX;
+const FIELD_KEY = /^[a-z][a-z0-9_]{0,63}$/;
 const CHANGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The person's reason, or undefined; refused when it isn't one line of text. */
@@ -325,11 +328,27 @@ export async function undoBatchEdit(
   setId: string,
   input: unknown,
 ): Promise<ServiceResult<{ readonly results: readonly BatchUndoResult[] }>> {
-  if (!isObject(input)) return refusal([], "invalid_batch", "An undo is { steps, reason? }.");
-  const extra = unknownKeys(input, ["steps", "reason"]);
+  if (!isObject(input)) {
+    return refusal([], "invalid_batch", "An undo is { steps, reason?, confirmMadePublic? }.");
+  }
+  const extra = unknownKeys(input, ["steps", "reason", "confirmMadePublic"]);
   if (extra) return extra;
   const reason = readReason(input.reason);
   if (!reason.ok) return reason;
+  const confirm = input.confirmMadePublic;
+  if (
+    confirm !== undefined &&
+    (!Array.isArray(confirm) ||
+      confirm.length > MAX_BATCH_EDITS ||
+      !confirm.every((k) => typeof k === "string" && FIELD_KEY.test(k)))
+  ) {
+    return refusal(
+      ["confirmMadePublic"],
+      "invalid_confirmation",
+      "confirmMadePublic lists the field keys whose restored values may be published.",
+    );
+  }
+  const confirmMadePublic = confirm as readonly string[] | undefined;
   const list = input.steps;
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH_RECORDS) {
     return refusal(
@@ -366,7 +385,9 @@ export async function undoBatchEdit(
   const results: BatchUndoResult[] = [];
   for (const step of steps) {
     results.push(
-      inSet.has(step.id) ? await undoOne(service, context, step, why) : notInSet(step.id),
+      inSet.has(step.id)
+        ? await undoOne(service, context, step, why, confirmMadePublic)
+        : notInSet(step.id),
     );
   }
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
@@ -377,6 +398,7 @@ async function undoOne(
   context: ServiceContext,
   step: BatchUndoStep,
   reason: string,
+  confirmMadePublic: readonly string[] | undefined,
 ): Promise<BatchUndoResult> {
   const { id } = step;
   if ("changeId" in step) {
@@ -394,7 +416,11 @@ async function undoOne(
       ? { id, outcome: "withdrawn" }
       : { id, outcome: "refused", issues: withdrawn.issues };
   }
-  const options = { expectedVersion: step.to, reason };
+  const options = {
+    expectedVersion: step.to,
+    reason,
+    ...(confirmMadePublic === undefined ? {} : { confirmMadePublic }),
+  };
   const restored = await service.restoreVersion(context, id, step.from, options);
   if (restored.ok) return { id, outcome: "restored" };
   if (!isRefusedWith(restored, "review_required")) {
