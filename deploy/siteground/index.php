@@ -135,6 +135,20 @@ if ($input !== false) {
 }
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+// Public cards' copies (S-258): any request that may change something
+// (every method but GET and HEAD, whoever sends it) takes them all away,
+// before Oculus answers it and again after, however this script ends, so a
+// withdrawal never leaves a card the web server still serves. A card being
+// copied remembers the generation it started under (oculusCardGeneration).
+if ($method !== 'GET' && $method !== 'HEAD') {
+    oculusClearCards(false);
+    register_shutdown_function(function () {
+        oculusClearCards(true);
+    });
+}
+$oculusCardGen = ($method === 'GET' && oculusIsCardUri((string) ($_SERVER['REQUEST_URI'] ?? '')))
+    ? oculusCardGeneration()
+    : null;
 $request = json_encode([
     'method' => $method,
     'url' => $_SERVER['REQUEST_URI'] ?? '/',
@@ -453,7 +467,8 @@ AddType font/woff2 .woff2
 AddType image/svg+xml .svg
 AddType image/x-icon .ico
 AddType image/png .png
-<FilesMatch "\.(css|js|woff2|svg|ico|png)$">
+AddType image/jpeg .jpg
+<FilesMatch "\.(css|js|woff2|svg|ico|png|jpg)$">
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "no-referrer"
     Header always set Cross-Origin-Resource-Policy "same-origin"
@@ -464,7 +479,12 @@ AddType image/png .png
 <If "%{REQUEST_URI} =~ m#/v/[0-9a-f]{16}/#">
     Header always set Cache-Control "public, max-age=31536000, immutable"
 </If>
-<FilesMatch "^(\.ht.*|.*\.(php|html?|tmp))$">
+# Public cards (S-258): kept by the visitor's own browser five minutes, as
+# Oculus's own answer says, never by a shared cache.
+<If "%{REQUEST_URI} =~ m#^/oculus-cache/[a-z0-9-]+/card/#">
+    Header always set Cache-Control "private, max-age=300"
+</If>
+<FilesMatch "^(\.ht.*|\.cards-gen|.*\.(php|html?|tmp))$">
     Require all denied
 </FilesMatch>
 HTACCESS;
@@ -518,6 +538,51 @@ function oculusCheckCopies($pathSite, $status) {
         return;
     }
     oculusClearCopies($name);
+}
+
+/** A version 4 UUID, as Oculus's record and file IDs are (a function: the script calls it before this point). */
+function oculusUuid4() {
+    return '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+}
+
+/** Whether an address is a public card's: /<site>/site/images/<record>/<file>?size=card (S-258). */
+function oculusIsCardUri($uri) {
+    return preg_match('#^/[a-z0-9]+(?:-[a-z0-9]+)*/site/images/' . oculusUuid4() . '/' . oculusUuid4() . '\?size=card$#', $uri) === 1;
+}
+
+/** The card copies' generation (S-258): changes each time they are all taken away. */
+function oculusCardGeneration() {
+    $file = __DIR__ . '/oculus-cache/.cards-gen';
+    clearstatcache(true, $file);
+    if (is_link($file)) return 'link';
+    $text = @file_get_contents($file);
+    return $text === false ? '' : $text;
+}
+
+/**
+ * Takes every site's card copies away at once (S-258; Oculus's
+ * clearCardCopies does the same after an infected scan): a new generation
+ * first, then each oculus-cache/<name>/card folder renamed away in one step,
+ * so the web server stops finding them at once. With $removeOld, the
+ * renamed folders are deleted too (after the answer, never following a link).
+ */
+function oculusClearCards($removeOld) {
+    $root = __DIR__ . '/oculus-cache';
+    if (is_link($root) || !is_dir($root)) return;
+    $gen = $root . '/.cards-gen';
+    if (is_link($gen)) @unlink($gen);
+    $tmp = $gen . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, bin2hex(random_bytes(8))) !== false) {
+        if (!@rename($tmp, $gen)) @unlink($tmp);
+    }
+    foreach (glob($root . '/*/card', GLOB_NOSORT | GLOB_ONLYDIR) ?: [] as $dir) {
+        if (is_link($dir) || is_link(dirname($dir))) continue;
+        @rename($dir, $root . '/.old-' . bin2hex(random_bytes(8)));
+    }
+    if (!$removeOld) return;
+    foreach (glob($root . '/.old-*', GLOB_NOSORT | GLOB_ONLYDIR) ?: [] as $gone) {
+        if (preg_match('#/\.old-[0-9a-f]{16}$#', $gone)) oculusRemoveTree($gone);
+    }
 }
 
 /**
@@ -581,6 +646,13 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
         // Oculus checked the version against the bytes it made; the copy
         // is of what visitors get, so it is never checked here again.
         $relative = $name . '/v/' . $v[1] . '/' . $rest;
+    } elseif ($mark === 'card') {
+        // A public card (S-258): only a card address, only under the
+        // generation this request started with.
+        if ($query !== 'size=card') return;
+        if (!preg_match('#^site/images/(' . oculusUuid4() . ')/(' . oculusUuid4() . ')$#', $rest, $c)) return;
+        if (!isset($GLOBALS['oculusCardGen']) || $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) return;
+        $relative = $name . '/card/' . $c[1] . '/' . $c[2] . '.jpg';
     } elseif ($mark === 'fixed') {
         if ($query !== '') return;
         if (!preg_match('#^(?:site/fonts/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]{0,60}\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$#', $rest)) return;
@@ -634,6 +706,9 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // The folder may have changed hands (cleared and made again for another
     // site) while this copy was written: then the copy isn't left in it.
     if (!oculusOwnsCopies($siteDir, $pathSite['owner'])) @unlink($target);
+    // A card whose copies were all taken away while it was written (a
+    // change, S-258) isn't left either: what it shows may be withdrawn.
+    if ($mark === 'card' && $GLOBALS['oculusCardGen'] !== oculusCardGeneration()) @unlink($target);
 }
 
 /** Whether a name's copy folder is marked for this owner (a real folder, a real file). */

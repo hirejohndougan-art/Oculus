@@ -27,7 +27,17 @@
  * already given to an anonymous visitor (no cookie was set), for addresses
  * whose answer is the same for every visitor.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  lstatSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
 
 /** The header the front sets on an answer the web server may keep a copy of. */
 export const STATIC_MARK_HEADER = "x-oculus-static";
@@ -50,7 +60,21 @@ const FIXED_STATIC_PATH =
 
 const VERSION_QUERY = /^v=([0-9a-f]{16})$/;
 
-export type StaticMark = "versioned" | "fixed";
+export type StaticMark = "versioned" | "fixed" | "card";
+
+/**
+ * Set by the card picture route (S-258) on a card it may let the web server
+ * keep: the cached 480-pixel JPEG of a file the site shows, on a site open
+ * to everyone. Never sent on; the front turns it into the `card` mark.
+ */
+export const CARD_COPY_HEADER = "x-oculus-card-copy";
+
+const UUID4 = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+/** A card's address (a site's own path): `/site/images/<record>/<file>?size=card`. */
+const CARD_PATH = new RegExp(`^/site/images/${UUID4}/${UUID4}$`);
+
+/** The largest card the web server keeps (index.php's limit for any copy). */
+export const MAX_CARD_COPY_BYTES = 4 * 1024 * 1024;
 
 /** The cache header for a versioned copy: its address never means other bytes. */
 export const VERSIONED_CACHE_CONTROL = "public, max-age=31536000, immutable";
@@ -79,7 +103,147 @@ export function staticMarkOf(input: {
     return asked !== undefined && asked === assetVersion(input.body) ? "versioned" : undefined;
   }
   if (query === "" && FIXED_STATIC_PATH.test(path)) return "fixed";
+  if (
+    query === "size=card" &&
+    CARD_PATH.test(path) &&
+    input.body.length <= MAX_CARD_COPY_BYTES &&
+    Object.entries(input.headers).some(
+      ([name, value]) => name.toLowerCase() === CARD_COPY_HEADER && value === "1",
+    )
+  ) {
+    return "card";
+  }
   return undefined;
+}
+
+/**
+ * The web folder whose card copies Oculus can take away itself (S-258):
+ * `OCULUS_WEB_DIR`, when this process reaches it (the always-running app
+ * may run elsewhere: then no card is marked). Off with
+ * `OCULUS_CARD_COPIES=off` or `OCULUS_STATIC_CACHE=off`.
+ */
+export function cardCopiesDir(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  if ((env.OCULUS_CARD_COPIES ?? "on").trim() === "off") return undefined;
+  if ((env.OCULUS_STATIC_CACHE ?? "on").trim() === "off") return undefined;
+  const web = env.OCULUS_WEB_DIR?.trim() ?? "";
+  if (web === "" || !web.startsWith("/")) return undefined;
+  try {
+    return statSync(web).isDirectory() ? web : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Takes every site's card copies away at once (S-258), as index.php does
+ * around any change: first a new generation in `oculus-cache/.cards-gen` (a
+ * copy being written checks it again after putting its file in place, and
+ * deletes the file if it changed), then each `oculus-cache/<name>/card`
+ * folder renamed away in one step (the web server stops finding its files
+ * at once; index.php deletes `.old-*` folders later). Never follows a link.
+ * Best effort; returns how many folders were taken away.
+ */
+export function clearCardCopies(webDir: string): number {
+  const root = join(webDir, "oculus-cache");
+  try {
+    if (!lstatSync(root).isDirectory()) return 0;
+    writeFileSync(join(root, ".cards-gen"), randomBytes(8).toString("hex"));
+  } catch {
+    return 0;
+  }
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return 0;
+  }
+  let cleared = 0;
+  for (const name of names) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) continue;
+    const site = join(root, name);
+    const card = join(site, "card");
+    try {
+      if (lstatSync(site).isSymbolicLink()) continue;
+      const info = lstatSync(card);
+      if (info.isSymbolicLink() || !info.isDirectory()) continue;
+      renameSync(card, join(root, `.old-${randomBytes(8).toString("hex")}`));
+      cleared++;
+      // Deleted later (index.php after its answer, or the cron run), never
+      // in a request: the rename is what makes the copies go at once.
+    } catch {
+      // None there, or gone already.
+    }
+  }
+  return cleared;
+}
+
+/** `clearCardCopies` where Oculus reaches the web folder (S-258): for commands run on the server. */
+export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | undefined>>): void {
+  const web = cardCopiesDir(env);
+  if (web !== undefined) clearCardCopies(web);
+}
+
+/** A card copy older than this is deleted by the cron run (S-258's backstop). */
+export const CARD_COPY_MAX_AGE_MS = 60 * 60 * 1000;
+
+/**
+ * The cron run's backstop (S-258): deletes card copies older than
+ * `maxAgeMs` (a change made some way Oculus didn't see still ends within
+ * the hour), and folders renamed away by a clear. Only plain files and
+ * folders under `oculus-cache/<name>/card/<record>/`; never follows a link.
+ * Returns how many copies it deleted.
+ */
+export function removeOldCardCopies(
+  webDir: string,
+  maxAgeMs: number = CARD_COPY_MAX_AGE_MS,
+  now: number = Date.now(),
+): number {
+  const root = join(webDir, "oculus-cache");
+  let removed = 0;
+  const list = (dir: string): string[] => {
+    try {
+      return readdirSync(dir);
+    } catch {
+      return [];
+    }
+  };
+  const realDir = (path: string): boolean => {
+    try {
+      const info = lstatSync(path);
+      return info.isDirectory() && !info.isSymbolicLink();
+    } catch {
+      return false;
+    }
+  };
+  if (!realDir(root)) return 0;
+  for (const name of list(root)) {
+    if (/^\.old-[0-9a-f]{16}$/.test(name)) {
+      rmSync(join(root, name), { recursive: true, force: true });
+      continue;
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || !realDir(join(root, name))) continue;
+    const card = join(root, name, "card");
+    if (!realDir(card)) continue;
+    for (const record of list(card)) {
+      const folder = join(card, record);
+      if (!realDir(folder)) continue;
+      for (const file of list(folder)) {
+        const path = join(folder, file);
+        try {
+          const info = lstatSync(path);
+          if (info.isFile() && now - info.mtimeMs > maxAgeMs) {
+            unlinkSync(path);
+            removed++;
+          }
+        } catch {
+          // Gone already.
+        }
+      }
+    }
+  }
+  return removed;
 }
 
 /**

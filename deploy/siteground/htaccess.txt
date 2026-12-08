@@ -29,6 +29,15 @@ RewriteCond %{QUERY_STRING} ^$
 RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/$2 -f
 RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/(site/fonts/[A-Za-z0-9][A-Za-z0-9._-]*\.woff2|site/artifact-icons/[a-z0-9][a-z0-9-]*\.svg|favicon\.ico|oculus-icon\.svg|apple-touch-icon\.png)$ oculus-cache/$1/$2 [L]
 
+# Public cards' pictures (S-258): the 480-pixel JPEG of a Browse or home
+# page card, kept by index.php in oculus-cache/<site name>/card/ once Oculus
+# has answered it for a site open to everyone. Any change made through
+# Oculus (any request but GET and HEAD) takes every card's copy away at
+# once; no copy: the request goes on to Oculus as before.
+RewriteCond %{QUERY_STRING} ^size=card$
+RewriteCond %{DOCUMENT_ROOT}/oculus-cache/$1/card/$2/$3.jpg -f
+RewriteRule ^([a-z0-9]+(?:-[a-z0-9]+)*)/site/images/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$ oculus-cache/$1/card/$2/$3.jpg [L]
+
 # The admin's built files (scripts, styles, fonts, icons) are copied here
 # by update.sh (OCULUS_WEB_DIR, README.md) and served as they are. Each
 # request through index.php starts a Node process, and SiteGround allows

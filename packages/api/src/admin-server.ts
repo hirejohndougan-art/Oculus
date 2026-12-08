@@ -71,6 +71,7 @@
  * Production is anything but `NODE_ENV=development` or `test`, so a missing
  * `NODE_ENV` gets the strict checks.
  */
+import { cardCopiesDir, clearCardCopies } from "./static-cache.js";
 import { authorityLookupsEnabled } from "./authority-lookup-api.js";
 import { pathSiteSettings } from "./path-sites.js";
 import type { ToolSetting } from "./assistant-tools.js";
@@ -923,7 +924,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? {}
       : {
           scanner: clamdScanner(scanning.clamd),
-          scanQueue: { concurrency: scanning.concurrency },
+          scanQueue: {
+            concurrency: scanning.concurrency,
+            // S-258: an infected verdict takes the web server's card copies
+            // away at once (a file it takes away may have had one).
+            onInfected: () => {
+              const web = cardCopiesDir(env);
+              if (web !== undefined) clearCardCopies(web);
+            },
+          },
         }),
   });
   // The connector's background downloads (T-128d, D-246): a folder of sealed
@@ -1013,6 +1022,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // A site's public access and visitors' unlocks (T-080f3, D-152)
           // are read and written on the writer's pool, never the reader's.
           accessDb: options.db,
+          // S-258: cards' copies in the web folder, when Oculus reaches it.
+          cardCopies: cardCopiesDir(env) !== undefined,
           sites: publicSites,
           log,
           slots: publicSlots,
