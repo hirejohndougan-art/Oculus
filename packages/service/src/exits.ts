@@ -172,6 +172,21 @@ function sitesWith(access: Access, permission: RolePermission): "all" | readonly
   return [...sites];
 }
 
+/** A list of moves' links compared whatever its keys' order; anything else never matches one. */
+function movesKey(moves: unknown): string {
+  if (moves === undefined) return "none";
+  if (!Array.isArray(moves)) return "invalid";
+  return JSON.stringify(
+    moves.map((m: unknown) => {
+      if (typeof m !== "object" || m === null || Array.isArray(m)) return null;
+      const keys = Object.keys(m).sort();
+      if (keys.length !== 2 || keys[0] !== "moveId" || keys[1] !== "recordId") return null;
+      const { moveId, recordId } = m as Record<string, unknown>;
+      return [recordId, moveId];
+    }),
+  );
+}
+
 function readStored(stored: StoredExit): ObjectExit | undefined {
   const valid = validateExit(stored.definition);
   return valid.ok ? valid.value : undefined;
@@ -477,7 +492,7 @@ export function exitOperations(run: Runner): ExitOperations {
         if (Object.hasOwn(named, "moves")) {
           const shownMoves =
             before === undefined ? undefined : (await shown(tx, org, got.access, before)).moves;
-          if (JSON.stringify(named.moves) !== JSON.stringify(shownMoves)) {
+          if (movesKey(named.moves) !== movesKey(shownMoves)) {
             return refusal(
               ["exit", "moves"],
               "not_allowed",
@@ -485,7 +500,7 @@ export function exitOperations(run: Runner): ExitOperations {
             );
           }
         }
-        const { moves: _sent, ...unmoved } = named;
+        const unmoved = Object.fromEntries(Object.entries(named).filter(([k]) => k !== "moves"));
         const candidate = validateExit({
           ...unmoved,
           ...(before?.moves === undefined ? {} : { moves: before.moves }),
@@ -677,7 +692,7 @@ export function exitOperations(run: Runner): ExitOperations {
           storage.profiles.map((p) => p.definition),
         );
         const log = index.ok ? indexMoves(index.value, storage.moves) : undefined;
-        if (log === undefined || !log.ok) {
+        if (!log?.ok) {
           return refusal(["storage"], "unreadable_storage", "The stored moves can't be read now.");
         }
         const next = withMove(log.value, made.value, new Date(now));

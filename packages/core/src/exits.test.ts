@@ -211,7 +211,9 @@ describe("an exit's moves (T-168b2)", () => {
       note: "Exit X-1",
     });
     expect(gone.ok && "expectedReturnOn" in gone.value).toBe(false);
-    const { authorisedBy: _unused, ...unauthorised } = done;
+    const unauthorised = Object.fromEntries(
+      Object.entries(done).filter(([k]) => k !== "authorisedBy"),
+    );
     const away = valid({ ...unauthorised, reason: "conservation", returnBy: "2027-02-01" });
     const planned = exitMove(away, object, location, { movedOn: "2026-12-12", note: "Crated" });
     expect(planned.ok && planned.value).toMatchObject({

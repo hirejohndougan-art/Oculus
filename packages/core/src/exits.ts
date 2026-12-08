@@ -284,27 +284,31 @@ function checkMoves(
     issues.add(["moves"], "invalid_moves", "moves is a list of { recordId, moveId }.");
     return;
   }
-  if (moves.length > 0 && !left) {
+  const list = moves as readonly JsonValue[];
+  if (list.length > 0 && !left) {
     issues.add(
       ["moves"],
       "moved",
       "Objects of this exit were moved in storage, so it stays as having happened. Record their return in storage instead.",
     );
   }
-  const named = new Set(
-    Array.isArray(objects)
-      ? objects.flatMap((o) => {
-          const id =
-            typeof o === "object" && o !== null && !Array.isArray(o) ? o.recordId : undefined;
-          return isRecordId(id) ? [id] : [];
-        })
-      : [],
-  );
+  const asObject = (v: JsonValue | undefined): Readonly<Record<string, JsonValue>> | undefined =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+      ? (v as Readonly<Record<string, JsonValue>>)
+      : undefined;
+  const named = new Set<string>();
+  if (Array.isArray(objects)) {
+    for (const o of objects as readonly JsonValue[]) {
+      const id = asObject(o)?.recordId;
+      if (isRecordId(id)) named.add(id);
+    }
+  }
   const records = new Set<string>();
   const ids = new Set<string>();
-  moves.forEach((m, i) => {
+  list.forEach((value, i) => {
     const at = ["moves", i];
-    if (typeof m !== "object" || m === null || Array.isArray(m)) {
+    const m = asObject(value);
+    if (m === undefined) {
       issues.add(at, "invalid_move", "Each move is { recordId, moveId }.");
       return;
     }
@@ -313,22 +317,24 @@ function checkMoves(
         issues.add([...at, key], "unknown_property", "Not a property of an exit's move.");
       }
     }
-    if (!isRecordId(m.recordId)) {
+    const recordId = m.recordId;
+    const moveId = m.moveId;
+    if (!isRecordId(recordId)) {
       issues.add([...at, "recordId"], "invalid_id", "The record is a record ID.");
-    } else if (!named.has(m.recordId)) {
+    } else if (!named.has(recordId)) {
       issues.add(
         [...at, "recordId"],
         "not_an_object",
         "A move was recorded for this object; it stays on the exit.",
       );
-    } else if (records.has(m.recordId)) {
+    } else if (records.has(recordId)) {
       issues.add([...at, "recordId"], "duplicate", "An object has one move out.");
-    } else records.add(m.recordId);
-    if (!isMoveId(m.moveId)) {
+    } else records.add(recordId);
+    if (!isMoveId(moveId)) {
       issues.add([...at, "moveId"], "invalid_id", "The move is a move ID.");
-    } else if (ids.has(m.moveId)) {
+    } else if (ids.has(moveId)) {
       issues.add([...at, "moveId"], "duplicate", "A move is linked once.");
-    } else ids.add(m.moveId);
+    } else ids.add(moveId);
   });
 }
 
