@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:14 CT — E3 — T-162c2a Sync keys stored, made and revoked
+- Result: merged, not reviewed (branch autopilot/T-162c2a)
+- What changed: migration 0395 (sync_keys), the db and service operations to make a sync key for one's own saved set, list and revoke it; no routes yet (T-162c2b). S-360 filed (the change log).
+- Decisions: D-361
+- Review: independent review; the set-ownership hole fixed, the count made per key in use
+- Gate: typecheck (all workspaces), ESLint and Prettier on the changed files, the sync key, migrate and catalog fingerprint tests passed; fingerprints regenerated; full gate not run (S-350)
+- Next: T-162c2b, or the next ready task
+
 ## 2026-12-07 22:03 CT — E3 — T-162c1 The sync plan in core
 - Result: merged, not reviewed (branch autopilot/T-162c1)
 - What changed: core's planSync: what to copy between two installs, what is a conflict, tombstones, records that left the set, bounded batches; no network yet. T-162c split into T-162c1 to T-162c4. S-353 made a question for John.
