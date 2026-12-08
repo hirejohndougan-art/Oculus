@@ -866,7 +866,11 @@ export type BatchBoxAction = "into" | "out";
 export interface BatchBoxPreviewRow {
   readonly id: string;
   readonly title: string;
-  /** Whether the action would move it: anywhere but the box (into), in the box itself (out). */
+  /**
+   * Whether the batch would move it: not in the box or a place inside it
+   * (into), in the box itself (out), and neither away nor out of the
+   * person's reach (`issues` says why not).
+   */
   readonly applies: boolean;
   /** Whether the person may move it (the edit permission for its home site's whole catalog). */
   readonly editable: boolean;
@@ -896,11 +900,10 @@ function readBoxAction(value: unknown): ServiceResult<BatchBoxAction> {
 
 /** The service's answer for one record as a preview row's parts. */
 function boxRow(result: ContainerBatchResult | undefined) {
-  const refusedFor = (code: string) =>
-    result?.outcome === "refused" && (result.issues ?? []).some((i) => i.code === code);
   return {
+    /** Whether the move would change it and be allowed. */
     applies: result?.outcome === "moved",
-    editable: result !== undefined && !refusedFor("not_permitted") && !refusedFor("unknown_record"),
+    editable: result?.movable === true,
     away: result?.away === true,
     now: result?.now ?? null,
     issues: Object.freeze(result?.outcome === "refused" ? [...(result.issues ?? [])] : []),

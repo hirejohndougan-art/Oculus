@@ -154,6 +154,8 @@ export interface ContainerBatchResult {
   /** Where it is now, when the person may read its whereabouts (null: never placed). */
   readonly now?: string | null;
   readonly away?: boolean;
+  /** Whether the person may move it (the edit permission for its home site's whole catalog). */
+  readonly movable?: boolean;
 }
 
 /** The most records one container batch move takes (a shared host's request). */
@@ -1457,7 +1459,18 @@ export function storageOperations(run: Runner): StorageOperations {
           const where = whereabouts(log.log, recordId);
           if (!where.ok) return UNREADABLE();
           const at = where.value;
-          const shown = { now: at === null ? null : at.currentLabel, away: at?.away === true };
+          const editable = await onRecord(
+            tx,
+            who.organizationId,
+            may.access,
+            recordId,
+            "records.edit",
+          );
+          const shown = {
+            now: at === null ? null : at.currentLabel,
+            away: at?.away === true,
+            movable: editable.ok,
+          };
           const applies =
             action === "into"
               ? at === null || !within.has(at.current.id)
@@ -1466,13 +1479,6 @@ export function storageOperations(run: Runner): StorageOperations {
             results.push({ recordId, outcome: "unchanged", ...shown });
             continue;
           }
-          const editable = await onRecord(
-            tx,
-            who.organizationId,
-            may.access,
-            recordId,
-            "records.edit",
-          );
           if (!editable.ok) {
             results.push({ recordId, outcome: "refused", issues: editable.issues, ...shown });
             continue;
