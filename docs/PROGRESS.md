@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:12 CT — O8 — T-117b, T-117e Reading page images' text, and searching it
+- Result: merged, not reviewed (branch autopilot/T-117b-e, both tasks on one branch: they share the migration)
+- What changed: migration 0435 (notes on files wanting their text, by a trigger on stored_files; a site's OCR languages; page words for staff search; `public_page_texts` for the public reader); api ocr.ts (the `tesseract` command, no shell, its own small environment, killed past 120 s) and ocr-pass.ts (the background job, 4 files a pass, JPEG, PNG and WebP, clean or unscanned files only, loaded with import() when it runs); "Read the text" and site languages over the staff API; the host check's OCR line ("This server can't read text from scans" where there is no command, kept off the Problems list); staff search by page words; published page text in the public search index and as "Text of this page" on the item page, marked "Read by machine; may contain mistakes".
+- Decisions: D-401, D-402. Migration 0430 released and 0435 used (main reached 0434 first; 0435 reserved on main). S-414 (TIFFs and GIFs, every page or frame checked first) and S-415 (claiming notes across servers, a memory cap on the command) filed.
+- Review: independent subagent: command, environment, SQL and permissions sound; fixed a GIF memory bomb (GIFs wait for S-414), files not yet found clean being decoded, one failed note able to block the queue, and withdrawn page text staying in the public search until an unrelated change.
+- Gate: targeted: typecheck; ocr (with this machine's Tesseract 5.3.4), host check, migrate, migrate-upgrade, fingerprints, host-managed schema, search, public files, S-203 and public search tests over PostgreSQL; the db package's tests; ESLint and Prettier on changed files; build and budgets (one-request start-up 330 of 330). The full gate runs on GitHub. Note: the lock's push carried the branch's code to main a minute before these notes.
+- On the server: nothing for SiteGround (no command there; T-117c brings an engine that needs none). On a server you manage: install `tesseract-ocr` 4 or later with its languages (e.g. `tesseract-ocr-eng`, `tesseract-ocr-spa`) and page images added from then on are read in the background.
+- Next: T-117d (the admin's text panel and "Read the text" button), then T-117f (PDFs), S-414, T-117c.
+
 ## 2026-12-08 13:40 CT — batch S6 (Sonnet, Opus review) — T-192c, T-116 (more), T-198e, T-168c
 - Result: merged, not reviewed (branch autopilot/J1-S6).
 - What changed: range filters on public search (T-192c); spreadsheet import saves drafts, with its admin screen (T-116, part); copies-made and statistics screens and a record picker (T-198e); intake–exit links, record pickers and the move out (T-168c).
