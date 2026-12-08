@@ -183,6 +183,7 @@ const ALL_TABLES = [
   "stored_file_events",
   "stored_file_holds",
   "stored_files",
+  "sync_keys",
   "system_events",
   "system_manager_grants",
   "system_manager_removals",

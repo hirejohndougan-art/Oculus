@@ -176,3 +176,12 @@ export {
   viewableSetRecords,
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
+export {
+  MAX_SYNC_KEYS,
+  MAX_SYNC_KEYS_KEPT,
+  insertSyncKey,
+  listSyncKeys,
+  readSyncKeyByHash,
+  revokeSyncKey,
+} from "./sync-keys.js";
+export type { ActiveSyncKey, SyncKeyRow } from "./sync-keys.js";
