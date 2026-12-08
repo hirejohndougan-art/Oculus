@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 20:07 CT — J1 chat — S-346 Zoom images on the live site
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: the decoder's memory guard no longer kills every image on a host without /proc, where Node's memory reading is nonsense
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier, ESLint and the thumbnail and IIIF tests (81) passed; the same check run on the live server failed before (killed) and is to be rerun there
+- Next: John updates the server; check the zoom images live
+
 ## 2026-12-07 19:28 CT — E3 — T-168b1 Object exit records
 - Result: done (merged, not reviewed in Stage 3; risky). T-168b split at the claim: T-168b2 (the storage move) remains.
 - What changed: core `@oculus/core/exits` (its own entry point), migration 0392 (`exits`, `exit_records`, `exit_versions`), db and service exits (on demand), `/api/exits` routes (loaded on first use), `in_exit` on record deletion; service `hidden-links.ts`: intakes and exits keep links a reader can't see when they save, and refuse dropping, swapping or testing them; intake history now hides what the view hides
