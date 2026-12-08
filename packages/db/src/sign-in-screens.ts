@@ -19,7 +19,12 @@
  *   the top bar.
  */
 import type { OrganizationId, SecondStepRule, UserId } from "@oculus/core";
-import { isUserId, maskEmailAddress, passwordOnlyAllowed, secondStepMethodsOf } from "@oculus/core";
+import {
+  isUserId,
+  maskEmailAddress,
+  passwordOnlyForSetUp,
+  secondStepMethodsOf,
+} from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { readSystemSettings } from "./permissions.js";
 import { readPendingSession, type NoSession, type SessionCallOptions } from "./sessions.js";
@@ -99,7 +104,11 @@ export async function pendingSignInState(
       method: !active ? null : row.kind === "email" ? "email" : "authenticator",
       sentTo: row?.kind === "email" && row.email !== null ? maskEmailAddress(row.email) : null,
       rule,
-      passwordOnly: !active && passwordOnlyAllowed(rule),
+      // S-366: also for someone whose method the rule no longer allows.
+      passwordOnly: passwordOnlyForSetUp(
+        rule,
+        !active ? null : row.kind === "email" ? "email" : "authenticator",
+      ),
       desktop: !active && row?.marked === true,
       systemManager: row?.system_admin === true,
     });
