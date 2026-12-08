@@ -54,6 +54,8 @@ export interface CollectionUnit {
   readonly identifier: string | null;
   readonly siteId: string | null;
   readonly parentId: string | null;
+  /** Filed in a unit on a site the person doesn't see (S-315). */
+  readonly parentHidden?: boolean;
   readonly state: string;
   readonly version: number;
   /** Units filed directly in it. */
@@ -77,6 +79,8 @@ export interface CollectionPartsReply {
   readonly unit?: CollectionUnit;
   readonly path?: readonly PathStep[];
   readonly parts: readonly CollectionUnit[];
+  /** "title" when a very large unit's parts are in title order (S-315). */
+  readonly sortedBy?: "title";
   readonly next: string | null;
 }
 

@@ -2,6 +2,21 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:45 CT — batch S5 (Sonnet, Opus review) — S-315, S-379, S-396 (part); S-394 not built
+- Result: merged, not reviewed (branch autopilot/J1-S5).
+- What changed: Collections screen follow-ups (S-315); finding aids cap filed items with a note (S-379); people and places pages under a time limit (S-396, part). S-394 left for an Opus run.
+- Review: Opus read the collections query change; typecheck after merging main (the builder's last edits were checked package by package only).
+- Gate: typecheck; 89 tests in the changed areas; budgets (start-up 330 of 330). Full gate on GitHub.
+- Usage: about 183,000 tokens (Sonnet).
+
+## 2026-12-08 12:24 CT — O6 — S-368, S-369 Sync: a copy's field links stay within the set; a deletion that arrives is agreed
+- Result: merged, not reviewed (branch autopilot/S-368)
+- What changed: `PUT /api/sync/records/:id` refuses a copy whose fields link to records outside the key's set unless the record here already links to them (`outside_set`); a deletion that arrives takes the record out of the key's set here (a kept draft at once, a published one after its withdrawal) and answers DELETED_HASH, so the puller agrees and the plan lists it as left
+- Decisions: D-398, D-399. No migration.
+- Review: independent subagent: nothing serious; fixed the walker to refuse non-plain data; noted the two-step withdrawal then leave.
+- Gate: targeted: typecheck; sync-api tests (14); ESLint and Prettier on changed files; build; budgets (330 of 330 modules).
+- Next: S-390.
+
 ## 2026-12-08 04:39 CT — O1 — S-290 Making a system manager needs a second one; every system manager is told
 - Result: merged, not reviewed (branch autopilot/S-290)
 - What changed: while there are two or more system managers, one asks (Person page, "Ask to make a system manager…") and a different one of a week's standing confirms by making them one with their own code; the only system manager still makes a second alone. Migration 0428 holds it for every writer. Every active system manager is emailed when one is made, asked to be made, or asked to be demoted or disabled. Also fixed S-318's notice wording (it said the account moved to an app).

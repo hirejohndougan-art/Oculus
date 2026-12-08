@@ -5,14 +5,17 @@
 // install's organization, site and times. Everything is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newRecordId } from "@oculus/core";
-import { syncContent, syncHash } from "@oculus/core/sync-plan";
+import { DELETED_HASH, syncContent, syncHash } from "@oculus/core/sync-plan";
+import { insertTemplateVersion } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { staffApiRoutes } from "./staff-api.js";
 import {
   actorOf,
+  field,
   fullSession,
+  INC,
   makeObject,
   makeWorld,
   objectDraft,
@@ -174,6 +177,9 @@ describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => 
   let set = "";
   let a = "";
   let b = "";
+  let doomedDraft = "";
+  let linked = "";
+  let partner = "";
   let published = "";
   const root = () => ({ organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 });
 
@@ -184,6 +190,36 @@ describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => 
       await w.service.createRecord(root() as never, objectDraft("An invented published bell")),
     );
     published = made.record.id;
+    doomedDraft = (await makeObject(w, w.a, w.a1, "An invented draft deleted elsewhere")).id;
+    // S-368: a template with a record link, and a record of the set linked
+    // to one outside it already (kept) and to one in it.
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-linked",
+        organizationId: w.a,
+        label: "Linked",
+        appliesTo: ["object"],
+        fields: [
+          field("rights", "rights"),
+          field("related", "record_link", { repeatable: true, recordKinds: ["object"] }),
+        ],
+      }),
+    );
+    partner = (await makeObject(w, w.a, w.a1, "An invented linked partner")).id;
+    linked = ok(
+      await w.service.createRecord(root() as never, {
+        kind: "object",
+        title: "An invented linked box",
+        templateKey: "t-linked",
+        fields: {
+          rights: { uri: INC },
+          related: [
+            { recordId: partner, label: "An invented linked partner" },
+            { recordId: a, label: "An invented copied lantern" },
+          ],
+        },
+      }),
+    ).record.id;
     ok(
       await w.service.saveIdentifiers(
         root() as never,
@@ -198,7 +234,7 @@ describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => 
       await w.service.saveRecordSet(root(), set, {
         name: "Invented applied set",
         shared: false,
-        contents: { recordIds: [a, b, published] },
+        contents: { recordIds: [a, b, published, doomedDraft, linked] },
         expectedVersion: 0,
       }),
     );
@@ -295,10 +331,116 @@ describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => 
     expect(res.json<{ applied: string }>().applied).toBe("withdrawn");
     const state = ok(await w.service.readRecord(root() as never, published as never));
     expect(JSON.stringify(state)).toContain("withdrawn");
-    const draft = await content(b);
-    const kept = await put(b, { content: null, version: draft.version });
+    const draft = await content(doomedDraft);
+    const kept = await put(doomedDraft, { content: null, version: draft.version });
     expect(kept.json<{ applied: string }>().applied).toBe("kept");
-    expect((await content(b)).version).toBe(draft.version);
+    const stays = ok(await w.service.readRecord(root() as never, doomedDraft as never));
+    expect(JSON.stringify(stays)).toContain("An invented draft deleted elsewhere");
+  });
+
+  it("agrees on a deletion: the record leaves the key's set here, so it is never sent again (S-369)", async () => {
+    // Both replies carried the plan's deletion hash, which the puller agrees on.
+    const listed = (await get("/api/sync/records", key)).json<{ records: { id: string }[] }>();
+    const ids = listed.records.map((r) => r.id);
+    // Left the set here: listed by neither side as live, so the plan says
+    // `left` and copies nothing either way, and nothing was purged.
+    expect(ids).not.toContain(published);
+    expect(ids).not.toContain(doomedDraft);
+    expect(ids).toContain(a);
+    expect((await get(`/api/sync/records/${doomedDraft}`, key)).statusCode).toBe(404);
+    const still = ok(await w.service.readRecord(root() as never, published as never));
+    expect(JSON.stringify(still)).toContain("An invented published bell");
+    // Sending it again finds nothing of the set.
+    expect((await put(doomedDraft, { content: null, version: 1 })).statusCode).toBe(404);
+  });
+
+  it("answers a deletion with the plan's deletion hash", async () => {
+    const extra = (await makeObject(w, w.a, w.a1, "An invented second draft")).id;
+    const before = ok(await w.service.readRecordSet(root(), set)) as unknown as {
+      version: number;
+    };
+    ok(
+      await w.service.saveRecordSet(root(), set, {
+        name: "Invented applied set",
+        shared: false,
+        contents: { recordIds: [a, b, linked, extra] },
+        expectedVersion: before.version,
+      }),
+    );
+    const res = await put(extra, { content: null, version: 1 });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json<{ applied: string; hash: string }>()).toMatchObject({
+      applied: "kept",
+      hash: DELETED_HASH,
+    });
+  });
+
+  it("refuses links in a copy's fields to records outside the set, unless the record here has them (S-368)", async () => {
+    const here = await content(linked);
+    const fields = here.content.fields as Record<string, unknown>;
+    // The same links (one outside the set, which it already has) are kept.
+    const same = await put(linked, {
+      content: { ...here.content, title: "An invented linked box, renamed" },
+      version: here.version,
+    });
+    expect(same.statusCode, same.body).toBe(200);
+    const now = await content(linked);
+    // A new link to a record outside the set is refused, in a list or alone,
+    // whatever the field.
+    for (const related of [
+      [{ recordId: outside, label: "x" }],
+      [
+        { recordId: a, label: "x" },
+        { recordId: outside, label: "x" },
+      ],
+    ]) {
+      const out = await put(linked, {
+        content: { ...now.content, fields: { ...fields, related } },
+        version: now.version,
+      });
+      expect(out.statusCode).toBe(422);
+      expect(out.body).toContain("outside_set");
+      expect(out.body).not.toContain("private ledger");
+    }
+    const hidden = await put(linked, {
+      content: {
+        ...now.content,
+        fields: { ...fields, rights: { uri: INC, deep: [{ recordId: outside }] } },
+      },
+      version: now.version,
+    });
+    expect(hidden.statusCode).toBe(422);
+    expect(hidden.body).toContain("outside_set");
+    // Links within the set, or dropping the outside one, are allowed.
+    const within = await put(linked, {
+      content: { ...now.content, fields: { ...fields, related: [{ recordId: a, label: "x" }] } },
+      version: now.version,
+    });
+    expect(within.statusCode, within.body).toBe(200);
+    // Once dropped, the outside link can't come back by a copy.
+    const after = await content(linked);
+    const back = await put(linked, {
+      content: { ...after.content, fields },
+      version: after.version,
+    });
+    expect(back.statusCode).toBe(422);
+    expect(back.body).toContain("outside_set");
+    // A new record made from a copy may link only within the set.
+    const fresh = newRecordId();
+    const made = await put(fresh, {
+      create: true,
+      content: { ...after.content, id: fresh, fields },
+    });
+    expect(made.statusCode).toBe(422);
+    expect(made.body).toContain("outside_set");
+    // Too deep to walk: refused, never passed unchecked.
+    let deep: unknown = { recordId: outside };
+    for (let i = 0; i < 40; i += 1) deep = [deep];
+    const tooDeep = await put(linked, {
+      content: { ...after.content, fields: { ...fields, related: deep } },
+      version: after.version,
+    });
+    expect(tooDeep.statusCode).toBe(422);
   });
 
   it("never lets a copy move its record's site, or place it outside the set (review)", async () => {

@@ -306,13 +306,23 @@ describe("listCollections (S-310)", () => {
     await ready();
     const w = await world();
     const two = ok(await service.listCollections(at(w, w.reader2, w.s2)));
-    expect(two.collections.map((c) => c.recordId)).toEqual([w.elsewhere]);
+    // S-315: the file filed under a unit on site one is listed with the top
+    // level, flagged, because its parent isn't on a site this person sees.
+    expect(two.collections.map((c) => c.recordId)).toEqual([w.crossSite, w.elsewhere]);
+    expect(two.collections[0]?.parentHidden).toBe(true);
+    expect(two.collections[1]?.parentHidden).toBeUndefined();
+    // A unit whose parent is shown isn't flagged, and the system manager's
+    // unrestricted list doesn't list the cross-site file at the top.
+    expect(
+      ok(await service.listCollections(at(w, w.reader1))).collections.some((c) => c.parentHidden),
+    ).toBe(false);
     // A site they don't work on answers like a missing one.
     expect(codes(await service.listCollections(at(w, w.reader2, w.s1)))).toEqual(["unknown_site"]);
     // With no working site, the system manager sees every site, and the
     // cross-site file is counted below the fonds.
     const all = ok(await service.listCollections(at(w, w.root, null)));
     expect(all.collections.map((c) => c.recordId)).toContain(w.elsewhere);
+    expect(all.collections.map((c) => c.recordId)).not.toContain(w.crossSite);
     expect(all.collections.find((c) => c.recordId === w.fonds)?.below).toEqual({
       units: 4,
       items: 2,
@@ -350,6 +360,16 @@ describe("listCollections (S-310)", () => {
     expect(codes(await service.listCollections(me, { sort: "title" }))).toEqual([
       "invalid_options",
     ]);
+  });
+});
+
+describe("siteAbilities edit (S-315)", () => {
+  it("says whether the person may edit on the working site", async () => {
+    await ready();
+    const w = await world();
+    expect(ok(await service.siteAbilities(at(w, w.cataloger))).edit).toBe(true);
+    expect(ok(await service.siteAbilities(at(w, w.reader1))).edit).toBe(false);
+    expect(ok(await service.siteAbilities(at(w, w.root, null))).edit).toBe(true);
   });
 });
 
