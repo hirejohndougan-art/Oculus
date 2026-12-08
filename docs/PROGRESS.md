@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 14:05 CT — J1 chat — batch S9 (Sonnet builder, Opus review)
+- Result: merged, not reviewed (autopilot/J1-S9)
+- What changed: the admin's sign-in screens and frame, and the main public pages, now show words from the English catalog (public via `pt()`, loaded lazily); draft Spanish catalogs (public complete, admin part) that nobody can pick until a fluent speaker reviews them; translation export and checked import (script only).
+- Decisions: D-397. S-408 filed (the rest of the words). i18n allowances lowered (public-pages.ts 155 → 113, Frame 34 → 3, sign-in screens to 0).
+- Gate: targeted: typecheck; ESLint and Prettier on changed files; i18n literals; catalogs, translations, admin screens and frame, public pages tests (164); PostgreSQL public API tests (86); build; budgets (admin 554 of 570 KB, start-up 330 of 330).
+- Next: round 2's Sonnet batches are all merged.
+
 ## 2026-12-08 13:46 CT — O9 — T-124k1 Sign-in pictures chosen from the collection (T-124k split)
 - Result: partial: T-124k split into T-124k1 (merged, branch autopilot/T-124k) and T-124k2 (the admin's screens).
 - What changed: migration 0437 (`sign_in_pictures` and its log); system managers choose published digital assets with a credit line; `GET /api/sign-in-pictures` and each picture answered to anyone, only what the public may see (open site, public output, not hidden, clean image).
