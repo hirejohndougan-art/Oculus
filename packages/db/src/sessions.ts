@@ -1449,6 +1449,11 @@ export async function runCleanup(
       AND ${ended}`,
     sizes,
   );
+  // T-198d (D-364): the reading room's visits and finished checkouts past
+  // each organization's period become counts without names. Loaded here
+  // only, so one-request start-up loads no module more (D-273).
+  const { forgetOldReadingRoomNames } = await import("./researchers.js");
+  await forgetOldReadingRoomNames(db);
   return Object.freeze({
     visitorUnlocks,
     sessions,

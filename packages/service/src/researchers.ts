@@ -49,6 +49,11 @@ import {
 } from "@oculus/core/researchers";
 import { readAssistantCap, readRecordPlace, sql, type Queryable } from "@oculus/db";
 import {
+  forgetOldReadingRoomNames,
+  readNameYears,
+  readingRoomTopics,
+  readingRoomUse,
+  saveNameYears,
   deleteResearcher,
   deleteResearcherVisit,
   hasCheckoutOut,
@@ -211,7 +216,52 @@ export interface ResearcherOperations {
     context: unknown,
     researcherId: unknown,
   ): Promise<ServiceResult<readonly ResearcherHistoryEntry[]>>;
+  /**
+   * How long names stay in the reading room's history, in whole years
+   * (T-198d, D-364): read by anyone who may see some reading room's
+   * researchers; set (1 to 50) by system managers only. Setting it shorter
+   * forgets what is now past it at once.
+   */
+  readingRoomRetention(context: unknown): Promise<ServiceResult<{ readonly years: number }>>;
+  setReadingRoomRetention(
+    context: unknown,
+    years: unknown,
+  ): Promise<ServiceResult<{ readonly years: number }>>;
+  /**
+   * A reading room's use without names (T-198d): visits and items gone out
+   * by month from `from` to `to` (`YYYY-MM`, at most 120 months), the
+   * records that went out most (titles only where the person may view the
+   * record), and the research topics of those who visited. For people who
+   * may see that site's researchers.
+   */
+  readingRoomStatistics(
+    context: unknown,
+    query: { readonly siteId: unknown; readonly from: unknown; readonly to: unknown },
+  ): Promise<ServiceResult<ReadingRoomStatistics>>;
 }
+
+/** A reading room's use without names (T-198d, D-364). */
+export interface ReadingRoomStatistics {
+  readonly months: readonly {
+    readonly month: string;
+    readonly visits: number;
+    readonly itemsOut: number;
+  }[];
+  readonly visits: number;
+  readonly itemsOut: number;
+  /** The records that went out most; `title` null for one the person may not view (or deleted since). */
+  readonly records: readonly {
+    readonly recordId: string | null;
+    readonly title: string | null;
+    readonly times: number;
+  }[];
+  readonly topics: readonly { readonly topic: string; readonly researchers: number }[];
+}
+
+/** The most records and topics the statistics list. */
+const STATISTICS_TOP = 20;
+/** The longest span the statistics read, in months. */
+const MAX_STATISTICS_MONTHS = 120;
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
   return { ok: false, issues: [issue(path, code, message)] };
@@ -943,6 +993,111 @@ export function researcherOperations(run: Runner): ResearcherOperations {
           value: Object.freeze(
             events.filter((e) => reaches(sites, e.siteId)).map((e) => Object.freeze({ ...e })),
           ),
+        };
+      });
+    },
+
+    readingRoomRetention(context) {
+      return run("readingRoomRetention", context, async (tx, who) => {
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const sites = researcherSites(a.access, "researchers.view");
+        if (sites !== "all" && sites.size === 0) return NOT_PERMITTED();
+        return { ok: true, value: { years: await readNameYears(tx, who.organizationId) } };
+      });
+    },
+
+    setReadingRoomRetention(context, years) {
+      return run("setReadingRoomRetention", context, async (tx, who) => {
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        if (!a.access.systemManager) return NOT_PERMITTED();
+        if (typeof years !== "number" || !Number.isInteger(years) || years < 1 || years > 50) {
+          return refusal(
+            ["years"],
+            "invalid_years",
+            "Keep names in the reading room's history for 1 to 50 whole years.",
+          );
+        }
+        await saveNameYears(tx, who.organizationId, years, a.userId);
+        // A shorter period forgets what is now past it, a batch at once and
+        // the rest at the hourly cleanup.
+        await forgetOldReadingRoomNames(tx, who.organizationId);
+        return { ok: true, value: { years } };
+      });
+    },
+
+    readingRoomStatistics(context, query) {
+      return run("readingRoomStatistics", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const { siteId, from, to } = query;
+        const sites = researcherSites(a.access, "researchers.view");
+        if (typeof siteId !== "string" || !isResearcherId(siteId) || !reaches(sites, siteId)) {
+          return UNKNOWN_SITE(["siteId"]);
+        }
+        const month = /^(\d{4})-(0[1-9]|1[0-2])$/;
+        const f = typeof from === "string" ? month.exec(from) : null;
+        const t = typeof to === "string" ? month.exec(to) : null;
+        if (f === null || t === null) {
+          return refusal(["from"], "invalid_months", "from and to are months: YYYY-MM.");
+        }
+        const span = (Number(t[1]) - Number(f[1])) * 12 + (Number(t[2]) - Number(f[2]));
+        if (span < 0 || span >= MAX_STATISTICS_MONTHS) {
+          return refusal(
+            ["to"],
+            "invalid_months",
+            `to is from or later, at most ${String(MAX_STATISTICS_MONTHS)} months on.`,
+          );
+        }
+        const fromDay = `${String(from)}-01`;
+        const toDay = `${String(to)}-01`;
+        const use = await readingRoomUse(tx, org, siteId, fromDay, toDay, STATISTICS_TOP);
+        const visible = await viewableRecords(
+          tx,
+          org,
+          a.access,
+          use.records.map((r) => r.recordId),
+        );
+        const shownIds = use.records.map((r) => r.recordId).filter((id) => visible.has(id));
+        const titles = new Map<string, string>();
+        if (shownIds.length > 0) {
+          const rows = await tx.rows<{ id: string; title: string }>(sql`
+            SELECT id::text AS id, title FROM public.records
+            WHERE organization_id = ${org}::uuid AND id = ANY(${shownIds}::uuid[])`);
+          for (const r of rows) titles.set(r.id, r.title);
+        }
+        const lastDay = new Date(Date.UTC(Number(t[1]), Number(t[2]), 0)).getUTCDate();
+        const topics = await readingRoomTopics(
+          tx,
+          org,
+          siteId,
+          fromDay,
+          `${String(to)}-${String(lastDay).padStart(2, "0")}`,
+          STATISTICS_TOP,
+        );
+        return {
+          ok: true,
+          value: Object.freeze({
+            months: Object.freeze(use.months.map((m) => Object.freeze({ ...m }))),
+            visits: use.months.reduce((n, m) => n + m.visits, 0),
+            itemsOut: use.months.reduce((n, m) => n + m.itemsOut, 0),
+            records: Object.freeze(
+              use.records.map((r) =>
+                Object.freeze(
+                  visible.has(r.recordId)
+                    ? {
+                        recordId: r.recordId,
+                        title: titles.get(r.recordId) ?? null,
+                        times: r.times,
+                      }
+                    : { recordId: null, title: null, times: r.times },
+                ),
+              ),
+            ),
+            topics: Object.freeze(topics.map((x) => Object.freeze({ ...x }))),
+          }),
         };
       });
     },

@@ -6353,6 +6353,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "checkIn",
         "cancelRequest",
         "recordInReadingRoom",
+        "readingRoomRetention",
+        "setReadingRoomRetention",
+        "readingRoomStatistics",
       ],
     ),
     ...onDemand<AuthorityOperations>(

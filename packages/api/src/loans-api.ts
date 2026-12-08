@@ -688,6 +688,12 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
  *   reading room now (the researcher's name only for those who may see
  *   that reading room's researchers).
  *
+ * How long names stay, and statistics without names (T-198d, D-364):
+ * - `GET /api/reading-room/retention`: `{ years }`.
+ * - `PUT /api/reading-room/retention` `{ years }`: system managers only.
+ * - `GET /api/reading-room/statistics?siteId=…&from=YYYY-MM&to=YYYY-MM`:
+ *   visits and items out by month, the records used most, the topics.
+ *
  * Every value in a reply is data: nothing here is rendered as markup.
  * Private data about real people: never cached (the server's staff replies
  * are `no-store`).
@@ -798,6 +804,34 @@ export function researcherApiRoutes(shared: Shared): OculusRoute[] {
         );
         if (!result.ok) return refused(result, reply, log);
         return { removed: true };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/reading-room/retention",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readingRoomRetention(context);
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/reading-room/retention",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["years"], reply);
+        if (extra) return extra;
+        const result = await service.setReadingRoomRetention(context, body.years);
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/reading-room/statistics",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { siteId, from, to } = request.query;
+        const result = await service.readingRoomStatistics(context, { siteId, from, to });
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {
