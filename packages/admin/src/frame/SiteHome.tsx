@@ -7,7 +7,8 @@
  * site (T-041e) have a list and a read-only view of their own.
  */
 import { RapidEntry } from "../records/RapidEntry";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+import { t } from "../i18n";
 import { useOutletContext, useParams, useSearchParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";
@@ -113,6 +114,21 @@ export function SiteNewRecord() {
 /** `/sites/:siteId/import-ead`: import a finding aid (T-059c4). */
 export function SiteEadImport() {
   return <SiteGuard render={(site) => <EadImport key={site.siteId} siteId={site.siteId} />} />;
+}
+
+const SpreadsheetImport = lazy(() => import("../sheets/SpreadsheetImport"));
+
+/** `/sites/:siteId/import-spreadsheet`: make drafts from a CSV file (T-116), its own chunk. */
+export function SiteSpreadsheetImport() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <SpreadsheetImport key={site.siteId} siteId={site.siteId} />
+        </Suspense>
+      )}
+    />
+  );
 }
 
 /** `/sites/:siteId/batch-upload`: add many files at once (T-114). */

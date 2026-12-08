@@ -22,7 +22,10 @@ import ui from "../components/ui.module.css";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { useMe } from "../frame/useMe";
+import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
+import { RecordPicker } from "../records/RecordPicker";
+import { useStorage } from "../storage/queries";
 import styles from "../records/Records.module.css";
 
 export type MovementKind = "intake" | "exit";
@@ -239,6 +242,11 @@ export function MovementList(props: { readonly kind: MovementKind }) {
 }
 
 interface Draft {
+  /** The linked agent records of the two parties (T-168c), when picked. */
+  firstId: string;
+  secondId: string;
+  /** The intake an exit returns (T-168c). */
+  intakeId: string;
   siteId: string;
   number: string;
   status: string;
@@ -259,7 +267,11 @@ interface Draft {
 function draftOf(kind: MovementKind, m: Movement | undefined, site: string): Draft {
   const c = CONFIG[kind];
   const party = (key: string) => (m?.[key] as Party | undefined)?.name ?? "";
+  const partyId = (key: string) => (m?.[key] as Party | undefined)?.recordId ?? "";
   return {
+    firstId: partyId(c.first),
+    secondId: partyId(c.second),
+    intakeId: typeof m?.intakeId === "string" ? m.intakeId : "",
     siteId: m?.siteId ?? site,
     number: m?.number ?? "",
     status: m?.status ?? c.newStatus,
@@ -295,9 +307,8 @@ export function movementBody(
   const set = (key: string, value: string) => {
     out[key] = value.trim() === "" ? undefined : value.trim();
   };
-  const party = (key: string, name: string) => {
-    const was = stored?.[key] as Party | undefined;
-    const next: Party = { ...(was?.recordId === undefined ? {} : { recordId: was.recordId }) };
+  const party = (key: string, name: string, recordId: string) => {
+    const next: Party = { ...(recordId === "" ? {} : { recordId }) };
     if (name.trim() !== "") next.name = name.trim();
     out[key] = next.recordId === undefined && next.name === undefined ? undefined : next;
   };
@@ -306,8 +317,8 @@ export function movementBody(
   out.status = d.status;
   out.reason = d.reason;
   set("method", d.method);
-  party(c.first, d.first);
-  party(c.second, d.second);
+  party(c.first, d.first, d.firstId);
+  party(c.second, d.second, d.secondId);
   set("returnBy", d.returnBy);
   set("notes", d.notes);
   if (kind === "intake") {
@@ -320,6 +331,7 @@ export function movementBody(
     set("exitedOn", left ? d.exitedOn : "");
     set("returnedOn", d.status === "returned" ? d.returnedOn : "");
     set("authorisedOn", d.authorisedOn);
+    set("intakeId", d.intakeId);
   }
   out.objects = d.objects
     .filter((o) => o.description.trim() !== "" || o.recordId !== undefined)
@@ -369,6 +381,134 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
         if (props.isNew === true) await navigate(`${c.route}/${view.movement.id}`);
       }}
     />
+  );
+}
+
+/** A party's link to a person, family or organization record, chosen by search (T-168c). */
+function PartyLink(props: {
+  readonly label: string;
+  readonly siteId: string;
+  readonly name: string;
+  readonly recordId: string;
+  readonly onChange: (recordId: string, name?: string) => void;
+}) {
+  return (
+    <RecordPicker
+      label={t("movements.party_record", { label: props.label })}
+      siteId={props.siteId}
+      source="agents"
+      value={
+        props.recordId === ""
+          ? undefined
+          : { id: props.recordId, title: props.name === "" ? props.recordId : props.name }
+      }
+      onChange={(picked) => {
+        props.onChange(
+          picked?.id ?? "",
+          picked !== undefined && props.name === "" ? picked.title : undefined,
+        );
+      }}
+    />
+  );
+}
+
+/** The intake an exit returns, chosen from the intakes the person may see (T-168c). */
+function IntakeLink(props: { readonly value: string; readonly onChange: (id: string) => void }) {
+  const list = useQuery({
+    queryKey: listKey("intake"),
+    queryFn: async () =>
+      (await api<Record<string, Record<string, unknown>[]>>(CONFIG.intake.base))[
+        CONFIG.intake.list
+      ]?.map((v) => viewOf("intake", v)) ?? [],
+  });
+  const options = (list.data ?? []).map((v) => ({ id: v.movement.id, label: v.movement.number }));
+  // A stored link to an intake the person can't list is kept, not dropped.
+  if (props.value !== "" && !options.some((o) => o.id === props.value)) {
+    options.push({ id: props.value, label: props.value });
+  }
+  return (
+    <Choice
+      label={t("movements.intake")}
+      value={props.value}
+      options={[{ id: "", label: t("movements.intake.none") }, ...options]}
+      onChange={props.onChange}
+    />
+  );
+}
+
+/**
+ * Each catalogued object of a done exit gets its move out in the storage log
+ * (T-168b2's `POST /api/exits/:id/moves`): where it went, on the day it
+ * left. The service checks who may, the object and the day; a refusal is said
+ * in words. An object already moved says so.
+ */
+function MoveOut(props: { readonly stored: View }) {
+  const { movement, version } = props.stored;
+  const queries = useQueryClient();
+  const storage = useStorage();
+  const [where, setWhere] = useState<Record<string, string>>({});
+  const [recorded, setRecorded] = useState(false);
+  const places = (storage.data?.locations ?? [])
+    .map((l) => l.location)
+    .sort((a, b) =>
+      a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "external" ? -1 : 1,
+    );
+  const moved = new Set(
+    (Array.isArray(movement.moves) ? (movement.moves as { recordId: string }[]) : []).map(
+      (m) => m.recordId,
+    ),
+  );
+  const move = useMutation({
+    mutationFn: (recordId: string) =>
+      api(`/api/exits/${enc(movement.id)}/moves`, {
+        body: { move: { recordId, locationId: where[recordId] ?? places[0]?.id ?? "" } },
+        ifMatch: version,
+      }),
+    onSuccess: async () => {
+      setRecorded(true);
+      await queries.invalidateQueries({ queryKey: ["movements"] });
+    },
+  });
+  const linked = movement.objects.flatMap((o, i) =>
+    o.recordId === undefined ? [] : [{ recordId: o.recordId, number: i + 1 }],
+  );
+  return (
+    <section className={styles.panel} aria-labelledby="moveout-title">
+      <h2 id="moveout-title" className={styles.sectionTitle}>
+        {t("movements.moveout.heading")}
+      </h2>
+      <p className={styles.meta}>{t("movements.moveout.lead")}</p>
+      {move.error === null ? null : failure(move.error)}
+      {recorded && move.error === null ? (
+        <Note tone="green">{t("movements.moveout.saved")}</Note>
+      ) : null}
+      {linked.length === 0 ? <p className={styles.meta}>{t("movements.moveout.none")}</p> : null}
+      {linked.map((o) =>
+        moved.has(o.recordId) ? (
+          <p key={o.recordId}>{t("movements.moveout.done", { number: o.number })}</p>
+        ) : (
+          <div key={o.recordId} className={styles.actions}>
+            <Choice
+              label={t("movements.moveout.where", { number: o.number })}
+              value={where[o.recordId] ?? places[0]?.id ?? ""}
+              options={places.map((p) => ({ id: p.id, label: p.name }))}
+              onChange={(id) => {
+                setWhere((w) => ({ ...w, [o.recordId]: id }));
+              }}
+            />
+            <Button
+              variant="secondary"
+              isDisabled={move.isPending || places.length === 0}
+              onPress={() => {
+                move.mutate(o.recordId);
+              }}
+            >
+              {t("movements.moveout.record")}
+            </Button>
+          </div>
+        ),
+      )}
+    </section>
   );
 }
 
@@ -499,7 +639,33 @@ function MovementForm(props: {
           }}
         />
         {text("first", c.firstLabel)}
+        <PartyLink
+          label={c.firstLabel}
+          siteId={draft.siteId}
+          name={draft.first}
+          recordId={draft.firstId}
+          onChange={(recordId, name) => {
+            set({ firstId: recordId, ...(name === undefined ? {} : { first: name }) });
+          }}
+        />
         {text("second", c.secondLabel)}
+        <PartyLink
+          label={c.secondLabel}
+          siteId={draft.siteId}
+          name={draft.second}
+          recordId={draft.secondId}
+          onChange={(recordId, name) => {
+            set({ secondId: recordId, ...(name === undefined ? {} : { second: name }) });
+          }}
+        />
+        {kind === "exit" ? (
+          <IntakeLink
+            value={draft.intakeId}
+            onChange={(intakeId) => {
+              set({ intakeId });
+            }}
+          />
+        ) : null}
         {kind === "exit" ? text("authorisedOn", "Day it was authorised", day) : null}
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>
@@ -524,6 +690,32 @@ function MovementForm(props: {
                 onChange={(v) => {
                   set({
                     objects: draft.objects.map((x, j) => (j === i ? { ...x, condition: v } : x)),
+                  });
+                }}
+              />
+              <RecordPicker
+                label={t("movements.object_record", { number: i + 1 })}
+                siteId={draft.siteId}
+                value={
+                  o.recordId === undefined
+                    ? undefined
+                    : { id: o.recordId, title: o.description === "" ? o.recordId : o.description }
+                }
+                onChange={(picked) => {
+                  set({
+                    objects: draft.objects.map((x, j) => {
+                      if (j !== i) return x;
+                      const rest = Object.fromEntries(
+                        Object.entries(x).filter(([k]) => k !== "recordId"),
+                      ) as unknown as Thing;
+                      return picked === undefined
+                        ? rest
+                        : {
+                            ...rest,
+                            recordId: picked.id,
+                            description: x.description === "" ? picked.title : x.description,
+                          };
+                    }),
                   });
                 }}
               />
@@ -567,6 +759,7 @@ function MovementForm(props: {
           )}
         </div>
       </form>
+      {kind === "exit" && stored?.movement.status === "done" ? <MoveOut stored={stored} /> : null}
       {kind === "intake" && stored?.movement.status === "open" ? (
         <section className={styles.panel} aria-labelledby="accession-title">
           <h2 id="accession-title" className={styles.sectionTitle}>

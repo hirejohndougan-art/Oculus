@@ -111,10 +111,16 @@ export class FormSeal {
     return createHmac("sha256", this.#key).update(text).digest("base64url");
   }
 
-  /** A token for this form, opened now (`now` in milliseconds). */
+  /**
+   * A token for this form, opened now (`now` in milliseconds), with a random
+   * nonce (S-399), so no two openings share a seal (or the files held for
+   * it), and the service can spend each once (D-400).
+   */
   seal(form: { siteId: string; templateId: string; version: number }, now: number): string {
-    const body = `${form.siteId}.${form.templateId}.${String(form.version)}.${String(now)}`;
-    return `${String(now)}.${this.#mac(body)}`;
+    const opened = String(Math.floor(now)).padStart(13, "0");
+    const nonce = randomBytes(16).toString("hex");
+    const body = `${form.siteId}.${form.templateId}.${String(form.version)}.${opened}.${nonce}`;
+    return `${opened}.${nonce}.${this.#mac(body)}`;
   }
 
   /**
@@ -126,10 +132,12 @@ export class FormSeal {
     form: { siteId: string; templateId: string; version: number },
     now: number,
   ): "ok" | "broken" | "too_soon" | "expired" {
-    if (token === undefined || !/^[0-9]{13}\.[A-Za-z0-9_-]{43}$/.test(token)) return "broken";
-    const [openedText = "", mac = ""] = token.split(".");
+    if (token === undefined || !/^[0-9]{13}\.[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/.test(token)) {
+      return "broken";
+    }
+    const [openedText = "", nonce = "", mac = ""] = token.split(".");
     const opened = Number(openedText);
-    const body = `${form.siteId}.${form.templateId}.${String(form.version)}.${openedText}`;
+    const body = `${form.siteId}.${form.templateId}.${String(form.version)}.${openedText}.${nonce}`;
     const expected = Buffer.from(this.#mac(body));
     const given = Buffer.from(mac);
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return "broken";

@@ -396,12 +396,12 @@ describe("a form in one-request mode (S-177)", () => {
       if (match?.[1] === undefined) throw new Error("no form");
       return match[1];
     });
-  const sent = (t: string) =>
+  const sent = (t: string, ip = IP) =>
     once((server) =>
       server.inject({
         method: "POST",
         url: `/site/forms/${CONTACT}`,
-        remoteAddress: IP,
+        remoteAddress: ip,
         headers: {
           host: "127.0.0.1",
           origin: PUBLIC,
@@ -433,4 +433,16 @@ describe("a form in one-request mode (S-177)", () => {
     expect(over.statusCode).toBe(429);
     expect(await stored()).toBe(before + FORM_LIMITS.perAddressPerHour);
   }, 120_000);
+
+  it("takes a seal once though each post is its own process (S-399, D-400)", async () => {
+    const t = await drawn();
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const before = await stored();
+    expect((await sent(t, "203.0.113.60")).statusCode).toBe(200);
+    // Before S-399 the spent seal was this process's memory alone: taken again.
+    const again = await sent(t, "203.0.113.61");
+    expect(again.statusCode).toBe(200);
+    expect(again.body).toContain("This form was already sent.");
+    expect(await stored()).toBe(before + 1);
+  }, 60_000);
 });

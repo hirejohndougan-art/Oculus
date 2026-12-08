@@ -62,6 +62,7 @@ import {
   csrfTokenFor,
   isOrganizationId,
   isSiteId,
+  issue,
   throttleNetworkKey,
   throttleSourceKey,
   type Issue,
@@ -77,6 +78,7 @@ import {
   completePasswordOnlySignIn,
   completePasswordReset,
   completeSecondStep,
+  accountEnrolmentLinkRequired,
   accountEnrolmentMethods,
   confirmAccountEnrolment,
   confirmAuthenticatorMove,
@@ -92,6 +94,7 @@ import {
   reauthenticate,
   readPendingSession,
   readSignedInPerson,
+  savePersonLanguage,
   removeSitePassword,
   requestPasswordReset,
   resolveSession,
@@ -957,12 +960,19 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const setUp = await redacted("accountEnrolmentMethods", () =>
           accountEnrolmentMethods(db, session.userId, mailAvailable),
         );
+        // S-390: after a reset, the set-up code from the link is asked for.
+        const setUpLinkRequired =
+          setUp.length > 0 &&
+          (await redacted("accountEnrolmentLinkRequired", () =>
+            accountEnrolmentLinkRequired(db, session.userId),
+          ));
         return {
           method: status.method,
           enrolledAt: status.enrolledAt,
           recoveryCodesLeft: status.recoveryCodesLeft,
           move,
           setUp,
+          setUpLinkRequired,
         };
       },
     },
@@ -1041,12 +1051,16 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       credentials: true,
       handler: async (request, reply) => {
         const { token } = await fullSessionOf(request, true);
-        const body = textBody(request, ["method"]);
+        // S-390: after a system manager's reset, the set-up code from the
+        // link sent to the person (checked here and in the database).
+        const body = textBody(request, ["method", "setUpLink"]);
+        const link = body.setUpLink === undefined ? {} : { enrolmentToken: body.setUpLink };
         if (body.method === "authenticator") {
           const started = await startAccountEnrolment(db, keys, token, {
             onError: onError("startAccountEnrolment"),
             mailAvailable,
             ...(options.issuer === undefined ? {} : { issuer: options.issuer }),
+            ...link,
           });
           if (!started.ok) return secondStepRefusal(reply, token, started);
           // Shown once, to the person in their own session, never stored or logged.
@@ -1060,6 +1074,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (deliverCode === undefined || !mailAvailable) throw fixedAnswer("method_not_allowed");
         const sent = await startAccountEmailEnrolment(db, token, deliverCode, {
           onError: onError("startAccountEmailEnrolment"),
+          ...link,
         });
         if (!sent.ok) return secondStepRefusal(reply, token, sent);
         return { method: "email", sentTo: sent.sentTo, expiresAt: sent.expiresAt };
@@ -1291,6 +1306,53 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       },
     },
     {
+      // A person's own language in the admin (T-139a4, D-406): one Oculus
+      // has a catalog for, or null to follow the browser. Only their own.
+      method: "PUT",
+      path: "/api/me/language",
+      // A small body: the 8 KiB limit.
+      credentials: true,
+      handler: async (request, reply) => {
+        const { session } = await fullSessionOf(request, true);
+        const body = request.body;
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          Array.isArray(body) ||
+          Object.keys(body).length !== 1 ||
+          !Object.hasOwn(body, "language")
+        ) {
+          throw new Refusal(400, "bad_body");
+        }
+        const asked = (body as { language?: unknown }).language;
+        let language: string | null = null;
+        if (asked !== null) {
+          // Loaded only here: one-request start-up's budget (D-387).
+          const { CATALOG_LANGUAGES, languageTag } = await import("@oculus/core/i18n");
+          const tag = languageTag(asked);
+          if (tag === undefined || tag !== asked || !CATALOG_LANGUAGES.includes(tag)) {
+            reply.status(422);
+            return {
+              error: "invalid",
+              issues: [
+                issue(
+                  ["language"],
+                  "unknown_language",
+                  `The language is one of: ${CATALOG_LANGUAGES.join(", ")}, or null to follow the browser.`,
+                ),
+              ],
+            };
+          }
+          language = tag;
+        }
+        const saved = await redacted("savePersonLanguage", () =>
+          savePersonLanguage(db, session.userId, language),
+        );
+        if (!saved) throw new Refusal(401, "unauthenticated");
+        return { language };
+      },
+    },
+    {
       method: "GET",
       path: "/api/me",
       handler: async (request) => {
@@ -1322,10 +1384,19 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const twoStepSetUp = await redacted("accountEnrolmentMethods", () =>
           accountEnrolmentMethods(db, session.userId, mailAvailable),
         );
+        // S-390: after a system manager's reset, the set-up from the account
+        // asks for the set-up code from the link sent to the person.
+        const twoStepSetUpLinkRequired =
+          twoStepSetUp.length > 0 &&
+          (await redacted("accountEnrolmentLinkRequired", () =>
+            accountEnrolmentLinkRequired(db, session.userId),
+          ));
         return {
           ...sessionView(session, token),
           displayName: person.displayName,
           email: person.email,
+          // Their own language in the admin, or null to follow the browser (T-139a4, D-406).
+          language: person.language,
           // D-077's wrong-code alerts of the last 30 days (D-085): a trace on
           // screen even when the email was lost.
           secondStepAlerts: {
@@ -1336,6 +1407,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
             named?.organizationName ?? (organization?.ok === true ? organization.value.name : ""),
           twoStepMove,
           twoStepSetUp,
+          twoStepSetUpLinkRequired,
           passwordOnly,
           // The desktop launcher opens public sites itself (T-071, D-109).
           ...(options.desktopOpensPublicSites === true

@@ -19,6 +19,8 @@ export interface Me {
   readonly systemAdmin: boolean;
   readonly displayName: string;
   readonly email: string;
+  /** Their own language in the admin, or null to follow the browser (T-139a4, D-406). */
+  readonly language?: string | null;
   readonly expiresAt: string;
   readonly idleExpiresAt: string;
   /** How long the session may sit unused, in seconds (T-062, D-098). */
@@ -39,6 +41,8 @@ export interface Me {
   readonly twoStepMove?: "required" | "offered" | null;
   /** S-318 (D-380): what someone with no two-step set-up may set up from their account. */
   readonly twoStepSetUp?: readonly ("authenticator" | "email")[];
+  /** S-390: after a system manager's reset, that set-up asks for the set-up code from the link. */
+  readonly twoStepSetUpLinkRequired?: boolean;
   /**
    * The sign-in rules let this person in with the password alone just now
    * (S-309, D-342): re-entry for a sensitive change asks only for it.

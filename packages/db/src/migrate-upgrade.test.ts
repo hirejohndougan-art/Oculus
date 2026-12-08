@@ -201,6 +201,9 @@ const COVERED = [
   // 0428 (S-290, O1; built as 0423) rewrites people_events' kind check with the grant
   // request kinds, wider: the seed's events pass through it.
   "0428_system_manager_grant_requests.sql",
+  // 0433 (T-139a4, O10) adds users.language, NULL for every stored person:
+  // the scrypt test below keeps the stored values through it.
+  "0433_person_language.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1584,7 +1587,14 @@ describe("upgrading a database that holds data", () => {
 
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0252_argon2id_passwords.sql");
-    expect(await rows()).toEqual(before);
+    // Columns added since (0433's users.language, NULL for every stored
+    // person) are left out: the stored values are what must survive.
+    const added = new Set(["language"]);
+    const kept = (list: readonly { row: Record<string, unknown> }[]) =>
+      list.map(({ row }) => Object.fromEntries(Object.entries(row).filter(([k]) => !added.has(k))));
+    const after = await rows();
+    expect(kept(after)).toEqual(kept(before));
+    expect(after.every(({ row }) => (row.language ?? null) === null)).toBe(true);
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c

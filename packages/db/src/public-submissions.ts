@@ -23,6 +23,8 @@ export const PUBLIC_SUBMISSION_TABLE_PRIVILEGES: Readonly<Record<string, readonl
   Object.freeze({
     // Made when a form is sent; only its status changes; never deleted here.
     public_submissions: Object.freeze(["INSERT", "UPDATE"]),
+    // Spent form seals (S-399, D-400; migration 0434): added, never changed.
+    spent_form_seals: Object.freeze(["INSERT"]),
   });
 
 export const SUBMISSION_STATUSES = Object.freeze(["new", "read", "archived"] as const);
@@ -83,6 +85,35 @@ export async function lockSiteSubmissions(
   await db.rows(
     sql`SELECT pg_advisory_xact_lock(173, hashtext(${organizationId}::text || ' ' || ${siteId}::text))`,
   );
+}
+
+/** Which public form a seal was spent on (migration 0434). */
+export type SealForm = "site_form" | "deed_form";
+
+/** A seal's key as 0434 stores it: a site form's nonce, or the deed form's form key. */
+export function isSealKey(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[0-9a-f]{32}|[0-9a-f]{64})$/.test(value);
+}
+
+/**
+ * Spends a form's seal (S-399, D-400): true when this call spent it, false
+ * when it was spent already. Made in the caller's transaction, so it stands
+ * or falls with the submission it carried; a second transaction spending the
+ * same seal waits for the first and then finds it spent.
+ */
+export async function spendFormSeal(
+  db: Queryable,
+  organizationId: OrganizationId,
+  form: SealForm,
+  sealKey: string,
+): Promise<boolean> {
+  if (!isSealKey(sealKey)) throw new Error("not a seal's key");
+  const rows = await db.rows<{ seal_key: string }>(sql`
+    INSERT INTO public.spent_form_seals (organization_id, form, seal_key)
+    VALUES (${organizationId}::uuid, ${form}, ${sealKey})
+    ON CONFLICT DO NOTHING
+    RETURNING seal_key`);
+  return rows.length === 1;
 }
 
 /** How many submissions the site has taken since `since`. */

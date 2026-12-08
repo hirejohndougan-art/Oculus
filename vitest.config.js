@@ -23,6 +23,10 @@ export default defineConfig({
         new URL("./packages/core/src/sync-plan.ts", import.meta.url),
       ),
       "@oculus/core/i18n": fileURLToPath(new URL("./packages/core/src/i18n.ts", import.meta.url)),
+      // Collection assessments (T-134, D-405): loaded only with their routes.
+      "@oculus/core/assessments": fileURLToPath(
+        new URL("./packages/core/src/assessments.ts", import.meta.url),
+      ),
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),
@@ -33,6 +37,9 @@ export default defineConfig({
       ),
       "@oculus/core/batch-edit": fileURLToPath(
         new URL("./packages/core/src/batch-edit.ts", import.meta.url),
+      ),
+      "@oculus/core/spreadsheet-import": fileURLToPath(
+        new URL("./packages/core/src/spreadsheet-import.ts", import.meta.url),
       ),
       "@oculus/db/researchers": fileURLToPath(
         new URL("./packages/db/src/researchers.ts", import.meta.url),

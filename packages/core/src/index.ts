@@ -1183,6 +1183,7 @@ export {
   isSitePageAddress,
   legalPageAt,
   legalPagesAmong,
+  formsInGlobals,
   pageAt,
   pageForm,
   pageLinkIds,

@@ -38,7 +38,10 @@ import {
   isFacetValue,
   isSearchYear,
   isSortFieldKey,
+  MAX_RANGE_FIELDS,
   type FacetCount,
+  type FieldRange,
+  type RangeUnit,
   type FieldSort,
   type PublicSearchFilters,
   type SearchCondition,
@@ -233,6 +236,9 @@ export function parseSearchState(
   ) {
     return "bad";
   }
+  const ranges = parseRanges(query);
+  if (ranges === "bad") return "bad";
+  if (ranges !== undefined) filters.ranges = ranges as never;
   // Conditions: c1..c4 with o1..o4; an empty one is left out.
   const conditions: SearchCondition[] = [];
   for (let n = 1; n <= MAX_SEARCH_CONDITIONS; n++) {
@@ -262,6 +268,86 @@ export function parseSearchState(
     page,
     ...(did === undefined ? {} : { did }),
   };
+}
+
+/** The address names of a range filter (T-192c): `num.<field>.min`, `dur.<field>.max`, `yr.<field>.min`. */
+const RANGE_NAME = /^(num|dur|yr)\.([a-z][a-z0-9_]{0,63})\.(min|max)$/;
+const RANGE_PREFIX: Readonly<Record<string, RangeUnit>> = Object.freeze({
+  num: "number",
+  dur: "duration",
+  yr: "date",
+});
+const UNIT_PREFIX: Readonly<Record<RangeUnit, string>> = Object.freeze({
+  number: "num",
+  duration: "dur",
+  date: "yr",
+});
+
+/**
+ * One range bound as typed: a number or measurement as a decimal with at most
+ * three decimals and twelve whole digits (kept to a thousandth, as the sort
+ * keys are), a duration as whole seconds, a date as a year 0 to 9999 (a
+ * minimum from the year's start, a maximum to its end). `undefined` for
+ * anything else.
+ */
+export function rangeBoundOf(
+  unit: RangeUnit,
+  which: "min" | "max",
+  text: string,
+): number | undefined {
+  if (unit === "number") {
+    const m = /^(-?)(0|[1-9][0-9]{0,11})(?:\.([0-9]{1,3}))?$/.exec(text);
+    if (m === null) return undefined;
+    const n = Number(m[2]) * 1000 + Number((m[3] ?? "").padEnd(3, "0"));
+    return m[1] === "-" ? (n === 0 ? 0 : -n) : n;
+  }
+  if (unit === "duration") {
+    return /^(0|[1-9][0-9]{0,9})$/.test(text) ? Number(text) : undefined;
+  }
+  if (!/^(0|[1-9][0-9]{0,3})$/.test(text)) return undefined;
+  return Number(text) * 10_000 + (which === "max" ? 9_999 : 0);
+}
+
+/** A range bound as typed again (the reverse of `rangeBoundOf`), for addresses, chips and the form. */
+export function rangeBoundText(unit: RangeUnit, value: number): string {
+  if (unit === "duration") return String(value);
+  if (unit === "date") return String(Math.floor(value / 10_000));
+  const abs = Math.abs(value);
+  const frac = String(abs % 1000)
+    .padStart(3, "0")
+    .replace(/0+$/, "");
+  return `${value < 0 ? "-" : ""}${String(Math.floor(abs / 1000))}${frac === "" ? "" : `.${frac}`}`;
+}
+
+/** The ranges an address names (T-192c), at most `MAX_RANGE_FIELDS` fields; "bad" for any malformed one. */
+function parseRanges(
+  query: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, FieldRange>> | undefined | "bad" {
+  const found: Record<string, { unit: RangeUnit; min?: number; max?: number }> = {};
+  for (const [name, raw] of Object.entries(query)) {
+    const m = RANGE_NAME.exec(name);
+    if (m === null) continue;
+    if (typeof raw !== "string" || CONTROL.test(raw)) return "bad";
+    const field = m[2] ?? "";
+    const which = m[3] === "max" ? "max" : "min";
+    const unit = RANGE_PREFIX[m[1] ?? ""];
+    if (unit === undefined || !isSortFieldKey(field)) return "bad";
+    // An empty box is no limit.
+    if (raw === "") continue;
+    const bound = rangeBoundOf(unit, which, raw);
+    if (bound === undefined) return "bad";
+    const entry = (found[field] ??= { unit });
+    // The same field in two units is an address no page of ours makes.
+    if (entry.unit !== unit || entry[which] !== undefined) return "bad";
+    entry[which] = bound;
+  }
+  const fields = Object.keys(found);
+  if (fields.length === 0) return undefined;
+  if (fields.length > MAX_RANGE_FIELDS) return "bad";
+  for (const entry of Object.values(found)) {
+    if (entry.min !== undefined && entry.max !== undefined && entry.max < entry.min) return "bad";
+  }
+  return Object.freeze(found);
 }
 
 /** The words the index is asked for (S-203): the box's, as one phrase when Exact, then the conditions. */
@@ -333,6 +419,13 @@ export function stateHref(state: SearchState, format?: "csv"): string {
   if (f.image === true) add("image", "1");
   add("from", f.from);
   add("to", f.to);
+  for (const [field, range] of Object.entries(f.ranges ?? {})) {
+    const prefix = UNIT_PREFIX[range.unit];
+    if (range.min !== undefined)
+      add(`${prefix}.${field}.min`, rangeBoundText(range.unit, range.min));
+    if (range.max !== undefined)
+      add(`${prefix}.${field}.max`, rangeBoundText(range.unit, range.max));
+  }
   if (state.sort !== "relevance") add("sort", state.sort);
   if (state.page > 1) add("page", state.page);
   add("did", state.did);
@@ -372,7 +465,7 @@ export function valueLabel(facet: string, value: string | number): string {
 }
 
 /** The active limits of a state (S-203 part 4), in a fixed order. */
-export function chipsOf(state: SearchState): Chip[] {
+export function chipsOf(state: SearchState, labels: Readonly<Record<string, string>> = {}): Chip[] {
   const chips: Chip[] = [];
   const f = state.filters;
   const drop = (...keys: (keyof PublicSearchFilters)[]) =>
@@ -395,6 +488,28 @@ export function chipsOf(state: SearchState): Chip[] {
           ? `Dates: from ${String(f.from)}`
           : `Dates: to ${String(f.to)}`;
     chips.push({ key: "dates", label, without: drop("from", "to") });
+  }
+  for (const [field, range] of Object.entries(f.ranges ?? {})) {
+    const name = labels[field] ?? field;
+    const lo = range.min === undefined ? undefined : rangeBoundText(range.unit, range.min);
+    const hi = range.max === undefined ? undefined : rangeBoundText(range.unit, range.max);
+    const label =
+      lo !== undefined && hi !== undefined
+        ? `${name}: ${lo} to ${hi}`
+        : lo !== undefined
+          ? `${name}: ${lo} or more`
+          : `${name}: ${hi ?? ""} or less`;
+    const left = Object.fromEntries(Object.entries(f.ranges ?? {}).filter(([k]) => k !== field));
+    chips.push({
+      key: `range.${field}`,
+      label,
+      without: withState(state, {
+        filters: {
+          ...filtersWithout(f, "ranges"),
+          ...(Object.keys(left).length === 0 ? {} : { ranges: left }),
+        },
+      }),
+    });
   }
   if (f.subject !== undefined) {
     chips.push({ key: "subject", label: `Subject: ${f.subject}`, without: drop("subject") });
@@ -678,7 +793,10 @@ function changeLine(results: SearchResults): SafeHtml | "" {
 }
 
 function chipsHtml(results: SearchResults, view: SearchView): SafeHtml | "" {
-  const chips = chipsOf(results.state);
+  const chips = chipsOf(
+    results.state,
+    Object.fromEntries((results.sortFields ?? []).map((f) => [f.key, f.label])),
+  );
   if (chips.length === 0) return "";
   const clear = withState(results.state, {
     filters: {},
@@ -767,31 +885,71 @@ function dateFilter(results: SearchResults): SafeHtml {
     ${bars}
     <form class="date-range" action="/search" method="get">
       ${hiddenFields(kept)}
-      <label for="date-from">From</label>
-      <input
-        id="date-from"
-        name="from"
-        type="text"
-        inputmode="numeric"
-        pattern="[0-9]{1,4}"
-        maxlength="4"
-        size="5"
-        value="${state.filters.from === undefined ? "" : String(state.filters.from)}"
-      />
-      <label for="date-to">To</label>
-      <input
-        id="date-to"
-        name="to"
-        type="text"
-        inputmode="numeric"
-        pattern="[0-9]{1,4}"
-        maxlength="4"
-        size="5"
-        value="${state.filters.to === undefined ? "" : String(state.filters.to)}"
-      />
-      <button type="submit">Apply</button>
+      ${rangeBox("From", "from", state.filters.from === undefined ? "" : String(state.filters.from))}
+      ${rangeBox("To", "to", state.filters.to === undefined ? "" : String(state.filters.to))}
+      <button type="submit">${APPLY_LABEL}</button>
     </form>
   </section>`;
+}
+
+/**
+ * T-192c: one From/To form for each sortable number, measurement, duration or
+ * date field the site offers (public fields' labels only), above the other
+ * filters. A date field takes years; a duration whole seconds; a number or
+ * measurement a plain decimal (a measurement in its base unit: millimetres,
+ * grams or millilitres).
+ */
+/** The words of the From/To forms' button, shared by the date and range filters. */
+const APPLY_LABEL = "Apply";
+
+function rangeBox(label: string, name: string, value: string): SafeHtml {
+  return html`<label
+    >${label}
+    <input type="text" inputmode="decimal" maxlength="16" size="7" name="${name}" value="${value}"
+  /></label>`;
+}
+
+function rangeFilters(results: SearchResults): SafeHtml {
+  const { state } = results;
+  const fields = (results.sortFields ?? []).slice(0, 10);
+  return html`${fields.map((f) => {
+    const unit: RangeUnit =
+      f.kind === "duration" ? "duration" : f.kind === undefined ? "date" : "number";
+    const prefix = UNIT_PREFIX[unit];
+    const now = state.filters.ranges?.[f.key];
+    const left = Object.fromEntries(
+      Object.entries(state.filters.ranges ?? {}).filter(([k]) => k !== f.key),
+    );
+    const kept = withState(state, {
+      filters: {
+        ...filtersWithout(state.filters, "ranges"),
+        ...(Object.keys(left).length === 0 ? {} : { ranges: left }),
+      },
+    });
+    const hint =
+      unit === "duration"
+        ? "seconds"
+        : unit === "date"
+          ? "year"
+          : f.kind === "measurement"
+            ? "mm, g or ml"
+            : "number";
+    const input = (which: "min" | "max", label: string) => {
+      const bound = now?.[which];
+      return rangeBox(
+        label,
+        `${prefix}.${f.key}.${which}`,
+        bound === undefined || now === undefined ? "" : rangeBoundText(now.unit, bound),
+      );
+    };
+    return html`<section class="filter-group" aria-labelledby="range-${f.key}">
+      <h3 id="range-${f.key}">${f.label} <span class="muted">(${hint})</span></h3>
+      <form class="date-range" action="/search" method="get">
+        ${hiddenFields(kept)} ${input("min", "From")} ${input("max", "To")}
+        <button type="submit">${APPLY_LABEL}</button>
+      </form>
+    </section>`;
+  })}`;
 }
 
 function researchSidebar(results: SearchResults): SafeHtml {
@@ -836,7 +994,7 @@ function researchSidebar(results: SearchResults): SafeHtml {
         </section>`;
   return html`<aside class="research-filters" aria-label="Narrow the results">
     <h2>Narrow the results</h2>
-    ${dateFilter(results)} ${group("type", "Type", "type", facets?.types)}
+    ${dateFilter(results)} ${rangeFilters(results)} ${group("type", "Type", "type", facets?.types)}
     ${group("decade", "Decade", "decade", facets?.decades)}
     ${group("place", "Place", "place", facets?.places)}
     ${group("collection", "Collection", "collection", facets?.collections)}

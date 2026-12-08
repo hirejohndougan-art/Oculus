@@ -16,13 +16,15 @@
  *   and Enter opens the editor; Tab leaves the tree.
  *
  * People who may make units here (`createKinds` includes archival units)
- * get "New collection", "Add a part" and "Move" (UnitPanels.tsx); the
+ * get "New collection" and "Add a part"; "Move" follows the edit permission
+ * (`edit`, S-315; both in UnitPanels.tsx). The
  * server checks each save as any other, so a unit they may not change says
  * so when they try.
  *
  * The search words and page stay in this tab's memory, never in the page's
  * address or in storage. STAFF ONLY: titles of unpublished records.
  */
+import { t } from "../i18n";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
@@ -72,14 +74,22 @@ type Open =
   | { readonly kind: "new"; readonly parent?: UnitRef }
   | { readonly kind: "move"; readonly unit: UnitRef & { readonly parentId: string | null } };
 
-function useCanMake(siteId: string): boolean {
+function useCanMake(siteId: string): { readonly make: boolean; readonly move: boolean } {
   const abilities = useSiteAbilities(siteId);
-  return abilities.data?.createKinds.includes("archival_unit") === true;
+  const data = abilities.data;
+  return {
+    make: data?.createKinds.includes("archival_unit") === true,
+    // Moving is an edit of the unit (S-315); an older server without
+    // `edit` falls back to the create permission it used to follow.
+    move: data === undefined ? false : (data.edit ?? data.createKinds.includes("archival_unit")),
+  };
 }
 
 /** "Fonds · MS-10". */
 function unitMeta(unit: CollectionUnit): string {
-  return `${levelName(unit.level)}${unit.identifier === null ? "" : ` · ${unit.identifier}`}`;
+  return `${levelName(unit.level)}${unit.identifier === null ? "" : ` · ${unit.identifier}`}${
+    unit.parentHidden === true ? " · filed in a unit you can't see here" : ""
+  }`;
 }
 
 /** The page's notice after a move or a change elsewhere, announced. */
@@ -100,7 +110,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
     saved === undefined ? [undefined] : [...saved.pages],
   );
   const [open, setOpen] = useState<Open>();
-  const canMake = useCanMake(siteId);
+  const { make: canMake } = useCanMake(siteId);
   const list = useCollections(siteId, q, pages.at(-1));
 
   function update(nextQ: string, nextPages: (string | undefined)[]) {
@@ -288,7 +298,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
   const location = useLocation();
   const navigate = useNavigate();
   const reply = useCollectionUnit(siteId, recordId);
-  const canMake = useCanMake(siteId);
+  const { make: canMake, move: canMove } = useCanMake(siteId);
   const [open, setOpen] = useState<Open>();
   const [notice, setNotice] = useState<string>();
   const [expanded, setExpanded] = useState<Set<Key>>(new Set());
@@ -437,9 +447,9 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                 {hasParts ? ` · ${partsText(part.parts)}` : ""}
               </span>
               <StatePill state={part.state} />
-              {canMake ? (
+              {canMake || canMove ? (
                 <span className={tree.rowActions}>
-                  {part.level === "item" ? null : (
+                  {part.level === "item" || !canMake ? null : (
                     <Button
                       variant="link"
                       aria-label={`Add a part to ${part.title}`}
@@ -451,16 +461,18 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                       Add a part
                     </Button>
                   )}
-                  <Button
-                    variant="link"
-                    aria-label={`Move ${part.title}`}
-                    onPress={() => {
-                      setNotice(undefined);
-                      setOpen({ kind: "move", unit: part });
-                    }}
-                  >
-                    Move
-                  </Button>
+                  {canMove ? (
+                    <Button
+                      variant="link"
+                      aria-label={`Move ${part.title}`}
+                      onPress={() => {
+                        setNotice(undefined);
+                        setOpen({ kind: "move", unit: part });
+                      }}
+                    >
+                      Move
+                    </Button>
+                  ) : null}
                 </span>
               ) : null}
             </div>
@@ -471,7 +483,10 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
             "Loading…" until then. Rows of a closed unit aren't shown. */}
         {hasParts ? (
           <>
-            <Collection items={branch?.parts ?? []} dependencies={[branches, expanded, canMake]}>
+            <Collection
+              items={branch?.parts ?? []}
+              dependencies={[branches, expanded, canMake, canMove]}
+            >
               {(child) => row(child)}
             </Collection>
             {moreRow(part.recordId, branch?.next ?? null, branch?.status ?? "loading")}
@@ -517,7 +532,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
                 Add a part
               </Button>
             ) : null}
-            {canMake ? (
+            {canMove ? (
               <Button
                 variant="secondary"
                 isDisabled={open !== undefined}
@@ -579,6 +594,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
             <p className={styles.meta}>
               Up and Down move between parts. Right opens a part, and then moves to its buttons;
               Left closes it. Enter opens it in the editor.
+              {reply.data.sortedBy === "title" ? ` ${t("collections.sorted_by_title")}` : ""}
             </p>
             <Tree
               aria-label={`Parts of ${unit.title}`}
@@ -586,7 +602,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
               expandedKeys={expanded}
               onExpandedChange={onExpandedChange}
             >
-              <Collection items={rootParts} dependencies={[branches, expanded, canMake]}>
+              <Collection items={rootParts} dependencies={[branches, expanded, canMake, canMove]}>
                 {(part) => row(part)}
               </Collection>
               {moreRow(recordId, rootNext, root?.status === "loading" ? "loading" : root?.status)}

@@ -368,6 +368,20 @@ export async function deleteRecord(
         ),
       );
     }
+    // Collection assessments (T-134, D-405): kept for good, so the record
+    // is too; said first, naming no assessment.
+    const [assessed] = await db.rows<{ found: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.collection_assessments
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS found`);
+    if (assessed?.found === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "has_assessments",
+          "Assessments are recorded for this record. They are kept for good, so the record is kept too.",
+        ),
+      );
+    }
     // Intakes (T-168a, D-351): a record an intake names (an object, an
     // owner or a depositor) is kept; the foreign key would refuse anyway.
     const [inIntake] = await db.rows<{ named: boolean }>(sql`
