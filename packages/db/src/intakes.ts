@@ -83,7 +83,7 @@ function stored(row: IntakeRow): StoredIntake {
   });
 }
 
-/** The guard's own refusals (0383), by their constraint names. */
+/** The guard's own refusals (0391), by their constraint names. */
 const GUARD_CONSTRAINTS = new Set(["intakes_identity_fixed"]);
 
 /**
