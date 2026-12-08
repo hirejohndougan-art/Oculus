@@ -6,7 +6,7 @@ import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import type { EadUnit, FindingAid } from "@oculus/core";
-import { MAX_PDF_UNITS, findingAidPdf } from "./finding-aid-pdf.js";
+import { MAX_PDF_CHARACTERS, MAX_PDF_UNITS, findingAidPdf } from "./finding-aid-pdf.js";
 
 function textOf(pdf: Uint8Array): string {
   const raw = Buffer.from(pdf).toString("latin1");
@@ -163,5 +163,42 @@ describe("findingAidPdf", () => {
     const text = textOf(made.pdf);
     expect(text).toContain("This PDF lists the first 5,000 of 5,003 parts.");
     expect(text).not.toContain(`Invented folder ${String(MAX_PDF_UNITS)}`);
+  }, 120_000);
+
+  it("stops at its character budget, however long each unit's notes are", async () => {
+    const long = "Invented words ".repeat(260);
+    const heavy = unit({
+      level: "collection",
+      title: "Invented heavy collection",
+      notes: Array.from({ length: 30 }, () => ({
+        kind: "scopecontent" as const,
+        paragraphs: Array.from({ length: 60 }, () => long),
+        internal: false,
+      })),
+      children: Array.from({ length: 1000 }, (_, i) =>
+        unit({
+          title: `Invented box ${String(i)}`,
+          abstracts: [long, long, long, long],
+          notes: Array.from({ length: 10 }, () => ({
+            kind: "odd" as const,
+            paragraphs: [long, long, long],
+            internal: false,
+          })),
+        }),
+      ),
+    });
+    const started = Date.now();
+    const made = await findingAidPdf({
+      findingAid: { header: { notes: [] }, archdesc: heavy },
+      audience: "public",
+      madeAt: MADE,
+    });
+    expect(made.units).toBeLessThan(1000);
+    expect(made.units).toBeGreaterThan(0);
+    // About MAX_PDF_CHARACTERS drawn: a few hundred pages at most.
+    expect(made.pages).toBeLessThan(MAX_PDF_CHARACTERS / 1000);
+    expect(made.pdf.byteLength).toBeLessThan(8 * 1024 * 1024);
+    expect(Date.now() - started).toBeLessThan(60_000);
+    expect(textOf(made.pdf)).toContain("More notes are in the online finding aid.");
   }, 120_000);
 });

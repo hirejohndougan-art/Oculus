@@ -1696,7 +1696,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           if (read.ok && !read.value.findingAid.archdesc.internal) {
             const now = new Date(options.clock?.() ?? Date.now());
             const key = createHash("sha256")
-              .update(`${site.siteId} ${id} ${now.toISOString().slice(0, 10)} `)
+              .update(
+                `${site.siteId} ${id} ${now.toISOString().slice(0, 10)} ${JSON.stringify(site.siteName ?? "")} `,
+              )
               .update(JSON.stringify(read.value.findingAid))
               .digest("hex");
             pdf = made.get(key);
@@ -1709,7 +1711,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   ...(site.siteName === undefined ? {} : { holder: site.siteName }),
                 })
               ).pdf;
-              made.set(key, pdf);
+              // As the EAD download: nothing past its byte limit (D-358 bounds it well below).
+              if (pdf.byteLength > MAX_EAD_EXPORT_BYTES) pdf = undefined;
+              else made.set(key, pdf);
             }
           }
         } catch (error) {

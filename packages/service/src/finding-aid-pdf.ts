@@ -46,6 +46,15 @@ export const MAX_PDF_UNITS = 5000;
 export const MAX_PDF_TEXT = 4000;
 /** The most paragraphs of one note drawn. */
 export const MAX_PDF_PARAGRAPHS = 50;
+/**
+ * The most characters the whole PDF draws (about 150 pages): past it the
+ * container list stops with a plain note (review of T-152b: notes on every
+ * unit could otherwise make thousands of pages from one request).
+ */
+export const MAX_PDF_CHARACTERS = 400_000;
+/** The most notes and abstracts drawn for one unit in the container list. */
+export const MAX_UNIT_NOTES = 4;
+export const MAX_UNIT_ABSTRACTS = 2;
 /** The deepest indent drawn; deeper units line up with it. */
 const MAX_INDENT_LEVELS = 8;
 const INDENT = 14;
@@ -239,7 +248,7 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
   const summary: Line[] = [];
   const add = (label: string, values: readonly string[]): void => {
     const shown = values.map(clip).filter((v) => v !== "");
-    if (shown.length > 0) summary.push({ text: `${label}: ${shown.join("; ")}` });
+    if (shown.length > 0) summary.push({ text: clip(`${label}: ${shown.join("; ")}`) });
   };
   add("Level", [LEVEL_NAMES[top.level] ?? top.level]);
   add("Identifier", top.identifiers);
@@ -255,20 +264,33 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
   );
   add("Repository", top.repository === undefined ? [] : [top.repository]);
   add("Location", top.physicalLocations);
-  for (const a of top.abstracts) summary.push({ text: clip(a) });
+  for (const a of top.abstracts.slice(0, MAX_UNIT_ABSTRACTS)) summary.push({ text: clip(a) });
   add(
     "Subjects and names",
     top.accessPoints.map((p) => p.label),
   );
 
   const notes: Line[] = [];
-  for (const note of orderedNotes(top.notes)) {
+  let noteChars = 0;
+  const noteBudget = MAX_PDF_CHARACTERS / 2;
+  notesLoop: for (const note of orderedNotes(top.notes)) {
+    // The collection's notes take at most half the PDF's characters.
     const head = clip(note.head) || NOTE_HEADINGS[note.kind];
-    notes.push({ text: `${head}${mark(note.internal)}`, size: SECTION, bold: true, role: "H3" });
     const paragraphs = note.paragraphs.map(clip).filter((p) => p !== "");
-    for (const p of paragraphs.slice(0, MAX_PDF_PARAGRAPHS)) notes.push({ text: p });
+    const lines: Line[] = [
+      { text: `${head}${mark(note.internal)}`, size: SECTION, bold: true, role: "H3" },
+    ];
+    for (const p of paragraphs.slice(0, MAX_PDF_PARAGRAPHS)) lines.push({ text: p });
     if (paragraphs.length > MAX_PDF_PARAGRAPHS) {
-      notes.push({ text: "(The rest of this note is in the online finding aid.)" });
+      lines.push({ text: "(The rest of this note is in the online finding aid.)" });
+    }
+    for (const l of lines) {
+      if (noteChars + l.text.length > noteBudget) {
+        notes.push({ text: "(More notes are in the online finding aid.)" });
+        break notesLoop;
+      }
+      notes.push(l);
+      noteChars += l.text.length;
     }
   }
 
@@ -291,21 +313,36 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
     ];
     const extents = unit.extents.map(extentText).filter((e) => e !== "");
     if (extents.length > 0) lines.push({ text: extents.join("; "), indent: indent + INDENT });
-    for (const a of unit.abstracts) {
+    for (const a of unit.abstracts.slice(0, MAX_UNIT_ABSTRACTS)) {
       const t = clip(a);
       if (t !== "") lines.push({ text: t, indent: indent + INDENT });
     }
-    for (const note of orderedNotes(unit.notes)) {
+    for (const note of orderedNotes(unit.notes).slice(0, MAX_UNIT_NOTES)) {
       const paragraphs = note.paragraphs.map(clip).filter((p) => p !== "");
       if (paragraphs.length === 0) continue;
       const head = clip(note.head) || NOTE_HEADINGS[note.kind];
       lines.push({
-        text: `${head}${mark(note.internal && !internal)}: ${paragraphs.slice(0, 3).join(" ")}`,
+        text: clip(
+          `${head}${mark(note.internal && !internal)}: ${paragraphs.slice(0, 3).join(" ")}`,
+        ),
         indent: indent + INDENT,
       });
     }
     return { lines };
   });
+
+  // The whole PDF within MAX_PDF_CHARACTERS: the front matter and notes
+  // first (each already bounded), then as many units as fit.
+  let budget =
+    MAX_PDF_CHARACTERS - [...front, ...summary, ...notes].reduce((n, l) => n + l.text.length, 0);
+  let fits = 0;
+  for (const u of list) {
+    const size = u.lines.reduce((n, l) => n + l.text.length, 0);
+    if (size > budget) break;
+    budget -= size;
+    fits += 1;
+  }
+  list.length = fits;
 
   const doc = await PDFDocument.create();
   doc.setCreationDate(fixed);
@@ -344,7 +381,7 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
     w.begin("Sect");
     w.gap(14);
     w.room(SECTION * 3);
-    w.paragraph("Summary", { size: SECTION, bold: true, role: "H2" });
+    w.paragraph(`Summary${mark(top.internal)}`, { size: SECTION, bold: true, role: "H2" });
     for (const l of summary) draw(l);
     w.end();
   }
@@ -353,7 +390,11 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
     w.begin("Sect");
     w.gap(14);
     w.room(SECTION * 3);
-    w.paragraph("About the collection", { size: SECTION, bold: true, role: "H2" });
+    w.paragraph(`About the collection${mark(top.internal)}`, {
+      size: SECTION,
+      bold: true,
+      role: "H2",
+    });
     for (const l of notes) {
       if (l.role === "H3") {
         w.gap(6);
@@ -369,9 +410,9 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
   w.room(SECTION * 3);
   w.paragraph("Container list", { size: SECTION, bold: true, role: "H2" });
   if (list.length === 0) w.paragraph("Nothing is listed below the collection.", { size: BODY });
-  if (drawn.length < all.length) {
+  if (list.length < all.length) {
     w.paragraph(
-      `This PDF lists the first ${drawn.length.toLocaleString("en-US")} of ${all.length.toLocaleString("en-US")} parts. The online finding aid has them all.`,
+      `This PDF lists the first ${list.length.toLocaleString("en-US")} of ${all.length.toLocaleString("en-US")} parts. The online finding aid has them all.`,
       { size: BODY },
     );
   }
@@ -399,5 +440,5 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
   });
   finishTags(w);
   const pdf = await doc.save({ useObjectStreams: false });
-  return { pdf, pages: total, units: drawn.length, unitsInAll: all.length };
+  return { pdf, pages: total, units: list.length, unitsInAll: all.length };
 }
