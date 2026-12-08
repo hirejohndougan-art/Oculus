@@ -11,8 +11,9 @@ name: gate
 # - every push to batch-** and train-** (the merge trains' batches).
 # Other pushes to those branches make a run whose jobs are skipped (no runner).
 # A newer run of the same branch or pull request cancels the older one; on
-# main that is always an older commit, so main's newest commit is never
-# cancelled. A skipped run has a group of its own and cancels nothing.
+# main a running gate finishes and a newer push replaces only the one waiting,
+# so main's newest commit is never cancelled. A skipped run has a group of
+# its own and cancels nothing.
 # The run condition is written out in full in `concurrency` and on each job:
 # keep the four copies the same.
 on:
@@ -25,7 +26,10 @@ permissions:
 
 concurrency:
   group: ${{ (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/batch-') || startsWith(github.ref, 'refs/heads/train-') || contains(github.event.head_commit.message, '(lock)') || contains(github.event.head_commit.message, 'Merge lock') || contains(github.event.head_commit.message, 'lockbr') || contains(github.event.head_commit.message, '[gate]')) && format('gate-{0}', github.ref) || format('gate-skipped-{0}', github.run_id) }}
-  cancel-in-progress: true
+  # On main a running gate finishes and only a waiting one is replaced by the
+  # newest: claims reach main every few minutes, faster than a gate run, and
+  # cancelling the running one would leave main never gated.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   gate-postgres:
