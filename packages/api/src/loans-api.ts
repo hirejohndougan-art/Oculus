@@ -45,6 +45,7 @@ import {
   ifMatchVersion,
   objectBody,
   onlyKeys,
+  recentSignIn,
   refused,
   type ApiLogRecord,
   type Handler,
@@ -817,7 +818,10 @@ export function researcherApiRoutes(shared: Shared): OculusRoute[] {
     {
       method: "PUT",
       path: "/api/reading-room/retention",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { context, session }) => {
+        // It may forget history at once: a recent sign-in, as other
+        // system settings that can't be undone (T-198d's review).
+        recentSignIn(session);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["years"], reply);
         if (extra) return extra;

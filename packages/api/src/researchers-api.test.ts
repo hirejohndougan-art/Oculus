@@ -522,6 +522,23 @@ describe("names kept only for the organization's period, statistics without name
         sql`DELETE FROM public.reading_room_checkouts WHERE id = ${checkoutIds[1] ?? ""}::uuid`,
       ),
     ).rejects.toMatchObject({ constraint: "reading_room_checkouts_retained" });
+    // Nor from inside a session's own trigger (the depth isn't what decides).
+    const slip = checkoutIds[1] ?? "";
+    await expect(
+      w.db.transaction(async (q) => {
+        await q.execute(sql`CREATE TEMP TABLE t198d_poke (n integer) ON COMMIT DROP`);
+        await q.rows(sql`SELECT set_config('oculus_test.slip', ${slip}, true)`);
+        await q.execute(sql`CREATE FUNCTION pg_temp.t198d_drop() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            DELETE FROM public.reading_room_checkouts
+            WHERE id = current_setting('oculus_test.slip')::uuid;
+            RETURN NEW;
+          END $$`);
+        await q.execute(sql`CREATE TRIGGER t198d_poke AFTER INSERT ON pg_temp.t198d_poke
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.t198d_drop()`);
+        await q.execute(sql`INSERT INTO pg_temp.t198d_poke VALUES (1)`);
+      }),
+    ).rejects.toMatchObject({ constraint: "reading_room_checkouts_retained" });
     // One of them went out in 2021 (as the owner, around the steps' guard).
     await w.db.transaction(async (q) => {
       await q.execute(

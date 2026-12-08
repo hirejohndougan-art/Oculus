@@ -45,16 +45,19 @@ CREATE TABLE public.reading_room_tallies (
 );
 
 -- Only a finished checkout past its organization's period is deleted by
--- itself; one deleted with its researcher (the foreign key's cascade runs
--- this from inside another trigger) always is.
-CREATE FUNCTION public.reading_room_checkouts_kept() RETURNS trigger
+-- itself; one whose researcher is gone (deleted on request: the foreign
+-- key's cascade, which runs after the researcher's row is deleted) always
+-- is. Never decided by the trigger depth, which a session's own pg_temp
+-- trigger could raise (independent review; as the second factors' move).
+CREATE FUNCTION public.reading_room_checkouts_forgotten() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   years integer;
 BEGIN
-  IF pg_trigger_depth() > 1 THEN
+  IF NOT EXISTS (SELECT 1 FROM public.researchers r
+                 WHERE r.organization_id = OLD.organization_id AND r.id = OLD.researcher_id) THEN
     RETURN OLD;
   END IF;
   SELECT r.name_years INTO years FROM public.reading_room_retention r
@@ -70,6 +73,6 @@ BEGIN
 END
 $$;
 
-CREATE TRIGGER reading_room_checkouts_kept BEFORE DELETE ON public.reading_room_checkouts
-  FOR EACH ROW EXECUTE FUNCTION public.reading_room_checkouts_kept();
-ALTER TABLE public.reading_room_checkouts ENABLE ALWAYS TRIGGER reading_room_checkouts_kept;
+CREATE TRIGGER reading_room_checkouts_forgotten BEFORE DELETE ON public.reading_room_checkouts
+  FOR EACH ROW EXECUTE FUNCTION public.reading_room_checkouts_forgotten();
+ALTER TABLE public.reading_room_checkouts ENABLE ALWAYS TRIGGER reading_room_checkouts_forgotten;
