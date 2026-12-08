@@ -27,6 +27,7 @@ import {
   safeFileName,
   type FileReplyInput,
 } from "./file-replies.js";
+import { SlowStreamError } from "./download-limits.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import type { OculusRoute } from "./routes.js";
 import { SAME_ORIGIN, testServer } from "./test-server.fixtures.js";
@@ -937,6 +938,52 @@ describe("streamed file replies over real HTTP", () => {
     await until(() => logLines.some((l) => l.includes("file_stream_storage")));
     expect(logLines.some((l) => l.includes("file_stream_storage"))).toBe(true);
     expect(logLines.some((l) => l.includes("file_stream_session"))).toBe(false);
+  });
+
+  it("logs a reader that stopped reading as slow, not a storage fault; slow storage stays a fault (S-351)", async () => {
+    watch();
+    // A reader that takes the headers and then stops reading (a paused
+    // player): the response fills, and the minimum rate cuts the stream.
+    const paused = new Source(50_000_000, { chunk: 65_536 });
+    const port = await listening(() => {
+      setTimeout(() => paused.destroy(new SlowStreamError()), 1_000);
+      return fileReply({
+        body: () => paused,
+        size: 50_000_000,
+        mediaType: "audio/mpeg",
+        fileName: "p",
+      });
+    });
+    const stalled = await new Promise<{ end: () => void }>((resolve) => {
+      const req = httpRequest({ port, method: "GET", path: "/stream" }, (res) => {
+        res.once("data", () => {
+          res.pause();
+          resolve({ end: () => req.destroy() });
+        });
+      });
+      req.end();
+    });
+    await until(() => logLines.some((l) => l.includes("file_stream_slow")));
+    const lines = logLines.filter((l) => l.includes("file_stream_"));
+    expect(lines).toHaveLength(1);
+    expect((JSON.parse(lines[0] ?? "{}") as { level?: number }).level).toBe(30);
+    stalled.end();
+    await stop();
+
+    // Storage that gives too little while the reader keeps reading: a fault.
+    const dripping = new Source(50_000_000, { chunk: 1_024, delayMs: 20 });
+    const slowStore = await listening(() => {
+      setTimeout(() => dripping.destroy(new SlowStreamError()), 300);
+      return fileReply({
+        body: () => dripping,
+        size: 50_000_000,
+        mediaType: "audio/mpeg",
+        fileName: "p",
+      });
+    });
+    expect((await fetchOver(slowStore, "GET", "/stream")).complete).toBe(false);
+    await until(() => logLines.some((l) => l.includes("file_stream_storage")));
+    expect(logLines.some((l) => l.includes("file_stream_slow"))).toBe(false);
   });
 
   it("answers a stream that is already closed, ended or failed with a 500 at once", async () => {

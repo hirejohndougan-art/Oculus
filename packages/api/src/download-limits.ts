@@ -122,6 +122,19 @@ export function within<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/**
+ * What `StreamCounter.wrap` destroys a stream with when it falls below the
+ * minimum rate (S-351): a reader that stopped reading (a paused player, a
+ * stalled connection), not a storage fault. `sendFileStream` reports it as
+ * `slow`. The check is the class itself, never a message.
+ */
+export class SlowStreamError extends Error {
+  constructor() {
+    super("the download is too slow");
+    this.name = "SlowStreamError";
+  }
+}
+
 export interface StreamRate {
   /** The fewest bytes a stream must send in each window. */
   readonly minBytes: number;
@@ -204,7 +217,7 @@ export class StreamCounter {
       });
       const timer = setInterval(() => {
         if (sent - checked < this.rate.minBytes) {
-          counter.destroy(new Error("the download is too slow"));
+          counter.destroy(new SlowStreamError());
         }
         checked = sent;
       }, this.rate.windowMs);
