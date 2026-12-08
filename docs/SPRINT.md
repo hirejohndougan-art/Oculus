@@ -218,6 +218,16 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-315, S-379, S-396, S-394 | batch S5 (Sonnet) (2026-12-08); reserved D-393, S-400 to S-401 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| T-116, T-192c, T-198e, T-168c | batch S6 (Sonnet) (2026-12-08); reserved D-394, S-402 to S-403 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| T-180, T-184, T-187, T-124j | batch S7 (Sonnet) (2026-12-08); reserved D-395, S-404 to S-405 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| T-145d, T-166, T-124i, S-392 | batch S8 (Sonnet) (2026-12-08); reserved D-396, S-406 to S-407 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| T-139a2, T-139a3, T-139c, T-139b, T-139d | batch S9 (Sonnet) (2026-12-08); reserved D-397, S-408 to S-409 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| S-368, S-369, S-390 | batch O6 (Opus) (2026-12-08); reserved D-398 to D-399, S-410 to S-411, migration 0429 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| S-398, S-399 | batch O7 (Opus) (2026-12-08); reserved D-400, S-412 to S-413 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| T-117b, T-117e | batch O8 (Opus) (2026-12-08); reserved D-401 to D-402, S-414 to S-415, migration 0430 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| T-132b, T-132c, T-124k | batch O9 (Opus) (2026-12-08); reserved D-403 to D-404, S-416 to S-417, migration 0431 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| T-134, T-189, T-139a4 | batch O10 (Opus) (2026-12-08); reserved D-405 to D-407, S-418 to S-419, migrations 0432 to 0433 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | S-347, T-127b, S-220 | batch S1 (Sonnet) (2026-12-08); reserved D-375, S-382 to S-383 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | T-120, T-124i, T-124k, T-198e, T-168c | batch S2 (Sonnet) (2026-12-08); reserved D-376, S-384 to S-385 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | S-243, S-268, T-192c, S-127 | batch S3 (Sonnet) (2026-12-08); reserved D-377, S-386 to S-387 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
