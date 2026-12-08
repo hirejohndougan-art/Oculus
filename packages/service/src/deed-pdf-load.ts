@@ -9,6 +9,7 @@ import type * as DeedPdfModule from "./deed-pdf.js";
 import type { DeedPdf, DeedPdfOptions, DeedPdfValues } from "./deed-pdf.js";
 import type { SignedDeedSource } from "./signed-deed-pdf.js";
 import type { ReportPdf, ReportPdfInput } from "./report-pdf.js";
+import type { FindingAidPdf, FindingAidPdfInput } from "./finding-aid-pdf.js";
 
 /** The longest merge value drawn (an organization's name or address, not a document). */
 export const MAX_VALUE_LENGTH = 500;
@@ -32,5 +33,11 @@ export type { DeedPdf, DeedPdfOptions, DeedPdfValues, SignedDeedSource };
 /** A report as a PDF: report-pdf.ts's `reportPdf` (T-143e), loaded on first use like the deeds. */
 export async function reportPdf(input: ReportPdfInput): Promise<ReportPdf> {
   const { reportPdf: make } = await import("./report-pdf.js");
+  return make(input);
+}
+
+/** A finding aid as a PDF: finding-aid-pdf.ts's `findingAidPdf` (T-152a), loaded on first use like the deeds. */
+export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingAidPdf> {
+  const { findingAidPdf: make } = await import("./finding-aid-pdf.js");
   return make(input);
 }

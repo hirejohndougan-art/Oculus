@@ -476,6 +476,46 @@
         }
       }
     },
+    "/records/{id}/finding-aid.pdf": {
+      "get": {
+        "operationId": "findingAidPdf",
+        "summary": "A collection's public finding aid as a printable PDF.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The record's ID (a lowercase version 4 UUID).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The finding aid as a PDF: the collection's summary, notes and container list, with nothing staff-only. A download (`Content-Disposition: attachment`), never rendered.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
     "/records/{id}/marc": {
       "get": {
         "operationId": "collectionMarc",
