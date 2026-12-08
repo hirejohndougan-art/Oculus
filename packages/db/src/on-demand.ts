@@ -89,6 +89,7 @@ export {
   MAX_COLLECTION_OFFSET,
   MAX_COLLECTION_PAGE,
   MAX_COUNTED_BELOW,
+  MAX_IDENTIFIER_SORTED_PARTS,
   readCollectionPath,
   readCollectionUnits,
   type CollectionPathStep,
