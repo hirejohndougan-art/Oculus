@@ -43,9 +43,10 @@
 #   after the commit for its archive (OCULUS_BUILD_WAIT_MINUTES), trying again
 #   at each run; after that, or when the archive is bad or curl is missing, it
 #   builds here as before. A run a person asked for (by hand, --migrate, the
-#   admin's Update button) checks once and builds here at once when there is
-#   no archive yet (S-328, D-348). OCULUS_BUILD_DOWNLOAD:
-#   another address for the archives, or off.
+#   admin's Update button) waits up to 5 minutes for it (saying so;
+#   OCULUS_PERSON_BUILD_WAIT_SECONDS), then installs the newest published build
+#   before the tip, and builds here only if there is none (S-347, D-375).
+#   OCULUS_BUILD_DOWNLOAD: another address for the archives, or off.
 set -uo pipefail
 
 APP="${OCULUS_APP_LINK:-$HOME/oculus-app}"
@@ -175,6 +176,30 @@ download_into() {
     ln -sfn ../typescript/bin/tsc "$NEXT/node_modules/.bin/tsc"
   fi
   return 0
+}
+
+# The newest published build of main before the tip, for a person's run whose
+# own build never came (S-347): a commit after CUR with the same number of
+# database changes as NEW (so the database needs the same), tried newest
+# first, at most 20 back. On success NEXT holds that commit and NEW names it;
+# otherwise NEXT and NEW are as they were.
+older_build() {
+  local tip="$NEW" want c now_migs
+  want="$(git -C "$NEXT" diff --name-only --diff-filter=A "$CUR" "$tip" -- packages/db/migrations | wc -l)"
+  for c in $(git -C "$NEXT" rev-list --max-count=21 "$CUR..$tip" 2>/dev/null | tail -n +2); do
+    now_migs="$(git -C "$NEXT" diff --name-only --diff-filter=A "$CUR" "$c" -- packages/db/migrations | wc -l)"
+    [ "$now_migs" -eq "$want" ] || break
+    git -C "$NEXT" checkout -q --force --detach "$c" >>"$LOG" 2>&1 || break
+    NEW="$c"
+    if download_build "$BASE"; then
+      MIGRATIONS="$now_migs"
+      say "update: ${tip:0:8}'s build isn't published, so ${c:0:8}'s, the newest that is, is installed instead; the next update brings the rest."
+      return 0
+    fi
+  done
+  NEW="$tip"
+  git -C "$NEXT" checkout -q --force --detach "$tip" >>"$LOG" 2>&1
+  return 1
 }
 
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
@@ -427,6 +452,19 @@ elif [ "$BASE" != off ]; then
     printf '%s\n' "$SEEN" > "$WAIT_FILE" 2>/dev/null
   fi
   WAIT_UNTIL=$(( ${SEEN##* } + 60 * ${OCULUS_BUILD_WAIT_MINUTES:-30} ))
+  # A run a person asked for (by hand, --migrate, the admin's Update button)
+  # waits only a few minutes (S-347, D-375): GitHub publishes a commit's build
+  # about 2 to 3 minutes after the push. It says so, then installs the newest
+  # published build at or before the tip, and builds here only as the last
+  # resort.
+  PERSON=""
+  if [ -z "$WHEN_DUE" ] || [ -n "$FROM_ADMIN" ] || [ -n "$ASKED_IN_ADMIN" ]; then PERSON=yes; fi
+  PERSON_SECONDS="${OCULUS_PERSON_BUILD_WAIT_SECONDS:-300}"
+  PERSON_POLL="${OCULUS_PERSON_BUILD_POLL_SECONDS:-15}"
+  [[ "$PERSON_SECONDS" =~ ^[0-9]+$ ]] || PERSON_SECONDS=300
+  { [[ "$PERSON_POLL" =~ ^[0-9]+$ ]] && [ "$PERSON_POLL" -ge 1 ]; } || PERSON_POLL=15
+  PERSON_UNTIL=$(( $(date +%s) + PERSON_SECONDS ))
+  PERSON_TOLD=""
   while :; do
     download_build "$BASE"
     GOT=$?
@@ -436,14 +474,29 @@ elif [ "$BASE" != off ]; then
       log "update: downloaded ${NEW:0:8}'s build and checked it; nothing built here."
       break
     fi
-    if [ "$GOT" -eq 2 ] || [ "$(date +%s)" -ge "$WAIT_UNTIL" ]; then
-      say "update: no usable published build of ${NEW:0:8} (code $GOT); building it here (this takes a few minutes)."
+    if [ -n "$PERSON" ]; then
+      if [ "$GOT" -eq 1 ] && [ "$(date +%s)" -lt "$PERSON_UNTIL" ] && [ "$(date +%s)" -lt "$WAIT_UNTIL" ]; then
+        if [ -z "$PERSON_TOLD" ]; then
+          say "update: ${NEW:0:8}'s build isn't published on GitHub yet; waiting up to $(( (PERSON_SECONDS + 59) / 60 )) minute(s) for it (GitHub makes it about 2 to 3 minutes after a push)."
+          PERSON_TOLD=yes
+        fi
+        sleep "$PERSON_POLL"
+        continue
+      fi
+      if [ "$GOT" -eq 1 ] && older_build; then
+        DOWNLOADED=yes
+        rm -f "$WAIT_FILE"
+        break
+      fi
+      if [ "$GOT" -eq 1 ]; then
+        say "update: ${NEW:0:8}'s build still isn't published on GitHub, and no earlier one can be installed instead; building it here now (this takes a few minutes)."
+      else
+        say "update: no usable published build of ${NEW:0:8} (code $GOT); building it here (this takes a few minutes)."
+      fi
       break
     fi
-    if [ -z "$WHEN_DUE" ] || [ -n "$FROM_ADMIN" ] || [ -n "$ASKED_IN_ADMIN" ]; then
-      # Asked for by a person (by hand, --migrate, the admin's Update button,
-      # S-328): checked once, then built here at once rather than waited for.
-      say "update: ${NEW:0:8}'s build isn't published on GitHub yet; building it here now instead of waiting (this takes a few minutes)."
+    if [ "$GOT" -eq 2 ] || [ "$(date +%s)" -ge "$WAIT_UNTIL" ]; then
+      say "update: no usable published build of ${NEW:0:8} (code $GOT); building it here (this takes a few minutes)."
       break
     fi
     # Cron, with nobody waiting: say so, and try again at the next run.

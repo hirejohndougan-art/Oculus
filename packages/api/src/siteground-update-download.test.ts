@@ -3,9 +3,9 @@
 // from a folder (file://). A good archive is unpacked instead of building
 // here; a wrong checksum, an entry outside the build's folders, a link, or an
 // archive for another commit is refused and the copy is built here as before;
-// a cron run waits a while for an archive not yet published. Skipped where
+// a cron run waits a while for an archive not yet published, and a person's run waits a few minutes, then installs the newest published earlier build. Skipped where
 // bash, git, curl, tar or sha256sum is missing. Every value is invented.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -221,14 +221,57 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
       expect(running()).toBe(join(home, "oculus-b"));
     });
 
-    it("a person's run checks once and builds here at once when no archive is published (S-328)", () => {
-      const started = Date.now();
-      const r = runUpdate();
+    it("a person's run waits for the published build, saying so, then installs it (S-347)", async () => {
+      const run = new Promise<ReturnType<typeof runUpdate>>((resolve) => {
+        const child = spawn("bash", [UPDATE], {
+          env: {
+            PATH: process.env.PATH ?? "/usr/bin:/bin",
+            HOME: home,
+            OCULUS_NODE_BIN: process.execPath,
+            OCULUS_ENV_FILE: join(home, "missing.env"),
+            OCULUS_BUILD_DOWNLOAD: `file://${builds}`,
+            OCULUS_PERSON_BUILD_WAIT_SECONDS: "60",
+            OCULUS_PERSON_BUILD_POLL_SECONDS: "1",
+            OCULUS_UPDATE_BUILD: `touch ${JSON.stringify(join(home, "built-here"))}`,
+          },
+        });
+        let stdout = "";
+        child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
+        child.on("close", (status) =>
+          resolve({ status, stdout } as unknown as ReturnType<typeof runUpdate>),
+        );
+      });
+      await new Promise((r) => setTimeout(r, 2500));
+      publish(next);
+      const r = await run;
       expect(r.status).toBe(0);
-      expect(Date.now() - started).toBeLessThan(20_000);
+      expect(r.stdout).toContain("waiting up to");
+      expect(builtHere(), log()).toBe(false);
+      expect(running()).toBe(join(home, "oculus-b"));
+      expect(readFileSync(join(home, "oculus-b/packages/api/dist/cgi.js"), "utf8")).toBe(
+        "// downloaded\n",
+      );
+    }, 30_000);
+
+    it("a person's run installs the newest published earlier build when the tip's never comes (S-347)", () => {
+      const middle = next;
+      publish(middle);
+      const tip = commit({ "packages/api/src/newer.ts": "export {};\n" }, "three");
+      const r = runUpdate({ OCULUS_PERSON_BUILD_WAIT_SECONDS: "0" });
+      expect(r.status).toBe(0);
+      expect(builtHere(), log()).toBe(false);
+      expect(r.stdout).toContain("the newest that is, is installed instead");
+      expect(running()).toBe(join(home, "oculus-b"));
+      expect(git(join(home, "oculus-b"), "rev-parse", "HEAD")).toBe(middle);
+      expect(git(join(home, "oculus-b"), "rev-parse", "HEAD")).not.toBe(tip);
+    });
+
+    it("a person's run builds here as the last fallback when no build is published (S-347)", () => {
+      const r = runUpdate({ OCULUS_PERSON_BUILD_WAIT_SECONDS: "0" });
+      expect(r.status).toBe(0);
       expect(builtHere()).toBe(true);
       expect(running()).toBe(join(home, "oculus-b"));
-      expect(r.stdout).toContain("isn't published on GitHub yet; building it here now");
+      expect(r.stdout).toContain("no earlier one can be installed instead; building it here now");
       const status = JSON.parse(readFileSync(join(home, "oculus-update-status.json"), "utf8")) as {
         state: string;
       };
