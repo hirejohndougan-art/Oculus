@@ -237,3 +237,81 @@ describe("runReport (T-143a)", () => {
     expect(csv.endsWith("\r\n")).toBe(true);
   });
 });
+
+describe("events reports (T-159b3)", () => {
+  it("takes an events source and its columns, and refuses another source", () => {
+    expect(
+      def({ source: "events", recordType: "photo", columns: ["event_on", "event_type", "title"] })
+        .source,
+    ).toBe("events");
+    expect(def({ recordType: "photo", columns: ["title"] }).source).toBeUndefined();
+    const bad = validateReportDefinition({
+      source: "loans",
+      recordType: "photo",
+      columns: ["title"],
+    });
+    expect(bad.ok ? [] : bad.issues.map((i) => i.code)).toEqual(["invalid_source"]);
+    // Event columns are a records report's unknown columns.
+    const records = runReport(
+      def({ recordType: "photo", columns: ["event_type"] }),
+      FIELDS,
+      RECORDS,
+    );
+    expect(records.ok ? [] : records.issues.map((i) => i.code)).toEqual(["unknown_columns"]);
+  });
+
+  it("lists each event as a row, filtered by its day and grouped by its type", () => {
+    const rows: ReportRecord[] = [
+      rec("Depot", {
+        format: "photo",
+        event_type: "Digitized",
+        event_on: "2026-11-02",
+        event_by: "Invented Scanner",
+        event_outcome: "600 dpi",
+      }),
+      rec("Depot", {
+        format: "photo",
+        event_type: "Rehoused",
+        event_on: "2026-12-01",
+        event_by: "",
+        event_outcome: "",
+      }),
+      rec("Bayou", {
+        format: "photo",
+        event_type: "Digitized",
+        event_on: "2025-01-05",
+        event_by: "",
+        event_outcome: "",
+      }),
+    ];
+    const r = runReport(
+      def({
+        source: "events",
+        recordType: "photo",
+        columns: ["event_on", "event_type", "title", "event_by", "event_outcome", "format"],
+        filters: [{ column: "event_on", op: "from", value: "2026" }],
+        sort: { column: "event_on", direction: "asc" },
+        groupBy: "event_type",
+      }),
+      FIELDS,
+      rows,
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    expect(r.value.columns.map((c) => c.label)).toEqual([
+      "Event day",
+      "Event",
+      "Title",
+      "Event by",
+      "Outcome",
+      "Format",
+    ]);
+    expect(r.value.rows).toEqual([
+      ["2026-11-02", "Digitized", "Depot", "Invented Scanner", "600 dpi", "Photograph"],
+      ["2026-12-01", "Rehoused", "Depot", "", "", "Photograph"],
+    ]);
+    expect(r.value.groups).toEqual([
+      { value: "Digitized", count: 1 },
+      { value: "Rehoused", count: 1 },
+    ]);
+  });
+});

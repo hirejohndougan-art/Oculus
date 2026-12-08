@@ -6,7 +6,8 @@
  * storage), so coming back from a record finds the list as it was.
  */
 import { useState } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -16,6 +17,7 @@ import { KIND_LABELS, STATE_LABELS, recordPath, whenText } from "./model";
 import { useItems, useRecordTypes, useSiteAbilities, type ListParams } from "./queries";
 import { rememberList, rememberedList } from "./listMemory";
 import styles from "./Records.module.css";
+import { saveSet, setsKey } from "../sets/queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { ArtifactIcon } from "../icons/ArtifactIcon";
 import { artifactIconFor } from "../icons/artifact-icons";
@@ -36,6 +38,10 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
   const items = useItems(siteId, params);
   const types = useRecordTypes(siteId);
   const abilities = useSiteAbilities(siteId);
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const [setName, setSetName] = useState("");
+  const [setProblem, setSetProblem] = useState<string | undefined>();
 
   function update(next: ListParams, nextPages: (string | undefined)[]) {
     setParamsState(next);
@@ -244,6 +250,41 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           </div>
         )}
       </div>
+
+      {records.length > 0 ? (
+        <form
+          className={styles.filters}
+          aria-label="Keep as a set"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSetProblem(undefined);
+            saveSet(siteId, crypto.randomUUID(), 0, {
+              name: setName,
+              shared: false,
+              ...(searching ? { query: params.q } : {}),
+              recordIds: records.map((r) => r.recordId),
+            })
+              .then(async (made) => {
+                await queries.invalidateQueries({ queryKey: setsKey(siteId) });
+                void navigate(`/sites/${siteId}/sets/${made.id}`);
+              })
+              .catch((error: unknown) => {
+                setSetProblem(problemText(error));
+              });
+          }}
+        >
+          <TextInput
+            label="Keep the records on this page as a set, named"
+            value={setName}
+            onChange={setSetName}
+            maxLength={200}
+          />
+          <Button type="submit" variant="secondary" isDisabled={setName.trim() === ""}>
+            Keep as a set
+          </Button>
+          {setProblem === undefined ? null : <Note tone="amber">{setProblem}</Note>}
+        </form>
+      ) : null}
 
       {pages.length > 1 || (items.data?.next ?? null) !== null ? (
         <nav className={styles.pager} aria-label="Pages">

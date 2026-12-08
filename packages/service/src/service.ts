@@ -114,6 +114,9 @@ import {
   validateRecord,
   findingAidFromUnits,
   runReport as runReportRows,
+  MAX_REPORT_ROWS,
+  REPORT_EVENT_COLUMNS,
+  type ReportRecord,
   validateReportDefinition,
   type ReportField,
   type ReportResult,
@@ -341,6 +344,17 @@ import type { MergeChange } from "@oculus/db/authority-merges";
 import type { SiteRunner } from "./authorities.js";
 
 /** db's authority-merges module, loaded on first use. */
+/** Collection management events' types as a report shows them (T-159b3; as the record page). */
+const EVENT_TYPE_LABELS: Readonly<Record<string, string>> = {
+  processed: "Processed",
+  rehoused: "Rehoused",
+  digitized: "Digitized",
+  conserved: "Conserved",
+  appraised: "Appraised",
+  restrictions_reviewed: "Restrictions reviewed",
+  cataloged: "Cataloged",
+};
+
 function loadMerges(): Promise<typeof AuthorityMerges> {
   return import("@oculus/db/authority-merges");
 }
@@ -4858,6 +4872,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "An exhibition names it as a curator. Name the kept record there instead first (an exhibition you can't open: ask someone who can), then merge.",
           );
           if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
+          // Nor can it move what other tables name by ID (S-341): a loan, an
+          // accession's source, a membership, gift, pledge, volunteer log, a
+          // collection event, a storage place, an intake, an exit or a
+          // deaccession. Refused while any does, naming none of them (some
+          // are donor or money records the person may not see).
+          const namedElsewhere: ServiceResult<AuthorityMerge> = refusal(
+            ["mergedId"],
+            "named_by_id",
+            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit or deaccession names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
+          );
+          if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
+            return namedElsewhere;
+          }
 
           // The two as the person saw them, before anything is written.
           const keptStored = await readStoredRecord(tx, org, keptId);
@@ -4995,6 +5022,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           // Checked again once every record is written: one named meanwhile.
           if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
+          if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
+            return namedElsewhere;
+          }
           if (changes.length === 0) {
             return refusal(
               ["mergedId"],
@@ -5901,7 +5931,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                 ...d.filters.map((f) => f.column),
                 ...(d.sort === undefined ? [] : [d.sort.column]),
                 ...(d.groupBy === undefined ? [] : [d.groupBy]),
-              ].filter((c) => c !== "title" && c !== "state" && c !== "updated"),
+              ].filter(
+                (c) =>
+                  c !== "title" &&
+                  c !== "state" &&
+                  c !== "updated" &&
+                  !(
+                    d.source === "events" && (REPORT_EVENT_COLUMNS as readonly string[]).includes(c)
+                  ),
+              ),
             ),
           ];
           const read =
@@ -5936,13 +5974,49 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               });
             }
           }
-          const result = runReportRows(definition.value, [...fields.values()], read.value.records);
+          let rows: readonly ReportRecord[] = read.value.records;
+          let eventsCut = false;
+          if (d.source === "events") {
+            // One row per collection management event of these records
+            // (T-159b3), read as the records were: only those the person
+            // may view; who it names only when on a site the report reads.
+            const byId = new Map(read.value.records.map((r) => [r.recordId as string, r]));
+            const { readReportEvents } = await import("@oculus/db/on-demand");
+            const found = await readReportEvents(tx, org, [...byId.keys()], sites, MAX_REPORT_ROWS);
+            eventsCut = found.more;
+            rows = found.events.flatMap((e): ReportRecord[] => {
+              const record = byId.get(e.recordId);
+              const raw: unknown = e.definition;
+              if (record === undefined || typeof raw !== "object" || raw === null) return [];
+              const ev = raw as Record<string, unknown>;
+              const text = (v: unknown) => (typeof v === "string" ? v : "");
+              const type = text(ev.type);
+              return [
+                {
+                  title: record.title,
+                  state: record.state,
+                  updatedAt: record.updatedAt,
+                  fields: {
+                    ...record.fields,
+                    event_type:
+                      type === "other"
+                        ? text(ev.label) || "Other"
+                        : (EVENT_TYPE_LABELS[type] ?? type),
+                    event_on: text(ev.on),
+                    event_by: text(ev.by) || (e.agentTitle ?? ""),
+                    event_outcome: text(ev.outcome),
+                  },
+                },
+              ];
+            });
+          }
+          const result = runReportRows(definition.value, [...fields.values()], rows);
           if (!result.ok) return result;
           return {
             ok: true,
             value: Object.freeze({
               ...result.value,
-              truncated: read.value.more || result.value.rowsCut,
+              truncated: read.value.more || eventsCut || result.value.rowsCut,
             }),
           };
         } catch (error) {
