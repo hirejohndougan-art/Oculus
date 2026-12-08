@@ -1371,7 +1371,11 @@ function globalBlocksOf(found: PublicSitePage): (id: string) => readonly PageBlo
       const global = stored === undefined ? undefined : validateGlobalBlock(stored);
       checked.set(
         id,
-        global?.ok === true && global.value.id === id ? global.value.blocks : undefined,
+        global?.ok === true && global.value.id === id
+          ? // A form is never drawn from a global block (S-399): its seal
+            // and its post belong to the page that holds it.
+            global.value.blocks.filter((b) => b.type !== "form")
+          : undefined,
       );
     }
     return checked.get(id) ?? [];

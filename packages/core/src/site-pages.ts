@@ -1273,7 +1273,7 @@ export function validateGlobalBlock(input: unknown): Validated<GlobalBlock> {
  * is taken only through the page that holds it (its seal names that page),
  * so one placed by a global block is never drawn or taken. Checked when the
  * pages are saved, not when read: a stored document from before this check
- * still reads, and its global block's form is simply not drawn.
+ * still reads, and the public pages leave its global block's form out.
  */
 export function formsInGlobals(pages: SitePages): Issue[] {
   const issues: Issue[] = [];

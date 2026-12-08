@@ -117,7 +117,18 @@ export function tileUrl(tiles: MapTiles, z: number, x: number, y: number): strin
 }
 
 /** Checks a tile provider (untrusted); `null` (no maps) is checked by the caller. */
-export function checkMapTiles(value: unknown, path: (string | number)[], issues: Issue[]) {
+export function checkMapTiles(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+  /**
+   * The S-399 origin rule (placeholders in the path, an origin a page may
+   * name). Off only where stored System settings are read, so a template
+   * saved before the rule never makes the whole settings row unreadable;
+   * the public pages check it again (`validateMapTiles`) and draw no map.
+   */
+  strict = true,
+) {
   const before = issues.length;
   if (!isPlainObject(value)) {
     issues.push(
@@ -142,7 +153,9 @@ export function checkMapTiles(value: unknown, path: (string | number)[], issues:
     CONTROL.test(template) ||
     /\s/.test(template) ||
     !placeholders ||
-    !tileOriginFits(template)
+    (strict
+      ? !tileOriginFits(template)
+      : httpsUrl(template.replace(/\{[zxy]\}/g, "0")) === undefined)
   ) {
     issues.push(
       issue(

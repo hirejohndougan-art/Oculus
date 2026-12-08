@@ -89,6 +89,23 @@ describe("the map tile provider", () => {
     const bad = validateSystemSettings({ ...base, mapTiles: provider({ template: "x" }) });
     expect(bad.ok ? [] : bad.issues.map((i) => i.path.join("."))).toEqual(["mapTiles.template"]);
   });
+
+  it("reads stored settings with a template from before the origin rule; maps refuse it (S-399)", () => {
+    const base = { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 720 };
+    for (const template of [
+      "https://[::1]/{z}/{x}/{y}.png",
+      "https://{z}.example.org/{x}/{y}.png",
+      "https://Tiles.Example.org/{z}/{x}/{y}.png",
+    ]) {
+      // The whole row still reads (its sign-in rules with it)...
+      expect([
+        template,
+        validateSystemSettings({ ...base, mapTiles: provider({ template }) }).ok,
+      ]).toEqual([template, true]);
+      // ...and the map pages draw no map from it.
+      expect([template, validateMapTiles(provider({ template })).ok]).toEqual([template, false]);
+    }
+  });
 });
 
 describe("laying places out on a map", () => {
