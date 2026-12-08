@@ -676,6 +676,17 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
  * - `DELETE /api/researchers/:id/visits/:visitId`: remove a visit.
  * - `GET /api/researchers/:id/history`: the change log (no names).
  *
+ * Requests and checkouts (T-198b, D-352):
+ * - `GET /api/checkouts[?siteId=…&status=…&researcherId=…]`: the newest
+ *   first (`status=out` is what hasn't come back: the closing-time list).
+ * - `POST /api/researchers/:id/requests` `{ request: { recordId, note? } }`:
+ *   a researcher asks for a box, folder or item (201).
+ * - `POST /api/checkouts/:id/out`, `/in`, `/cancel`: check it out, back in,
+ *   or cancel a request that hasn't gone out.
+ * - `GET /api/records/:id/reading-room`: whether a record is out in a
+ *   reading room now (the researcher's name only for those who may see
+ *   that reading room's researchers).
+ *
  * Every value in a reply is data: nothing here is rendered as markup.
  * Private data about real people: never cached (the server's staff replies
  * are `no-store`).
@@ -786,6 +797,59 @@ export function researcherApiRoutes(shared: Shared): OculusRoute[] {
         );
         if (!result.ok) return refused(result, reply, log);
         return { removed: true };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/checkouts",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { siteId, status, researcherId } = request.query;
+        const result = await service.checkouts(context, {
+          ...(siteId === undefined ? {} : { siteId }),
+          ...(status === undefined ? {} : { status }),
+          ...(researcherId === undefined ? {} : { researcherId }),
+        });
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/researchers/:id/requests",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["request"], reply);
+        if (extra) return extra;
+        const result = await service.requestItem(context, id(request), plainObject(body.request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    ...(
+      [
+        ["out", "checkOut"],
+        ["in", "checkIn"],
+        ["cancel", "cancelRequest"],
+      ] as const
+    ).map(
+      ([verb, operation]): OculusRoute => ({
+        method: "POST",
+        path: `/api/checkouts/:id/${verb}`,
+        handler: signedIn("write", true, async (request, reply, { context }) => {
+          const body = objectBody(request);
+          const extra = onlyKeys(body, [], reply);
+          if (extra) return extra;
+          const result = await service[operation](context, id(request));
+          return result.ok ? result.value : refused(result, reply, log);
+        }),
+      }),
+    ),
+    {
+      method: "GET",
+      path: "/api/records/:id/reading-room",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordInReadingRoom(context, id(request));
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {
