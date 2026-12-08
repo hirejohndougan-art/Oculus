@@ -245,3 +245,57 @@ describe("a site's global blocks on its public pages", () => {
     expect(page.body).not.toContain("script");
   });
 });
+
+describe("collection blocks inside a global block (S-177)", () => {
+  it("get their data, and the page's own blocks keep theirs", async () => {
+    const G_FEATURE = "9d3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    // Its public output reads only with a mapping that carries its rights.
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-object",
+        { entries: [{ field: "rights", term: "rights" }] },
+        // The earlier test's kettle is published already.
+        { expectedVersion: 0, confirmPublished: true },
+      ),
+    );
+    const kettle = (await makeObject(w, w.a, w.a1, "An invented featured kettle")).id;
+    await publishAs(w, w.a, kettle);
+    // The test before wrote the live pages past the service: start a new draft.
+    ok(
+      await w.service.discardSiteDesignDraft({ organizationId: w.a, actor: actorOf(w.root) }, w.a1),
+    );
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About",
+            address: "/about",
+            blocks: [
+              { type: "global", globalId: G_FEATURE },
+              { type: "text", paragraphs: ["After the feature."] },
+            ],
+          },
+        ],
+        globals: [
+          {
+            id: G_FEATURE,
+            name: "Featured kettle",
+            blocks: [
+              { type: "heading", level: 2, text: "From the collection" },
+              { type: "featured", recordId: kettle, description: "A kettle" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.statusCode).toBe(200);
+    // Before S-177 the public host read the featured record only for the
+    // page's own blocks, so this drew nothing.
+    expect(page.body).toContain(`<a href="/records/${kettle}">An invented featured kettle</a>`);
+    expect(page.body).toContain("After the feature.");
+  });
+});

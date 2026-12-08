@@ -353,3 +353,84 @@ describe("a form on a site's page", () => {
     expect(onAdmin.statusCode).toBe(404);
   });
 });
+
+describe("a form in one-request mode (S-177)", () => {
+  /** A fresh server as each web request starts one behind index.php. */
+  const fresh = () =>
+    buildAdminServer({
+      db: w.db,
+      publicDb: reader,
+      env: {
+        NODE_ENV: "development",
+        OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+        OCULUS_ADMIN_ORIGIN: ADMIN,
+        OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+        OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+        OCULUS_FILES_DIR: filesDir,
+      },
+      adminFiles: loadAdminFiles(dir),
+      log: () => undefined,
+      formClock: () => now,
+      servingMode: "one-request",
+      housekeeping: false,
+    });
+
+  async function once<T>(run: (server: FastifyInstance) => Promise<T>): Promise<T> {
+    const server = await fresh();
+    try {
+      return await run(server);
+    } finally {
+      await server.close();
+    }
+  }
+
+  const IP = "203.0.113.50";
+  const drawn = () =>
+    once(async (server) => {
+      const page = await server.inject({
+        method: "GET",
+        url: "/contact",
+        headers: { host: "127.0.0.1", accept: BROWSER },
+      });
+      const match = /name="t" value="([^"]+)"/.exec(page.body);
+      if (match?.[1] === undefined) throw new Error("no form");
+      return match[1];
+    });
+  const sent = (t: string) =>
+    once((server) =>
+      server.inject({
+        method: "POST",
+        url: `/site/forms/${CONTACT}`,
+        remoteAddress: IP,
+        headers: {
+          host: "127.0.0.1",
+          origin: PUBLIC,
+          accept: BROWSER,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        payload: new URLSearchParams({ ...GOOD, t, website: "" }).toString(),
+      }),
+    );
+
+  it("takes a form drawn by one request in the next, and counts an address across them", async () => {
+    const t = await drawn();
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const before = await stored();
+    // Before S-177 the seal's key was each process's own: always refused.
+    const first = await sent(t);
+    expect(first.statusCode).toBe(200);
+    expect(await stored()).toBe(before + 1);
+    // The address's hourly count holds though every request is a new process.
+    const later = async () => {
+      const next = await drawn();
+      now += FORM_LIMITS.minFillSeconds * 1000;
+      return next;
+    };
+    for (let i = 1; i < FORM_LIMITS.perAddressPerHour; i++) {
+      expect((await sent(await later())).statusCode).toBe(200);
+    }
+    const over = await sent(await later());
+    expect(over.statusCode).toBe(429);
+    expect(await stored()).toBe(before + FORM_LIMITS.perAddressPerHour);
+  }, 120_000);
+});

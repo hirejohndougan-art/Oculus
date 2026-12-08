@@ -276,6 +276,50 @@ describe("a container's page (T-133c2)", () => {
     expect(sent.some((s) => s.path.endsWith("?within=true"))).toBe(true);
   });
 
+  it("prints labels for the box and for the records in it, from a chosen label (T-133d)", async () => {
+    const sent = server({
+      [`GET /api/storage/locations/${BOX}/contents`]: [
+        200,
+        contents([{ recordId: LETTERS, locationId: BOX, position: "Folder 3" }]),
+      ],
+      "POST /api/storage/labels": [200, {}],
+    });
+    const created = vi.fn(() => "blob:labels");
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }),
+    );
+    renderAt(`/storage/locations/${BOX}`);
+    const boxLabel = await screen.findByRole("group", { name: "Print a label for this place" });
+    const start = within(boxLabel).getByRole("textbox", { name: /Start at label/ });
+    await userEvent.clear(start);
+    await userEvent.type(start, "31");
+    await userEvent.click(within(boxLabel).getByRole("button", { name: /Download the label/ }));
+    expect((await within(boxLabel).findByRole("alert")).textContent).toContain(
+      "Start at a label from 1 to 30.",
+    );
+    expect(sent.some((x) => x.path === "/api/storage/labels")).toBe(false);
+    await userEvent.clear(start);
+    await userEvent.type(start, "4");
+    await userEvent.click(within(boxLabel).getByRole("button", { name: /Download the label/ }));
+    await waitFor(() => {
+      expect(created).toHaveBeenCalled();
+    });
+    const asked = sent.find((x) => x.path === "/api/storage/labels");
+    expect(asked?.method).toBe("POST");
+    expect(asked?.body).toEqual({
+      labels: { stock: "avery-5160", start: 4, locationIds: [BOX], recordIds: [] },
+    });
+    const items = screen.getByRole("group", { name: "Print labels for the records listed above" });
+    await userEvent.click(within(items).getByRole("button", { name: /Download the label/ }));
+    await waitFor(() => {
+      expect(sent.filter((x) => x.path === "/api/storage/labels")).toHaveLength(2);
+    });
+    expect(sent.filter((x) => x.path === "/api/storage/labels")[1]?.body).toEqual({
+      labels: { stock: "avery-5160", start: 1, locationIds: [], recordIds: [LETTERS] },
+    });
+  });
+
   it("finds a box by its barcode, and says when none has it", async () => {
     server({
       "GET /api/storage/barcodes/inv-12": [

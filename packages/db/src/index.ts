@@ -498,11 +498,12 @@ export type { KeyLossResult } from "./second-factor-key-loss.js";
 export {
   loadSecretKeyring,
   isSecretKeyring,
+  sealKeyFor,
   SecretKeyError,
   SECRET_KEY_VARIABLE,
   PREVIOUS_SECRET_KEYS_VARIABLE,
 } from "./secret-key.js";
-export type { SecretKeyring } from "./secret-key.js";
+export type { SecretKeyring, SealKeyLabel } from "./secret-key.js";
 export {
   pendingSignInState,
   organizationChoices,
