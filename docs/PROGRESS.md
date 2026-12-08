@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:35 CT — E2 — T-141b Technical details read from audio and video
+- Result: merged, not reviewed (branch autopilot/T-141b)
+- What changed: a batch upload reads each recording's length, codecs, frame size, bit rate, title and recording date in the browser (mediaDetails.ts, loaded only when the batch holds audio or video) and fills new drafts' extent and format fields as T-115 does for photos; the plan says plainly when a file must be converted before a browser can play it. Admin JS budget raised 496 → 504 KB (main had reached 492 KB; the reader is a 5 KB chunk of its own).
+- Decisions: D-360
+- Review: not risky alone (no server change); none
+- Gate: targeted: typecheck (all), Prettier (all), ESLint on packages/admin (whole-tree ESLint runs out of memory, S-350), every admin test (926), build, budgets, every e2e spec (13); the server side is unchanged.
+- Next: E2 builds T-141c (WebVTT captions, transcripts and chapters).
+
 ## 2026-12-07 22:24 CT — E3 — S-360 Sync keys in the change log
 - Result: merged, not reviewed (branch autopilot/S-360)
 - What changed: making and revoking a sync key appear in the organization's change log and on the Audit screen, as API keys do
