@@ -1141,6 +1141,8 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
 
 - [x] S-348 **An old failed install's notice stayed after later updates (John, 2026-12-07 20:09 CT).** MERGED, NOT REVIEWED (J1 chat, 2026-12-07 20:17 CT, branch J1-notice 6ac6560f). "The update to commit ba16ea4b didn't finish" (a 4:45 pm run, stopped while building) still showed after three later updates by hand had succeeded: those write no progress of their own. Now a run by hand or by cron that switches to a new version removes a failed install's progress file, so the notice and the Updates tab no longer report a failure the site has moved past; a run from the Updates tab writes its own result as before.
 
+- [x] S-349 **The settings button goes straight to settings (John, 2026-12-07 20:13 CT).** MERGED, NOT REVIEWED (J1 chat, 2026-12-07 20:27 CT, branch J1-cog cc96056d). "When I click the cog it should go straight to settings." The cog is a link: System settings for a system manager, the working site's settings for a site's manager; a "Site settings" link on each of the organization's sites on System settings › Sites.
+
 ## Archival standards (John, 2026-12-04 06:25 CT)
 
 Moved here from "Deeper archival standards" in the future ideas: what ArchivesSpace and AtoM do that Oculus doesn't yet. Ordinary tasks under AUTOPILOT.md (not part of the page-builder sprint); light on shared hosting (S-188); nothing here may put staff-only data, a location or a valuation into public output, OAI-PMH or a public export. Reserved: T-133 to T-137 (each builder reserves its own migration and decision numbers at the claim).
