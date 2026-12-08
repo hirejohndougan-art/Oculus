@@ -4068,7 +4068,7 @@ export function publicPages(options: PublicPageOptions): {
         for (const id of frameIds) {
           const entry = await entryOf(site, id);
           if (entry === undefined) continue;
-          const [file] = await publicImages(site, id, files.scanLimitBytes);
+          const [file] = await publicImages(site, id, files.scanLimitBytes, true);
           if (file !== undefined) frames.set(id, { id, title: entry.title, fileId: file.id });
         }
       }
@@ -4340,6 +4340,8 @@ export function publicPages(options: PublicPageOptions): {
               Object.hasOwn(PUBLIC_ICON_FILES, request.path.slice(1)) ||
               // Scripts, fonts and artifact icons, the same for every site and
               // visitor (S-398): no access read for them on every request.
+              // (The stylesheet above carries the site's theme: kept for the
+              // locked page's own look.)
               isSharedStaticPath(request.path))
           ) {
             return undefined;
@@ -4409,6 +4411,8 @@ export function publicPages(options: PublicPageOptions): {
    * none, its first published scan's (S-189). Scans are staff-listed
    * candidates only (S-182); each is read through the public reader.
    */
+  // Takes only an entry just read through the public reader (`entryOf`, or
+  // `readPublicRecord` ok): its own images skip that read (S-398).
   const cardOf = async (site: PublicSite, entry: BrowseEntry): Promise<HomeCard> => {
     const files = options.files;
     if (files === undefined) return { ...entry };
@@ -5577,12 +5581,15 @@ export function publicPages(options: PublicPageOptions): {
           };
           // S-214: the organization's sortable public fields (keys and labels
           // only), an optional read, cached with the page's other reads.
-          const sortFields = await optional("sort-fields", () =>
-            sortableFieldsOf(listDb, site.organizationId, site.siteId),
-          );
+          const readSortFields = () =>
+            optional("sort-fields", () =>
+              sortableFieldsOf(listDb, site.organizationId, site.siteId),
+            );
           // A field sort this site doesn't offer is an address no page of
-          // ours makes: refused before the search runs (S-398), not after.
+          // ours makes: refused before the search runs (S-398), not after;
+          // read here only when a field sort is asked for.
           const asked = sortOptionsOf(state.sort).fieldSort;
+          let sortFields = asked === undefined ? undefined : await readSortFields();
           if (
             asked !== undefined &&
             sortFields !== undefined &&
@@ -5691,6 +5698,7 @@ export function publicPages(options: PublicPageOptions): {
           } finally {
             slots.give();
           }
+          sortFields ??= await readSortFields();
           return searchResultsPage(draw, state, view, {
             state,
             view,

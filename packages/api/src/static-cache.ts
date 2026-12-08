@@ -61,9 +61,10 @@ const FIXED_STATIC_PATH =
 const VERSION_QUERY = /^v=([0-9a-f]{16})$/;
 
 /**
- * Whether `path` is one of the fixed files the same for every site and
- * visitor (the versioned scripts and stylesheet, fonts, artifact icons, the
- * Oculus icon): nothing of a site's own (S-398, for the locked-site gate).
+ * Whether `path` is one of the fixed files (the versioned scripts and the
+ * stylesheet, fonts, artifact icons, the Oculus icon), for the locked-site
+ * gate (S-398). All but `/site.css` (the site's theme, already served to a
+ * locked site's page) are the same for every site and visitor.
  */
 export function isSharedStaticPath(path: string): boolean {
   return VERSIONED_STATIC_PATHS.has(path) || FIXED_STATIC_PATH.test(path);
