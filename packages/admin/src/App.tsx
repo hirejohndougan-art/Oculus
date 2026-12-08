@@ -57,11 +57,15 @@ import { DeedScreen, Deeds } from "./accessions/Deeds";
 import { DonorLinks } from "./accessions/DonorLinks";
 import { SignedForm, SignedForms } from "./accessions/SignedForms";
 import { DonorScreen, Donors } from "./accessions/Donors";
+import { GivingSetup } from "./accessions/GivingSetup";
+import { GiftLetter } from "./accessions/GiftLetter";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
 import { ExhibitionList } from "./exhibitions/Exhibitions";
 import { ExhibitionScreen } from "./exhibitions/ExhibitionScreen";
+import { DeaccessionList } from "./deaccessions/Deaccessions";
+import { DeaccessionScreen } from "./deaccessions/DeaccessionScreen";
 import { StorageScreen } from "./storage/Storage";
 import { ContainerScreen } from "./storage/Container";
 import { ShelfReportScreen } from "./storage/ShelfReport";
@@ -81,6 +85,7 @@ import { FileCleanup } from "./settings/FileCleanup";
 import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
+import { ApiKeys } from "./settings/ApiKeys";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
@@ -234,7 +239,11 @@ export const ROUTES: RouteObject[] = [
           { path: "accessions/:accessionId/thank-you", element: <ThankYouLetter /> },
           { path: "deeds", element: <Deeds /> },
           { path: "donors", element: <Donors /> },
+          // Levels, funds, campaigns and hours by year (T-142f2).
+          { path: "donors/giving", element: <GivingSetup /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
+          // A thank-you and receipt letter for one gift (T-142g1).
+          { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },
           // Loans in and out (T-076b2).
           { path: "loans", element: <LoanBook /> },
           { path: "loans/overdue", element: <OverdueLoans /> },
@@ -243,6 +252,9 @@ export const ROUTES: RouteObject[] = [
           { path: "exhibitions", element: <ExhibitionList /> },
           { path: "exhibitions/new", element: <ExhibitionScreen isNew /> },
           { path: "exhibitions/:exhibitionId", element: <ExhibitionScreen /> },
+          { path: "deaccessions", element: <DeaccessionList /> },
+          { path: "deaccessions/new", element: <DeaccessionScreen isNew /> },
+          { path: "deaccessions/:deaccessionId", element: <DeaccessionScreen /> },
           { path: "storage", element: <StorageScreen /> },
           { path: "storage/shelf-report", element: <ShelfReportScreen /> },
           { path: "storage/containers", element: <BoxesScreen /> },
@@ -304,6 +316,8 @@ export const ROUTES: RouteObject[] = [
               // What this host lets Oculus do (T-111c).
               { path: "health", element: <SystemHealth /> },
               { path: "maps", element: <MapSettings /> },
+              // Read-only API keys (T-162b2, D-350).
+              { path: "api-keys", element: <ApiKeys /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).

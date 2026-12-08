@@ -1,4 +1,4 @@
--- Intake, or object entry (T-168a, D-351; core: intakes.ts).
+-- Intake, or object entry (T-168a, D-351; core: intakes.ts). Built as 0361; numbered 0383 at the merge (main moved past it first).
 --
 -- STAFF ONLY: owners, depositors and notes are donor data. The public
 -- reader (D-080) has no privilege here, and nothing public reads it.

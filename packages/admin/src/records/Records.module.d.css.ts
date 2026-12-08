@@ -39,6 +39,7 @@ declare const styles: {
   readonly proposalTitle: string;
   readonly proposals: string;
   readonly red: string;
+  readonly screenNote: string;
   readonly search: string;
   readonly searchField: string;
   readonly sectionTitle: string;

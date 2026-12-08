@@ -149,6 +149,8 @@ import {
   releaseWhenAbandoned,
   within,
 } from "./download-limits.js";
+import { createHash } from "node:crypto";
+import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
@@ -264,6 +266,13 @@ export interface PublicApiOptions {
   readonly clock?: () => number;
   /** A limiter shared with the public pages (T-080a, D-147); left out, one made from `rateLimits`. */
   readonly limiter?: SessionRateLimiter;
+  /**
+   * The API keys the record, file and IIIF routes accept (T-162b1, D-350):
+   * a request with a valid key in `X-Oculus-Api-Key` is counted per
+   * key, at its scale of the per-address limits, instead of per address.
+   * Left out, keys are ignored and every request is counted by address.
+   */
+  readonly apiKeys?: ApiKeyBook;
   /** Reads allowed at once, at most the public pool's size (default 4, as `admin-cli.ts` opens it). */
   readonly maxConcurrent?: number;
   /** Slots shared with the OAI-PMH routes (T-050c), in place of `maxConcurrent`. */
@@ -843,6 +852,113 @@ export function originOf(request: OculusRequest): string | undefined {
 const NOT_FOUND = (): Refusal => new Refusal(404, "not_found");
 
 /** The public read routes, for `buildServer({ routes })` beside the admin's. */
+/** An API key's secret: `ok_` and 43 base64url characters (32 random bytes). */
+const API_KEY_SECRET = /^ok_[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The API keys the public routes accept (T-162b1, D-350), kept in memory
+ * and read again from the database every `refreshMs` (a revoked key stops
+ * within that). Before the first read finishes, and when no read has
+ * succeeded for `5 × refreshMs` (so a revoked key can't live on while the
+ * database is unreachable), no key is known and every request is counted
+ * by address: a key is ignored then, never refused. One read at a time.
+ * One-request mode makes no book at all (D-350). Looked up by the SHA-256
+ * of the secret, compared as whole map keys (no timing difference by
+ * prefix that a visitor could use).
+ */
+export class ApiKeyBook {
+  private keys: ReadonlyMap<string, ActiveApiKey> | undefined;
+  private readAt = 0;
+  private reading: Promise<boolean> | undefined;
+  private readonly limiters = new Map<number, SessionRateLimiter>();
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(
+    private readonly options: {
+      readonly db: Database;
+      readonly refreshMs?: number;
+      readonly limits?: Partial<Record<RateBucket, number>>;
+      readonly clock?: () => number;
+      readonly log?: (record: ApiLogRecord) => void;
+    },
+  ) {}
+
+  /** Reads the keys now (or waits for the read under way); true when it did. */
+  refresh(): Promise<boolean> {
+    this.reading ??= this.read().finally(() => {
+      this.reading = undefined;
+    });
+    return this.reading;
+  }
+
+  private now(): number {
+    return (this.options.clock ?? Date.now)();
+  }
+
+  private async read(): Promise<boolean> {
+    try {
+      const rows = await readActiveApiKeys(this.options.db);
+      this.keys = new Map(rows.map((k) => [k.keyHash, k]));
+      this.readAt = this.now();
+      return true;
+    } catch (error) {
+      this.options.log?.({
+        event: "service_error",
+        operation: "apiKeys",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return false;
+    }
+  }
+
+  /** Reads now and then every `refreshMs` (default a minute), not keeping the process alive. */
+  start(): void {
+    void this.refresh();
+    if (this.timer !== undefined) return;
+    this.timer = setInterval(() => void this.refresh(), this.options.refreshMs ?? 60_000);
+    this.timer.unref();
+  }
+
+  stop(): void {
+    if (this.timer !== undefined) clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  /**
+   * The key a request sends for a site of `organizationId`: undefined when it
+   * sends none (or before the keys were first read); a refusal (401) when it
+   * sends one this book doesn't hold for that organization.
+   */
+  forRequest(request: OculusRequest, organizationId: string): ActiveApiKey | undefined {
+    const secret = request.headers["x-oculus-api-key"];
+    if (typeof secret !== "string" || secret === "") return undefined;
+    if (this.keys === undefined) return undefined;
+    // Not read for too long: the keys may have been revoked since.
+    if (this.now() - this.readAt > 5 * (this.options.refreshMs ?? 60_000)) return undefined;
+    if (!API_KEY_SECRET.test(secret)) {
+      throw new Refusal(401, "invalid_key");
+    }
+    const key = this.keys.get(createHash("sha256").update(secret, "utf8").digest("hex"));
+    if (key?.organizationId !== organizationId) throw new Refusal(401, "invalid_key");
+    return key;
+  }
+
+  /** Counts one request of the key in `bucket`, at its scale of the per-address limits. */
+  take(key: ActiveApiKey, bucket: RateBucket): boolean {
+    const scale = Math.max(1, Math.min(10, Math.floor(key.rateScale)));
+    let limiter = this.limiters.get(scale);
+    if (limiter === undefined) {
+      const base: Record<RateBucket, number> = { ...DEFAULT_RATE_LIMITS, ...this.options.limits };
+      const scaled = Object.fromEntries(
+        Object.entries(base).map(([b, n]) => [b, Math.min(1_000_000, n * scale)]),
+      ) as Record<RateBucket, number>;
+      limiter = new SessionRateLimiter(scaled, this.options.clock);
+      this.limiters.set(scale, limiter);
+    }
+    return limiter.take(`key:${key.id}`, bucket);
+  }
+}
+
 export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
   const limiter =
@@ -1014,6 +1130,20 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
     if (site === undefined) throw NOT_FOUND();
+    // An API key (T-162b1, D-350): counted per key, at its own scale; a
+    // key the book doesn't hold for this site's organization is 401, after
+    // counting it by address (bad keys never escape the address's brake).
+    let key: ActiveApiKey | undefined;
+    try {
+      key = options.apiKeys?.forRequest(request, site.organizationId);
+    } catch (refusal) {
+      if (!limiter.take(clientKey(request.ip), bucket)) throw new Refusal(429, "rate_limited");
+      throw refusal;
+    }
+    if (key !== undefined) {
+      if (!options.apiKeys?.take(key, bucket)) throw new Refusal(429, "rate_limited");
+      return site;
+    }
     if (!limiter.take(clientKey(request.ip), bucket)) {
       throw new Refusal(429, "rate_limited");
     }

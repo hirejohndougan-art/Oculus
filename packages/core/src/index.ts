@@ -140,8 +140,14 @@ export type {
 
 export {
   FIELD_KINDS,
+  GROUP_SUBFIELD_KINDS,
+  MAX_SUBFIELDS,
+  subfieldDefinition,
   FIELD_VISIBILITIES,
   MAX_TEMPLATE_FIELDS,
+  MAX_TEMPLATE_SCREENS,
+  MAX_SCREEN_ROLES,
+  screenFor,
   MAX_SORTABLE_FIELDS,
   SORTABLE_FIELD_KINDS,
   MAX_LABEL_LENGTH,
@@ -173,7 +179,10 @@ export type {
   StandardMapping,
   ListOption,
   FieldDefinition,
+  GroupSubfield,
+  GroupSubfieldKind,
   FieldTemplate,
+  TemplateScreen,
   FieldProblem,
   FieldValueChecker,
   TemplateCheckOptions,
@@ -344,27 +353,6 @@ export {
   newExhibitionId,
   validateExhibition,
 } from "./exhibitions.js";
-export {
-  INTAKE_METHODS,
-  INTAKE_REASONS,
-  INTAKE_STATUSES,
-  MAX_INTAKE_OBJECTS,
-  intakeNumberKey,
-  intakeOverdue,
-  intakeRecords,
-  isIntakeId,
-  newIntakeId,
-  validateIntake,
-} from "./intakes.js";
-export type {
-  Intake,
-  IntakeId,
-  IntakeMethod,
-  IntakeObject,
-  IntakeParty,
-  IntakeReason,
-  IntakeStatus,
-} from "./intakes.js";
 export type {
   Exhibition,
   ExhibitionId,
@@ -869,6 +857,10 @@ export {
   allowedSecondStepMethods,
   mapTilesOf,
   secondStepMethodsOf,
+  signInMethodsOf,
+  passwordOnlyAllowed,
+  onlyEmailedCodes,
+  SIGN_IN_METHODS,
   validateSystemSettings,
 } from "./system-settings.js";
 export {
@@ -895,7 +887,12 @@ export {
   validateMapTiles,
 } from "./map-tiles.js";
 export type { MapLayout, MapPoint, MapTiles } from "./map-tiles.js";
-export type { SecondStepMethods, SystemSettings } from "./system-settings.js";
+export type {
+  SecondStepMethods,
+  SecondStepRule,
+  SignInMethod,
+  SystemSettings,
+} from "./system-settings.js";
 export {
   WORKFLOW_STATES,
   WORKFLOW_ACTIONS,

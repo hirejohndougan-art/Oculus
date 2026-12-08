@@ -19,6 +19,14 @@
     "./marc": {
       "types": "./dist/marc.d.ts",
       "import": "./dist/marc.js"
+    },
+    "./deaccessions": {
+      "types": "./dist/deaccessions.d.ts",
+      "import": "./dist/deaccessions.js"
+    },
+    "./intakes": {
+      "types": "./dist/intakes.d.ts",
+      "import": "./dist/intakes.js"
     }
   },
   "scripts": {

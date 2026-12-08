@@ -36,9 +36,11 @@ export function Code() {
     if (pending?.next === "set_up") void navigate("/sign-in/set-up", { replace: true });
   }, [pending, navigate]);
 
-  // The desktop version (T-105b, D-216): someone with no two-step set-up is
-  // signed in without a code; only a choice of organization may be asked.
-  const desktop = pending?.next === "desktop";
+  // The desktop version (T-105b, D-216), and the sign-in rules' password
+  // alone (S-309, D-342): someone with no two-step set-up is signed in
+  // without a code; only a choice of organization may be asked.
+  const passwordOnly = pending?.next === "password";
+  const desktop = pending?.next === "desktop" || passwordOnly;
   const desktopTried = useRef(false);
   // Emailed codes (T-104c, D-215): the first code is sent when the screen
   // opens; "Send a new code" asks again (the server limits how often).
@@ -85,12 +87,19 @@ export function Code() {
     setBusy(true);
     setProblem(undefined);
     try {
-      await api(desktop ? "/api/sign-in/desktop" : "/api/sign-in/code", {
-        body: {
-          ...(desktop ? {} : recovery ? { recoveryCode: code } : { code }),
-          ...(organizationId === undefined ? {} : { organizationId }),
+      await api(
+        passwordOnly
+          ? "/api/sign-in/password"
+          : desktop
+            ? "/api/sign-in/desktop"
+            : "/api/sign-in/code",
+        {
+          body: {
+            ...(desktop ? {} : recovery ? { recoveryCode: code } : { code }),
+            ...(organizationId === undefined ? {} : { organizationId }),
+          },
         },
-      });
+      );
       setCode("");
       // A new session: nothing of an earlier one may show (its token is the reply's).
       endSession(queries, { keepCsrfToken: true });
@@ -115,7 +124,8 @@ export function Code() {
           "Codes from your app can't be checked just now. Use one of your recovery codes instead.",
         );
       } else if (error.code === "code_required") {
-        // The desktop's mark went, or a set-up came into use meanwhile.
+        // The desktop's mark went, the sign-in rules changed, or a set-up
+        // came into use meanwhile.
         await navigate("/sign-in", {
           replace: true,
           state: { notice: "Two-step sign-in is needed here. Sign in again." },
@@ -178,14 +188,16 @@ export function Code() {
       intro={
         organizations !== undefined
           ? "You work for more than one organization. Oculus keeps their records apart, so choose the one to work in now; you can switch later."
-          : desktop
-            ? "On this computer, two-step sign-in is optional, and you haven't set it up."
-            : recovery
-              ? "Type one of the recovery codes you saved when you set up two-step sign-in. Each code works once."
-              : byEmail
-                ? (emailNote ??
-                  `We're sending a code to ${pending.sentTo ?? "your email address"}. If mail isn't working, use one of your recovery codes, or ask a system manager to reset your two-step sign-in.`)
-                : "Open your authenticator app and type the 6-digit code it shows for Oculus. This second step keeps your account safe even if someone learns your password."
+          : passwordOnly
+            ? "Your organization's sign-in rules let you sign in with your password only."
+            : desktop
+              ? "On this computer, two-step sign-in is optional, and you haven't set it up."
+              : recovery
+                ? "Type one of the recovery codes you saved when you set up two-step sign-in. Each code works once."
+                : byEmail
+                  ? (emailNote ??
+                    `We're sending a code to ${pending.sentTo ?? "your email address"}. If mail isn't working, use one of your recovery codes, or ask a system manager to reset your two-step sign-in.`)
+                  : "Open your authenticator app and type the 6-digit code it shows for Oculus. This second step keeps your account safe even if someone learns your password."
       }
     >
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>

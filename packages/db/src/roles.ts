@@ -186,10 +186,15 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Intakes (T-168a, D-351): made and changed, never deleted. The records
   // they name and their history are the migration's trigger's.
   intakes: ["INSERT", "UPDATE"],
+  // Deaccessions (T-146a, D-339): made and changed, never deleted. The
+  // records they name and their history are the migration's trigger's.
+  deaccessions: ["INSERT", "UPDATE"],
   // Membership levels and memberships (T-142b, D-338): made and changed, never
   // deleted. Their history is the migration's trigger's.
   membership_levels: ["INSERT", "UPDATE"],
   memberships: ["INSERT", "UPDATE"],
+  // Renewal reminders sent (S-303): only ever added.
+  membership_reminders: ["INSERT"],
   // Gifts, funds and campaigns (T-142c, D-338): made and changed, never
   // deleted. A gift's history is the migration's trigger's.
   gift_designations: ["INSERT", "UPDATE"],
@@ -206,6 +211,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   researchers: ["INSERT", "UPDATE", "DELETE"],
   researcher_visits: ["INSERT", "DELETE"],
   researcher_events: ["INSERT"],
+  // Their requests and checkouts (T-198b, D-352): made, then moved on
+  // (requested → out → returned, or cancelled); deleted with the researcher.
+  reading_room_checkouts: ["INSERT", "UPDATE"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while

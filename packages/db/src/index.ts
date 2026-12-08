@@ -453,6 +453,8 @@ export {
   sendSecondStepCode,
   startEmailEnrolment,
   completeDesktopSignIn,
+  completePasswordOnlySignIn,
+  passwordOnlyFor,
   desktopInstall,
   authenticatorMoveFor,
   startAuthenticatorMove,
@@ -601,6 +603,11 @@ export {
   databaseNow,
   invitationMadeSince,
   insertPeopleEvent,
+  insertApiKey,
+  listApiKeys,
+  readActiveApiKeys,
+  revokeApiKey,
+  MAX_API_KEYS,
   readAuditTrail,
   isAuditCursor,
   changedProperties,
@@ -614,6 +621,7 @@ export {
   DEFAULT_AUDIT_PAGE,
   FILE_HOLD_STEPS,
 } from "./people.js";
+export type { ActiveApiKey, ApiKeyRow } from "./people.js";
 export type {
   Member,
   MemberGrant,

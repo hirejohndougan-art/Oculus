@@ -9,6 +9,7 @@ import { useState, type SubmitEvent } from "react";
 import { ApiError, api, problemText } from "../api";
 import { sendProblem } from "../screens/SetUp";
 import { Button, Field, Note } from "../components/ui";
+import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";
 
 export function Reauth(props: {
@@ -22,6 +23,9 @@ export function Reauth(props: {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [emailed, setEmailed] = useState<string>();
+  // S-309 (D-342): someone the sign-in rules let in with the password alone
+  // re-enters only the password (the server decides again).
+  const passwordOnly = useMe().data?.passwordOnly === true;
 
   // T-104c (D-215): for people on emailed codes, a code for this re-entry.
   async function emailCode() {
@@ -84,7 +88,10 @@ export function Reauth(props: {
       <h2 id="reauth-title" className={styles.confirmTitle}>
         Confirm it's you
       </h2>
-      <p>{props.what ?? "For changes to people"}, enter your password and a code again.</p>
+      <p>
+        {props.what ?? "For changes to people"}, enter your password
+        {passwordOnly ? "" : " and a code"} again.
+      </p>
       <Field
         label="Your password"
         name="password"
@@ -94,13 +101,15 @@ export function Reauth(props: {
         onChange={setPassword}
         autoFocus
       />
-      <Field
-        label="Code from your app, or a recovery code"
-        name="code"
-        autoComplete="one-time-code"
-        value={code}
-        onChange={setCode}
-      />
+      {passwordOnly ? null : (
+        <Field
+          label="Code from your app, or a recovery code"
+          name="code"
+          autoComplete="one-time-code"
+          value={code}
+          onChange={setCode}
+        />
+      )}
       {emailed === undefined ? null : <Note tone="blue">{emailed}</Note>}
       {problem === undefined ? null : (
         <Note tone="amber" alert>
@@ -114,9 +123,11 @@ export function Reauth(props: {
         <Button variant="secondary" onPress={props.onCancel}>
           Cancel
         </Button>
-        <Button variant="link" onPress={() => void emailCode()}>
-          Email me a code
-        </Button>
+        {passwordOnly ? null : (
+          <Button variant="link" onPress={() => void emailCode()}>
+            Email me a code
+          </Button>
+        )}
       </div>
     </form>
   );

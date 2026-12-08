@@ -282,6 +282,46 @@ describe("sites", () => {
   });
 });
 
+describe("re-entering the password alone (S-309)", () => {
+  it("asks someone the sign-in rules let in with the password alone only for it", async () => {
+    let calls = 0;
+    const sent = server(
+      {
+        "POST /api/reauthenticate": [200, { reauthenticated: true }],
+        "POST /api/sites": () => {
+          calls += 1;
+          return calls === 1
+            ? [403, { error: "reauthentication_required" }]
+            : [
+                422,
+                {
+                  error: "invalid",
+                  issues: [
+                    { path: ["name"], code: "required", message: "Every site needs a name." },
+                  ],
+                },
+              ];
+        },
+      },
+      { ...admin, passwordOnly: true },
+    );
+    const user = userEvent.setup();
+    renderAt("/settings/sites");
+    await user.type(await screen.findByRole("textbox", { name: /Site name/ }), "Invented");
+    await user.click(screen.getByRole("button", { name: "Add site" }));
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    expect(screen.getByText(/For changes to sites, enter your password again/)).toBeTruthy();
+    expect(screen.queryByLabelText("Code from your app, or a recovery code")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Email me a code" })).toBeNull();
+    await user.type(screen.getByLabelText("Your password"), "an invented password");
+    await user.click(screen.getByRole("button", { name: "Confirm and continue" }));
+    expect(await screen.findByText("Every site needs a name.")).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/reauthenticate")?.body).toEqual({
+      password: "an invented password",
+    });
+  });
+});
+
 describe("sign-in rules", () => {
   it("saves a first change with If-None-Match, then the next with If-Match", async () => {
     let version = 0;
@@ -350,7 +390,7 @@ describe("sign-in rules", () => {
     });
   });
 
-  it("changes the two-step rule with the sign-in rules (T-104c)", async () => {
+  it("changes the two-step rule with the sign-in rules (T-104c; checkboxes since S-309)", async () => {
     const sent = server({
       "PUT /api/system-settings": (s) => [
         200,
@@ -359,7 +399,15 @@ describe("sign-in rules", () => {
     });
     const user = userEvent.setup();
     renderAt("/settings/sign-in");
-    await user.click(await screen.findByRole("radio", { name: "An emailed code only" }));
+    // Left out, the rule is "either": both codes, no password alone.
+    const app = await screen.findByRole("checkbox", {
+      name: "Password and a code from an authenticator app",
+    });
+    expect((app as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /^Password only/ }).checked).toBe(
+      false,
+    );
+    await user.click(app);
     expect(screen.getByText(/an authenticator app is safer/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save sign-in rules" }));
     await waitFor(() => {
@@ -368,7 +416,54 @@ describe("sign-in rules", () => {
     expect(
       (sent.find((s) => s.method === "PUT")?.body as { settings: Record<string, unknown> }).settings
         .secondStepMethods,
-    ).toBe("email");
+    ).toEqual(["email"]);
+  });
+
+  it("allows the password alone, saying plainly what it costs (S-309)", async () => {
+    const sent = server({
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 2 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    expect(screen.queryByText(/anyone who learns a staff member/)).toBeNull();
+    await user.click(await screen.findByRole("checkbox", { name: /^Password only/ }));
+    expect(screen.getByText(/anyone who learns a staff member.s password gets in/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save sign-in rules" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(
+      (sent.find((s) => s.method === "PUT")?.body as { settings: Record<string, unknown> }).settings
+        .secondStepMethods,
+    ).toEqual(["password", "email", "authenticator"]);
+  });
+
+  it("reads a stored list, and never saves no way to sign in (S-309)", async () => {
+    const sent = server({
+      "GET /api/system-settings": [
+        200,
+        {
+          settings: {
+            sessionIdleMinutes: 30,
+            sessionAbsoluteMinutes: 720,
+            secondStepMethods: ["password"],
+          },
+          version: 5,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    const password = await screen.findByRole("checkbox", { name: /^Password only/ });
+    expect((password as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/anyone who learns a staff member.s password gets in/)).toBeTruthy();
+    await user.click(password);
+    await user.click(screen.getByRole("button", { name: "Save sign-in rules" }));
+    expect(await screen.findByText("Choose at least one way to sign in.")).toBeTruthy();
+    expect(sent.some((s) => s.method === "PUT")).toBe(false);
   });
 
   it("sends the two-step rule back as it was read (T-104a), so saving the limits never resets it", async () => {
@@ -509,6 +604,41 @@ describe("templates", () => {
       visibility: "staff",
       inherited: false,
     });
+  });
+
+  it("makes a screen for some roles (T-155e), offering custom roles too", async () => {
+    const sent = server({
+      "GET /api/custom-roles": [
+        200,
+        { roles: [{ key: "volunteer", label: "Volunteer <i>x</i>", permissions: [] }] },
+      ],
+      "PUT /api/templates/lantern": (s) => [
+        200,
+        {
+          key: "lantern",
+          version: 4,
+          template: { key: "lantern", ...(s.body as { template: object }).template },
+          publishedRecords: [],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    const { container } = renderAt("/settings/templates/lantern");
+    await screen.findByRole("region", { name: "Maker" });
+    expect(screen.getByText("No screens.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "+ Add a screen" }));
+    await user.type(screen.getByRole("textbox", { name: /^Screen 1: name/ }), "Volunteers");
+    await user.click(await screen.findByRole("checkbox", { name: "Volunteer <i>x</i>" }));
+    await user.click(screen.getByRole("checkbox", { name: "Scanner" }));
+    await user.click(screen.getByRole("checkbox", { name: "Maker" }));
+    expect(container.querySelector("i")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    const body = put?.body as { template: Record<string, unknown> };
+    expect(body.template.screens).toEqual([
+      { key: "screen_1", label: "Volunteers", roles: ["volunteer", "scanner"], fields: ["maker"] },
+    ]);
   });
 
   it("existing field keys can't be changed", async () => {

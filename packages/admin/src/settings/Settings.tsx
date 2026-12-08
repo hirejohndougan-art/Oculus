@@ -28,16 +28,9 @@ import { useState, type SubmitEvent } from "react";
 import { NavLink, Outlet, useLocation, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import {
-  Button as AriaButton,
-  Label,
-  RadioButton,
-  RadioField,
-  RadioGroup,
-} from "react-aria-components";
+import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-components";
 import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
-import choice from "../components/OrganizationPicker.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
@@ -190,6 +183,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/maps">
               Maps
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/api-keys">
+              API keys
             </NavLink>
           </li>
           <li>
@@ -599,15 +597,16 @@ function SignInForm(props: {
   const queries = useQueryClient();
   const [idle, setIdleValue] = useState(String(stored.settings.sessionIdleMinutes));
   const [absolute, setAbsoluteValue] = useState(String(stored.settings.sessionAbsoluteMinutes));
-  // The two-step rule (T-104c, D-215): which methods people may set up.
-  const [methods, setMethodsValue] = useState<string>(
-    typeof stored.settings.secondStepMethods === "string"
-      ? stored.settings.secondStepMethods
-      : "either",
+  // The sign-in rule (T-104c, D-215; S-309, D-342): which ways of signing
+  // in are allowed, the password alone among them.
+  const [methods, setMethodsValue] = useState<readonly SignInMethod[]>(() =>
+    methodsOf(stored.settings.secondStepMethods),
   );
-  const setMethods = (v: string) => {
+  const [methodsProblem, setMethodsProblem] = useState(false);
+  const toggle = (method: SignInMethod, on: boolean) => {
     setEdited(true);
-    setMethodsValue(v);
+    setMethodsProblem(false);
+    setMethodsValue((now) => SIGN_IN_METHODS.filter((m) => (m === method ? on : now.includes(m))));
   };
   const [edited, setEdited] = useState(false);
   const saved = props.justSaved && !edited;
@@ -654,6 +653,10 @@ function SignInForm(props: {
   const reauth = useReauthenticated("For changes to the sign-in rules");
   function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (methods.length === 0) {
+      setMethodsProblem(true);
+      return;
+    }
     void reauth
       .run(async () => {
         await save.mutateAsync();
@@ -685,28 +688,40 @@ function SignInForm(props: {
             help="60 to 1,440 minutes (24 hours)."
           />
         </div>
-        <RadioGroup className={choice.group} value={methods} onChange={setMethods}>
-          <Label className={choice.label}>Two-step sign-in: how people may get their code</Label>
-          {(
-            [
-              ["either", "An authenticator app or an emailed code (each person chooses)"],
-              ["authenticator", "An authenticator app only"],
-              ["email", "An emailed code only"],
-            ] as const
-          ).map(([value, text]) => (
-            <RadioField key={value} value={value}>
-              <RadioButton className={choice.choice}>
-                <span className={choice.dot} aria-hidden="true" />
-                {text}
-              </RadioButton>
-            </RadioField>
+        <fieldset className={records.fieldset} aria-describedby="sign-in-ways-help">
+          <legend className={records.legend}>Ways people may sign in (at least one)</legend>
+          {SIGN_IN_METHODS.map((method) => (
+            <CheckboxField
+              key={method}
+              isSelected={methods.includes(method)}
+              onChange={(on) => {
+                toggle(method, on);
+              }}
+            >
+              <CheckboxButton className={styles.check}>
+                <span className={styles.box} aria-hidden="true" />
+                {METHOD_LABELS[method]}
+              </CheckboxButton>
+            </CheckboxField>
           ))}
-        </RadioGroup>
-        <p className={records.meta}>
+        </fieldset>
+        <p id="sign-in-ways-help" className={records.meta}>
           An emailed code is easier; an authenticator app is safer: anyone who can read a person's
           email, or who has the database's password, can pass an emailed code. People already set up
-          keep their method. Emailed codes need Oculus's email to be set up.
+          keep their method and must still use it. Emailed codes need Oculus's email to be set up.
         </p>
+        {methods.includes("password") ? (
+          <Note tone="amber">
+            With password only allowed, anyone who learns a staff member&apos;s password gets in:
+            nothing else is asked of people who haven&apos;t set up a code. Only people who set one
+            up still need it.
+          </Note>
+        ) : null}
+        {methodsProblem ? (
+          <div role="alert">
+            <Note tone="amber">Choose at least one way to sign in.</Note>
+          </div>
+        ) : null}
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
@@ -740,11 +755,44 @@ function SignInForm(props: {
   );
 }
 
-/** The two-step rule as sent: left out while it is the default and was never stored (T-104c). */
-function methodsBody(stored: StoredSettings, methods: string): Record<string, string> {
-  return methods === "either" && !("secondStepMethods" in stored.settings)
-    ? {}
-    : { secondStepMethods: methods };
+type SignInMethod = "password" | "email" | "authenticator";
+
+/** Every way of signing in, in the order the server keeps them (S-309). */
+const SIGN_IN_METHODS: readonly SignInMethod[] = ["password", "email", "authenticator"];
+
+const METHOD_LABELS: Readonly<Record<SignInMethod, string>> = {
+  password: "Password only (no code for people who haven't set one up)",
+  email: "Password and an emailed code",
+  authenticator: "Password and a code from an authenticator app",
+};
+
+/**
+ * The stored rule as the methods it allows (S-309, D-342): the older words
+ * (T-104a) never allow the password alone; left out, `either`.
+ */
+function methodsOf(stored: unknown): readonly SignInMethod[] {
+  if (stored === "authenticator") return ["authenticator"];
+  if (stored === "email") return ["email"];
+  if (Array.isArray(stored)) {
+    const listed = stored as unknown[];
+    return SIGN_IN_METHODS.filter((m) => listed.includes(m));
+  }
+  return ["email", "authenticator"];
+}
+
+/**
+ * The rule as sent: left out while it is the default and was never stored
+ * (T-104c), the stored value itself while the choice is unchanged (so saving
+ * the session limits never rewrites it), else the list (S-309).
+ */
+function methodsBody(
+  stored: StoredSettings,
+  methods: readonly SignInMethod[],
+): Record<string, unknown> {
+  const before = stored.settings.secondStepMethods;
+  const same = methodsOf(before).join() === methods.join();
+  if (same) return before === undefined ? {} : { secondStepMethods: before };
+  return { secondStepMethods: methods };
 }
 
 /** Whole numbers as numbers; anything else as typed, so the server says what's wrong with it. */

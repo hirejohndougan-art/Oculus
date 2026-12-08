@@ -503,6 +503,13 @@ function versionRefusal<T>(
   if (state !== INTEGRITY) return undefined;
   const constraint = constraintOf(error);
   switch (constraint) {
+    case "records_deaccessioned":
+      // 0333 (T-146a, D-339): it left the collection.
+      return refused(
+        ["recordId"],
+        "deaccessioned",
+        "This record was deaccessioned: it left the collection and is never published again.",
+      );
     case "records_arrangement_loop":
       return refused(["parentId"], "loop", "An archival unit can't be filed inside itself.");
     case "records_arrangement_too_deep":

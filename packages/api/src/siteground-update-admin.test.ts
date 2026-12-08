@@ -188,11 +188,35 @@ describe.skipIf(!has("git") || !has("bash"))(
         "backup by the-owner",
       );
       const p = progress();
-      expect(p).toMatchObject({ state: "updated", commit: second });
+      expect(p).toMatchObject({ state: "updated", commit: second, kind: "database" });
       expect(p?.backup).toContain(backups[0]);
+      // Each step with when it began (S-330), in order.
+      expect(p?.steps.map((s) => s.step)).toEqual([
+        "building",
+        "backing_up",
+        "migrating",
+        "granting",
+        "placing",
+        "switching",
+      ]);
+      expect(p?.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       // The password is in no file: not the log, the status or the progress.
       expect(everyFileText(home)).not.toContain(SECRET);
       expect(existsSync(join(home, "oculus-update-db-request"))).toBe(false);
+    });
+
+    it('"Update now" in the admin, without database changes: its progress for the tab, no wait for a published build (S-330)', () => {
+      // Only a code change waits, and the tab asked for a check.
+      rmSync(join(home, "oculus-update-db-request"));
+      git(origin, "reset", "-q", "--hard", "HEAD~2");
+      const codeOnly = commit({ "packages/api/src/new.ts": "export {};\n" }, "code only");
+      writeFileSync(join(home, "oculus-update-request"), "");
+      const r = runUpdate(["--when-due"], { OCULUS_BUILD_DOWNLOAD: "off" });
+      expect(r.status).toBe(0);
+      expect(head("oculus-b")).toBe(codeOnly);
+      const p = progress();
+      expect(p).toMatchObject({ state: "updated", commit: codeOnly, kind: "code" });
+      expect(p?.steps.map((s) => s.step)).toEqual(["building", "placing", "switching"]);
     });
 
     it("stays held when the password never comes", () => {

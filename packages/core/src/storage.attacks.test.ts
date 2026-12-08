@@ -284,11 +284,15 @@ describe("storage stays staff-only", () => {
     expect(importers.sort()).toEqual([
       "collection-events.ts",
       "condition-checks.ts",
+      // Deaccessions are staff-only too (T-146a, D-339).
+      "deaccessions.ts",
       "exhibitions.ts",
       // Gifts, memberships and volunteers are staff-only too (T-142b,
       // T-142c, T-142e, D-338): added here when E2 found main failing.
       "gifts.ts",
       "index.ts",
+      // Intakes are staff-only too (T-168a, D-351).
+      "intakes.ts",
       "loans.ts",
       "memberships.ts",
       "researchers.ts",

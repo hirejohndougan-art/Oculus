@@ -16,18 +16,19 @@
  *
  * STAFF ONLY: donor data; nothing here may reach a public reply.
  */
-import {
-  isOrganizationId,
-  isRecordId,
-  type Intake,
-  type OrganizationId,
-  type RecordId,
-} from "@oculus/core";
+import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
 /** The most intakes one organization's list reads. */
 export const MAX_INTAKES = 10_000;
+
+/** What this module needs of core's Intake (core's own entry point isn't one db reads). */
+interface Intake {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly siteId: string;
+}
 
 /** A stored intake: its core definition and its row's bookkeeping. */
 export interface StoredIntake {
@@ -82,7 +83,7 @@ function stored(row: IntakeRow): StoredIntake {
   });
 }
 
-/** The guard's own refusals (0361), by their constraint names. */
+/** The guard's own refusals (0383), by their constraint names. */
 const GUARD_CONSTRAINTS = new Set(["intakes_identity_fixed"]);
 
 /**
@@ -257,10 +258,7 @@ export async function intakesOfRecord(
 }
 
 /** How many intakes the organization has. */
-export async function countIntakes(
-  db: Queryable,
-  organizationId: OrganizationId,
-): Promise<number> {
+export async function countIntakes(db: Queryable, organizationId: OrganizationId): Promise<number> {
   if (!isOrganizationId(organizationId)) return 0;
   const [row] = await db.rows<{ n: number }>(sql`
     SELECT count(*)::integer AS n FROM public.intakes

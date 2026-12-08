@@ -425,3 +425,126 @@ describe("memberships", () => {
     expect(codes(deleted)).toContain("has_memberships");
   });
 });
+
+describe("renewal reminders (T-142g2)", () => {
+  it("list members due within the days asked, and say who a reminder goes to", async () => {
+    const w = await world();
+    ok(
+      await service.saveMembershipLevel(at(w.org, w.root), "family", LEVEL, { expectedVersion: 0 }),
+    );
+    const due = ok(
+      await service.saveMembership(
+        at(w.org, w.root),
+        null,
+        {
+          agentId: w.ada,
+          levelKey: "family",
+          joinedOn: "2020-01-01",
+          expiresOn: "2020-12-31",
+          status: "active",
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const later = ok(
+      await service.saveMembership(
+        at(w.org, w.root),
+        null,
+        {
+          agentId: w.bob,
+          levelKey: "family",
+          joinedOn: "2020-01-01",
+          expiresOn: "2999-12-31",
+          status: "active",
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.saveDonorContact(
+        at(w.org, w.root),
+        w.ada,
+        { email: "ada@example.org" },
+        { expectedVersion: 0 },
+      ),
+    );
+    const listed = ok(await service.membershipsDue(at(w.org, w.donor1), 30));
+    expect(listed.map((d) => [d.membership.id, d.levelName, d.hasEmail])).toEqual([
+      [due.membership.id, "Family", true],
+    ]);
+    // s2's site manager reaches neither Ada nor her membership.
+    expect(ok(await service.membershipsDue(at(w.org, w.manager2), 30))).toEqual([]);
+    expect(codes(await service.membershipsDue(at(w.org, w.donor1), 999))).toEqual(["invalid_days"]);
+    const recipients = ok(
+      await service.reminderRecipients(at(w.org, w.donor1), [
+        due.membership.id,
+        later.membership.id,
+      ]),
+    );
+    expect(recipients.recipients).toEqual([
+      {
+        membershipId: due.membership.id,
+        email: "ada@example.org",
+        levelName: "Family",
+        expiresOn: "2020-12-31",
+      },
+      // Bob is on s2: out of reach, said as not found.
+      { membershipId: later.membership.id, skipped: "not_found" },
+    ]);
+    expect(recipients.organizationName).toContain("Invented Members Society");
+    expect(codes(await service.reminderRecipients(at(w.org, w.donor1), []))).toEqual([
+      "invalid_list",
+    ]);
+    expect(
+      codes(await service.reminderRecipients(at(w.org, w.cataloger), [due.membership.id])),
+    ).toEqual(["not_permitted"]);
+  });
+});
+
+describe("mailing lists (T-142h)", () => {
+  it("list each member or contact the person reaches, once", async () => {
+    const w = await world();
+    ok(
+      await service.saveMembershipLevel(at(w.org, w.root), "family", LEVEL, { expectedVersion: 0 }),
+    );
+    for (const agentId of [w.ada, w.ada, w.bob]) {
+      ok(
+        await service.saveMembership(
+          at(w.org, w.root),
+          null,
+          { agentId, levelKey: "family", joinedOn: "2026-01-01", status: "active" },
+          { expectedVersion: 0 },
+        ),
+      );
+    }
+    ok(
+      await service.saveDonorContact(
+        at(w.org, w.root),
+        w.ada,
+        { email: "ada@example.org" },
+        { expectedVersion: 0 },
+      ),
+    );
+    const members = ok(await service.mailingList(at(w.org, w.donor1), "members"));
+    expect(members).toEqual([
+      {
+        name: "Invented Ada Member",
+        level: "Family",
+        email: "ada@example.org",
+        phone: "",
+        address: "",
+      },
+    ]);
+    expect(ok(await service.mailingList(at(w.org, w.root), "members")).map((m) => m.name)).toEqual([
+      "Invented Ada Member",
+      "Invented Bob Member",
+    ]);
+    expect(ok(await service.mailingList(at(w.org, w.manager2), "contacts"))).toEqual([]);
+    expect(codes(await service.mailingList(at(w.org, w.donor1), "everyone"))).toEqual([
+      "invalid_list",
+    ]);
+    expect(codes(await service.mailingList(at(w.org, w.cataloger), "members"))).toEqual([
+      "not_permitted",
+    ]);
+  });
+});

@@ -20,6 +20,7 @@ export type {
   RestoreOptions,
   DeleteOptions,
   ReadRecord,
+  RecordScreen,
   FindingAidFile,
   VersionSummary,
   VersionList,
@@ -264,8 +265,13 @@ export type {
 export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export type { ExhibitionOperations, ExhibitionVersion, ExhibitionView } from "./exhibitions.js";
 export type { IntakeOperations, IntakeVersion, IntakeView } from "./intakes.js";
+export type { ApiKeyOperations, MadeApiKey } from "./api-keys.js";
+export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type {
+  DueMembership,
+  MailingListRow,
+  ReminderRecipient,
   MembershipLevelView,
   MembershipOperations,
   MembershipVersion,

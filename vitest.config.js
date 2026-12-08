@@ -11,6 +11,13 @@ export default defineConfig({
       "@oculus/core/researchers": fileURLToPath(
         new URL("./packages/core/src/researchers.ts", import.meta.url),
       ),
+      // Deaccessions too (T-146a, D-339): loaded only with their screens.
+      "@oculus/core/intakes": fileURLToPath(
+        new URL("./packages/core/src/intakes.ts", import.meta.url),
+      ),
+      "@oculus/core/deaccessions": fileURLToPath(
+        new URL("./packages/core/src/deaccessions.ts", import.meta.url),
+      ),
       "@oculus/db/researchers": fileURLToPath(
         new URL("./packages/db/src/researchers.ts", import.meta.url),
       ),

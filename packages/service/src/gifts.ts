@@ -58,6 +58,7 @@ import {
   countGiftDesignations,
   designationTotals,
   insertGift,
+  giftsByYear,
   insertPledge,
   lockPledge,
   pledgePayments,
@@ -129,6 +130,14 @@ export interface GiftOperations {
     options?: unknown,
   ): Promise<ServiceResult<GiftView>>;
   giftHistory(context: unknown, giftId: unknown): Promise<ServiceResult<readonly GiftVersion[]>>;
+  /** The organization's gifts by year and currency (T-142h): only for `finances.view` on every site. */
+  giftsByYear(
+    context: unknown,
+  ): Promise<
+    ServiceResult<
+      readonly { readonly year: string; readonly total: Money; readonly gifts: number }[]
+    >
+  >;
   /** An agent's pledges, newest first, with where each stands (amounts only with finances.view). */
   listPledges(context: unknown, agentId: unknown): Promise<ServiceResult<readonly PledgeView[]>>;
   /** Makes (`pledgeId` null, `expectedVersion` 0) or changes a pledge (T-142d). */
@@ -699,6 +708,15 @@ export function giftOperations(run: Runner): GiftOperations {
             ),
           ),
         };
+      });
+    },
+
+    async giftsByYear(context) {
+      return run("giftsByYear", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (donorSites(may.access, "finances.view") !== "all") return NOT_PERMITTED();
+        return { ok: true, value: await giftsByYear(tx, who.organizationId) };
       });
     },
   };
