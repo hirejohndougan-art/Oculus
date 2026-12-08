@@ -106,7 +106,18 @@ export interface SyncApplied {
   readonly applied: "created" | "updated" | "unchanged" | "withdraw" | "kept";
   /** The record's version here now. */
   readonly version: number;
-  /** Its content hash here now (D-359: the caller agrees only when it equals the plan's). */
+  /**
+   * Its content hash here now (D-359: the caller agrees only when it equals
+   * the plan's); for a deletion (`withdraw`, `kept`) core's DELETED_HASH, as
+   * the plan's deletion carries: the record left the key's set here (S-369).
+   */
+  readonly hash: string;
+}
+
+/** A record that left the key's set after a deletion arrived (S-369). */
+export interface SyncLeft {
+  readonly id: RecordId;
+  /** What the puller agrees on: core's DELETED_HASH. */
   readonly hash: string;
 }
 
@@ -132,6 +143,16 @@ export interface SyncOperations {
     recordId: unknown,
     input: unknown,
   ): Promise<ServiceResult<SyncApplied>>;
+  /**
+   * After the caller withdrew a record for a deletion that arrived
+   * (`applied: "withdraw"`): the record leaves the key's set here, as a
+   * `kept` one does at once (S-369, D-399). Refused while it is published.
+   */
+  syncLeaveSet(
+    context: unknown,
+    setId: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<SyncLeft>>;
   /** One page of the key's set, in ID order, after `after` (an ID) when given. */
   syncSetRecords(
     context: unknown,
@@ -279,7 +300,9 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           if (set.ids.length >= MAX_SET_RECORDS) {
             return refusal(["copy"], "set_full", "The key's set holds as many records as it may.");
           }
-          const reach = outsideReach(content, set.ids, undefined);
+          const reach =
+            outsideReach(content, set.ids, undefined) ??
+            (await linksOutside(tx, org, content, set.ids, undefined));
           if (reach !== undefined) return reach;
           const site = await siteFor(tx, org, content, set.ids);
           if (site === undefined) {
@@ -355,22 +378,27 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         if (content === null) {
           // A deletion that arrived: never a purge (D-359). A published
           // record is withdrawn by the caller (the ordinary withdrawal, so it
-          // can be published again); anything else stays as it is.
+          // can be published again), which then calls syncLeaveSet; anything
+          // else stays as it is and leaves the key's set now (S-369, D-399).
           const state = await readWorkflowState(tx, org, recordId);
-          const stored = (await readStoredRecords(tx, org, [recordId])).get(recordId);
-          const { syncContent, syncHash } = await core();
-          const hash = stored?.ok === true ? syncHash(syncContent(stored.value.record)) : "";
+          const withdraw = state?.state === "published";
+          if (!withdraw) await leaveSet(tx, org, set.set, recordId);
           return {
             ok: true,
             value: Object.freeze({
               id: recordId,
-              applied: state?.state === "published" ? "withdraw" : "kept",
+              applied: withdraw ? "withdraw" : "kept",
               version: place.version,
-              hash,
+              // What the puller agrees on: both sides hold it as deleted for
+              // the sync, so the next run finds it left the set here and
+              // copies nothing either way (S-369, D-399).
+              hash: (await core()).DELETED_HASH,
             }),
           };
         }
-        const reach = outsideReach(content, set.ids, place);
+        const reach =
+          outsideReach(content, set.ids, place) ??
+          (await linksOutside(tx, org, content, set.ids, recordId));
         if (reach !== undefined) return reach;
         const draft: Record<string, unknown> = { ...content, id: recordId };
         // It stays on its site here: the site doesn't travel (D-361; review:
@@ -398,6 +426,28 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
             applied: saved.value.changed ? "updated" : "unchanged",
             ...(await hashed(saved.value)),
           }),
+        };
+      });
+    },
+
+    syncLeaveSet(context, setId, recordId) {
+      return run("syncLeaveSet", context, async (tx, who): Promise<ServiceResult<SyncLeft>> => {
+        const set = await setOf(tx, who, setId, { lock: true });
+        if (!set.ok) return set;
+        if (!isRecordId(recordId) || !set.ids.includes(recordId)) {
+          return refusal(["recordId"], "unknown_record", "There is no such record in the set.");
+        }
+        // Only a record a deletion withdrew: never a published one (the
+        // withdrawal failed or was undone), so a key can't take records out
+        // of its set otherwise.
+        const state = await readWorkflowState(tx, who.organizationId, recordId);
+        if (state?.state === "published") {
+          return refusal(["recordId"], "still_published", "The record is still published here.");
+        }
+        await leaveSet(tx, who.organizationId, set.set, recordId);
+        return {
+          ok: true,
+          value: Object.freeze({ id: recordId, hash: (await core()).DELETED_HASH }),
         };
       });
     },
@@ -557,6 +607,30 @@ function cleanName(from: unknown): string {
   return kept === "" ? "another install" : kept;
 }
 
+/**
+ * Takes a record out of the key's set (S-369, D-399): a deletion that
+ * arrived leaves the record here, withdrawn or as it was, and no longer
+ * synced, so the plan lists it as left on every run and nothing is copied
+ * back over the other install's deletion. The set row is held by the caller.
+ */
+async function leaveSet(
+  tx: Queryable,
+  org: OrganizationId,
+  set: NonNullable<Awaited<ReturnType<typeof readRecordSet>>>,
+  recordId: RecordId,
+): Promise<void> {
+  const definition = {
+    ...(set.definition as Record<string, unknown>),
+    recordIds: storedIds(set.definition).filter((id) => id !== recordId),
+  };
+  await updateRecordSet(tx, org, set.id, {
+    sharedSiteId: set.sharedSiteId as SiteId | null,
+    name: set.name,
+    definition,
+    version: set.version,
+  });
+}
+
 /** The set's stored record IDs in the owner's order (valid IDs only). */
 function storedIds(definition: unknown): RecordId[] {
   const raw =
@@ -569,8 +643,7 @@ function storedIds(definition: unknown): RecordId[] {
 /**
  * A copy may place its record only among the set's records (review of
  * T-162c2b2): its parent and what it represents are records of the set, or
- * what the record here already has. Links in fields are left to D-365's
- * follow-up (S-368).
+ * what the record here already has. Links in its fields: `linksOutside`.
  */
 function outsideReach(
   content: object,
@@ -592,4 +665,88 @@ function outsideReach(
     }
   }
   return undefined;
+}
+
+/** How deep a copy's field values are walked for links (records allow 9, MAX_FIELD_DEPTH + 1). */
+const MAX_LINK_DEPTH = 16;
+/** The most values a copy's fields are walked through for links. */
+const MAX_LINK_NODES = 100_000;
+
+/**
+ * Every record ID a copy's fields link to (S-368, D-398): the `recordId` of
+ * any object in a field's value, whatever the template calls the field (a
+ * `record_link` value `{ recordId, label }`, a place value naming a place
+ * record, or one inside a repeated or grouped value). Read the same way
+ * whatever the field's kind, so a template here that differs from the
+ * other install's can't hide one. Undefined when the fields are too deep or
+ * too many to walk (the ordinary save refuses such a record anyway).
+ */
+export function fieldLinkTargets(fields: unknown): Set<string> | undefined {
+  const found = new Set<string>();
+  let nodes = 0;
+  const walk = (value: unknown, depth: number): boolean => {
+    nodes += 1;
+    if (nodes > MAX_LINK_NODES || depth > MAX_LINK_DEPTH) return false;
+    if (Array.isArray(value)) {
+      for (const item of value as unknown[]) if (!walk(item, depth + 1)) return false;
+      return true;
+    }
+    if (typeof value !== "object" || value === null) return true;
+    // Only plain data is walked (review): anything else, or a getter, is refused.
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return false;
+    for (const key of Object.keys(value)) {
+      const d = Object.getOwnPropertyDescriptor(value, key);
+      if (d === undefined || !("value" in d)) return false;
+    }
+    const target = own(value, "recordId");
+    if (typeof target === "string") found.add(target);
+    for (const key of Object.keys(value)) {
+      if (!walk(own(value, key), depth + 1)) return false;
+    }
+    return true;
+  };
+  if (fields === undefined || fields === null) return found;
+  return walk(fields, 0) ? found : undefined;
+}
+
+/**
+ * A copy's links in its fields may name only records of the key's set, or
+ * records the record here already links to (S-368, D-398; as D-365 for
+ * `parentId` and `represents`): the key's maker is a system manager, whose
+ * ordinary save may link to any record of the organization, so without this
+ * a peer could tie a record of the set to, and show on public pages the
+ * title of, any record here outside it.
+ */
+async function linksOutside(
+  tx: Queryable,
+  org: OrganizationId,
+  content: object,
+  ids: readonly RecordId[],
+  hereId: RecordId | undefined,
+): Promise<ServiceRefusal | undefined> {
+  const targets = fieldLinkTargets(own(content, "fields"));
+  if (targets === undefined) {
+    return refusal(
+      ["copy", "content", "fields"],
+      "invalid_copy",
+      "A copy's fields are too deep or too many.",
+    );
+  }
+  const inSet = new Set<string>(ids);
+  let outside = [...targets].filter((id) => !inSet.has(id) && id !== hereId);
+  if (outside.length === 0) return undefined;
+  if (hereId !== undefined) {
+    // What the record here already links to stays allowed.
+    const stored = (await readStoredRecords(tx, org, [hereId])).get(hereId);
+    const already =
+      stored?.ok === true ? fieldLinkTargets(stored.value.record.fields) : new Set<string>();
+    outside = outside.filter((id) => already?.has(id) !== true);
+  }
+  if (outside.length === 0) return undefined;
+  return refusal(
+    ["copy", "content", "fields"],
+    "outside_set",
+    "A copy links only to records of the key's set, or to those the record here already links to.",
+  );
 }

@@ -6368,7 +6368,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             updateRecordIn(tx, { ...who, sessionId: null }, recordId, draft, options),
           heldForReview,
         }),
-      ["syncSetRecords", "syncRecordContent", "syncRecordContents", "syncApplyCopy"],
+      [
+        "syncSetRecords",
+        "syncRecordContent",
+        "syncRecordContents",
+        "syncApplyCopy",
+        "syncLeaveSet",
+      ],
     ),
     // Deaccessioning (T-146a, D-339).
     ...onDemand<DeaccessionOperations>(
