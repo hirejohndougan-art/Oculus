@@ -543,7 +543,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "16c3e63310657fb2",
     volunteer_hours_versions: "286b1a208a65b996",
     volunteers: "12aa063bf7020b41",
-    wizard_drafts: "e102f8598f22764e",
+    wizard_drafts: "022d12348c800516",
   },
   indexes: {
     accession_deed_events: "83ad1a51069c27cd",

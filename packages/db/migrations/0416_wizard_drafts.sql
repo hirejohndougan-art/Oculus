@@ -30,7 +30,7 @@ CREATE TABLE public.wizard_drafts (
     CHECK (jsonb_typeof(contents) = 'object'
            AND jsonb_typeof(contents -> 'answers') = 'object'
            AND jsonb_typeof(contents -> 'notSure') = 'array'
-           AND octet_length(contents::text) <= 400000),
+           AND octet_length(contents::text) <= 600000),
   version integer NOT NULL CONSTRAINT wizard_drafts_version_range CHECK (version >= 1),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),

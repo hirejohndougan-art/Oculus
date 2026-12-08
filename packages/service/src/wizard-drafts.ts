@@ -113,12 +113,14 @@ type Who = Parameters<Parameters<SiteRunner>[2]>[1];
 type Tx = Parameters<Parameters<SiteRunner>[2]>[0];
 
 /**
- * The person and the working site, when they may make records there (a
- * scoped grant counts, as the site's abilities say); a refusal otherwise.
+ * The person and the working site, when they work there and (`creating`)
+ * may make records there (a scoped grant counts, as the site's abilities
+ * say); a refusal otherwise.
  */
 async function keeper(
   tx: Tx,
   who: Who,
+  creating = false,
 ): Promise<{ ok: true; user: UserId; site: SiteId } | ServiceRefusal> {
   const access = await readAccess(tx, who.organizationId, who.actor);
   if (!access.ok) return access;
@@ -140,7 +142,9 @@ async function keeper(
       (g) =>
         (g.siteId === null || g.siteId === site) && grantPermissions(g).includes("records.create"),
     );
-  if (!mayCreate) return notPermitted();
+  // Saving needs the right to make records; listing, reading and deleting
+  // one's own drafts don't, so a person who lost it can still clear them.
+  if (creating && !mayCreate) return notPermitted();
   return { ok: true, user: access.userId, site };
 }
 
@@ -182,7 +186,7 @@ export function wizardDraftOperations(run: SiteRunner): WizardDraftOperations {
         "saveWizardDraft",
         context,
         async (tx, who): Promise<ServiceResult<WizardDraftView>> => {
-          const k = await keeper(tx, who);
+          const k = await keeper(tx, who, true);
           if (!k.ok) return k;
           if (typeof id !== "string" || !isRecordId(id)) {
             return refusal(["id"], "invalid_id", "A draft's ID is a lowercase version 4 UUID.");
@@ -229,12 +233,13 @@ export function wizardDraftOperations(run: SiteRunner): WizardDraftOperations {
             // answered as a conflict, never naming whose it is.
             if (await wizardDraftIdTaken(tx, who.organizationId, id)) return CONFLICT();
             if (
-              (await countOwnWizardDrafts(tx, who.organizationId, k.user)) >= MAX_OWN_WIZARD_DRAFTS
+              (await countOwnWizardDrafts(tx, who.organizationId, k.user, k.site)) >=
+              MAX_OWN_WIZARD_DRAFTS
             ) {
               return refusal(
                 ["id"],
                 "too_many_wizard_drafts",
-                `You keep ${String(MAX_OWN_WIZARD_DRAFTS)} unfinished wizards already: finish or delete one first.`,
+                `You keep ${String(MAX_OWN_WIZARD_DRAFTS)} unfinished wizards on this site already: finish or delete one first.`,
               );
             }
             const made = await insertWizardDraft(tx, {

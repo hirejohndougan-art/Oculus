@@ -59,4 +59,14 @@ describe("wizard drafts (T-179)", () => {
     expect(result.ok).toBe(true);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
+
+  it("refuses text jsonb can't keep, and counts bytes", () => {
+    const at = (answers: object) =>
+      validateWizardDraftContents({ step: "a", answers, notSure: [] });
+    expect(at({ t: "a\u0000b" }).ok).toBe(false);
+    expect(at({ t: "\ud800" }).ok).toBe(false);
+    expect(at({ ["k\u0000"]: "x" }).ok).toBe(false);
+    expect(at({ t: "😀" }).ok).toBe(true);
+    expect(at({ t: "é".repeat(MAX_WIZARD_CONTENTS / 2) }).ok).toBe(false);
+  });
 });

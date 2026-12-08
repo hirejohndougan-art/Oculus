@@ -212,10 +212,11 @@ describe("unfinished wizards (T-179)", () => {
     ]);
   });
 
-  it("is only for people who may make records", async () => {
+  it("is saved only by people who may make records", async () => {
     const w = await world();
     const r = at(w.org, w.reader, w.s1);
-    expect(codes(await service.listWizardDrafts(r))).toEqual(["not_permitted"]);
+    // Listing and deleting one's own needs no more than working on the site.
+    expect(ok(await service.listWizardDrafts(r))).toEqual([]);
     expect(codes(await service.saveWizardDraft(r, newRecordId(), body()))).toEqual([
       "not_permitted",
     ]);

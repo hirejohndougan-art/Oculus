@@ -66,16 +66,18 @@ function checkIds(organizationId: OrganizationId, siteId?: SiteId): void {
   if (siteId !== undefined && !isSiteId(siteId)) throw new TypeError("Not a site ID.");
 }
 
-/** How many drafts the person keeps in the organization. */
+/** How many drafts the person keeps on one site. */
 export async function countOwnWizardDrafts(
   db: Queryable,
   organizationId: OrganizationId,
   ownerId: UserId,
+  siteId: SiteId,
 ): Promise<number> {
-  checkIds(organizationId);
+  checkIds(organizationId, siteId);
   const [row] = await db.rows<{ n: number }>(sql`
     SELECT count(*)::integer AS n FROM public.wizard_drafts
-    WHERE organization_id = ${organizationId}::uuid AND owner_id = ${ownerId}::uuid`);
+    WHERE organization_id = ${organizationId}::uuid AND owner_id = ${ownerId}::uuid
+      AND site_id = ${siteId}::uuid`);
   return row?.n ?? 0;
 }
 

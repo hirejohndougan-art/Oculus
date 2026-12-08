@@ -18,10 +18,10 @@
 import { type Validated } from "./issues.js";
 import { IssueList } from "./plain-data.js";
 
-/** The most unfinished wizards one person keeps. */
+/** The most unfinished wizards one person keeps on one site. */
 export const MAX_OWN_WIZARD_DRAFTS = 100;
 export const MAX_WIZARD_LABEL = 200;
-/** The most characters a draft's contents take as JSON. */
+/** The most bytes (UTF-8) a draft's contents take as JSON. */
 export const MAX_WIZARD_CONTENTS = 200_000;
 /** The most questions a draft may hold as answered "not sure". */
 export const MAX_WIZARD_NOT_SURE = 500;
@@ -59,6 +59,20 @@ function plainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+const NUL_OR_LONE = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+/**
+ * Whether every string and key in `value` can be kept as PostgreSQL's
+ * jsonb keeps text (no NUL, no lone surrogate), at most 64 levels deep.
+ */
+function storable(value: unknown, depth: number): boolean {
+  if (depth > 64) return false;
+  if (typeof value === "string") return !NUL_OR_LONE.test(value);
+  if (typeof value !== "object" || value === null) return true;
+  if (Array.isArray(value)) return value.every((v) => storable(v, depth + 1));
+  return Object.entries(value).every(([k, v]) => !NUL_OR_LONE.test(k) && storable(v, depth + 1));
+}
+
 /** Checks a draft's contents as sent: `{ step, answers, notSure }`. Never throws. */
 export function validateWizardDraftContents(input: unknown): Validated<WizardDraftContents> {
   const issues = new IssueList();
@@ -91,6 +105,14 @@ export function validateWizardDraftContents(input: unknown): Validated<WizardDra
     });
   }
   if (issues.count > 0) return { ok: false, issues: issues.items };
+  if (!storable(input, 0)) {
+    issues.add(
+      [],
+      "invalid_text",
+      "An answer holds a character that can't be kept (a NUL or half of a pair): remove it.",
+    );
+    return { ok: false, issues: issues.items };
+  }
   let text: string;
   try {
     text = JSON.stringify(input);
@@ -98,7 +120,7 @@ export function validateWizardDraftContents(input: unknown): Validated<WizardDra
     issues.add([], "invalid_contents", "The draft can't be kept as JSON.");
     return { ok: false, issues: issues.items };
   }
-  if (text.length > MAX_WIZARD_CONTENTS) {
+  if (new TextEncoder().encode(text).length > MAX_WIZARD_CONTENTS) {
     issues.add([], "too_large", "The draft is too large to keep: use the full form.");
     return { ok: false, issues: issues.items };
   }

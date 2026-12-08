@@ -244,8 +244,16 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   const [templateKey, setTemplateKey] = useState("");
   const [started, setStarted] = useState<{ draft: Draft; template: FieldTemplate }>();
   const [status, setStatus] = useState<Status>();
-  // "Use the full form" from a wizard (T-179): everything it was told, as a new draft.
-  const handed = fromWizard(useLocation().state);
+  // "Use the full form" from a wizard (T-179): everything it was told, as a
+  // new draft, taken once; then cleared from the browser's history entry,
+  // where staff-only answers would otherwise stay after sign-out.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [handed] = useState(() => fromWizard(location.state));
+  useEffect(() => {
+    if (fromWizard(location.state) === undefined) return;
+    void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, navigate]);
 
   if (abilities.isPending || templates.isPending) return <p role="status">Loading…</p>;
   if (abilities.isError || templates.isError) {
