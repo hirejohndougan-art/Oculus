@@ -122,6 +122,46 @@ describe("the update notice", () => {
     expect(screen.queryByText(/is available/)).toBeNull();
   });
 
+  it("tells a system manager the next time they sign in how an update from the tab ended, until they close it (S-330)", async () => {
+    const user = userEvent.setup();
+    let seen = false;
+    const install = {
+      state: "failed",
+      kind: "database",
+      commit: "0123456789abcdef0123456789abcdef01234567",
+      at: "2026-12-07T22:10:00Z",
+      step: "backing_up",
+      backup: null,
+      version: "2026.12.07.2205",
+    };
+    const sent = server(true, {
+      "GET /api/system/update/notice": () => [
+        200,
+        { notice: null, install: seen ? null : install },
+      ],
+      "POST /api/system/update/notice/install-seen": () => {
+        seen = true;
+        return [200, { seen: true }];
+      },
+    });
+    renderAt(`/sites/${SITE_1}`);
+    expect(
+      await screen.findByRole("heading", {
+        name: "The update to version 2026.12.07.2205 didn't finish.",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/while backing up the database, so the site stays on its version/),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Close this notice" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/didn't finish/)).toBeNull();
+    });
+    expect(sent.find((x) => x.path === "/api/system/update/notice/install-seen")?.body).toEqual({
+      at: "2026-12-07T22:10:00Z",
+    });
+  });
+
   it("is hidden for that version on request", async () => {
     const user = userEvent.setup();
     let hidden = false;

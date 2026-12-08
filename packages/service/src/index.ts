@@ -20,6 +20,7 @@ export type {
   RestoreOptions,
   DeleteOptions,
   ReadRecord,
+  RecordScreen,
   FindingAidFile,
   VersionSummary,
   VersionList,
@@ -266,6 +267,7 @@ export type { ExhibitionOperations, ExhibitionVersion, ExhibitionView } from "./
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type {
   DueMembership,
+  MailingListRow,
   ReminderRecipient,
   MembershipLevelView,
   MembershipOperations,

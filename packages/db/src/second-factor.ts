@@ -2954,15 +2954,20 @@ export async function confirmSystemManagerRemovalWithSecondStep(
               WHERE id = ${target}::uuid AND disabled_at IS NULL`));
         return { confirmed: true as const };
       },
-      // The user rows first, in ID order (the person's to change, the
-      // confirmer's as the removal check holds it), then the removal.
+      // The user rows first, then the removal. Every active system
+      // manager's row with the person's and the confirmer's, in ID order,
+      // FOR NO KEY UPDATE (S-291): the last-active check (0339's trigger)
+      // takes the other active system managers' rows so, and two
+      // confirmations by one system manager that each held the confirmer's
+      // row FOR SHARE first deadlocked on it. Now the second waits for the
+      // first whole, then sees what it did.
       async (tx) => {
-        const ids = [...new Set([admin.user_id, target])].sort();
-        for (const id of ids) {
-          await (id === target
-            ? tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR NO KEY UPDATE`)
-            : tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR SHARE`));
-        }
+        await tx.rows(sql`
+          SELECT 1 FROM public.users
+          WHERE (system_admin AND disabled_at IS NULL)
+             OR id = ANY(${[admin.user_id, target]}::uuid[])
+          ORDER BY id
+          FOR NO KEY UPDATE`);
         await tx.rows(sql`
           SELECT 1 FROM public.system_manager_removals WHERE id = ${removalId}::uuid FOR UPDATE`);
       },

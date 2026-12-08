@@ -79,11 +79,12 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/changes the database \(5 changes\)/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Install the database update…" }));
+    await user.click(screen.getByRole("button", { name: "Update…" }));
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
-    await user.click(screen.getByRole("button", { name: "Install" }));
-    expect(await screen.findByText(/Waiting for the server's update job to start/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    // No courier on this server (409): the page keeps offering, and says to stay (S-330).
+    expect(await screen.findByText(/so keep this page open/)).toBeTruthy();
     const ask = sent.find((s) => s.path === "/api/system/update/git-database");
     expect(ask?.body).toEqual({ commit: B, hostBackupConfirmed: false });
     // The first offer finds no job listening; the next, a few seconds on, is taken.
@@ -119,11 +120,11 @@ describe("installing a held database update from the tab (T-126)", () => {
           : [422, { error: "owner_password_wrong" }],
     });
     renderAt("/settings/updates");
-    await user.click(await screen.findByRole("button", { name: "Install the database update…" }));
+    await user.click(await screen.findByRole("button", { name: "Update…" }));
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), "first try");
     await user.click(screen.getByRole("checkbox"));
-    await user.click(screen.getByRole("button", { name: "Install" }));
+    await user.click(screen.getByRole("button", { name: "Update" }));
     expect(await screen.findByText(/The database refused that password/)).toBeTruthy();
     const again = await screen.findByLabelText(/The database owner's password/);
     expect((again as HTMLInputElement).value).toBe("");
@@ -236,7 +237,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/stopped at .* while building the new version/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Install the database update…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Update…" })).toBeTruthy();
     cleanup();
     server({
       "GET /api/system/update": [
@@ -256,6 +257,175 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/stopped without finishing/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Install the database update…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Update…" })).toBeTruthy();
   });
+
+  it("hands the password to the server's courier and says the page may close (S-330)", async () => {
+    const user = userEvent.setup();
+    let held = false;
+    const sent = server({
+      "GET /api/system/update": () => [
+        200,
+        status(
+          held
+            ? {
+                request: {
+                  at: "2026-12-07T05:01:00Z",
+                  expiresAt: "2026-12-07T05:31:00Z",
+                  commit: B,
+                  hostBackupConfirmed: false,
+                  mine: true,
+                },
+                progress: null,
+                courier: {
+                  state: "holding",
+                  at: new Date().toISOString(),
+                  startedAt: new Date().toISOString(),
+                  reason: null,
+                  stale: false,
+                },
+              }
+            : { request: null, progress: null, courier: null },
+        ),
+      ],
+      "POST /api/system/update/git-database": [
+        200,
+        { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
+      ],
+      "POST /api/system/update/git-database/password": () => {
+        held = true;
+        return [202, { accepted: false, held: true }];
+      },
+    });
+    renderAt("/settings/updates");
+    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    expect(screen.getByText(/You don't need to keep this page open/)).toBeTruthy();
+    await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
+    await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    expect(await screen.findByText(/The server holds the owner's password in memory/)).toBeTruthy();
+    expect(screen.getByText(/You can leave this page/)).toBeTruthy();
+    // Sent once, then forgotten: no field holds it, no storage, no more offers.
+    const offers = sent.filter((x) => x.path === "/api/system/update/git-database/password");
+    expect(offers).toHaveLength(1);
+    expect(
+      screen.queryAllByDisplayValue(PASSWORD).length +
+        [localStorage, sessionStorage]
+          .flatMap((store) => Object.keys(store).map((k) => store.getItem(k) ?? ""))
+          .filter((v) => v.includes(PASSWORD)).length,
+    ).toBe(0);
+  });
+
+  it("says plainly to keep the page open when the server can't hold the password (S-330)", async () => {
+    const user = userEvent.setup();
+    server({
+      "GET /api/system/update": [200, status({ request: null, progress: null, courier: null })],
+      "POST /api/system/update/git-database": [
+        200,
+        { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
+      ],
+      "POST /api/system/update/git-database/password": [409, { error: "update_job_not_waiting" }],
+    });
+    renderAt("/settings/updates");
+    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
+    await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    expect(
+      await screen.findByText(
+        /couldn't hold the password for the update job, so keep this page open/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("shows each step, how long it has run and that it is still alive (S-330)", async () => {
+    const started = new Date(Date.now() - 125_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    const backing = new Date(Date.now() - 20_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    server({
+      "GET /api/system/update": [
+        200,
+        status({
+          request: null,
+          courier: null,
+          progress: {
+            at: backing,
+            state: "backing_up",
+            commit: B,
+            step: "backing_up",
+            backup: null,
+            startedAt: started,
+            kind: "database",
+            steps: [
+              { step: "building", at: started },
+              { step: "backing_up", at: backing },
+            ],
+            heartbeatAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+            stale: false,
+            quiet: false,
+          },
+        }),
+      ],
+    });
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/Done: Getting the new version ready/)).toBeTruthy();
+    expect(screen.getByText(/Now: Backing up the database/)).toBeTruthy();
+    expect(screen.getByText(/Still working \(last sign of life/)).toBeTruthy();
+    expect(screen.getByText(/2 min \d+ s ago/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Update…" })).toBeNull();
+  });
+
+  it("asks for the password again when the job refuses what the courier carried (S-330)", async () => {
+    const user = userEvent.setup();
+    const STARTED = "2026-12-07T05:02:00Z";
+    let refused = false;
+    let offers = 0;
+    server({
+      "GET /api/system/update": () => [
+        200,
+        status({
+          request: {
+            at: "2026-12-07T05:01:00Z",
+            expiresAt: "2026-12-07T05:31:00Z",
+            commit: B,
+            hostBackupConfirmed: false,
+            mine: true,
+          },
+          progress: null,
+          courier: {
+            state: refused ? "refused" : "holding",
+            at: STARTED,
+            startedAt: STARTED,
+            reason: refused ? "wrong_password" : null,
+            stale: false,
+          },
+        }),
+      ],
+      "POST /api/system/update/git-database": [
+        200,
+        { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
+      ],
+      "POST /api/system/update/git-database/password": () => {
+        offers += 1;
+        if (offers === 1) {
+          refused = true;
+          return [202, { accepted: false, held: true, courierStartedAt: STARTED }];
+        }
+        return [200, { accepted: true }];
+      },
+    });
+    renderAt("/settings/updates");
+    // Another system manager's request isn't this one: the page shows its own.
+    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
+    await user.type(screen.getByLabelText(/The database owner's password/), "first try");
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    expect(
+      await screen.findByText(/The database refused that password/, {}, { timeout: 8000 }),
+    ).toBeTruthy();
+    await user.type(screen.getByLabelText(/The database owner's password/), "second try");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => {
+      expect(offers).toBe(2);
+    });
+  }, 15_000);
 });

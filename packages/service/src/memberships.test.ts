@@ -500,3 +500,51 @@ describe("renewal reminders (T-142g2)", () => {
     ).toEqual(["not_permitted"]);
   });
 });
+
+describe("mailing lists (T-142h)", () => {
+  it("list each member or contact the person reaches, once", async () => {
+    const w = await world();
+    ok(
+      await service.saveMembershipLevel(at(w.org, w.root), "family", LEVEL, { expectedVersion: 0 }),
+    );
+    for (const agentId of [w.ada, w.ada, w.bob]) {
+      ok(
+        await service.saveMembership(
+          at(w.org, w.root),
+          null,
+          { agentId, levelKey: "family", joinedOn: "2026-01-01", status: "active" },
+          { expectedVersion: 0 },
+        ),
+      );
+    }
+    ok(
+      await service.saveDonorContact(
+        at(w.org, w.root),
+        w.ada,
+        { email: "ada@example.org" },
+        { expectedVersion: 0 },
+      ),
+    );
+    const members = ok(await service.mailingList(at(w.org, w.donor1), "members"));
+    expect(members).toEqual([
+      {
+        name: "Invented Ada Member",
+        level: "Family",
+        email: "ada@example.org",
+        phone: "",
+        address: "",
+      },
+    ]);
+    expect(ok(await service.mailingList(at(w.org, w.root), "members")).map((m) => m.name)).toEqual([
+      "Invented Ada Member",
+      "Invented Bob Member",
+    ]);
+    expect(ok(await service.mailingList(at(w.org, w.manager2), "contacts"))).toEqual([]);
+    expect(codes(await service.mailingList(at(w.org, w.donor1), "everyone"))).toEqual([
+      "invalid_list",
+    ]);
+    expect(codes(await service.mailingList(at(w.org, w.cataloger), "members"))).toEqual([
+      "not_permitted",
+    ]);
+  });
+});

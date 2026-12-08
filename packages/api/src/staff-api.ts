@@ -290,6 +290,8 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/memberships/:id" },
   { method: "GET", path: "/api/memberships/:id/history" },
   { method: "GET", path: "/api/memberships/due" },
+  { method: "GET", path: "/api/mailing-list" },
+  { method: "GET", path: "/api/gifts/by-year" },
   { method: "POST", path: "/api/membership-reminders" },
   { method: "GET", path: "/api/gift-funds" },
   { method: "POST", path: "/api/gift-funds" },
@@ -2349,6 +2351,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(value.staffOnlyImport === undefined
               ? {}
               : { staffOnlyImport: value.staffOnlyImport }),
+            // The simpler form for the person's roles, if the template has one (T-155e).
+            ...(value.screen === undefined ? {} : { screen: value.screen }),
           };
         });
       }),
