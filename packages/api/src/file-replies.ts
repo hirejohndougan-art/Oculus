@@ -76,6 +76,16 @@ export const RANGE_TYPES: ReadonlySet<string> = new Set(
   [...INLINE_FILE_TYPES].filter((type) => type.startsWith("audio/") || type.startsWith("video/")),
 );
 
+/**
+ * The most bytes one 206 sends (T-141a, review): 4 MiB. A browser asks for
+ * the rest of a recording (`bytes=N-`) on every start and seek; a shorter
+ * `Content-Range` than asked is allowed (RFC 9110 §14.4) and it asks again
+ * for the next piece. So a seek never makes the server read, or one-request
+ * mode write to its answer file, the whole rest of a long video, and a
+ * paused player holds a download slot only for one piece.
+ */
+export const MAX_RANGE_REPLY_BYTES = 4 * 1024 * 1024;
+
 /** The longest `Range` header read (T-141a); a longer one is ignored. */
 export const MAX_RANGE_HEADER_LENGTH = 100;
 
@@ -100,7 +110,8 @@ const WHOLE: RangeAsked = Object.freeze({ kind: "whole" });
  * be) is `whole`, as is any range when an `If-Range` came with it (no reply
  * of ours carries a validator it could match, §13.1.5) or the file is
  * empty. A range starting at or past the end, or a suffix of zero bytes, is
- * `unsatisfiable`. The end is cut to the file's last byte.
+ * `unsatisfiable`. The end is cut to the file's last byte, and to at most
+ * `MAX_RANGE_REPLY_BYTES` from the start.
  */
 export function rangeAsked(header: unknown, ifRange: unknown, size: number): RangeAsked {
   if (typeof header !== "string" || header.length > MAX_RANGE_HEADER_LENGTH) return WHOLE;
@@ -117,15 +128,23 @@ export function rangeAsked(header: unknown, ifRange: unknown, size: number): Ran
     if (last === "") return WHOLE;
     const length = Number(last);
     if (length === 0) return Object.freeze({ kind: "unsatisfiable" });
+    const from = Math.max(0, size - length);
     return Object.freeze({
       kind: "slice",
-      slice: Object.freeze({ start: Math.max(0, size - length), end: size - 1 }),
+      slice: Object.freeze({
+        start: from,
+        end: Math.min(size - 1, from + MAX_RANGE_REPLY_BYTES - 1),
+      }),
     });
   }
   const start = Number(first);
   if (last !== "" && Number(last) < start) return WHOLE;
   if (start >= size) return Object.freeze({ kind: "unsatisfiable" });
-  const end = last === "" ? size - 1 : Math.min(Number(last), size - 1);
+  const end = Math.min(
+    last === "" ? size - 1 : Number(last),
+    size - 1,
+    start + MAX_RANGE_REPLY_BYTES - 1,
+  );
   return Object.freeze({ kind: "slice", slice: Object.freeze({ start, end }) });
 }
 

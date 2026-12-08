@@ -16,6 +16,7 @@ import {
   FILE_SECURITY_HEADERS,
   INLINE_FILE_TYPES,
   MAX_FILE_NAME_LENGTH,
+  MAX_RANGE_REPLY_BYTES,
   RANGE_TYPES,
   SessionEndedError,
   contentDisposition,
@@ -281,6 +282,14 @@ describe("byte ranges of recordings (T-141a, D-356)", () => {
     for (const [header, ifRange, expected] of cases) {
       expect(rangeAsked(header, ifRange, SIZE), String(header)).toEqual(expected);
     }
+    // At most MAX_RANGE_REPLY_BYTES a reply, whatever was asked (review).
+    const big = 100 * MAX_RANGE_REPLY_BYTES;
+    const cap = MAX_RANGE_REPLY_BYTES;
+    expect(rangeAsked("bytes=0-", undefined, big)).toEqual(slice(0, cap - 1));
+    expect(rangeAsked("bytes=10-", undefined, big)).toEqual(slice(10, cap + 9));
+    expect(rangeAsked(`bytes=5-${String(big)}`, undefined, big)).toEqual(slice(5, cap + 4));
+    expect(rangeAsked(`bytes=-${String(big)}`, undefined, big)).toEqual(slice(0, cap - 1));
+    expect(rangeAsked("bytes=-10", undefined, big)).toEqual(slice(big - 10, big - 1));
     // An empty file has no byte to range over; a bad size is never ranged.
     expect(rangeAsked("bytes=0-0", undefined, 0)).toEqual(whole);
     expect(rangeAsked("bytes=0-0", undefined, -1)).toEqual(whole);
