@@ -143,7 +143,7 @@ const draftShape = (draft: unknown): Record<string, unknown> => {
 
 const RECORD_ID = { type: "string", description: "A record's ID (a UUID)." };
 /** The most places list_containers lists in one answer. */
-const MAX_LISTED_LOCATIONS = 1000;
+const MAX_LISTED_LOCATIONS = 150;
 /** A refusal the tool makes itself, shaped as the service's. */
 const refused = (code: string, message: string): ToolOutcome => ({
   ok: false,
@@ -521,11 +521,25 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "list_containers",
     description:
-      'The organization\'s storage: the levels (such as Room, Shelf, Box, Folder) and its places, boxes and folders, each with its ID, path ("Archive room › Shelf A › Box 12"), level, the place it sits in (parentId) and, for a container, its type and number. Staff only. Use the IDs with create_container and put_in_container.',
+      'The organization\'s storage: the levels (such as Room, Shelf, Box, Folder) and its places, boxes and folders, each with its ID, path ("Archive room › Shelf A › Box 12"), level, the place it sits in (parentId) and, for a container, its type and number. Staff only. Lists at most 150 at a time (nextOffset for the rest); narrow with parentId (what is inside one place) or name before making a box, so as not to make one that exists. Use the IDs with create_container and put_in_container.',
     input_schema: schema({
       containersOnly: {
         type: "boolean",
         description: "Only boxes, folders and other containers (default false: every place).",
+      },
+      parentId: {
+        type: "string",
+        description: "Only the places directly inside this one (optional).",
+      },
+      name: {
+        type: "string",
+        description:
+          'Only places whose name contains this, ignoring case, such as "Box 12" (optional).',
+      },
+      offset: {
+        type: "integer",
+        minimum: 0,
+        description: "Skip this many (the previous answer's nextOffset).",
       },
     }),
     kind: "read",
@@ -545,15 +559,32 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         }
         return names.join(" › ");
       };
+      const named = typeof input.name === "string" ? input.name.trim().toLowerCase() : "";
       const listed = locations.filter(
-        (l) => input.containersOnly !== true || l.location.container === true,
+        (l) =>
+          (input.containersOnly !== true || l.location.container === true) &&
+          (typeof input.parentId !== "string" || l.location.parentId === input.parentId) &&
+          (named === "" || l.location.name.toLowerCase().includes(named)),
       );
+      const offset =
+        typeof input.offset === "number" && Number.isInteger(input.offset) && input.offset > 0
+          ? input.offset
+          : 0;
+      const page = listed.slice(offset, offset + MAX_LISTED_LOCATIONS);
+      const next = offset + page.length;
       return {
         ok: true,
         value: {
           levels: levels.levels,
           count: listed.length,
-          locations: listed.slice(0, MAX_LISTED_LOCATIONS).map(({ location: l, version }) => ({
+          // Before the list, so a cut answer still says there is more.
+          ...(next < listed.length
+            ? {
+                nextOffset: next,
+                more: `Listed ${String(offset + 1)} to ${String(next)} of ${String(listed.length)}; call again with offset ${String(next)}, or narrow with parentId or name.`,
+              }
+            : {}),
+          locations: page.map(({ location: l, version }) => ({
             id: l.id,
             name: l.name,
             path: path(l.id),
@@ -566,9 +597,6 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             ...(l.barcode === undefined ? {} : { barcode: l.barcode }),
             version,
           })),
-          ...(listed.length > MAX_LISTED_LOCATIONS
-            ? { more: `Only the first ${String(MAX_LISTED_LOCATIONS)} are listed.` }
-            : {}),
         },
       };
     },

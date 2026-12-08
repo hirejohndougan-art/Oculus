@@ -529,6 +529,20 @@ describe("boxes and folders through the tools (S-371c)", () => {
       path: "Box 1 › Folder 3",
       levelName: "Folder",
     });
+    const inBox = value(await tool("list_containers", { parentId: box })) as {
+      locations: { id: string }[];
+    };
+    expect(inBox.locations.map((l) => l.id)).toEqual([folder]);
+    const byName = value(await tool("list_containers", { name: "box 1" })) as {
+      locations: { id: string }[];
+    };
+    expect(byName.locations.map((l) => l.id)).toEqual([box]);
+    const paged = value(await tool("list_containers", { offset: 1 })) as {
+      count: number;
+      locations: unknown[];
+      nextOffset?: number;
+    };
+    expect([paged.count, paged.locations.length, paged.nextOffset]).toEqual([2, 1, undefined]);
   });
 
   it("refuses a duplicate name beside it, an unknown parent, and an unplaceable type", async () => {
