@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-370 | J1 chat (2026-12-08) | A Collections block: the site's collections as cards (picture, description, View link) for the public Collections page (John, 2026-12-08 00:10 CT) |
 | D-365, S-368 to S-369 | E2 (2026-12-08) | T-162c2b2 (D-365: applying a copied version from another install: where a created record goes, how a deletion arrives, what the approval step does); S-368 to S-369 follow-ups or questions for John |
 | S-367 | E2 (2026-12-07; filed) | The audit trail's cursor refuses sync key and footer-credit keys (from S-361's review) |
 | migration 0404 (0402 released: main reached 0403 first) | E2 (2026-12-07) | S-361 (0404: a recording's track changes, kept for the change log; D-363 amended, no new decision) |
