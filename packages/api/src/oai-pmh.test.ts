@@ -2241,4 +2241,36 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
     // The collection itself stays in its own set, untouched.
     expect(headerOf(left.body, ids.boxes)).toBe("");
   }, 120_000);
+
+  it("an item (object) filed in a collection is in that collection's set; one under a part the site doesn't show is not (S-373d, D-373)", async () => {
+    ids.items = await unit("Invented collection of keepsakes", "collection");
+    await publishAs(w, w.a, ids.items);
+    const item = async (title: string, parentId: string) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "object",
+        title,
+        templateKey: "t-object",
+        parentId,
+        fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" }, note: "Tin." },
+      });
+    ids.keepsake = await item("Invented filed keepsake", ids.items);
+    await publishAs(w, w.a, ids.keepsake);
+    ids.hiddenKeepsake = await item("Invented keepsake under the secret series", ids.secret ?? "");
+    await publishAs(w, w.a, ids.hiddenKeepsake);
+    await stamps.check();
+    const listed = await listAll(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.items)}`,
+    );
+    expect(listed.sort()).toEqual(
+      [ids.items, ids.keepsake].map((id) => `${PREFIX}${id ?? ""}`).sort(),
+    );
+    const fondsSet = await listAll(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.fonds)}`,
+    );
+    expect(fondsSet).not.toContain(`${PREFIX}${ids.hiddenKeepsake ?? ""}`);
+    const got = await oai(
+      `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${ids.keepsake ?? ""}`,
+    );
+    expect(setSpecs(got.body)).toEqual([spec(ids.items)]);
+  }, 120_000);
 });

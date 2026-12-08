@@ -928,3 +928,85 @@ describe("GET /api/records/:id/finding-aid.pdf for staff (T-152c)", () => {
     expect(signedOut.statusCode).toBe(401);
   });
 });
+
+// S-373d (D-373): items (object records) filed in a unit are written as
+// item-level components: in the public file only when published and under
+// published units, with public mapped values only; in the staff file all of
+// them, staff values marked staff-only.
+describe("items filed in a unit, in its EAD (S-373d)", () => {
+  const item = async (name: string, parent: string, publish: boolean): Promise<void> => {
+    const made = ok(
+      await w.service.createRecord(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        {
+          kind: "object",
+          title: `Invented ${name}`,
+          templateKey: "t-object",
+          parentId: id(parent),
+          fields: {
+            rights: { uri: INC },
+            note: `Public note of ${name}.`,
+            secret: "STAFF secret.",
+          },
+        },
+      ),
+    );
+    ids[name] = made.record.id;
+    if (publish) await publishAs(w, w.a, made.record.id);
+  };
+
+  beforeAll(async () => {
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-object",
+        {
+          entries: [
+            { field: "rights", term: "rights" },
+            { field: "note", term: "description" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    await item("lantern", "file", true);
+    await item("draftbell", "file", false);
+    await item("buoy", "draftfile", true);
+    // Staff exports are braked per person, and earlier tests spent the cataloger's.
+    tokens.manager = (await fullSession(w.db, w.root, w.a)).token;
+  }, 120_000);
+
+  it("writes a published filed item as an item-level component of the public file, and nothing else", async () => {
+    const reply = await get("127.0.0.1", `/records/${id("fonds")}/ead`);
+    expect(reply.statusCode).toBe(200);
+    const xml = reply.body;
+    expect(xml).toContain("Invented lantern");
+    expect(xml).toContain("Public note of lantern.");
+    expect(xml).not.toContain("draftbell");
+    expect(xml).not.toContain("Invented buoy");
+    expect(xml).not.toContain("STAFF");
+    const read = readEad(xml);
+    if (!read.ok) throw new Error(JSON.stringify(read.issues));
+    type Unit = { title?: string; level: string; children: readonly Unit[] };
+    const walk = (u: Unit): Unit[] => [u, ...u.children.flatMap(walk)];
+    const found = walk(read.value.findingAid.archdesc as unknown as Unit).find(
+      (u) => u.title === "Invented lantern",
+    );
+    expect(found?.level).toBe("item");
+  });
+
+  it("writes every filed item in the staff file, staff values marked staff-only", async () => {
+    const reply = await get("localhost", `/api/records/${id("fonds")}/ead`, tokens.manager);
+    expect(reply.statusCode).toBe(200);
+    for (const name of ["lantern", "draftbell", "buoy"]) {
+      expect(reply.body).toContain(`Invented ${name}`);
+    }
+    expect(reply.body).toContain("STAFF secret.");
+    expect(reply.body).toContain('audience="internal"');
+  });
+
+  it("is no finding aid of its own: an item's EAD is refused as any non-unit's", async () => {
+    const own = await get("localhost", `/api/records/${id("lantern")}/ead`, tokens.manager);
+    expect(own.statusCode).toBeGreaterThanOrEqual(400);
+  });
+});
