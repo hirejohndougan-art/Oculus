@@ -4046,6 +4046,29 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // A digital asset's files hidden from the public (T-132a, D-391): the
+    // service decides who may hide or show; an asset out of sight is 404.
+    {
+      method: "GET",
+      path: "/api/records/:id/hidden",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.assetHidden(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/hidden",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["hidden"], reply);
+        if (extra) return extra;
+        const result = await service.setAssetHidden(context, recordId(request), {
+          hidden: body.hidden,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
     {
       method: "GET",
       path: "/api/sites/:id/showings",

@@ -5,7 +5,8 @@
  * entered in the last 10 minutes (`403 reauthentication_required`).
  *
  * - `GET /api/system/backups`: the schedule (`settings`, with `version`),
- *   when the next backup is due (`next`), the latest runs, and whether
+ *   when the next backup is due (`next`), the latest runs, the size of a
+ *   download's parts on this server (`partBytes`, S-227), and whether
  *   backups can run here (`config`: the folder or its problem, and whether
  *   a connection for backups is set).
  *   With `?estimate=full` (T-130c), also `estimate`: how big a full backup
@@ -273,6 +274,9 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
           settings: settingsJson(settings),
           next: next?.toISOString() ?? null,
           runs: runs.map(runJson),
+          // A download's part size here, so the tab says how many parts a
+          // backup is before its link is made (S-227).
+          partBytes,
           config: {
             dir: config.place.dir,
             folderProblem: "problem" in config.place ? config.place.problem : null,

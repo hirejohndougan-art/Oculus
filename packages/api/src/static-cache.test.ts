@@ -1,6 +1,25 @@
 // Which answers the web server may keep a copy of (S-186a, D-254).
 import { describe, expect, it } from "vitest";
-import { assetVersion, staticMarkOf } from "./static-cache.js";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  assetVersion,
+  cardCopiesDir,
+  clearCardCopies,
+  removeOldCardCopies,
+  staticMarkOf,
+} from "./static-cache.js";
 
 const CSS = Buffer.from("body{color:red}");
 const V = assetVersion(CSS);
@@ -56,5 +75,106 @@ describe("staticMarkOf", () => {
     expect(ok("/favicon.ico", { status: 403 })).toBeUndefined();
     expect(ok("/favicon.ico", { headers: { "Set-Cookie": "a=b" } })).toBeUndefined();
     expect(ok("/favicon.ico", { body: Buffer.alloc(0) })).toBeUndefined();
+  });
+});
+
+describe("public cards' copies (S-258)", () => {
+  const R = "11111111-1111-4111-8111-111111111111";
+  const F = "22222222-2222-4222-8222-222222222222";
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff]);
+  const marked = { "x-oculus-card-copy": "1" };
+  const card = (url: string, headers: Record<string, string> = marked, body = JPEG) =>
+    staticMarkOf({ method: "GET", url, status: 200, headers, body });
+
+  it("marks only a card the route offered, at a card's address", () => {
+    expect(card(`/site/images/${R}/${F}?size=card`)).toBe("card");
+    expect(card(`/site/images/${R}/${F}?size=card`, {})).toBeUndefined();
+    expect(card(`/site/images/${R}/${F}?size=card`, { "x-oculus-card-copy": "0" })).toBeUndefined();
+    expect(card(`/site/images/${R}/${F}`)).toBeUndefined();
+    expect(card(`/site/images/${R}/${F}?size=card&x=1`)).toBeUndefined();
+    expect(card(`/site/images/${R}/../${F}?size=card`)).toBeUndefined();
+    expect(card(`/records/${R}?size=card`)).toBeUndefined();
+    expect(
+      card(`/site/images/${R}/${F}?size=card`, { ...marked, "set-cookie": "a=b" }),
+    ).toBeUndefined();
+    expect(
+      staticMarkOf({
+        method: "HEAD",
+        url: `/site/images/${R}/${F}?size=card`,
+        status: 200,
+        headers: marked,
+        body: JPEG,
+      }),
+    ).toBeUndefined();
+    expect(
+      card(`/site/images/${R}/${F}?size=card`, marked, new Uint8Array(4 * 1024 * 1024 + 1)),
+    ).toBeUndefined();
+  });
+
+  it("copies cards only where Oculus reaches the web folder, unless turned off", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-s258-"));
+    try {
+      expect(cardCopiesDir({ OCULUS_WEB_DIR: web })).toBe(web);
+      expect(cardCopiesDir({})).toBeUndefined();
+      expect(cardCopiesDir({ OCULUS_WEB_DIR: "relative/web" })).toBeUndefined();
+      expect(cardCopiesDir({ OCULUS_WEB_DIR: join(web, "missing") })).toBeUndefined();
+      expect(cardCopiesDir({ OCULUS_WEB_DIR: web, OCULUS_CARD_COPIES: "off" })).toBeUndefined();
+      expect(cardCopiesDir({ OCULUS_WEB_DIR: web, OCULUS_STATIC_CACHE: "off" })).toBeUndefined();
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+
+  it("takes every site's cards away, a new generation first, never through a link", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-s258-"));
+    try {
+      expect(clearCardCopies(web)).toBe(0);
+      const root = join(web, "oculus-cache");
+      for (const site of ["archives", "library"]) {
+        mkdirSync(join(root, site, "card", R), { recursive: true });
+      }
+      mkdirSync(join(root, "archives", "site", "fonts"), { recursive: true });
+      const elsewhere = join(web, "elsewhere");
+      mkdirSync(join(elsewhere, "card"), { recursive: true });
+      symlinkSync(elsewhere, join(root, "linked"));
+      expect(clearCardCopies(web)).toBe(2);
+      const gen = readFileSync(join(root, ".cards-gen"), "utf8");
+      expect(gen).toMatch(/^[0-9a-f]{16}$/);
+      // Renamed away in one step; deleted later (index.php, the cron run).
+      expect(readdirSync(root).filter((n) => n.startsWith(".old-"))).toHaveLength(2);
+      expect(readdirSync(join(root, "archives"))).toEqual(["site"]);
+      expect(readdirSync(join(elsewhere))).toEqual(["card"]);
+      clearCardCopies(web);
+      expect(readFileSync(join(root, ".cards-gen"), "utf8")).not.toBe(gen);
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+
+  it("deletes copies older than an hour in the cron run, and leftovers of a clear", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-s258-"));
+    try {
+      const root = join(web, "oculus-cache");
+      const folder = join(root, "archives", "card", R);
+      mkdirSync(folder, { recursive: true });
+      const old = join(folder, `${F}.jpg`);
+      const fresh = join(folder, "fresh.jpg");
+      writeFileSync(old, "x");
+      writeFileSync(fresh, "x");
+      const hourAgo = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+      utimesSync(old, hourAgo, hourAgo);
+      mkdirSync(join(root, ".old-0123456789abcdef", R), { recursive: true });
+      const outside = join(web, "outside.jpg");
+      writeFileSync(outside, "x");
+      utimesSync(outside, hourAgo, hourAgo);
+      symlinkSync(outside, join(folder, "linked.jpg"));
+      expect(removeOldCardCopies(web)).toBe(1);
+      expect(existsSync(old)).toBe(false);
+      expect(existsSync(fresh)).toBe(true);
+      expect(existsSync(outside)).toBe(true);
+      expect(existsSync(join(root, ".old-0123456789abcdef"))).toBe(false);
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
   });
 });

@@ -370,6 +370,7 @@ export function createAlwaysOn(options: AlwaysOnOptions): AlwaysOn {
         unread ? { ...envelope, pathSiteMarks: false } : envelope,
         spooled,
         answerDirFor(envelope, env),
+        env,
       );
       // A change answered here (a site's address among them, D-289): the
       // next request reads the names again, so the new address works at

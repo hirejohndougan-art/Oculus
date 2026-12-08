@@ -28,6 +28,7 @@ import {
 } from "@oculus/db";
 import { createService, type PurgeReport, type PurgeTotals } from "@oculus/service";
 import { fileStoreFromEnv } from "./admin-server.js";
+import { clearCardCopiesFromEnv } from "./static-cache.js";
 
 const DATABASE_URL_VARIABLE = "OCULUS_DATABASE_URL";
 
@@ -193,5 +194,7 @@ if (
       console.error(line);
     },
   });
+  // S-258: what this changed may take files off the public sites.
+  clearCardCopiesFromEnv(process.env);
   process.exitCode = code;
 }

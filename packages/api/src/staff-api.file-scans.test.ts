@@ -223,6 +223,9 @@ async function dueNow(): Promise<void> {
     WHERE state = 'failed' AND next_attempt_at IS NOT NULL`);
 }
 
+// S-258: told after each stored infected verdict (the web server's cards go).
+let infectedCalls = 0;
+
 beforeAll(async () => {
   w = await makeWorld();
   filesDir = mkdtempSync(join(tmpdir(), "oculus-file-scans-"));
@@ -233,7 +236,12 @@ beforeAll(async () => {
     onError: serviceErrorLogger((r) => logged.push(r)),
     files: store,
     scanner: clamdScanner({ address: clamd.address, timeoutMs: 600, streamMaxBytes: 1024 * 1024 }),
-    scanQueue: { concurrency: 2 },
+    scanQueue: {
+      concurrency: 2,
+      onInfected: () => {
+        infectedCalls++;
+      },
+    },
   });
   scanned = { ...(await serve(service)), service };
   plain = await serve(
@@ -344,6 +352,7 @@ describe("with a scanner", () => {
     expect(await scanRow({ asset: ids.a ?? "", file: first })).toEqual([
       { state: "infected", failure: null, signature: FAKE_SIGNATURE, attempts: 0, due: null },
     ]);
+    expect(infectedCalls).toBeGreaterThan(0);
     // The same bytes on another asset: one content, one state, no new scan.
     const scansBefore = clamd.connections();
     const second = await add(scanned.base, ids.b ?? "", body, "copy of attachment.txt");

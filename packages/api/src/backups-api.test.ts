@@ -128,6 +128,7 @@ describe("the Backups tab's routes", () => {
       settings: { enabled: false, version: 0, keep: 7 },
       next: null,
       runs: [],
+      partBytes: 1024 * 1024,
       config: { dir: join(home, "backups"), connection: false },
     });
   });

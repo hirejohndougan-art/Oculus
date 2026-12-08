@@ -10,6 +10,30 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: targeted: typecheck; admin wizard and authorities tests; public pages, browse and paging tests (PostgreSQL); fingerprints; Prettier and ESLint on changed files. Full gate on GitHub.
 - Next: T-139a (O4).
 
+## 2026-12-08 04:17 CT — O2 — T-132a Hidden assets: storage, the public boundary, service and staff API
+- Result: partial: T-132 split into T-132a (merged, branch autopilot/T-132), T-132b (admin switch, connector, change log) and T-132c (the public placeholder); S-192 waits for T-132c.
+- What changed: migration 0425 (`hidden_assets`, `hidden_asset_events`, `public_record_files` without a hidden asset's files); db helpers beside the site showings (no new start-up module); service operations loaded on demand; staff API routes; the search marker counts hidden assets.
+- Decisions: D-391 (migration 0425 reserved on main; 0413 and 0421 released)
+- Review: independent subagent: no leak found; fixed the migration's number (main reached 0422) and the search marker.
+- Gate: targeted: typecheck, Prettier and ESLint on changed files; catalog fingerprints regenerated; migrate, roles, public files, site showings tests with PostgreSQL. The full gate runs on GitHub (S-345).
+- Next: T-132b, T-132c (any builder).
+
+## 2026-12-08 04:04 CT — O2 — S-258 Card pictures served from copies the web server keeps
+- Result: merged, not reviewed (branch autopilot/S-258)
+- What changed: a Browse page's cards come from copies Apache serves after the first view (open sites only, the cached 480-pixel JPEG, `OCULUS_WEB_DIR` set); every change through Oculus, an infected scan and the holds and purge commands take all card copies away at once; cron removes copies over an hour old; README and update.sh updated.
+- Decisions: D-390 (reserved D-390 to D-392 and migration 0421 on main; 0413 released)
+- Review: independent subagent, twice; fixes listed in D-390 and REVIEW-LATER.
+- Gate: targeted: typecheck, Prettier and ESLint on changed files; static cache, card copies in cgi, site pages, file scans, holds and files CLIs, path sites, and the real index.php and htaccess.txt in Apache with mod_php (installed in this session; GitHub skips that file without Apache). The full gate runs on GitHub (S-345).
+- Next: T-132 (O2).
+
+## 2026-12-08 03:44 CT — O2 — S-227 Downloading a backup in many parts
+- Result: merged, not reviewed (branch autopilot/S-227)
+- What changed: the Backups tab says how many parts each backup downloads in before its link is made; Download all fetches the parts one at a time in the browser (a chosen folder in Chrome and Edge, else downloads), retries a cut-off part once, stops on a link gone for good and carries on from where it stopped; per-part links folded away past 10; guide updated.
+- Decisions: D-382
+- Review: n/a (not risky)
+- Gate: targeted: typecheck, Prettier and ESLint on changed files, downloadParts, Backups tab and backups API tests. The full gate runs on GitHub (S-345).
+- Next: S-258 (O2).
+
 ## 2026-12-08 04:20 CT — batches S2 and S4 (Sonnet, Opus review)
 - Result: merged, not reviewed (branches autopilot/J1-S2, autopilot/J1-S4).
 - What changed: S2: choose existing files on an item (T-120); a record type's own icon (T-124i, part); the Researchers and Checkouts screens (T-198e, part); intake and object exit with printable receipts (T-168c, part); T-124k not built (needs an Opus run). S4: VIAF and GNIS look-ups (S-250, not yet tried against the live services); the CSV reader and dry-run check in core (T-116, part); the digital preservation report (T-144a, facts not yet independently checked).
