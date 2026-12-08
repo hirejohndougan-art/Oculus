@@ -24,9 +24,11 @@
  *
  * One page at a time, one thread (`OMP_THREAD_LIMIT=1`); the page is copied
  * to a private temporary folder (0700, the file 0600) for the command and
- * deleted after. Only JPEG, PNG, GIF and WebP page images are read here:
- * multi-page TIFFs (S-414) and PDFs (T-117f) wait for their own builds, and
- * hosts with no command for the WebAssembly engine (T-117c).
+ * deleted after. Only JPEG, PNG and WebP page images are read here: GIFs
+ * and multi-page TIFFs (S-414) and PDFs (T-117f) wait for their own builds,
+ * and hosts with no command for the WebAssembly engine (T-117c). Files a
+ * virus scan hasn't found clean (pending, failed, infected, released) are
+ * never handed to the decoders (`wantedFileTexts`).
  */
 import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -39,10 +41,12 @@ import { findTesseract, MIN_TESSERACT_MAJOR, readPageImage, type OcrResult } fro
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** The page images read here (the rest wait for their own builds). */
+// Not GIF yet: its header's screen size says nothing of its frames', which
+// the decoder reads in full (independent review: a "1x1" GIF decoded to
+// 225 million pixels). It waits with TIFF for S-414's whole-file check.
 export const OCR_TYPES: readonly string[] = Object.freeze([
   "image/jpeg",
   "image/png",
-  "image/gif",
   "image/webp",
 ]);
 /** The most pages one pass reads (a pass is one cron run, or one minute's timer). */
@@ -110,38 +114,48 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     return { read: 0, marked: 0, available: false };
   }
   const installed = new Set(found.languages);
+  const engineName = `tesseract ${found.version}`.slice(0, 60);
   let read = 0;
   let marked = 0;
   for (const want of wanted) {
     if (options.signal?.aborted === true) break;
-    const mark = async (problem: Parameters<typeof markWantedFileText>[2]): Promise<void> => {
-      await markWantedFileText(db, want, problem);
+    try {
+      const done = await readOne(want);
+      if (done === "read") read++;
+      else marked++;
+    } catch {
+      // One note's failure never holds up the rest: marked, tried again later.
+      await markWantedFileText(db, want, "failed").catch(() => undefined);
       marked++;
+    }
+  }
+  return { read, marked, available: true };
+
+  async function readOne(want: (typeof wanted)[number]): Promise<"read" | "marked"> {
+    const mark = async (problem: Parameters<typeof markWantedFileText>[2]) => {
+      await markWantedFileText(db, want, problem);
+      return "marked" as const;
     };
     if (
       want.requestedBy.startsWith("system:") &&
       (await fileHasText(db, want.organizationId, want.fileId))
     ) {
       await dropWantedFileText(db, want);
-      marked++;
-      continue;
+      return "marked";
     }
     if (want.bytes > OCR_MAX_BYTES) {
-      await mark("too_large");
-      continue;
+      return mark("too_large");
     }
     const header = await store
       .readContent(want.organizationId, want.sha256, want.bytes, HEADER_BYTES)
       .catch(() => undefined);
     if (header === undefined) {
       // The copy can't be reached now: nothing said about the image.
-      await mark("failed");
-      continue;
+      return mark("failed");
     }
     const size = imageDimensions(want.mediaType, header);
     if (size === undefined) {
-      await mark("unreadable");
-      continue;
+      return mark("unreadable");
     }
     if (
       size.width < 1 ||
@@ -150,18 +164,15 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
       size.height > OCR_MAX_SIDE ||
       size.width * size.height > OCR_MAX_PIXELS
     ) {
-      await mark("too_large");
-      continue;
+      return mark("too_large");
     }
     const languages = want.languages.split("+").filter((l) => installed.has(l));
     if (languages.length === 0) {
-      await mark("no_language");
-      continue;
+      return mark("no_language");
     }
     const result = await readCopy(options, want, languages.join("+"), engine.read);
     if (!result.ok) {
-      await mark(result.code);
-      continue;
+      return mark(result.code);
     }
     // A single image is one page, whatever the engine says.
     const pages = result.pages.filter((p) => p.page === 1).slice(0, 1);
@@ -187,22 +198,22 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
             text: page.text,
             source: "machine",
             languages: languages.join("+"),
-            engine: `tesseract ${found.version}`.slice(0, 60),
+            engine: engineName,
             confidence: page.confidence,
             public: before?.public ?? false,
             savedBy: "system:ocr",
           },
           before?.version ?? 0,
         );
-        if (!done.ok && done.code !== "person_kept") return false;
+        // Refused (a conflict, the file gone, or the guard): the statement
+        // failed, so nothing more is tried in this transaction.
+        if (!done.ok) return false;
       }
       await dropWantedFileText(tx, want);
       return true;
     });
-    if (saved) read++;
-    else await mark("failed");
+    return saved ? "read" : mark("failed");
   }
-  return { read, marked, available: true };
 }
 
 /** Copies the stored page to a private temporary file, reads it, and deletes it. */

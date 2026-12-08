@@ -16,6 +16,7 @@ import { csrfTokenFor, newSiteId, type UserId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   openDatabase,
+  publicOutputMarker,
   publicTermCountsForStaff,
   queueScan,
   readPublicPageTexts,
@@ -27,7 +28,7 @@ import {
 import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
-import { pngOf } from "../../service/src/images.fixtures.js";
+import { makeGif, pngOf } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { findTesseract, pagesFromTsv, readPageImage, type OcrResult } from "./ocr.js";
@@ -440,6 +441,56 @@ describe("page images wanting their text (T-117b)", () => {
     await onlyNotes();
   });
 
+  it("never hands a GIF, or a file a scan hasn't found clean, to the decoders (independent review)", async () => {
+    const gif = await upload(ids.ledger ?? "", makeGif(30, 20), "frames.gif");
+    const flagged = await upload(ids.ledger ?? "", pngOf(53, 20, new Uint8Array([6])), "f.png");
+    const waiting = await upload(ids.ledger ?? "", pngOf(54, 20, new Uint8Array([7])), "w.png");
+    await onlyNotes(gif, flagged, waiting);
+    const shaOf = async (id: string) =>
+      (
+        await w.db.rows<{ sha256: string }>(
+          sql`SELECT sha256 FROM public.stored_files WHERE id = ${id}::uuid`,
+        )
+      )[0]?.sha256 ?? "";
+    await w.db.transaction(async (tx) => {
+      const bad = await shaOf(flagged);
+      await queueScan(tx, w.a, bad);
+      await recordScanResult(
+        tx,
+        w.a,
+        bad,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+      await queueScan(tx, w.a, await shaOf(waiting));
+    });
+    const stand = standIn(() => ({ ok: true, pages: [] }));
+    expect(await pass(stand.engine)).toEqual({ read: 0, marked: 0, available: true });
+    expect(stand.asked).toEqual([]);
+    for (const id of [gif, flagged, waiting]) {
+      expect(await note(id)).toMatchObject({ attempts: 0, problem: null });
+    }
+    await onlyNotes();
+  });
+
+  it("keeps one note's failure from holding up the others", async () => {
+    const first = await upload(ids.ledger ?? "", pngOf(55, 20, new Uint8Array([8])), "a.png");
+    const second = await upload(ids.ledger ?? "", pngOf(56, 20, new Uint8Array([9])), "b.png");
+    await onlyNotes(first, second);
+    let calls = 0;
+    const stand = standIn(() => {
+      calls += 1;
+      if (calls === 1) throw new Error("an invented crash");
+      return { ok: true, pages: [{ page: 1, text: "Second invented page", confidence: 70 }] };
+    });
+    await pass(stand.engine);
+    expect(await note(first)).toMatchObject({ problem: "failed", attempts: 1 });
+    expect(await note(second)).toBeUndefined();
+    expect((await pageRow(second))?.text).toBe("Second invented page");
+    await onlyNotes();
+  });
+
   it("keeps each site's OCR languages, set only by people who manage the site", async () => {
     const url = `/api/sites/${w.a1}/ocr-languages`;
     expect((await send("GET", url, "reader")).json()).toEqual({ languages: "eng" });
@@ -609,6 +660,12 @@ describe("page text in search and on the public sites (T-117e)", () => {
     expect(doc?.text).toContain("1921 (checked)");
     expect(doc?.text).not.toContain("new invented words");
     expect(doc?.text).not.toContain("Libro inventado");
+    // Taking a page off the public side changes the marker, so the next
+    // background pass rebuilds the public search (independent review).
+    const before = await publicOutputMarker(w.db, w.a);
+    await w.db.execute(sql`UPDATE public.file_texts SET public = false
+      WHERE file_id = ${ids.page ?? ""}::uuid`);
+    expect(await publicOutputMarker(w.db, w.a)).not.toBe(before);
   });
 
   it("shows the item page's text, marked when a machine read it, as plain text", () => {

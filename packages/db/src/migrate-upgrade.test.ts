@@ -201,6 +201,11 @@ const COVERED = [
   // 0428 (S-290, O1; built as 0423) rewrites people_events' kind check with the grant
   // request kinds, wider: the seed's events pass through it.
   "0428_system_manager_grant_requests.sql",
+  // 0430 (T-117e, O8) adds a stored generated column to file_texts (0427,
+  // after the seed's schema): the database computes it for any rows there,
+  // and its only new check is the generated column's own (none to fail).
+  // Its trigger on stored_files fires on new rows only: the seed's files keep.
+  "0430_ocr.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

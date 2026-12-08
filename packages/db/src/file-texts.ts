@@ -274,7 +274,8 @@ export async function readFileTextReading(
 
 /**
  * Up to `limit` notes the pass may read now, oldest first, of files of the
- * given media types: never tried, or `failed` or `timeout` fewer than
+ * given media types that a virus scan found clean or that were stored with
+ * no scanner: never tried, or `failed` or `timeout` fewer than
  * `FILE_TEXT_ATTEMPTS` times and not in the last `retryAfterMs`. Across
  * organizations (the background job's own read).
  */
@@ -306,7 +307,12 @@ export async function wantedFileTexts(
     JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
     LEFT JOIN public.site_ocr_languages s
       ON s.organization_id = r.organization_id AND s.site_id = r.site_id
+    LEFT JOIN public.file_scans fs ON fs.organization_id = f.organization_id AND fs.sha256 = f.sha256
     WHERE f.media_type = ANY (${[...mediaTypes]}::text[])
+      -- Never handed to the decoders before a scan found it clean (or with
+      -- no scanner, never scanned): not pending, failed, infected or
+      -- released (independent review). A pending one waits for its scan.
+      AND (fs.sha256 IS NULL OR (fs.state = 'clean' AND fs.released_at IS NULL))
       AND (w.problem IS NULL
            OR (w.problem IN ('failed', 'timeout') AND w.attempts < ${FILE_TEXT_ATTEMPTS}
                AND w.tried_at < clock_timestamp() - make_interval(secs => ${retryAfterMs / 1000})))

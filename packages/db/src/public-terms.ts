@@ -561,7 +561,16 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
          FROM public.record_site_showings WHERE organization_id = ${org}::uuid),
       -- T-132a (D-391): assets whose files are hidden from the public.
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
-         FROM public.hidden_assets WHERE organization_id = ${org}::uuid)
+         FROM public.hidden_assets WHERE organization_id = ${org}::uuid),
+      -- T-117e (D-402): page text marked public (a page taken off, or read
+      -- again by machine, leaves the public search at the next pass), and
+      -- the scans and holds that decide which files' text may show.
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.file_texts WHERE organization_id = ${org}::uuid AND public),
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.file_scans WHERE organization_id = ${org}::uuid),
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.stored_file_holds WHERE organization_id = ${org}::uuid)
     ) AS marker`);
   return row?.marker ?? "";
 }
