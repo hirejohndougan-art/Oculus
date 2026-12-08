@@ -26,6 +26,7 @@ import {
   sizeText,
   type FileListReply,
 } from "./FilesPanel";
+import { ExistingScans } from "./ExistingScans";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
 
@@ -109,6 +110,7 @@ export function ItemFiles(props: Props) {
   });
   const [adding, setAdding] = useState<readonly Adding[]>([]);
   const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const nextKey = useRef(1);
 
   const template = scanTemplateFor(templates.data ?? [], props.templateKey);
@@ -229,6 +231,15 @@ export function ItemFiles(props: Props) {
                 Add files
               </Button>
             </FileTrigger>
+            <Button
+              variant="secondary"
+              expanded={choosing}
+              onPress={() => {
+                setChoosing((on) => !on);
+              }}
+            >
+              Choose files already in Oculus
+            </Button>
             {props.camera === true ? (
               <FileTrigger
                 allowsMultiple
@@ -246,6 +257,14 @@ export function ItemFiles(props: Props) {
             ) : null}
           </div>
         )
+      ) : null}
+      {props.canAdd && choosing ? (
+        <ExistingScans
+          siteId={siteId}
+          recordId={recordId}
+          linked={new Set((scans.data?.scans ?? []).map((s) => s.id))}
+          onLinked={() => queries.invalidateQueries({ queryKey: scansKey(recordId) })}
+        />
       ) : null}
       {adding.length === 0 ? null : (
         <ul className={styles.uploads} aria-label="Files being added">
