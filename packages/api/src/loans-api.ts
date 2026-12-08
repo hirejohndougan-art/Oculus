@@ -688,6 +688,11 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
  *   reading room now (the researcher's name only for those who may see
  *   that reading room's researchers).
  *
+ * Copies made (T-198c, D-362):
+ * - `GET /api/copies[?researcherId=…&recordId=…]`: the newest first.
+ * - `POST /api/researchers/:id/copies` `{ copy: { recordId, method, madeBy,
+ *   count, madeOn?, use?, feeAmount?, feeCurrency?, note? } }` (201).
+ *
  * Every value in a reply is data: nothing here is rendered as markup.
  * Private data about real people: never cached (the server's staff replies
  * are `no-store`).
@@ -843,6 +848,31 @@ export function researcherApiRoutes(shared: Shared): OculusRoute[] {
         return result.ok ? result.value : refused(result, reply, log);
       }),
     })),
+    {
+      method: "GET",
+      path: "/api/copies",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { researcherId, recordId } = request.query;
+        const result = await service.copies(context, {
+          ...(researcherId === undefined ? {} : { researcherId }),
+          ...(recordId === undefined ? {} : { recordId }),
+        });
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/researchers/:id/copies",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["copy"], reply);
+        if (extra) return extra;
+        const result = await service.recordCopy(context, id(request), plainObject(body.copy));
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
     {
       method: "GET",
       path: "/api/records/:id/reading-room",

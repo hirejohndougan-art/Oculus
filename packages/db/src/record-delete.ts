@@ -403,7 +403,7 @@ export async function deleteRecord(
         issue(
           ["recordId"],
           "in_reading_room",
-          "Researchers asked for this record in a reading room. The record is kept while those requests are.",
+          "Researchers asked for or copied this record in a reading room. The record is kept while those requests and copies are.",
         ),
       );
     }
@@ -537,7 +537,7 @@ async function exhibitionUses(
   return { shown: row?.shown === true, curator: row?.curator === true };
 }
 
-/** Whether reading-room requests name the record (record deletion, T-198b). */
+/** Whether reading-room requests or copies name the record (record deletion, T-198b, T-198c). */
 async function readingRoomUses(
   db: Queryable,
   organizationId: OrganizationId,
@@ -546,6 +546,9 @@ async function readingRoomUses(
   if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
   const rows = await db.rows<{ one: number }>(sql`
     SELECT 1 AS one FROM public.reading_room_checkouts
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    UNION ALL
+    SELECT 1 FROM public.reading_room_copies
     WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
     LIMIT 1`);
   return rows.length > 0;

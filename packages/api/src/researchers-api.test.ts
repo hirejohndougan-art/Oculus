@@ -471,6 +471,111 @@ describe("requests and checkouts (T-198b, D-352)", () => {
     expect(JSON.stringify(all)).toContain(far);
   });
 
+  it("notes copies a researcher took or ordered, for researcher staff of the reading room only (T-198c)", async () => {
+    const made = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Quinn Invented" }),
+    });
+    const id = (made.json.researcher as { id: string }).id;
+    const record = await box("Invented box 31");
+    const noted = await call("POST", `/api/researchers/${id}/copies`, "manager", {
+      copy: {
+        recordId: record,
+        method: "photo",
+        madeBy: "researcher",
+        count: 12,
+        use: "publication",
+        feeAmount: "15.00",
+        feeCurrency: "USD",
+        note: "Permission letter sent.",
+      },
+    });
+    expect(noted.status, noted.body).toBe(201);
+    expect(noted.json.recordHidden).toBe(false);
+    expect((noted.json.copy as { count: number }).count).toBe(12);
+    expect(noted.json.researcherName).toBe("Quinn Invented");
+    // Checked: a fee needs its currency; no future day; a whole count.
+    for (const [copy, code] of [
+      [
+        { recordId: record, method: "scan", madeBy: "staff", count: 1, feeAmount: "2" },
+        "fee_incomplete",
+      ],
+      [{ recordId: record, method: "scan", madeBy: "staff", count: 0 }, "invalid_count"],
+      [{ recordId: record, method: "fax", madeBy: "staff", count: 1 }, "invalid_method"],
+      [
+        { recordId: record, method: "scan", madeBy: "staff", count: 1, madeOn: "2999-01-01" },
+        "future_date",
+      ],
+      [
+        { recordId: record, method: "scan", madeBy: "staff", count: 1, price: 3 },
+        "invalid_request",
+      ],
+    ] as const) {
+      const r = await call("POST", `/api/researchers/${id}/copies`, "manager", { copy });
+      expect(r.status).toBe(422);
+      expect(r.body).toContain(code);
+    }
+    // A record out of sight is the unknown record.
+    const far = await box("Invented Site Two box 31", w.a2);
+    const hidden = await call("POST", `/api/researchers/${id}/copies`, "manager", {
+      copy: { recordId: far, method: "scan", madeBy: "staff", count: 1 },
+    });
+    expect(hidden.status).not.toBe(201);
+    // Listed by researcher and by record; nobody else sees them.
+    const mine = await call("GET", `/api/copies?researcherId=${id}`, "manager");
+    expect((mine.json.copies as unknown[]).length).toBe(1);
+    const byRecord = await call("GET", `/api/copies?recordId=${record}`, "manager");
+    expect(byRecord.body).toContain("Quinn Invented");
+    for (const who of ["cataloger", "donor", "otherManager"]) {
+      const r = await call("GET", `/api/copies?researcherId=${id}`, who);
+      expect(r.status, who).not.toBe(200);
+      const all = await call("GET", "/api/copies", who);
+      expect(all.body, who).not.toContain("Quinn");
+      expect(
+        (
+          await call("POST", `/api/researchers/${id}/copies`, who, {
+            copy: { recordId: record, method: "scan", madeBy: "staff", count: 1 },
+          })
+        ).status,
+        who,
+      ).not.toBe(201);
+    }
+    // The record is kept while its copies are noted.
+    const me = { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 };
+    const read = await w.service.readRecord(me, record as never);
+    if (!read.ok) throw new Error("unread");
+    const gone = await w.service.deleteRecord(me, record as never, {
+      expectedVersion: read.value.version,
+    });
+    expect(gone.ok ? [] : gone.issues.map((i) => i.code)).toContain("in_reading_room");
+    // Deleting the researcher on request takes their copies with them.
+    const del = await call("DELETE", `/api/researchers/${id}`, "manager");
+    expect(del.status, del.body).toBe(200);
+    const [left] = await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.reading_room_copies WHERE researcher_id = ${id}::uuid`);
+    expect(left?.n).toBe(0);
+  });
+
+  it("the database never changes a copies entry", async () => {
+    const made = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Rue Invented" }),
+    });
+    const id = (made.json.researcher as { id: string }).id;
+    const record = await box("Invented box 32");
+    const noted = await call("POST", `/api/researchers/${id}/copies`, "manager", {
+      copy: { recordId: record, method: "scan", madeBy: "staff", count: 3 },
+    });
+    const copyId = (noted.json.copy as { id: string }).id;
+    await expect(
+      w.db.execute(sql`UPDATE public.reading_room_copies SET recorded_at = now()
+                       WHERE id = ${copyId}::uuid`),
+    ).rejects.toThrow();
+    await expect(
+      w.db.execute(sql`UPDATE public.reading_room_copies
+                       SET definition = jsonb_set(definition, '{count}', '4')
+                       WHERE id = ${copyId}::uuid`),
+    ).rejects.toThrow();
+  });
+
   it("the database keeps a checkout's steps whoever writes", async () => {
     const [row] = await w.db.rows<{ id: string }>(sql`
       SELECT id::text AS id FROM public.reading_room_checkouts WHERE status = 'requested' LIMIT 1`);
