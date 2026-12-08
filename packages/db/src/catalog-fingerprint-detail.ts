@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0419_items_in_collections.sql";
+export const CATALOG_DETAIL_MIGRATION = "0420_file_texts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -65,6 +65,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "42917dc3729b83a4",
     file_store_binding: "69d8dfac8978b208",
     file_store_epochs: "09eb08788329a16d",
+    file_texts: "7f97a8fcaa7a382b",
     former_identifiers: "7d24389393f504ae",
     gift_designations: "ddbcc2246a0d2036",
     gift_versions: "783379b861c9c4ed",
@@ -245,6 +246,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "2f68fc90ca8b00c4",
     file_store_binding: "2e61c9992aca80b0",
     file_store_epochs: "3193ac2e6e85883c",
+    file_texts: "a09095383be8bbb4",
     former_identifiers: "d93e4c0e019afa0b",
     gift_designations: "d98a70b83194dde6",
     gift_versions: "1cdf49c8971c0637",
@@ -423,6 +425,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "7730c0e9db4da5c0",
     file_store_binding: "d6144bffe1d826ee",
     file_store_epochs: "ad54d65c9272c1bd",
+    file_texts: "5dc562d2c545b708",
     former_identifiers: "18d354224e674cd7",
     gift_designations: "c9d5b5ca925da40c",
     gift_versions: "9ab204a643fd3ab1",
@@ -599,6 +602,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "9e9d06f66d10588b",
     file_store_binding: "07de489921e24ff6",
     file_store_epochs: "edd806818163e18b",
+    file_texts: "f4ef1945a36bba66",
     former_identifiers: "e9447b58853b246e",
     gift_designations: "5c8597ce307fcc7c",
     gift_versions: "35b90f3b5051f3e4",
@@ -769,6 +773,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans_stamp: "e5965f15c201d566",
     file_store_epochs_stamp: "7b05b3043d09a3c4",
     file_store_fingerprint: "085f541794e43385",
+    file_texts_guard: "62afc2c113365caf",
     gift_designations_guard: "f668e23b2716f0d6",
     gifts_after: "9e5dd3084bcfc30e",
     gifts_guard: "78d2b872e2e07deb",
@@ -1023,6 +1028,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans: "6787a8dcf9e9fee3",
     file_store_binding: "4d8b15344ab5913c",
     file_store_epochs: "bfb515587e5988d2",
+    file_texts: "be772083dbf6aa85",
     former_identifiers: "221f8b70f6e3efc4",
     gift_designations: "9085ada9b1bea45f",
     gifts: "4c80e2768aecdd5f",

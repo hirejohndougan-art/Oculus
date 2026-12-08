@@ -135,6 +135,8 @@ export function cleanPageText(value: unknown): string | undefined {
   return value
     .normalize("NFC")
     .replace(/\r\n?/g, "\n")
+    // Control characters are what this takes out (the table refuses them too).
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
     .replace(/[ \t]+$/gm, "")
     .replace(/^\n+|\n+$/g, "");

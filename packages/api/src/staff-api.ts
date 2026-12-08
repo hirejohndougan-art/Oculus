@@ -251,6 +251,7 @@ import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import {
   collectionEventApiRoutes,
   recordingTrackApiRoutes,
+  fileTextApiRoutes,
   deaccessionApiRoutes,
   exhibitionApiRoutes,
   loanApiRoutes,
@@ -1001,7 +1002,9 @@ export function refused(
         (i.code === "unknown_role" && onPath(i, "key")) ||
         // A recording's file and track out of sight or missing alike (T-141c).
         (i.code === "unknown_file" && onPath(i, "fileId")) ||
-        (i.code === "unknown_track" && onPath(i, "trackId")),
+        (i.code === "unknown_track" && onPath(i, "trackId")) ||
+        // A page with no text, or no such page, as any missing thing (T-117a).
+        (i.code === "no_text" && onPath(i, "page")),
     )
   ) {
     throw new Refusal(404, "not_found");
@@ -3150,6 +3153,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // A recording's captions, subtitles, descriptions and chapters (T-141c, D-363).
     ...recordingTrackApiRoutes({ service, log, signedIn }),
+    ...fileTextApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
     ...deaccessionApiRoutes({ service, log, signedIn }),

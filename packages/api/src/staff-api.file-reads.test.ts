@@ -1699,3 +1699,162 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     expect((await send(url, { as: "cataloger", to })).status).toBe(200);
   }, 30_000);
 });
+
+describe("the text on a file's pages (T-117a, D-384)", () => {
+  let asset: string;
+  let scan: string;
+  const put = (body: unknown, headers: Record<string, string>) => ({
+    method: "PUT",
+    body: Buffer.from(JSON.stringify(body)),
+    headers: { "content-type": "application/json", ...headers },
+  });
+  const page = (n: number | string) => `${fileUrl(asset, scan, "text")}/${String(n)}`;
+
+  beforeAll(async () => {
+    asset = await makeAs(w, w.a, w.a1, assetDraft("An invented typed letter"));
+    scan = await add(asset, makeJpeg(30, 40), "letter page.jpg");
+  });
+
+  it("saves a person's text for a page, lists it, reads it back with its version, and keeps it plain", async () => {
+    expect((await send(page(1), { as: "reader" })).status).toBe(404);
+    const made = await send(page(1), {
+      as: "cataloger",
+      ...put(
+        { text: { text: "Dear Sir,\r\n  Café \u0007opens.  \r\n\r\n", languages: ["eng"] } },
+        { "if-none-match": "*" },
+      ),
+    });
+    expect(made.status, made.text).toBe(200);
+    expect(made.headers.etag).toBe('"v1"');
+    expect(made.json.page).toMatchObject({ page: 1, source: "person", public: false, version: 1 });
+    const list = await send(fileUrl(asset, scan, "text"), { as: "reader" });
+    expect(list.status).toBe(200);
+    expect(list.json.pages).toMatchObject([{ page: 1, languages: "eng", length: 23 }]);
+    expect(JSON.stringify(list.json)).not.toContain("Dear Sir");
+    const read = await send(page(1), { as: "reader" });
+    expect(read.headers.etag).toBe('"v1"');
+    expect((read.json.page as { text: string }).text).toBe("Dear Sir,\n  Café opens.");
+    // A second "new" save of the same page, and a stale version, are conflicts.
+    const again = await send(page(1), {
+      as: "cataloger",
+      ...put({ text: { text: "x", languages: "eng" } }, { "if-none-match": "*" }),
+    });
+    expect(again.status).toBe(412);
+    const fixed = await send(page(1), {
+      as: "cataloger",
+      ...put(
+        { text: { text: "Dear Sir, Café opens.", languages: "eng+spa" } },
+        { "if-match": '"v1"' },
+      ),
+    });
+    expect(fixed.status, fixed.text).toBe(200);
+    expect(fixed.headers.etag).toBe('"v2"');
+    const stale = await send(page(1), {
+      as: "cataloger",
+      ...put({ text: { text: "y", languages: "eng" } }, { "if-match": '"v1"' }),
+    });
+    expect(stale.status).toBe(412);
+  });
+
+  it("publishes a page's text only for people who may publish records", async () => {
+    const byCataloger = await send(page(1), {
+      as: "cataloger",
+      ...put(
+        { text: { text: "Dear Sir", languages: "eng", public: true } },
+        { "if-match": '"v2"' },
+      ),
+    });
+    expect(byCataloger.status).toBe(403);
+    const byManager = await send(page(1), {
+      as: "manager",
+      ...put(
+        { text: { text: "Dear Sir", languages: "eng", public: true } },
+        { "if-match": '"v2"' },
+      ),
+    });
+    expect(byManager.status, byManager.text).toBe(200);
+    expect(byManager.json.page).toMatchObject({ public: true, version: 3 });
+    // Left out, `public` stays as it was: a cataloger's correction keeps it published.
+    const kept = await send(page(1), {
+      as: "cataloger",
+      ...put({ text: { text: "Dear Sir,", languages: "eng" } }, { "if-match": '"v3"' }),
+    });
+    expect(kept.status, kept.text).toBe(200);
+    expect(kept.json.page).toMatchObject({ public: true, version: 4 });
+  });
+
+  it("refuses bad text, pages an image doesn't have, files that aren't pages, and unseen ones alike", async () => {
+    const bad: [Record<string, unknown>, number][] = [
+      [{ text: 7, languages: "eng" }, 422],
+      [{ text: "x".repeat(100_001), languages: "eng" }, 422],
+      [{ text: "x", languages: "english" }, 422],
+      [{ text: "x", languages: ["eng", "eng"] }, 422],
+      [{ text: "x", languages: ["eng", "spa", "fra", "deu", "ita"] }, 422],
+      [{ text: "x", languages: "eng", public: "yes" }, 422],
+      [{ text: "x", languages: "eng", source: "machine" }, 422],
+    ];
+    for (const [text, status] of bad) {
+      const r = await send(page(2), {
+        as: "cataloger",
+        ...put({ text }, { "if-none-match": "*" }),
+      });
+      expect(r.status, JSON.stringify(text).slice(0, 80)).toBe(status);
+    }
+    // A JPEG is one page.
+    const second = await send(page(2), {
+      as: "cataloger",
+      ...put({ text: { text: "x", languages: "eng" } }, { "if-none-match": "*" }),
+    });
+    expect(second.status).toBe(422);
+    expect(JSON.stringify(second.json)).toContain("invalid_page");
+    for (const who of ["reader", "scanner"]) {
+      const r = await send(page(1), {
+        as: who,
+        ...put({ text: { text: "x", languages: "eng" } }, { "if-match": '"v4"' }),
+      });
+      expect(r.status, who).toBe(403);
+    }
+    const hidden = [
+      await send(page(1), { as: "other" }),
+      await send(page(1), { as: "stranger" }),
+      await send(page(1), { as: "donor" }),
+      await send(`${fileUrl(asset, newRecordId(), "text")}/1`, { as: "cataloger" }),
+      await send(`${fileUrl(newRecordId(), scan, "text")}/1`, { as: "cataloger" }),
+      await send(`${fileUrl(ids.a1 ?? "", scan, "text")}/1`, { as: "cataloger" }),
+      await send(page(0), { as: "cataloger" }),
+      await send(page("one"), { as: "cataloger" }),
+      await send(page(9), { as: "cataloger" }),
+    ];
+    const [first] = hidden;
+    if (first === undefined) throw new Error("no replies");
+    for (const r of hidden) expect(shape(r)).toEqual(shape(first));
+    expect(first.status).toBe(404);
+    const svg = await add(asset, ACTIVE.svg ?? Buffer.alloc(0), "drawing.svg");
+    const onSvg = await send(`${fileUrl(asset, svg, "text")}/1`, {
+      as: "cataloger",
+      ...put({ text: { text: "x", languages: "eng" } }, { "if-none-match": "*" }),
+    });
+    expect(onSvg.status).toBe(422);
+    expect((await send(page(1), { ...put({ text: {} }, { "if-match": '"v4"' }) })).status).toBe(
+      401,
+    );
+  });
+
+  it("keeps a person's text from a machine's reading, and goes with its file", async () => {
+    await expect(
+      w.db.execute(sql`UPDATE public.file_texts SET source = 'machine', engine = 'invented 1'
+        WHERE organization_id = ${w.a}::uuid AND file_id = ${scan}::uuid AND page = 1`),
+    ).rejects.toMatchObject({ constraint: "file_texts_person_kept" });
+    const [row] = await w.db.rows<{ version: number; saved_at: string }>(
+      sql`SELECT version FROM public.file_texts WHERE file_id = ${scan}::uuid AND page = 1`,
+    );
+    expect(row?.version).toBe(4);
+    await w.db.execute(
+      sql`DELETE FROM public.stored_files WHERE organization_id = ${w.a}::uuid AND id = ${scan}::uuid`,
+    );
+    const [left] = await w.db.rows<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM public.file_texts WHERE file_id = ${scan}::uuid`,
+    );
+    expect(left?.n).toBe(0);
+  });
+});
