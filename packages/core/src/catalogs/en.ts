@@ -47,6 +47,8 @@ export const EN: MessageCatalog = Object.freeze({
   "hidden.problem.not_an_asset": "Only a digital asset's files are hidden from the public.",
   "hidden.call.hide": "hide its files from the public",
   "hidden.call.show": "show its files to the public again",
+  // The public pages' placeholder for it (T-132c, D-404): these words only.
+  "public.in_person": "Available to view in person",
   // The audit trail's lines for it (T-132b).
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",

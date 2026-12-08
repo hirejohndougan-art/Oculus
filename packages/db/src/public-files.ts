@@ -183,3 +183,44 @@ export async function readSharedScanFiles(
     });
   });
 }
+
+/**
+ * The published digital asset hidden from the public that stands for
+ * `recordId` on the site (T-132c, D-404; `public_hidden_asset_for`, 0431):
+ * the record itself when it is one, else the first such asset representing
+ * it; `undefined` when there is none (or an ID is malformed). Its files are
+ * never served (D-391); the public pages draw "Available to view in person"
+ * in their place, after reading the asset's own public output
+ * (`readPublicRecord`), as they do before its files. One statement through
+ * the public reader, under `timeLimitMs`.
+ */
+export async function readPublicHiddenAsset(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<RecordId | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    return undefined;
+  }
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string | null }>(sql`
+      SELECT public.public_hidden_asset_for(${organizationId}::uuid, ${siteId}::uuid,
+        ${recordId}::uuid)::text AS id`);
+    const id = rows[0]?.id;
+    return typeof id === "string" && isRecordId(id) ? id : undefined;
+  });
+}

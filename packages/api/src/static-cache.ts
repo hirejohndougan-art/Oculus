@@ -52,6 +52,7 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site.css",
   "/site/zoom.js",
   "/site/search.js",
+  "/site/in-person.css",
 ]);
 
 /** Fixed files, the same for every site and every visitor (fonts, artifact icons, the Oculus icon). */

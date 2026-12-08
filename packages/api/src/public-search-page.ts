@@ -50,6 +50,7 @@ import {
 } from "@oculus/db";
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
 import { dateWords, typeWords } from "./public-words.js";
+import { inPersonHtml } from "./public-item-parts.js";
 
 /** The two views of a search's hits. */
 export type SearchView = "browse" | "research";
@@ -447,6 +448,8 @@ export interface ResultEntry {
   readonly collection?: string;
   readonly fileId?: string;
   readonly pictureOf?: string;
+  /** No picture shown because a hidden asset stands for it (T-132c). */
+  readonly inPerson?: boolean;
 }
 
 /** What the no-results page offers instead (S-203 part 6): public values only. */
@@ -885,15 +888,17 @@ function researchTable(entries: readonly ResultEntry[]): SafeHtml {
         return html`<tr>
           <td class="rt-thumb">
             ${
-              e.fileId === undefined
-                ? html`<span class="rt-empty" aria-hidden="true"></span>`
-                : html`<img
-                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"
-                    alt=""
-                    loading="lazy"
-                    width="64"
-                    height="48"
-                  />`
+              e.fileId === undefined && e.inPerson === true
+                ? inPersonHtml(e.id, "thumb")
+                : e.fileId === undefined
+                  ? html`<span class="rt-empty" aria-hidden="true"></span>`
+                  : html`<img
+                      src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"
+                      alt=""
+                      loading="lazy"
+                      width="64"
+                      height="48"
+                    />`
             }
           </td>
           <td>

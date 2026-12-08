@@ -117,6 +117,7 @@ import {
   TimeLimitError,
   readPublicRecord,
   listScanCandidates,
+  readPublicHiddenAsset,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
@@ -218,6 +219,12 @@ export interface PublicItemView {
   readonly contentsPage?: number;
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
   readonly tab?: "about" | "details";
+  /**
+   * A published asset standing for it (itself, or a scan of it) is hidden
+   * from the public (T-132c, D-404): with no picture to show, the page draws
+   * "Available to view in person".
+   */
+  readonly inPerson?: boolean;
 }
 
 /** A file's IIIF image service as an item page shows it (T-058d, D-163). */
@@ -2041,6 +2048,39 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 });
               }
             }
+            // No picture to show: "Available to view in person" when a
+            // published asset standing for it is hidden (T-132c, D-404),
+            // that asset's own public output read first (a held scan is
+            // never hinted at).
+            let inPerson = false;
+            if (!shownFiles.some((f) => f.image !== undefined)) {
+              try {
+                const assetId = await readPublicHiddenAsset(
+                  options.db,
+                  site.organizationId,
+                  site.siteId,
+                  id,
+                  limit,
+                );
+                inPerson =
+                  assetId !== undefined &&
+                  (assetId === id ||
+                    (
+                      await readPublicRecord(
+                        options.db,
+                        site.organizationId,
+                        site.siteId,
+                        assetId,
+                        {
+                          baseUrl: `${site.origin}/records/`,
+                          ...limit,
+                        },
+                      )
+                    ).ok);
+              } catch {
+                // The page still shows the record itself.
+              }
+            }
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
@@ -2049,6 +2089,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               files: shownFiles,
               ...(tab === undefined ? {} : { tab }),
               ...(partOf === undefined ? {} : { partOf }),
+              ...(inPerson ? { inPerson } : {}),
             });
             if (shown !== undefined) return shown;
           }
