@@ -92,10 +92,12 @@ export function exitApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["exit"], reply);
+        const extra = onlyKeys(body, ["exit", "returnIntake"], reply);
         if (extra) return extra;
+        // S-342: `returnIntake: true` also marks the intake it returns returned.
         const result = await service.saveExit(context, idOf(request), body.exit, {
           expectedVersion,
+          ...(body.returnIntake === undefined ? {} : { returnIntake: body.returnIntake }),
         });
         if (!result.ok) {
           missing(result);
