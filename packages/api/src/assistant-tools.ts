@@ -142,6 +142,14 @@ const draftShape = (draft: unknown): Record<string, unknown> => {
 };
 
 const RECORD_ID = { type: "string", description: "A record's ID (a UUID)." };
+/** The most places list_containers lists in one answer. */
+const MAX_LISTED_LOCATIONS = 1000;
+/** A refusal the tool makes itself, shaped as the service's. */
+const refused = (code: string, message: string): ToolOutcome => ({
+  ok: false,
+  code,
+  issues: [{ path: [], code, message }],
+});
 const SITE_ID = { type: "string", description: "A site's ID (a UUID), from list_sites." };
 const VERSION = {
   type: "integer",
@@ -502,6 +510,186 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         await addStarterLinks(service, context, {
           ...(typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {}),
           expectedTemplateVersion: input.templateVersion,
+        }),
+      ),
+  },
+  // -- Boxes and folders (S-371c, D-372) -------------------------------------
+  // The admin's storage operations, with their permission checks: reading
+  // takes records.view, making a box takes records.edit, on a whole-catalog
+  // grant on some site (they are the organization's, used by every site);
+  // putting a record in one takes records.edit on its home site's catalog.
+  {
+    name: "list_containers",
+    description:
+      'The organization\'s storage: the levels (such as Room, Shelf, Box, Folder) and its places, boxes and folders, each with its ID, path ("Archive room › Shelf A › Box 12"), level, the place it sits in (parentId) and, for a container, its type and number. Staff only. Use the IDs with create_container and put_in_container.',
+    input_schema: schema({
+      containersOnly: {
+        type: "boolean",
+        description: "Only boxes, folders and other containers (default false: every place).",
+      },
+    }),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context, input) => {
+      const read = await service.readStorage(context);
+      if (!read.ok) return outcome(read);
+      const { levels, locations } = read.value;
+      const byId = new Map(locations.map((l) => [l.location.id as string, l.location]));
+      const path = (id: string): string => {
+        const names: string[] = [];
+        const seen = new Set<string>();
+        for (let at = byId.get(id); at !== undefined && !seen.has(at.id);) {
+          seen.add(at.id);
+          names.unshift(at.name);
+          at = at.parentId === undefined ? undefined : byId.get(at.parentId);
+        }
+        return names.join(" › ");
+      };
+      const listed = locations.filter(
+        (l) => input.containersOnly !== true || l.location.container === true,
+      );
+      return {
+        ok: true,
+        value: {
+          levels: levels.levels,
+          count: listed.length,
+          locations: listed.slice(0, MAX_LISTED_LOCATIONS).map(({ location: l, version }) => ({
+            id: l.id,
+            name: l.name,
+            path: path(l.id),
+            kind: l.kind,
+            ...(l.level === undefined ? {} : { level: l.level, levelName: levels.levels[l.level] }),
+            ...(l.parentId === undefined ? {} : { parentId: l.parentId }),
+            container: l.container === true,
+            ...(l.containerType === undefined ? {} : { containerType: l.containerType }),
+            ...(l.indicator === undefined ? {} : { indicator: l.indicator }),
+            ...(l.barcode === undefined ? {} : { barcode: l.barcode }),
+            version,
+          })),
+          ...(listed.length > MAX_LISTED_LOCATIONS
+            ? { more: `Only the first ${String(MAX_LISTED_LOCATIONS)} are listed.` }
+            : {}),
+        },
+      };
+    },
+  },
+  {
+    name: "create_container",
+    description:
+      "Makes a box, folder or other container in the organization's storage, as the admin's Storage screen does: its name (unique among the places beside it, such as \"Box 12\"), its type (Box, Folder, Oversize folder, Map drawer, Shelf, or the organization's own), its number or letter, and the place or box it sits in (parentId, from list_containers; a folder's parent is its box). Its level is one below its parent's, or, at the top, the storage level named like its type; give level to choose another.",
+    input_schema: schema(
+      {
+        name: { type: "string", description: 'The label, such as "Box 12" or "Folder 3".' },
+        containerType: { type: "string", description: "Box, Folder, or another container type." },
+        indicator: {
+          type: "string",
+          description: 'Its number or letter, such as "12" (optional).',
+        },
+        parentId: {
+          type: "string",
+          description: "The place or container it sits in, from list_containers (optional).",
+        },
+        level: {
+          type: "integer",
+          minimum: 0,
+          description: "The storage level's index from list_containers' levels (optional).",
+        },
+        barcode: { type: "string", description: "Its barcode (optional)." },
+        note: { type: "string", description: "A staff note (optional)." },
+      },
+      ["name", "containerType"],
+    ),
+    kind: "change",
+    summary: (input) => ({ parentId: str(input, "parentId") }),
+    run: async (service, context, input) => {
+      let level: unknown = input.level;
+      if (level === undefined) {
+        const read = await service.readStorage(context);
+        if (!read.ok) return outcome(read);
+        const parent =
+          typeof input.parentId === "string"
+            ? read.value.locations.find((l) => l.location.id === input.parentId)?.location
+            : undefined;
+        if (typeof input.parentId === "string" && parent === undefined) {
+          return refused("unknown_location", "There is no such place; list_containers gives IDs.");
+        }
+        if (parent !== undefined) {
+          level = parent.level === undefined ? undefined : parent.level + 1;
+        } else if (typeof input.containerType === "string") {
+          const wanted = input.containerType.trim().toLowerCase();
+          const at = read.value.levels.levels.findIndex((n) => n.trim().toLowerCase() === wanted);
+          level = at < 0 ? undefined : at;
+        }
+        if (level === undefined) {
+          return refused(
+            "level_required",
+            "Give level (an index into list_containers' levels): it can't be found from the parent or type.",
+          );
+        }
+      }
+      return outcome(
+        await service.saveStorageLocation(
+          context,
+          null,
+          {
+            kind: "storage",
+            name: input.name,
+            level,
+            container: true,
+            containerType: input.containerType,
+            ...(input.parentId === undefined ? {} : { parentId: input.parentId }),
+            ...(input.indicator === undefined ? {} : { indicator: input.indicator }),
+            ...(input.barcode === undefined ? {} : { barcode: input.barcode }),
+            ...(input.note === undefined ? {} : { note: input.note }),
+          },
+          { expectedVersion: 0 },
+        ),
+        (saved) => ({ id: saved.location.id, version: saved.version, location: saved.location }),
+      );
+    },
+  },
+  {
+    name: "put_in_container",
+    description:
+      'Puts up to 25 records in a box or folder (records whose home site\'s catalog you may edit), as of a day: each becomes the record\'s normal place, kept in its storage history. A record already in it, or in a folder inside it, is left; one moved after that day or away on loan is refused. Give check: true to see what would happen without saving. Each record\'s outcome is listed ("moved", "unchanged" or "refused" with why).',
+    input_schema: schema(
+      {
+        containerId: {
+          type: "string",
+          description: "The box or folder's ID, from list_containers.",
+        },
+        recordIds: {
+          type: "array",
+          items: RECORD_ID,
+          minItems: 1,
+          maxItems: 25,
+          description: "The records to put in it.",
+        },
+        movedOn: { type: "string", description: "The day, YYYY-MM-DD." },
+        position: {
+          type: "string",
+          description: 'Where in it, such as "Folder 3" (optional).',
+        },
+        note: { type: "string", description: "A note for the storage history (optional)." },
+        check: { type: "boolean", description: "true: only say what would happen." },
+      },
+      ["containerId", "recordIds", "movedOn"],
+    ),
+    kind: "change",
+    summary: (input) => ({
+      containerId: str(input, "containerId"),
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+    }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.containerBatchMove(context, {
+          action: "into",
+          containerId: input.containerId,
+          recordIds: input.recordIds,
+          movedOn: input.movedOn,
+          ...(input.position === undefined ? {} : { position: input.position }),
+          ...(input.note === undefined ? {} : { note: input.note }),
+          ...(input.check === undefined ? {} : { check: input.check }),
         }),
       ),
   },
