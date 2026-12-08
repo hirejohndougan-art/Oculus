@@ -2,7 +2,8 @@
  * Many containers at once (T-133f2, on T-133f1's routes): every box with
  * its place, type, indicator, barcode and profile; pick some and give them
  * one profile, one place or one type in a single save (all or none);
- * merge one box into another; download the list as CSV. Staff-only.
+ * merge one box into another; download the list as CSV; print labels for
+ * the picked ones (T-133d). Staff-only.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -16,6 +17,7 @@ import { Choice, TextInput } from "../records/controls";
 import { containerPath } from "./Container";
 import { errorText } from "./Storage";
 import { boxCsv, boxRows, pathOf, type BoxRow } from "./boxList";
+import { LabelPrinter } from "./Labels";
 import {
   STORAGE_KEY,
   STORAGE_NOT_PERMITTED,
@@ -295,6 +297,13 @@ function Boxes(props: { readonly view: StorageView }) {
               </Button>
             </div>
           </fieldset>
+          <LabelPrinter
+            title={`Print labels for the ${String(picked.size)} picked container${picked.size === 1 ? "" : "s"}`}
+            help="Each one's name, where it is, its container profile and its barcode."
+            locationIds={rows.filter((r) => picked.has(r.location.id)).map((r) => r.location.id)}
+            recordIds={[]}
+            fileName="container labels"
+          />
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>Merge one container into another</legend>
             <Choice label="Empty this one" value={from} options={options} onChange={setFrom} />

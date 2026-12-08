@@ -31,6 +31,7 @@
  *   person is invited to, which the inviter chose.
  */
 import { normalizeEmail } from "@oculus/core";
+import { CRON_FIX } from "./update-git-status.js";
 
 /** Which message: also the log's `operation` (never the address or token). */
 export type MailKind =
@@ -44,7 +45,8 @@ export type MailKind =
   | "deed_form_link"
   | "deed_copy"
   | "membership_reminder"
-  | "update_rolled_back";
+  | "update_rolled_back"
+  | "update_job_stopped";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -623,6 +625,52 @@ export function renderUpdateRolledBack(
     ],
     [],
     at + NOTICE_LIFE_MS,
+  );
+}
+
+/** What `renderUpdateJobStopped` needs (T-127b). */
+export interface UpdateJobStoppedMailInput {
+  /** A system manager's address. */
+  readonly email: string;
+  /** Why the check on the update job fails. */
+  readonly reason: "never_run" | "unreadable" | "stale";
+  /** The job's last run, for `stale`. */
+  readonly lastRun?: string;
+}
+
+/**
+ * The daily notice to system managers while the update job has stopped
+ * (T-127b): the same fix the Problems screen gives, fixed words only.
+ */
+export function renderUpdateJobStopped(
+  input: UpdateJobStoppedMailInput,
+  origin: string,
+): RenderedMail {
+  const to = checkAddress(input.email);
+  let what: string;
+  if (input.reason === "stale") {
+    const last = checkExpiry(input.lastRun);
+    what = `The update job hasn't run since ${expiryText(last)}, so this Oculus site has stopped updating itself.`;
+  } else if (input.reason === "never_run") {
+    what = "The update job hasn't run yet, so this Oculus site doesn't update itself.";
+  } else {
+    what =
+      "The update job's status file can't be read, so this Oculus site can't tell whether it updates itself.";
+  }
+  return build(
+    "update_job_stopped",
+    to,
+    "Oculus is no longer updating itself",
+    [
+      { text: what },
+      { text: CRON_FIX },
+      {
+        text: "The Problems screen shows the same check. This email comes once a day while it fails.",
+      },
+      { link: `${origin}/sign-in` },
+    ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
   );
 }
 

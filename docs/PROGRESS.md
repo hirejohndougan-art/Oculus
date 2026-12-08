@@ -2,6 +2,36 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 10:00 CT — O5 — S-177 Stage 3 review of the public pages and Site Design
+- Result: merged, not reviewed (branch autopilot/S-177)
+- What changed: all 60 never-reviewed lines (T-080, T-084, T-085 to T-088, S-108) reviewed by area with five independent subagents and ticked in REVIEW-LATER.md. Fixed: site forms, the deed form and the edit bar never worked in one-request mode (per-process keys; now `sealKeyFor` from OCULUS_SECRET_KEY) and site form counts are kept in the database there; an item page listed a held scan's files and picture; blocks inside global blocks and popups got no data or another block's; site media is cached a day by version; the default home page no longer reads its cards twice; the staff events list keeps upcoming events past 500. Filed S-398 (shared-host cost) and S-399 (risky follow-ups).
+- Decisions: D-389
+- Review: fresh independent security check of the fixes: one problem (per-process form counts now mattering in one-request mode), fixed and tested; comments corrected.
+- Gate: targeted: typecheck; seal keys, editor bar, site form page, site forms, shared scans, global blocks, site pages, popups, pages and home tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-398, S-399 (any builder).
+## 2026-12-08 03:50 CT — O3 — T-133d Barcode and number labels (PDF); T-133 closed
+- Result: merged, not reviewed (branch autopilot/T-133d). T-133 is done: every part (a to f3) is merged.
+- What changed: a Code 128 encoder (code128.ts) with its table read from GS1 General Specifications Release 26.0, Table 5-25, and checked against Wikipedia's (all 107 patterns agree); label sheets on Avery 5160, 5163 and 5164 (label-pdf.ts, pdf-lib); `storageLabels` in the service and `POST /api/storage/labels`; "Print labels" on a container's page and on All containers, with a start position for part-used sheets.
+- Decisions: D-383.
+- Review: independent subagent: no permission hole or leak; five findings fixed (unprintable characters made the sheet fail, the folder printed beside the normal place while away, an outside place on item labels, three digits started in C, long codes cut instead of shrunk).
+- Gate: targeted: typecheck; code128, label-pdf, service storage, staff API storage and admin storage tests (56, PostgreSQL ones included); ESLint and Prettier on changed files; build and budgets (admin 509 of 516 KB; one-request start-up 330 of 330 modules, the label code loaded on first use). The full gate runs on GitHub (S-345).
+- Next: T-117 (OCR), this batch's last task.
+
+## 2026-12-08 04:20 CT — K2 — S-373a An item (object record) can belong to one collection: the model
+- Result: merged, not reviewed (branch autopilot/S-373a)
+- What changed: an object's collection is its `parentId` (an archival unit at any level but item), checked by the writer and backed by migration 0419's check and trigger; scoped grants on a collection reach its items and their scans; filing is a move (D-074); the admin editor and the connector keep it. S-373b to S-373d (batch filing, Collections counts, public collection pages, the connector's `file_in_collection`, EAD and OAI-PMH) are built on autopilot/S-373b.
+- Decisions: D-373 (migration reserved as 0411, built as 0419: main reached 0412 first)
+- Review: independent subagent: one data-loss bug (the editor's save unfiled an item), a trigger race, kind not watched, filed items as inheritance dependents, messages; all fixed with tests.
+- Gate: targeted: core, db (61 files), service collections, permissions, workflow, record checks, upgrade and fingerprint tests with PostgreSQL; typecheck; Prettier; ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: S-373b to S-373d (K2).
+## 2026-12-08 04:10 CT — batch S1 (Sonnet, Opus review) — S-347, T-127b, S-220 (part)
+- Result: merged, not reviewed (branch autopilot/J1-S1).
+- What changed: a person's update waits for the published build, then installs the newest earlier one, building on the host last (S-347); a daily email to system managers while the update job is stopped (T-127b); cleanup stops between batches, logs a capped run, deletes connector rows in batches (S-220, parts 1, 2, 4).
+- Decisions: D-375.
+- Review: Opus read update.sh's change line by line; one fix (first-parent commits only, where builds are published).
+- Gate: typecheck; 159 tests in the changed areas (9 files, the update.sh tests included); bash -n; budgets (start-up 330 of 330). Full gate on GitHub.
+- Usage: about 175,000 tokens (Sonnet) for the batch.
+
 ## 2026-12-08 03:40 CT — O1 — S-317 End password-only sessions when the rule narrows
 - Result: merged, not reviewed (branch autopilot/S-317)
 - What changed: migration 0412: saving a sign-in rule that no longer lets someone in with the password alone ends, in the same transaction, every session whose sign-in or latest re-entry was by the password alone for those people (writer role included); a switch copy of such a session is refused once the rule narrows. Sign-in rules screen and admin guide say so; trigger lists in two tests updated.
@@ -9,6 +39,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent subagent: safe; fixed the decision's deadlock note and a test assertion; accepted the rare deadlock and the "set up a code elsewhere" gap (D-379).
 - Gate: targeted: typecheck; second-factor, sessions, permissions, sign-in API (password, move), fingerprints tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
 - Next: S-318, then S-290 (O1).
+
+## 2026-12-08 03:36 CT — O2 — S-226, S-228 Leftovers of a killed or cut-off backup
+- Result: merged, not reviewed (branch autopilot/S-228, with autopilot/S-226)
+- What changed: a new backup or restore workspace removes a killed run's day-old private folder (own names only, never links, own account); a backup that can't stamp its heartbeat for 7 minutes from its claim, or finds its run closed, aborts and is recorded `heartbeat_lost`; each run writes its file's name on its row before making it and later runs adopt a killed run's finished file by that name; the Backups tab explains `heartbeat_lost`.
+- Decisions: D-381
+- Review: independent subagent, twice: S-226 safe; fixed adoption by time (could take another install's file in a shared `~/oculus-backups` and delete it later) and the give-up clock starting after the clean-up. Filed S-392 (two installs sharing one backup folder).
+- Gate: targeted: typecheck, Prettier and ESLint on changed files, backup connection, scheduled backups (db, api) and backup download tests with PostgreSQL. The full gate runs on GitHub (S-345).
+- Next: S-227 (O2).
 
 ## 2026-12-08 03:50 CT — batch S3 (Sonnet, Opus review) — S-243, S-268 (part), T-192c (part), S-127 (not built)
 - Result: merged, not reviewed (branch autopilot/J1-S3).

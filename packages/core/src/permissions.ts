@@ -34,9 +34,10 @@
  *
  * **What a scoped grant covers.** A record is *in* a unit's subtree when it
  * is that unit or filed below it (`parentId`, all the way up), or when it is
- * a digital asset representing a record that is. Objects, agents, places
- * and events are not in the arrangement, so only a whole-catalog grant
- * covers them. `coveredBy(units)` is the set of units whose subtree holds a
+ * a digital asset representing a record that is. An object (an item) filed
+ * in a unit is in its subtree too (S-373a, D-373), and so are its scans; an
+ * item filed nowhere, agents, places and events are not in the
+ * arrangement, so only a whole-catalog grant covers them. `coveredBy(units)` is the set of units whose subtree holds a
  * record: the record itself if it is a unit, and every ancestor.
  *
  * Pure: the service reads the grants and the arrangement under locks in the

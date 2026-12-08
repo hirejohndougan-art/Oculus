@@ -410,6 +410,28 @@ export function storageApiRoutes(shared: Shared): OculusRoute[] {
       }),
     },
     {
+      // Label sheets (T-133d, D-383): `{ labels: { stock, start, locationIds,
+      // recordIds } }` → a PDF to print. POST for the lists; it changes
+      // nothing, but drawing up to 600 labels is an export's work, so it
+      // takes the export bucket's rate.
+      method: "POST",
+      path: "/api/storage/labels",
+      handler: signedIn("ead", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["labels"], reply);
+        if (extra) return extra;
+        const result = await service.storageLabels(context, body.labels);
+        if (!result.ok) return refused(result, reply, log);
+        return fileReply({
+          body: result.value.pdf,
+          size: result.value.pdf.byteLength,
+          mediaType: "application/pdf",
+          fileName: "labels.pdf",
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
       method: "POST",
       path: "/api/storage/profiles",
       handler: signedIn("write", true, async (request, reply, { context }) => {

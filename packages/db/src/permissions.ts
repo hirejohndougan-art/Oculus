@@ -297,8 +297,9 @@ export function sitesSharedInto(
 /**
  * The units whose subtree holds a record at `position` (module header):
  * for a unit, itself (if `id` is given) and its parent and every unit
- * above; for a digital asset, those of what it represents; for any other
- * kind, none. A parent or represented record that doesn't exist in the
+ * above; for an item (`object`), the collection it is filed in and every
+ * unit above (D-373); for a digital asset, those of what it represents; for
+ * any other kind, none. A parent or represented record that doesn't exist in the
  * organization (or isn't a unit, for a parent) adds nothing. Take the
  * organization's arrangement lock first.
  */
@@ -313,15 +314,30 @@ export async function unitsHolding(
   if (position.kind === "archival_unit") {
     if (position.id !== undefined) units.add(position.id);
     start = position.parentId;
+  } else if (position.kind === "object") {
+    // An item is held by the collection it is filed in, and every unit
+    // above (S-373a, D-373); an item filed nowhere by none.
+    start = position.parentId;
   } else if (position.kind === "digital_asset") {
     let target = position.represents;
     for (let hop = 0; hop < MAX_ASSET_HOPS && target != null && isRecordId(target); hop += 1) {
-      const [row] = await db.rows<{ kind: string; represents: string | null }>(sql`
-        SELECT kind, represents_id::text AS represents FROM public.records
+      const [row] = await db.rows<{
+        kind: string;
+        represents: string | null;
+        parent: string | null;
+      }>(sql`
+        SELECT kind, represents_id::text AS represents, parent_id::text AS parent
+        FROM public.records
         WHERE organization_id = ${organizationId}::uuid AND id = ${target}::uuid
         FOR SHARE`);
       if (row === undefined) return units;
       if (row.kind === "archival_unit") break;
+      if (row.kind === "object") {
+        // A scan of an item: held where the item is filed (D-373).
+        target = row.parent as RecordId | null;
+        if (target == null) return units;
+        break;
+      }
       if (row.kind !== "digital_asset") return units;
       target = row.represents as RecordId | null;
     }
@@ -405,6 +421,7 @@ export async function placesHolding(
           JOIN public.records r ON r.organization_id = ${organizationId}::uuid
             AND r.id = CASE up.kind
                          WHEN 'archival_unit' THEN up.parent_id
+                         WHEN 'object' THEN up.parent_id
                          WHEN 'digital_asset' THEN up.represents_id
                        END
         )
@@ -463,6 +480,8 @@ function unitsFrom(
   if (place.kind === "archival_unit") {
     units.add(id);
     start = place.parentId;
+  } else if (place.kind === "object") {
+    start = place.parentId;
   } else if (place.kind === "digital_asset") {
     let target = place.represents;
     for (let hop = 0; hop < MAX_ASSET_HOPS && target != null && isRecordId(target); hop += 1) {
@@ -470,6 +489,11 @@ function unitsFrom(
       const row = byId.get(target);
       if (row === undefined) return units;
       if (row.kind === "archival_unit") break;
+      if (row.kind === "object") {
+        target = row.parent_id as RecordId | null;
+        if (target == null) return units;
+        break;
+      }
       if (row.kind !== "digital_asset") return units;
       target = row.represents_id as RecordId | null;
     }

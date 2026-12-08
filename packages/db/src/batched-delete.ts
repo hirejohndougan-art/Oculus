@@ -10,7 +10,9 @@
  * transaction), so its rows are let go when it ends.
  *
  * A table's cleanup stops at `CLEANUP_MAX_BATCHES` statements in one run;
- * what is left waits for the next run (an hour later). The statement each
+ * what is left waits for the next run (an hour later), and `onCapped` says
+ * so (S-220). `shouldStop` is asked before every statement, so closing the
+ * server ends a run between batches instead of after the whole backlog. The statement each
  * batch runs is built by the caller and must repeat its condition outside
  * the `LIMIT` subquery: in READ COMMITTED, a row changed by someone else
  * while the delete waited for it is checked again against that outer
@@ -31,6 +33,19 @@ export interface CleanupBatches {
   readonly batchRows?: number;
   /** Default `CLEANUP_MAX_BATCHES`; a whole number from 1 to 100,000. */
   readonly maxBatches?: number;
+  /** Asked before each statement; true ends the run there (S-220). Default: never. */
+  readonly shouldStop?: () => boolean;
+  /**
+   * Called when a table's run ended at `maxBatches` with its last batch full,
+   * so a backlog probably remains (S-220); `rows` is what the run deleted.
+   */
+  readonly onCapped?: (capped: { readonly rows: number; readonly batches: number }) => void;
+}
+
+/** `CleanupBatches` with the two numbers checked and filled in. */
+export interface CheckedCleanupBatches extends CleanupBatches {
+  readonly batchRows: number;
+  readonly maxBatches: number;
 }
 
 function whole(name: string, value: number): number {
@@ -41,8 +56,9 @@ function whole(name: string, value: number): number {
 }
 
 /** The checked batch settings. */
-export function cleanupBatches(options: CleanupBatches = {}): Required<CleanupBatches> {
+export function cleanupBatches(options: CleanupBatches = {}): CheckedCleanupBatches {
   return {
+    ...options,
     batchRows: whole("batchRows", options.batchRows ?? CLEANUP_BATCH_ROWS),
     maxBatches: whole("maxBatches", options.maxBatches ?? CLEANUP_MAX_BATCHES),
   };
@@ -58,12 +74,20 @@ export async function deleteInBatches(
   statement: (limit: number) => Sql,
   options: CleanupBatches = {},
 ): Promise<number> {
-  const { batchRows, maxBatches } = cleanupBatches(options);
+  const { batchRows, maxBatches, shouldStop, onCapped } = cleanupBatches(options);
   let total = 0;
   for (let batch = 0; batch < maxBatches; batch += 1) {
+    if (shouldStop?.() === true) break;
     const deleted = await db.execute(statement(batchRows));
     total += deleted;
     if (deleted < batchRows) break;
+    if (batch === maxBatches - 1) {
+      try {
+        onCapped?.({ rows: total, batches: maxBatches });
+      } catch {
+        // Reporting can't stop the cleanup.
+      }
+    }
   }
   return total;
 }
