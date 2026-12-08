@@ -127,7 +127,9 @@ export {
   insertCollectionEvents,
   readCollectionEvent,
   readCollectionEvents,
+  readReportEvents,
 } from "./collection-events.js";
+export type { ReportEventRow } from "./collection-events.js";
 export {
   MAX_GIFT_VERSIONS,
   countGiftDesignations,

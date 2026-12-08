@@ -36,7 +36,16 @@ interface Filter {
   readonly value: string;
 }
 
+/** An events report's own columns (T-159b3): one row per collection management event. */
+const EVENT_COLUMNS = [
+  { key: "event_type", label: "Event" },
+  { key: "event_on", label: "Event day" },
+  { key: "event_by", label: "Event by" },
+  { key: "event_outcome", label: "Outcome" },
+];
+
 interface Definition {
+  readonly source?: "events";
   readonly recordType: string;
   readonly columns: readonly string[];
   readonly filters: readonly { column: string; op: string; value?: string }[];
@@ -93,6 +102,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   const [sortColumn, setSortColumn] = useState("");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [groupBy, setGroupBy] = useState("");
+  const [events, setEvents] = useState(false);
   const [result, setResult] = useState<RunReply>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -103,12 +113,17 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
 
   const type = types.data?.find((t) => t.key === recordType);
   const template = templates.data?.find((t) => t.key === type?.defaultTemplateKey)?.template;
+  const eventKeys = new Set(EVENT_COLUMNS.map((c) => c.key));
   const fields = [
+    ...(events ? EVENT_COLUMNS : []),
     ...BUILT_IN,
-    ...(template?.fields ?? []).map((f) => ({ key: f.key, label: f.label })),
+    ...(template?.fields ?? [])
+      .filter((f) => !events || !eventKeys.has(f.key))
+      .map((f) => ({ key: f.key, label: f.label })),
   ];
 
   const definition = (): Definition => ({
+    ...(events ? { source: "events" as const } : {}),
     recordType,
     columns,
     filters: filters.map((f) =>
@@ -123,6 +138,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   function load(report: SavedReport) {
     const d = report.definition;
     setRecordType(d.recordType);
+    setEvents(d.source === "events");
     setColumns(d.columns);
     setFilters(d.filters.map((f) => ({ column: f.column, op: f.op, value: f.value ?? "" })));
     setSortColumn(d.sort?.column ?? "");
@@ -286,6 +302,26 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           options={(types.data ?? []).map((t) => ({ id: t.key, label: t.label }))}
           placeholder="Choose a record type"
         />
+        <Choice
+          label="Each row is"
+          value={events ? "events" : "records"}
+          onChange={(v) => {
+            const on = v === "events";
+            setEvents(on);
+            setColumns(on ? ["event_on", "event_type", "title"] : ["title"]);
+            setFilters([]);
+            setSortColumn("");
+            setGroupBy("");
+            setResult(undefined);
+          }}
+          options={[
+            { id: "records", label: "A record" },
+            {
+              id: "events",
+              label: "An event of a record (processed, rehoused, digitized and others)",
+            },
+          ]}
+        />
         {recordType === "" ? null : (
           <>
             <fieldset className={styles.fieldset}>
@@ -304,7 +340,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
               </div>
             </fieldset>
             <fieldset className={styles.fieldset}>
-              <legend className={styles.legend}>Only records where</legend>
+              <legend className={styles.legend}>{events ? "Only events where" : "Only records where"}</legend>
               {filters.map((f, i) => (
                 <div
                   key={i}
