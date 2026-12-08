@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:40 CT — O1 — S-317 End password-only sessions when the rule narrows
+- Result: merged, not reviewed (branch autopilot/S-317)
+- What changed: migration 0412: saving a sign-in rule that no longer lets someone in with the password alone ends, in the same transaction, every session whose sign-in or latest re-entry was by the password alone for those people (writer role included); a switch copy of such a session is refused once the rule narrows. Sign-in rules screen and admin guide say so; trigger lists in two tests updated.
+- Decisions: D-379
+- Review: independent subagent: safe; fixed the decision's deadlock note and a test assertion; accepted the rare deadlock and the "set up a code elsewhere" gap (D-379).
+- Gate: targeted: typecheck; second-factor, sessions, permissions, sign-in API (password, move), fingerprints tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-318, then S-290 (O1).
+
 ## 2026-12-08 03:50 CT — batch S3 (Sonnet, Opus review) — S-243, S-268 (part), T-192c (part), S-127 (not built)
 - Result: merged, not reviewed (branch autopilot/J1-S3).
 - What changed: the icon drawings load only for the icon route and the home banner (S-243); saxes loads on the first XML read (S-268, part); public search sorts by number, measurement and duration fields (T-192c, part). S-127 left: fonts and shaping it needs are out of reach (see its entry).
