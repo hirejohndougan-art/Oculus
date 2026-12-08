@@ -30,12 +30,14 @@ import { AuthorityLookup } from "./AuthorityLookup";
 
 const LC_SOURCES = ["lcsh", "lcnaf", "lcgft"] as const;
 
-/** The look-up sources a field offers (T-138f2): LC files for terms, every source for links. */
+/** The look-up sources a field offers (T-138f2): LC files (and GNIS, S-250, where the field allows it) for terms, every source for links. */
 function lookupSources(field: FieldDefinition): readonly string[] {
-  if (field.kind === "link") return [...LC_SOURCES, "wikidata"];
+  if (field.kind === "link") return [...LC_SOURCES, "wikidata", "viaf", "gnis"];
   if (field.kind !== "controlled_term") return [];
   if (field.vocabularies === undefined) return LC_SOURCES;
-  return field.vocabularies.filter((v) => (LC_SOURCES as readonly string[]).includes(v));
+  return field.vocabularies.filter(
+    (v) => v === "gnis" || (LC_SOURCES as readonly string[]).includes(v),
+  );
 }
 import styles from "./Records.module.css";
 

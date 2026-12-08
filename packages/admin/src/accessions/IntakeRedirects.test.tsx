@@ -89,6 +89,15 @@ describe("the Donor relations sidebar group", () => {
     const names = within(nav)
       .getAllByRole("link")
       .map((l) => l.textContent);
-    expect(names).toEqual(["Accessions", "Deeds", "Donors", "Donor links", "Signed forms"]);
+    // Intake and Object exit joined the group (T-168c).
+    expect(names).toEqual([
+      "Accessions",
+      "Intake",
+      "Object exit",
+      "Deeds",
+      "Donors",
+      "Donor links",
+      "Signed forms",
+    ]);
   });
 });

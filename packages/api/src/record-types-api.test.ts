@@ -164,6 +164,7 @@ describe("saving a record type", () => {
           ...LANTERN,
           label: "Lanterns and lamps",
           description: "Anything that gave light.",
+          icon: "catalog-card",
         },
       },
       { "if-match": '"v1"' },
@@ -178,7 +179,9 @@ describe("saving a record type", () => {
       { "if-match": '"v1"' },
     );
     expect(stale.status).toBe(412);
-    expect(await listed("root")).toMatchObject([{ key: "lantern", label: "Lanterns and lamps" }]);
+    expect(await listed("root")).toMatchObject([
+      { key: "lantern", label: "Lanterns and lamps", icon: "catalog-card" },
+    ]);
   });
 
   it("refuses what core refuses, another key or organization in the body, and stray keys", async () => {
@@ -191,6 +194,8 @@ describe("saving a record type", () => {
     expect([noTemplate.status, codes(noTemplate)]).toEqual([422, ["unknown_template"]]);
     const noLabel = await save({ kind: "object", defaultTemplateKey: "t-object" });
     expect(noLabel.status).toBe(422);
+    const badIcon = await save({ ...LANTERN, icon: "no-such-icon" });
+    expect([badIcon.status, codes(badIcon)]).toEqual([422, ["invalid_icon"]]);
     const badKind = await save({ ...LANTERN, kind: "spaceship" });
     expect(badKind.status).toBe(422);
     const badKey = await save(LANTERN, "Bad%20Key");

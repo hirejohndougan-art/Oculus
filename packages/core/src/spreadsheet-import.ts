@@ -1,0 +1,488 @@
+/**
+ * Spreadsheet import, first part (T-116, D-378): reading a CSV safely and
+ * checking what it would make, before anything is saved.
+ *
+ * Pure: no reading of files, no saving. The service (a later part) saves the
+ * drafts the plan holds, one by one, through the ordinary checked record
+ * save, as drafts, never over an existing record.
+ *
+ * **Reading (`parseCsv`).** RFC 4180 text (commas, or tabs or semicolons
+ * when the header line uses them), with quoted cells, doubled quotes and
+ * line breaks inside quotes. Hard limits (`SHEET_LIMITS`): bytes, rows,
+ * columns, characters in a cell. **Nothing is evaluated**: a cell is only
+ * ever text. A cell that a spreadsheet program would run as a formula (it
+ * starts with `=` or `@`, or `+` or `-` and a letter or bracket) is kept as
+ * written and reported (`formula_like`), so staff see it before it is saved
+ * and a later export can defuse it. Control characters other than tab and
+ * line breaks, and a quote left open, refuse the file. Never throws.
+ *
+ * **Checking (`planSpreadsheetImport`).** Staff map columns to the
+ * template's fields (the `mapping`: column heading to `title` or a field
+ * key; an unmapped column is skipped and listed). Each row becomes a draft
+ * record, checked exactly as the server will check a save
+ * (`checkRecordAgainstTemplate`), and the report says per row whether it
+ * would be made or refused and why, in plain words, so the staff can fix
+ * the spreadsheet. Cells of `text`, `long_text`, `date` and `list` fields are
+ * read (a repeatable field's cell holds its values between `|`); a `list`
+ * cell may give an option's value or its label. A column for any other kind
+ * of field is listed as not imported yet (`unsupported_kind`), never
+ * guessed. Matching ID numbers and file names, updating existing records,
+ * boxes and folders, saved mappings and the template download are later parts.
+ */
+import { issue, type Issue, type Validated } from "./issues.js";
+import { newRecordId } from "./record-id.js";
+import {
+  ARCHIVAL_LEVELS,
+  isArchivalLevel,
+  validateRecord,
+  type ArchivalLevel,
+  type CatalogRecord,
+} from "./records.js";
+import {
+  MAX_REPEATS,
+  checkRecordAgainstTemplate,
+  type FieldDefinition,
+  type FieldTemplate,
+} from "./templates.js";
+import type { OrganizationId } from "./organizations.js";
+
+/** The most a spreadsheet may hold (D-378). */
+export const SHEET_LIMITS: SheetLimits = Object.freeze({
+  /** Characters of text (a CSV is read as text). */
+  maxChars: 5_000_000,
+  maxRows: 5000,
+  maxColumns: 100,
+  maxCellChars: 10_000,
+});
+
+/** The most problems and notes a report lists. */
+export const MAX_SHEET_NOTICES = 2000;
+
+export interface SheetTable {
+  /** The column headings, trimmed, none empty, none repeated (case aside). */
+  readonly header: readonly string[];
+  /** The data rows, each exactly as long as the header; blank lines left out. */
+  readonly rows: readonly (readonly string[])[];
+  /** The sheet row number (1 is the header) of each data row. */
+  readonly rowNumbers: readonly number[];
+  /** Cells that look like formulas: kept as written, never run. */
+  readonly formulaLike: readonly { readonly row: number; readonly column: string }[];
+}
+
+export interface SheetLimits {
+  readonly maxChars: number;
+  readonly maxRows: number;
+  readonly maxColumns: number;
+  readonly maxCellChars: number;
+}
+
+const FORMULA = /^(?:[=@]|[+-][A-Za-z(@$])/;
+// Control characters except tab, line feed and carriage return; and the
+// characters that reorder or hide text.
+const BAD_CHARS =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u2028\u2029\u202A-\u202E\u2066-\u2069]/;
+
+function delimiterOf(text: string): "," | "\t" | ";" {
+  const counts = { ",": 0, "\t": 0, ";": 0 };
+  let quoted = false;
+  for (const c of text) {
+    if (c === '"') quoted = !quoted;
+    else if (!quoted && (c === "\n" || c === "\r")) break;
+    else if (!quoted && (c === "," || c === "\t" || c === ";")) counts[c]++;
+  }
+  if (counts["\t"] > counts[","] && counts["\t"] >= counts[";"]) return "\t";
+  if (counts[";"] > counts[","]) return ";";
+  return ",";
+}
+
+/** Read CSV text into a table, or say what is wrong with it. */
+export function parseCsv(
+  input: unknown,
+  limits: SheetLimits = SHEET_LIMITS,
+): Validated<SheetTable> {
+  if (typeof input !== "string") {
+    return fail("not_text", "The spreadsheet must be text (a CSV file).");
+  }
+  let text = input.startsWith("﻿") ? input.slice(1) : input;
+  if (text.length > limits.maxChars) {
+    return fail(
+      "too_big",
+      `The spreadsheet is too big: at most ${String(limits.maxChars)} characters are read at once. Split it into several files.`,
+    );
+  }
+  if (BAD_CHARS.test(text)) {
+    return fail(
+      "bad_characters",
+      "The spreadsheet holds control or direction-changing characters, which are never imported. Save it again as a plain CSV.",
+    );
+  }
+  text = text.replace(/\r\n?/g, "\n");
+  const delimiter = delimiterOf(text);
+
+  const lines: { cells: string[]; number: number }[] = [];
+  let cells: string[] = [];
+  let cell = "";
+  let quoted = false;
+  let wasQuoted = false;
+  let sheetRow = 1;
+  let rowStart = 1;
+  const endCell = (): string | undefined => {
+    cells.push(cell);
+    cell = "";
+    wasQuoted = false;
+    return cells.length > limits.maxColumns
+      ? `Row ${String(rowStart)} has more than ${String(limits.maxColumns)} columns.`
+      : undefined;
+  };
+  const tooLong = (): string =>
+    `A cell in row ${String(rowStart)} is longer than ${String(limits.maxCellChars)} characters.`;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] ?? "";
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else quoted = false;
+      } else {
+        if (c === "\n") sheetRow++;
+        cell += c;
+      }
+    } else if (c === '"' && cell === "" && !wasQuoted) {
+      quoted = true;
+      wasQuoted = true;
+    } else if (c === delimiter) {
+      const problem = endCell();
+      if (problem !== undefined) return fail("too_many_columns", problem);
+    } else if (c === "\n") {
+      const problem = endCell();
+      if (problem !== undefined) return fail("too_many_columns", problem);
+      if (!(cells.length === 1 && cells[0] === "")) lines.push({ cells, number: rowStart });
+      cells = [];
+      sheetRow++;
+      rowStart = sheetRow;
+      if (lines.length > limits.maxRows + 1) {
+        return fail(
+          "too_many_rows",
+          `The spreadsheet has more than ${String(limits.maxRows)} rows. Split it into several files.`,
+        );
+      }
+    } else {
+      cell += c;
+    }
+    if (cell.length > limits.maxCellChars) return fail("cell_too_long", tooLong());
+  }
+  if (quoted) {
+    return fail("open_quote", `A quote opened in row ${String(rowStart)} is never closed.`);
+  }
+  if (cell !== "" || cells.length > 0 || wasQuoted) {
+    const problem = endCell();
+    if (problem !== undefined) return fail("too_many_columns", problem);
+    if (!(cells.length === 1 && cells[0] === "")) lines.push({ cells, number: rowStart });
+  }
+
+  const head = lines[0];
+  if (head === undefined) return fail("empty", "The spreadsheet is empty.");
+  const header = head.cells.map((h) => h.trim());
+  const seen = new Set<string>();
+  for (const [i, h] of header.entries()) {
+    if (h === "") {
+      return fail("empty_heading", `Column ${String(i + 1)} has no heading in the first row.`);
+    }
+    if (seen.has(h.toLowerCase())) {
+      return fail(
+        "repeated_heading",
+        `Two columns are headed "${shown(h)}". Give each its own heading.`,
+      );
+    }
+    seen.add(h.toLowerCase());
+  }
+  const rows: string[][] = [];
+  const rowNumbers: number[] = [];
+  const formulaLike: { row: number; column: string }[] = [];
+  const body = lines.slice(1);
+  if (body.length > limits.maxRows) {
+    return fail(
+      "too_many_rows",
+      `The spreadsheet has more than ${String(limits.maxRows)} rows. Split it into several files.`,
+    );
+  }
+  for (const line of body) {
+    if (line.cells.length > header.length) {
+      return fail(
+        "ragged_row",
+        `Row ${String(line.number)} has ${String(line.cells.length)} cells but there are ${String(header.length)} headings.`,
+      );
+    }
+    const row = header.map((_, i) => line.cells[i] ?? "");
+    row.forEach((value, i) => {
+      if (FORMULA.test(value) && formulaLike.length < MAX_SHEET_NOTICES) {
+        formulaLike.push({ row: line.number, column: header[i] ?? "" });
+      }
+    });
+    rows.push(row);
+    rowNumbers.push(line.number);
+  }
+  return {
+    ok: true,
+    value: Object.freeze({
+      header: Object.freeze(header),
+      rows: Object.freeze(rows.map((r) => Object.freeze(r))),
+      rowNumbers: Object.freeze(rowNumbers),
+      formulaLike: Object.freeze(formulaLike),
+    }),
+  };
+}
+
+function fail(code: string, message: string): Validated<never> {
+  return { ok: false, issues: [issue([], code, message)] };
+}
+
+/** A heading or value for a message: one short line. */
+function shown(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > 80 ? `${line.slice(0, 77)}...` : line;
+}
+
+// ---------------------------------------------------------------------------
+
+/** The kinds of field whose cells are read in this part. */
+export const SHEET_FIELD_KINDS = ["text", "long_text", "date", "list"] as const;
+/** The record kinds a spreadsheet may make in this part. */
+export const SHEET_RECORD_KINDS = ["object", "event", "archival_unit"] as const;
+
+export interface SpreadsheetImportOptions {
+  readonly organizationId: OrganizationId;
+  readonly template: FieldTemplate;
+  /** The kind of record each row makes; the template must apply to it. */
+  readonly kind: (typeof SHEET_RECORD_KINDS)[number];
+  readonly recordTypeKey?: string;
+  /** An archival unit's level, for every row. */
+  readonly level?: ArchivalLevel;
+  /** Column heading to `title` or a template field key. Columns left out are skipped. */
+  readonly mapping: Readonly<Record<string, string>>;
+  /** When the drafts are stamped (ISO 8601 UTC); default now. */
+  readonly now?: string;
+}
+
+export interface SpreadsheetRowPlan {
+  /** The row's number in the spreadsheet (1 is the heading row). */
+  readonly row: number;
+  readonly status: "create" | "refused";
+  readonly title: string;
+  /** Plain-words problems; empty when the row would be made. */
+  readonly problems: readonly string[];
+  /** The checked draft, present only when the row would be made. */
+  readonly record?: CatalogRecord;
+}
+
+export interface SpreadsheetImportPlan {
+  readonly rows: readonly SpreadsheetRowPlan[];
+  readonly wouldCreate: number;
+  readonly refused: number;
+  /** Columns not read, and why. */
+  readonly skippedColumns: readonly { readonly column: string; readonly reason: string }[];
+  /** Cells that look like formulas (kept as text, never run). */
+  readonly formulaLike: SheetTable["formulaLike"];
+  /** True when the notice lists were cut at `MAX_SHEET_NOTICES`. */
+  readonly truncated: boolean;
+}
+
+function ownField(template: FieldTemplate, key: string): FieldDefinition | undefined {
+  return template.fields.find((f) => f.key === key);
+}
+
+/** The value a cell gives for a field, or the plain-words reason it can't. */
+function cellValue(field: FieldDefinition, text: string): { value?: unknown; problem?: string } {
+  const one = (part: string): { value?: string; problem?: string } => {
+    if (field.kind === "list") {
+      const want = part.toLowerCase();
+      const option = (field.options ?? []).find(
+        (o) => o.value.toLowerCase() === want || o.label.toLowerCase() === want,
+      );
+      return option === undefined
+        ? { problem: `"${shown(part)}" is not one of the choices for ${shown(field.label)}.` }
+        : { value: option.value };
+    }
+    return { value: part };
+  };
+  if (!field.repeatable) {
+    const part = field.kind === "long_text" ? text.trim() : text.replace(/\s+/g, " ").trim();
+    return one(part);
+  }
+  const parts = text
+    .split("|")
+    .map((p) => (field.kind === "long_text" ? p.trim() : p.replace(/\s+/g, " ").trim()))
+    .filter((p) => p !== "");
+  if (parts.length > MAX_REPEATS) {
+    return { problem: `${shown(field.label)} has more than ${String(MAX_REPEATS)} values.` };
+  }
+  const values: string[] = [];
+  for (const part of parts) {
+    const r = one(part);
+    if (r.problem !== undefined) return r;
+    values.push(r.value ?? "");
+  }
+  return { value: values };
+}
+
+/**
+ * What a spreadsheet would make, row by row, and what would be refused and
+ * why. Refuses (`ok: false`) only for a mapping or option that can't work
+ * at all; a bad row is a refused row in the report.
+ */
+export function planSpreadsheetImport(
+  table: SheetTable,
+  options: SpreadsheetImportOptions,
+): Validated<SpreadsheetImportPlan> {
+  const { template, kind, mapping } = options;
+  if (!(SHEET_RECORD_KINDS as readonly string[]).includes(kind)) {
+    return fail(
+      "unsupported_kind",
+      "A spreadsheet can make objects, events and archival units for now.",
+    );
+  }
+  if (!template.appliesTo.includes(kind)) {
+    return fail("template_kind", "That template does not describe this kind of record.");
+  }
+  if (kind === "archival_unit" && !isArchivalLevel(options.level)) {
+    return fail("level_required", `Choose the level of the units: ${ARCHIVAL_LEVELS.join(", ")}.`);
+  }
+  const issues: Issue[] = [];
+  const skipped: { column: string; reason: string }[] = [];
+  const columns = new Map<number, string>();
+  const targets = new Set<string>();
+  for (const heading of Object.keys(mapping)) {
+    if (!table.header.includes(heading)) {
+      issues.push(
+        issue(
+          ["mapping", heading],
+          "no_such_column",
+          `The spreadsheet has no column "${shown(heading)}".`,
+        ),
+      );
+    }
+  }
+  table.header.forEach((heading, i) => {
+    const target = Object.hasOwn(mapping, heading) ? mapping[heading] : undefined;
+    if (target === undefined || target === "") {
+      skipped.push({ column: heading, reason: "not mapped to a field" });
+      return;
+    }
+    if (targets.has(target)) {
+      issues.push(
+        issue(
+          ["mapping", heading],
+          "target_twice",
+          `Two columns are mapped to "${shown(target)}".`,
+        ),
+      );
+      return;
+    }
+    if (target !== "title") {
+      const field = ownField(template, target);
+      if (field === undefined) {
+        issues.push(
+          issue(
+            ["mapping", heading],
+            "no_such_field",
+            `The template has no field "${shown(target)}".`,
+          ),
+        );
+        return;
+      }
+      if (!(SHEET_FIELD_KINDS as readonly string[]).includes(field.kind)) {
+        skipped.push({
+          column: heading,
+          reason: `${shown(field.label)} is a ${field.kind.replace("_", " ")} field, which a spreadsheet can't fill yet`,
+        });
+        return;
+      }
+    }
+    targets.add(target);
+    columns.set(i, target);
+  });
+  if (!targets.has("title")) {
+    issues.push(issue(["mapping"], "title_required", "Map one column to the record's title."));
+  }
+  if (issues.length > 0) return { ok: false, issues };
+
+  const stamp = options.now ?? new Date().toISOString();
+  const rows: SpreadsheetRowPlan[] = [];
+  let notices = 0;
+  let truncated = false;
+  let created = 0;
+  table.rows.forEach((cells, r) => {
+    const rowNumber = table.rowNumbers[r] ?? r + 2;
+    const problems: string[] = [];
+    const fields: Record<string, unknown> = {};
+    let title = "";
+    for (const [i, target] of columns) {
+      const text = cells[i] ?? "";
+      if (target === "title") {
+        title = text.replace(/\s+/g, " ").trim();
+        continue;
+      }
+      if (text.trim() === "") continue;
+      const field = ownField(template, target);
+      if (field === undefined) continue;
+      const got = cellValue(field, text);
+      if (got.problem !== undefined) problems.push(got.problem);
+      else if (got.value !== undefined) fields[target] = got.value;
+    }
+    if (title === "") problems.push("The title is empty.");
+    let record: CatalogRecord | undefined;
+    if (problems.length === 0) {
+      const built = validateRecord({
+        kind,
+        id: newRecordId(),
+        organizationId: options.organizationId,
+        templateKey: template.key,
+        ...(options.recordTypeKey === undefined ? {} : { recordTypeKey: options.recordTypeKey }),
+        ...(kind === "archival_unit" ? { level: options.level } : {}),
+        title,
+        createdAt: stamp,
+        updatedAt: stamp,
+        fields,
+      });
+      if (!built.ok) {
+        for (const p of built.issues) problems.push(p.message);
+      } else {
+        const found = checkRecordAgainstTemplate(built.value, template, {
+          // The service checks identifiers and places against the database.
+          checkers: { identifier: () => [], place: () => [] },
+          allowMissingInherited: kind === "archival_unit",
+        });
+        for (const p of found) problems.push(p.message);
+        if (found.length === 0) record = built.value;
+      }
+    }
+    if (record !== undefined) created++;
+    notices += problems.length;
+    if (notices > MAX_SHEET_NOTICES) {
+      truncated = true;
+      problems.length = Math.min(problems.length, 1);
+    }
+    rows.push(
+      Object.freeze({
+        row: rowNumber,
+        status: record === undefined ? ("refused" as const) : ("create" as const),
+        title,
+        problems: Object.freeze(problems),
+        ...(record === undefined ? {} : { record }),
+      }),
+    );
+  });
+  return {
+    ok: true,
+    value: Object.freeze({
+      rows: Object.freeze(rows),
+      wouldCreate: created,
+      refused: rows.length - created,
+      skippedColumns: Object.freeze(skipped.map((s) => Object.freeze(s))),
+      formulaLike: table.formulaLike,
+      truncated,
+    }),
+  };
+}
