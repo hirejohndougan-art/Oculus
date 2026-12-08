@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:12 CT — O10 — T-189 System setup (held)
+- Result: held: T-189a ("Check my setup") built and pushed on autopilot/T-189, not merged: main's admin JavaScript is over its budget already (541 of 540 KB), T-189 adds 2 KB, and raising the budget is left to John (S-419, needs John).
+- What changed (on the branch): System settings › Check my setup, step by step: organization and time zone, the server's facts as yes or no (`GET /api/system/setup`: secret key, old key, public reader, mail, system managers; never a value), "Send me a test message" (`POST /api/system/setup/test-email`, own address only, three an hour counted in the database, bulk mail lane), the host check run now, every site's public address (a site without one fails), sign-in rules, a second system manager, updates, then "Set up your first site".
+- Decisions: D-407 (on the branch). S-419 used on main; S-418 and T-189b to be filed when the branch merges (D-407 says what they hold).
+- Review: independent subagent: nothing serious; fixed the test message's limit (in the database, so one-request mode keeps it) and its lane, and refused sends answered plainly.
+- Gate: targeted: typecheck; setup API, lazy routes, admin SystemSetup, i18n tests; ESLint and Prettier on changed files; build; budgets fail on the admin's JavaScript (main too).
+- Next: John answers S-419; then merge autopilot/T-189.
+
 ## 2026-12-08 13:12 CT — O8 — T-117b, T-117e Reading page images' text, and searching it
 - Result: merged, not reviewed (branch autopilot/T-117b-e, both tasks on one branch: they share the migration)
 - What changed: migration 0435 (notes on files wanting their text, by a trigger on stored_files; a site's OCR languages; page words for staff search; `public_page_texts` for the public reader); api ocr.ts (the `tesseract` command, no shell, its own small environment, killed past 120 s) and ocr-pass.ts (the background job, 4 files a pass, JPEG, PNG and WebP, clean or unscanned files only, loaded with import() when it runs); "Read the text" and site languages over the staff API; the host check's OCR line ("This server can't read text from scans" where there is no command, kept off the Problems list); staff search by page words; published page text in the public search index and as "Text of this page" on the item page, marked "Read by machine; may contain mistakes".
