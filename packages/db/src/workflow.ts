@@ -245,9 +245,9 @@ export async function recordsInState(
                            ${scopes.map((g) => g.siteId)}::uuid[])
     ),
     -- Every record in each scope's subtree, as core's coveredBy reads it
-    -- from below (permissions.ts unitsFrom, mirrored): the unit, units filed
-    -- under it at most 70 levels down, and digital assets standing for one
-    -- of those through at most 8 assets in between (70 and 8 are
+    -- from below (permissions.ts unitsFrom, mirrored): the unit, units and
+    -- items (objects, D-373) filed under it at most 70 levels down, and
+    -- digital assets standing for one of those through at most 8 assets in between (70 and 8 are
     -- unitsHolding's walk limits). With the scope's site.
     covered(id, kind, site, dist, hops) AS (
       SELECT r.id, r.kind, scope.site, 0, 0
@@ -256,13 +256,13 @@ export async function recordsInState(
       WHERE ${scoped}::boolean AND r.kind = 'archival_unit'
       UNION
       SELECT r.id, r.kind, c.site,
-             CASE WHEN r.kind = 'archival_unit' THEN c.dist + 1 ELSE c.dist END,
-             CASE WHEN r.kind = 'archival_unit' THEN 0 ELSE c.hops + 1 END
+             CASE WHEN r.kind IN ('archival_unit', 'object') THEN c.dist + 1 ELSE c.dist END,
+             CASE WHEN r.kind IN ('archival_unit', 'object') THEN 0 ELSE c.hops + 1 END
       FROM covered c JOIN public.records r ON r.organization_id = ${organizationId}::uuid
-      WHERE (c.kind = 'archival_unit' AND r.kind = 'archival_unit' AND r.parent_id = c.id
-             AND c.dist < 70)
+      WHERE (c.kind = 'archival_unit' AND r.kind IN ('archival_unit', 'object')
+             AND r.parent_id = c.id AND c.dist < 70)
          OR (r.kind = 'digital_asset' AND r.represents_id = c.id
-             AND ((c.kind = 'archival_unit' AND c.dist < 70)
+             AND ((c.kind IN ('archival_unit', 'object') AND c.dist < 70)
                   OR (c.kind = 'digital_asset' AND c.hops < 9)))
     )
     SELECT id::text AS id, kind, title, site_id::text AS site_id, version,

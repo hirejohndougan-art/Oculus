@@ -44,6 +44,14 @@ export function canFileUnder(child: ArchivalLevel, parent: ArchivalLevel): boole
 }
 
 /**
+ * True if an item (an `object` record) may be filed in a unit at `level`
+ * (S-373, D-373): any level but `item`, which holds nothing.
+ */
+export function canFileItemIn(level: ArchivalLevel): boolean {
+  return level !== "item";
+}
+
+/**
  * Check a whole set of archival units. Reports duplicate IDs, parents that
  * don't exist, levels filed under the wrong level, loops, and trees deeper
  * than MAX_ARRANGEMENT_DEPTH. Units with no parent are fine. Runs in time

@@ -36,6 +36,22 @@ export const RECORD_KINDS = [
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
+/** The kinds a record can be filed under an archival unit by `parentId` (D-007, D-373). */
+export const FILED_KINDS: ReadonlySet<RecordKind> = new Set<RecordKind>(["archival_unit", "object"]);
+
+/**
+ * The unit a record is filed under: an archival unit's parent, or the
+ * collection an object (an item) is filed in (S-373, D-373); `undefined`
+ * for every other kind and for a record filed nowhere.
+ */
+export function filedUnder(record: {
+  readonly kind: string;
+  readonly parentId?: unknown;
+}): RecordId | undefined {
+  if (record.kind !== "archival_unit" && record.kind !== "object") return undefined;
+  return typeof record.parentId === "string" ? (record.parentId as RecordId) : undefined;
+}
+
 /** Levels of archival arrangement, from the top down (see D-007). */
 export const ARCHIVAL_LEVELS = ["fonds", "series", "collection", "file", "item"] as const;
 export type ArchivalLevel = (typeof ARCHIVAL_LEVELS)[number];
@@ -87,6 +103,12 @@ interface RecordBase {
 
 export interface ObjectRecord extends RecordBase {
   readonly kind: "object";
+  /**
+   * The one collection the item is filed in (S-373, D-373): an archival
+   * unit at any level but `item`. Missing means filed in none. One home
+   * only; cross-cutting groupings stay sets, subjects and exhibitions.
+   */
+  readonly parentId?: RecordId;
 }
 
 export interface ArchivalUnitRecord extends RecordBase {
@@ -169,7 +191,7 @@ const COMMON_KEYS = [
   "fields",
 ] as const;
 const EXTRA_KEYS: Readonly<Record<RecordKind, readonly string[]>> = {
-  object: [],
+  object: ["parentId"],
   archival_unit: ["level", "parentId"],
   digital_asset: ["mediaType", "represents"],
   agent: ["agentType"],
@@ -310,6 +332,8 @@ function check(input: unknown): Validated<CatalogRecord> {
       if (record.coordinates !== undefined) checkCoordinates(record.coordinates, issues);
       break;
     case "object":
+      checkOptionalLink(record, "parentId", "An item can't be filed in itself.", issues);
+      break;
     case "event":
       break;
   }
@@ -358,7 +382,7 @@ export type NewRecordInput = {
   readonly organizationId: OrganizationId;
   readonly templateKey: string;
 } & (
-  | { readonly kind: "object"; readonly title: string }
+  | { readonly kind: "object"; readonly title: string; readonly parentId?: RecordId }
   | { readonly kind: "event"; readonly title: string }
   | {
       readonly kind: "archival_unit";

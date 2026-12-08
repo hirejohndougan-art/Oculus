@@ -38,6 +38,8 @@ export {
   isArchivalLevel,
   isTemplateKey,
   isRecordTypeKey,
+  FILED_KINDS,
+  filedUnder,
 } from "./records.js";
 export type {
   RecordKind,
@@ -58,6 +60,7 @@ export {
   LEVEL_RANK,
   MAX_ARRANGEMENT_DEPTH,
   canFileUnder,
+  canFileItemIn,
   validateArrangement,
   unfiledUnits,
 } from "./arrangement.js";

@@ -268,8 +268,9 @@ export async function restoreVersion(
     if (!old.ok) return { ok: false, issues: fixedMessages(old.issues, ["version"]) };
     const was = old.value.record;
     if (
-      was.kind === "archival_unit" &&
-      ((was.parentId ?? null) !== seen.parent_id || was.level !== seen.level)
+      ((was.kind === "archival_unit" &&
+        ((was.parentId ?? null) !== seen.parent_id || was.level !== seen.level)) ||
+        (was.kind === "object" && (was.parentId ?? null) !== seen.parent_id))
     ) {
       await db.execute(sql`SELECT public.arrangement_lock(${organizationId}::uuid)`);
     }

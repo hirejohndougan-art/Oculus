@@ -24,8 +24,10 @@
  */
 import {
   MAX_ARRANGEMENT_DEPTH,
+  canFileItemIn,
   canFileUnder,
   checkRecordAgainstTemplate,
+  filedUnder,
   checkRecordType,
   identifierFieldIssues,
   isOrganizationId,
@@ -147,7 +149,7 @@ export async function recordCheckIssues(
 
   // The records it points at, as they are now (and itself, for self-links),
   // locked so none is deleted before this transaction ends.
-  const parentId = candidate.kind === "archival_unit" ? candidate.parentId : undefined;
+  const parentId = filedUnder(candidate);
   const represents = candidate.kind === "digital_asset" ? candidate.represents : undefined;
   const wanted = new Set<RecordId>([candidate.id, ...linkedIds(candidate)]);
   if (parentId !== undefined) wanted.add(parentId);
@@ -284,7 +286,48 @@ export async function recordCheckIssues(
       );
     }
   }
+  // The collection an item is filed in (S-373a, D-373).
+  if (candidate.kind === "object" && candidate.parentId !== undefined) {
+    const before = stored?.kind === "object" ? stored.parentId : undefined;
+    if (stored === undefined || before !== candidate.parentId) {
+      problems.push(...itemCollectionIssues(candidate.parentId, found, options.hiddenParent));
+    }
+  }
   return problems;
+}
+
+/**
+ * Problems filing an item in the unit `parentId` (S-373a, D-373): it must be
+ * an archival unit of the organization (one the person may view; a hidden
+ * one answers as a missing one), at any level but `item`. Loops can't
+ * happen (nothing is filed in an item) and the depth limit is the
+ * arrangement guard's (0006), which counts the item as one level more.
+ */
+function itemCollectionIssues(
+  parentId: RecordId,
+  found: ReadonlyMap<string, Record<string, unknown>>,
+  hiddenParent = false,
+): Issue[] {
+  const parent = hiddenParent ? undefined : found.get(parentId);
+  if (parent?.kind !== "archival_unit") {
+    return [
+      issue(
+        ["parentId"],
+        "missing_parent",
+        "There is no collection (archival unit) with this ID in the organization.",
+      ),
+    ];
+  }
+  if (!canFileItemIn(parent.level as ArchivalLevel)) {
+    return [
+      issue(
+        ["parentId"],
+        "wrong_level",
+        "An item can be filed in a fonds, series, collection or file, not in another item.",
+      ),
+    ];
+  }
+  return [];
 }
 
 /**
@@ -351,10 +394,20 @@ async function arrangementIssues(
   const levelChanged = stored !== undefined && unit.level !== stored.level;
   if (levelChanged) {
     // Its children stay where they are: they must still fit under it.
-    const children = await db.rows<{ level: ArchivalLevel }>(sql`
+    // Units filed under it by level; items (objects, D-373) as `null`,
+    // which fit under any level but `item`.
+    const children = await db.rows<{ level: ArchivalLevel | null }>(sql`
       SELECT DISTINCT level FROM public.records
       WHERE organization_id = ${org}::uuid AND parent_id = ${unit.id}::uuid`);
     for (const child of children) {
+      if (child.level === null) {
+        if (!canFileItemIn(unit.level)) {
+          problems.push(
+            issue(["level"], "wrong_level", "Items are filed in this unit, so it can't be an item."),
+          );
+        }
+        continue;
+      }
       if (!canFileUnder(child.level, unit.level)) {
         problems.push(
           issue(
