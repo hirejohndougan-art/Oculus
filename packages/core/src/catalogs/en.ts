@@ -32,6 +32,13 @@ export const EN: MessageCatalog = Object.freeze({
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",
+  // Setting up two-step sign-in from the account after a reset (S-390).
+  "two_step.set_up_link_label": "Set-up code from the email",
+  "two_step.set_up_link_help":
+    "A system manager reset your two-step sign-in. The email they sent has a one-time set-up code.",
+  "two_step.set_up_link_missing": "Type the set-up code from the email your administrator sent.",
+  "two_step.set_up_link_wrong":
+    "That set-up code isn't right or has expired. Use the code from the newest email, or ask a system manager to reset your two-step sign-in again.",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
