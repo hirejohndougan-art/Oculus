@@ -5,6 +5,7 @@
  * optionally with everything in the places inside it too. Only records the
  * person may see are listed (the server decides). Also the barcode finder:
  * a scanner types the code and Enter, and the container's page opens.
+ * Label sheets for the container and the records in it (T-133d).
  * Staff-only.
  */
 import { useState } from "react";
@@ -15,6 +16,7 @@ import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
+import { LabelPrinter } from "./Labels";
 import {
   STORAGE_NOT_PERMITTED,
   findBarcode,
@@ -199,6 +201,22 @@ export function ContainerScreen() {
                 </tbody>
               </table>
             </div>
+          )}
+          <LabelPrinter
+            title="Print a label for this place"
+            help="Its name, where it is, its container profile and its barcode."
+            locationIds={[data.location.id]}
+            recordIds={[]}
+            fileName={`label ${data.location.name}`}
+          />
+          {data.records.length === 0 ? null : (
+            <LabelPrinter
+              title="Print labels for the records listed above"
+              help="Each record's ID number (also as a barcode), its title and where it belongs."
+              locationIds={[]}
+              recordIds={data.records.map((r) => r.recordId)}
+              fileName={`labels ${data.location.name}`}
+            />
           )}
         </>
       )}

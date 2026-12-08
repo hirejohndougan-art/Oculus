@@ -733,6 +733,9 @@ export function recordDraft(
     if (text(draft.level) !== "") out.level = text(draft.level);
     if (text(draft.parentId) !== "") out.parentId = text(draft.parentId);
   }
+  // An item keeps the collection it is filed in (S-373, D-373): a save that
+  // dropped it would take the item out.
+  if (draft.kind === "object" && text(draft.parentId) !== "") out.parentId = text(draft.parentId);
   if (draft.kind === "digital_asset") {
     if (text(draft.mediaType) !== "") out.mediaType = text(draft.mediaType);
     if (text(draft.represents) !== "") out.represents = text(draft.represents);

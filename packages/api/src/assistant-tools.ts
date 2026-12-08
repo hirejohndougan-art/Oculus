@@ -160,7 +160,7 @@ const REASON = { type: "string", description: "Why, for the change log (optional
 const DRAFT = {
   type: "object",
   description:
-    "The whole record as Oculus stores it: kind (object, archival_unit, digital_asset, agent, place, event), title, templateKey, fields (keyed by the template's field keys), and by kind: for units level (fonds, series, collection, file, item) and parentId; for digital assets mediaType and represents (a record ID); for agents agentType (person, organization or family); for places coordinates { lat, lng } (WGS 84, optional). A link to another record (a record_link field, such as creator_agent, place_link, related_items or parent_place) is { recordId, label } with the linked record's ID and title, one object per value in a list when the field repeats. read_record and list_templates show the shapes; check_record tries a draft without saving.",
+    "The whole record as Oculus stores it: kind (object, archival_unit, digital_asset, agent, place, event), title, templateKey, fields (keyed by the template's field keys), and by kind: for units level (fonds, series, collection, file, item) and parentId (the unit it is filed under); for objects parentId, the one collection (an archival unit, not an item) the item is filed in, kept on every update or the item is taken out; for digital assets mediaType and represents (a record ID); for agents agentType (person, organization or family); for places coordinates { lat, lng } (WGS 84, optional). A link to another record (a record_link field, such as creator_agent, place_link, related_items or parent_place) is { recordId, label } with the linked record's ID and title, one object per value in a list when the field repeats. read_record and list_templates show the shapes; check_record tries a draft without saving.",
 };
 
 const schema = (
@@ -390,7 +390,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "check_record",
     description:
-      'Tries a draft against today\'s checks without saving anything, and lists what would be refused. Give recordId to check an edit of that record. Examples: a person, { "kind": "agent", "agentType": "person", "title": "Example, Jane, 1880-1950", "templateKey": "isaar-cpf-agent", "fields": { "dates_of_existence": "1880/1950" } } (the agent template needs dates of existence: "XXXX" when unknown); a place, { "kind": "place", "title": "Example Depot", "templateKey": "place-authority", "coordinates": { "lat": 29.46, "lng": -95.05 }, "fields": { "parent_place": { "recordId": "<a place\'s ID>", "label": "Example Town" } } }; an item linked to them, { "kind": "object", "title": "Photograph of the depot", "templateKey": "item", "fields": { "creator_agent": [{ "recordId": "<the person\'s ID>", "label": "Example, Jane, 1880-1950" }], "place_link": [{ "recordId": "<the place\'s ID>", "label": "Example Depot" }] } }.',
+      'Tries a draft against today\'s checks without saving anything, and lists what would be refused. Give recordId to check an edit of that record. Examples: a person, { "kind": "agent", "agentType": "person", "title": "Example, Jane, 1880-1950", "templateKey": "isaar-cpf-agent", "fields": { "dates_of_existence": "1880/1950" } } (the agent template needs dates of existence: "XXXX" when unknown); a place, { "kind": "place", "title": "Example Depot", "templateKey": "place-authority", "coordinates": { "lat": 29.46, "lng": -95.05 }, "fields": { "parent_place": { "recordId": "<a place\'s ID>", "label": "Example Town" } } }; an item linked to them, { "kind": "object", "title": "Photograph of the depot", "templateKey": "item", "fields": { "creator_agent": [{ "recordId": "<the person\'s ID>", "label": "Example, Jane, 1880-1950" }], "place_link": [{ "recordId": "<the place\'s ID>", "label": "Example Depot" }] } }; the same item filed in a collection, the draft with "parentId": "<an archival unit\'s ID, level fonds, series, collection or file>" (one collection per item; file_in_collection files many at once).',
     input_schema: schema({ draft: DRAFT, recordId: RECORD_ID, siteId: SITE_ID }, ["draft"]),
     kind: "read",
     summary: (input) => draftShape(input.draft),
@@ -720,6 +720,68 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           ...(input.check === undefined ? {} : { check: input.check }),
         }),
       ),
+  },
+  {
+    name: "file_in_collection",
+    description:
+      'Files up to 25 items (object records) or archival units in one collection, or takes them out of it (action "take"). An item belongs to one collection at a time (an archival unit at level fonds, series, collection or file, never an item): filing it in another moves it there. Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record; a published item filed in a published collection is listed on that collection\'s public page. Give check: true to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check, or "refused" with why). The same filing by update_record: read the item, add "parentId": "<the collection\'s ID>" to the draft, keep the rest as read.',
+    input_schema: schema(
+      {
+        collectionId: {
+          type: "string",
+          description:
+            "The collection's ID (an archival unit; list_items or search_records finds it).",
+        },
+        recordIds: {
+          type: "array",
+          items: RECORD_ID,
+          minItems: 1,
+          maxItems: 25,
+          description: "The items (or units) to file.",
+        },
+        action: {
+          type: "string",
+          enum: ["file", "take"],
+          description: "file (the default) or take: out of this collection, filed in none.",
+        },
+        check: { type: "boolean", description: "true: only say what would happen." },
+        reason: REASON,
+      },
+      ["collectionId", "recordIds"],
+    ),
+    kind: "change",
+    summary: (input) => ({
+      collectionId: str(input, "collectionId"),
+      action: input.action === "take" ? "take" : "file",
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+    }),
+    run: async (service, context, input) => {
+      // Loaded on first use, so one-request mode's start-up loads no module more (D-273).
+      const { fileInCollection } = await import("./record-batch.js");
+      return outcome(
+        await fileInCollection(service, context, {
+          collectionId: input.collectionId,
+          recordIds: input.recordIds,
+          ...(input.action === undefined ? {} : { action: input.action }),
+          ...(input.check === undefined ? {} : { check: input.check }),
+          ...(input.reason === undefined ? {} : { reason: input.reason }),
+        }),
+        (results) =>
+          results.map((r) => ({
+            recordId: r.id,
+            outcome: r.outcome,
+            ...("issues" in r
+              ? {
+                  issues: r.issues
+                    .slice(0, 5)
+                    .map((i) => ({ path: i.path, code: i.code, message: i.message })),
+                }
+              : {}),
+            ...("changeId" in r ? { changeId: r.changeId } : {}),
+            ...("to" in r ? { version: r.to } : {}),
+          })),
+      );
+    },
   },
   {
     name: "submit_for_review",

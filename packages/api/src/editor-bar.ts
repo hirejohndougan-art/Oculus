@@ -16,11 +16,13 @@
  *   valid for the host's own site; "Hide this bar" clears it.
  * - **The bar is a convenience, not an authority.** Its links lead into
  *   the admin (Edit page to the page's edit mode there, T-087b), which checks the session and permissions itself; the bar
- *   shows nothing that isn't already public and names no person. So the
- *   signing key is this process's own (as OAI-PMH's resumption tokens): a
- *   restart, or another process, simply stops showing the bar until the
- *   editor opens the site from the admin again. And it may outlive a
- *   sign-out by up to `EDITOR_BAR_TTL_MS`.
+ *   shows nothing that isn't already public and names no person. The
+ *   admin server signs with a key derived from `OCULUS_SECRET_KEY`
+ *   (`sealKeyFor`, S-177), so a pass made by one request opens in the next
+ *   even in one-request mode; used passes are remembered per process only,
+ *   so there a pass could be taken twice within `EDITOR_PASS_TTL_MS`, which
+ *   gives nothing more than the bar. It may outlive a sign-out by up to
+ *   `EDITOR_BAR_TTL_MS`.
  * - Every page is `Cache-Control: no-store` (pages.ts), so a page drawn
  *   with the bar is never kept by a cache and shown to someone else.
  * - Tokens are compared in constant time; passes are refused when
@@ -57,8 +59,8 @@ function timeBytes(ms: number): Buffer {
 }
 
 /**
- * Makes and checks editor passes and the bar's cookie values (D-166). One
- * per server process; the key never leaves it.
+ * Makes and checks editor passes and the bar's cookie values (D-166). The
+ * key is given (the install's, S-177) or this process's own (tests).
  */
 export class EditorPasses {
   readonly #key: Buffer;
