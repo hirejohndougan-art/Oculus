@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| migration 0393 | E1 (2026-12-07) | S-312 (0393: a deaccessioned record's parts and scans; D-339 amended, no new decision) |
 | S-350 | U2 (2026-12-07; filed) | CI's gate on main fails: ESLint out of memory (found by S-345) |
 | S-349 | J1 chat (2026-12-07) | The settings button goes straight to settings |
 | S-348 | J1 chat (2026-12-07) | An old failed install's notice stays after later updates |
