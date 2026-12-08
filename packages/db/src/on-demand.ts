@@ -178,6 +178,7 @@ export {
 export type { StoredRecordSet } from "./record-sets.js";
 export {
   MAX_SYNC_KEYS,
+  MAX_SYNC_KEYS_KEPT,
   insertSyncKey,
   listSyncKeys,
   readSyncKeyByHash,

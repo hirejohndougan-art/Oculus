@@ -15,8 +15,10 @@ export const SYNC_KEY_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[
   { sync_keys: Object.freeze(["INSERT", "UPDATE"]) },
 );
 
-/** The most sync keys one organization keeps, revoked ones included. */
+/** The most sync keys in use (not revoked) in one organization. */
 export const MAX_SYNC_KEYS = 100;
+/** The most sync keys one organization ever keeps, revoked ones included. */
+export const MAX_SYNC_KEYS_KEPT = 5000;
 
 /** A sync key as staff see it: never its secret or hash. */
 export interface SyncKeyRow {
@@ -54,11 +56,11 @@ export async function listSyncKeys(
     SELECT ${COLUMNS} FROM public.sync_keys
     WHERE organization_id = ${organizationId}::uuid
     ORDER BY created_at DESC, id
-    LIMIT ${MAX_SYNC_KEYS}::integer`);
+    LIMIT ${MAX_SYNC_KEYS_KEPT}::integer`);
   return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
 }
 
-/** Saves a new key (its hash only); undefined when the organization has `MAX_SYNC_KEYS` already. */
+/** Saves a new key (its hash only); undefined when the organization has `MAX_SYNC_KEYS` in use already. */
 export async function insertSyncKey(
   db: Queryable,
   key: {
@@ -73,10 +75,14 @@ export async function insertSyncKey(
 ): Promise<SyncKeyRow | undefined> {
   // One maker at a time per organization, so the count holds (D-361).
   await db.rows(sql`SELECT pg_advisory_xact_lock(361, hashtext(${key.organizationId}::text))`);
-  const [count] = await db.rows<{ n: number }>(sql`
-    SELECT count(*)::integer AS n FROM public.sync_keys
+  const [count] = await db.rows<{ live: number; kept: number }>(sql`
+    SELECT count(*) FILTER (WHERE revoked_at IS NULL)::integer AS live,
+           count(*)::integer AS kept
+    FROM public.sync_keys
     WHERE organization_id = ${key.organizationId}::uuid`);
-  if ((count?.n ?? 0) >= MAX_SYNC_KEYS) return undefined;
+  if ((count?.live ?? 0) >= MAX_SYNC_KEYS || (count?.kept ?? 0) >= MAX_SYNC_KEYS_KEPT) {
+    return undefined;
+  }
   const [row] = await db.rows<SyncKeyRow>(sql`
     INSERT INTO public.sync_keys
       (organization_id, id, name, set_id, key_hash, hint, created_by)

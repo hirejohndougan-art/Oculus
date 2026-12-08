@@ -177,6 +177,23 @@ describe("sync keys (T-162c2a)", () => {
     expect(codes(await service.makeSyncKey(root(w.org), { ...body, name: "two\nlines" }))).toEqual([
       "invalid_name",
     ]);
+    // Someone else's set, even one a system manager could reach: refused alike.
+    const theirs = newRecordId();
+    ok(
+      await service.saveRecordSet(
+        { organizationId: w.org, actor: actorOf(w.cataloger), siteId: w.site },
+        theirs,
+        {
+          name: "Invented private set",
+          shared: false,
+          contents: { recordIds: [] },
+          expectedVersion: 0,
+        },
+      ),
+    );
+    expect(codes(await service.makeSyncKey(root(w.org), { ...body, setId: theirs }))).toEqual([
+      "unknown_set",
+    ]);
     const made = ok(await service.makeSyncKey(root(w.org), body));
     // Another organization's key is no key here.
     expect(

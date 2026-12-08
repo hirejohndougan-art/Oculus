@@ -5,9 +5,12 @@
  * Only system managers make, list and revoke them, as API keys (D-350). A
  * key is for one saved set of records of the organization (D-353); its
  * secret (`os_` and 43 base64url characters: 32 random bytes) is returned
- * once, at making, and only its SHA-256 is kept. A key acts as the system
- * manager who made it, cut down to that set's records, and only while they
- * are still a system manager here (T-162c2b checks at every use).
+ * once, at making, and only its SHA-256 is kept. The set must be the
+ * maker's own (only a set's owner changes what is in it). A key acts as the
+ * system manager who made it, cut down to that set's records, and only while
+ * they are still a system manager here and still own the set (T-162c2b
+ * checks both at every use, so a set deleted and made again under the same
+ * ID by someone else reaches nothing).
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { issue, isRecordId, type OrganizationId } from "@oculus/core";
@@ -106,8 +109,15 @@ export function syncKeyOperations(run: Runner): SyncKeyOperations {
         const set = isRecordId(setId)
           ? await readRecordSet(tx, who.organizationId, setId)
           : undefined;
-        if (set === undefined) {
-          return refusal(["setId"], "unknown_set", "There is no such set of records here.");
+        // Only the person's own set (review of T-162c2a): only its owner changes
+        // what is in it, so a key for someone else's set would let them choose
+        // what it reaches. Another's set answers as a missing one.
+        if (set?.ownerId !== may.userId) {
+          return refusal(
+            ["setId"],
+            "unknown_set",
+            "There is no such set of records of yours here.",
+          );
         }
         if (body.confirm !== true) {
           return refusal(
@@ -130,7 +140,7 @@ export function syncKeyOperations(run: Runner): SyncKeyOperations {
           return refusal(
             [],
             "too_many",
-            `An organization keeps at most ${String(MAX_SYNC_KEYS)} sync keys, revoked ones included.`,
+            `An organization has at most ${String(MAX_SYNC_KEYS)} sync keys in use; revoke one first.`,
           );
         }
         return { ok: true, value: Object.freeze({ key: made, secret }) };
