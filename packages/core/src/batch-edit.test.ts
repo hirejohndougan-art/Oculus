@@ -162,11 +162,10 @@ describe("applyBatchEdits (T-147b)", () => {
     expect(out.changes).toEqual([]);
     expect(out.notices.map((n) => n.code)).toEqual(["too_long", "too_long"]);
     const fits = applyBatchEdits(
-      { note: "a".repeat(100) },
-      edits([
-        { field: "note", op: "replace", find: "a", value: "b".repeat(MAX_REPLACED_CHARS / 100) },
-      ]),
+      { note: "a".repeat(200) },
+      edits([{ field: "note", op: "replace", find: "a", value: "b".repeat(1_000) }]),
     );
     expect((fits.fields.note as string).length).toBe(MAX_REPLACED_CHARS);
+    expect(fits.notices).toEqual([]);
   });
 });
