@@ -779,6 +779,12 @@ export interface RecordScreen {
 export interface SiteAbilities {
   /** The record kinds they may make there (all six, only `digital_asset` for a Scanner, or none). */
   readonly createKinds: readonly string[];
+  /**
+   * Whether they hold the edit permission somewhere on the working site
+   * (S-315): the admin shows Move from this. A hint only; every save is
+   * checked where the record is, as before.
+   */
+  readonly edit: boolean;
   /** Whether they may publish anywhere, so the approval queue answers them. */
   readonly review: boolean;
   /**
@@ -6209,6 +6215,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             ok: true,
             value: Object.freeze({
               createKinds: Object.freeze(kinds),
+              edit: (site !== null || access.value.systemManager) && onSite("records.edit"),
               review: holdsAnywhere(access.value, "records.publish"),
               design:
                 site !== null &&
