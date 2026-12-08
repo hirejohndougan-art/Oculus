@@ -15,6 +15,7 @@ import {
   grantPublicReaderRole,
   insertTemplateVersion,
   openDatabase,
+  SITE_NEWS_LIST_LIMIT,
   sql,
   writeOaiStamps,
   writePublicSearchDocuments,
@@ -696,6 +697,26 @@ describe("news and events on the public host (T-088j2, D-176)", () => {
       SELECT public.public_site_news_post(${w.a}::uuid, ${w.a1}::uuid, 'secret-draft') AS found`);
     expect(row?.found).toBeNull();
     expect(await checkPublicReaderConnection(reader)).toEqual([]);
+
+    // S-177: past the staff list's limit, the oldest events are left out,
+    // never an upcoming one (they were listed oldest first and cut).
+    await w.db.execute(sql`
+      INSERT INTO public.site_events
+        (organization_id, site_id, id, starts_at, ends_at, state, document, version, changed_by)
+      SELECT organization_id, site_id, gen_random_uuid(),
+             now() - make_interval(days => 400 + n), now() - make_interval(days => 400 + n) + interval '1 hour',
+             'draft', document, 1, changed_by
+      FROM public.site_events, generate_series(1, ${SITE_NEWS_LIST_LIMIT}::integer) AS n
+      WHERE organization_id = ${w.a}::uuid AND id = ${past}::uuid`);
+    const listed = ok(await w.service.listSiteEvents(as, w.a1));
+    expect(listed).toHaveLength(SITE_NEWS_LIST_LIMIT);
+    expect(listed.map((e) => e.id)).toEqual(expect.arrayContaining([talk, past, hidden]));
+    expect(
+      listed
+        .slice(-2)
+        .map((e) => e.id)
+        .sort(),
+    ).toEqual([talk, hidden].sort());
   });
 });
 
