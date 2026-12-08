@@ -106,7 +106,7 @@ export function passwordOnlyAllowed(rule: SecondStepRule): boolean {
  * password alone, and they have no set-up in use or the method of theirs
  * (`authenticator` for an app, `email` for emailed codes) is no longer
  * allowed. While their method is still allowed they keep using it. The
- * database decides again when the pass is written (0401).
+ * database decides again when the pass is written (0403).
  */
 export function passwordOnlyForSetUp(
   rule: SecondStepRule,

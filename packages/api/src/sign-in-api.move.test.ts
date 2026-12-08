@@ -431,7 +431,7 @@ describe("a rule with no authenticator (S-309)", () => {
       await setRule(["password"]);
       const waiting = await password(person);
       expect(waiting.body).toMatchObject({ next: "signed_in" });
-      expect(waiting.body.moveToAuthenticator ?? false).toBe(false);
+      expect(waiting.body.moveToAuthenticator).not.toBe(true);
       await setRule(["password", "authenticator"]);
       expect((await password(person)).body).toMatchObject({ next: "signed_in" });
       // Without the password alone, the move to the app the rule allows.

@@ -2030,7 +2030,7 @@ async function passwordOnlyRule(q: Queryable): Promise<boolean> {
 /**
  * Whether the person whose live factor is `factor` signs in with the
  * password alone (S-366): the rule allows it, and they have no set-up in use
- * or its method is no longer allowed. The database decides again (0401).
+ * or its method is no longer allowed. The database decides again (0403).
  */
 async function passwordOnlyRuleFor(q: Queryable, factor: FactorRow | undefined): Promise<boolean> {
   const stored = await readSystemSettings(q);
