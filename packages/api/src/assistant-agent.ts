@@ -36,6 +36,7 @@ import type { RecordService, ServiceContext, ServiceResult } from "@oculus/servi
 import {
   ASSISTANT_TOOLS,
   claudeContext,
+  callKind,
   needsConfirm,
   TOOLS_BY_NAME,
   toolDefinitions,
@@ -451,8 +452,9 @@ export function createAgent(options: AgentOptions): Agent {
       const waiting: ProposedCall[] = [];
       for (const call of calls) {
         const tool = byName.get(call.name);
-        if (tool !== undefined && needsConfirm(tool.kind, mine.value.confirm)) {
-          waiting.push({ toolUseId: call.id, tool: tool.name, kind: tool.kind, input: call.input });
+        const kind = tool === undefined ? undefined : callKind(tool, call.input);
+        if (tool !== undefined && kind !== undefined && needsConfirm(kind, mine.value.confirm)) {
+          waiting.push({ toolUseId: call.id, tool: tool.name, kind, input: call.input });
         } else {
           done.push(await runTool(context, conversationId, call, null));
         }

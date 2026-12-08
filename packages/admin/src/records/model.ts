@@ -303,6 +303,8 @@ export interface QueueEntry {
 
 export interface SiteAbilities {
   readonly createKinds: readonly string[];
+  /** May edit on the working site (S-315); left out by an older server. */
+  readonly edit?: boolean;
   readonly review: boolean;
   /** Whether the person may change this site's look (T-084a2b2); absent from an older server. */
   readonly design?: boolean;

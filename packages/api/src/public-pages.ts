@@ -179,6 +179,8 @@ import {
   readPublicNews,
   readPublicNewsPost,
   type Database,
+  type Queryable,
+  sql,
   type PublicSiteLook,
   type ShownRecord,
   type PublicFile,
@@ -5350,21 +5352,45 @@ export function publicPages(options: PublicPageOptions): {
           const cards: HomeCard[] = [];
           let pages: number;
           try {
-            const total = await countShownOnSite(listDb, site.organizationId, site.siteId, {
-              skipScans: true,
-              ...(listing.kinds === undefined ? {} : { kinds: listing.kinds }),
-            });
-            pages = Math.min(MAX_BROWSE_PAGE, Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)));
-            if (page <= pages) {
-              // Listed a page at a time, then each read as its own page reads
-              // it: a record that stopped being public since the last pass is
-              // left out. Each card gets the record's main photo (S-193).
-              const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
-                offset: (page - 1) * BROWSE_PAGE_SIZE,
-                limit: BROWSE_PAGE_SIZE,
+            // People and places filter Browse's stamps by kind, so on a large
+            // site with few of them a count or a far page could walk every
+            // stamp (S-396): those two reads run under a time limit, and a
+            // read that overruns answers "busy" like any other slow page.
+            const limited = listing.kinds !== undefined;
+            const reads = async (db: Queryable) => {
+              const total = await countShownOnSite(db, site.organizationId, site.siteId, {
                 skipScans: true,
                 ...(listing.kinds === undefined ? {} : { kinds: listing.kinds }),
               });
+              const lastPage = Math.min(
+                MAX_BROWSE_PAGE,
+                Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)),
+              );
+              // Listed a page at a time, then each read as its own page reads
+              // it: a record that stopped being public since the last pass is
+              // left out. Each card gets the record's main photo (S-193).
+              const found =
+                page <= lastPage
+                  ? await listShownOnSite(db, site.organizationId, site.siteId, {
+                      offset: (page - 1) * BROWSE_PAGE_SIZE,
+                      limit: BROWSE_PAGE_SIZE,
+                      skipScans: true,
+                      ...(listing.kinds === undefined ? {} : { kinds: listing.kinds }),
+                    })
+                  : [];
+              return { lastPage, found };
+            };
+            const read1 = limited
+              ? await listDb.transaction(async (tx) => {
+                  await tx.execute(
+                    sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+                  );
+                  return reads(tx);
+                })
+              : await reads(listDb);
+            pages = read1.lastPage;
+            const shown = read1.found;
+            if (page <= pages) {
               for (const candidate of shown) {
                 const entry = await entryOf(site, candidate.id);
                 if (entry !== undefined) cards.push(await cardOf(site, entry));

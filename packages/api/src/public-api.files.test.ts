@@ -527,6 +527,20 @@ describe("a published asset's files on its public host", () => {
       SELECT action FROM public.hidden_asset_events WHERE record_id = ${record}::uuid
       ORDER BY occurred_at, id`);
     expect(log.map((r) => r.action)).toEqual(["hidden", "shown"]);
+    // The audit trail lists both, newest first (T-132b), and pages past them.
+    const trail = await w.service.auditTrail(root, { record, limit: 1 });
+    expect(trail).toMatchObject({
+      ok: true,
+      value: { entries: [{ type: "hidden_asset", hidden: false, recordId: record }] },
+    });
+    const next = trail.ok ? trail.value.next : null;
+    expect(next).toMatch(/_u[0-9a-f-]{36}$/);
+    expect(await w.service.auditTrail(root, { record, limit: 1, after: next ?? "" })).toMatchObject(
+      {
+        ok: true,
+        value: { entries: [{ type: "hidden_asset", hidden: true, recordId: record }] },
+      },
+    );
     // The writer can't rewrite the log, and only an asset is ever hidden.
     await expect(w.db.execute(sql`DELETE FROM public.hidden_asset_events`)).rejects.toMatchObject({
       code: "23000",

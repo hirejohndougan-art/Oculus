@@ -176,6 +176,17 @@ export type AuditEntry =
       readonly label: string;
     }
   | {
+      /** A digital asset's files hidden from the public or shown again (T-132b). */
+      readonly type: "hidden_asset";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly hidden: boolean;
+      readonly recordId: string;
+      readonly title: string | null;
+    }
+  | {
       /** A read-only API key made or revoked (S-356): system managers only. */
       readonly type: "api_key";
       readonly at: string;

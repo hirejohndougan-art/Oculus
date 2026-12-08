@@ -33,6 +33,8 @@ beforeAll(async () => {
       "record_shares",
       "sync_keys",
       "site_footer_credit_events",
+      "site_rights_choice_events",
+      "hidden_asset_events",
     ]) {
       await tx.execute(sql`SELECT set_config('oculus_test.t', ${table}, true)`);
       await tx.execute(
@@ -86,6 +88,20 @@ beforeAll(async () => {
       SELECT ${org}::uuid, gen_random_uuid(), ${T}::timestamptz - make_interval(secs => (g % 3)),
              ${user}::uuid, gen_random_uuid(), g % 2 = 0, g
       FROM generate_series(1, 4) g`);
+    // T-132b: assets hidden and shown, and the rights choices whose cursor
+    // (`rc`) the trail refused until then.
+    await tx.execute(sql`
+      INSERT INTO public.site_rights_choice_events
+        (organization_id, id, occurred_at, actor_id, site_id, hidden, version)
+      SELECT ${org}::uuid, gen_random_uuid(), ${T}::timestamptz - make_interval(secs => (g % 3)),
+             ${user}::uuid, gen_random_uuid(), ARRAY['x'], g
+      FROM generate_series(1, 3) g`);
+    await tx.execute(sql`
+      INSERT INTO public.hidden_asset_events
+        (organization_id, id, occurred_at, record_id, action, actor_id)
+      SELECT ${org}::uuid, gen_random_uuid(), ${T}::timestamptz - make_interval(secs => (g % 3)),
+             gen_random_uuid(), CASE WHEN g % 2 = 0 THEN 'hidden' ELSE 'shown' END, ${user}::uuid
+      FROM generate_series(1, 5) g`);
   });
 }, 120_000);
 
@@ -100,8 +116,9 @@ describe("the audit trail's pages (S-066)", () => {
   it("walked at any page size, give exactly one large page, in its order", async () => {
     const all = await readAuditTrail(db, org, SCOPE, { limit: 1000 });
     // 9 files, 7 moves, 8 accession saves, 6 shares with three steps each,
-    // 5 sync keys made and 2 revoked, and 4 footer credits (S-367).
-    expect(all.entries.length).toBe(9 + 7 + 8 + 18 + 7 + 4);
+    // 5 sync keys made and 2 revoked, and 4 footer credits (S-367); 3
+    // rights choices and 5 assets hidden or shown (T-132b).
+    expect(all.entries.length).toBe(9 + 7 + 8 + 18 + 7 + 4 + 3 + 5);
     for (const limit of [1, 2, 3, 5, 7, 11]) {
       const got: string[] = [];
       let after: string | undefined;

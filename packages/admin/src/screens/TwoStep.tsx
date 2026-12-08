@@ -10,5 +10,11 @@ import { TwoStepScreen } from "./MoveToAuthenticator";
 
 export function TwoStep() {
   const { me } = useOutletContext<FrameContext>();
-  return <TwoStepScreen move={me.twoStepMove} setUp={me.twoStepSetUp ?? []} />;
+  return (
+    <TwoStepScreen
+      move={me.twoStepMove}
+      setUp={me.twoStepSetUp ?? []}
+      linkRequired={me.twoStepSetUpLinkRequired === true}
+    />
+  );
 }
