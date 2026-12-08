@@ -26,7 +26,7 @@
  */
 import type { PathSiteSettings } from "./path-sites.js";
 import { randomUUID } from "node:crypto";
-import type { RecordId } from "@oculus/core";
+import { STANDARD_PRESETS, type RecordId } from "@oculus/core";
 import { moveOmekaDetails } from "@oculus/service";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { bugReportLink } from "./problems.js";
@@ -152,7 +152,7 @@ const REASON = { type: "string", description: "Why, for the change log (optional
 const DRAFT = {
   type: "object",
   description:
-    "The whole record as Oculus stores it: kind (object, archival_unit, digital_asset, agent, place, event), title, templateKey, fields (keyed by the template's field keys), and for units level and parentId, for digital assets representsId. read_record and read_template show the shapes; check_record tries a draft without saving.",
+    "The whole record as Oculus stores it: kind (object, archival_unit, digital_asset, agent, place, event), title, templateKey, fields (keyed by the template's field keys), and by kind: for units level (fonds, series, collection, file, item) and parentId; for digital assets mediaType and represents (a record ID); for agents agentType (person, organization or family); for places coordinates { lat, lng } (WGS 84, optional). A link to another record (a record_link field, such as creator_agent, place_link, related_items or parent_place) is { recordId, label } with the linked record's ID and title, one object per value in a list when the field repeats. read_record and list_templates show the shapes; check_record tries a draft without saving.",
 };
 
 const schema = (
@@ -265,6 +265,70 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     run: async (service, context) => outcome(await service.listTemplates(context)),
   },
   {
+    name: "list_presets",
+    description:
+      "The built-in templates an organization can add (persons, families and organizations; places; archival units; museum objects; digital assets), each with its fields, which record kinds it is for, and whether the organization already has a template of that key. install_preset adds one.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => {
+      // Who may read templates may read the presets (as GET /api/template-presets).
+      const have = await service.listTemplates(context);
+      if (!have.ok) return outcome(have);
+      const keys = new Set(have.value.map((t) => t.key));
+      return {
+        ok: true,
+        value: STANDARD_PRESETS.map((p) => ({
+          key: p.key,
+          label: p.label,
+          description: p.description ?? "",
+          appliesTo: p.appliesTo,
+          installed: keys.has(p.key),
+          fields: p.fields.map((f) => ({
+            key: f.key,
+            label: f.label,
+            kind: f.kind,
+            visibility: f.visibility,
+            required: f.required,
+            repeatable: f.repeatable,
+            ...(f.recordKinds === undefined ? {} : { recordKinds: f.recordKinds }),
+          })),
+        })),
+      };
+    },
+  },
+  {
+    name: "install_preset",
+    description:
+      "Adds one of list_presets' built-in templates to the organization as a new template, with its Dublin Core mapping, so records of its kind can be made (an agent template for persons and organizations, a place template for places). Only a new key: an existing template is never replaced. For system managers and those who may change templates.",
+    input_schema: schema(
+      {
+        preset: {
+          type: "string",
+          description:
+            "The preset's key from list_presets, such as isaar-cpf-agent or place-authority.",
+        },
+        key: {
+          type: "string",
+          description: "The new template's key; the preset's own key when left out.",
+        },
+        label: { type: "string", description: "The new template's label (optional)." },
+      },
+      ["preset"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ preset: str(input, "preset"), key: str(input, "key") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.createTemplateFromPreset(context, {
+          preset: input.preset,
+          key: typeof input.key === "string" ? input.key : input.preset,
+          ...(typeof input.label === "string" ? { label: input.label } : {}),
+        }),
+        (made) => ({ key: made.key, version: made.version, mappingVersion: made.mappingVersion }),
+      ),
+  },
+  {
     name: "plan_omeka_details",
     description:
       "For records copied from Omeka S: which details left in their staff notes (identifier, type, format, language, publisher, place covered, time period, rights holder, LCSH subject addresses) move_omeka_details would move to public fields, which fields it would add to the template, and which lines stay in the notes and why. Writes nothing. System managers only.",
@@ -301,7 +365,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "check_record",
     description:
-      "Tries a draft against today's checks without saving anything, and lists what would be refused. Give recordId to check an edit of that record.",
+      'Tries a draft against today\'s checks without saving anything, and lists what would be refused. Give recordId to check an edit of that record. Examples: a person, { "kind": "agent", "agentType": "person", "title": "Example, Jane, 1880-1950", "templateKey": "isaar-cpf-agent", "fields": { "dates_of_existence": "1880/1950" } } (the agent template needs dates of existence: "XXXX" when unknown); a place, { "kind": "place", "title": "Example Depot", "templateKey": "place-authority", "coordinates": { "lat": 29.46, "lng": -95.05 }, "fields": { "parent_place": { "recordId": "<a place\'s ID>", "label": "Example Town" } } }; an item linked to them, { "kind": "object", "title": "Photograph of the depot", "templateKey": "item", "fields": { "creator_agent": [{ "recordId": "<the person\'s ID>", "label": "Example, Jane, 1880-1950" }], "place_link": [{ "recordId": "<the place\'s ID>", "label": "Example Depot" }] } }.',
     input_schema: schema({ draft: DRAFT, recordId: RECORD_ID, siteId: SITE_ID }, ["draft"]),
     kind: "read",
     summary: (input) => draftShape(input.draft),
@@ -330,7 +394,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "create_record",
     description:
-      "Makes a new record on a site, as a draft (it isn't public until published). Use check_record first if unsure of the fields.",
+      "Makes a new record on a site, as a draft (it isn't public until published). Use check_record first if unsure of the fields; its help has examples of a person, a place and an item linked to both. An agent needs agentType (person, organization or family) and an agent template (install_preset adds isaar-cpf-agent); a place needs a place template (place-authority). A link field holds { recordId, label }, and a link is shown on the public site only while the linked record is published too.",
     input_schema: schema({ siteId: SITE_ID, draft: DRAFT }, ["siteId", "draft"]),
     kind: "change",
     summary: (input) => ({ siteId: str(input, "siteId"), ...draftShape(input.draft) }),
@@ -346,7 +410,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "update_record",
     description:
-      "Replaces a record's description with the draft given (the whole record: read it first and change only what you mean to). If the record is published and the approval step is on, the change waits for a reviewer.",
+      "Replaces a record's description with the draft given (the whole record: read it first and change only what you mean to, keeping agentType, coordinates and link fields as read). If the record is published and the approval step is on, the change waits for a reviewer.",
     input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, draft: DRAFT }, [
       "recordId",
       "expectedVersion",

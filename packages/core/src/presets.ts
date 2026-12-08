@@ -1,7 +1,7 @@
 /**
  * Standards presets: starting templates (PLATFORM_PLAN.md §1, decision D-012).
  *
- * Six field templates an organization can start from instead of a blank
+ * Seven field templates an organization can start from instead of a blank
  * one, built with the T-005 template model (`templates.ts`, D-010):
  * - `dacs-archival-unit`: archival units described with DACS (the default
  *   for US organizations).
@@ -12,6 +12,9 @@
  *   templates work unchanged; only the labels and citations differ.
  * - `isaar-cpf-agent` (T-138b1, D-295): persons, families and organizations
  *   (agent records), described with ISAAR(CPF) and DACS Part II.
+ * - `place-authority` (S-371a, D-370): named places (towns, buildings,
+ *   landmarks) as records items link to, mapped to Dublin Core `spatial`
+ *   (as the linking record's place) and EAD `geogname`.
  * - `spectrum-object`: museum objects described with Spectrum's units of
  *   information.
  * - `dublin-core-digital-asset`: digital assets (scans, recordings,
@@ -110,6 +113,10 @@ function rad(element: string): StandardMapping {
 }
 function isaar(element: string): StandardMapping {
   return { standard: "isaar-cpf", element };
+}
+/** EAD3 elements by tag name (Library of Congress and SAA, 2015). */
+function ead(element: string): StandardMapping {
+  return { standard: "ead", element };
 }
 function dcterms(term: string): StandardMapping {
   return { standard: "dcterms", element: term, uri: `${DC}${term}` };
@@ -1839,6 +1846,72 @@ const DIGITAL_ASSET_FIELDS: readonly FieldDefinition[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Places (S-371a, D-370): named places as records of their own, so items
+// link to one place record instead of repeating its name. The record's
+// title is the place's preferred name and its `coordinates` (a WGS 84
+// point) are the record's own, not a field (records.ts). Linked from other
+// records, a place goes out as Dublin Core `spatial` and EAD `geogname`.
+
+const PLACE_FIELDS: readonly FieldDefinition[] = [
+  {
+    key: "alternate_names",
+    label: "Other names",
+    help: "Earlier, later or other names for the place, such as a town's former name. One per line.",
+    kind: "text",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    standards: [dcterms("alternative"), ead("geogname")],
+  },
+  {
+    key: "address",
+    label: "Street address",
+    help: "Staff only until the organization chooses to publish it: a house's address can point to where a living person lives.",
+    kind: "text",
+    required: false,
+    repeatable: false,
+    visibility: "staff",
+    inherited: false,
+    standards: [ead("addressline")],
+  },
+  {
+    key: "description",
+    label: "Description",
+    help: "What the place is or was, and its history in brief.",
+    kind: "long_text",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [dcterms("description")],
+  },
+  {
+    key: "parent_place",
+    label: "Part of",
+    help: "The larger place this one is in, such as the town a building stands in. Shown on the public site only when that place is published too.",
+    kind: "record_link",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    recordKinds: ["place"],
+    standards: [dcterms("isPartOf"), ead("geogname")],
+  },
+  {
+    key: RIGHTS_FIELD_KEY,
+    label: "Rights statement",
+    help: RIGHTS_HELP,
+    kind: "rights",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [dcterms("rights")],
+  },
+];
+
+// ---------------------------------------------------------------------------
 
 export const DACS_ARCHIVAL_UNIT_PRESET: TemplatePreset = deepFreeze({
   key: "dacs-archival-unit",
@@ -1876,6 +1949,15 @@ export const ISAAR_CPF_AGENT_PRESET: TemplatePreset = deepFreeze({
   fields: AGENT_FIELDS,
 });
 
+export const PLACE_PRESET: TemplatePreset = deepFreeze({
+  key: "place-authority",
+  label: "Place",
+  description:
+    "Named places (towns, buildings, streets, landmarks) as records that items link to. The record's title is the place's name and its map position is the record's own; linked from other records it goes out as Dublin Core spatial and EAD geogname.",
+  appliesTo: ["place"],
+  fields: PLACE_FIELDS,
+});
+
 export const SPECTRUM_OBJECT_PRESET: TemplatePreset = deepFreeze({
   key: "spectrum-object",
   label: "Museum object (Spectrum)",
@@ -1900,6 +1982,7 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   ISADG_ARCHIVAL_UNIT_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
   ISAAR_CPF_AGENT_PRESET,
+  PLACE_PRESET,
   SPECTRUM_OBJECT_PRESET,
   DIGITAL_ASSET_PRESET,
 ]);

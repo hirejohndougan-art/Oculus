@@ -380,6 +380,17 @@ export const AGENT_DUBLIN_CORE: DublinCoreMappingPreset = mapping("isaar-cpf-age
   [RIGHTS_FIELD_KEY, "rights"],
 ]);
 
+/**
+ * Places (S-371a, D-370): the place's own description. Its title goes out as
+ * `title`, and a record linking to it puts it out as `spatial`.
+ */
+export const PLACE_DUBLIN_CORE: DublinCoreMappingPreset = mapping("place-authority", [
+  ["alternate_names", "alternative"],
+  ["description", "description"],
+  ["parent_place", "isPartOf"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 export const SPECTRUM_DUBLIN_CORE: DublinCoreMappingPreset = mapping("spectrum-object", [
   ["object_number", "identifier"],
   ["object_name", "type"],
@@ -416,6 +427,7 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     ISADG_DUBLIN_CORE,
     RAD_DUBLIN_CORE,
     AGENT_DUBLIN_CORE,
+    PLACE_DUBLIN_CORE,
     SPECTRUM_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
   ].map((m) => [m.template, m]),

@@ -540,6 +540,7 @@ describe("the tool list", () => {
       "save_news_post",
       "install_theme",
       "move_omeka_details",
+      "install_preset",
     ]) {
       expect(kinds[risky]).toBe("risky");
     }

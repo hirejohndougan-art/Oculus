@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  makeRecordLinkChecker,
   DACS_ARCHIVAL_UNIT_PRESET,
   DCTERMS_NAMESPACE,
   DIGITAL_ASSET_PRESET,
   EAD_DACS_FIELDS,
   ISADG_ARCHIVAL_UNIT_PRESET,
   ISAAR_CPF_AGENT_PRESET,
+  PLACE_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
   RIGHTS_FIELD_KEY,
   SPECTRUM_OBJECT_PRESET,
@@ -68,12 +70,13 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
-  it("lists the six presets, DACS first", () => {
+  it("lists the seven presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
       "rad-archival-unit",
       "isaar-cpf-agent",
+      "place-authority",
       "spectrum-object",
       "dublin-core-digital-asset",
     ]);
@@ -338,6 +341,7 @@ describe("visibility", () => {
       "comments",
     ]);
     expect(staff(DIGITAL_ASSET_PRESET)).toEqual(["source", "rights_holder", "digitization_notes"]);
+    expect(staff(PLACE_PRESET)).toEqual(["address"]);
     expect(staff(ISADG_ARCHIVAL_UNIT_PRESET)).toEqual([
       "custodial_history",
       "acquisition_source",
@@ -639,6 +643,63 @@ describe("ISAD(G) and RAD presets (T-137a, D-292)", () => {
         "fields.reference_code",
       ]);
     }
+  });
+});
+
+describe("the place preset (S-371a, D-370)", () => {
+  it("is for place records, links only to places, and cites Dublin Core and EAD", () => {
+    expect(PLACE_PRESET.appliesTo).toEqual(["place"]);
+    expect(standardPreset("place-authority")).toBe(PLACE_PRESET);
+    expect(fieldOf(PLACE_PRESET, "parent_place")).toMatchObject({
+      kind: "record_link",
+      recordKinds: ["place"],
+      repeatable: false,
+    });
+    for (const f of PLACE_PRESET.fields) {
+      for (const s of f.standards ?? []) expect(["dcterms", "ead"], f.key).toContain(s.standard);
+    }
+    const ead = PLACE_PRESET.fields.flatMap((f) =>
+      (f.standards ?? []).filter((s) => s.standard === "ead").map((s) => s.element),
+    );
+    expect(ead).toContain("geogname");
+  });
+
+  it("a place record with a map position and a parent place passes it", () => {
+    const r = validateRecord({
+      kind: "place",
+      id: ID,
+      title: "Example Depot",
+      organizationId: ORG,
+      templateKey: PLACE_PRESET.key,
+      createdAt: T,
+      updatedAt: T,
+      coordinates: { lat: 29.46, lng: -95.05 },
+      fields: {
+        alternate_names: ["Old Depot"],
+        address: "100 Example Street",
+        description: "An invented railway depot.",
+        parent_place: { recordId: "4f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c", label: "Example Town" },
+      },
+    });
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    const town = validateRecord({
+      kind: "place",
+      id: "4f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
+      title: "Example Town",
+      organizationId: ORG,
+      templateKey: PLACE_PRESET.key,
+      createdAt: T,
+      updatedAt: T,
+      fields: {},
+    });
+    if (!town.ok) throw new Error(JSON.stringify(town.issues));
+    const links = makeRecordLinkChecker([town.value, r.value], ORG);
+    if (!links.ok) throw new Error(JSON.stringify(links.issues));
+    expect(
+      checkRecordAgainstTemplate(r.value, own(PLACE_PRESET), {
+        checkers: { record_link: links.value },
+      }),
+    ).toEqual([]);
   });
 });
 
