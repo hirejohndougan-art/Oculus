@@ -125,11 +125,25 @@ const PADDING = 0.08 * INCH;
 const INK = rgb(0, 0, 0);
 
 function clean(text: string): string {
-  return text.replace(/\s+/g, " ").trim().slice(0, MAX_LABEL_TEXT);
+  // Composed first: "e" plus a combining accent is the "é" the fonts have.
+  return text.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_LABEL_TEXT);
 }
 
-/** `text` cut with "…" to fit `width` at `size`. */
-function fitted(face: Face, text: string, size: number, width: number): string {
+/**
+ * `text` with every character the face can't draw as "?" (as the deed
+ * form's writer does): pdf-lib throws on a character its font lacks, and
+ * one title in a script or symbol the fonts don't have must not stop the
+ * whole sheet.
+ */
+function printable(face: Face, text: string): string {
+  let out = "";
+  for (const char of text) out += face.pick(char.codePointAt(0) ?? 0x3f) === undefined ? "?" : char;
+  return out;
+}
+
+/** `text` made printable and cut with "…" to fit `width` at `size`. */
+function fitted(face: Face, raw: string, size: number, width: number): string {
+  const text = printable(face, raw);
   if (widthOf(face, text, size) <= width) return text;
   // Cut between whole characters as people read them (graphemes), never inside one.
   const chars = Array.from(new Intl.Segmenter().segment(text), (x) => x.segment);
@@ -244,9 +258,15 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
       } else {
         withoutBarcode += 1;
       }
-      const caption = fitted(faces.regular, label.barcode, captionSize, innerWidth);
-      const cw = widthOf(faces.regular, caption, captionSize);
-      write(caption, x0 + (innerWidth - cw) / 2, captionY, captionSize, faces.regular);
+      // Without bars the words are the code, so they shrink (to 4.5 pt) before they are cut.
+      let size = captionSize;
+      if (barTop === bottom) {
+        const whole = printable(faces.regular, label.barcode);
+        while (size > 4.5 && widthOf(faces.regular, whole, size) > innerWidth) size -= 0.5;
+      }
+      const caption = fitted(faces.regular, label.barcode, size, innerWidth);
+      const cw = widthOf(faces.regular, caption, size);
+      write(caption, x0 + (innerWidth - cw) / 2, captionY, size, faces.regular);
       if (barTop === bottom) barTop = captionY + captionSize * 1.2;
     }
 

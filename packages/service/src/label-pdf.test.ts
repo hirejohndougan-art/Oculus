@@ -131,4 +131,25 @@ describe("label sheets (T-133d)", () => {
     expect(made.withoutBarcode).toBe(2);
     expect(await rectangles(made.pdf, 0)).toEqual([]);
   });
+
+  it("draws characters no font has as ? instead of failing the sheet", async () => {
+    const stock = labelStock("avery-5160");
+    if (stock === undefined) throw new Error("stock");
+    for (const heading of [
+      "Letter → Smith",
+      "孫文 papers",
+      "Box 😀",
+      "Cafe\u0301 menus",
+      "Ελλάδα",
+    ]) {
+      const made = await labelSheetPdf({
+        stock,
+        start: 1,
+        labels: [{ heading, lines: [heading], barcode: heading }],
+        title: heading,
+        madeAt,
+      });
+      expect(made.labels).toBe(1);
+    }
+  });
 });

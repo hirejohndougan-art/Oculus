@@ -1257,12 +1257,20 @@ export function storageOperations(run: Runner): StorageOperations {
               return UNKNOWN_RECORD();
             }
             const where = whereabouts(log.log, recordId);
-            const place =
-              where.ok && where.value !== null
-                ? [where.value.normalLabel ?? where.value.currentLabel, where.value.position]
-                    .filter((x): x is string => x !== null && x !== "")
-                    .join(" · ")
-                : "";
+            // Where it belongs: its normal place, with its folder only while
+            // it is there (the position is its current move's); with no
+            // normal place, where it is unless that is outside (a person's
+            // or a conservator's address is no shelf label).
+            const now = where.ok ? where.value : null;
+            const parts =
+              now === null
+                ? []
+                : now.normal !== null
+                  ? [now.normalLabel, now.current.id === now.normal.id ? now.position : null]
+                  : now.current.kind === "external"
+                    ? []
+                    : [now.currentLabel, now.position];
+            const place = parts.filter((x): x is string => x !== null && x !== "").join(" · ");
             const title = row.title ?? "";
             const number = row.identifier ?? "";
             labels.push({

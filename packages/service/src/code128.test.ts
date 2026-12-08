@@ -123,6 +123,9 @@ describe("code128Values and code128Widths", () => {
   it("changes to Code Set C for a long run of digits, an odd run's first digit staying in B", () => {
     const values = code128Values("A1234567") ?? [];
     expect(values.slice(0, 7)).toEqual([START_B, 33, 17, CODE_C, 23, 45, 67]);
+    // Three digits alone are shorter in B (three symbols) than in C (four).
+    expect(code128Values("123")?.[0]).toBe(START_B);
+    expect(code128Values("12")?.[0]).toBe(START_C);
     const back = code128Values("12345X") ?? [];
     expect(back.slice(0, 5)).toEqual([START_C, 12, 34, CODE_B, 21]);
   });

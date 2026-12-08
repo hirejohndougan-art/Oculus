@@ -90,7 +90,8 @@ export function code128Values(text: string): number[] | null {
   }
   const values: number[] = [];
   const lead = digitsFrom(text, 0);
-  let inC = lead === text.length ? lead >= 2 : lead >= 4;
+  // All digits: C for two or four or more (three are shorter in B: three symbols, not four).
+  let inC = lead === text.length ? lead === 2 || lead >= 4 : lead >= 4;
   values.push(inC ? START_C : START_B);
   let at = 0;
   while (at < text.length) {
