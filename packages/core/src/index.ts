@@ -1538,3 +1538,16 @@ export {
   validateRecordSetContents,
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
+export {
+  MAX_BATCH_EDITS,
+  MAX_BATCH_FIND,
+  MAX_BATCH_RECORDS,
+  applyBatchEdits,
+  validateBatchEdits,
+} from "./batch-edit.js";
+export type {
+  BatchEditOperation,
+  BatchFieldChange,
+  BatchFieldEdit,
+  BatchRecordOutcome,
+} from "./batch-edit.js";
