@@ -28,7 +28,6 @@ import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
 import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
 import { SITE_PUBLIC_PATH_TABLE_PRIVILEGES } from "./site-public-paths.js";
-import { SYNC_KEY_TABLE_PRIVILEGES } from "./sync-keys.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
 import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
@@ -200,7 +199,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Saved sets of records (T-147a, D-353): made, changed and deleted by their owners.
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
-  ...SYNC_KEY_TABLE_PRIVILEGES,
+  // (Written here, not imported from sync-keys.ts: that module loads on
+  // demand, and importing it put it in one-request start-up, S-362.)
+  sync_keys: ["INSERT", "UPDATE"],
   // Renewal reminders sent (S-303): only ever added.
   membership_reminders: ["INSERT"],
   // Gifts, funds and campaigns (T-142c, D-338): made and changed, never

@@ -10,10 +10,9 @@ import { isOrganizationId, isRecordId, type OrganizationId } from "@oculus/core"
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants for this module's table (D-067): made, and revoked once (0395's guard). */
-export const SYNC_KEY_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze(
-  { sync_keys: Object.freeze(["INSERT", "UPDATE"]) },
-);
+// The writer's grants for this module's table (D-067: made, and revoked
+// once, 0395's guard) are written in roles.ts, which every request loads:
+// this module loads on demand (S-362).
 
 /** The most sync keys in use (not revoked) in one organization. */
 export const MAX_SYNC_KEYS = 100;
