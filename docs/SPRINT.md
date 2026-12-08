@@ -238,6 +238,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-346, S-325 to S-326 | E3 (2026-12-07) | T-162a (D-346: the public API's reference and the sync model); S-325 to S-326 follow-ups or questions for John |
 | migration 0382 (0353, 0359, 0366 and 0371 released: main reached 0381 first), D-350, S-327 to S-328 | E3 (2026-12-07) | T-162b1 (0382: API keys; D-350: what a key is, who makes one, what it changes on the public routes); S-327 to S-328 follow-ups or questions for John |
 | migration 0391 (0361, 0367, 0372 and 0383 released: main reached 0390 first), D-351, S-336 to S-337 | E3 (2026-12-07) | T-168a (0391: intake records; D-351: what an intake holds and who sees it); S-336 to S-337 follow-ups or questions for John |
+| migration 0392, D-354, S-342 to S-343 | E3 (2026-12-07) | T-168b (0392: object exit records; D-354: what an exit holds, who may record and authorise one, and how it moves storage); S-342 to S-343 follow-ups or questions for John |
 | S-341 | E1 (2026-12-07) | (S-338 was taken by another E1 run's filing) S-275's follow-up: other tables that name an agent by ID (loans, memberships, gifts, pledges, volunteer hours, collection events) and an authority merge |
 | D-336, S-298 to S-299 | E3 (2026-12-07) | S-281 (D-336: OAI-PMH sets, which sets and what they reveal); S-298 to S-299 follow-ups or questions for John |
 | D-335, S-296 to S-297 | E2 (2026-12-07) | T-192a (D-335: the new field kinds, their values and checks); S-296 to S-297 follow-ups or questions for John |
