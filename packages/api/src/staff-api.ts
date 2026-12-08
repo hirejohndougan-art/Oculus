@@ -322,6 +322,9 @@ export const RECORD_SET_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sets/:id" },
   { method: "PUT", path: "/api/sets/:id" },
   { method: "DELETE", path: "/api/sets/:id" },
+  { method: "POST", path: "/api/sets/:id/batch-edit/preview" },
+  { method: "POST", path: "/api/sets/:id/batch-edit/apply" },
+  { method: "POST", path: "/api/sets/:id/batch-edit/undo" },
 ] as const);
 
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
