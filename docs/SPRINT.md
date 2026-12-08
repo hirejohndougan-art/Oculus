@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-356, S-351 to S-352 | E2 (2026-12-07) | T-141a (D-356: byte ranges for recordings, and the play read); S-351 to S-352 follow-ups or questions for John |
 | migration 0393 | E1 (2026-12-07) | S-312 (0393: a deaccessioned record's parts and scans; D-339 amended, no new decision) |
 | S-350 | U2 (2026-12-07; filed) | CI's gate on main fails: ESLint out of memory (found by S-345) |
 | S-349 | J1 chat (2026-12-07) | The settings button goes straight to settings |
