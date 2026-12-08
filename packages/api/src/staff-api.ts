@@ -372,6 +372,7 @@ export const SYNC_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sync/records" },
   { method: "GET", path: "/api/sync/records/:id" },
   { method: "GET", path: "/api/sync/contents" },
+  { method: "PUT", path: "/api/sync/records/:id", machine: true },
 ] as const);
 
 /** The API key routes (T-162b1, D-350), loaded on first use. */
@@ -394,6 +395,8 @@ export function lazyRoutes(
     readonly method: OculusRoute["method"];
     readonly path: string;
     readonly upload?: { readonly maxBytes: number };
+    /** A route for programs (T-162c2b2's sync PUT): as `OculusRoute.machine`. */
+    readonly machine?: boolean;
   }[],
   load: () => Promise<readonly OculusRoute[]>,
 ): OculusRoute[] {
@@ -402,6 +405,7 @@ export function lazyRoutes(
     method: r.method,
     path: r.path,
     ...(r.upload === undefined ? {} : { upload: { maxBytes: r.upload.maxBytes } }),
+    ...(r.machine === true ? { machine: true } : {}),
     handler: async (request: OculusRequest, reply: OculusReply) => {
       const routes = await (loaded ??= load());
       const route = routes.find((x) => x.method === r.method && x.path === r.path);

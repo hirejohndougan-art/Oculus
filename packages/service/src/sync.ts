@@ -16,12 +16,18 @@
  *
  * STAFF ONLY in effect: a key acts as a system manager, within its set.
  */
-import { isRecordId, issue, type OrganizationId, type RecordId } from "@oculus/core";
-import { readStoredRecords, type Queryable } from "@oculus/db";
-import { readRecordSet } from "@oculus/db/on-demand";
+import { isRecordId, issue, type OrganizationId, type RecordId, type SiteId } from "@oculus/core";
+import {
+  readRecordPlace,
+  readStoredRecords,
+  readWorkflowState,
+  sql,
+  type Queryable,
+} from "@oculus/db";
+import { readRecordSet, updateRecordSet } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
-import type { Runner } from "./admin.js";
-import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { hasOnly, own, type Runner } from "./admin.js";
+import type { SavedRecord, ServiceRefusal, ServiceResult } from "./service.js";
 
 /** The most records one page of a set's list holds (one read, S-365). */
 export const SYNC_PAGE = 500;
@@ -62,7 +68,70 @@ export interface SyncRecordContent {
   readonly content: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * The ordinary save, lent by the service for applying a copy (T-162c2b2,
+ * D-365): every check of a person's save runs, in the caller's transaction.
+ */
+export interface SyncWriters {
+  create(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string; siteId: SiteId | null },
+    draft: unknown,
+    reason: string,
+    id: RecordId,
+  ): Promise<ServiceResult<SavedRecord>>;
+  update(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string; siteId: SiteId | null },
+    recordId: RecordId,
+    draft: unknown,
+    options: { readonly expectedVersion: number; readonly reason: string },
+  ): Promise<ServiceResult<SavedRecord>>;
+  heldForReview(
+    tx: Queryable,
+    org: OrganizationId,
+    recordId: RecordId,
+  ): Promise<ServiceRefusal | undefined>;
+}
+
+/** What applying a copy did (T-162c2b2). */
+export interface SyncApplied {
+  readonly id: RecordId;
+  /**
+   * `created`, `updated`, `unchanged` (the copy matched already), or
+   * `withdraw`: a deletion that arrived, for a published record here, which
+   * the caller makes the ordinary withdrawal (undone by publishing again);
+   * `kept`: a deletion of a record not published here, which changes nothing.
+   */
+  readonly applied: "created" | "updated" | "unchanged" | "withdraw" | "kept";
+  /** The record's version here now. */
+  readonly version: number;
+  /** Its content hash here now (D-359: the caller agrees only when it equals the plan's). */
+  readonly hash: string;
+}
+
+/** The most records a set holds (D-353). */
+const MAX_SET_RECORDS = 5000;
+
+/** The longest name of the other install written in the change log's reason. */
+const MAX_FROM = 100;
+
 export interface SyncOperations {
+  /**
+   * Applies one copied version from the other install (T-162c2b2, D-365):
+   * `{ create: true, content }` makes a record of that ID (refused when one
+   * exists here) and adds it to the key's set; `{ version, content }` saves
+   * the content over the set's record at that version; `{ version, content:
+   * null }` is a deletion that arrived (`withdraw` or `kept`, never a
+   * purge). `from` is the key's name, for the change log.
+   */
+  syncApplyCopy(
+    context: unknown,
+    setId: unknown,
+    from: unknown,
+    recordId: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<SyncApplied>>;
   /** One page of the key's set, in ID order, after `after` (an ID) when given. */
   syncSetRecords(
     context: unknown,
@@ -92,18 +161,26 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 
 const NOT_PERMITTED = (): ServiceRefusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
 
-export function syncOperations(run: Runner): SyncOperations {
+export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperations {
   /** The set's record IDs, sorted, when the maker still may use the key. */
   async function setOf(
     tx: Queryable,
     who: { organizationId: OrganizationId; actor: string },
     setId: unknown,
-  ): Promise<{ ok: true; ids: readonly RecordId[] } | ServiceRefusal> {
+    options: { readonly lock?: boolean } = {},
+  ): Promise<
+    | {
+        ok: true;
+        ids: readonly RecordId[];
+        set: NonNullable<Awaited<ReturnType<typeof readRecordSet>>>;
+      }
+    | ServiceRefusal
+  > {
     const access = await readAccess(tx, who.organizationId, who.actor);
     if (!access.ok) return access;
     if (!access.value.systemManager) return NOT_PERMITTED();
     if (!isRecordId(setId)) return NOT_PERMITTED();
-    const set = await readRecordSet(tx, who.organizationId, setId);
+    const set = await readRecordSet(tx, who.organizationId, setId, options);
     // Gone, or no longer the maker's (made again by someone else): nothing.
     if (set?.ownerId !== access.userId) return NOT_PERMITTED();
     const raw: unknown =
@@ -111,7 +188,7 @@ export function syncOperations(run: Runner): SyncOperations {
         ? (set.definition as { recordIds?: unknown }).recordIds
         : undefined;
     const ids = Array.isArray(raw) ? raw.filter((id): id is RecordId => isRecordId(id)) : [];
-    return { ok: true, ids: [...new Set(ids)].sort() };
+    return { ok: true, ids: [...new Set(ids)].sort(), set };
   }
 
   type Found = { entry: SyncListEntry; content?: Readonly<Record<string, unknown>> } | undefined;
@@ -150,7 +227,166 @@ export function syncOperations(run: Runner): SyncOperations {
     return out;
   }
 
+  /** A saved record's version and hash as they now are here. */
+  async function hashed(saved: SavedRecord): Promise<{ version: number; hash: string }> {
+    const { syncContent, syncHash } = await core();
+    return { version: saved.version, hash: syncHash(syncContent(saved.record)) };
+  }
+
   return {
+    syncApplyCopy(context, setId, from, recordId, input) {
+      return run("syncApplyCopy", context, async (tx, who): Promise<ServiceResult<SyncApplied>> => {
+        if (writers === undefined) throw new Error("applying a copy needs the service's writers");
+        // The set row held until COMMIT: its records can't change meanwhile.
+        const set = await setOf(tx, who, setId, { lock: true });
+        if (!set.ok) return set;
+        const org = who.organizationId;
+        if (!hasOnly(input, ["content", "version", "create"])) {
+          return refusal(["copy"], "invalid_copy", "A copy is its content, version and create.");
+        }
+        const content = own(input, "content");
+        const create = own(input, "create");
+        const version = own(input, "version");
+        if (
+          !(content === null || (typeof content === "object" && !Array.isArray(content))) ||
+          (create !== undefined && typeof create !== "boolean")
+        ) {
+          return refusal(["copy"], "invalid_copy", "A copy's content is a record or null.");
+        }
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "unknown_record", "There is no such record in the set.");
+        }
+        const name = typeof from === "string" ? from.slice(0, MAX_FROM) : "another install";
+        const reason = `Copied from ${name} (sync)`;
+        // What travels names its own record: never another than the address.
+        const named = content === null ? undefined : own(content, "id");
+        if (named !== undefined && named !== recordId) {
+          return refusal(
+            ["copy", "content", "id"],
+            "wrong_record",
+            "The copy names another record.",
+          );
+        }
+        if (create === true) {
+          if (content === null) {
+            return refusal(["copy"], "invalid_copy", "A record is made from its content.");
+          }
+          // Create-only (D-359): a record of that ID already here is refused,
+          // whatever set it is in (a peer can name any ID it knows).
+          if ((await readRecordPlace(tx, org, recordId)) !== undefined) {
+            return refusal(["recordId"], "record_exists", "A record of this ID is already here.");
+          }
+          if (set.ids.length >= MAX_SET_RECORDS) {
+            return refusal(["copy"], "set_full", "The key's set holds as many records as it may.");
+          }
+          const site = await siteFor(tx, org, content, set.ids);
+          if (site === undefined) {
+            return refusal(
+              ["copy"],
+              "no_site",
+              "None of the set's records is here yet to say which site a new one joins.",
+            );
+          }
+          const draft: Record<string, unknown> = { ...content };
+          delete draft.id;
+          const saved = await writers.create(
+            tx,
+            { organizationId: org, actor: who.actor, siteId: site },
+            draft,
+            reason,
+            recordId,
+          );
+          if (!saved.ok) return saved;
+          // It joins the key's set, so the next run finds it agreed.
+          const definition = {
+            ...(set.set.definition as Record<string, unknown>),
+            recordIds: [...set.ids, recordId],
+          };
+          await updateRecordSet(tx, org, set.set.id, {
+            sharedSiteId: set.set.sharedSiteId as SiteId | null,
+            name: set.set.name,
+            definition,
+            version: set.set.version,
+          });
+          return {
+            ok: true,
+            value: Object.freeze({
+              id: recordId,
+              applied: "created",
+              ...(await hashed(saved.value)),
+            }),
+          };
+        }
+        if (!set.ids.includes(recordId)) {
+          return refusal(["recordId"], "unknown_record", "There is no such record in the set.");
+        }
+        const place = await readRecordPlace(tx, org, recordId);
+        if (place === undefined) {
+          return refusal(["recordId"], "deleted_record", "This record was deleted here.");
+        }
+        if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
+          return refusal(
+            ["copy", "version"],
+            "invalid_version",
+            "Say the version the copy was planned from.",
+          );
+        }
+        if (version !== place.version) {
+          return refusal(
+            ["copy", "version"],
+            "version_conflict",
+            "The record changed here since the plan was made: plan again.",
+          );
+        }
+        if (content === null) {
+          // A deletion that arrived: never a purge (D-359). A published
+          // record is withdrawn by the caller (the ordinary withdrawal, so it
+          // can be published again); anything else stays as it is.
+          const state = await readWorkflowState(tx, org, recordId);
+          const stored = (await readStoredRecords(tx, org, [recordId])).get(recordId);
+          const { syncContent, syncHash } = await core();
+          const hash = stored?.ok === true ? syncHash(syncContent(stored.value.record)) : "";
+          return {
+            ok: true,
+            value: Object.freeze({
+              id: recordId,
+              applied: state?.state === "published" ? "withdraw" : "kept",
+              version: place.version,
+              hash,
+            }),
+          };
+        }
+        const draft: Record<string, unknown> = {
+          ...content,
+          id: recordId,
+          // It stays on its site here: the site doesn't travel (D-361).
+          ...(place.siteId === null ? {} : { siteId: place.siteId }),
+        };
+        const saved = await writers.update(
+          tx,
+          { organizationId: org, actor: who.actor, siteId: place.siteId as SiteId | null },
+          recordId,
+          draft,
+          { expectedVersion: version, reason },
+        );
+        if (!saved.ok) return saved;
+        if (saved.value.changed) {
+          // A change that reaches the public waits for review where the
+          // organization reviews them: refused here, as a person's save is.
+          const held = await writers.heldForReview(tx, org, recordId);
+          if (held !== undefined) return held;
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            id: recordId,
+            applied: saved.value.changed ? "updated" : "unchanged",
+            ...(await hashed(saved.value)),
+          }),
+        };
+      });
+    },
+
     syncRecordContents(context, setId, recordIds) {
       return run("syncRecordContents", context, async (tx, who) => {
         const set = await setOf(tx, who, setId);
@@ -266,4 +502,28 @@ export function syncOperations(run: Runner): SyncOperations {
 /** Core's sync module, its own entry point (loaded with this one, D-273). */
 async function core(): Promise<typeof import("@oculus/core/sync-plan")> {
   return import("@oculus/core/sync-plan");
+}
+
+/**
+ * Which site a record made from a copy joins (D-365): its parent's, when the
+ * parent is here; else the site most of the set's records here are on (the
+ * first in ID order on a tie); undefined when none is here yet.
+ */
+async function siteFor(
+  tx: Queryable,
+  org: OrganizationId,
+  content: object,
+  ids: readonly RecordId[],
+): Promise<SiteId | undefined> {
+  const parent = own(content, "parentId");
+  if (isRecordId(parent)) {
+    const place = await readRecordPlace(tx, org, parent);
+    if (place?.siteId !== undefined && place.siteId !== null) return place.siteId as SiteId;
+  }
+  // One read (a set holds up to 5,000 records).
+  const [row] = await tx.rows<{ site_id: string }>(sql`
+    SELECT site_id::text AS site_id FROM public.records
+    WHERE organization_id = ${org}::uuid AND id = ANY(${[...ids]}::uuid[]) AND site_id IS NOT NULL
+    GROUP BY site_id ORDER BY count(*) DESC, min(id::text) LIMIT 1`);
+  return row === undefined ? undefined : (row.site_id as SiteId);
 }

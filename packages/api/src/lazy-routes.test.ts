@@ -34,7 +34,7 @@ const shared = {
 
 const shape = (routes: readonly OculusRoute[]) =>
   routes
-    .map((r) => ({ method: r.method, path: r.path }))
+    .map((r) => ({ method: r.method, path: r.path, machine: r.machine === true }))
     .sort((a, b) => `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`));
 
 describe("lazy routes", () => {

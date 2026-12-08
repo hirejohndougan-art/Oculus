@@ -3698,6 +3698,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     identifiers: unknown,
     reason: string | undefined,
     access?: RecordAccess,
+    /**
+     * The new record's ID, given only by a copy from another install
+     * (T-162c2b2, D-365): the record of that ID there. Never from a person.
+     */
+    givenId?: RecordId,
   ): Promise<ServiceResult<SavedRecord>> {
     const draft = readDraft(draftInput, who.organizationId, "create");
     if (!draft.ok) return draft;
@@ -3713,7 +3718,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       fields: {},
       ...contentOf(draft.value),
       ...(who.siteId === null ? {} : { siteId: who.siteId }),
-      id: newRecordId(),
+      id: givenId ?? newRecordId(),
       organizationId: who.organizationId,
       createdAt: stamp.value,
       updatedAt: stamp.value,
@@ -6267,8 +6272,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     // Reading a set for sync (T-162c2b1, D-361).
     ...onDemand<SyncOperations>(
-      async () => (await import("./sync.js")).syncOperations(run),
-      ["syncSetRecords", "syncRecordContent", "syncRecordContents"],
+      async () =>
+        (await import("./sync.js")).syncOperations(run, {
+          // Applying a copy (T-162c2b2, D-365): the ordinary save, every
+          // check of it included, as the key's maker in this transaction.
+          create: (tx, who, draft, reason, id) =>
+            createOne(tx, { ...who, sessionId: null }, draft, undefined, reason, undefined, id),
+          update: (tx, who, recordId, draft, options) =>
+            updateRecordIn(tx, { ...who, sessionId: null }, recordId, draft, options),
+          heldForReview,
+        }),
+      ["syncSetRecords", "syncRecordContent", "syncRecordContents", "syncApplyCopy"],
     ),
     // Deaccessioning (T-146a, D-339).
     ...onDemand<DeaccessionOperations>(

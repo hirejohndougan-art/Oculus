@@ -14,9 +14,15 @@
  * - `GET /api/sync/records/:id`: `{ id, version, hash, content }`.
  * - `GET /api/sync/contents?ids=<id>,<id>…` (up to 100, S-365): `{ records,
  *   deleted, unreadable }` in one read.
+ * - `PUT /api/sync/records/:id` `{ copy: { content, version, create } }`
+ *   (T-162c2b2, D-365): applies one copied version (a route for programs:
+ *   no Origin, no cookies, `machine`). `{ id, applied, version, hash }`; a
+ *   deletion of a published record is withdrawn here, as staff withdraw.
+ *   A record of that ID already here (`create`) is `409 record_exists`; a
+ *   version changed here meanwhile `409 version_conflict`.
  */
 import { createHash } from "node:crypto";
-import type { OrganizationId } from "@oculus/core";
+import type { OrganizationId, RecordId } from "@oculus/core";
 import type { Queryable } from "@oculus/db";
 import { readSyncKeyByHash } from "@oculus/db/on-demand";
 import type { RecordService } from "@oculus/service";
@@ -40,9 +46,11 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
   const { db, service, log, limiter } = shared;
 
   /** The key's context and set, or 401. */
-  async function keyed(
-    request: OculusRequest,
-  ): Promise<{ context: { organizationId: OrganizationId; actor: string }; setId: string }> {
+  async function keyed(request: OculusRequest): Promise<{
+    context: { organizationId: OrganizationId; actor: string };
+    setId: string;
+    name: string;
+  }> {
     const raw = request.headers[SYNC_KEY_HEADER];
     const secret = typeof raw === "string" ? raw : undefined;
     if (secret === undefined || !SECRET.test(secret)) throw new Refusal(401, "unauthenticated");
@@ -58,6 +66,7 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
         actor: `user:${key.createdBy}`,
       },
       setId: key.setId,
+      name: key.name,
     };
   }
 
@@ -69,6 +78,49 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
   }
 
   return [
+    {
+      method: "PUT",
+      path: "/api/sync/records/:id",
+      machine: true,
+      handler: async (request, reply) => {
+        const { context, setId, name } = await keyed(request);
+        const body: unknown = request.body;
+        const copy =
+          typeof body === "object" && body !== null && !Array.isArray(body)
+            ? (body as Record<string, unknown>).copy
+            : undefined;
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          Object.keys(body).some((k) => k !== "copy") ||
+          copy === undefined
+        ) {
+          throw new Refusal(400, "bad_body");
+        }
+        const id = request.params.id ?? "";
+        const result = await service.syncApplyCopy(context, setId, name, id, copy);
+        if (!result.ok) {
+          denied(result);
+          const codes = new Set(result.issues.map((i) => i.code));
+          if (codes.has("unknown_record")) throw new Refusal(404, "not_found");
+          if (codes.has("record_exists")) throw new Refusal(409, "record_exists");
+          if (codes.has("version_conflict")) throw new Refusal(409, "version_conflict");
+          return refused(result, reply, log);
+        }
+        if (result.value.applied !== "withdraw") return result.value;
+        // A deletion that arrived for a published record: the ordinary
+        // withdrawal, at the version the plan saw (undone by publishing again).
+        const withdrawn = await service.withdraw(context, id as RecordId, {
+          expectedVersion: result.value.version,
+          reason: `Withdrawn: deleted on ${name.slice(0, 100)} (sync)`,
+        });
+        if (!withdrawn.ok) {
+          denied(withdrawn);
+          return refused(withdrawn, reply, log);
+        }
+        return { ...result.value, applied: "withdrawn", version: withdrawn.value.version };
+      },
+    },
     {
       method: "GET",
       path: "/api/sync/contents",

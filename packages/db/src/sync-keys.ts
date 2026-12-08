@@ -37,6 +37,8 @@ export interface ActiveSyncKey {
   readonly organizationId: string;
   readonly setId: string;
   readonly createdBy: string;
+  /** Its name: the other install it was made for (T-162c2b2's change log). */
+  readonly name: string;
 }
 
 const COLUMNS = sql`id::text AS id, name, set_id::text AS "setId", hint,
@@ -115,7 +117,7 @@ export async function readSyncKeyByHash(
   if (!/^[0-9a-f]{64}$/.test(keyHash)) return undefined;
   const [row] = await db.rows<ActiveSyncKey>(sql`
     SELECT id::text AS id, organization_id::text AS "organizationId", set_id::text AS "setId",
-           created_by::text AS "createdBy"
+           created_by::text AS "createdBy", name
     FROM public.sync_keys WHERE key_hash = ${keyHash} AND revoked_at IS NULL`);
   return row === undefined ? undefined : Object.freeze({ ...row });
 }
