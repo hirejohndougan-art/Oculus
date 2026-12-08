@@ -188,9 +188,9 @@ const COVERED = [
   // 0364 (S-299, E4; built as 0345) adds the set columns to oai_datestamps,
   // empty for every stored row: a test of its own below.
   "0364_oai_set_of_each_record.sql",
-  // 0368 (T-198b, E4) rewrites researcher_events' kind check with the
+  // 0381 (T-198b, E4; built as 0368) rewrites researcher_events' kind check with the
   // checkout kinds: the test below keeps logged events through it.
-  "0368_reading_room_checkouts.sql",
+  "0381_reading_room_checkouts.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -845,8 +845,8 @@ describe("upgrading a database that holds data", () => {
     ).rejects.toThrow();
   });
 
-  it("keeps researchers' change log through 0368, which then takes the checkout kinds", async () => {
-    const { db, url } = await migratedTo("0368");
+  it("keeps researchers' change log through 0381, which then takes the checkout kinds", async () => {
+    const { db, url } = await migratedTo("0381");
     const org = randomUUID();
     const user = randomUUID();
     const researcher = randomUUID();
@@ -870,7 +870,7 @@ describe("upgrading a database that holds data", () => {
       VALUES (${org}::uuid, ${researcher}::uuid, ${site}::uuid, ${kind}, ${user}::uuid)`;
     await expect(db.execute(add("checked_out"))).rejects.toThrow();
     const result = await migrate({ connectionString: url });
-    expect(result.applied).toContain("0368_reading_room_checkouts.sql");
+    expect(result.applied).toContain("0381_reading_room_checkouts.sql");
     expect(await rows()).toEqual([{ kind: "visit_added" }]);
     await db.execute(add("checked_out"));
     await expect(db.execute(add("lost"))).rejects.toThrow();

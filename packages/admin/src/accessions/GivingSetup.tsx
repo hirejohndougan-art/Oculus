@@ -269,6 +269,7 @@ interface DueRow {
   readonly agentTitle: string;
   readonly levelName: string;
   readonly hasEmail: boolean;
+  readonly lastRemindedAt?: string;
 }
 
 /** Members whose membership ends within 30 days, and reminders to them (T-142g2, T-142h). */
@@ -309,6 +310,9 @@ function DueToRenew() {
                   ? ""
                   : ` · ends ${dayText(d.membership.expiresOn)}`}
                 {d.hasEmail ? "" : " · no email saved"}
+                {d.lastRemindedAt === undefined
+                  ? ""
+                  : ` · reminded ${dayText(d.lastRemindedAt.slice(0, 10))}`}
               </li>
             ))}
           </ul>

@@ -246,6 +246,7 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import {
   collectionEventApiRoutes,
+  deaccessionApiRoutes,
   exhibitionApiRoutes,
   loanApiRoutes,
   researcherApiRoutes,
@@ -293,6 +294,7 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/mailing-list" },
   { method: "GET", path: "/api/gifts/by-year" },
   { method: "POST", path: "/api/membership-reminders" },
+  { method: "GET", path: "/api/membership-reminders" },
   { method: "GET", path: "/api/gift-funds" },
   { method: "POST", path: "/api/gift-funds" },
   { method: "PUT", path: "/api/gift-funds/:key" },
@@ -868,6 +870,9 @@ export function refused(
         // Another organization's exhibition, one naming a record out of sight
         // and a missing one alike (T-154b).
         (i.code === "unknown_exhibition" && onPath(i, "exhibitionId")) ||
+        // Another organization's deaccession, one naming a record out of
+        // sight and a missing one alike (T-146b).
+        (i.code === "unknown_deaccession" && onPath(i, "deaccessionId")) ||
         // Another organization's membership, one of an agent out of reach,
         // and a missing one alike; and so for an agent's list (T-142b).
         (i.code === "unknown_membership" && onPath(i, "membershipId")) ||
@@ -2995,6 +3000,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...collectionEventApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
+    ...deaccessionApiRoutes({ service, log, signedIn }),
     // Members, gifts, pledges and volunteers (T-142b to T-142e, D-338): their
     // module loaded on first use.
     ...lazyRoutes(GIVING_ROUTES, async () =>

@@ -322,6 +322,20 @@ export async function deleteRecord(
         ),
       );
     }
+    // Deaccessions (T-146a, D-339): a record named in one is kept, with its
+    // history, for good (the foreign key would refuse anyway).
+    const [deaccessioned] = await db.rows<{ named: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.deaccession_records
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS named`);
+    if (deaccessioned?.named === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_deaccession",
+          "A deaccession names this record. It is kept, with its history, so the record is kept too.",
+        ),
+      );
+    }
     // Memberships (T-142b, D-338): the foreign key would refuse anyway; said
     // first, naming nothing of them.
     if (await hasMemberships(db, org, recordId)) {
