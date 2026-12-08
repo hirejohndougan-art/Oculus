@@ -134,6 +134,15 @@ export {
 } from "./collection-events.js";
 export type { ReportEventRow } from "./collection-events.js";
 export {
+  MAX_FILE_TRACKS,
+  deleteFileTrack,
+  insertFileTrack,
+  readFileTrack,
+  readFileTracks,
+  replaceFileTrack,
+} from "./recording-tracks.js";
+export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-tracks.js";
+export {
   MAX_GIFT_VERSIONS,
   countGiftDesignations,
   designationTotals,
