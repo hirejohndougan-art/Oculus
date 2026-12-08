@@ -401,7 +401,7 @@ export function fileReply(input: FileReplyInput): FileReply {
         status = 416;
         length = 0;
         sent = new Uint8Array(0);
-        rangeHeaders = { ...rangeHeaders, "content-range": `bytes */${size}` };
+        rangeHeaders = { ...rangeHeaders, "content-range": `bytes */${String(size)}` };
       } else if (wanted.kind === "slice") {
         const { start, end } = wanted.slice;
         status = 206;
@@ -414,7 +414,10 @@ export function fileReply(input: FileReplyInput): FileReply {
           const slice = Object.freeze({ start, end });
           sent = () => openSlice(slice);
         }
-        rangeHeaders = { ...rangeHeaders, "content-range": `bytes ${start}-${end}/${size}` };
+        rangeHeaders = {
+          ...rangeHeaders,
+          "content-range": `bytes ${String(start)}-${String(end)}/${String(size)}`,
+        };
       }
     }
   }

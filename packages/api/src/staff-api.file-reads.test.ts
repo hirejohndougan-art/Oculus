@@ -550,7 +550,9 @@ describe("playing a recording (T-141a, D-356)", () => {
     ] as const) {
       const r = await send(url, { as: "reader", headers: { range } });
       expect(r.status, range).toBe(206);
-      expect(r.headers["content-range"]).toBe(`bytes ${start}-${end}/${MP3.length}`);
+      expect(r.headers["content-range"]).toBe(
+        `bytes ${String(start)}-${String(end)}/${String(MP3.length)}`,
+      );
       expect(r.headers["content-length"]).toBe(String(end - start + 1));
       expect(r.body.equals(MP3.subarray(start, end + 1)), range).toBe(true);
       expect(r.headers["content-type"]).toBe("audio/mpeg");
@@ -560,10 +562,10 @@ describe("playing a recording (T-141a, D-356)", () => {
 
   it("answers a range past the end with 416 and nothing of the file", async () => {
     const url = fileUrl(asset, played.mp3 ?? "", "play");
-    for (const range of [`bytes=${MP3.length}-`, "bytes=999999999-", "bytes=-0"]) {
+    for (const range of [`bytes=${String(MP3.length)}-`, "bytes=999999999-", "bytes=-0"]) {
       const r = await send(url, { as: "reader", headers: { range } });
       expect(r.status, range).toBe(416);
-      expect(r.headers["content-range"]).toBe(`bytes */${MP3.length}`);
+      expect(r.headers["content-range"]).toBe(`bytes */${String(MP3.length)}`);
       expect(r.body.length).toBe(0);
     }
   });
@@ -636,7 +638,7 @@ describe("playing a recording (T-141a, D-356)", () => {
       headers: { range: "bytes=10-19" },
     });
     expect(r.status).toBe(206);
-    expect(r.headers["content-range"]).toBe(`bytes 10-19/${MP3.length}`);
+    expect(r.headers["content-range"]).toBe(`bytes 10-19/${String(MP3.length)}`);
     expect(r.headers["content-length"]).toBe("10");
     expect(r.body.length).toBe(0);
   });

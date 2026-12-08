@@ -50,15 +50,15 @@ describe("byte ranges in one-request mode (T-141a)", () => {
   it("answers one range with a 206 and just those bytes", async () => {
     const answer = await ask({ range: "bytes=1000-1999" });
     expect(answer.status).toBe(206);
-    expect(answer.headers["content-range"]).toBe(`bytes 1000-1999/${DATA.length}`);
+    expect(answer.headers["content-range"]).toBe(`bytes 1000-1999/${String(DATA.length)}`);
     expect(answer.headers["accept-ranges"]).toBe("bytes");
     expect(Buffer.from(answer.body, "base64").equals(DATA.subarray(1000, 2000))).toBe(true);
   });
 
   it("answers a range past the end with a 416 and no file bytes", async () => {
-    const answer = await ask({ range: `bytes=${DATA.length}-` });
+    const answer = await ask({ range: `bytes=${String(DATA.length)}-` });
     expect(answer.status).toBe(416);
-    expect(answer.headers["content-range"]).toBe(`bytes */${DATA.length}`);
+    expect(answer.headers["content-range"]).toBe(`bytes */${String(DATA.length)}`);
     expect(answer.body).toBe("");
   });
 
