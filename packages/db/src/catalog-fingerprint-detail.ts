@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0401_recording_tracks.sql";
+export const CATALOG_DETAIL_MIGRATION = "0402_recording_track_events.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -110,6 +110,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "6920147da39e2247",
     record_types: "fdfd70b5b35f69d2",
     record_versions: "e699884a2800beca",
+    recording_track_events: "9c147ffd27ffdfcb",
+    recording_track_events_id_seq: "70bd88805df65d17",
     recording_tracks: "281c97e44f55ad71",
     records: "6e458494cafa1849",
     relationship_types: "77481e266ec85e66",
@@ -288,6 +290,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "0fba72824fcca13c",
     record_types: "48c9825b7404cd6e",
     record_versions: "e21b600ab44f353e",
+    recording_track_events: "a7cba70d6d1228bb",
     recording_tracks: "9bc3ec4ce20630b5",
     records: "5a4f3c7fbcb0563f",
     relationship_types: "4d487d6bc4ed66bd",
@@ -465,6 +468,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "d029ddb5118d8e85",
     record_types: "257ac9e265f7b305",
     record_versions: "5d5fcc5922b2ff59",
+    recording_track_events: "0f793981dd18e96b",
     recording_tracks: "da632edfd4dca610",
     records: "0a9adfebe390110d",
     relationship_types: "038e1812662bc969",
@@ -640,6 +644,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "6e63117d864910c0",
     record_types: "3b38a22927203aca",
     record_versions: "193d6907497aed4f",
+    recording_track_events: "2d2916053d1f2d57",
     recording_tracks: "dc393f9413700841",
     records: "d130dee6418db7fb",
     relationship_types: "bada1dd23ecbb518",
@@ -847,6 +852,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_versions_append_only: "dd1de5ffc7e0f80a",
     record_versions_check: "d034b03813557ee9",
     record_versions_delete_done: "fca9d6b7680a630c",
+    recording_track_events_log: "1b1114b83ec877d2",
     recording_tracks_guard: "fa33f09cb5d09826",
     records_arrangement_guard: "414b02eef2be910b",
     records_check_approval_step: "98b1f101ff54136e",
@@ -1042,7 +1048,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "84609de9eba7caa0",
     record_types: "6fee160adc8ddf97",
     record_versions: "97dbc29141d7d182",
-    recording_tracks: "90323a735be1e997",
+    recording_tracks: "3e4df78e80f92e2b",
     records: "f9ad8cd40a5cf9cc",
     relationship_types: "46fd7c02f7852222",
     researcher_events: "8c371fe3fe5b52ce",
@@ -1108,6 +1114,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
   types: {},
   sequences: {
     deed_template_events_id_seq: "383a4851967c1123",
+    recording_track_events_id_seq: "7f21cb397714d23d",
     second_step_order: "4c4102c946186660",
   },
 };

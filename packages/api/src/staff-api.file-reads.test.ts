@@ -27,8 +27,14 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oculus/core";
-import { endSession, rotateSession, sql } from "@oculus/db";
+import {
+  csrfTokenFor,
+  newRecordId,
+  type OrganizationId,
+  type RecordId,
+  type UserId,
+} from "@oculus/core";
+import { endSession, readAuditTrail, rotateSession, sql } from "@oculus/db";
 import {
   createInProcessRenderer,
   createService,
@@ -790,6 +796,75 @@ describe("a recording's tracks (T-141c, D-363)", () => {
       sql`SELECT count(*)::int AS n FROM public.recording_tracks WHERE file_id = ${other}::uuid`,
     );
     expect(left?.n).toBe(0);
+  });
+});
+
+describe("a recording's track changes in the change log (S-361)", () => {
+  it("logs each track added, changed, removed and removed with its file, with who, scoped by site", async () => {
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented logged interview"));
+    const mp3 = Buffer.concat([
+      Buffer.from("ID3\x04\x00\x00\x00\x00\x00\x00", "latin1"),
+      Buffer.alloc(1500, 6),
+    ]);
+    const file = await add(asset, mp3, "logged.mp3");
+    const url = fileUrl(asset, file, "tracks");
+    const body = (track: Record<string, unknown>, method = "POST") => ({
+      method,
+      body: Buffer.from(JSON.stringify({ track })),
+      headers: { "content-type": "application/json" },
+    });
+    const vtt = "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n";
+    const made = await send(url, {
+      as: "cataloger",
+      ...body({ kind: "captions", language: "en", label: "English", vtt }),
+    });
+    expect(made.status).toBe(201);
+    const id = (made.json.track as { id: string }).id;
+    expect(
+      (
+        await send(`${url}/${id}`, {
+          as: "cataloger",
+          ...body({ kind: "captions", language: "en", label: "English (edited)", vtt }, "PUT"),
+        })
+      ).status,
+    ).toBe(200);
+    expect((await send(`${url}/${id}`, { as: "cataloger", method: "DELETE" })).status).toBe(204);
+    expect(
+      (
+        await send(url, {
+          as: "cataloger",
+          ...body({ kind: "chapters", label: "Chapters", vtt }),
+        })
+      ).status,
+    ).toBe(201);
+    await w.db.execute(
+      sql`DELETE FROM public.stored_files WHERE organization_id = ${w.a}::uuid AND id = ${file}::uuid`,
+    );
+    const page = await readAuditTrail(
+      w.db,
+      w.a,
+      { records: [w.a1], people: [] },
+      { recordId: asset as RecordId },
+    );
+    const tracks = page.entries.filter((e) => e.type === "track");
+    expect(tracks.map((e) => (e.type === "track" ? [e.kind, e.label] : []))).toEqual([
+      ["removed_with_file", "Chapters"],
+      ["added", "Chapters"],
+      ["removed", "English (edited)"],
+      ["replaced", "English (edited)"],
+      ["added", "English"],
+    ]);
+    const first = tracks[4];
+    expect(first?.type === "track" && first.actor).toBe(`user:${w.cataloger}`);
+    expect(first?.type === "track" && first.recordId).toBe(asset);
+    // Another site's viewer sees none of it.
+    const elsewhere = await readAuditTrail(
+      w.db,
+      w.a,
+      { records: [w.a2], people: [] },
+      { recordId: asset as RecordId },
+    );
+    expect(elsewhere.entries.filter((e) => e.type === "track")).toEqual([]);
   });
 });
 

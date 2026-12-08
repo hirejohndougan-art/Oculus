@@ -661,6 +661,28 @@ export type AuditEntry =
     }
   | {
       /**
+       * A recording's caption, subtitle, description or chapter track added,
+       * replaced or removed, or removed with its file (S-361, D-363), from
+       * the tracks' own log (0402); scoped like file events.
+       */
+      readonly type: "track";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "added" | "replaced" | "removed" | "removed_with_file";
+      readonly recordId: string;
+      /** The record's title now; null once it has been deleted. */
+      readonly title: string | null;
+      readonly fileId: string;
+      readonly trackId: string;
+      readonly trackKind: string;
+      /** `""` for chapters in no particular language. */
+      readonly language: string;
+      readonly label: string;
+    }
+  | {
+      /**
        * A held change of a published asset's file (S-082, D-181; in the
        * trail since S-112, D-200): asked for (`asked`), then approved,
        * rejected, withdrawn by whoever asked, or `closed` by the database
@@ -996,7 +1018,7 @@ export interface AuditPage {
  * made or revoked, S-356).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:y[0-9a-f-]{36}:[mr]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:y[0-9a-f-]{36}:[mr])|(?:t\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1023,6 +1045,7 @@ function isRealTime(text: string): boolean {
 
 interface AuditRow {
   type:
+    | "track"
     | "api_key"
     | "sync_key"
     | "record"
@@ -1076,6 +1099,23 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "track":
+      return Object.freeze({
+        type: "track" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          (["added", "replaced", "removed", "removed_with_file"] as const).find(
+            (k) => k === r.kind,
+          ) ?? ("replaced" as const),
+        recordId: r.record_id ?? "",
+        title: r.title,
+        fileId: text(detail.fileId) ?? "",
+        trackId: text(detail.trackId) ?? "",
+        trackKind: text(detail.trackKind) ?? "",
+        language: text(detail.language) ?? "",
+        label: text(detail.label) ?? "",
+      });
     case "sync_key":
       return Object.freeze({
         type: "sync_key" as const,
@@ -1479,6 +1519,25 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR f.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR f.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR f.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A recording's track changes (S-361, D-363), scoped like file events.
+      SELECT 'track', t.occurred_at, 't' || lpad(t.id::text, 20, '0'), t.actor,
+             t.record_id::text, NULL, t.kind, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             t.id::text, t.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('fileId', t.file_id, 'trackId', t.track_id,
+                                'trackKind', t.track_kind, 'language', t.language,
+                                'label', t.label)
+      FROM public.recording_track_events t
+      LEFT JOIN public.records r ON r.organization_id = t.organization_id AND r.id = t.record_id
+      WHERE ${wantRecords}::boolean
+        AND t.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::text IS NULL OR t.actor = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR t.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR t.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR t.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

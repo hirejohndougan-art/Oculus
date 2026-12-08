@@ -160,6 +160,22 @@ export type AuditEntry =
       readonly reason: string | null;
     }
   | {
+      /** A recording's caption, subtitle, description or chapter track changed (S-361). */
+      readonly type: "track";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "added" | "replaced" | "removed" | "removed_with_file";
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly fileId: string;
+      readonly trackId: string;
+      readonly trackKind: string;
+      readonly language: string;
+      readonly label: string;
+    }
+  | {
       /** A read-only API key made or revoked (S-356): system managers only. */
       readonly type: "api_key";
       readonly at: string;

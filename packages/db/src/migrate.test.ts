@@ -125,6 +125,7 @@ const ALL_TABLES = [
   "record_type_versions",
   "record_types",
   "record_versions",
+  "recording_track_events",
   "recording_tracks",
   "records",
   "relationship_types",

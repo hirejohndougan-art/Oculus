@@ -257,6 +257,20 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
   }
   if (entry.type === "file_hold") return fileHoldText(entry);
+  if (entry.type === "track") {
+    const kind =
+      {
+        captions: "captions",
+        subtitles: "subtitles",
+        descriptions: "descriptions",
+        chapters: "chapters",
+      }[entry.trackKind] ?? "a track";
+    const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
+    const verb =
+      entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
+    const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
+    return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
+  }
   if (entry.type === "api_key" || entry.type === "sync_key") {
     const what = entry.type === "sync_key" ? "sync key" : "API key";
     const name = entry.name === null ? `a ${what}` : `the ${what} “${entry.name}”`;
