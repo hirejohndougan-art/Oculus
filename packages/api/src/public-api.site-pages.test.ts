@@ -561,6 +561,16 @@ describe("the site's own media on the public host (T-088e2, D-171)", () => {
     expect([image.statusCode, image.headers["content-type"]]).toEqual([200, "image/png"]);
     expect(String(image.headers["content-disposition"])).toMatch(/^inline/);
     expect(image.headers["x-content-type-options"]).toBe("nosniff");
+    // S-177: the address the page names (its current version) is kept a day;
+    // any other version, or none, isn't kept.
+    expect(image.headers["cache-control"]).toBe("private, no-store");
+    const named = await get(`/site/media/${banner.id}?v=${String(banner.version)}`);
+    expect(named.headers["cache-control"]).toBe("private, max-age=86400");
+    expect(
+      (await get(`/site/media/${banner.id}?v=${String(banner.version + 1)}`)).headers[
+        "cache-control"
+      ],
+    ).toBe("private, no-store");
     // Another site's image, a made-up one and a malformed ID: the same 404.
     for (const path of [
       `/site/media/${other.id}`,

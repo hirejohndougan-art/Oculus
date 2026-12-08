@@ -5737,6 +5737,10 @@ export function publicPages(options: PublicPageOptions): {
             mediaType: image.mediaType,
             fileName: "image",
             disposition: "inline",
+            // S-177: as the logo (S-188d): page blocks name the image's
+            // version, so the current one is kept a day by the browser
+            // instead of a Node start per image per view on a shared host.
+            ...(request.query.v === String(image.version) ? { browserCache: "day" as const } : {}),
           });
         },
       },
