@@ -40,6 +40,8 @@ import {
   SiteCollection,
   SiteCollections,
   SiteReports,
+  SiteSets,
+  SiteSet,
   SiteQuickCapture,
   SiteAuthority,
   SiteDataCleaning,
@@ -214,6 +216,9 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/collections", element: <SiteCollections /> },
           { path: "sites/:siteId/collections/:recordId", element: <SiteCollection /> },
           { path: "sites/:siteId/reports", element: <SiteReports /> },
+          // Saved sets and working on them together (T-147d).
+          { path: "sites/:siteId/sets", element: <SiteSets /> },
+          { path: "sites/:siteId/sets/:setId", element: <SiteSet /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },

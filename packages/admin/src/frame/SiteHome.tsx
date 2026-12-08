@@ -18,6 +18,7 @@ import { AuthorityScreen } from "../authorities/AuthorityScreen";
 import { DataCleaning } from "../authorities/DataCleaning";
 import { LinkNames } from "../authorities/LinkNames";
 import { Reports } from "../reports/Reports";
+import { SetList, SetScreen } from "../sets/Sets";
 import { QuickCapture } from "../records/QuickCapture";
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
@@ -165,6 +166,40 @@ export function SiteReports() {
   return (
     <SiteGuard
       render={(site) => <Reports key={site.siteId} siteId={site.siteId} siteName={site.siteName} />}
+    />
+  );
+}
+
+/** `/sites/:siteId/sets`: the saved sets of records (T-147d). */
+export function SiteSets() {
+  return (
+    <SiteGuard
+      render={(site) => <SetList key={site.siteId} siteId={site.siteId} siteName={site.siteName} />}
+    />
+  );
+}
+
+/** `/sites/:siteId/sets/:setId`: one set, and working on its records together (T-147d). */
+export function SiteSet() {
+  const { setId } = useParams();
+  return (
+    <SiteGuard
+      render={(site) =>
+        isRecordId(setId) ? (
+          <SetScreen
+            key={`${site.siteId}:${setId}`}
+            siteId={site.siteId}
+            siteName={site.siteName}
+            setId={setId}
+          />
+        ) : (
+          <>
+            <h1 className={styles.pageTitle}>Set not found</h1>
+            <Note tone="amber">There is no such set.</Note>
+            <TextLink href={`/sites/${site.siteId}/sets`}>Back to sets</TextLink>
+          </>
+        )
+      }
     />
   );
 }

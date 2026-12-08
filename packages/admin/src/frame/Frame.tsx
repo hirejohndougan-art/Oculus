@@ -372,6 +372,12 @@ export function Frame() {
                   </NavLink>
                 </li>
                 <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/sets`}>
+                    <NavIcon id="catalog-card" />
+                    Sets
+                  </NavLink>
+                </li>
+                <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
                     <NavIcon id="photograph" />
                     Quick capture

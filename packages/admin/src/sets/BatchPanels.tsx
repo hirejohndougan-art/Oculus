@@ -1,0 +1,623 @@
+/**
+ * Working on a set's records together (T-147d; the routes are T-147b and
+ * T-147c1, D-353): change one field across them, or publish or withdraw
+ * them. Both always preview first, ten records at a time, and save only the
+ * records the person ticks, at the version the preview showed; the server
+ * saves each through the ordinary save or publish (its checks, the approval
+ * step) and answers record by record. A batch edit's undo restores what
+ * the save answered; publishing's undo is withdrawing, and the reverse.
+ *
+ * STAFF ONLY. Every value is shown as text.
+ */
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
+import { api, problemText } from "../api";
+import { Button, Note } from "../components/ui";
+import { Choice, StatePill, TextInput } from "../records/controls";
+import { useTemplates } from "../records/queries";
+import styles from "../records/Records.module.css";
+import { setKey, type SetView } from "./queries";
+
+interface Issue {
+  readonly path: readonly (string | number)[];
+  readonly code: string;
+  readonly message: string;
+}
+
+interface Change {
+  readonly field: string;
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+export interface EditPreviewRow {
+  readonly id: string;
+  readonly title: string;
+  readonly version: number;
+  readonly editable: boolean;
+  readonly changes: readonly Change[];
+  readonly issues: readonly Issue[];
+}
+
+export interface StatePreviewRow {
+  readonly id: string;
+  readonly title: string;
+  readonly version: number;
+  readonly state: string;
+  readonly applies: boolean;
+  readonly permitted: boolean;
+}
+
+interface Preview<Row> {
+  readonly rows: readonly Row[];
+  readonly total: number;
+  readonly next?: string;
+}
+
+type ApplyResult =
+  | { readonly id: string; readonly outcome: "saved"; readonly from: number; readonly to: number }
+  | { readonly id: string; readonly outcome: "proposed"; readonly changeId: string }
+  | {
+      readonly id: string;
+      readonly outcome: "unchanged" | "published" | "withdrawn" | "restored";
+    }
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+
+type UndoStep =
+  | { readonly id: string; readonly from: number; readonly to: number }
+  | { readonly id: string; readonly changeId: string };
+
+type Op = "set" | "clear" | "add" | "replace";
+
+const OPS: readonly { id: Op; label: string }[] = [
+  { id: "set", label: "Set it to" },
+  { id: "add", label: "Add a value to it (a list)" },
+  { id: "replace", label: "Replace text in it" },
+  { id: "clear", label: "Clear it" },
+];
+
+const OUTCOME_LABELS: Readonly<Record<string, string>> = {
+  saved: "Saved",
+  proposed: "Waiting for review",
+  unchanged: "Already so",
+  published: "Published",
+  withdrawn: "Withdrawn",
+  restored: "Put back",
+  refused: "Not saved",
+};
+
+/** A value as people read it: text as written, anything else as JSON. */
+export function shownValue(value: unknown): string {
+  if (value === null || value === undefined) return "(empty)";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value);
+}
+
+function Tick(props: {
+  readonly label: string;
+  readonly isSelected: boolean;
+  readonly isDisabled?: boolean;
+  readonly onChange: (v: boolean) => void;
+}) {
+  return (
+    <CheckboxField
+      isSelected={props.isSelected}
+      onChange={props.onChange}
+      isDisabled={props.isDisabled === true}
+    >
+      <CheckboxButton>
+        <span aria-hidden="true">{props.isSelected ? "☑ " : "☐ "}</span>
+        {props.label}
+      </CheckboxButton>
+    </CheckboxField>
+  );
+}
+
+function Results(props: {
+  readonly results: readonly ApplyResult[];
+  readonly titles: ReadonlyMap<string, string>;
+}) {
+  return (
+    <ul aria-label="What happened">
+      {props.results.map((r) => (
+        <li key={r.id}>
+          {props.titles.get(r.id) ?? r.id}: {OUTCOME_LABELS[r.outcome] ?? r.outcome}
+          {r.outcome === "refused" ? ` (${r.issues.map((i) => i.message).join(" ")})` : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function BatchPanels(props: { readonly siteId: string; readonly set: SetView }) {
+  if (props.set.records.length === 0) return null;
+  return (
+    <>
+      <EditPanel siteId={props.siteId} set={props.set} />
+      <StatePanel siteId={props.siteId} set={props.set} />
+    </>
+  );
+}
+
+function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
+  const { siteId, set } = props;
+  const queries = useQueryClient();
+  const templates = useTemplates(siteId);
+  const [field, setField] = useState("");
+  const [op, setOp] = useState<Op>("set");
+  const [value, setValue] = useState("");
+  const [find, setFind] = useState("");
+  const [asJson, setAsJson] = useState(false);
+  const [reason, setReason] = useState("");
+  const [preview, setPreview] = useState<Preview<EditPreviewRow> | undefined>();
+  const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [results, setResults] = useState<readonly ApplyResult[] | undefined>();
+  const [undo, setUndo] = useState<readonly UndoStep[]>([]);
+  const [undone, setUndone] = useState<readonly ApplyResult[] | undefined>();
+  const [problem, setProblem] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+
+  const fieldOptions = [
+    ...new Map(
+      (templates.data ?? []).flatMap((t) =>
+        t.template.fields.map((f) => [f.key, { id: f.key, label: `${f.label} (${f.key})` }]),
+      ),
+    ).values(),
+  ].sort((a, b) => a.label.localeCompare(b.label));
+
+  const edit = (): Record<string, unknown> | string => {
+    if (field === "") return "Choose a field.";
+    if (op === "clear") return { field, op };
+    if (op === "replace") return { field, op, find, value };
+    if (!asJson) return { field, op, value };
+    try {
+      return { field, op, value: JSON.parse(value) as unknown };
+    } catch {
+      return "The value isn't JSON. Untick JSON to send it as text.";
+    }
+  };
+
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await work();
+    } catch (error) {
+      setProblem(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const look = (after: string | undefined, history: (string | undefined)[]) =>
+    attempt(async () => {
+      const e = edit();
+      if (typeof e === "string") {
+        setProblem(e);
+        return;
+      }
+      const reply = await api<Preview<EditPreviewRow>>(
+        `/api/sets/${encodeURIComponent(set.id)}/batch-edit/preview`,
+        {
+          method: "POST",
+          site: siteId,
+          body: { edits: [e], ...(after === undefined ? {} : { after }) },
+        },
+      );
+      setPreview(reply);
+      setPages(history);
+      setResults(undefined);
+      setTicked(
+        new Set(
+          reply.rows
+            .filter((r) => r.editable && r.changes.length > 0 && r.issues.length === 0)
+            .map((r) => r.id),
+        ),
+      );
+    });
+
+  const apply = () =>
+    attempt(async () => {
+      const e = edit();
+      if (typeof e === "string" || preview === undefined) return;
+      const records = preview.rows
+        .filter((r) => ticked.has(r.id))
+        .map((r) => ({ id: r.id, version: r.version }));
+      const reply = await api<{ results: ApplyResult[] }>(
+        `/api/sets/${encodeURIComponent(set.id)}/batch-edit/apply`,
+        {
+          method: "POST",
+          site: siteId,
+          body: { edits: [e], records, ...(reason.trim() === "" ? {} : { reason: reason.trim() }) },
+        },
+      );
+      setResults(reply.results);
+      setUndone(undefined);
+      setUndo([
+        ...undo,
+        ...reply.results.flatMap((r): UndoStep[] =>
+          r.outcome === "saved"
+            ? [{ id: r.id, from: r.from, to: r.to }]
+            : r.outcome === "proposed"
+              ? [{ id: r.id, changeId: r.changeId }]
+              : [],
+        ),
+      ]);
+      await queries.invalidateQueries({ queryKey: setKey(siteId, set.id) });
+    });
+
+  const takeBack = (confirmMadePublic: boolean) =>
+    attempt(async () => {
+      const out: ApplyResult[] = [];
+      let left = [...undo];
+      // An undo takes at most 25 steps a call.
+      for (let i = 0; i < undo.length; i += 25) {
+        const steps = undo.slice(i, i + 25);
+        const reply = await api<{ results: ApplyResult[] }>(
+          `/api/sets/${encodeURIComponent(set.id)}/batch-edit/undo`,
+          {
+            method: "POST",
+            site: siteId,
+            body: { steps, ...(confirmMadePublic ? { confirmMadePublic: [field] } : {}) },
+          },
+        );
+        out.push(...reply.results);
+        const done = new Set(reply.results.filter((r) => r.outcome !== "refused").map((r) => r.id));
+        left = left.filter((s) => !done.has(s.id));
+      }
+      setUndone(out);
+      setUndo(left);
+    });
+
+  const titles = new Map([
+    ...set.records.map((r) => [r.id, r.title] as const),
+    ...(preview?.rows ?? []).map((r) => [r.id, r.title] as const),
+  ]);
+  const needsPublicConfirm =
+    undone?.some(
+      (r) => r.outcome === "refused" && r.issues.some((i) => i.code === "public_field_restored"),
+    ) === true;
+
+  return (
+    <section className={styles.panel} aria-labelledby="batch-edit-title">
+      <h2 id="batch-edit-title" className={styles.sectionTitle}>
+        Change a field across the set
+      </h2>
+      <p className={styles.meta}>
+        Each record is saved on its own, as if you edited it, with its own version; records waiting
+        for approval are sent for review. Nothing is saved until you look at the preview.
+      </p>
+      <div className={styles.grid}>
+        <Choice label="Field" value={field} onChange={setField} options={fieldOptions} />
+        <Choice
+          label="Change"
+          value={op}
+          onChange={(v) => {
+            setOp(v as Op);
+          }}
+          options={OPS.map((o) => ({ id: o.id, label: o.label }))}
+        />
+        {op === "replace" ? (
+          <TextInput label="Find (exactly as written)" value={find} onChange={setFind} />
+        ) : null}
+        {op === "clear" ? null : (
+          <TextInput
+            label={op === "replace" ? "Replace with" : "Value"}
+            value={value}
+            onChange={setValue}
+          />
+        )}
+        {op === "set" || op === "add" ? (
+          <Tick
+            label="The value is JSON (for dates, terms, links and other structured fields)"
+            isSelected={asJson}
+            onChange={setAsJson}
+          />
+        ) : null}
+        <TextInput label="Why (for the change log; optional)" value={reason} onChange={setReason} />
+      </div>
+      <Button
+        variant="secondary"
+        isDisabled={busy}
+        onPress={() => void look(undefined, [undefined])}
+      >
+        Preview the change
+      </Button>
+      {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
+      {preview === undefined ? null : (
+        <>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <caption>
+                {`Preview: ${String(preview.rows.length)} of the ${String(preview.total)} records you may see, page ${String(pages.length)}`}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Save</th>
+                  <th scope="col">Record</th>
+                  <th scope="col">Before</th>
+                  <th scope="col">After</th>
+                  <th scope="col">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Tick
+                        label={`Save ${r.title}`}
+                        isSelected={ticked.has(r.id)}
+                        isDisabled={!r.editable || r.changes.length === 0}
+                        onChange={(on) => {
+                          const next = new Set(ticked);
+                          if (on) next.add(r.id);
+                          else next.delete(r.id);
+                          setTicked(next);
+                        }}
+                      />
+                    </td>
+                    <td>{r.title}</td>
+                    <td>{r.changes.map((c) => shownValue(c.before)).join("; ")}</td>
+                    <td>
+                      {r.changes.length === 0
+                        ? "No change"
+                        : r.changes.map((c) => shownValue(c.after)).join("; ")}
+                    </td>
+                    <td>
+                      {r.editable ? null : "You may only read this record. "}
+                      {r.issues.map((i) => i.message).join(" ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className={styles.actions}>
+            <Button
+              variant="primary"
+              isDisabled={busy || ticked.size === 0}
+              onPress={() => void apply()}
+            >
+              {`Save the ${String(ticked.size)} ticked record${ticked.size === 1 ? "" : "s"}`}
+            </Button>
+            <Button
+              variant="secondary"
+              isDisabled={busy || pages.length <= 1}
+              onPress={() => {
+                const back = pages.slice(0, -1);
+                void look(back.at(-1), back);
+              }}
+            >
+              Previous page
+            </Button>
+            <Button
+              variant="secondary"
+              isDisabled={busy || preview.next === undefined}
+              onPress={() => void look(preview.next, [...pages, preview.next])}
+            >
+              Next page
+            </Button>
+          </div>
+        </>
+      )}
+      {results === undefined ? null : <Results results={results} titles={titles} />}
+      {undo.length > 0 ? (
+        <Button variant="secondary" isDisabled={busy} onPress={() => void takeBack(false)}>
+          {`Undo this batch (${String(undo.length)} record${undo.length === 1 ? "" : "s"})`}
+        </Button>
+      ) : null}
+      {undone === undefined ? null : <Results results={undone} titles={titles} />}
+      {needsPublicConfirm && undo.length > 0 ? (
+        <>
+          <Note tone="amber">
+            Putting some records back would change what the public sees in this field.
+          </Note>
+          <Button variant="primary" isDisabled={busy} onPress={() => void takeBack(true)}>
+            Undo anyway, and publish the earlier values
+          </Button>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
+  const { siteId, set } = props;
+  const queries = useQueryClient();
+  const [action, setAction] = useState<"publish" | "withdraw">("publish");
+  const [preview, setPreview] = useState<Preview<StatePreviewRow> | undefined>();
+  const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [results, setResults] = useState<readonly ApplyResult[] | undefined>();
+  const [problem, setProblem] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await work();
+    } catch (error) {
+      setProblem(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const look = (
+    which: "publish" | "withdraw",
+    after: string | undefined,
+    history: (string | undefined)[],
+  ) =>
+    attempt(async () => {
+      const reply = await api<Preview<StatePreviewRow>>(
+        `/api/sets/${encodeURIComponent(set.id)}/batch-state/preview`,
+        {
+          method: "POST",
+          site: siteId,
+          body: { action: which, ...(after === undefined ? {} : { after }) },
+        },
+      );
+      setPreview(reply);
+      setPages(history);
+      setConfirming(false);
+      setResults(undefined);
+      setTicked(new Set(reply.rows.filter((r) => r.applies && r.permitted).map((r) => r.id)));
+    });
+
+  const apply = () =>
+    attempt(async () => {
+      if (preview === undefined) return;
+      const records = preview.rows
+        .filter((r) => ticked.has(r.id))
+        .map((r) => ({ id: r.id, version: r.version }));
+      const reply = await api<{ results: ApplyResult[] }>(
+        `/api/sets/${encodeURIComponent(set.id)}/batch-state/apply`,
+        { method: "POST", site: siteId, body: { action, records, confirm: true } },
+      );
+      setResults(reply.results);
+      setConfirming(false);
+      await queries.invalidateQueries({ queryKey: setKey(siteId, set.id) });
+    });
+
+  const titles = new Map((preview?.rows ?? []).map((r) => [r.id, r.title] as const));
+  const verb = action === "publish" ? "Publish" : "Withdraw";
+
+  return (
+    <section className={styles.panel} aria-labelledby="batch-state-title">
+      <h2 id="batch-state-title" className={styles.sectionTitle}>
+        Publish or withdraw the set
+      </h2>
+      <p className={styles.meta}>
+        Each record goes through its own publish or withdraw, with its checks. To undo, do the
+        opposite to the same records.
+      </p>
+      <Choice
+        label="What to do"
+        value={action}
+        onChange={(v) => {
+          const next = v === "withdraw" ? "withdraw" : "publish";
+          setAction(next);
+          setPreview(undefined);
+          setResults(undefined);
+        }}
+        options={[
+          { id: "publish", label: "Publish them on the public sites" },
+          { id: "withdraw", label: "Withdraw them from the public sites" },
+        ]}
+      />
+      <Button
+        variant="secondary"
+        isDisabled={busy}
+        onPress={() => void look(action, undefined, [undefined])}
+      >
+        Preview
+      </Button>
+      {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
+      {preview === undefined ? null : (
+        <>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <caption>
+                {`${String(preview.rows.length)} of the ${String(preview.total)} records you may see, page ${String(pages.length)}`}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{verb}</th>
+                  <th scope="col">Record</th>
+                  <th scope="col">Now</th>
+                  <th scope="col">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Tick
+                        label={`${verb} ${r.title}`}
+                        isSelected={ticked.has(r.id)}
+                        isDisabled={!r.applies || !r.permitted}
+                        onChange={(on) => {
+                          const next = new Set(ticked);
+                          if (on) next.add(r.id);
+                          else next.delete(r.id);
+                          setTicked(next);
+                        }}
+                      />
+                    </td>
+                    <td>{r.title}</td>
+                    <td>
+                      <StatePill state={r.state} />
+                    </td>
+                    <td>
+                      {!r.applies
+                        ? action === "publish"
+                          ? "Already published."
+                          : "Not published."
+                        : r.permitted
+                          ? null
+                          : "You may not publish or withdraw this record."}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className={styles.actions}>
+            {confirming ? (
+              <>
+                <Note tone="amber">
+                  {action === "publish"
+                    ? `This puts ${String(ticked.size)} record${ticked.size === 1 ? "" : "s"} on the public sites.`
+                    : `This takes ${String(ticked.size)} record${ticked.size === 1 ? "" : "s"} off the public sites.`}
+                </Note>
+                <Button variant="primary" isDisabled={busy} onPress={() => void apply()}>
+                  {`Yes, ${verb.toLowerCase()} them`}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setConfirming(false);
+                  }}
+                >
+                  Not now
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                isDisabled={busy || ticked.size === 0}
+                onPress={() => {
+                  setConfirming(true);
+                }}
+              >
+                {`${verb} the ${String(ticked.size)} ticked record${ticked.size === 1 ? "" : "s"}`}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              isDisabled={busy || pages.length <= 1}
+              onPress={() => {
+                const back = pages.slice(0, -1);
+                void look(action, back.at(-1), back);
+              }}
+            >
+              Previous page
+            </Button>
+            <Button
+              variant="secondary"
+              isDisabled={busy || preview.next === undefined}
+              onPress={() => void look(action, preview.next, [...pages, preview.next])}
+            >
+              Next page
+            </Button>
+          </div>
+        </>
+      )}
+      {results === undefined ? null : <Results results={results} titles={titles} />}
+    </section>
+  );
+}
