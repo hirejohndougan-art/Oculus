@@ -52,6 +52,7 @@ import {
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
+import { keepHiddenLinks } from "./hidden-links.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** An intake as staff see it. */
@@ -169,13 +170,13 @@ export function intakeOperations(run: Runner): IntakeOperations {
    * may see that record (`records.view` or `donors.view` on its home site;
    * review of T-168a), as accessions hide what is out of sight.
    */
-  async function shown(
+  /** Whether the person may see a record: `records.view` or `donors.view` on its home site. */
+  function seer(
     tx: Queryable,
     org: OrganizationId,
     access: Access,
-    raw: Intake,
-  ): Promise<Intake> {
-    const sees = async (id: RecordId | undefined): Promise<boolean> => {
+  ): (id: RecordId | undefined) => Promise<boolean> {
+    return async (id) => {
       if (id === undefined || access.systemManager) return true;
       const place = await readRecordPlace(tx, org, id);
       return (
@@ -184,6 +185,15 @@ export function intakeOperations(run: Runner): IntakeOperations {
           holdsForWholeCatalog(access, "donors.view", place.siteId))
       );
     };
+  }
+
+  async function shown(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    raw: Intake,
+  ): Promise<Intake> {
+    const sees = seer(tx, org, access);
     const party = async (p: Intake["owner"]): Promise<Intake["owner"]> => {
       if (p === undefined || (await sees(p.recordId))) return p;
       return Object.freeze(p.name === undefined ? {} : { name: p.name });
@@ -239,16 +249,19 @@ export function intakeOperations(run: Runner): IntakeOperations {
   ): Promise<Refusal | undefined> {
     // Records the stored intake names already stay as they are, whoever
     // named them (review of T-168a); a newly named one is checked.
+    // Keyed by role, so a record named in one role isn't moved to another
+    // unchecked (review of T-168b1).
     const already = new Set<string>(
       before === undefined
         ? []
         : [
-            before.owner?.recordId,
-            before.depositor?.recordId,
-            ...before.objects.map((o) => o.recordId),
-          ].filter((id): id is RecordId => id !== undefined),
+            `owner ${before.owner?.recordId ?? ""}`,
+            `depositor ${before.depositor?.recordId ?? ""}`,
+            ...before.objects.map((o) => `objects ${o.recordId ?? ""}`),
+          ],
     );
     const named: [RecordId, (string | number)[], "agent" | "object"][] = [];
+    const roleOf = (path: (string | number)[]): string => String(path[1]);
     if (intake.owner?.recordId !== undefined) {
       named.push([intake.owner.recordId, ["intake", "owner", "recordId"], "agent"]);
     }
@@ -266,7 +279,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
       // Naming a record keeps it from being deleted, so, as accessions do,
       // a new one takes `donors.edit` on its home site (review of T-168a).
       if (
-        !already.has(id) &&
+        !already.has(`${roleOf(path)} ${id}`) &&
         !access.systemManager &&
         (place.siteId === null || !holdsForWholeCatalog(access, "donors.edit", place.siteId))
       ) {
@@ -368,7 +381,15 @@ export function intakeOperations(run: Runner): IntakeOperations {
             `An organization keeps at most ${String(MAX_INTAKES)} intakes.`,
           );
         }
-        const named = input as Record<string, unknown>;
+        const kept = await keepHiddenLinks(
+          seer(tx, org, got.access),
+          "intake",
+          ["owner", "depositor"],
+          before,
+          input as Record<string, unknown>,
+        );
+        if (!kept.ok) return kept;
+        const named = kept.value;
         for (const key of ["id", "organizationId"] as const) {
           const own = Object.hasOwn(named, key) ? named[key] : undefined;
           const wanted = key === "id" ? (isNew ? undefined : intakeId) : org;

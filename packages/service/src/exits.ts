@@ -55,6 +55,7 @@ import {
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
+import { keepHiddenLinks } from "./hidden-links.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** An exit as staff see it. */
@@ -168,13 +169,13 @@ export function exitOperations(run: Runner): ExitOperations {
    * may see that record (`records.view` or `donors.view` on its home site;
    * as intakes), and the intake it returns only when they may read it.
    */
-  async function shown(
+  /** Whether the person may see a record: `records.view` or `donors.view` on its home site. */
+  function seer(
     tx: Queryable,
     org: OrganizationId,
     access: Access,
-    raw: ObjectExit,
-  ): Promise<ObjectExit> {
-    const sees = async (id: RecordId | undefined): Promise<boolean> => {
+  ): (id: RecordId | undefined) => Promise<boolean> {
+    return async (id) => {
       if (id === undefined || access.systemManager) return true;
       const place = await readRecordPlace(tx, org, id);
       return (
@@ -183,6 +184,15 @@ export function exitOperations(run: Runner): ExitOperations {
           holdsForWholeCatalog(access, "donors.view", place.siteId))
       );
     };
+  }
+
+  async function shown(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    raw: ObjectExit,
+  ): Promise<ObjectExit> {
+    const sees = seer(tx, org, access);
     const party = async (p: ObjectExit["recipient"]): Promise<ObjectExit["recipient"]> => {
       if (p === undefined || (await sees(p.recordId))) return p;
       return Object.freeze(p.name === undefined ? {} : { name: p.name });
@@ -246,16 +256,19 @@ export function exitOperations(run: Runner): ExitOperations {
   ): Promise<Refusal | undefined> {
     // Records the stored exit names already stay as they are, whoever
     // named them (as intakes, review of T-168a); a newly named one is checked.
+    // Keyed by role, so a record named in one role isn't moved to another
+    // unchecked (review of T-168b1).
     const already = new Set<string>(
       before === undefined
         ? []
         : [
-            before.recipient?.recordId,
-            before.authorisedBy?.recordId,
-            ...before.objects.map((o) => o.recordId),
-          ].filter((id): id is RecordId => id !== undefined),
+            `recipient ${before.recipient?.recordId ?? ""}`,
+            `authorisedBy ${before.authorisedBy?.recordId ?? ""}`,
+            ...before.objects.map((o) => `objects ${o.recordId ?? ""}`),
+          ],
     );
     const named: [RecordId, (string | number)[], "agent" | "object"][] = [];
+    const roleOf = (path: (string | number)[]): string => String(path[1]);
     if (exit.recipient?.recordId !== undefined) {
       named.push([exit.recipient.recordId, ["exit", "recipient", "recordId"], "agent"]);
     }
@@ -273,7 +286,7 @@ export function exitOperations(run: Runner): ExitOperations {
       // Naming a record keeps it from being deleted, so, as accessions do,
       // a new one takes `donors.edit` on its home site (as intakes).
       if (
-        !already.has(id) &&
+        !already.has(`${roleOf(path)} ${id}`) &&
         !access.systemManager &&
         (place.siteId === null || !holdsForWholeCatalog(access, "donors.edit", place.siteId))
       ) {
@@ -375,14 +388,37 @@ export function exitOperations(run: Runner): ExitOperations {
             `An organization keeps at most ${String(MAX_EXITS)} exits.`,
           );
         }
-        let named = input as Record<string, unknown>;
-        // An intake link the person isn't shown stays when they send the exit
-        // back without it (they can't have meant to drop what they never saw).
-        if (before?.intakeId !== undefined && !Object.hasOwn(named, "intakeId")) {
-          const linked = await readIntake(tx, org, before.intakeId);
+        const kept = await keepHiddenLinks(
+          seer(tx, org, got.access),
+          "exit",
+          ["recipient", "authorisedBy"],
+          before,
+          input as Record<string, unknown>,
+        );
+        if (!kept.ok) return kept;
+        let named = kept.value;
+        // The intake it returns (review of T-168b1): one sent must be one the
+        // person may read, whatever the stored exit names (so sending one is
+        // no test of a hidden link); a link they aren't shown stays when they
+        // leave it out, and can't be swapped for another.
+        const readable = async (id: unknown): Promise<boolean> => {
+          if (!isRecordId(id)) return false;
+          const linked = await readIntake(tx, org, id);
           const intake = linked === undefined ? undefined : validateIntake(linked.definition);
-          if (intake?.ok !== true || !may(got.access, "donors.view", intake.value.siteId)) {
-            named = { ...named, intakeId: before.intakeId };
+          return intake?.ok === true && may(got.access, "donors.view", intake.value.siteId);
+        };
+        const sent = Object.hasOwn(named, "intakeId") ? named.intakeId : undefined;
+        if (sent !== undefined && isRecordId(sent) && !(await readable(sent))) {
+          return refusal(["exit", "intakeId"], "unknown_intake", "There is no such intake here.");
+        }
+        if (before?.intakeId !== undefined && !(await readable(before.intakeId))) {
+          if (sent === undefined) named = { ...named, intakeId: before.intakeId };
+          else if (sent !== before.intakeId) {
+            return refusal(
+              ["exit", "intakeId"],
+              "not_permitted",
+              `${NOT_PERMITTED_MESSAGE} It returns an intake you can't see; that stays as it is.`,
+            );
           }
         }
         for (const key of ["id", "organizationId"] as const) {
@@ -404,15 +440,6 @@ export function exitOperations(run: Runner): ExitOperations {
         }
         const refused = await checkRecords(tx, org, got.access, next, before);
         if (refused !== undefined) return refused;
-        // The intake it returns: one the person may read, unless the stored
-        // exit names it already (it stays, whoever named it).
-        if (next.intakeId !== undefined && next.intakeId !== before?.intakeId) {
-          const linked = await readIntake(tx, org, next.intakeId);
-          const intake = linked === undefined ? undefined : validateIntake(linked.definition);
-          if (intake?.ok !== true || !may(got.access, "donors.view", intake.value.siteId)) {
-            return refusal(["exit", "intakeId"], "unknown_intake", "There is no such intake here.");
-          }
-        }
         const key = exitNumberKey(next.number);
         const saved = isNew
           ? await insertExit(tx, next, key, got.userId)

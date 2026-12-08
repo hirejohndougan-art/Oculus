@@ -381,7 +381,95 @@ describe("object exits (T-168b1)", () => {
         },
       ),
     );
-    expect(ok(await service.readExit(root, made.exit.id)).exit.intakeId).toBe(farIntake);
+    const after = ok(await service.readExit(root, made.exit.id)).exit;
+    expect(after.intakeId).toBe(farIntake);
+    expect(after.objects[0]?.recordId).toBe(w.onTwo);
+    // What they can't see they can't drop, swap or test for (review of T-168b1).
+    const nearIntake = ok(
+      await service.saveIntake(d, null, intakeOf(w, { number: "E-2026-9" }), {
+        expectedVersion: 0,
+      }),
+    ).intake.id;
+    const send = (extra: Record<string, unknown>) =>
+      service.saveExit(d, made.exit.id, { ...asShown, ...extra }, { expectedVersion: 2 });
+    expect(codes(await send({ intakeId: nearIntake }))).toEqual(["not_permitted"]);
+    expect(codes(await send({ intakeId: farIntake }))).toEqual(["unknown_intake"]);
+    expect(codes(await send({ objects: [{ description: "Something else" }] }))).toEqual([
+      "not_permitted",
+    ]);
+    expect(
+      codes(await send({ objects: [{ description: "Invented far object", recordId: w.onTwo }] })),
+    ).toEqual(["unknown_record"]);
+  });
+
+  it("keeps a hidden recipient, and doesn't move a named record to another role unchecked", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const farAgent = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(folks.root), siteId: w.s2 },
+        {
+          templateKey: "t-any",
+          fields: {},
+          kind: "agent",
+          agentType: "person",
+          title: "Invented Far",
+        },
+      ),
+    ).record.id;
+    const made = ok(
+      await service.saveExit(
+        root,
+        null,
+        exit(w, {
+          recipient: { recordId: farAgent, name: "Invented Far" },
+          authorisedBy: { recordId: w.curator },
+        }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const d = at(w.org, w.donors1, w.s1);
+    const seen = ok(await service.readExit(d, made.exit.id)).exit;
+    expect(seen.recipient).toEqual({ name: "Invented Far" });
+    const { id: _id, organizationId: _org, ...asShown } = seen;
+    ok(await service.saveExit(d, made.exit.id, asShown, { expectedVersion: 1 }));
+    expect(ok(await service.readExit(root, made.exit.id)).exit.recipient?.recordId).toBe(farAgent);
+    const { recipient: _r, ...noRecipient } = asShown;
+    expect(
+      codes(await service.saveExit(d, made.exit.id, noRecipient, { expectedVersion: 2 })),
+    ).toEqual(["not_permitted"]);
+    // A cataloger-only record named as authoriser by a manager can't be made
+    // the recipient by someone without donors.edit on its site.
+    const viewer = await folks.member(w.org, `viewer-${made.exit.id.slice(0, 6)}`);
+    await grant(service, folks.root, w.org, { userId: viewer, role: "donor_relations", siteId: w.s1 });
+    await grant(service, folks.root, w.org, { userId: viewer, role: "read_only", siteId: w.s2 });
+    const second = ok(
+      await service.saveExit(
+        root,
+        null,
+        exit(w, {
+          number: "X-2026-7",
+          recipient: { recordId: w.curator },
+          authorisedBy: { recordId: farAgent },
+        }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const v = at(w.org, viewer, w.s1);
+    const shown = ok(await service.readExit(v, second.exit.id)).exit;
+    expect(shown.authorisedBy?.recordId).toBe(farAgent);
+    const { id: _i2, organizationId: _o2, ...again } = shown;
+    expect(
+      codes(
+        await service.saveExit(
+          v,
+          second.exit.id,
+          { ...again, recipient: { recordId: farAgent } },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["not_permitted"]);
   });
 
   it("the database keeps exits and their history from the writer", async () => {

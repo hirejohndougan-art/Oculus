@@ -336,18 +336,28 @@ describe("intakes (T-168a)", () => {
     const seen = ok(await service.readIntake(d, made.intake.id));
     expect(seen.intake.objects[0]?.recordId).toBeUndefined();
     expect(JSON.stringify(seen)).not.toContain(w.onTwo);
-    // Donor relations at the intake's site can still mark it returned: the
-    // stored record stays named (they send back what the server keeps).
+    // Donor relations at the intake's site can still mark it returned,
+    // sending back what they were shown: the stored record stays named
+    // (review of T-168b1).
     const back = await service.saveIntake(
       d,
       made.intake.id,
       intake(w, {
-        objects: [{ description: "Invented far object", recordId: w.onTwo }],
+        objects: [{ description: "Invented far object" }],
         status: "returned",
         returnedOn: "2026-11-20",
       }),
       { expectedVersion: 1 },
     );
     expect(back.ok).toBe(true);
+    const stored = ok(await service.readIntake(root, made.intake.id));
+    expect(stored.intake.objects[0]?.recordId).toBe(w.onTwo);
+    // They can't drop it, and sending its ID is no test of what is linked.
+    const drop = (objects: unknown[]) =>
+      service.saveIntake(d, made.intake.id, intake(w, { objects }), { expectedVersion: 2 });
+    expect(codes(await drop([{ description: "Something else" }]))).toEqual(["not_permitted"]);
+    expect(codes(await drop([{ description: "Invented far object", recordId: w.onTwo }]))).toEqual([
+      "unknown_record",
+    ]);
   });
 });
