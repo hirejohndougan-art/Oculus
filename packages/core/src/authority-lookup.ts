@@ -17,9 +17,20 @@
  *   `https://www.wikidata.org/w/api.php`, items in English. An answer's
  *   `search` gives `id`, `label`, `description` and `concepturi`.
  *
- * VIAF and GNIS are not sources yet: this build could not confirm a stable,
- * documented search address for either (GNIS now lives inside The National
- * Map). Until one is confirmed, staff paste their URIs (S-250).
+ * - `viaf`: OCLC's VIAF AutoSuggest at
+ *   `https://viaf.org/viaf/AutoSuggest?query=` (documented on OCLC's
+ *   "Authority Cluster" page). An answer's `result` gives `term` (a name
+ *   heading), `viafid` and `nametype`. The URI is `http://viaf.org/viaf/<id>`.
+ * - `gnis`: the USGS Geographic Names Information System, now served from
+ *   The National Map: the ArcGIS REST `find` operation of the public
+ *   `geonames` map service at
+ *   `https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/find`,
+ *   asked for an exact name in the `gaz_name` field. An answer's `results`
+ *   give `attributes` with `gaz_id` (the GNIS Feature ID), `gaz_name`,
+ *   `gaz_featureclass`, `county_name` and `state_alpha`. The URI is USGS's
+ *   summary page for the Feature ID, the canonical GNIS form (vocabularies.ts).
+ *   An exact name keeps an answer small (a "contains" search could return
+ *   thousands of rows); S-250 follow-up: partial-name search.
  *
  * **What comes back** is read as untrusted data: at most `MAX_LOOKUP_RESULTS`
  * results, each a label (one line of plain text, `MAX_LOOKUP_LABEL` at most)
@@ -30,7 +41,7 @@
  */
 import { textProblem } from "./plain-data.js";
 
-export const LOOKUP_SOURCE_KEYS = ["lcnaf", "lcsh", "lcgft", "wikidata"] as const;
+export const LOOKUP_SOURCE_KEYS = ["lcnaf", "lcsh", "lcgft", "wikidata", "viaf", "gnis"] as const;
 export type LookupSource = (typeof LOOKUP_SOURCE_KEYS)[number];
 
 export interface LookupSourceInfo {
@@ -47,6 +58,8 @@ export const LOOKUP_SOURCES: readonly LookupSourceInfo[] = Object.freeze(
       ["lcsh", "Library of Congress Subject Headings (LCSH)", "id.loc.gov"],
       ["lcgft", "Library of Congress Genre/Form Terms (LCGFT)", "id.loc.gov"],
       ["wikidata", "Wikidata", "www.wikidata.org"],
+      ["viaf", "VIAF (Virtual International Authority File)", "viaf.org"],
+      ["gnis", "GNIS (USGS Geographic Names, exact name)", "carto.nationalmap.gov"],
     ] as const
   ).map(([key, label, host]) => Object.freeze({ key, label, host })),
 );
@@ -75,6 +88,9 @@ const LC_PREFIX: Readonly<Record<"lcnaf" | "lcsh" | "lcgft", string>> = {
   lcgft: "gf",
 };
 
+/** The `geonames` map service's feature layers (not its groups): places, waters, crossings, historical. */
+const GNIS_LAYERS = "1,2,3,5,6,7,10,12,13,14";
+
 export function isLookupSource(value: unknown): value is LookupSource {
   return typeof value === "string" && (LOOKUP_SOURCE_KEYS as readonly string[]).includes(value);
 }
@@ -99,6 +115,23 @@ export function lookupUrl(source: LookupSource, words: string): URL {
     url.searchParams.set("type", "item");
     url.searchParams.set("limit", String(MAX_LOOKUP_RESULTS));
     url.searchParams.set("search", words);
+    return url;
+  }
+  if (source === "viaf") {
+    const url = new URL("https://viaf.org/viaf/AutoSuggest");
+    url.searchParams.set("query", words);
+    return url;
+  }
+  if (source === "gnis") {
+    const url = new URL(
+      "https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/find",
+    );
+    url.searchParams.set("f", "json");
+    url.searchParams.set("searchText", words);
+    url.searchParams.set("contains", "false");
+    url.searchParams.set("searchFields", "gaz_name");
+    url.searchParams.set("layers", GNIS_LAYERS);
+    url.searchParams.set("returnGeometry", "false");
     return url;
   }
   const url = new URL(`https://id.loc.gov/authorities/${LC_SCHEME[source]}/suggest2`);
@@ -131,6 +164,11 @@ function line(value: unknown): string | undefined {
 /** The source's own URI form, normalized to https for id.loc.gov, or undefined. */
 function sourceUri(source: LookupSource, value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 300) return undefined;
+  if (source === "viaf") {
+    const m = /^https?:\/\/viaf\.org\/viaf\/([1-9][0-9]{0,14})$/.exec(value);
+    return m === null ? undefined : `http://viaf.org/viaf/${m[1] ?? ""}`;
+  }
+  if (source === "gnis") return undefined;
   if (source === "wikidata") {
     const m = /^https?:\/\/www\.wikidata\.org\/entity\/(Q[1-9][0-9]{0,11})$/.exec(value);
     return m === null ? undefined : `http://www.wikidata.org/entity/${m[1] ?? ""}`;
@@ -142,6 +180,76 @@ function sourceUri(source: LookupSource, value: unknown): string | undefined {
   return m === null ? undefined : `http://id.loc.gov/authorities/${scheme}/${m[1] ?? ""}`;
 }
 
+/** An own, plain data property of a parsed JSON object, key compared without case. */
+function ownCi(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null) return undefined;
+  for (const name of Object.getOwnPropertyNames(value)) {
+    if (name.toLowerCase() === key) return own(value, name);
+  }
+  return undefined;
+}
+
+function item(list: readonly unknown[], i: number): unknown {
+  const slot = Object.getOwnPropertyDescriptor(list, i);
+  return slot !== undefined && "value" in slot ? (slot.value as unknown) : undefined;
+}
+
+function viafResults(answer: unknown): readonly LookupResult[] {
+  const list = own(answer, "result");
+  if (!Array.isArray(list)) return Object.freeze([]);
+  const out: LookupResult[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < list.length && i < 100 && out.length < MAX_LOOKUP_RESULTS; i++) {
+    const hit = item(list, i);
+    const id = own(hit, "viafid");
+    const uri = sourceUri(
+      "viaf",
+      typeof id === "string" || typeof id === "number"
+        ? `http://viaf.org/viaf/${String(id)}`
+        : undefined,
+    );
+    const label = line(own(hit, "term")) ?? line(own(hit, "displayForm"));
+    if (uri === undefined || label === undefined || seen.has(uri)) continue;
+    seen.add(uri);
+    const description = line(own(hit, "nametype"));
+    out.push(Object.freeze({ label, uri, ...(description === undefined ? {} : { description }) }));
+  }
+  return Object.freeze(out);
+}
+
+function gnisResults(answer: unknown): readonly LookupResult[] {
+  const list = own(answer, "results");
+  if (!Array.isArray(list)) return Object.freeze([]);
+  const out: LookupResult[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < list.length && i < 200 && out.length < MAX_LOOKUP_RESULTS; i++) {
+    const attributes = own(item(list, i), "attributes");
+    const rawId = ownCi(attributes, "gaz_id");
+    const id = typeof rawId === "number" ? String(rawId) : rawId;
+    if (typeof id !== "string" || !/^[1-9][0-9]{0,7}$/.test(id)) continue;
+    const label = line(ownCi(attributes, "gaz_name"));
+    if (label === undefined) continue;
+    const uri = `https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/${id}`;
+    if (seen.has(uri)) continue;
+    seen.add(uri);
+    const county = line(ownCi(attributes, "county_name"));
+    const place = [
+      county === undefined ? undefined : `${county} County`,
+      line(ownCi(attributes, "state_alpha")),
+    ]
+      .filter((x): x is string => x !== undefined)
+      .join(", ");
+    const description = [
+      line(ownCi(attributes, "gaz_featureclass")),
+      place === "" ? undefined : place,
+    ]
+      .filter((x): x is string => x !== undefined)
+      .join(", ");
+    out.push(Object.freeze({ label, uri, ...(description === "" ? {} : { description }) }));
+  }
+  return Object.freeze(out);
+}
+
 /**
  * The results in a source's answer (already parsed from JSON), checked as
  * the module header says. Never throws; anything unexpected gives fewer
@@ -149,6 +257,8 @@ function sourceUri(source: LookupSource, value: unknown): string | undefined {
  */
 export function lookupResults(source: LookupSource, answer: unknown): readonly LookupResult[] {
   try {
+    if (source === "gnis") return gnisResults(answer);
+    if (source === "viaf") return viafResults(answer);
     const list = own(answer, source === "wikidata" ? "search" : "hits");
     if (!Array.isArray(list)) return Object.freeze([]);
     const out: LookupResult[] = [];
