@@ -34,6 +34,12 @@ describe("the template form's sortable mark (S-214)", () => {
       "sortable",
     );
   });
+  it("sends it for a public number, measurement or duration field (T-192c)", () => {
+    const base = { ...newFieldDraft(), key: "size_of", label: "Size", sortable: true };
+    for (const kind of ["number", "measurement", "duration"] as const) {
+      expect(fieldFromDraft({ ...base, kind, visibility: "public" }).sortable, kind).toBe(true);
+    }
+  });
   it("drops a stored mark when it is turned off", () => {
     const d = fieldDraft({
       key: "made_on",

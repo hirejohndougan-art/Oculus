@@ -1328,9 +1328,11 @@ export {
   FALLBACK_ARTIFACT_ICON,
   artifactIcon,
   artifactIconDataUrl,
+  artifactIconDrawingsLoaded,
   artifactIconFor,
   artifactIconSvg,
   isArtifactIconId,
+  loadArtifactIconDrawings,
 } from "./artifact-icons.js";
 export type { ArtifactIcon } from "./artifact-icons.js";
 export {
