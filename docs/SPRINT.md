@@ -216,7 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| D-370 to D-372, S-375 to S-378, migration 0410 | K1 (2026-12-08) | S-371a to S-371d (D-370 the place preset and installing presets through the connector; D-371 the starter item template's link fields and their upgrade step; D-372 containers through the connector; S-375 to S-378 follow-ups or questions for John; 0410 only if a part needs one, released if unused) |
+| D-370 to D-372, S-375, S-376 (used; S-377, S-378 and migration 0410 released, unused) | K1 (2026-12-08; merged) | S-371a to S-371d (D-370 the place preset and installing presets through the connector; D-371 the starter item template's link fields and their upgrade step; D-372 containers through the connector; S-375 to S-378 follow-ups or questions for John; 0410 only if a part needs one, released if unused) |
 | S-370 | J1 chat (2026-12-08) | A Collections block: the site's collections as cards (picture, description, View link) for the public Collections page (John, 2026-12-08 00:10 CT) |
 | D-365, S-368 to S-369 | E2 (2026-12-08) | T-162c2b2 (D-365: applying a copied version from another install: where a created record goes, how a deletion arrives, what the approval step does); S-368 to S-369 follow-ups or questions for John |
 | S-367 | E2 (2026-12-07; filed) | The audit trail's cursor refuses sync key and footer-credit keys (from S-361's review) |

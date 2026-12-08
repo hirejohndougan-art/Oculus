@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 02:03 CT — K1 — S-371c Boxes and folders through the connector
+- Result: merged, not reviewed (branch autopilot/S-371c); S-371 is now all merged (a to d)
+- What changed: connector tools `list_containers` (levels and places with paths, 150 at a time, filters by parent and name), `create_container` (a box or folder with type, number, parent; level from its parent or type) and `put_in_container` (up to 25 records on a day, check first if wanted), each a call of the admin's own storage operation with its checks.
+- Decisions: D-372; SPRINT.md's reservations used: D-370 to D-372, S-375, S-376 (S-377, S-378 and migration 0410 released, unused)
+- Review: independent subagent: no permission hole or leak; fixed the list's size against the connector's result limit (paging and filters).
+- Gate: targeted (full lint runs out of memory on this runner; GitHub Actions gates main): typecheck, Prettier, ESLint on changed files, tools, assistant and connector tests.
+- Next: the claude.ai chat loads the Omeka enrichment: `install_preset` isaar-cpf-agent and place-authority, `plan_link_fields`/`add_link_fields` on item, then boxes and records. S-375 and S-376 are open follow-ups.
+
 ## 2026-12-08 01:58 CT — K1 — S-371b Record-link fields on the starter item template
 - Result: merged, not reviewed (branch autopilot/S-371b)
 - What changed: the starter `item` template gains `creator_agent` (to persons, families, organizations), `place_link` (to places) and `related_items` (to other items), public and repeatable, shown publicly only while the linked record is published (D-045's existing rule). New installs have them; an existing organization adds them with `plan_link_fields` then `add_link_fields` (asked first) or `GET`/`POST /api/templates/item/starter-links`: only adds, never changes a field or record. S-376 filed (an admin button).
