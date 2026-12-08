@@ -2557,6 +2557,308 @@ export async function confirmAuthenticatorMove(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Setting up from a signed-in account (S-318, D-380, 0417)
+
+/** What `startAccountEnrolment` and `startAccountEmailEnrolment` take. */
+export interface AccountEnrolmentOptions extends SessionCallOptions {
+  /** Shown in the app as the issuer (no `:`): "Oculus" by default. Authenticator only. */
+  readonly issuer?: string;
+  /** After a system manager's reset: the token from the link sent to the person. */
+  readonly enrolmentToken?: string;
+  /** Whether email can be sent; left out, mail is taken as not working. */
+  readonly mailAvailable?: boolean;
+}
+
+/**
+ * Why the signed-in person can't start a set-up from their account, or
+ * their user ID and session: a full session with the password entered in
+ * the last 10 minutes (`reauthentication_required`), no set-up in use
+ * (`already_enrolled`), the method allowed by the rule, the starts in this
+ * session, and the enrolment link after a reset. The database checks the
+ * session, the set-up in use and the link again (0417, 0268).
+ */
+async function accountEnrolmentStart(
+  db: Database,
+  token: unknown,
+  method: "authenticator" | "email",
+  mailAvailable: boolean,
+  presented: string | null,
+  call: SessionCallOptions,
+): Promise<
+  | { readonly ok: true; readonly userId: UserId; readonly sessionId: SessionId }
+  | NoSession
+  | SecondStepRefusal
+  | SessionFailure
+> {
+  const current = await resolveSession(db, token, call);
+  if (!current.ok) return current;
+  const { userId, sessionId } = current.session;
+  if (!current.session.recentlyAuthenticated) return REAUTHENTICATION_REQUIRED;
+  if (!(await methodAllowed(db, method, mailAvailable))) return METHOD_NOT_ALLOWED;
+  const refusal = await enrolmentRefusal(db, userId, sessionId, presented);
+  if (refusal !== undefined) return refusal;
+  return { ok: true, userId, sessionId };
+}
+
+function presentedToken(options: object): string | null {
+  const enrolmentToken = own(options, "enrolmentToken");
+  if (enrolmentToken !== undefined && typeof enrolmentToken !== "string") {
+    throw new TypeError("enrolmentToken is text.");
+  }
+  return typeof enrolmentToken === "string" && enrolmentToken.length <= 100 ? enrolmentToken : null;
+}
+
+/** Records an enrolment token as presented in this transaction, when one is required. */
+async function presentToken(
+  tx: Queryable,
+  userId: UserId,
+  presented: string | null,
+): Promise<void> {
+  if (presented !== null && (await tokenRequired(tx, userId))) {
+    await tx.execute(sql`
+      UPDATE public.second_step_enrolment_tokens
+      SET presented = ${presented}
+      WHERE user_id = ${userId}::uuid
+        AND token_hash = sha256(convert_to(${presented}, 'UTF8'))`);
+  }
+}
+
+/** A database refusal while starting a set-up from an account, as an answer. */
+function accountStartRefused(error: unknown): SecondStepRefusal | NoSession | undefined {
+  const constraint = constraintOf(error);
+  if (constraint === "second_factors_new_token") return ENROLMENT_TOKEN_REQUIRED;
+  // Its password no longer recent enough, or the session ended.
+  if (constraint === "second_factors_new_session") return REAUTHENTICATION_REQUIRED;
+  if (constraint === "second_factors_one_active") return ALREADY_ENROLLED;
+  if (sendLimited(error)) return { ...throttled(30), message: SENDS_WAIT_MESSAGE };
+  if (secondStepGuardRefused(error) || constraint?.startsWith("second_") === true) {
+    return NO_SESSION;
+  }
+  return undefined;
+}
+
+/**
+ * Starts setting up an authenticator app from the signed-in person's own
+ * account (S-318, D-380): for someone with no two-step set-up in use (with
+ * Password only ticked, nobody is asked at sign-in), from a full session
+ * with the password entered in the last 10 minutes. A new secret and its
+ * hash chain, stored pending for this session, returned once as
+ * `startEnrolment` does; `confirmAccountEnrolment` finishes it. Starting
+ * again replaces an unconfirmed one (at most `MAX_ENROLMENT_STARTS` a
+ * session). Refused as `reauthentication_required`, `already_enrolled`,
+ * `method_not_allowed`, `too_many_attempts` and `enrolment_token_required`
+ * (after a system manager's reset, the link sent to the person).
+ */
+export async function startAccountEnrolment(
+  db: Database,
+  keys: SecretKeyring,
+  token: unknown,
+  options: AccountEnrolmentOptions = {},
+): Promise<EnrolmentStart | NoSession | SecondStepRefusal | SessionFailure> {
+  assertSecretKeyring(keys);
+  const call = safeOptions(options, ["issuer", "enrolmentToken", "mailAvailable"]);
+  const issuer = own(options, "issuer") ?? DEFAULT_TOTP_ISSUER;
+  if (typeof issuer !== "string") throw new TypeError("issuer is text.");
+  const mailAvailable = own(options, "mailAvailable") === true;
+  const presented = presentedToken(options);
+  try {
+    const ready = await accountEnrolmentStart(
+      db,
+      token,
+      "authenticator",
+      mailAvailable,
+      presented,
+      call,
+    );
+    if (!ready.ok) return ready;
+    const { userId, sessionId } = ready;
+    const secret = newTotpSecret();
+    try {
+      const factorId = randomUUID();
+      const box = sealSecret(keys, secret, secretContext(factorId, userId));
+      const anchor = chainLink(secret, factorId, TOTP_CHAIN_LENGTH);
+      const made = await inTransaction(db, async (tx) => {
+        const users = await tx.rows<{ email: string }>(sql`
+          SELECT email FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+        const email = users[0]?.email;
+        if (email === undefined) return NO_SESSION;
+        const again = await enrolmentRefusal(tx, userId, sessionId, presented);
+        if (again !== undefined) return again;
+        await presentToken(tx, userId, presented);
+        await tx.execute(sql`
+          UPDATE public.second_factors SET state = 'revoked'
+          WHERE user_id = ${userId}::uuid AND state = 'pending'`);
+        // The database checks the session is this person's own, live, and
+        // its password from the last 10 minutes (0417).
+        await tx.execute(sql`
+          INSERT INTO public.second_factors
+            (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation,
+             chain_length, last_step, enrol_session_id, created_at)
+          VALUES (${factorId}::uuid, ${userId}::uuid, 'totp', 'pending', ${box}, ${anchor}, 0,
+                  ${TOTP_CHAIN_LENGTH}, -1, ${sessionId}::uuid, clock_timestamp())`);
+        return { email };
+      });
+      if (!("email" in made)) return made;
+      return {
+        ok: true,
+        secret: encodeBase32(secret),
+        otpauthUri: otpauthUri(secret, { issuer, account: made.email }),
+      };
+    } finally {
+      secret.fill(0);
+    }
+  } catch (error) {
+    const refused = accountStartRefused(error);
+    if (refused !== undefined) return refused;
+    return failureFor(error, call);
+  }
+}
+
+/**
+ * Starts setting up emailed codes from the signed-in person's own account
+ * (S-318, D-380), as `startAccountEnrolment` does, for the account's own
+ * address: a pending email factor and a first code sent with `deliver`
+ * (purpose `enrol`). Start again to send another (within the sending
+ * limits: `throttled`); `delivery_failed` if it couldn't go.
+ */
+export async function startAccountEmailEnrolment(
+  db: Database,
+  token: unknown,
+  deliver: EmailCodeDelivery,
+  options: Omit<AccountEnrolmentOptions, "issuer" | "mailAvailable"> = {},
+): Promise<EmailCodeSent | NoSession | SecondStepRefusal | SessionFailure> {
+  if (typeof deliver !== "function") throw new TypeError("deliver is a function.");
+  const call = safeOptions(options, ["enrolmentToken"]);
+  const presented = presentedToken(options);
+  try {
+    const ready = await accountEnrolmentStart(db, token, "email", true, presented, call);
+    if (!ready.ok) return ready;
+    const { userId, sessionId } = ready;
+    const wait = await emailCodeWait(db, userId, { sessionId, purpose: "enrol" });
+    if (wait > 0) return { ...throttled(wait), message: SENDS_WAIT_MESSAGE };
+    const made = await inTransaction(db, async (tx) => {
+      const users = await tx.rows<{ email: string }>(sql`
+        SELECT email FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+      const email = users[0]?.email;
+      if (email === undefined) return NO_SESSION;
+      const again = await enrolmentRefusal(tx, userId, sessionId, presented);
+      if (again !== undefined) return again;
+      await presentToken(tx, userId, presented);
+      await tx.execute(sql`
+        UPDATE public.second_factors SET state = 'revoked'
+        WHERE user_id = ${userId}::uuid AND state = 'pending'`);
+      const factorId = randomUUID();
+      await tx.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation,
+           chain_length, last_step, enrol_session_id, created_at, email)
+        VALUES (${factorId}::uuid, ${userId}::uuid, 'email', 'pending', NULL, NULL, 0,
+                1, -1, ${sessionId}::uuid, clock_timestamp(), ${email})`);
+      const stored = await storeEmailCode(tx, userId, factorId, { sessionId, purpose: "enrol" });
+      return { email, stored };
+    });
+    if (!("stored" in made)) return made;
+    return await sendEmailCode(deliver, made.email, made.stored, "enrol");
+  } catch (error) {
+    const refused = accountStartRefused(error);
+    if (refused !== undefined) return refused;
+    return failureFor(error, call);
+  }
+}
+
+/** A set-up finished from an account: the recovery codes, shown once. */
+export interface AccountEnrolmentDone {
+  readonly ok: true;
+  /** 10 single-use recovery codes, formatted. Shown once; only their hashes are stored. */
+  readonly recoveryCodes: readonly string[];
+  /** How: an authenticator app or emailed codes. */
+  readonly method: "authenticator" | "email";
+  /** The person's other sessions that ended (signed in without it). */
+  readonly ended: number;
+  /** The account's address, for the notice that two-step sign-in changed (never a code). */
+  readonly email: string;
+}
+
+/**
+ * Finishes a set-up started from the signed-in person's account (S-318,
+ * D-380): checks the code from the app, or the emailed code, against the
+ * set-up this same session started; then in one transaction the pass is
+ * written (purpose `enrol`), the set-up comes into use, 10 recovery codes
+ * are stored and every other session of the person ends (they were signed
+ * in without it); this one stays signed in. Each code is counted as every
+ * code. Refused as `enrolment_required` when no set-up was started in this
+ * session (or it was replaced), `already_enrolled`, and the codes' own
+ * refusals.
+ */
+export async function confirmAccountEnrolment(
+  db: Database,
+  keys: SecretKeyring,
+  token: unknown,
+  input: { readonly code: string; readonly source: string },
+  options: SessionCallOptions = {},
+): Promise<AccountEnrolmentDone | NoSession | SecondStepRefusal | SessionFailure> {
+  assertSecretKeyring(keys);
+  const call = safeOptions(options);
+  if (!hasOnly(input, ["code", "source"])) return INVALID_REQUEST;
+  const code = codeInput({ code: own(input, "code") });
+  const source = sourceOf(input);
+  if (code?.kind !== "totp" || source === undefined) return INVALID_REQUEST;
+  try {
+    const current = await resolveSession(db, token, call);
+    if (!current.ok) return current;
+    const { userId, sessionId } = current.session;
+    const factor = await liveFactor(db, userId);
+    if (factor?.state === "active") return ALREADY_ENROLLED;
+    if (factor === undefined || factor.enrol_session_id !== sessionId) return ENROLMENT_REQUIRED;
+    const who: Who = { userId, sessionId, source };
+    const checked = await checkCode(db, keys, who, factor, code, "enrol");
+    if (!checked.ok) return checked;
+    const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => newRecoveryCode());
+    let ended = 0;
+    let email = "";
+    try {
+      await inTransaction(db, async (tx) => {
+        // The user row, then the person's sessions, then the factor rows:
+        // the order a reset and a move take.
+        const users = await tx.rows<{ email: string }>(sql`
+          SELECT email FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+        email = users[0]?.email ?? "";
+        await tx.rows(sql`
+          SELECT id FROM public.sessions
+          WHERE user_id = ${userId}::uuid ORDER BY id FOR UPDATE`);
+        await writeSecondStepPass(tx, { userId, sessionId, purpose: "enrol" }, checked.pass);
+        await storeRecoveryCodes(tx, userId, factor.id, recoveryCodes);
+        const gone = await tx.rows<{ id: string }>(sql`
+          DELETE FROM public.sessions
+          WHERE user_id = ${userId}::uuid AND id <> ${sessionId}::uuid
+          RETURNING id::text AS id`);
+        ended = gone.length;
+      });
+    } catch (error) {
+      if (!secondStepGuardRefused(error) && constraintOf(error) !== "second_step_passes_factor") {
+        await giveBackCodeAttempt(db, checked).catch(() => undefined);
+        throw error;
+      }
+      // A code used meanwhile, or the set-up replaced: not a wrong guess.
+      await giveBackCodeAttempt(db, checked);
+      return constraintOf(error) === "second_step_passes_factor"
+        ? ENROLMENT_REQUIRED
+        : INVALID_CODE;
+    }
+    await clearCodeAttempts(db, checked);
+    return {
+      ok: true,
+      recoveryCodes: Object.freeze(recoveryCodes),
+      method: factor.kind === "totp" ? "authenticator" : "email",
+      ended,
+      email,
+    };
+  } catch (error) {
+    return failureFor(error, call);
+  }
+}
+
 /** What the person's own settings screen shows. */
 export interface SecondFactorStatus {
   readonly ok: true;
