@@ -27,13 +27,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  csrfTokenFor,
-  newRecordId,
-  type OrganizationId,
-  type RecordId,
-  type UserId,
-} from "@oculus/core";
+import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oculus/core";
 import { endSession, readAuditTrail, rotateSession, sql } from "@oculus/db";
 import {
   createInProcessRenderer,
@@ -844,10 +838,10 @@ describe("a recording's track changes in the change log (S-361)", () => {
       w.db,
       w.a,
       { records: [w.a1], people: [] },
-      { recordId: asset as RecordId },
+      { recordId: asset },
     );
     const tracks = page.entries.filter((e) => e.type === "track");
-    expect(tracks.map((e) => (e.type === "track" ? [e.kind, e.label] : []))).toEqual([
+    expect(tracks.map((e) => [e.kind, e.label])).toEqual([
       ["removed_with_file", "Chapters"],
       ["added", "Chapters"],
       ["removed", "English (edited)"],
@@ -855,14 +849,14 @@ describe("a recording's track changes in the change log (S-361)", () => {
       ["added", "English"],
     ]);
     const first = tracks[4];
-    expect(first?.type === "track" && first.actor).toBe(`user:${w.cataloger}`);
-    expect(first?.type === "track" && first.recordId).toBe(asset);
+    expect(first?.actor).toBe(`user:${w.cataloger}`);
+    expect(first?.recordId).toBe(asset);
     // Another site's viewer sees none of it.
     const elsewhere = await readAuditTrail(
       w.db,
       w.a,
       { records: [w.a2], people: [] },
-      { recordId: asset as RecordId },
+      { recordId: asset },
     );
     expect(elsewhere.entries.filter((e) => e.type === "track")).toEqual([]);
   });
