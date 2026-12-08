@@ -168,11 +168,10 @@ export function clearCardCopies(webDir: string): number {
       if (lstatSync(site).isSymbolicLink()) continue;
       const info = lstatSync(card);
       if (info.isSymbolicLink() || !info.isDirectory()) continue;
-      const away = join(root, `.old-${randomBytes(8).toString("hex")}`);
-      renameSync(card, away);
+      renameSync(card, join(root, `.old-${randomBytes(8).toString("hex")}`));
       cleared++;
-      // Out of the public folder too (rm never follows a link).
-      rmSync(away, { recursive: true, force: true });
+      // Deleted later (index.php after its answer, or the cron run), never
+      // in a request: the rename is what makes the copies go at once.
     } catch {
       // None there, or gone already.
     }

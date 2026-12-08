@@ -140,8 +140,8 @@ describe("public cards' copies (S-258)", () => {
       expect(clearCardCopies(web)).toBe(2);
       const gen = readFileSync(join(root, ".cards-gen"), "utf8");
       expect(gen).toMatch(/^[0-9a-f]{16}$/);
-      // Renamed away, then deleted: nothing left in the public folder.
-      expect(readdirSync(root).filter((n) => n.startsWith(".old-"))).toEqual([]);
+      // Renamed away in one step; deleted later (index.php, the cron run).
+      expect(readdirSync(root).filter((n) => n.startsWith(".old-"))).toHaveLength(2);
       expect(readdirSync(join(root, "archives"))).toEqual(["site"]);
       expect(readdirSync(join(elsewhere))).toEqual(["card"]);
       clearCardCopies(web);
