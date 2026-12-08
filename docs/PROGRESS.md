@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:30 CT — O4 — T-139a Other languages: decision and groundwork (part)
+- Result: partial: T-139a1 merged, not reviewed (branch autopilot/T-139a); split into T-139a2 (the admin's words), T-139a3 (the public pages' words), T-139a4 (choosing the language, risky) and S-397.
+- What changed: `@oculus/core/i18n` (its own entry point): message formatting, language choice, right to left, the English catalog; the admin's `t()`; `scripts/i18n-literals.mjs` and its test, failing when a screen or public-page module gains literal words (`i18n-literals.json`, about 4,100 today); `npm run i18n:check`; SPRINT.md says how new words go in the catalog.
+- Decisions: D-387
+- Review: independent subagent: no hole; seven small fixes; S-397 filed.
+- Gate: targeted: typecheck; core messages and languages, admin i18n and the literal count tests; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-139a2 (the admin's words, screen by screen).
+
 ## 2026-12-08 04:17 CT — O4 — T-138g Public pages and an "Add a person" wizard
 - Result: merged, not reviewed (branch autopilot/T-138g)
 - What changed: admin `wizard/AddPerson.tsx` (the first wizard on T-179; on the Wizards screen and Authorities); public `/people` and `/places` (the browse page with a kind filter in `listShownOnSite` and `countShownOnSite`); tests that a person's staff-only address and phone never reach a public page.

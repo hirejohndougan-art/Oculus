@@ -92,7 +92,7 @@
   "packages/admin/src/sets/BatchPanels.tsx": 41,
   "packages/admin/src/sets/Sets.tsx": 43,
   "packages/admin/src/settings/ApiKeys.tsx": 24,
-  "packages/admin/src/settings/Backups.tsx": 44,
+  "packages/admin/src/settings/Backups.tsx": 53,
   "packages/admin/src/settings/ClaudeSettings.tsx": 38,
   "packages/admin/src/settings/CustomRoles.tsx": 45,
   "packages/admin/src/settings/DublinCoreEditor.tsx": 33,
