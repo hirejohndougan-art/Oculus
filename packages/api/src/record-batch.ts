@@ -20,6 +20,9 @@
  *   change a public field's value asks for `confirmMadePublic` (D-065) as
  *   the History panel's restore does.
  *
+ * - **Publish or withdraw** (T-147c1, `previewBatchState`, `applyBatchState`)
+ *   moves the chosen records through the ordinary `publish` or `withdraw`.
+ *
  * Every step names records of the set the person may see now (the set's
  * own rule, D-353); any other is `not_in_set` and untouched.
  *
@@ -116,6 +119,35 @@ function readReason(value: unknown): ServiceResult<string | undefined> {
     );
   }
   return { ok: true, value: value.trim() };
+}
+
+/** The records a batch saves: 1 to `MAX_BATCH_RECORDS` `{ id, version }`, each once. */
+function readRecordVersions(
+  list: unknown,
+): ServiceResult<readonly { readonly id: RecordId; readonly version: number }[]> {
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH_RECORDS) {
+    return refusal(
+      ["records"],
+      "invalid_records",
+      `A batch saves 1 to ${String(MAX_BATCH_RECORDS)} records: [{ id, version }].`,
+    );
+  }
+  const wanted: { id: RecordId; version: number }[] = [];
+  const ids = new Set<string>();
+  for (const [i, raw] of list.entries()) {
+    if (
+      !isObject(raw) ||
+      Object.keys(raw).some((k) => k !== "id" && k !== "version") ||
+      !isRecordId(raw.id) ||
+      !isVersion(raw.version) ||
+      ids.has(raw.id)
+    ) {
+      return refusal(["records", i], "invalid_record", "Each record is { id, version }, once.");
+    }
+    ids.add(raw.id);
+    wanted.push({ id: raw.id, version: raw.version });
+  }
+  return { ok: true, value: wanted };
 }
 
 /** The change log's reason: the set's name, and the person's own when given. */
@@ -226,35 +258,14 @@ export async function applyBatchEdit(
     return { ok: false, issues: edits.issues.map((i) => ({ ...i, path: ["edits", ...i.path] })) };
   const reason = readReason(input.reason);
   if (!reason.ok) return reason;
-  const list = input.records;
-  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH_RECORDS) {
-    return refusal(
-      ["records"],
-      "invalid_records",
-      `A batch saves 1 to ${String(MAX_BATCH_RECORDS)} records: [{ id, version }].`,
-    );
-  }
-  const wanted: { id: RecordId; version: number }[] = [];
-  const ids = new Set<string>();
-  for (const [i, raw] of list.entries()) {
-    if (
-      !isObject(raw) ||
-      Object.keys(raw).some((k) => k !== "id" && k !== "version") ||
-      !isRecordId(raw.id) ||
-      !isVersion(raw.version) ||
-      ids.has(raw.id)
-    ) {
-      return refusal(["records", i], "invalid_record", "Each record is { id, version }, once.");
-    }
-    ids.add(raw.id);
-    wanted.push({ id: raw.id, version: raw.version });
-  }
+  const wanted = readRecordVersions(input.records);
+  if (!wanted.ok) return wanted;
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
   const inSet = new Set(set.value.records.map((r) => r.id));
   const why = logReason(set.value.name, reason.value, false);
   const results: BatchApplyResult[] = [];
-  for (const { id, version } of wanted) {
+  for (const { id, version } of wanted.value) {
     results.push(
       inSet.has(id)
         ? await applyOne(service, context, id, version, edits.value, why)
@@ -433,4 +444,180 @@ async function undoOne(
   return proposed.ok
     ? { id, outcome: "proposed", changeId: proposed.value.id }
     : { id, outcome: "refused", issues: proposed.issues };
+}
+
+// ---------------------------------------------------------------------------
+// Batch publish or withdraw (T-147c1)
+
+export type BatchStateAction = "publish" | "withdraw";
+
+export interface BatchStatePreviewRow {
+  readonly id: string;
+  readonly title: string;
+  readonly version: number;
+  readonly state: string;
+  /** Whether the action would change it: not already published (publish), published (withdraw). */
+  readonly applies: boolean;
+  /** Whether the person may publish and withdraw it. */
+  readonly permitted: boolean;
+}
+
+export interface BatchStatePreview {
+  readonly rows: readonly BatchStatePreviewRow[];
+  readonly total: number;
+  readonly next?: string;
+}
+
+export type BatchStateResult =
+  | {
+      readonly id: string;
+      readonly outcome: "published" | "withdrawn";
+      readonly from: number;
+      readonly to: number;
+    }
+  | { readonly id: string; readonly outcome: "unchanged" }
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+
+function readAction(value: unknown): ServiceResult<BatchStateAction> {
+  if (value === "publish" || value === "withdraw") return { ok: true, value };
+  return refusal(["action"], "invalid_action", "The action is publish or withdraw.");
+}
+
+/** Whether `action` changes a record in `state`. */
+function applies(action: BatchStateAction, state: string): boolean {
+  return action === "publish" ? state !== "published" : state === "published";
+}
+
+export async function previewBatchState(
+  service: RecordService,
+  context: ServiceContext,
+  setId: string,
+  input: unknown,
+): Promise<ServiceResult<BatchStatePreview>> {
+  if (!isObject(input)) return refusal([], "invalid_batch", "A preview is { action, after? }.");
+  const extra = unknownKeys(input, ["action", "after"]);
+  if (extra) return extra;
+  const action = readAction(input.action);
+  if (!action.ok) return action;
+  const after = input.after;
+  if (after !== undefined && !isRecordId(after)) {
+    return refusal(["after"], "invalid_after", "after is the last record ID of the page before.");
+  }
+  const set = await setRecords(service, context, setId);
+  if (!set.ok) return set;
+  const all = set.value.records;
+  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
+  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const rows: BatchStatePreviewRow[] = [];
+  for (const listed of page) {
+    const read = await service.readRecord(context, listed.id as RecordId);
+    if (!read.ok) continue;
+    rows.push(
+      Object.freeze({
+        id: listed.id,
+        title: read.value.record.title,
+        version: read.value.version,
+        state: read.value.state,
+        applies: applies(action.value, read.value.state),
+        permitted: read.value.can.publish,
+      }),
+    );
+  }
+  const last = page[page.length - 1];
+  const more = last !== undefined && start + page.length < all.length;
+  return {
+    ok: true,
+    value: Object.freeze({
+      rows: Object.freeze(rows),
+      total: all.length,
+      ...(more ? { next: last.id } : {}),
+    }),
+  };
+}
+
+/**
+ * Publishes or withdraws the chosen records of the set, each through the
+ * ordinary `publish` or `withdraw` (the publish check, the publish
+ * permission, the approval step's rules) at the version previewed. Changing
+ * what the public sees takes `confirm: true` (the screen's confirmation);
+ * a record an EAD import marked staff-only is never confirmed in bulk: it is
+ * refused (`staff_only_unconfirmed`) for the person to publish on its own.
+ */
+export async function applyBatchState(
+  service: RecordService,
+  context: ServiceContext,
+  setId: string,
+  input: unknown,
+): Promise<ServiceResult<{ readonly results: readonly BatchStateResult[] }>> {
+  if (!isObject(input)) {
+    return refusal([], "invalid_batch", "A batch is { action, records, confirm, reason? }.");
+  }
+  const extra = unknownKeys(input, ["action", "records", "confirm", "reason"]);
+  if (extra) return extra;
+  const action = readAction(input.action);
+  if (!action.ok) return action;
+  if (input.confirm !== true) {
+    return refusal(
+      ["confirm"],
+      "confirm_required",
+      action.value === "publish"
+        ? "Publishing puts these records on the public sites: confirm it."
+        : "Withdrawing takes these records off the public sites: confirm it.",
+    );
+  }
+  const reason = readReason(input.reason);
+  if (!reason.ok) return reason;
+  const wanted = readRecordVersions(input.records);
+  if (!wanted.ok) return wanted;
+  const set = await setRecords(service, context, setId);
+  if (!set.ok) return set;
+  const inSet = new Set(set.value.records.map((r) => r.id));
+  const head = `${action.value === "publish" ? "Batch publish" : "Batch withdrawal"} of the set “${set.value.name}”`;
+  const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const results: BatchStateResult[] = [];
+  for (const { id, version } of wanted.value) {
+    if (!inSet.has(id)) {
+      results.push(notInSet(id) as BatchStateResult);
+      continue;
+    }
+    const read = await service.readRecord(context, id);
+    if (!read.ok) {
+      results.push(notInSet(id) as BatchStateResult);
+      continue;
+    }
+    if (read.value.version !== version) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [
+          issue(
+            ["version"],
+            "version_conflict",
+            "This record was saved since the preview: preview it again.",
+          ),
+        ],
+      });
+      continue;
+    }
+    if (!applies(action.value, read.value.state)) {
+      results.push({ id, outcome: "unchanged" });
+      continue;
+    }
+    const options = { expectedVersion: version, reason: why };
+    const changed =
+      action.value === "publish"
+        ? await service.publish(context, id, options)
+        : await service.withdraw(context, id, options);
+    results.push(
+      changed.ok
+        ? {
+            id,
+            outcome: action.value === "publish" ? "published" : "withdrawn",
+            from: version,
+            to: changed.value.version,
+          }
+        : { id, outcome: "refused", issues: changed.issues },
+    );
+  }
+  return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
 }

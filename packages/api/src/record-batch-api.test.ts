@@ -37,6 +37,7 @@ beforeAll(async () => {
     tokens[name] = (await fullSession(w.db, user, org)).token;
   };
   await make("cataloger", w.cataloger, w.a);
+  await make("manager", w.manager, w.a);
   await make("reader", w.reader, w.a);
   await make("stranger", w.stranger, w.b);
 }, 120_000);
@@ -337,5 +338,139 @@ describe("batch edit of a set (T-147b)", () => {
       reason: "two\nlines",
     });
     expect(codes(badReason)).toEqual(["invalid_reason"]);
+  });
+});
+
+interface StateRow {
+  id: string;
+  version: number;
+  state: string;
+  applies: boolean;
+  permitted: boolean;
+}
+
+describe("batch publish or withdraw of a set (T-147c1)", () => {
+  it("publishes the set's records after the confirmation, through the ordinary publish, and withdraws them", async () => {
+    const one = await makeObject(w, w.a, w.a1, "Invented lantern to publish");
+    const two = await makeObject(w, w.a, w.a1, "Invented lantern published already");
+    await publishAs(w, w.a, two.id, two.version);
+    const away = await makeObject(w, w.a, w.a2, "Invented lantern on the other site");
+    const setId = await makeSet("manager", [one.id, two.id, away.id]);
+
+    const preview = await call("POST", `/api/sets/${setId}/batch-state/preview`, "manager", {
+      action: "publish",
+    });
+    expect(preview.status).toBe(200);
+    const rows = preview.json.rows as StateRow[];
+    expect(rows.map((r) => [r.id, r.applies, r.permitted])).toEqual([
+      [one.id, true, true],
+      [two.id, false, true],
+    ]);
+    const records = [
+      ...rows.map((r) => ({ id: r.id, version: r.version })),
+      { id: away.id, version: 1 },
+    ];
+
+    const unconfirmed = await call("POST", `/api/sets/${setId}/batch-state/apply`, "manager", {
+      action: "publish",
+      records,
+    });
+    expect(codes(unconfirmed)).toEqual(["confirm_required"]);
+    expect(ok(await w.service.readRecord(root(), one.id as RecordId)).state).not.toBe("published");
+
+    const applied = await call("POST", `/api/sets/${setId}/batch-state/apply`, "manager", {
+      action: "publish",
+      records,
+      confirm: true,
+    });
+    expect(applied.status).toBe(200);
+    const results = applied.json.results as Result[];
+    expect(results.map((r) => r.outcome)).toEqual(["published", "unchanged", "refused"]);
+    expect(results[2]?.issues?.map((i) => i.code)).toEqual(["not_in_set"]);
+    expect(ok(await w.service.readRecord(root(), one.id as RecordId)).state).toBe("published");
+    expect(ok(await w.service.readRecord(root(), away.id as RecordId)).state).not.toBe("published");
+
+    const again = await call("POST", `/api/sets/${setId}/batch-state/preview`, "manager", {
+      action: "withdraw",
+    });
+    const now = again.json.rows as StateRow[];
+    const withdrawn = await call("POST", `/api/sets/${setId}/batch-state/apply`, "manager", {
+      action: "withdraw",
+      records: now.map((r) => ({ id: r.id, version: r.version })),
+      confirm: true,
+      reason: "Rights to check",
+    });
+    expect((withdrawn.json.results as Result[]).map((r) => r.outcome)).toEqual([
+      "withdrawn",
+      "withdrawn",
+    ]);
+    expect(ok(await w.service.readRecord(root(), two.id as RecordId)).state).not.toBe("published");
+  });
+
+  it("publishes nothing for someone without the publish permission, nor a record changed since the preview", async () => {
+    const one = await makeObject(w, w.a, w.a1, "Invented lantern a cataloger sees");
+    const setId = await makeSet("cataloger", [one.id], true);
+    const preview = await call("POST", `/api/sets/${setId}/batch-state/preview`, "cataloger", {
+      action: "publish",
+    });
+    expect((preview.json.rows as StateRow[])[0]).toMatchObject({ applies: true, permitted: false });
+    const refused = await call("POST", `/api/sets/${setId}/batch-state/apply`, "cataloger", {
+      action: "publish",
+      records: [{ id: one.id, version: one.version }],
+      confirm: true,
+    });
+    expect((refused.json.results as Result[])[0]?.outcome).toBe("refused");
+    expect(ok(await w.service.readRecord(root(), one.id as RecordId)).state).not.toBe("published");
+    const stale = await call("POST", `/api/sets/${setId}/batch-state/apply`, "manager", {
+      action: "publish",
+      records: [{ id: one.id, version: one.version + 5 }],
+      confirm: true,
+    });
+    expect((stale.json.results as Result[])[0]?.issues?.map((i) => i.code)).toEqual([
+      "version_conflict",
+    ]);
+    const bad = await call("POST", `/api/sets/${setId}/batch-state/apply`, "manager", {
+      action: "delete",
+      records: [{ id: one.id, version: one.version }],
+      confirm: true,
+    });
+    expect(codes(bad)).toEqual(["invalid_action"]);
+    const foreign = await call(
+      "POST",
+      `/api/sets/${setId}/batch-state/preview`,
+      "stranger",
+      { action: "publish" },
+      { site: w.b1 },
+    );
+    expect(foreign.status).toBe(404);
+    const noCsrf = await call(
+      "POST",
+      `/api/sets/${setId}/batch-state/apply`,
+      "manager",
+      { action: "publish", records: [{ id: one.id, version: one.version }], confirm: true },
+      { csrf: false },
+    );
+    expect(noCsrf.status).toBe(403);
+  });
+
+  it("leaves the approval step's rules to publish: a draft is refused while the step is on", async () => {
+    const one = await makeObject(w, w.a, w.a1, "Invented lantern under review");
+    const setId = await makeSet("manager", [one.id]);
+    ok(await w.service.changeApprovalStep(root(), true));
+    try {
+      const applied = await call("POST", `/api/sets/${setId}/batch-state/apply`, "manager", {
+        action: "publish",
+        records: [{ id: one.id, version: one.version }],
+        confirm: true,
+      });
+      expect((applied.json.results as Result[])[0]?.issues?.map((i) => i.code)).toEqual([
+        "review_required",
+      ]);
+      expect(ok(await w.service.readRecord(root(), one.id as RecordId)).state).not.toBe(
+        "published",
+      );
+    } finally {
+      ok(await w.service.changeApprovalStep(root(), false));
+    }
   });
 });

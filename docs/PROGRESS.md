@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 19:47 CT — J1 chat — S-344 Several pictures in one viewer
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: an item with several pictures shows one at a time with Previous, Next and small pictures to choose from
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier, ESLint and 441 targeted tests (40 files, with a throwaway database) passed; a screenshot checked
+- Next: none
+
+## 2026-12-07 19:20 CT — E1 — T-147c1 Batch publish or withdraw a set
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: `POST /api/sets/:id/batch-state/preview` and `/apply` (loaded with the set routes), each record through the ordinary publish or withdraw after an explicit confirmation; T-147c split into c1 and c2; no migration
+- Decisions: D-353 (amended)
+- Review: an independent security subagent: no high findings; the preview moved to the write bucket at ten records a page, and tests of the approval step and CSRF added, as it suggested
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330) and targeted tests (70 in 4 files) passed
+- Next: T-147c2, T-147d
+
 ## 2026-12-07 19:15 CT — E1 — T-147b Batch editing a set
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core batch edits (their own entry point, `@oculus/core/batch-edit`), `POST /api/sets/:id/batch-edit/preview`, `/apply` and `/undo` (loaded with the set routes), built only on the service's ordinary record operations; no migration
