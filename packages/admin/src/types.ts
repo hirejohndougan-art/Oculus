@@ -37,12 +37,22 @@ export interface Me {
    * the set-up first), `offered` when it allows both.
    */
   readonly twoStepMove?: "required" | "offered" | null;
+  /**
+   * The sign-in rules let this person in with the password alone just now
+   * (S-309, D-342): re-entry for a sensitive change asks only for it.
+   */
+  readonly passwordOnly?: boolean;
 }
 
 export interface PendingState {
   readonly expiresAt: string;
-  /** `desktop`: the desktop version signs this person in without a code (T-105b, D-216). */
-  readonly next: "code" | "set_up" | "desktop";
+  /**
+   * `desktop`: the desktop version signs this person in without a code
+   * (T-105b, D-216). `password`: the sign-in rules allow the password alone
+   * and this person has no set-up; the code screen signs them in (S-309).
+   * `signed_in`: the password step itself signed them in (S-309).
+   */
+  readonly next: "code" | "set_up" | "desktop" | "password" | "signed_in";
   readonly setUpLinkRequired: boolean;
   /** How the code comes when set up (T-104b): an authenticator or email. */
   readonly method?: "authenticator" | "email" | null;

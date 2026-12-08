@@ -1,6 +1,6 @@
 /**
  * Names typed as plain text, for reconciling them with authorities
- * (roadmap T-138e2, D-319): one template's records on the sites a person
+ * (roadmap T-138e2, D-318): one template's records on the sites a person
  * sees, with the text in one of its fields and the record IDs already in
  * one of its link fields, read in chunks (S-276).
  *

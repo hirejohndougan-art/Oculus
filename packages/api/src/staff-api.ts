@@ -258,7 +258,7 @@ import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js
 import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
 import { connectorRoutes, type ConnectorOptions, type TransactionalDb } from "./connector-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
-import type { DeedFormLinkMailInput } from "./mail-messages.js";
+import type { DeedFormLinkMailInput, MembershipReminderMailInput } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
@@ -290,6 +290,10 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "POST", path: "/api/memberships" },
   { method: "PUT", path: "/api/memberships/:id" },
   { method: "GET", path: "/api/memberships/:id/history" },
+  { method: "GET", path: "/api/memberships/due" },
+  { method: "GET", path: "/api/mailing-list" },
+  { method: "GET", path: "/api/gifts/by-year" },
+  { method: "POST", path: "/api/membership-reminders" },
   { method: "GET", path: "/api/gift-funds" },
   { method: "POST", path: "/api/gift-funds" },
   { method: "PUT", path: "/api/gift-funds/:key" },
@@ -426,6 +430,10 @@ export interface StaffApiOptions {
    * For donors' deed form links (T-067d2): each public site's origin, and
    * the mailer's sender for emailing a link.
    */
+  /** Renewal reminders (T-142g2): the mailer's delivery, when mail is set up. */
+  readonly memberships?: {
+    readonly remind?: (message: MembershipReminderMailInput) => Promise<void>;
+  };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
     readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
@@ -2347,6 +2355,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(value.staffOnlyImport === undefined
               ? {}
               : { staffOnlyImport: value.staffOnlyImport }),
+            // The simpler form for the person's roles, if the template has one (T-155e).
+            ...(value.screen === undefined ? {} : { screen: value.screen }),
           };
         });
       }),
@@ -2991,13 +3001,18 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Members, gifts, pledges and volunteers (T-142b to T-142e, D-338): their
     // module loaded on first use.
     ...lazyRoutes(GIVING_ROUTES, async () =>
-      (await import("./memberships-api.js")).givingApiRoutes({ service, log, signedIn }),
+      (await import("./memberships-api.js")).givingApiRoutes({
+        service,
+        log,
+        signedIn,
+        remind: options.memberships?.remind,
+      }),
     ),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...researcherApiRoutes({ service, log, signedIn }),
     ...storageApiRoutes({ service, log, signedIn }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
-    // The Authorities screen (T-138a, D-293).
+    // The Authorities screen (T-138a, D-293) and the Collections screen (S-310, D-341).
     ...authorityApiRoutes({ service, log, signedIn }),
     // The Claude connection's settings, levels and action log (T-107a, D-210).
     ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),
@@ -3656,13 +3671,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["settings"], reply);
         if (extra) return extra;
         recentSignIn(session);
-        // T-104b (D-215): "emailed code only" needs mail that really goes out.
+        // T-104b (D-215): "emailed code only" needs mail that really goes
+        // out, in either form of the rule (S-309); with the password alone
+        // or an authenticator also allowed, someone can still sign in.
         const asked: unknown = body.settings;
+        const rule: unknown =
+          typeof asked === "object" && asked !== null
+            ? Object.getOwnPropertyDescriptor(asked, "secondStepMethods")?.value
+            : undefined;
         if (
           options.mailAvailable !== true &&
-          typeof asked === "object" &&
-          asked !== null &&
-          Object.getOwnPropertyDescriptor(asked, "secondStepMethods")?.value === "email"
+          (rule === "email" ||
+            (Array.isArray(rule) &&
+              (rule as unknown[]).length === 1 &&
+              (rule as unknown[])[0] === "email"))
         ) {
           throw new Refusal(409, "mail_not_set_up");
         }

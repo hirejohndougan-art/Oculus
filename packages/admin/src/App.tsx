@@ -37,6 +37,8 @@ import {
   SiteNewRecord,
   SiteBatchUpload,
   SiteAuthorities,
+  SiteCollection,
+  SiteCollections,
   SiteReports,
   SiteQuickCapture,
   SiteAuthority,
@@ -55,6 +57,8 @@ import { DeedScreen, Deeds } from "./accessions/Deeds";
 import { DonorLinks } from "./accessions/DonorLinks";
 import { SignedForm, SignedForms } from "./accessions/SignedForms";
 import { DonorScreen, Donors } from "./accessions/Donors";
+import { GivingSetup } from "./accessions/GivingSetup";
+import { GiftLetter } from "./accessions/GiftLetter";
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
@@ -205,6 +209,9 @@ export const ROUTES: RouteObject[] = [
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
           { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },
+          // The site's fonds and collections and their trees (S-310).
+          { path: "sites/:siteId/collections", element: <SiteCollections /> },
+          { path: "sites/:siteId/collections/:recordId", element: <SiteCollection /> },
           { path: "sites/:siteId/reports", element: <SiteReports /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
@@ -231,7 +238,11 @@ export const ROUTES: RouteObject[] = [
           { path: "accessions/:accessionId/thank-you", element: <ThankYouLetter /> },
           { path: "deeds", element: <Deeds /> },
           { path: "donors", element: <Donors /> },
+          // Levels, funds, campaigns and hours by year (T-142f2).
+          { path: "donors/giving", element: <GivingSetup /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
+          // A thank-you and receipt letter for one gift (T-142g1).
+          { path: "donors/:agentId/gifts/:giftId/letter", element: <GiftLetter /> },
           // Loans in and out (T-076b2).
           { path: "loans", element: <LoanBook /> },
           { path: "loans/overdue", element: <OverdueLoans /> },

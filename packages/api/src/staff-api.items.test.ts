@@ -318,16 +318,40 @@ describe("GET /api/record-types and /api/working-site", () => {
     const all = ["object", "archival_unit", "digital_asset", "agent", "place", "event"];
     const expected: Record<
       string,
-      { createKinds: string[]; review: boolean; design: boolean; view: boolean }
+      { createKinds: string[]; review: boolean; design: boolean; view: boolean; roles: string[] }
     > = {
       // `design`: may change the site's look (`site.settings`, T-084a2b2);
       // `view`: sees the whole site, for the Authorities link (S-242).
-      root: { createKinds: all, review: true, design: true, view: true },
-      manager: { createKinds: all, review: true, design: true, view: true },
-      reviewer: { createKinds: all, review: true, design: false, view: true },
-      cataloger: { createKinds: all, review: false, design: false, view: true },
-      scanner: { createKinds: ["digital_asset"], review: false, design: false, view: true },
-      reader: { createKinds: [], review: false, design: false, view: true },
+      root: { createKinds: all, review: true, design: true, view: true, roles: [] },
+      manager: {
+        createKinds: all,
+        review: true,
+        design: true,
+        view: true,
+        roles: ["site_manager"],
+      },
+      reviewer: {
+        createKinds: all,
+        review: true,
+        design: false,
+        view: true,
+        roles: ["reviewer"],
+      },
+      cataloger: {
+        createKinds: all,
+        review: false,
+        design: false,
+        view: true,
+        roles: ["cataloger"],
+      },
+      scanner: {
+        createKinds: ["digital_asset"],
+        review: false,
+        design: false,
+        view: true,
+        roles: ["scanner"],
+      },
+      reader: { createKinds: [], review: false, design: false, view: true, roles: ["read_only"] },
     };
     for (const [who, abilities] of Object.entries(expected)) {
       const r = await get("/api/working-site", who, w.a1);

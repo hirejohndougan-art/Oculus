@@ -35,7 +35,7 @@
  * approved, a rejected, cancelled or completed deaccession never changes,
  * and completion needs the disposal and a donor who has been told (or need
  * not be). Who may take each step is the service's; the database checks
- * the steps again (0358).
+ * the steps again (0365).
  *
  * STAFF ONLY: reasons, recipients, proceeds and notes are never public.
  */
@@ -117,7 +117,7 @@ export const MAX_DEACCESSION_LINE = 200;
 export type DeaccessionApproval =
   | {
       readonly kind: "person";
-      /** The user who approved: never the one who proposed it (the service and 0358 check). */
+      /** The user who approved: never the one who proposed it (the service and 0365 check). */
       readonly by: string;
       readonly approvedOn: string;
       readonly note?: string;

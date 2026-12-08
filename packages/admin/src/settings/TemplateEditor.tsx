@@ -33,20 +33,26 @@ import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
 import { RecordLinks } from "./RecordLinks";
+import { ROLE_NAMES } from "../people/types";
 import { Problems, RowButton } from "./Settings";
 import {
   KIND_NAMES,
+  MAX_SCREENS,
+  SUBFIELD_KINDS,
   TEMPLATE_KEY,
   confirmationOf,
   issueLine,
   issuesOf,
   moved,
   newFieldDraft,
+  newScreenDraft,
   newTemplateDraft,
   templateDraft,
   templateFromDraft,
   type Confirmation,
   type FieldDraft,
+  type ScreenDraft,
+  type SubfieldDraft,
   type TemplateDraft,
 } from "./templateForm";
 import styles from "./Settings.module.css";
@@ -455,7 +461,18 @@ function TemplateForm(props: {
     setDraft((d) => ({ ...d, ...next }));
   }
   function changeField(index: number, next: Partial<FieldDraft>) {
-    change({ fields: draft.fields.map((f, i) => (i === index ? { ...f, ...next } : f)) });
+    const uid = draft.fields[index]?.uid;
+    // A field made required joins every screen, and stays there if made optional again.
+    const screens =
+      next.required === true && uid !== undefined
+        ? draft.screens.map((sc) =>
+            sc.fieldUids.includes(uid) ? sc : { ...sc, fieldUids: [...sc.fieldUids, uid] },
+          )
+        : draft.screens;
+    change({
+      fields: draft.fields.map((f, i) => (i === index ? { ...f, ...next } : f)),
+      screens,
+    });
   }
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -465,7 +482,7 @@ function TemplateForm(props: {
 
   const lines =
     error instanceof ApiError && error.code === "invalid"
-      ? issuesOf(error.body).map((i) => issueLine(i, draft.fields))
+      ? issuesOf(error.body).map((i) => issueLine(i, draft.fields, draft.screens))
       : [];
 
   return (
@@ -593,6 +610,15 @@ function TemplateForm(props: {
               + Add a field
             </Button>
           </div>
+
+          <ScreensEditor
+            organizationId={organizationId}
+            fields={draft.fields}
+            screens={draft.screens}
+            onChange={(screens) => {
+              change({ screens });
+            }}
+          />
         </div>
 
         <div className={records.panel}>
@@ -877,6 +903,7 @@ function FieldCard(props: {
         </div>
       ) : null}
       {field.kind === "list" ? <OptionsEditor field={field} onChange={onChange} /> : null}
+      {field.kind === "group" ? <SubfieldsEditor field={field} onChange={onChange} /> : null}
     </section>
   );
 }
@@ -934,5 +961,232 @@ function OptionsEditor(props: {
         </Button>
       </div>
     </fieldset>
+  );
+}
+
+/** A group's parts (T-155d): key, label, kind, required, and a list part's choices. */
+function SubfieldsEditor(props: {
+  readonly field: FieldDraft;
+  readonly onChange: (next: Partial<FieldDraft>) => void;
+}) {
+  const { field, onChange } = props;
+  const set = (index: number, next: Partial<SubfieldDraft>) => {
+    onChange({
+      subfields: field.subfields.map((sub, i) => (i === index ? { ...sub, ...next } : sub)),
+    });
+  };
+  return (
+    <fieldset className={records.fieldset}>
+      <legend className={records.legend}>Parts of the group</legend>
+      <p className={records.meta}>
+        Each value of this field is these parts filled in together, such as a measurement&rsquo;s
+        dimension, value and unit.
+      </p>
+      {field.subfields.length === 0 ? <p className={records.meta}>No parts yet.</p> : null}
+      {field.subfields.map((sub, index) => {
+        const n = String(index + 1);
+        return (
+          <div key={index} className={records.fieldset}>
+            <div className={styles.row}>
+              <TextInput
+                className={styles.grow}
+                label={`Part ${n}: key`}
+                value={sub.key}
+                maxLength={64}
+                onChange={(v) => {
+                  set(index, { key: v });
+                }}
+                isRequired
+              />
+              <TextInput
+                className={styles.grow}
+                label={`Part ${n}: name`}
+                value={sub.label}
+                maxLength={200}
+                onChange={(v) => {
+                  set(index, { label: v });
+                }}
+                isRequired
+              />
+              <Choice
+                label={`Part ${n}: kind`}
+                value={sub.kind}
+                options={SUBFIELD_KINDS.map((k) => ({ id: k, label: KIND_NAMES[k] }))}
+                onChange={(v) => {
+                  set(index, { kind: v as SubfieldDraft["kind"] });
+                }}
+              />
+              <Choice
+                label={`Part ${n}: required`}
+                value={sub.required ? "yes" : "no"}
+                options={[
+                  { id: "no", label: "Optional" },
+                  { id: "yes", label: "Required" },
+                ]}
+                onChange={(v) => {
+                  set(index, { required: v === "yes" });
+                }}
+              />
+              <RowButton
+                label={`Remove part ${n}`}
+                onPress={() => {
+                  onChange({ subfields: field.subfields.filter((_, i) => i !== index) });
+                }}
+              >
+                Remove
+              </RowButton>
+            </div>
+            {sub.kind === "list" ? (
+              <TextInput
+                label={`Part ${n}: choices`}
+                value={sub.choices}
+                multiline
+                help="One per line: what is stored | what people see, e.g. height | Height."
+                onChange={(v) => {
+                  set(index, { choices: v });
+                }}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+      <div>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            onChange({
+              subfields: [
+                ...field.subfields,
+                { key: "", label: "", kind: "text", required: false, choices: "" },
+              ],
+            });
+          }}
+        >
+          + Add a part
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * Screens for roles (T-155e, D-318): a simpler record form for some roles,
+ * listing the fields they see. The roles offered are the built-in ones and
+ * the organization's custom roles (when this person may read them), and any
+ * a screen already names. A required field stays on every screen.
+ */
+function ScreensEditor(props: {
+  readonly organizationId: string;
+  readonly fields: readonly FieldDraft[];
+  readonly screens: readonly ScreenDraft[];
+  readonly onChange: (screens: readonly ScreenDraft[]) => void;
+}) {
+  const { fields, screens, onChange } = props;
+  const custom = useQuery({
+    queryKey: ["custom-roles", props.organizationId] as const,
+    queryFn: async () =>
+      (await api<{ roles: { key: string; label: string }[] }>("/api/custom-roles")).roles,
+    retry: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+  });
+  const roleNames = new Map<string, string>(Object.entries(ROLE_NAMES));
+  for (const role of custom.data ?? []) roleNames.set(role.key, role.label);
+  for (const sc of screens)
+    for (const role of sc.roles) if (!roleNames.has(role)) roleNames.set(role, role);
+  const set = (index: number, next: Partial<ScreenDraft>) => {
+    onChange(screens.map((sc, i) => (i === index ? { ...sc, ...next } : sc)));
+  };
+  return (
+    <>
+      <h3 className={records.sectionTitle}>Screens for roles</h3>
+      <p className={records.meta}>
+        A simpler record form for some roles, such as volunteers or scanners: they see only the
+        fields listed here, and can still show every field. It is not a permission: every save is
+        checked in full, and fields they don&rsquo;t see keep their values. A role has at most one
+        screen per template, and someone holding a role no screen lists sees the full form.
+      </p>
+      {screens.length === 0 ? <p className={records.meta}>No screens.</p> : null}
+      {screens.map((sc, index) => {
+        const n = String(index + 1);
+        const name = sc.label.trim() || `Screen ${n}`;
+        return (
+          <fieldset key={sc.uid} className={records.fieldset}>
+            <legend className={records.legend}>{name}</legend>
+            <div className={styles.row}>
+              <TextInput
+                className={styles.grow}
+                label={`Screen ${n}: name`}
+                value={sc.label}
+                maxLength={200}
+                onChange={(v) => {
+                  set(index, { label: v });
+                }}
+                isRequired
+              />
+              <RowButton
+                label={`Remove screen ${n}`}
+                onPress={() => {
+                  onChange(screens.filter((_, i) => i !== index));
+                }}
+              >
+                Remove
+              </RowButton>
+            </div>
+            <fieldset className={records.fieldset}>
+              <legend className={records.legend}>{`Roles using ${name}`}</legend>
+              {[...roleNames].map(([role, label]) => {
+                const owner = screens.findIndex((other) => other.roles.includes(role));
+                return (
+                  <Check
+                    key={role}
+                    label={label}
+                    isSelected={sc.roles.includes(role)}
+                    // A role already on another screen is chosen there.
+                    isDisabled={owner !== -1 && owner !== index}
+                    onChange={(on) => {
+                      set(index, {
+                        roles: on ? [...sc.roles, role] : sc.roles.filter((r) => r !== role),
+                      });
+                    }}
+                  />
+                );
+              })}
+            </fieldset>
+            <fieldset className={records.fieldset}>
+              <legend className={records.legend}>{`Fields on ${name}`}</legend>
+              {fields.length === 0 ? <p className={records.meta}>No fields yet.</p> : null}
+              {fields.map((field, f) => (
+                <Check
+                  key={field.uid}
+                  label={`${field.label.trim() || field.key.trim() || `Field ${String(f + 1)}`}${field.required ? " (required)" : ""}`}
+                  isSelected={field.required || sc.fieldUids.includes(field.uid)}
+                  isDisabled={field.required}
+                  onChange={(on) => {
+                    set(index, {
+                      fieldUids: on
+                        ? [...sc.fieldUids, field.uid]
+                        : sc.fieldUids.filter((u) => u !== field.uid),
+                    });
+                  }}
+                />
+              ))}
+            </fieldset>
+          </fieldset>
+        );
+      })}
+      {screens.length < MAX_SCREENS ? (
+        <div>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              onChange([...screens, newScreenDraft(screens, fields)]);
+            }}
+          >
+            + Add a screen
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -4,12 +4,16 @@
  * database because migrations need the database owner's password, which the
  * server never keeps. Here a system manager signs in again (password and
  * two-step code), gives the owner's user name and password, and asks for the
- * install. The server answers a one-time ticket; this page keeps the ticket
- * and the password in memory only (never in storage) until the update job's
- * next run (cron, within 5 minutes) is listening, then sends them once and
- * forgets the password. The job backs up the database, runs the changes and
- * the writer's grants as the owner, and switches over; this panel shows its
- * progress, and on failure the backup it made.
+ * install. The server answers a one-time ticket; this page sends the ticket
+ * and the password once: the update job takes them at once if it is
+ * listening, or a courier on the server holds them in memory until the job's
+ * next run (cron, within 5 minutes) does (S-330, D-349), and the page forgets
+ * the password, so the person may leave. Where the server can't start a
+ * courier, the page keeps them in memory only (never in storage) and offers
+ * them every few seconds until the job listens, and says to keep the page
+ * open. The job backs up the database, runs the changes and the writer's
+ * grants as the owner, and switches over; the tab shows each step, the time
+ * since it began and the job's last sign of life, and on failure the backup.
  */
 import {
   useCallback,
@@ -45,6 +49,22 @@ export interface DbUpdateProgress {
   readonly backup: string | null;
   /** A run that says it is working but died long ago (the server decides). */
   readonly stale?: boolean;
+  /** S-330: when the run began, what kind of update, each step with when, its last sign of life. */
+  readonly startedAt?: string | null;
+  readonly kind?: "database" | "code";
+  readonly steps?: readonly { readonly step: string; readonly at: string }[];
+  readonly heartbeatAt?: string | null;
+  /** A run that keeps a heartbeat hasn't given one for 90 seconds (the server decides). */
+  readonly quiet?: boolean;
+}
+
+/** The courier holding the owner's password until the job listens (S-330). */
+export interface DbUpdateCourier {
+  readonly state: "holding" | "delivered" | "refused" | "withdrawn" | "expired";
+  readonly at: string;
+  readonly startedAt: string;
+  readonly reason: string | null;
+  readonly stale: boolean;
 }
 
 export interface DbUpdate {
@@ -56,6 +76,7 @@ export interface DbUpdate {
     readonly mine: boolean;
   } | null;
   readonly progress: DbUpdateProgress | null;
+  readonly courier?: DbUpdateCourier | null;
 }
 
 /** The states in which the job is working on it (the status is polled). */
@@ -84,14 +105,133 @@ const BUSY_TEXT: Readonly<Record<string, string>> = {
   switching: "Switching to the new version…",
 };
 
+/** The time now, again every `ms` (for elapsed times). */
+export function useNow(ms = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, ms);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [ms]);
+  return now;
+}
+
+/** "3 min 12 s", "45 s". */
+export function duration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  if (h > 0) return `${String(h)} h ${String(m)} min`;
+  if (m > 0) return `${String(m)} min ${String(sec)} s`;
+  return `${String(sec)} s`;
+}
+
+const STEP_LABEL: Readonly<Record<string, string>> = {
+  building: "Getting the new version ready",
+  backing_up: "Backing up the database",
+  migrating: "Applying the database changes",
+  granting: "Giving the site's database user its rights",
+  placing: "Copying the admin's files into place",
+  switching: "Switching to the new version",
+};
+
+/**
+ * An update at work (S-330): each step so far with when it began, the time
+ * since the start, and the job's last sign of life, read from the server, so
+ * any page or a later visit shows the same.
+ */
+export function LiveProgress(props: {
+  readonly progress: DbUpdateProgress;
+  readonly version?: string | null;
+}) {
+  const p = props.progress;
+  const now = useNow();
+  const steps = p.steps ?? [];
+  const started = p.startedAt ?? steps[0]?.at ?? null;
+  const lastSign = Math.max(
+    Date.parse(p.at),
+    p.heartbeatAt === null || p.heartbeatAt === undefined ? 0 : Date.parse(p.heartbeatAt),
+  );
+  const target =
+    props.version === null || props.version === undefined ? (
+      <>
+        commit <code>{p.commit.slice(0, 8)}</code>
+      </>
+    ) : (
+      <>
+        version {props.version} (commit <code>{p.commit.slice(0, 8)}</code>)
+      </>
+    );
+  if (p.state === "waiting_for_password") {
+    return (
+      <Note tone="blue">
+        The update job has started and is ready for the owner&apos;s password. This page updates by
+        itself.
+      </Note>
+    );
+  }
+  return (
+    <section aria-label="Update progress" aria-live="polite">
+      <Note tone={p.quiet === true ? "amber" : "blue"}>
+        Updating to {target}
+        {started === null
+          ? ""
+          : `: started ${when(started)}, ${duration(now - Date.parse(started))} ago`}
+        .{" "}
+        {p.quiet === true
+          ? `No sign of life from the update job for ${duration(now - lastSign)}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.`
+          : `Still working (last sign of life ${duration(now - lastSign)} ago).`}{" "}
+        You can leave this page: it shows here when it is done, and as a notice the next time you
+        sign in.
+      </Note>
+      {steps.length === 0 ? (
+        <p>{BUSY_TEXT[p.state] ?? "Updating…"}</p>
+      ) : (
+        <ol>
+          {steps.map((s, i) => {
+            const next = steps[i + 1];
+            const current = next === undefined;
+            return (
+              <li key={`${s.step}-${s.at}`} aria-current={current ? "step" : undefined}>
+                {current ? "Now: " : "Done: "}
+                {STEP_LABEL[s.step] ?? s.step}
+                {current
+                  ? ` (${duration(now - Date.parse(s.at))} so far)`
+                  : ` (${duration(Date.parse(next.at) - Date.parse(s.at))})`}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 /** What the last install from this tab did, in words. */
-export function ProgressNote(props: { readonly progress: DbUpdateProgress }) {
+export function ProgressNote(props: {
+  readonly progress: DbUpdateProgress;
+  readonly version?: string | null;
+}) {
   const p = props.progress;
   const commit = <code>{p.commit.slice(0, 8)}</code>;
+  const took =
+    p.startedAt === null || p.startedAt === undefined
+      ? ""
+      : ` (it took ${duration(Date.parse(p.at) - Date.parse(p.startedAt))})`;
+  const what = p.kind === "code" ? "The update" : "The database update";
   if (p.state === "updated") {
     return (
       <Note tone="green">
-        The database update (commit {commit}) was installed at {when(p.at)}.
+        {what}
+        {props.version === null || props.version === undefined
+          ? null
+          : ` to version ${props.version}`}{" "}
+        (commit {commit}) was installed at {when(p.at)}
+        {took}.
         {p.backup === null ? null : (
           <>
             {" "}
@@ -104,7 +244,7 @@ export function ProgressNote(props: { readonly progress: DbUpdateProgress }) {
   if (p.state === "failed") {
     return (
       <Note tone="amber" alert>
-        The database update (commit {commit}) stopped at {when(p.at)} while{" "}
+        {what} (commit {commit}) stopped at {when(p.at)} while{" "}
         {STEP_TEXT[p.step ?? ""] ?? "installing"}, so the site stays on its version.{" "}
         {p.backup === null ? (
           "No backup had been made by Oculus."
@@ -151,12 +291,53 @@ export function ProgressNote(props: { readonly progress: DbUpdateProgress }) {
       </Note>
     );
   }
-  return (
-    <Note tone="blue">{BUSY_TEXT[p.state] ?? "Installing…"} This page updates by itself.</Note>
-  );
+  return <LiveProgress progress={p} version={props.version ?? null} />;
 }
 
-type Phase = "idle" | "form" | "waiting" | "sent";
+/** What the courier holding the owner's password says (S-330), when it is news. */
+export function CourierNote(props: { readonly courier: DbUpdateCourier }) {
+  const c = props.courier;
+  if (c.state === "holding" && !c.stale) {
+    return (
+      <Note tone="blue">
+        The server holds the owner&apos;s password in memory (never on disk) until the update job
+        starts, at most 5 minutes after you asked, and then forgets it. You can leave this page: the
+        progress shows here, and you&apos;ll see a notice when it finishes the next time you sign
+        in.
+      </Note>
+    );
+  }
+  if (c.state === "holding") {
+    return (
+      <Note tone="amber">
+        The server stopped holding the owner&apos;s password (at {when(c.at)}) before the update job
+        took it, so nothing changed. Ask again.
+      </Note>
+    );
+  }
+  if (c.state === "refused") {
+    return (
+      <Note tone="amber" alert>
+        {c.reason === "not_owner"
+          ? "The update job refused the owner's user name: that database user doesn't own Oculus's tables. Nothing changed. Ask again with the owner's user name."
+          : c.reason === "too_many_tries"
+            ? "Too many wrong passwords: the install was withdrawn. Nothing changed."
+            : "The database refused the owner's password, so nothing changed. Ask again with the right password."}
+      </Note>
+    );
+  }
+  if (c.state === "expired") {
+    return (
+      <Note tone="amber">
+        The update job didn&apos;t start within 30 minutes of the request, so the password was
+        forgotten and nothing changed. Check the host&apos;s scheduled jobs (cron), then ask again.
+      </Note>
+    );
+  }
+  return null;
+}
+
+type Phase = "idle" | "form" | "waiting" | "held" | "sent";
 
 /** How often the page tries to hand the password over while the job hasn't started. */
 export const HANDOFF_RETRY_MS = 5000;
@@ -189,6 +370,8 @@ export function DatabaseUpdateInstall(props: {
   readonly dbUpdate: DbUpdate | null;
   /** The SSH command, still shown for those who prefer it. */
   readonly command: string;
+  /** The available version in words (S-330), when the server worked it out. */
+  readonly version?: string | null;
 }) {
   const queries = useQueryClient();
   const reauth = useReauthenticated("For installing a database update");
@@ -202,6 +385,10 @@ export function DatabaseUpdateInstall(props: {
   const [attempt, setAttempt] = useState(0);
   // The password was refused: the page asks for it again.
   const [needsPassword, setNeedsPassword] = useState(false);
+  // The server couldn't start a courier: keep the page open (S-330).
+  const [fallback, setFallback] = useState(false);
+  // Which courier took the password (its start, from the server; S-330).
+  const [heldSince, setHeldSince] = useState<string | null>(null);
   // Held in memory only until the job takes them; never in storage.
   const ticket = useRef<string | null>(null);
   const secret = useRef<string | null>(null);
@@ -233,12 +420,23 @@ export function DatabaseUpdateInstall(props: {
       if (inFlight.current) return;
       inFlight.current = true;
       try {
-        await api("/api/system/update/git-database/password", {
-          body: { ticket: ticket.current, owner: ownerName.current, password: secret.current },
-        });
+        const reply = await api<{ accepted?: boolean; held?: boolean; courierStartedAt?: string }>(
+          "/api/system/update/git-database/password",
+          {
+            body: { ticket: ticket.current, owner: ownerName.current, password: secret.current },
+          },
+        );
         if (stopped()) return;
-        forget();
-        setPhase("sent");
+        // Taken by the job, or held by the server's courier until the job
+        // listens (S-330): either way this page forgets the password now.
+        // The ticket stays in memory while the page is open, for a retype.
+        secret.current = null;
+        setPassword("");
+        setNeedsPassword(false);
+        // The courier's own start, as the server says it (no clocks compared).
+        setHeldSince(reply.held === true ? (reply.courierStartedAt ?? "") : null);
+        setPhase(reply.held === true ? "held" : "sent");
+        setFallback(false);
         setProblem(undefined);
         await refresh();
       } catch (error) {
@@ -247,9 +445,13 @@ export function DatabaseUpdateInstall(props: {
           error instanceof ApiError &&
           (error.code === "update_job_not_waiting" ||
             error.code === "update_job_busy" ||
-            error.code === "database_unreachable")
+            error.code === "database_unreachable" ||
+            error.code === "update_password_held")
         ) {
           if (error.code === "database_unreachable") setProblem(handoffProblem(error));
+          // The server couldn't hold the password for the job: this page
+          // keeps offering it, and must stay open until the job takes it.
+          if (error.code === "update_job_not_waiting") setFallback(true);
           return;
         }
         if (error instanceof ApiError && error.code === "owner_password_wrong") {
@@ -301,6 +503,8 @@ export function DatabaseUpdateInstall(props: {
           secret.current = password;
           ownerName.current = owner.trim();
           setPassword("");
+          setFallback(false);
+          setHeldSince(null);
           setPhase("waiting");
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
@@ -321,8 +525,22 @@ export function DatabaseUpdateInstall(props: {
     setPassword("");
     setNeedsPassword(false);
     setProblem(undefined);
+    if (phase === "held") setPhase("waiting");
     setAttempt((n) => n + 1);
   }
+
+  // While the courier holds it, the job may still refuse it: with the ticket
+  // still in memory, the page asks for the password again (S-330).
+  const courier = props.dbUpdate?.courier ?? null;
+  const ours = phase === "held" && heldSince !== null && courier?.startedAt === heldSince;
+  const courierRefused = ours && courier.state === "refused" && courier.reason === "wrong_password";
+  // Our courier ended without the job taking the password (gone quiet,
+  // refused otherwise, the request lapsed or withdrawn): ask again from here.
+  const courierOver =
+    phase === "held" &&
+    !courierRefused &&
+    ours &&
+    (courier.stale || (courier.state !== "holding" && courier.state !== "delivered"));
 
   async function withdraw() {
     setBusy(true);
@@ -356,11 +574,18 @@ export function DatabaseUpdateInstall(props: {
   return (
     <div>
       <Note tone="amber">
-        A newer version (commit <code>{props.commit.slice(0, 8)}</code>) changes the database (
-        {changes}), so it waits for you. Install it here with the database owner&apos;s password, or
-        over SSH with <code>{props.command}</code>.
+        A newer version (
+        {props.version === null || props.version === undefined
+          ? null
+          : `version ${props.version}, `}
+        commit <code>{props.commit.slice(0, 8)}</code>) changes the database ({changes}), so it
+        waits for you. Update it here with the database owner&apos;s password, or over SSH with{" "}
+        <code>{props.command}</code>.
       </Note>
-      {shownProgress === null ? null : <ProgressNote progress={shownProgress} />}
+      {shownProgress === null ? null : (
+        <ProgressNote progress={shownProgress} version={props.version ?? null} />
+      )}
+      {phase === "idle" && !working && courier !== null ? <CourierNote courier={courier} /> : null}
       {reauth.form}
       {phase === "idle" && !working ? (
         request !== null && !request.mine ? (
@@ -379,18 +604,18 @@ export function DatabaseUpdateInstall(props: {
               setProblem(undefined);
             }}
           >
-            Install the database update…
+            Update…
           </Button>
         )
       ) : null}
       {phase === "form" ? (
-        <form onSubmit={(e) => void ask(e)} aria-label="Install the database update">
+        <form onSubmit={(e) => void ask(e)} aria-label="Update with the database changes">
           <p>
             Oculus backs up the database first, then applies the changes as the database&apos;s
             owner and switches to the new version. If anything fails, the site stays on its version.
-            The owner&apos;s password goes once to the server&apos;s update job (within 5 minutes)
-            and is never stored. Keep this page open until it has been sent. You will be asked for
-            your own password and code again.
+            The owner&apos;s password goes to the server&apos;s update job (it starts within 5
+            minutes), is held only in memory until then, and is never stored. You don&apos;t need to
+            keep this page open. You will be asked for your own password and code again.
           </p>
           <Field
             label="The database owner's user name"
@@ -432,7 +657,7 @@ export function DatabaseUpdateInstall(props: {
               variant="primary"
               isDisabled={busy || owner.trim() === "" || password === ""}
             >
-              Install
+              Update
             </Button>
             <Button
               variant="secondary"
@@ -452,11 +677,68 @@ export function DatabaseUpdateInstall(props: {
           The update job has the password and is installing. This page updates by itself.
         </Note>
       ) : null}
+      {phase === "held" && !working ? (
+        <div>
+          {courier !== null && courierRefused ? (
+            <Note tone="amber" alert>
+              The database refused that password. Type the owner&apos;s password again.
+            </Note>
+          ) : (
+            <CourierNote
+              courier={
+                courier ?? {
+                  state: "holding",
+                  at: heldSince ?? "",
+                  startedAt: heldSince ?? "",
+                  reason: null,
+                  stale: false,
+                }
+              }
+            />
+          )}
+          {courierRefused ? (
+            <form onSubmit={retype} aria-label="The owner's password again">
+              <Field
+                label="The database owner's password"
+                name="db-owner-password-again"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={setPassword}
+                isRequired
+                autoFocus
+                maxLength={1024}
+              />
+              <Button type="submit" variant="primary" isDisabled={password === ""}>
+                Send
+              </Button>
+            </form>
+          ) : null}
+          {courierOver ? (
+            <Button
+              variant="primary"
+              onPress={() => {
+                ticket.current = null;
+                setHeldSince(null);
+                setPhase("form");
+                setProblem(undefined);
+              }}
+            >
+              Update…
+            </Button>
+          ) : (
+            <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
+              Withdraw
+            </Button>
+          )}
+        </div>
+      ) : null}
       {phase === "waiting" ? (
         <div>
-          <Note tone="blue">
-            Waiting for the server&apos;s update job to start (it runs every 5 minutes). Keep this
-            page open: the password is sent as soon as the job is ready, then forgotten.
+          <Note tone={fallback ? "amber" : "blue"}>
+            {fallback
+              ? "This server couldn't hold the password for the update job, so keep this page open until the job takes it (the job starts within 5 minutes); then the password is forgotten and you can leave."
+              : "Waiting for the server's update job to start. The password is handed to the server, which holds it in memory until the job takes it."}
           </Note>
           {needsPassword ? (
             <form onSubmit={retype} aria-label="The owner's password again">

@@ -92,7 +92,7 @@ function stored(row: DeaccessionRow): StoredDeaccession {
   });
 }
 
-/** The guard's own refusals (0358), by their constraint names. */
+/** The guard's own refusals (0365), by their constraint names. */
 const GUARD_CONSTRAINTS = new Set([
   "deaccessions_complete",
   "deaccessions_identity_fixed",

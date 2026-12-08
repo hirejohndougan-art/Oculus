@@ -11,7 +11,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { dayText } from "./model";
@@ -248,6 +248,14 @@ export function Giving(props: { readonly agentId: string }) {
                   : ` · thanked ${dayText(g.acknowledgedOn)}`}
                 {g.anonymous === true ? " · anonymous" : ""}
                 {g.voided === true ? " · voided" : ""}
+                {g.voided === true ? null : (
+                  <>
+                    {" · "}
+                    <TextLink href={`/donors/${agentId}/gifts/${g.id}/letter`}>
+                      {`Letter for the gift of ${dayText(g.receivedOn)}`}
+                    </TextLink>
+                  </>
+                )}
               </li>
             ))}
           </ul>

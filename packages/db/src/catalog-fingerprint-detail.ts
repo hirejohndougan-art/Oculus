@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0358_deaccessions.sql";
+export const CATALOG_DETAIL_MIGRATION = "0365_deaccessions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -437,7 +437,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_code_checks: "272f094d5d2a5cbe",
     second_step_email_codes: "2e86bc413785de35",
     second_step_enrolment_tokens: "e63362ab186cc97d",
-    second_step_passes: "3ceb9f0338c4057c",
+    second_step_passes: "728ea234e1418a90",
     second_step_recovery_codes: "caf39b25aca8028e",
     second_step_throttles: "07bd41fba64fb406",
     session_site_unlocks: "fa1d3370e441e49e",
@@ -582,7 +582,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "6e63117d864910c0",
     record_types: "3b38a22927203aca",
     record_versions: "193d6907497aed4f",
-    records: "47c584c3948aa3dd",
+    records: "d130dee6418db7fb",
     relationship_types: "bada1dd23ecbb518",
     request_counts: "dde7cac986439d7a",
     researcher_events: "a12ffb0ea5e179b4",
@@ -802,7 +802,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_factor_key_loss_here: "220c7da033e4b81a",
     second_factor_key_losses_check_change: "87c37d426139fc4c",
     second_factor_key_losses_check_new: "c02cc463e1bd2fd0",
-    second_factors_check_change: "2114a2f00bea92ac",
+    second_factors_check_change: "32b7e25264e610f9",
     second_factors_check_new: "4bf785be6bb1e196",
     second_factors_reset_ends_sessions: "3c1f1187776b9175",
     second_step_alert_notices_check_new: "124ba0da43390360",
@@ -818,7 +818,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_next_order: "8c345d2d48455fea",
     second_step_pass_here: "fac7d5dc948a10df",
     second_step_passes_append_only: "b4f648a83897e440",
-    second_step_passes_check_new: "dbca5e8feaa1f314",
+    second_step_passes_check_new: "82760772581cfff7",
     second_step_passes_check_reset_manager: "e755f0af13185791",
     second_step_recovery_codes_check_change: "8b1c1dc6217545cc",
     second_step_recovery_codes_check_new: "b185ae58abd580dd",
@@ -833,6 +833,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sessions_check_new: "c9c9611842e7ac98",
     shared_record_home: "559379a9ddceae2e",
     shared_scan_home: "de9acfc7946b9173",
+    sign_in_password_only_allowed: "a9b204ed39ea6056",
     site_design_drafts_step: "990ddd72db6e6467",
     site_design_publications_append_only: "0d7c6fa502c08e8d",
     site_design_publications_check_new: "bb22dd9c19453ff3",
