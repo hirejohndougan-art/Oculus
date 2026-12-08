@@ -257,3 +257,60 @@ describe("the search page's Sort (S-214)", () => {
     }
   });
 });
+
+describe("range filters on a sortable field (T-192c)", () => {
+  it("keeps the hits whose key is inside the bounds and drops those without one", async () => {
+    const hits = (ranges: Record<string, unknown>) =>
+      searchShownOnSite(w.db, w.a, w.a1, "mill", {
+        limit: 10,
+        offset: 0,
+        filters: { ranges } as never,
+        fieldSort: { field: "made_on", descending: false },
+      });
+    expect(await hits({ made_on: { unit: "date", min: 19000000 } })).toEqual([
+      ids.middle,
+      ids.newest,
+    ]);
+    expect(await hits({ made_on: { unit: "date", max: 19209999 } })).toEqual([
+      ids.oldest,
+      ids.middle,
+    ]);
+    expect(await hits({ made_on: { unit: "date", min: 19000000, max: 19209999 } })).toEqual([
+      ids.middle,
+    ]);
+    for (const bad of [
+      {},
+      { made_on: { unit: "date" } },
+      { made_on: { unit: "date", min: 5, max: 4 } },
+      { made_on: { unit: "date", min: 1.5 } },
+      { made_on: { unit: "feet", min: 1 } },
+      { "made_on'; --": { unit: "date", min: 1 } },
+    ]) {
+      await expect(hits(bad)).rejects.toThrow(TypeError);
+    }
+  });
+
+  it("filters the page by an address and shows a chip, a form and the count", async () => {
+    const page = await get("/search?q=mill&view=research&yr.made_on.min=1900&yr.made_on.max=1920");
+    expect(page.statusCode, page.body).toBe(200);
+    expect(links(page.body)).toEqual([ids.middle]);
+    expect(page.body).toContain("Date made: 1900 to 1920");
+    expect(page.body).toContain('name="yr.made_on.min"');
+    const only = await get("/search?view=research&yr.made_on.max=1900");
+    expect(only.statusCode, only.body).toBe(200);
+    expect(links(only.body)).toEqual([ids.oldest]);
+  });
+
+  it("answers 404 for a range on a field the site does not offer or in the wrong unit", async () => {
+    for (const q of [
+      "yr.found_on.min=1800",
+      "yr.kept_on.min=1800",
+      "yr.nothing.min=1800",
+      "num.made_on.min=1800",
+      "dur.made_on.max=5",
+    ]) {
+      const page = await get(`/search?q=mill&${q}`);
+      expect(page.statusCode, q).toBe(404);
+    }
+  });
+});

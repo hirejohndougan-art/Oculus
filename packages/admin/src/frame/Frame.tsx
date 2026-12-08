@@ -412,6 +412,14 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
+            {abilities.data?.createKinds.includes("object") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-spreadsheet`}>
+                  <NavIcon id="archive-box" />
+                  {t("sheet.nav")}
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.design === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>

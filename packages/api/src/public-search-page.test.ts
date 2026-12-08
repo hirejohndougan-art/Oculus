@@ -159,3 +159,54 @@ describe("the search cache (S-203)", () => {
     expect(await cache.get("a", load)).toBe(6);
   });
 });
+
+describe("range filters on sortable fields (T-192c)", () => {
+  it("reads numbers to a thousandth, seconds and years into sort-key units and writes them back", () => {
+    const href =
+      "/search?q=x&num.copies.min=1.5&num.copies.max=20&yr.made.min=1900&yr.made.max=1950&dur.runtime.max=3600";
+    const state = parse(Object.fromEntries(new URL(href, "http://x").searchParams));
+    expect(state.filters.ranges).toEqual({
+      copies: { unit: "number", min: 1500, max: 20000 },
+      made: { unit: "date", min: 19000000, max: 19509999 },
+      runtime: { unit: "duration", max: 3600 },
+    });
+    expect(stateHref(state)).toBe(
+      "/search?q=x&num.copies.min=1.5&num.copies.max=20&yr.made.min=1900&yr.made.max=1950&dur.runtime.max=3600",
+    );
+  });
+
+  it("makes one chip a field that drops only that field", () => {
+    const state = parse({ q: "x", "num.copies.min": "2", "dur.runtime.max": "60" });
+    const chips = chipsOf(state, { copies: "Copies" });
+    expect(chips.map((c) => c.label)).toEqual(["Copies: 2 or more", "runtime: 60 or less"]);
+    expect(stateHref(chips[0]?.without ?? state)).toBe("/search?q=x&dur.runtime.max=60");
+  });
+
+  it("counts as a limit when nothing else is typed", () => {
+    const state = parse({ "num.copies.min": "2" });
+    expect(Object.keys(state.filters)).toEqual(["ranges"]);
+  });
+
+  it("refuses what no page of ours makes", () => {
+    for (const bad of [
+      { "num.copies.min": "abc" },
+      { "num.copies.min": "1.2345" },
+      { "num.copies.min": "1e5" },
+      { "num.copies.min": "1234567890123" },
+      { "num.copies.min": "5", "num.copies.max": "4" },
+      { "num.copies.min": "5", "dur.copies.max": "9" },
+      { "yr.made.min": "10000" },
+      { "dur.runtime.min": "1.5" },
+      { "num.a.min": "1", "num.b.min": "1", "num.c.min": "1", "num.d.min": "1" },
+      { "num.copies.min": ["1", "2"] },
+      { "num.copies.min": "1\n" },
+    ]) {
+      expect(parseSearchState({ q: "x", ...bad }, "x", 51), JSON.stringify(bad)).toBe("bad");
+    }
+  });
+
+  it("ignores an empty box and a name that is not a range", () => {
+    const state = parse({ q: "x", "num.copies.min": "", "num.Copies.min": undefined });
+    expect(state.filters.ranges).toBeUndefined();
+  });
+});

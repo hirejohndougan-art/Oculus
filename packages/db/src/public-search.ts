@@ -127,6 +127,45 @@ export interface PublicSearchFilters {
   readonly image?: true;
   readonly from?: number;
   readonly to?: number;
+  /** T-192c: range filters on sortable fields' sort keys, by field key (at most `MAX_RANGE_FIELDS`). */
+  readonly ranges?: Readonly<Record<string, FieldRange>>;
+}
+
+/** The most fields one search may limit by range. */
+export const MAX_RANGE_FIELDS = 3;
+/** The units a range's bounds are in (T-192c): a number or measurement to a thousandth, seconds, an EDTF date key. */
+export const RANGE_UNITS = ["number", "duration", "date"] as const;
+export type RangeUnit = (typeof RANGE_UNITS)[number];
+/** The largest sort key a range bound may be (D-377: keys are safe integers, numbers at most 10^15). */
+export const MAX_RANGE_BOUND = 1_000_000_000_000_000;
+
+/** A range on one field's sort key, in key units; at least one bound, min at most max. */
+export interface FieldRange {
+  readonly unit: RangeUnit;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+function isRangeBound(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Math.abs(value as number) <= MAX_RANGE_BOUND;
+}
+
+/** Whether `ranges` is a well-formed set of field ranges (T-192c). */
+export function isFieldRanges(ranges: unknown): ranges is Readonly<Record<string, FieldRange>> {
+  if (typeof ranges !== "object" || ranges === null || Array.isArray(ranges)) return false;
+  const entries = Object.entries(ranges);
+  if (entries.length === 0 || entries.length > MAX_RANGE_FIELDS) return false;
+  for (const [key, range] of entries) {
+    if (!isSortFieldKey(key) || typeof range !== "object" || range === null) return false;
+    const r = range as Record<string, unknown>;
+    if (Object.keys(r).some((k) => k !== "unit" && k !== "min" && k !== "max")) return false;
+    if (!(RANGE_UNITS as readonly unknown[]).includes(r.unit)) return false;
+    if (r.min === undefined && r.max === undefined) return false;
+    if (r.min !== undefined && !isRangeBound(r.min)) return false;
+    if (r.max !== undefined && !isRangeBound(r.max)) return false;
+    if (typeof r.min === "number" && typeof r.max === "number" && r.max < r.min) return false;
+  }
+  return true;
 }
 
 /** One facet value and how many hits have it. */
@@ -507,6 +546,7 @@ export function isSearchFilters(filters: unknown): filters is PublicSearchFilter
   if (f.from !== undefined && !isSearchYear(f.from)) return false;
   if (f.to !== undefined && !isSearchYear(f.to)) return false;
   if (typeof f.from === "number" && typeof f.to === "number" && f.to < f.from) return false;
+  if (f.ranges !== undefined && !isFieldRanges(f.ranges)) return false;
   return true;
 }
 
@@ -519,6 +559,7 @@ const FILTER_KEYS: ReadonlySet<string> = new Set([
   "image",
   "from",
   "to",
+  "ranges",
 ]);
 
 /** Whether anything narrows the search. */
@@ -545,8 +586,16 @@ function hitsWhere(
   filters: PublicSearchFilters,
   part?: SearchPart,
 ): Sql {
-  const { type, subject, decade, place, collection, image, from, to } = filters;
+  const { type, subject, decade, place, collection, image, from, to, ranges } = filters;
   const words = tsQueryOf(query);
+  // T-192c: each range on a field's sort key (a record without the key is out).
+  let rangeSql = sql``;
+  for (const [field, range] of Object.entries(ranges ?? {})) {
+    const key = sql`((d.sort_fields ->> ${field}::text)::bigint)`;
+    rangeSql = sql`${rangeSql}
+    ${range.min === undefined ? sql`` : sql`AND ${key} >= ${String(range.min)}::bigint`}
+    ${range.max === undefined ? sql`` : sql`AND ${key} <= ${String(range.max)}::bigint`}`;
+  }
   return sql`d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
     ${words === undefined ? sql`` : sql`AND d.document @@ ${words}`}
     ${words === undefined || part === undefined ? sql`` : sql`AND ${PART_COLUMNS[part]} @@ ${words}`}
@@ -557,7 +606,8 @@ function hitsWhere(
     ${collection === undefined ? sql`` : sql`AND d.collections @> ARRAY[${collection}::text]`}
     ${image === true ? sql`AND d.has_image` : sql``}
     ${from === undefined ? sql`` : sql`AND d.year_to >= ${from}::integer`}
-    ${to === undefined ? sql`` : sql`AND d.year_from <= ${to}::integer`}`;
+    ${to === undefined ? sql`` : sql`AND d.year_from <= ${to}::integer`}
+    ${rangeSql}`;
 }
 
 function checkPart(part: unknown): asserts part is SearchPart | undefined {
