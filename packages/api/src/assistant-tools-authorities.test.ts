@@ -319,6 +319,7 @@ describe("plan_link_fields and add_link_fields (S-371b)", () => {
     };
     expect(plan.fieldsToAdd).toEqual(["creator_agent", "place_link", "related_items"]);
     expect(plan.fieldsInTheWay).toEqual([]);
+    expect((plan as unknown as { fieldsHeld: string[] }).fieldsHeld).toEqual([]);
     expect(plan.mappingStored).toBe(true);
     expect(plan.mappingToAdd).toEqual([
       { field: "creator_agent", term: "creator" },
@@ -327,6 +328,11 @@ describe("plan_link_fields and add_link_fields (S-371b)", () => {
     ]);
     const again = value(await tool("plan_link_fields", {})) as { templateVersion: number };
     expect(again.templateVersion).toBe(plan.templateVersion);
+  });
+
+  it("is only for item templates", async () => {
+    const refused = await tool("plan_link_fields", { templateKey: "isaar-cpf-agent" });
+    expect(refused.ok ? "" : refused.code).toBe("not_item_template");
   });
 
   it("is refused to a cataloger, and add_link_fields is risky", async () => {

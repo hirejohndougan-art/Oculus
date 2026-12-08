@@ -93,6 +93,11 @@ describe("the starter link fields", () => {
     ]);
   });
 
+  it("skips the keys it is told to (values still held under them)", () => {
+    const after = withStarterLinkFields(template(OLD), new Set(["related_items"]));
+    expect(after.added).toEqual(["creator_agent", "place_link"]);
+  });
+
   it("adds nothing the second time", () => {
     const once = withStarterLinkFields(template(OLD)).template;
     const twice = withStarterLinkFields(once);

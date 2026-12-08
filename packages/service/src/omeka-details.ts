@@ -590,6 +590,9 @@ async function moveOne(
  *   only while the linked record is published, D-045).
  */
 
+/** The record kinds the starter links are for. */
+const ITEM_KINDS: ReadonlySet<string> = new Set(["object", "archival_unit", "digital_asset"]);
+
 /** The template the starter links go on when none is named. */
 export const STARTER_LINKS_DEFAULT_TEMPLATE = "item";
 
@@ -602,6 +605,12 @@ export interface StarterLinksPlan {
   readonly fieldsToAdd: readonly string[];
   /** Link fields the template has in another form (kind, visibility, kinds linked): left alone. */
   readonly fieldsInTheWay: readonly string[];
+  /**
+   * Link fields the template lacks but records still hold values under (from
+   * an older field of that key): not added, since saving them would show or
+   * reuse those values. A person settles them in the template editor.
+   */
+  readonly fieldsHeld: readonly string[];
   /**
    * The Dublin Core entries the mapping gains: link fields (added now or
    * there before) that are unmapped and that no record of the template
@@ -671,7 +680,32 @@ export function starterLinkOperations(run: Runner): StarterLinkOperations {
             "The stored template no longer reads as a template; it needs repair.",
           );
         }
-        const planned = withStarterLinkFields(stored.value.template);
+        // Items only: the links are an item's creator, place and relations.
+        if (!stored.value.template.appliesTo.some((k) => ITEM_KINDS.has(k))) {
+          return refusal(
+            ["options", "templateKey"],
+            "not_item_template",
+            "The link fields are for a template of objects, archival units or digital assets.",
+          );
+        }
+        const keys = [...STARTER_LINK_TERMS.keys()];
+        // The link keys some record of the template holds a value in (a
+        // value left from an earlier field among them).
+        const held = new Set(
+          (
+            await tx.rows<{ key: string }>(sql`
+              SELECT k AS key FROM unnest(${keys}::text[]) AS k
+              WHERE EXISTS (
+                SELECT 1 FROM public.records r
+                WHERE r.organization_id = ${org}::uuid AND r.template_key = ${templateKey}
+                  AND (r.fields -> k) IS NOT NULL)`)
+          ).map((r) => r.key),
+        );
+        const present = new Set(stored.value.template.fields.map((f) => f.key));
+        // A missing field whose key records still hold values under is not
+        // added: the template save would publish or reuse those values.
+        const blocked = keys.filter((k) => !present.has(k) && held.has(k));
+        const planned = withStarterLinkFields(stored.value.template, new Set(blocked));
         const storedMap = await readStoredMapping(tx, org, templateKey);
         const checked =
           storedMap === undefined
@@ -681,20 +715,6 @@ export function starterLinkOperations(run: Runner): StarterLinkOperations {
           checked?.ok === true ? checked.value.entries.map((e) => e.field) : [],
         );
         const unmapped = fittingStarterLinks(planned.template).filter((k) => !mapped.has(k));
-        // The link fields some record of the template holds a value in
-        // (a value left from an earlier template among them).
-        const held = new Set(
-          unmapped.length === 0
-            ? []
-            : (
-                await tx.rows<{ key: string }>(sql`
-                  SELECT k AS key FROM unnest(${[...unmapped]}::text[]) AS k
-                  WHERE EXISTS (
-                    SELECT 1 FROM public.records r
-                    WHERE r.organization_id = ${org}::uuid AND r.template_key = ${templateKey}
-                      AND (r.fields -> k) IS NOT NULL)`)
-              ).map((r) => r.key),
-        );
         const mappingToAdd =
           checked?.ok === true
             ? unmapped
@@ -711,6 +731,7 @@ export function starterLinkOperations(run: Runner): StarterLinkOperations {
             templateVersion: stored.value.version,
             fieldsToAdd: planned.added,
             fieldsInTheWay: planned.inTheWay,
+            fieldsHeld: Object.freeze(blocked),
             mappingToAdd: Object.freeze(mappingToAdd),
             unmappedFields: Object.freeze(unmapped.filter((k) => held.has(k))),
             mappingStored: checked?.ok === true,
@@ -774,7 +795,7 @@ export async function addStarterLinks(
   }
   let template = read.value.template;
   let templateVersion = read.value.version;
-  const withFields = withStarterLinkFields(template);
+  const withFields = withStarterLinkFields(template, new Set(plan.value.fieldsHeld));
   if (withFields.added.length > 0) {
     // New, empty fields: nothing published changes (D-076's check still runs).
     const saved = await service.saveTemplate(context, withFields.template, {
@@ -814,7 +835,22 @@ export async function addStarterLinks(
             confirmPublishedCount: counted,
           });
         }
-        if (!saved.ok) return saved;
+        if (!saved.ok) {
+          // Say what was done before the refusal: the fields stay added.
+          return withFields.added.length === 0
+            ? saved
+            : {
+                ok: false,
+                issues: [
+                  ...saved.issues,
+                  {
+                    path: ["mapping"],
+                    code: "fields_added",
+                    message: `The fields ${withFields.added.join(", ")} were added (template version ${String(templateVersion)}), but not their Dublin Core entries. Plan again and add again to add those.`,
+                  },
+                ],
+              };
+        }
         mappingAdded = Object.freeze(toAdd);
       }
     }

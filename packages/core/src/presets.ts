@@ -2176,15 +2176,19 @@ function fits(field: FieldDefinition, link: FieldDefinition): boolean {
  * field (its staff fields stay where they were). A field already there
  * under one of the keys is kept as it is: listed in `inTheWay` when it is
  * not a public, repeatable record link to the same kinds, and never
- * changed. Only adds: every field and value the template had stays.
+ * changed. Keys in `skip` are not added (records still hold values under
+ * them from an older field). Only adds: every field and value stays.
  */
-export function withStarterLinkFields(template: FieldTemplate): {
+export function withStarterLinkFields(
+  template: FieldTemplate,
+  skip: ReadonlySet<string> = new Set(),
+): {
   readonly template: FieldTemplate;
   readonly added: readonly string[];
   readonly inTheWay: readonly string[];
 } {
   const byKey = new Map(template.fields.map((f) => [f.key, f]));
-  const missing = STARTER_LINK_FIELDS.filter((f) => !byKey.has(f.key));
+  const missing = STARTER_LINK_FIELDS.filter((f) => !byKey.has(f.key) && !skip.has(f.key));
   const inTheWay = STARTER_LINK_FIELDS.filter((link) => {
     const f = byKey.get(link.key);
     return f !== undefined && !fits(f, link);
