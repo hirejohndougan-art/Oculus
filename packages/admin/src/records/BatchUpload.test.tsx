@@ -401,6 +401,27 @@ describe("adding many files (T-114)", () => {
     ]);
   });
 
+  it("says what a recording is, and when it must be converted before a browser can play it (T-141b)", async () => {
+    fakeServer(
+      base({
+        "GET /api/templates": [200, DC_TEMPLATES],
+        "POST /api/batch-upload/matches": [
+          200,
+          { files: [{ fileName: "reel_7.avi", title: "reel 7", candidates: [] }] },
+        ],
+      }),
+    );
+    show();
+    // An invented AVI: only its RIFF header.
+    const avi = new Uint8Array(64);
+    avi.set([0x52, 0x49, 0x46, 0x46, 56, 0, 0, 0, 0x41, 0x56, 0x49, 0x20]);
+    await pick([new File([avi], "reel_7.avi", { type: "video/x-msvideo" })]);
+    expect(await screen.findByText(/From the file: AVI video\./)).toBeTruthy();
+    expect(
+      screen.getByText(/A browser can't play this file as it is: convert it first/),
+    ).toBeTruthy();
+  });
+
   it("offers nothing to someone who may not make records", async () => {
     fakeServer(base({ "GET /api/working-site": [200, { createKinds: [], review: false }] }));
     show();

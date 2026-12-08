@@ -29,6 +29,11 @@ import {
 } from "@oculus/core";
 import {
   CHECKOUT_INPUT_KEYS,
+  COPY_INPUT_KEYS,
+  MAX_COPIES_LISTED,
+  newCopyId,
+  validateCopy,
+  type ReadingRoomCopy,
   CHECKOUT_STATUSES,
   MAX_CHECKOUTS_LISTED,
   MAX_RESEARCHERS_LISTED,
@@ -53,6 +58,8 @@ import {
   deleteResearcherVisit,
   hasCheckoutOut,
   insertCheckout,
+  insertCopy,
+  listCopies,
   listCheckouts,
   moveCheckout,
   readCheckout,
@@ -67,6 +74,7 @@ import {
   updateResearcher,
   type ResearcherEventKind,
   type StoredCheckout,
+  type StoredCopy,
   type StoredResearcher,
 } from "@oculus/db/researchers";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
@@ -113,6 +121,16 @@ export interface CheckoutView {
    * researcher, since a researcher with open requests isn't moved to
    * another reading room (D-352).
    */
+  readonly researcherName?: string;
+}
+
+/** A copies entry as staff see it (T-198c, D-362). */
+export interface CopyView {
+  /** `recordId` is null when the person may not view that record now (as requests, S-339). */
+  readonly copy: Omit<ReadingRoomCopy, "recordId"> & { readonly recordId: string | null };
+  readonly recordHidden: boolean;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
   readonly researcherName?: string;
 }
 
@@ -206,6 +224,22 @@ export interface ResearcherOperations {
     context: unknown,
     recordId: unknown,
   ): Promise<ServiceResult<RecordInReadingRoom>>;
+  /**
+   * Copies made (T-198c, D-362) in the reading rooms the person may see,
+   * the newest first: `researcherId` narrows to one researcher (as their
+   * page lists them), `recordId` to one record the person may view (who
+   * copied it, for rights and fees).
+   */
+  copies(
+    context: unknown,
+    filter: { readonly researcherId?: unknown; readonly recordId?: unknown },
+  ): Promise<ServiceResult<{ readonly copies: readonly CopyView[]; readonly more: boolean }>>;
+  /** Notes copies a researcher took or ordered of a record the person may view. */
+  recordCopy(
+    context: unknown,
+    researcherId: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<CopyView>>;
   /** What happened to a researcher's entry, oldest first (no names). */
   researcherHistory(
     context: unknown,
@@ -409,6 +443,24 @@ export function researcherOperations(run: Runner): ResearcherOperations {
       createdAt: stored.createdAt,
       updatedBy: stored.updatedBy,
       updatedAt: stored.updatedAt,
+      ...(researcherName === undefined ? {} : { researcherName }),
+    });
+  }
+
+  /** A copies entry as staff see it; the record's ID only when the person may view it. */
+  function copyView(
+    stored: StoredCopy,
+    visible: ReadonlySet<string>,
+    researcherName?: string,
+  ): CopyView | undefined {
+    const valid = validateCopy(stored.definition, "9999-12-31");
+    if (!valid.ok) return undefined;
+    const hidden = !visible.has(valid.value.recordId);
+    return Object.freeze({
+      copy: hidden ? Object.freeze({ ...valid.value, recordId: null }) : valid.value,
+      recordHidden: hidden,
+      recordedBy: stored.recordedBy,
+      recordedAt: stored.recordedAt,
       ...(researcherName === undefined ? {} : { researcherName }),
     });
   }
@@ -626,6 +678,119 @@ export function researcherOperations(run: Runner): ResearcherOperations {
       });
     },
 
+    copies(context, filter) {
+      return run("copies", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const sites = researcherSites(a.access, "researchers.view");
+        if (sites !== "all" && sites.size === 0) return NOT_PERMITTED();
+        let researcherId: string | undefined;
+        if (filter.researcherId !== undefined) {
+          const found = await reachable(tx, org, a.access, filter.researcherId, "researchers.view");
+          if (!found.ok) return found;
+          researcherId = (found.stored.definition as { id: string }).id;
+        }
+        let recordId: string | undefined;
+        if (filter.recordId !== undefined) {
+          if (
+            !isRecordId(filter.recordId) ||
+            !(await mayViewRecord(tx, org, a.access, filter.recordId))
+          ) {
+            return UNKNOWN_RECORD();
+          }
+          recordId = filter.recordId;
+        }
+        const rows = await listCopies(
+          tx,
+          org,
+          {
+            sites: sites === "all" ? "all" : [...sites],
+            ...(researcherId === undefined ? {} : { researcherId }),
+            ...(recordId === undefined ? {} : { recordId }),
+          },
+          MAX_COPIES_LISTED + 1,
+        );
+        const listed = rows.slice(0, MAX_COPIES_LISTED);
+        const visible = await viewableRecords(
+          tx,
+          org,
+          a.access,
+          listed.map((r) => String((r.definition as { recordId?: unknown }).recordId)),
+        );
+        const names = new Map<string, string | undefined>();
+        const views: CopyView[] = [];
+        for (const row of listed) {
+          const rid = (row.definition as { researcherId?: unknown }).researcherId;
+          const shown = copyView(
+            row,
+            visible,
+            typeof rid === "string" ? await nameOf(tx, org, rid, names) : undefined,
+          );
+          if (shown !== undefined) views.push(shown);
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            copies: Object.freeze(views),
+            more: rows.length > MAX_COPIES_LISTED,
+          }),
+        };
+      });
+    },
+
+    recordCopy(context, researcherId, input) {
+      return run("recordCopy", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.edit");
+        if (!found.ok) return found;
+        const fields = fieldsOf(input, COPY_INPUT_KEYS);
+        if (fields === undefined) {
+          return refusal(
+            ["copy"],
+            "invalid_request",
+            `A copies entry is given as ${COPY_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        // Only a record the person may see; another site's, another
+        // organization's and a missing one answer alike.
+        const recordId = fields.recordId;
+        if (!isRecordId(recordId) || !(await mayViewRecord(tx, org, a.access, recordId))) {
+          return UNKNOWN_RECORD();
+        }
+        const id = (found.stored.definition as { id: string }).id;
+        const day = await today(tx, org);
+        const checked = validateCopy(
+          {
+            id: newCopyId(),
+            organizationId: org,
+            researcherId: id,
+            siteId: found.stored.siteId,
+            madeOn: day,
+            ...fields,
+          },
+          day,
+        );
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        // Under the researcher's row (FOR SHARE), as a request is, so a
+        // deletion on request can't miss it.
+        await tx.rows(sql`
+          SELECT 1 FROM public.researchers
+          WHERE organization_id = ${org}::uuid AND id = ${id}::uuid FOR SHARE`);
+        const stored = await insertCopy(tx, checked.value, a.userId);
+        const name = validateResearcher(found.stored.definition);
+        const shown = copyView(
+          stored,
+          new Set([checked.value.recordId]),
+          name.ok ? name.value.name : undefined,
+        );
+        if (shown === undefined) throw new Error("A saved copies entry doesn't read back.");
+        return { ok: true, value: shown };
+      });
+    },
+
     checkOut: step("checkOut", "requested", "out", "checked_out"),
     checkIn: step("checkIn", "out", "returned", "returned"),
     cancelRequest: step("cancelRequest", "requested", "cancelled", "request_cancelled"),
@@ -826,6 +991,18 @@ export function researcherOperations(run: Runner): ResearcherOperations {
             ["siteId"],
             "open_requests",
             "This researcher has requests that are open or out here. Check them in or cancel them before moving them to another reading room.",
+          );
+        }
+        // Copies noted here stay with this reading room's staff (T-198c's
+        // review): a researcher who has some isn't moved away from them.
+        if (
+          siteId !== found.stored.siteId &&
+          (await listCopies(tx, org, { sites: "all", researcherId: id }, 1)).length > 0
+        ) {
+          return refusal(
+            ["siteId"],
+            "copies_noted",
+            "Copies this researcher made are noted in this reading room, so they stay registered here.",
           );
         }
         const checked = validateResearcher({ id, organizationId: org, ...fields });

@@ -332,3 +332,152 @@ export function validateCheckout(input: unknown, today: string): Validated<Check
     return { ok: true, value: Object.freeze(view.copy) as unknown as Checkout };
   }, "The request could not be read as plain data.");
 }
+
+// ---------------------------------------------------------------------------
+// Copies made (T-198c, D-362)
+
+declare const copyIdBrand: unique symbol;
+export type CopyId = string & { readonly [copyIdBrand]: true };
+
+/** How a copy was made. */
+export const COPY_METHODS = ["photo", "scan", "photocopy", "other"] as const;
+export type CopyMethod = (typeof COPY_METHODS)[number];
+/** Who made it: the researcher with their own camera, or staff to order. */
+export const COPY_MAKERS = ["researcher", "staff"] as const;
+export type CopyMaker = (typeof COPY_MAKERS)[number];
+/** What the copies are for, as the researcher said: what rights they need. */
+export const COPY_USES = [
+  "private_study",
+  "publication",
+  "exhibition",
+  "broadcast",
+  "other",
+] as const;
+export type CopyUse = (typeof COPY_USES)[number];
+
+/** The most copies one entry counts. */
+export const MAX_COPY_COUNT = 10_000;
+/** The most copies one list gives. */
+export const MAX_COPIES_LISTED = 1000;
+const FEE_AMOUNT = /^(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,2})?$/;
+const CURRENCY = /^[A-Z]{3}$/;
+
+export const COPY_INPUT_KEYS = [
+  "recordId",
+  "madeOn",
+  "method",
+  "madeBy",
+  "count",
+  "use",
+  "feeAmount",
+  "feeCurrency",
+  "note",
+] as const;
+const COPY_KEYS = ["id", "organizationId", "researcherId", "siteId", ...COPY_INPUT_KEYS] as const;
+
+/**
+ * Photos, scans or photocopies of a record a researcher took or ordered
+ * (T-198c, D-362), noted against the record for rights and fees: how
+ * (`method`), by whom (`madeBy`), how many (`count`), on which day
+ * (`madeOn`), what for (`use`), the fee charged (`feeAmount` in
+ * `feeCurrency`, both or neither) and a note. Never changed once made; a
+ * wrong one is removed and noted again. STAFF ONLY.
+ */
+export interface ReadingRoomCopy {
+  readonly id: CopyId;
+  readonly organizationId: OrganizationId;
+  readonly researcherId: ResearcherId;
+  readonly siteId: string;
+  readonly recordId: string;
+  readonly madeOn: string;
+  readonly method: CopyMethod;
+  readonly madeBy: CopyMaker;
+  readonly count: number;
+  readonly use?: CopyUse;
+  /** A decimal such as `12.50`, in `feeCurrency`. */
+  readonly feeAmount?: string;
+  /** An ISO 4217 code such as `USD`. */
+  readonly feeCurrency?: string;
+  readonly note?: string;
+}
+
+export function newCopyId(): CopyId {
+  return randomUUID() as CopyId;
+}
+
+/** Checks one copies entry whole (D-362). `today` is the organization's day, `YYYY-MM-DD`. */
+export function validateCopy(input: unknown, today: string): Validated<ReadingRoomCopy> {
+  return guarded(() => {
+    const issues = new IssueList();
+    const view = readTop(input, "A copies entry must be a plain object.", LIMITS, issues);
+    if (view === undefined) return { ok: false, issues: issues.items };
+    const d = view.data;
+    unknownKeys(d, COPY_KEYS, "a copies entry", issues);
+    if (!isRecordId(d.id)) {
+      issues.add(["id"], "invalid_id", "The entry's ID must be a lowercase version 4 UUID.");
+    }
+    if (!isOrganizationId(d.organizationId)) {
+      issues.add(
+        ["organizationId"],
+        "invalid_organization",
+        "organizationId is an organization ID.",
+      );
+    }
+    if (!isResearcherId(d.researcherId)) {
+      issues.add(
+        ["researcherId"],
+        "invalid_id",
+        "researcherId is the researcher who has the copies.",
+      );
+    }
+    if (!isRecordId(d.siteId)) {
+      issues.add(["siteId"], "invalid_site", "siteId is the reading room's site.");
+    }
+    if (!isRecordId(d.recordId)) {
+      issues.add(["recordId"], "invalid_record", "recordId is the record copied.");
+    }
+    if (!isIsoDay(d.madeOn)) {
+      issues.add(["madeOn"], "invalid_date", "The day the copies were made is written YYYY-MM-DD.");
+    } else if (isIsoDay(today) && d.madeOn > today) {
+      issues.add(["madeOn"], "future_date", "Copies are noted once they are made.");
+    }
+    if (!(COPY_METHODS as readonly unknown[]).includes(d.method)) {
+      issues.add(["method"], "invalid_method", `method is one of ${COPY_METHODS.join(", ")}.`);
+    }
+    if (!(COPY_MAKERS as readonly unknown[]).includes(d.madeBy)) {
+      issues.add(["madeBy"], "invalid_maker", `madeBy is one of ${COPY_MAKERS.join(", ")}.`);
+    }
+    if (
+      typeof d.count !== "number" ||
+      !Number.isInteger(d.count) ||
+      d.count < 1 ||
+      d.count > MAX_COPY_COUNT
+    ) {
+      issues.add(
+        ["count"],
+        "invalid_count",
+        `count is a whole number from 1 to ${String(MAX_COPY_COUNT)}.`,
+      );
+    }
+    if (d.use !== undefined && !(COPY_USES as readonly unknown[]).includes(d.use)) {
+      issues.add(["use"], "invalid_use", `use is one of ${COPY_USES.join(", ")}.`);
+    }
+    if ((d.feeAmount === undefined) !== (d.feeCurrency === undefined)) {
+      issues.add(
+        ["feeAmount"],
+        "fee_incomplete",
+        "A fee is its amount and its currency, or neither.",
+      );
+    } else if (d.feeAmount !== undefined) {
+      if (typeof d.feeAmount !== "string" || !FEE_AMOUNT.test(d.feeAmount)) {
+        issues.add(["feeAmount"], "invalid_fee", "The fee is an amount such as 12.50.");
+      }
+      if (typeof d.feeCurrency !== "string" || !CURRENCY.test(d.feeCurrency)) {
+        issues.add(["feeCurrency"], "invalid_currency", "The currency is a code such as USD.");
+      }
+    }
+    checkLine(d.note, "note", "note", issues, MAX_RESEARCHER_TEXT);
+    if (issues.count > 0) return { ok: false, issues: issues.items };
+    return { ok: true, value: Object.freeze(view.copy) as unknown as ReadingRoomCopy };
+  }, "The copies entry could not be read as plain data.");
+}
