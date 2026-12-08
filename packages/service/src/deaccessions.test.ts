@@ -15,6 +15,8 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { deaccessionNumberKey } from "@oculus/core/deaccessions";
+import { updateDeaccession } from "@oculus/db/on-demand";
 import {
   grantWriterRole,
   insertOrganization,
@@ -751,5 +753,179 @@ describe("deaccessions (T-146a)", () => {
       ok(await service.readDeaccession(root, made.deaccession.id)).deaccession.disposal?.proceeds,
     ).toBe("100.00");
     expect([_p, _c]).toEqual(["100.00", "USD"]);
+  });
+
+  it("lists a unit's parts and scans, and refuses approval and completion while one it doesn't name is public (S-312)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-s312",
+        organizationId: w.org,
+        label: "Units and scans",
+        appliesTo: ["archival_unit", "digital_asset"],
+        fields: [field("note", "text"), field("rights", "rights")],
+      }),
+    );
+    const make = async (siteId: SiteId, draft: Record<string, unknown>) =>
+      ok(
+        await service.createRecord(
+          { organizationId: w.org, actor: actorOf(folks.root), siteId },
+          {
+            templateKey: "t-s312",
+            fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+            ...draft,
+          },
+        ),
+      ).record.id;
+    const unit = await make(w.s1, {
+      kind: "archival_unit",
+      level: "fonds",
+      title: "Invented papers",
+    });
+    const series = await make(w.s1, {
+      kind: "archival_unit",
+      level: "series",
+      title: "Invented letters",
+      parentId: unit,
+    });
+    const file = await make(w.s1, {
+      kind: "archival_unit",
+      level: "file",
+      title: "Invented letters, 1901",
+      parentId: series,
+    });
+    // A scan on the other site: the cataloger of site one can't see it.
+    const scan = await make(w.s2, {
+      kind: "digital_asset",
+      title: "Invented scan of the papers",
+      mediaType: "image/jpeg",
+      represents: unit,
+    });
+    ok(await service.publish(root, series, { expectedVersion: 1 }));
+    ok(await service.publish(root, scan, { expectedVersion: 1 }));
+    const c = at(w.org, w.reviewer, w.s1);
+    const r2 = at(w.org, w.reviewer2, w.s1);
+    const made = ok(
+      await service.saveDeaccession(c, null, proposal(w, { recordIds: [unit] }), {
+        expectedVersion: 0,
+      }),
+    );
+    const id = made.deaccession.id;
+    // Listed for the people deciding: the series (published) and the file
+    // (a draft) under it; the scan they can't see only counted.
+    expect(made.partsOpen).toBe(true);
+    expect(made.partsNotShown).toBe(1);
+    expect(
+      (made.parts ?? []).map((p) => [p.recordId, p.underId, p.via, p.workflowState, p.open]),
+    ).toEqual(
+      [
+        [series, unit, "part", "published", true],
+        [file, unit, "part", "draft", false],
+      ].sort((a, b) => Number(b[4]) - Number(a[4]) || String(a[0]).localeCompare(String(b[0]))),
+    );
+    expect(made.parts?.find((p) => p.recordId === series)?.title).toBe("Invented letters");
+    const everything = ok(await service.readDeaccession(root, id));
+    expect(everything.partsNotShown).toBe(0);
+    expect(everything.parts?.map((p) => p.recordId).sort()).toEqual([series, file, scan].sort());
+    const base = { ...proposal(w, { recordIds: [unit] }), proposedBy: w.reviewer };
+    const approval = { kind: "person", by: w.reviewer2, approvedOn: today };
+    const approve = () =>
+      service.saveDeaccession(
+        r2,
+        id,
+        { ...base, status: "approved", approval },
+        {
+          expectedVersion: 1,
+        },
+      );
+    expect(codes(await approve())).toEqual(["parts_published"]);
+    ok(await service.withdraw(root, series, { expectedVersion: 2 }));
+    expect(codes(await approve())).toEqual(["parts_published"]);
+    ok(await service.withdraw(root, scan, { expectedVersion: 2 }));
+    ok(await approve());
+    // A part published again after approval: completing is refused, by the
+    // service and by the database for every writer.
+    ok(await service.publish(root, series, { expectedVersion: 3 }));
+    const disposal = { method: "transfer", recipient: "Invented County Museum", disposedOn: today };
+    const done = { ...base, status: "completed", approval, disposal, completedOn: today };
+    expect(codes(await service.saveDeaccession(c, id, done, { expectedVersion: 2 }))).toEqual([
+      "parts_published",
+    ]);
+    const stored = ok(await service.readDeaccession(root, id)).deaccession;
+    // The database's own refusal is answered, not thrown.
+    expect(
+      await s.writer.transaction((tx) =>
+        updateDeaccession(
+          tx,
+          { ...stored, status: "completed", disposal, completedOn: today } as never,
+          deaccessionNumberKey(stored.number),
+          w.reviewer,
+          2,
+        ),
+      ),
+    ).toEqual({ ok: false, code: "refused", constraint: "deaccessions_parts_withdrawn" });
+    ok(await service.withdraw(root, series, { expectedVersion: 4 }));
+    expect(
+      ok(await service.saveDeaccession(c, id, done, { expectedVersion: 2 })).deaccession.status,
+    ).toBe("completed");
+    // Nothing is published under it afterwards, however far down, by the
+    // service or by hand.
+    expect(codes(await service.publish(root, series, { expectedVersion: 5 }))).toEqual([
+      "under_deaccessioned",
+    ]);
+    expect(codes(await service.publish(root, file, { expectedVersion: 1 }))).toEqual([
+      "under_deaccessioned",
+    ]);
+    expect(codes(await service.publish(root, scan, { expectedVersion: 3 }))).toEqual([
+      "under_deaccessioned",
+    ]);
+    await expect(
+      s.writer.execute(sql`UPDATE public.records SET workflow_state = 'published'
+        WHERE organization_id = ${w.org}::uuid AND id = ${file}::uuid`),
+    ).rejects.toThrow();
+    // Nor is a published unit moved under it.
+    const other = await make(w.s1, {
+      kind: "archival_unit",
+      level: "fonds",
+      title: "Invented other papers",
+    });
+    ok(await service.publish(root, other, { expectedVersion: 1 }));
+    const move = async (id: RecordId, parentId: RecordId, level: string) => {
+      const now = ok(await service.readRecord(root, id));
+      return service.updateRecord(
+        root,
+        id,
+        { ...now.record, parentId, level },
+        { expectedVersion: now.version },
+      );
+    };
+    expect(codes(await move(other, unit, "series"))).toEqual(["under_deaccessioned"]);
+    // Nor a draft unit with a published part under it.
+    const draft = await make(w.s1, {
+      kind: "archival_unit",
+      level: "series",
+      title: "Invented draft series",
+      parentId: other,
+    });
+    const inside = await make(w.s1, {
+      kind: "archival_unit",
+      level: "file",
+      title: "Invented published file",
+      parentId: draft,
+    });
+    ok(await service.publish(root, inside, { expectedVersion: 1 }));
+    expect(codes(await move(draft, unit, "series"))).toEqual(["under_deaccessioned"]);
+    ok(await service.withdraw(root, inside, { expectedVersion: 2 }));
+    ok(await move(draft, unit, "series"));
+    // Moved elsewhere, a part may be published again.
+    const keeper = await make(w.s1, {
+      kind: "archival_unit",
+      level: "fonds",
+      title: "Invented keeping collection",
+    });
+    ok(await move(series, keeper, "series"));
+    ok(await service.publish(root, series, { expectedVersion: 6 }));
   });
 });

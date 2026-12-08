@@ -93,6 +93,39 @@ describe("Deaccessions", () => {
     expect(body).not.toHaveProperty("proposedBy");
     expect(body).not.toHaveProperty("id");
   });
+
+  it("lists the parts and scans it doesn't name, and counts the ones out of sight (S-312)", async () => {
+    const PART = "0193a5b0-0000-7000-8000-0000000000f1";
+    server({
+      [`GET /api/deaccessions/${D}`]: [
+        200,
+        {
+          ...VIEW,
+          parts: [
+            {
+              recordId: PART,
+              underId: LANTERN,
+              via: "part",
+              workflowState: "published",
+              open: true,
+              title: "<b>Invented letters</b>",
+            },
+          ],
+          partsNotShown: 2,
+          partsOpen: true,
+        },
+      ],
+    });
+    renderAt(`/deaccessions/${D}`);
+    const heading = await screen.findByRole("heading", { name: "Parts and scans" });
+    const section = heading.closest("section");
+    if (section === null) throw new Error("no section");
+    expect(within(section).getByText(/<b>Invented letters<\/b>/)).toBeTruthy();
+    expect(within(section).getByText(/a part of Invented lantern, published/)).toBeTruthy();
+    expect(within(section).getByText(/And 2 more/)).toBeTruthy();
+    expect(within(section).getByText(/published or waiting for review\./)).toBeTruthy();
+    expect(section.querySelector("b")).toBeNull();
+  });
 });
 
 describe("deaccessionBody", () => {

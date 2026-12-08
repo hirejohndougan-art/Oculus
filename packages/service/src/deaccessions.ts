@@ -39,6 +39,7 @@ import {
   type Issue,
   type OrganizationId,
   type RecordId,
+  type SiteId,
   type ReportResult,
   type RolePermission,
 } from "@oculus/core";
@@ -57,6 +58,7 @@ import {
   MAX_DEACCESSIONS,
   countDeaccessions,
   deaccessionChecks,
+  deaccessionParts,
   deaccessionsOfRecord,
   insertDeaccession,
   readDeaccession,
@@ -65,6 +67,7 @@ import {
   recordTitles,
   updateDeaccession,
   type DeaccessionCheckRow,
+  type DeaccessionPartRow,
   type StoredDeaccession,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
@@ -80,6 +83,22 @@ export interface DeaccessionView {
   readonly checks?: readonly DeaccessionCheckRow[];
   /** The titles of the records it names, by ID (read and save only). */
   readonly titles?: Readonly<Record<string, string>>;
+  /**
+   * The parts filed under its records and the scans of them that it
+   * doesn't name, as far as the person may view them (read and save only,
+   * S-312): approval and completion are refused while one is open
+   * (published or waiting for review).
+   */
+  readonly parts?: readonly DeaccessionPart[];
+  /** How many more there are that the person may not view, or past the list's end. */
+  readonly partsNotShown?: number;
+  /** Whether any part or scan, shown or not, is open. */
+  readonly partsOpen?: boolean;
+}
+
+/** A part or scan of a record a deaccession names, that it doesn't name (S-312). */
+export interface DeaccessionPart extends Omit<DeaccessionPartRow, "siteId"> {
+  readonly title: string;
 }
 
 export interface DeaccessionVersion {
@@ -314,15 +333,42 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
   async function full(
     tx: Queryable,
     org: OrganizationId,
+    access: Access,
     view: DeaccessionView,
   ): Promise<DeaccessionView> {
     const ids = view.deaccession.recordIds;
     const titles = await recordTitles(tx, org, ids);
     const checks = await deaccessionChecks(tx, org, ids);
+    const found = await deaccessionParts(tx, org, ids);
+    // Each part as far as the person may view it on its own site; the
+    // others are only counted (S-312).
+    const shownParts = found.parts.filter(
+      (p) =>
+        access.systemManager ||
+        (p.siteId !== null && holdsForWholeCatalog(access, "records.view", p.siteId as SiteId)),
+    );
+    const partTitles = await recordTitles(
+      tx,
+      org,
+      shownParts.map((p) => p.recordId as RecordId),
+    );
+    const parts = shownParts.map((p) =>
+      Object.freeze({
+        recordId: p.recordId,
+        underId: p.underId,
+        via: p.via,
+        workflowState: p.workflowState,
+        open: p.open,
+        title: partTitles.get(p.recordId) ?? "",
+      }),
+    );
     return Object.freeze({
       ...view,
       checks,
       titles: Object.freeze(Object.fromEntries(titles)),
+      parts: Object.freeze(parts),
+      partsNotShown: found.parts.length - parts.length + (found.more ? 1 : 0),
+      partsOpen: found.parts.some((p) => p.open),
     });
   }
 
@@ -432,6 +478,17 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
         "A record's deed of gift has restrictions. Read them (or ask someone who works with donors), then say they were reviewed.",
       );
     }
+    // Its parts and scans it doesn't name (S-312): none published or
+    // waiting for review, before approval and again at completion (new
+    // ones may be filed in between). The database checks completion too.
+    const { parts } = await deaccessionParts(tx, org, d.recordIds);
+    if (parts.some((p) => p.open)) {
+      return refusal(
+        ["deaccession", "recordIds"],
+        "parts_published",
+        "Records filed under these records, or scans of them, are published or waiting for review. Name them in this deaccession (before approval), withdraw them or move them elsewhere first; for any on a site you can't see, ask a manager there.",
+      );
+    }
     if (step === "complete" && checks.some((c) => c.published)) {
       return refusal(
         ["deaccession", "recordIds"],
@@ -471,7 +528,10 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
         if (stored === undefined || d === undefined) return UNKNOWN();
         if (!(await mayAll(tx, org, may.access, d.recordIds, "records.view"))) return UNKNOWN();
         const { view, whole } = await seen(tx, org, may.access, d, stored);
-        return { ok: true, value: whole ? await full(tx, org, view) : await titled(tx, org, view) };
+        return {
+          ok: true,
+          value: whole ? await full(tx, org, may.access, view) : await titled(tx, org, view),
+        };
       });
     },
 
@@ -680,7 +740,7 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
               return CONFLICT();
           }
         }
-        return { ok: true, value: await full(tx, org, viewOf(next, saved.value)) };
+        return { ok: true, value: await full(tx, org, may.access, viewOf(next, saved.value)) };
       });
     },
 
