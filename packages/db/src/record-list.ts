@@ -177,6 +177,8 @@ export interface RecordTypeSummary {
   readonly description?: string;
   readonly kind: string;
   readonly defaultTemplateKey: string;
+  /** The artifact icon chosen for it (T-124i), left out when none. */
+  readonly icon?: string;
   /** Its current version: what an edit starts from (T-047b1). */
   readonly version: number;
 }
@@ -203,7 +205,7 @@ export async function listRecordTypes(
     const d = row.definition;
     if (typeof d !== "object" || d === null || Array.isArray(d)) continue;
     const def = d as Record<string, unknown>;
-    const { label, kind, defaultTemplateKey, description, organizationId: org } = def;
+    const { label, kind, defaultTemplateKey, description, icon, organizationId: org } = def;
     if (
       org !== organizationId ||
       def.key !== row.key ||
@@ -221,6 +223,7 @@ export async function listRecordTypes(
         defaultTemplateKey,
         version: row.version,
         ...(typeof description === "string" ? { description } : {}),
+        ...(typeof icon === "string" ? { icon } : {}),
       }),
     );
   }

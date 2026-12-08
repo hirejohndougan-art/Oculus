@@ -100,6 +100,10 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           <TextLink href={`/sites/${props.siteId}/records/new?kind=agent`}>
             + New person, family or organization
           </TextLink>
+          {/* The same, one question at a time (T-138g). */}
+          <TextLink href={`/sites/${props.siteId}/wizards/add-person`}>
+            Add a person, guided
+          </TextLink>
           <TextLink href={`/sites/${siteId}/data-cleaning`}>Data cleaning</TextLink>
           <TextLink href={`/sites/${siteId}/link-names`}>Link typed names</TextLink>
         </div>

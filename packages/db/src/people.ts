@@ -1943,7 +1943,7 @@ export async function readAuditTrail(
 export const SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     system_manager_removals: Object.freeze(["INSERT", "UPDATE"]),
-    // S-290 (0423): requests to make a system manager, asked then confirmed or cancelled once.
+    // S-290 (0426): requests to make a system manager, asked then confirmed or cancelled once.
     system_manager_grant_requests: Object.freeze(["INSERT", "UPDATE"]),
   });
 
@@ -2079,7 +2079,7 @@ export async function listOpenRemovals(q: Queryable): Promise<readonly OpenRemov
 }
 
 // ---------------------------------------------------------------------------
-// Requests to make a system manager (S-290, D-388; migration 0423). While
+// Requests to make a system manager (S-290, D-388; migration 0426). While
 // another active system manager than the maker exists, one asks and a
 // different one confirms (`makeSystemManagerWithSecondStep` confirms the
 // open request in the transaction that makes them one); the only active

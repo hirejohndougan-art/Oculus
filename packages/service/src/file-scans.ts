@@ -79,6 +79,12 @@ export interface FileScanQueueOptions {
   readonly backoffMs?: (attempts: number) => number;
   /** For the server's log: an error of the queue itself (the database, say). */
   readonly onError?: (error: unknown, operation: string) => void;
+  /**
+   * After an infected verdict is stored (S-258: the web server's copies of
+   * public cards are taken away, since the file is no longer served).
+   * Must not throw; best effort.
+   */
+  readonly onInfected?: () => void;
 }
 
 /** What one `runOnce` did. */
@@ -179,6 +185,13 @@ export function fileScanQueue(
       recordScanResult(tx, job.organizationId, job.sha256, result, SCAN_ACTOR, job.generation),
     );
     if (recorded !== "stored") return;
+    if (result.state === "infected") {
+      try {
+        options.onInfected?.();
+      } catch (error) {
+        report(error, "onInfected");
+      }
+    }
     for (const tally of tallies) tally[result.state]++;
   }
 

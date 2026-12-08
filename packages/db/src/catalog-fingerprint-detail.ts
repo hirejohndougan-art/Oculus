@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0422_set_up_from_account.sql";
+export const CATALOG_DETAIL_MIGRATION = "0425_hidden_assets.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -69,6 +69,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "ddbcc2246a0d2036",
     gift_versions: "783379b861c9c4ed",
     gifts: "eb1a193c8949acc1",
+    hidden_asset_events: "da56eb44d58fe737",
+    hidden_assets: "6c506d41d78725a0",
     host_checks: "331055a989767c54",
     identifier_counters: "c6b54745a7d254bf",
     identifier_holdings: "1ee070fd63f36a55",
@@ -187,6 +189,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "2b7687622e92b241",
     volunteer_hours_versions: "045591517c99ad8e",
     volunteers: "fe70c599ddcf223b",
+    wizard_drafts: "c011ffb2d5ffe9fb",
   },
   columns: {
     accession_deed_events: "7a648bd2e78b9a01",
@@ -249,6 +252,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "d98a70b83194dde6",
     gift_versions: "1cdf49c8971c0637",
     gifts: "0f305f10770d9f5c",
+    hidden_asset_events: "5e2fbdfb3c7bf608",
+    hidden_assets: "8f02c1fd478a1ace",
     host_checks: "562cc0869899a79c",
     identifier_counters: "c7d94f62f8defa53",
     identifier_holdings: "c350fce2f426e4f7",
@@ -365,6 +370,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "4cf7578a3a628fc2",
     volunteer_hours_versions: "6e9ec06154be2bd2",
     volunteers: "c8378823c25759df",
+    wizard_drafts: "8c2ea46d274216bc",
   },
   constraints: {
     accession_deed_events: "c1e4df85d90211d2",
@@ -427,6 +433,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "c9d5b5ca925da40c",
     gift_versions: "9ab204a643fd3ab1",
     gifts: "a1c1fc40976e2bbc",
+    hidden_asset_events: "4d62b5f0769a820d",
+    hidden_assets: "db5b8a843eae8b5c",
     host_checks: "e31d2d6ed2ddc43a",
     identifier_counters: "ad6eeaf25d36e063",
     identifier_holdings: "5d6ea079f10eed6b",
@@ -541,6 +549,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "16c3e63310657fb2",
     volunteer_hours_versions: "286b1a208a65b996",
     volunteers: "12aa063bf7020b41",
+    wizard_drafts: "022d12348c800516",
   },
   indexes: {
     accession_deed_events: "83ad1a51069c27cd",
@@ -603,6 +612,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "5c8597ce307fcc7c",
     gift_versions: "35b90f3b5051f3e4",
     gifts: "e2c65c6a1232f7a8",
+    hidden_asset_events: "6efe5d8eaae09c4a",
+    hidden_assets: "8e3da082b2e5279b",
     host_checks: "0f593a1fcdd37f40",
     identifier_counters: "a9931e17688805e3",
     identifier_holdings: "f57a643102c108da",
@@ -717,6 +728,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "9ada68a414cdd102",
     volunteer_hours_versions: "281795932b082f7a",
     volunteers: "1f3d890671571d8d",
+    wizard_drafts: "5a6315df27dc680e",
   },
   views: {
     stored_content_events: "bf558e942419dfdc",
@@ -772,6 +784,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations_guard: "f668e23b2716f0d6",
     gifts_after: "9e5dd3084bcfc30e",
     gifts_guard: "78d2b872e2e07deb",
+    hidden_asset_events_append_only: "274251b6163e5ade",
+    hidden_asset_events_check_new: "7a75f0c32f341e11",
+    hidden_assets_check: "a4fe67e69c56143f",
     identifier_bucket_lock_key: "ec336f33a7085af8",
     identifier_holdings_take_rule: "0b7fa8f36a34ed13",
     identifier_require_read_committed: "34abea6920a3e9bf",
@@ -813,7 +828,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_map_tiles: "7bb7474cc9e65456",
     public_place_points: "e5355eed834c733a",
     public_record_contents: "69f51e22c06b1906",
-    public_record_files: "846ec516a2ff3670",
+    public_record_files: "cab6e4d5f60445e6",
     public_record_snapshot: "e8b8ad196b2f6850",
     public_records_naming: "6059e646d7a3a6cb",
     public_site_event: "68e647194e7d2fc8",
@@ -986,6 +1001,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours_after: "c1564e87f7623ce7",
     volunteer_hours_guard: "538680d58320cc78",
     volunteers_guard: "6c1ec00f2d0b18c0",
+    wizard_drafts_guard: "33f89efb11a28732",
     workflow_move_allowed: "0bfa417a971e40c0",
   },
   triggers: {
@@ -1026,6 +1042,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     former_identifiers: "221f8b70f6e3efc4",
     gift_designations: "9085ada9b1bea45f",
     gifts: "4c80e2768aecdd5f",
+    hidden_asset_events: "8dc230ff0de621aa",
+    hidden_assets: "c2910902b09e4acb",
     identifier_counters: "88ce1fe8ba3659b1",
     identifier_holdings: "d61c8ed47d00d22f",
     identifier_types: "769a4f425bf2115d",
@@ -1117,6 +1135,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     users: "0b27e0c0079eb933",
     volunteer_hours: "cc875f0f6279beb8",
     volunteers: "f78ff21bccc922e1",
+    wizard_drafts: "204065b11069d389",
   },
   types: {},
   sequences: {

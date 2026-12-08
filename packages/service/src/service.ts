@@ -206,11 +206,13 @@ import type { SyncOperations } from "./sync.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
+import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { ExitOperations } from "./exits.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
+import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { ResearcherOperations } from "./researchers.js";
@@ -646,7 +648,7 @@ export interface ServiceOptions {
    */
   readonly scanner?: FileScanner;
   /** The scan queue's concurrency and backoff (tests shorten it). */
-  readonly scanQueue?: Pick<FileScanQueueOptions, "concurrency" | "backoffMs">;
+  readonly scanQueue?: Pick<FileScanQueueOptions, "concurrency" | "backoffMs" | "onInfected">;
   /**
    * The most published records a Dublin Core mapping change lists one by
    * one; past it, the change is confirmed by its count (S-039). Default
@@ -901,6 +903,7 @@ export interface RecordService
     LoanOperations,
     ExhibitionOperations,
     IntakeOperations,
+    HiddenAssetOperations,
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
@@ -910,6 +913,7 @@ export interface RecordService
     GiftOperations,
     VolunteerOperations,
     RecordSetOperations,
+    WizardDraftOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     ResearcherOperations,
@@ -6276,6 +6280,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...footerCreditOperations(run),
     ...rightsChoicesOperations(run),
     ...siteShowingOperations(run, mayChangePublicOutput),
+    // A digital asset's files hidden from the public (T-132a, D-391).
+    ...onDemand<HiddenAssetOperations>(
+      async () =>
+        (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
+      ["assetHidden", "setAssetHidden"],
+    ),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
     ...loanOperations(run),
@@ -6373,6 +6383,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordSetOperations>(
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
+    ),
+    // Unfinished wizards (T-179, D-385).
+    ...onDemand<WizardDraftOperations>(
+      async () => (await import("./wizard-drafts.js")).wizardDraftOperations(run),
+      ["listWizardDrafts", "readWizardDraft", "saveWizardDraft", "deleteWizardDraft"],
     ),
     // Volunteers and their hours (T-142e, D-338).
     ...onDemand<VolunteerOperations>(

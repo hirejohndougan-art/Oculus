@@ -1,0 +1,346 @@
+/**
+ * "Add a person" (T-138g, D-386): the first wizard on the framework (T-179,
+ * D-385). Who it is (a person, a family or an organization), the name in
+ * its parts (written in the order DACS and the Library of Congress use, as
+ * the record editor's name composer does), then the few questions the
+ * site's agent template asks that matter most at the start (its required
+ * fields, the dates of existence, the history or biography, occupations),
+ * then the review with a check for people of a similar name already here.
+ * Saved as a draft agent record through `POST /api/records`, like the full
+ * form, so the server's checks, approval step and change log apply.
+ */
+import { useNavigate, useSearchParams } from "react-router";
+import { api } from "../api";
+import { Note, TextLink } from "../components/ui";
+import { FieldInput } from "../records/FieldInput";
+import { Choice, TextInput } from "../records/controls";
+import {
+  AGENT_TYPES,
+  formValueOf,
+  newDraft,
+  recordDraft,
+  storedValueOf,
+  valueText,
+  type Draft,
+  type FieldDefinition,
+  type FieldTemplate,
+  type FormValue,
+} from "../records/model";
+import { EMPTY_NAME_PARTS, composeName, type NameParts } from "../records/nameParts";
+import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queries";
+import styles from "../records/Records.module.css";
+import { Wizard, type PossibleDuplicate } from "./Wizard";
+import { stepsFromTemplate, type WizardStep } from "./model";
+
+export const ADD_PERSON = "add-person";
+
+export interface PersonAnswers {
+  readonly agentType: string;
+  readonly parts: NameParts;
+  readonly fields: Readonly<Record<string, FormValue>>;
+}
+
+const TYPE_LABELS: Readonly<Record<string, string>> = {
+  person: "A person",
+  family: "A family",
+  organization: "An organization (a business, a church, a club, a school)",
+};
+
+const KIND_STEP: WizardStep = {
+  key: "kind",
+  question: "Is this a person, a family or an organization?",
+  why: "It decides how the name is written and which details are asked for.",
+  required: true,
+  allowNotSure: false,
+};
+
+const NAME_STEP: WizardStep = {
+  key: "name",
+  question: "What is the name?",
+  why: "The name is written in the order the Library of Congress uses, so it sorts and matches with other collections. It is public once the record is published.",
+  required: true,
+  allowNotSure: false,
+};
+
+/** The template fields asked about at the start: required ones, dates, history, occupations. */
+export function askedAtStart(field: FieldDefinition): boolean {
+  if (field.required) return true;
+  const words = `${field.key} ${field.label}`.toLowerCase();
+  return field.kind === "date" || /histor|biograph|occupation|function/.test(words);
+}
+
+/** The site's template for people: the agent record type's, else the first for agents. */
+export function personTemplate(
+  templates: readonly { readonly key: string; readonly template: FieldTemplate }[],
+  types: readonly { readonly kind: string; readonly defaultTemplateKey: string }[],
+): FieldTemplate | undefined {
+  const forAgents = templates.filter((t) => t.template.appliesTo.includes("agent"));
+  const typed = types.find((t) => t.kind === "agent");
+  return (
+    forAgents.find((t) => t.key === typed?.defaultTemplateKey)?.template ??
+    forAgents.find((t) => t.key === "isaar-cpf-agent")?.template ??
+    forAgents[0]?.template
+  );
+}
+
+export function personSteps(template: FieldTemplate): WizardStep[] {
+  return [KIND_STEP, NAME_STEP, ...stepsFromTemplate(template, { only: askedAtStart })];
+}
+
+function emptyAnswers(template: FieldTemplate): PersonAnswers {
+  const fields: Record<string, FormValue> = {};
+  for (const f of template.fields) fields[f.key] = formValueOf(f, undefined);
+  return { agentType: "person", parts: EMPTY_NAME_PARTS, fields };
+}
+
+/** Stored answers read back, or undefined when they aren't this wizard's shape. */
+export function decodePerson(raw: unknown, template: FieldTemplate): PersonAnswers | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const a = raw as Record<string, unknown>;
+  if (typeof a.agentType !== "string" || !(AGENT_TYPES as readonly string[]).includes(a.agentType))
+    return undefined;
+  if (typeof a.parts !== "object" || a.parts === null) return undefined;
+  const p = a.parts as Record<string, unknown>;
+  const parts = { ...EMPTY_NAME_PARTS };
+  for (const k of Object.keys(EMPTY_NAME_PARTS) as (keyof NameParts)[]) {
+    const v = p[k];
+    if (v !== undefined && typeof v !== "string") return undefined;
+    if (typeof v === "string") (parts as Record<string, string>)[k] = v.slice(0, 2000);
+  }
+  const empty = emptyAnswers(template);
+  const fields: Record<string, FormValue> = { ...empty.fields };
+  const stored = typeof a.fields === "object" && a.fields !== null ? a.fields : {};
+  for (const f of template.fields) {
+    const v = (stored as Record<string, unknown>)[f.key];
+    // Back through the form's own reading of a stored value: a wrong shape becomes empty.
+    if (v !== undefined) fields[f.key] = formValueOf(f, storedValueOf(f, v as FormValue));
+  }
+  return { agentType: a.agentType, parts, fields };
+}
+
+/** The draft record the answers make; "not sure" answers are left empty, never guessed. */
+export function personDraft(
+  answers: PersonAnswers,
+  notSure: readonly string[],
+  template: FieldTemplate,
+  steps: readonly WizardStep[],
+): Draft {
+  const base = newDraft("agent", template);
+  const fields: Record<string, FormValue> = { ...base.fields };
+  for (const f of template.fields) {
+    const step = steps.find((s) => s.fieldKey === f.key);
+    const unsure = step !== undefined && notSure.includes(step.key);
+    fields[f.key] = unsure
+      ? formValueOf(f, undefined)
+      : (answers.fields[f.key] ?? fields[f.key] ?? "");
+  }
+  return {
+    ...base,
+    agentType: answers.agentType,
+    title: composeName(answers.agentType, answers.parts),
+    fields,
+  };
+}
+
+function NameStep(props: {
+  readonly answers: PersonAnswers;
+  readonly set: (a: PersonAnswers) => void;
+}) {
+  const { answers } = props;
+  const type = answers.agentType;
+  const part = (key: keyof NameParts) => (value: string) => {
+    props.set({ ...answers, parts: { ...answers.parts, [key]: value } });
+  };
+  const name = composeName(type, answers.parts);
+  return (
+    <>
+      <TextInput
+        label={type === "person" ? "Surname, or the one name they went by" : "Name"}
+        value={answers.parts.name}
+        onChange={part("name")}
+        maxLength={300}
+        isRequired
+      />
+      {type === "person" ? (
+        <>
+          <TextInput
+            label="Forenames"
+            value={answers.parts.forenames}
+            onChange={part("forenames")}
+            maxLength={300}
+          />
+          <TextInput
+            label="Title or epithet, if any"
+            help="Jr., Captain, Dr."
+            value={answers.parts.title}
+            onChange={part("title")}
+            maxLength={300}
+          />
+        </>
+      ) : null}
+      {type === "organization" ? (
+        <TextInput
+          label="Subordinate units, if any"
+          help="One per line, from the highest down."
+          value={answers.parts.subordinate}
+          onChange={part("subordinate")}
+          multiline
+        />
+      ) : null}
+      {type === "person" ? null : (
+        <TextInput
+          label="Place, if it tells them apart"
+          value={answers.parts.place}
+          onChange={part("place")}
+          maxLength={300}
+        />
+      )}
+      <TextInput
+        label="Dates in the name, if any"
+        help="Leave out a living person's birth date: the name is public once published."
+        value={answers.parts.dates}
+        onChange={part("dates")}
+        maxLength={300}
+      />
+      <p aria-live="polite">
+        {name === "" ? (
+          "Type the name to see how it will read."
+        ) : (
+          <>
+            Reads: <strong>{name}</strong>
+          </>
+        )}
+      </p>
+    </>
+  );
+}
+
+export function AddPerson(props: { readonly siteId: string }) {
+  const { siteId } = props;
+  const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const draftParam = search.get("draft");
+  const abilities = useSiteAbilities(siteId);
+  const templates = useTemplates(siteId);
+  const types = useRecordTypes(siteId);
+
+  if (abilities.isPending || templates.isPending || types.isPending) {
+    return <p role="status">Loading…</p>;
+  }
+  if (abilities.data?.createKinds.includes("agent") !== true) {
+    return (
+      <>
+        <h1 className={styles.pageTitle}>Add a person</h1>
+        <Note tone="blue">Your role on this site doesn&apos;t include making records.</Note>
+      </>
+    );
+  }
+  const template = personTemplate(templates.data ?? [], types.data ?? []);
+  if (template === undefined) {
+    return (
+      <>
+        <h1 className={styles.pageTitle}>Add a person</h1>
+        <Note tone="amber">
+          There is no template for people, families and organizations yet. A system manager can add
+          one from the standard &ldquo;Person, family or organization&rdquo; preset under Settings,
+          Templates.
+        </Note>
+        <TextLink href={`/sites/${siteId}/wizards`}>← Wizards</TextLink>
+      </>
+    );
+  }
+  const steps = personSteps(template);
+  const fieldOf = (step: WizardStep) => template.fields.find((f) => f.key === step.fieldKey);
+
+  return (
+    <Wizard<PersonAnswers>
+      key={draftParam ?? "new"}
+      siteId={siteId}
+      wizard={ADD_PERSON}
+      title="Add a person"
+      lead="A person, family or organization that records can name: as a creator, a donor, a sitter in a photograph. One question at a time; you can stop and pick it up later."
+      steps={steps}
+      initial={emptyAnswers(template)}
+      draftId={draftParam ?? undefined}
+      decode={(raw) => decodePerson(raw, template)}
+      encode={(a) => ({
+        agentType: a.agentType,
+        parts: a.parts,
+        fields: Object.fromEntries(
+          template.fields
+            .map((f) => [f.key, storedValueOf(f, a.fields[f.key])] as const)
+            .filter(([, v]) => v !== undefined),
+        ),
+      })}
+      label={(a) => composeName(a.agentType, a.parts) || "A new person"}
+      renderStep={(step, answers, set) => {
+        if (step.key === KIND_STEP.key) {
+          return (
+            <Choice
+              label="Who is it?"
+              value={answers.agentType}
+              onChange={(v) => {
+                set({ ...answers, agentType: v === "" ? "person" : v });
+              }}
+              options={AGENT_TYPES.map((t) => ({ id: t, label: TYPE_LABELS[t] ?? t }))}
+            />
+          );
+        }
+        if (step.key === NAME_STEP.key) return <NameStep answers={answers} set={set} />;
+        const field = fieldOf(step);
+        if (field === undefined) return null;
+        return (
+          <FieldInput
+            field={field}
+            value={answers.fields[field.key] ?? formValueOf(field, undefined)}
+            onChange={(v) => {
+              set({ ...answers, fields: { ...answers.fields, [field.key]: v } });
+            }}
+            onBlur={() => undefined}
+            errors={undefined}
+            inherited={undefined}
+            siteId={siteId}
+            isReadOnly={false}
+          />
+        );
+      }}
+      answerText={(step, a) => {
+        if (step.key === KIND_STEP.key) return TYPE_LABELS[a.agentType] ?? a.agentType;
+        // The name step is answered once the surname (or the one name) is given.
+        if (step.key === NAME_STEP.key) {
+          return a.parts.name.trim() === "" ? "" : composeName(a.agentType, a.parts);
+        }
+        const field = fieldOf(step);
+        return field === undefined ? "" : valueText(storedValueOf(field, a.fields[field.key]));
+      }}
+      checkDuplicates={async (a) => {
+        const name = a.parts.name.trim();
+        if (name === "") return [];
+        const query = new URLSearchParams({ kind: "agent", q: name.slice(0, 200), limit: "10" });
+        const reply = await api<{
+          authorities: readonly { recordId: string; title: string }[];
+        }>(`/api/authorities?${query.toString()}`, { site: siteId });
+        return reply.authorities.map((r): PossibleDuplicate => ({
+          id: r.recordId,
+          title: r.title,
+          href: `/sites/${siteId}/authorities/${r.recordId}`,
+        }));
+      }}
+      fullForm={(a, notSure) => {
+        void navigate(`/sites/${siteId}/records/new`, {
+          state: { fromWizard: personDraft(a, notSure, template, steps) },
+        });
+      }}
+      save={async (a, notSure) => {
+        const draft = personDraft(a, notSure, template, steps);
+        const saved = await api<{ record: { id: string } }>("/api/records", {
+          method: "POST",
+          body: { record: recordDraft(draft, template) },
+          site: siteId,
+        });
+        return { title: draft.title, href: `/sites/${siteId}/authorities/${saved.record.id}` };
+      }}
+      nextLabel="Save and add another"
+    />
+  );
+}

@@ -1,5 +1,5 @@
 // Making a system manager needs a second one while there are two (S-290,
-// D-388, migration 0423): the only system manager makes a second alone;
+// D-388, migration 0426): the only system manager makes a second alone;
 // after that one asks and a different one, of a week's standing, confirms by
 // making them one with their own code; the one who asked can't confirm, a
 // request can be cancelled, and every active system manager is told when one
@@ -256,7 +256,7 @@ describe("making a system manager with two (S-290)", () => {
   });
 });
 
-describe("the database's guard on a second system manager (0423)", () => {
+describe("the database's guard on a second system manager (0426)", () => {
   it("refuses a grant with the maker's own pass but no confirmed request, for every writer", async () => {
     await signIn("root", w.root);
     const factor = await w.db.rows<{ id: string }>(sql`
@@ -307,7 +307,7 @@ describe("the database's guard on a second system manager (0423)", () => {
     ).rejects.toMatchObject({ constraint: "system_manager_grant_requests_once" });
   });
 
-  it("has every 0423 trigger enabled ALWAYS", async () => {
+  it("has every 0426 trigger enabled ALWAYS", async () => {
     const rows = await w.db.rows<{ enabled: string }>(sql`
       SELECT tgenabled AS enabled FROM pg_catalog.pg_trigger
       WHERE tgname LIKE 'system_manager_grant_requests_%'`);

@@ -35,7 +35,10 @@ import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
 import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
 import { SITE_FOOTER_CREDIT_TABLE_PRIVILEGES } from "./site-footer-credit.js";
 import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
-import { RECORD_SITE_SHOWING_TABLE_PRIVILEGES } from "./record-site-showings.js";
+import {
+  HIDDEN_ASSET_TABLE_PRIVILEGES,
+  RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
+} from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
@@ -198,6 +201,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   memberships: ["INSERT", "UPDATE"],
   // Saved sets of records (T-147a, D-353): made, changed and deleted by their owners.
   record_sets: ["INSERT", "UPDATE", "DELETE"],
+  // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
+  wizard_drafts: ["INSERT", "UPDATE", "DELETE"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
@@ -247,6 +252,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // A published record shown on more of its organization's sites (T-122,
   // D-288): shown by INSERT, stopped by DELETE; the log insert only.
   ...RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
+  // Assets hidden from the public (T-132a, D-391): hidden by INSERT, shown
+  // by DELETE; the log insert only.
+  ...HIDDEN_ASSET_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place

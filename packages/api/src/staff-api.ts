@@ -321,6 +321,14 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
+/** Unfinished wizards' routes (T-179), their module loaded on first use. */
+export const WIZARD_DRAFT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/wizard-drafts" },
+  { method: "GET", path: "/api/wizard-drafts/:id" },
+  { method: "PUT", path: "/api/wizard-drafts/:id" },
+  { method: "DELETE", path: "/api/wizard-drafts/:id" },
+] as const);
+
 /** Saved sets' routes (T-147a), their module loaded on first use. */
 export const RECORD_SET_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sets" },
@@ -3236,6 +3244,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(RECORD_SET_ROUTES, async () =>
       (await import("./record-sets-api.js")).recordSetApiRoutes({ service, log, signedIn }),
     ),
+    // Unfinished wizards (T-179, D-385).
+    ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
+      (await import("./wizard-drafts-api.js")).wizardDraftApiRoutes({ service, log, signedIn }),
+    ),
     // Merging authorities, and undoing a merge (T-138d1, D-315).
     ...lazyRoutes(AUTHORITY_MERGE_ROUTES, async () =>
       (await import("./authority-merge-api.js")).authorityMergeApiRoutes({
@@ -4032,6 +4044,29 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const result = await service.stopShowingOnSite(context, recordId(request), {
           siteId: request.params.siteId ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // A digital asset's files hidden from the public (T-132a, D-391): the
+    // service decides who may hide or show; an asset out of sight is 404.
+    {
+      method: "GET",
+      path: "/api/records/:id/hidden",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.assetHidden(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/hidden",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["hidden"], reply);
+        if (extra) return extra;
+        const result = await service.setAssetHidden(context, recordId(request), {
+          hidden: body.hidden,
         });
         return answer(result, reply, (value) => value);
       }),

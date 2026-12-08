@@ -46,6 +46,8 @@ import {
   SiteAuthority,
   SiteDataCleaning,
   SiteLinkNames,
+  SiteWizards,
+  SiteAddPerson,
   SiteEadImport,
   SiteRecord,
   SiteRapidEntry,
@@ -73,6 +75,8 @@ import { ContainerScreen } from "./storage/Container";
 import { ShelfReportScreen } from "./storage/ShelfReport";
 import { BoxesScreen } from "./storage/Boxes";
 import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
+import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
+import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -224,6 +228,9 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
           { path: "sites/:siteId/link-names", element: <SiteLinkNames /> },
+          // Guided wizards, and the person's unfinished ones (T-179).
+          { path: "sites/:siteId/wizards", element: <SiteWizards /> },
+          { path: "sites/:siteId/wizards/add-person", element: <SiteAddPerson /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           { path: "sites/:siteId/records/:recordId/rapid-entry", element: <SiteRapidEntry /> },
           // Items shared with the site (T-041e).
@@ -255,6 +262,19 @@ export const ROUTES: RouteObject[] = [
           { path: "loans/overdue", element: <OverdueLoans /> },
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
+          // The reading room: researchers and checkouts (T-198e).
+          { path: "researchers", element: <Researchers /> },
+          { path: "researchers/:researcherId", element: <ResearcherScreen /> },
+          { path: "checkouts", element: <Checkouts /> },
+          // Intake and object exit, with printable receipts (T-168c).
+          { path: "intakes", element: <MovementList kind="intake" /> },
+          { path: "intakes/new", element: <MovementScreen kind="intake" isNew /> },
+          { path: "intakes/:movementId", element: <MovementScreen kind="intake" /> },
+          { path: "intakes/:movementId/receipt", element: <MovementReceipt kind="intake" /> },
+          { path: "exits", element: <MovementList kind="exit" /> },
+          { path: "exits/new", element: <MovementScreen kind="exit" isNew /> },
+          { path: "exits/:movementId", element: <MovementScreen kind="exit" /> },
+          { path: "exits/:movementId/receipt", element: <MovementReceipt kind="exit" /> },
           { path: "exhibitions", element: <ExhibitionList /> },
           { path: "exhibitions/new", element: <ExhibitionScreen isNew /> },
           { path: "exhibitions/:exhibitionId", element: <ExhibitionScreen /> },

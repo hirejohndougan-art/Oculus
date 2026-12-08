@@ -39,6 +39,7 @@
  * or values, and never another organization's keys.
  */
 import { types } from "node:util";
+import { isArtifactIconId } from "./artifact-icons.js";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData, shown, type JsonValue, type ReadLimits } from "./plain-data.js";
 import {
@@ -80,6 +81,11 @@ export interface RecordType {
   /** The record kind every record of this type has. */
   readonly kind: RecordKind;
   /**
+   * The artifact icon (T-124i) shown for records of this type, one of the
+   * library's ids. Left out, the icon is guessed from the type's label.
+   */
+  readonly icon?: string;
+  /**
    * The key of the template a new record of this type follows. It must be
    * one of the organization's templates, and apply to `kind`.
    */
@@ -112,6 +118,7 @@ const TYPE_KEYS: ReadonlySet<string> = new Set([
   "label",
   "description",
   "kind",
+  "icon",
   "defaultTemplateKey",
 ]);
 
@@ -206,6 +213,13 @@ export function readRecordType(input: unknown): Validated<RecordType> {
           `This can be at most ${String(MAX_HELP_LENGTH)} characters.`,
         );
       }
+    }
+    if (t.icon !== undefined && (typeof t.icon !== "string" || !isArtifactIconId(t.icon))) {
+      issues.add(
+        ["icon"],
+        "invalid_icon",
+        "This must be the ID of one of the icons, or be left out.",
+      );
     }
     if (!isRecordKind(t.kind)) {
       issues.add(["kind"], "invalid_kind", `Kind must be one of: ${RECORD_KINDS.join(", ")}.`);

@@ -198,9 +198,9 @@ const COVERED = [
   // second_step_email_codes' purpose checks with `enrol`: the test below
   // keeps the passes through it.
   "0422_set_up_from_account.sql",
-  // 0423 (S-290, O1) rewrites people_events' kind check with the grant
+  // 0426 (S-290, O1; built as 0423) rewrites people_events' kind check with the grant
   // request kinds, wider: the seed's events pass through it.
-  "0423_system_manager_grant_requests.sql",
+  "0426_system_manager_grant_requests.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

@@ -219,6 +219,12 @@ export interface FileReplyInput {
    */
   readonly browserCache?: "short" | "day";
   /**
+   * S-258: a public card the web server may keep a copy of (the route has
+   * checked the site is open to everyone); sets the front's internal
+   * `x-oculus-card-copy` header, which never leaves the front.
+   */
+  readonly webServerCopy?: boolean;
+  /**
    * T-141a (D-356): the request's `Range` and `If-Range` headers, for a
    * route that lets a recording be played and sought. Honoured only for a
    * `RANGE_TYPES` file shown inline; every such reply then says
@@ -449,6 +455,7 @@ export function fileReply(input: FileReplyInput): FileReply {
     ...(inline && essence === "image/svg+xml"
       ? { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" }
       : {}),
+    ...(input.webServerCopy === true ? { "x-oculus-card-copy": "1" } : {}),
   });
   const ended: unknown = input.ended;
   if (ended !== undefined && typeof ended !== "function") {

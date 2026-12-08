@@ -28,7 +28,7 @@ Next to each backup in **Latest backups**, **Download** asks for your password a
 
 - works in your browser only (it is useless to anyone you might pass it to);
 - must be started within 15 minutes, and then works for 6 hours, long enough for a large backup over a slow connection;
-- downloads the backup in parts (smaller on shared hosting, up to 128 MB elsewhere), so a host's memory and time limits don't cut off a large one. Download every part into the same folder. A part that stops halfway can be downloaded again, up to three times; after that, make a new link.
+- downloads the backup in parts (smaller on shared hosting, up to 128 MB elsewhere), so a host's memory and time limits don't cut off a large one. Download every part into the same folder. A part that stops halfway can be downloaded again, up to three times; after that, make a new link. The backups list says how many parts each backup is before you make its link. **Download all N parts** fetches them one after another in this browser: where the browser allows it (Chrome, Edge) you pick a folder once and every part is saved there; elsewhere each part is saved as a download (the browser may ask once to allow several). Keep the page open until it says all are saved; if it stops, **Carry on from part N** picks up where it stopped. Each part's own link is still listed, under **Or one part at a time**.
 
 Every link made and every download is in the change log (People › Audit trail).
 

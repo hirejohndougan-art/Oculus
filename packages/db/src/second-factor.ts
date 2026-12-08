@@ -3230,7 +3230,7 @@ export async function makeSystemManagerWithSecondStep(
         "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this, or reset yours first so that you set up an app of your own.",
       );
     }
-    // S-290 (D-388, 0423): while another active system manager exists, this
+    // S-290 (D-388, 0426): while another active system manager exists, this
     // confirms an open request a different one asked for; without one, ask.
     const second = await grantRequestFor(db, admin.user_id, targetUserId);
     if (second === "ask") {
@@ -3365,7 +3365,7 @@ class NotMadeSystemManager extends Error {}
  * confirming the open request about them (`{ requestId }`), which someone
  * else asked for (`own_request`) at least a week after the maker became
  * one (`too_new`, as 0339's confirmer), or `ask` when none is open. The
- * database checks it again (0423).
+ * database checks it again (0426).
  */
 async function grantRequestFor(
   q: Queryable,

@@ -28,6 +28,19 @@ describe("lookupUrl and lookupWords", () => {
     }
   });
 
+  it("VIAF and GNIS: one fixed HTTPS address each, the words in one parameter (S-250)", () => {
+    const v = lookupUrl("viaf", "Twain, Mark");
+    expect(v.href).toBe("https://viaf.org/viaf/AutoSuggest?query=Twain%2C+Mark");
+    const g = lookupUrl("gnis", "Dickinson Bayou&layers=0#x");
+    expect(g.host).toBe("carto.nationalmap.gov");
+    expect(g.pathname).toBe("/arcgis/rest/services/geonames/MapServer/find");
+    expect(g.searchParams.get("searchText")).toBe("Dickinson Bayou&layers=0#x");
+    expect(g.searchParams.get("layers")).toBe("1,2,3,5,6,7,10,12,13,14");
+    expect(g.searchParams.get("contains")).toBe("false");
+    expect(g.hash).toBe("");
+    expect(LOOKUP_HOSTS).toEqual(expect.arrayContaining(["viaf.org", "carto.nationalmap.gov"]));
+  });
+
   it("words can't change the address", () => {
     const u = lookupUrl("lcnaf", "x&count=999#frag/../../evil?a=b");
     expect(u.host).toBe("id.loc.gov");
@@ -39,7 +52,9 @@ describe("lookupUrl and lookupWords", () => {
 
   it("only known sources and plain words of a sensible length", () => {
     expect(isLookupSource("lcnaf")).toBe(true);
-    for (const bad of ["viaf", "LCNAF", "__proto__", "", 1, null])
+    expect(isLookupSource("viaf")).toBe(true);
+    expect(isLookupSource("gnis")).toBe(true);
+    for (const bad of ["viafx", "LCNAF", "__proto__", "", 1, null])
       expect(isLookupSource(bad)).toBe(false);
     expect(lookupWords("  Smith,   John \n")).toBe("Smith, John");
     for (const bad of ["", "   ", "x".repeat(MAX_LOOKUP_WORDS + 1), "a\u0000b", "a‮b", 5, null]) {
@@ -86,6 +101,85 @@ describe("lookupResults", () => {
         description: "city in Texas",
       },
     ]);
+  });
+
+  it("reads VIAF's AutoSuggest: heading, name type and the cluster URI", () => {
+    const answer = {
+      query: "twain",
+      result: [
+        { term: "Twain, Mark, 1835-1910", nametype: "personal", viafid: "50566653", score: "9" },
+        { term: "dup", viafid: "50566653" },
+        { term: "no id", nametype: "personal" },
+        { term: "bad id", viafid: "../evil" },
+        { term: "num", viafid: 12345 },
+      ],
+    };
+    expect(lookupResults("viaf", answer)).toEqual([
+      {
+        label: "Twain, Mark, 1835-1910",
+        uri: "http://viaf.org/viaf/50566653",
+        description: "personal",
+      },
+      { label: "num", uri: "http://viaf.org/viaf/12345" },
+    ]);
+  });
+
+  it("reads GNIS's find answer: name, feature id as USGS's summary page, class and place", () => {
+    const answer = {
+      results: [
+        {
+          layerId: 6,
+          attributes: {
+            gaz_id: 1331468,
+            gaz_name: "Dickinson Bayou",
+            gaz_featureclass: "Stream",
+            county_name: "Galveston",
+            state_alpha: "TX",
+          },
+        },
+        { attributes: { GAZ_ID: "2", GAZ_NAME: "Dickinson" } },
+        { attributes: { gaz_id: "x1", gaz_name: "bad id" } },
+        { attributes: { gaz_id: 123456789, gaz_name: "too long id" } },
+        { attributes: { gaz_id: 5, gaz_name: "bad‮label" } },
+        { attributes: { gaz_id: 1331468, gaz_name: "dup" } },
+      ],
+    };
+    const out = lookupResults("gnis", answer);
+    expect(out).toEqual([
+      {
+        label: "Dickinson Bayou",
+        uri: "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1331468",
+        description: "Stream, Galveston County, TX",
+      },
+      {
+        label: "Dickinson",
+        uri: "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/2",
+      },
+    ]);
+    const [first] = out;
+    const checked = validateControlledTerm({
+      label: first?.label,
+      uri: first?.uri,
+      vocabulary: "gnis",
+    });
+    expect(checked.ok ? [] : checked.issues).toEqual([]);
+  });
+
+  it("VIAF and GNIS answers of the wrong shape give nothing", () => {
+    for (const bad of [
+      null,
+      "x",
+      1,
+      [],
+      {},
+      { result: "x" },
+      { results: {} },
+      { result: [null, 1] },
+      { results: [{ attributes: null }] },
+    ]) {
+      expect(lookupResults("viaf", bad)).toEqual([]);
+      expect(lookupResults("gnis", bad)).toEqual([]);
+    }
   });
 
   it("drops results whose URI isn't in the source's own namespace", () => {
