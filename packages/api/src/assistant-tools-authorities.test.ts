@@ -61,9 +61,9 @@ async function tool(
   return t.run(w.service, context, input);
 }
 
-function value<T>(out: ToolOutcome): T {
+function value(out: ToolOutcome): unknown {
   if (!out.ok) throw new Error(JSON.stringify(out));
-  return out.value as T;
+  return out.value;
 }
 
 interface Listed {
@@ -75,7 +75,7 @@ interface Listed {
 
 describe("list_presets and install_preset (S-371a)", () => {
   it("lists the presets, the place preset among them, none installed yet", async () => {
-    const listed = value<Listed[]>(await tool("list_presets", {}));
+    const listed = value(await tool("list_presets", {})) as Listed[];
     const place = listed.find((p) => p.key === "place-authority");
     expect(place?.appliesTo).toEqual(["place"]);
     expect(place?.installed).toBe(false);
@@ -91,7 +91,7 @@ describe("list_presets and install_preset (S-371a)", () => {
   it("refuses someone who may not change templates, and changes nothing", async () => {
     const refused = await tool("install_preset", { preset: "place-authority" }, w.cataloger);
     expect(refused.ok).toBe(false);
-    const listed = value<Listed[]>(await tool("list_presets", {}));
+    const listed = value(await tool("list_presets", {})) as Listed[];
     expect(listed.find((p) => p.key === "place-authority")?.installed).toBe(false);
   });
 
@@ -101,31 +101,32 @@ describe("list_presets and install_preset (S-371a)", () => {
   });
 
   it("installs the agent and place templates with their mappings, once", async () => {
-    const agent = value<{ key: string; mappingVersion: number }>(
-      await tool("install_preset", { preset: "isaar-cpf-agent" }),
-    );
+    const agent = value(await tool("install_preset", { preset: "isaar-cpf-agent" })) as {
+      key: string;
+      mappingVersion: number;
+    };
     expect(agent.key).toBe("isaar-cpf-agent");
     expect(agent.mappingVersion).toBeGreaterThan(0);
-    const place = value<{ key: string; mappingVersion: number }>(
+    const place = value(
       await tool("install_preset", { preset: "place-authority", label: "Places" }),
-    );
+    ) as { key: string; mappingVersion: number };
     expect(place.key).toBe("place-authority");
     expect(place.mappingVersion).toBeGreaterThan(0);
     const again = await tool("install_preset", { preset: "place-authority" });
     expect(again.ok ? "" : again.code).toBe("template_exists");
-    const listed = value<Listed[]>(await tool("list_presets", {}));
+    const listed = value(await tool("list_presets", {})) as Listed[];
     expect(listed.find((p) => p.key === "place-authority")?.installed).toBe(true);
     // Under another key too: a second copy is a new template.
-    const copy = value<{ key: string }>(
+    const copy = value(
       await tool("install_preset", { preset: "place-authority", key: "places-two" }),
-    );
+    ) as { key: string };
     expect(copy.key).toBe("places-two");
   });
 });
 
 describe("create_record and update_record with agentType, coordinates and links (S-371d)", () => {
   it("makes a person, a town and a building in the town, as drafts", async () => {
-    const person = value<{ recordId: string; version: number; record: Record<string, unknown> }>(
+    const person = value(
       await tool("create_record", {
         siteId: w.a1,
         draft: {
@@ -136,15 +137,15 @@ describe("create_record and update_record with agentType, coordinates and links 
           fields: { dates_of_existence: "XXXX" },
         },
       }),
-    );
+    ) as { recordId: string; version: number; record: Record<string, unknown> };
     expect(person.record.agentType).toBe("person");
-    const town = value<{ recordId: string }>(
+    const town = value(
       await tool("create_record", {
         siteId: w.a1,
         draft: { kind: "place", title: "Example Town", templateKey: "place-authority", fields: {} },
       }),
-    );
-    const checked = value<unknown>(
+    ) as { recordId: string };
+    const checked = value(
       await tool("check_record", {
         siteId: w.a1,
         draft: {
@@ -157,7 +158,7 @@ describe("create_record and update_record with agentType, coordinates and links 
       }),
     );
     expect(checked).toBeDefined();
-    const depot = value<{ recordId: string; version: number; record: Record<string, unknown> }>(
+    const depot = value(
       await tool("create_record", {
         siteId: w.a1,
         draft: {
@@ -171,23 +172,24 @@ describe("create_record and update_record with agentType, coordinates and links 
           },
         },
       }),
-    );
+    ) as { recordId: string; version: number; record: Record<string, unknown> };
     expect(depot.record.coordinates).toEqual({ lat: 29.46, lng: -95.05 });
     // The organization becomes a family through update_record, kept as read otherwise.
-    const read = value<{ record: Record<string, unknown>; version: number }>(
-      await tool("read_record", { recordId: person.recordId }),
-    );
-    const changed = value<{ version: number }>(
+    const read = value(await tool("read_record", { recordId: person.recordId })) as {
+      record: Record<string, unknown>;
+      version: number;
+    };
+    const changed = value(
       await tool("update_record", {
         recordId: person.recordId,
         expectedVersion: read.version,
         draft: { ...read.record, agentType: "family", title: "Example family" },
       }),
-    );
+    ) as { version: number };
     expect(changed.version).toBeGreaterThan(read.version);
-    const after = value<{ record: Record<string, unknown> }>(
-      await tool("read_record", { recordId: person.recordId }),
-    );
+    const after = value(await tool("read_record", { recordId: person.recordId })) as {
+      record: Record<string, unknown>;
+    };
     expect(after.record.agentType).toBe("family");
   });
 
@@ -213,7 +215,7 @@ describe("create_record and update_record with agentType, coordinates and links 
       },
     });
     expect(wrongType.ok).toBe(false);
-    const person = value<{ recordId: string }>(
+    const person = value(
       await tool("create_record", {
         siteId: w.a1,
         draft: {
@@ -224,7 +226,7 @@ describe("create_record and update_record with agentType, coordinates and links 
           fields: { dates_of_existence: "XXXX" },
         },
       }),
-    );
+    ) as { recordId: string };
     const badLink = await tool("create_record", {
       siteId: w.a1,
       draft: {
