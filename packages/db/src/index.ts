@@ -147,6 +147,7 @@ export {
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_PUBLIC_SEARCH_QUERY,
   MAX_PUBLIC_SEARCH_TEXT,
+  MAX_PUBLIC_PAGE_TEXT,
 } from "./public-search.js";
 export type {
   FacetCount,
@@ -880,6 +881,7 @@ export {
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export {
   readPublicHiddenAsset,
+  readPublicPageTexts,
   readPublicRecordFiles,
   readSharedScanFiles,
 } from "./public-files.js";
@@ -892,7 +894,7 @@ export {
   listTopCollectionCandidates,
   representedCandidate,
 } from "./public-scans.js";
-export type { PublicFile, SharedScanHome } from "./public-files.js";
+export type { PublicFile, PublicPageText, SharedScanHome } from "./public-files.js";
 export {
   MAX_PENDING_LIST,
   MAX_PENDING_REQUEST_BYTES,

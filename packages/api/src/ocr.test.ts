@@ -1,0 +1,713 @@
+// OCR (T-117b, T-117e; D-384, D-401, D-402) against a fresh migrated
+// database and a throwaway files folder: page images noted as they are
+// added; the background pass reading them (with this machine's own
+// `tesseract` when it has one, a stand-in otherwise) as machine text that
+// never replaces a person's; "Read the text" and a site's OCR languages and
+// who may use them; what the pass can't read, marked; the command run
+// without a shell or Oculus's environment; page text in staff search, only
+// for people who may see the record; and the public side: only pages
+// marked public, of files a site serves, through the public reader, on the
+// item page as "Text of this page". Every person, record and word is invented.
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, newSiteId, type UserId } from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  openDatabase,
+  publicOutputMarker,
+  publicTermCountsForStaff,
+  queueScan,
+  readPublicPageTexts,
+  recordScanResult,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import { createService, openFileStore, type FileStore } from "@oculus/service";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { makeGif, pngOf } from "../../service/src/images.fixtures.js";
+import { actorOf, grant } from "../../service/src/people.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { findTesseract, pagesFromTsv, readPageImage, type OcrResult } from "./ocr.js";
+import { readWantedTexts } from "./ocr-pass.js";
+import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
+import {
+  INC,
+  fullSession,
+  makeAs,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
+
+const ADMIN = "http://localhost";
+/** An invented typed line, "Invented ferry ledger 1921", as a 1-bit PNG. */
+const LEDGER = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAggAAABGAQAAAACBSlH7AAAC3ElEQVR42u2XsW4bRxCGvz0uwitkceHKCGhnizxAgjQuDGiLFHkM5xHSuoiGaZJOalJHj+HCxRlwwc55gAA5WQSiyjnRBrRUjjsp7kiJ5FmJqSoIt+DOkjv//rM78+/SKHdsGTuEHcIOYYfwP0PQwMvlYAIw+3gOxS0eG79pfairLR3oYDk4U1WNy2E8jD0tB1pdT1/lMGl79yEC58TESeTXrXey5N0lRy9uhvKRCIGJFedVtkXQPUDZTw/+DUKiWveHLxhneHi6gqBfulccn/rpSB7KSGaW+Zu51a+mP4cZaMapY/S5ZnwqhPY416KookdOzpEClZNzgPdzKoQIVyonqHClEjGtZ28to/74DdzRCz0oz74/qM7e0nt0EeVPfYaBWBdHz9NBGevisvE3xUZO5imB84QKgtgcyCwOKQGT4TxBTEa+cJquIzjnVH1ChFri2AITCjBMYcrv3tUSppQ3sqKjLnxwAIbQ0MrwBgBrIAdvTZOpjxPYdQRPnwQGiHB8XT4VUJICs+t163qtuFoOKXSlhEw2v3t0BT91VvdoAKDmCQAX2WLNmalW+oFD3SaClSYIrmP0TUw3CrXp9/ZIvoNDLYcJwGjjNdACCGPoa8Nm0fcq6nBHnQxRNhGyblkbdijNceKiSydny0QbV6mV20UB+SIqZbMzALzpQDBlVlQAfQpZ5E3LQzPIYdg+fh8jr7o4ZEsrj3WrRrDvAXxZIcWSQ72aDgu/ypRlc6zyJALDupWUtJ9MVdpC9ltWw9lqOiwQhG+/BuY/jNzD+8C9XBoi+qMN332TvfR925zhvfvpNOtAsIQHgDM8dRbIewA5OGskOEOwrbrkdkM821Y3H+9UD1VVf2nuF1V9rXPVyzN93U5cv6DMbf8vZv3WuPpkMrzb3a1Mtrv9zZ3fD3FhWBl/eJnb9sHWrTG3n5VbcVgeXA//z5O62vOl9ZfdLorde3KHsEP4DyP8DVaPaMO9V/pnAAAAAElFTkSuQmCC",
+  "base64",
+);
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let filesDir: string;
+let tempRoot: string;
+let store: FileStore;
+let staff: FastifyInstance;
+const tokens: Record<string, string> = {};
+const ids: Record<string, string> = {};
+/** This machine's own Tesseract, when it has one with English. */
+let realEngine = false;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+const assetDraft = (title: string, mediaType = "image/png") => ({
+  kind: "digital_asset",
+  mediaType,
+  title,
+  templateKey: "t-asset",
+  fields: { rights: { uri: INC } },
+});
+
+function send(
+  method: string,
+  url: string,
+  as: string | undefined,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
+  const token = as === undefined ? undefined : tokens[as];
+  return staff.inject({
+    method: method as "GET",
+    url,
+    headers: {
+      host: "localhost",
+      origin: ADMIN,
+      ...(token === undefined ? {} : { cookie: `${OCULUS_COOKIES.session}=${token}` }),
+      ...(token === undefined || method === "GET"
+        ? {}
+        : { [CSRF_HEADER]: csrfTokenFor(token) ?? "" }),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...headers,
+    },
+    ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+  });
+}
+
+async function upload(record: string, body: Buffer, name: string): Promise<string> {
+  const r = await staff.inject({
+    method: "POST",
+    url: `/api/records/${record}/files`,
+    headers: {
+      host: "localhost",
+      origin: ADMIN,
+      cookie: `${OCULUS_COOKIES.session}=${tokens.root ?? ""}`,
+      [CSRF_HEADER]: csrfTokenFor(tokens.root ?? "") ?? "",
+      "content-type": "application/octet-stream",
+      "if-match": '"v1"',
+      [FILE_NAME_HEADER]: encodeURIComponent(name),
+    },
+    payload: body,
+  });
+  expect([200, 201], r.body).toContain(r.statusCode);
+  return r.json<{ file: { id: string } }>().file.id;
+}
+
+const textUrl = (asset: string, file: string) => `/api/records/${asset}/files/${file}/text`;
+
+async function note(fileId: string) {
+  const [row] = await w.db.rows<{
+    requested_by: string;
+    languages: string | null;
+    attempts: number;
+    problem: string | null;
+  }>(sql`SELECT requested_by, languages, attempts, problem FROM public.file_text_wanted
+         WHERE file_id = ${fileId}::uuid`);
+  return row;
+}
+
+async function pageRow(fileId: string) {
+  const [row] = await w.db.rows<{
+    text: string;
+    source: string;
+    engine: string | null;
+    confidence: number | null;
+    public: boolean;
+    version: number;
+    saved_by: string;
+    languages: string;
+  }>(sql`SELECT text, source, engine, confidence, public, version, saved_by, languages
+         FROM public.file_texts WHERE file_id = ${fileId}::uuid AND page = 1`);
+  return row;
+}
+
+/** A stand-in engine: answers `answer` for every page, and records what it was asked. */
+function standIn(answer: (languages: string) => OcrResult, languages = ["eng", "spa"]) {
+  const asked: string[] = [];
+  return {
+    asked,
+    engine: {
+      find: () => Promise.resolve({ version: "5.0.0", major: 5, languages }),
+      read: (_env: unknown, _path: string, langs: string) => {
+        asked.push(langs);
+        return Promise.resolve(answer(langs));
+      },
+    },
+  };
+}
+
+const pass = (engine?: ReturnType<typeof standIn>["engine"]) =>
+  readWantedTexts({
+    db: w.db,
+    store,
+    env: process.env,
+    tempRoot,
+    perPass: 20,
+    ...(engine === undefined ? {} : { engine }),
+  });
+
+/** Clears every note but those of `keep`, so a pass reads only what a test means. */
+async function onlyNotes(...keep: string[]): Promise<void> {
+  await w.db.execute(
+    sql`DELETE FROM public.file_text_wanted WHERE NOT (file_id = ANY (${keep}::uuid[]))`,
+  );
+}
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t117_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-t117-files-"));
+  tempRoot = mkdtempSync(join(tmpdir(), "oculus-t117-temp-"));
+  store = await openFileStore({ dir: filesDir, maxFileBytes: 8 * 1024 * 1024 });
+  const service = createService(w.db, { files: store });
+  expect(await service.bindFileStore()).toEqual({ ok: true });
+  staff = await buildServer({
+    env: { OCULUS_ORIGINS: ADMIN },
+    logger: false,
+    routes: staffApiRoutes({
+      db: w.db,
+      service,
+      files: store,
+      rateLimits: { write: 10_000, read: 10_000 },
+    }),
+  });
+  const scanner: UserId = await w.member(w.a, "Scanner");
+  await grant(w.service, w.root, w.a, { userId: scanner, role: "scanner", siteId: w.a1 });
+  for (const [name, user, org] of [
+    ["root", w.root, w.a],
+    ["manager", w.manager, w.a],
+    ["cataloger", w.cataloger, w.a],
+    ["reader", w.reader, w.a],
+    ["other", w.other, w.a],
+    ["stranger", w.stranger, w.b],
+    ["scanner", scanner, w.a],
+  ] as const) {
+    tokens[name] = (await fullSession(w.db, user, org)).token;
+  }
+  ok(
+    await w.service.saveDublinCoreMapping(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      "t-asset",
+      { entries: [{ field: "rights", term: "rights" }] },
+      { expectedVersion: 0 },
+    ),
+  );
+  ids.ledger = await makeAs(w, w.a, w.a1, assetDraft("An invented ferry ledger"));
+  const found = await findTesseract(process.env).catch(() => undefined);
+  realEngine = found !== undefined && found.major >= 4 && found.languages.includes("eng");
+}, 120_000);
+
+afterAll(async () => {
+  await staff.close();
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  rmSync(filesDir, { recursive: true, force: true });
+  rmSync(tempRoot, { recursive: true, force: true });
+});
+
+describe("page images wanting their text (T-117b)", () => {
+  it("notes page images and PDFs as they are added, and nothing else", async () => {
+    ids.page = await upload(ids.ledger ?? "", LEDGER, "ledger page.png");
+    expect(await note(ids.page)).toMatchObject({
+      requested_by: "system:ocr",
+      languages: null,
+      attempts: 0,
+      problem: null,
+    });
+    const textFile = await upload(ids.ledger ?? "", Buffer.from("An invented note."), "n.txt");
+    expect(await note(textFile)).toBeUndefined();
+    const svg = await upload(
+      ids.ledger ?? "",
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'),
+      "drawing.svg",
+    );
+    expect(await note(svg)).toBeUndefined();
+    const listed = await send("GET", textUrl(ids.ledger ?? "", ids.page), "reader");
+    expect(listed.statusCode, listed.body).toBe(200);
+    expect(listed.json()).toMatchObject({ pages: [], reading: { attempts: 0, problem: null } });
+  });
+
+  it("reads a noted page in the background as machine text, staff only, and drops the note", async () => {
+    await onlyNotes(ids.page ?? "");
+    const stand = standIn(() => ({
+      ok: true,
+      pages: [{ page: 1, text: "Invented ferry ledger 1921", confidence: 91 }],
+    }));
+    const done = await pass(realEngine ? undefined : stand.engine);
+    expect(done).toMatchObject({ read: 1, available: true });
+    const row = await pageRow(ids.page ?? "");
+    expect(row).toMatchObject({
+      source: "machine",
+      public: false,
+      version: 1,
+      saved_by: "system:ocr",
+      languages: "eng",
+    });
+    expect(row?.text.toLowerCase()).toContain("ferry ledger");
+    expect(row?.engine).toMatch(/^tesseract \d/);
+    expect(row?.confidence).toBeGreaterThan(0);
+    expect(await note(ids.page ?? "")).toBeUndefined();
+    const listed = await send("GET", textUrl(ids.ledger ?? "", ids.page ?? ""), "reader");
+    expect(listed.json()).toMatchObject({ pages: [{ page: 1, source: "machine" }], reading: null });
+    // A pass with nothing to read asks no command anything.
+    let asked = false;
+    await readWantedTexts({
+      db: w.db,
+      store,
+      env: {},
+      engine: {
+        find: () => {
+          asked = true;
+          return Promise.reject(new Error("not asked"));
+        },
+        read: readPageImage,
+      },
+    });
+    expect(asked).toBe(false);
+  });
+
+  it("lets people who may edit the record ask for it to be read again, in languages they name", async () => {
+    const url = `${textUrl(ids.ledger ?? "", ids.page ?? "")}/read`;
+    expect((await send("POST", url, "reader", { read: {} })).statusCode).toBe(403);
+    expect((await send("POST", url, "scanner", { read: {} })).statusCode).toBe(403);
+    const hidden = await send("POST", url, "other", { read: {} });
+    const stranger = await send("POST", url, "stranger", { read: {} });
+    expect(hidden.statusCode).toBe(404);
+    expect(stranger.body).toBe(hidden.body);
+    expect((await send("POST", url, undefined, { read: {} })).statusCode).toBe(401);
+    for (const bad of [
+      { read: { languages: "english" } },
+      { read: { languages: "eng+eng" } },
+      { read: { languages: ["eng", "spa", "fra", "deu", "ita"] } },
+      { read: { languages: "eng", engine: "x" } },
+    ]) {
+      const r = await send("POST", url, "cataloger", bad);
+      expect(r.statusCode, JSON.stringify(bad)).toBe(422);
+    }
+    const asked = await send("POST", url, "cataloger", { read: { languages: "eng+spa" } });
+    expect(asked.statusCode, asked.body).toBe(202);
+    expect(asked.json()).toMatchObject({ reading: { languages: "eng+spa", problem: null } });
+    expect((await note(ids.page ?? ""))?.requested_by).toMatch(/^user:/);
+    // A machine's later reading replaces a machine's.
+    const stand = standIn(() => ({
+      ok: true,
+      pages: [{ page: 1, text: "Invented ferry ledger, read again", confidence: 80 }],
+    }));
+    await pass(stand.engine);
+    expect(stand.asked).toEqual(["eng+spa"]);
+    expect(await pageRow(ids.page ?? "")).toMatchObject({
+      text: "Invented ferry ledger, read again",
+      source: "machine",
+      languages: "eng+spa",
+      version: 2,
+    });
+  });
+
+  it("never replaces a person's text, and takes a machine's new reading off the public side", async () => {
+    const page1 = `${textUrl(ids.ledger ?? "", ids.page ?? "")}/1`;
+    const checked = await send(
+      "PUT",
+      page1,
+      "cataloger",
+      { text: { text: "Invented ferry ledger, 1921 (checked)", languages: "eng" } },
+      { "if-match": '"v2"' },
+    );
+    expect(checked.statusCode, checked.body).toBe(200);
+    await send("POST", `${textUrl(ids.ledger ?? "", ids.page ?? "")}/read`, "cataloger", {
+      read: {},
+    });
+    const stand = standIn(() => ({
+      ok: true,
+      pages: [{ page: 1, text: "machine words over a person's", confidence: 50 }],
+    }));
+    await pass(stand.engine);
+    expect(await pageRow(ids.page ?? "")).toMatchObject({
+      text: "Invented ferry ledger, 1921 (checked)",
+      source: "person",
+      version: 3,
+    });
+    expect(await note(ids.page ?? "")).toBeUndefined();
+
+    // Machine text someone published, read again: off the public side.
+    ids.second = await upload(ids.ledger ?? "", pngOf(40, 30, new Uint8Array([1])), "second.png");
+    await w.db.execute(sql`INSERT INTO public.file_texts
+        (organization_id, file_id, page, text, source, languages, engine, confidence, public, saved_by)
+      VALUES (${w.a}::uuid, ${ids.second}::uuid, 1, 'old invented words', 'machine', 'eng',
+              'tesseract 5.0.0', 70, true, 'system:ocr')`);
+    // Noted when it was added: a file with text already (a restored backup's) is left alone.
+    await onlyNotes(ids.second);
+    const untouched = standIn(() => ({ ok: true, pages: [] }));
+    await pass(untouched.engine);
+    expect(untouched.asked).toEqual([]);
+    expect(await note(ids.second)).toBeUndefined();
+    await send("POST", `${textUrl(ids.ledger ?? "", ids.second)}/read`, "cataloger", { read: {} });
+    await pass(
+      standIn(() => ({
+        ok: true,
+        pages: [{ page: 1, text: "new invented words", confidence: 75 }],
+      })).engine,
+    );
+    expect(await pageRow(ids.second)).toMatchObject({
+      text: "new invented words",
+      public: false,
+      version: 2,
+    });
+  });
+
+  it("marks what it can't read, and tries a slow page again only later and a few times", async () => {
+    const big = await upload(ids.ledger ?? "", pngOf(20_001, 10, new Uint8Array([2])), "wide.png");
+    const slow = await upload(ids.ledger ?? "", pngOf(50, 20, new Uint8Array([3])), "slow.png");
+    const unknown = await upload(ids.ledger ?? "", pngOf(51, 20, new Uint8Array([4])), "zz.png");
+    await onlyNotes(big, slow, unknown);
+    await send("POST", `${textUrl(ids.ledger ?? "", unknown)}/read`, "cataloger", {
+      read: { languages: "zzz" },
+    });
+    const stand = standIn(() => ({ ok: false, code: "timeout" }));
+    // The host can't read text: every note waits as it was.
+    const none = await readWantedTexts({
+      db: w.db,
+      store,
+      env: {},
+      engine: { find: () => Promise.reject(new Error("ENOENT")), read: stand.engine.read },
+    });
+    expect(none).toEqual({ read: 0, marked: 0, available: false });
+    expect(await note(slow)).toMatchObject({ attempts: 0, problem: null });
+    await pass(stand.engine);
+    expect(await note(big)).toMatchObject({ problem: "too_large", attempts: 1 });
+    expect(await note(unknown)).toMatchObject({ problem: "no_language", attempts: 1 });
+    expect(await note(slow)).toMatchObject({ problem: "timeout", attempts: 1 });
+    // Only the slow page went to the engine, once; not again within the hour.
+    expect(stand.asked).toEqual(["eng"]);
+    await pass(stand.engine);
+    expect(stand.asked).toEqual(["eng"]);
+    await w.db.execute(sql`UPDATE public.file_text_wanted
+      SET tried_at = clock_timestamp() - interval '2 hours', attempts = 2
+      WHERE file_id = ${slow}::uuid`);
+    await pass(stand.engine);
+    expect(await note(slow)).toMatchObject({ problem: "timeout", attempts: 3 });
+    await w.db.execute(sql`UPDATE public.file_text_wanted
+      SET tried_at = clock_timestamp() - interval '2 hours' WHERE file_id = ${slow}::uuid`);
+    await pass(stand.engine);
+    expect(stand.asked).toHaveLength(2);
+    // Staff see why.
+    const listed = await send("GET", textUrl(ids.ledger ?? "", big), "reader");
+    expect(listed.json()).toMatchObject({ reading: { problem: "too_large" } });
+    // Asking again starts over.
+    await send("POST", `${textUrl(ids.ledger ?? "", slow)}/read`, "cataloger", { read: {} });
+    expect(await note(slow)).toMatchObject({ problem: null, attempts: 0 });
+    await onlyNotes();
+  });
+
+  it("never hands a GIF, or a file a scan hasn't found clean, to the decoders (independent review)", async () => {
+    const gif = await upload(ids.ledger ?? "", makeGif(30, 20), "frames.gif");
+    const flagged = await upload(ids.ledger ?? "", pngOf(53, 20, new Uint8Array([6])), "f.png");
+    const waiting = await upload(ids.ledger ?? "", pngOf(54, 20, new Uint8Array([7])), "w.png");
+    await onlyNotes(gif, flagged, waiting);
+    const shaOf = async (id: string) =>
+      (
+        await w.db.rows<{ sha256: string }>(
+          sql`SELECT sha256 FROM public.stored_files WHERE id = ${id}::uuid`,
+        )
+      )[0]?.sha256 ?? "";
+    await w.db.transaction(async (tx) => {
+      const bad = await shaOf(flagged);
+      await queueScan(tx, w.a, bad);
+      await recordScanResult(
+        tx,
+        w.a,
+        bad,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+      await queueScan(tx, w.a, await shaOf(waiting));
+    });
+    const stand = standIn(() => ({ ok: true, pages: [] }));
+    expect(await pass(stand.engine)).toEqual({ read: 0, marked: 0, available: true });
+    expect(stand.asked).toEqual([]);
+    for (const id of [gif, flagged, waiting]) {
+      expect(await note(id)).toMatchObject({ attempts: 0, problem: null });
+    }
+    await onlyNotes();
+  });
+
+  it("keeps one note's failure from holding up the others", async () => {
+    const first = await upload(ids.ledger ?? "", pngOf(55, 20, new Uint8Array([8])), "a.png");
+    const second = await upload(ids.ledger ?? "", pngOf(56, 20, new Uint8Array([9])), "b.png");
+    await onlyNotes(first, second);
+    let calls = 0;
+    const stand = standIn(() => {
+      calls += 1;
+      if (calls === 1) throw new Error("an invented crash");
+      return { ok: true, pages: [{ page: 1, text: "Second invented page", confidence: 70 }] };
+    });
+    await pass(stand.engine);
+    expect(await note(first)).toMatchObject({ problem: "failed", attempts: 1 });
+    expect(await note(second)).toBeUndefined();
+    expect((await pageRow(second))?.text).toBe("Second invented page");
+    await onlyNotes();
+  });
+
+  it("keeps each site's OCR languages, set only by people who manage the site", async () => {
+    const url = `/api/sites/${w.a1}/ocr-languages`;
+    expect((await send("GET", url, "reader")).json()).toEqual({ languages: "eng" });
+    expect((await send("PUT", url, "cataloger", { languages: "eng+spa" })).statusCode).toBe(403);
+    const other = await send("GET", url, "other");
+    const unknown = await send("GET", `/api/sites/${newSiteId()}/ocr-languages`, "cataloger");
+    const stranger = await send("GET", url, "stranger");
+    expect(other.statusCode).toBe(404);
+    expect(unknown.body).toBe(other.body);
+    expect(stranger.body).toBe(other.body);
+    expect((await send("PUT", url, "manager", { languages: "eng+eng" })).statusCode).toBe(422);
+    const set = await send("PUT", url, "manager", { languages: ["spa", "eng"] });
+    expect(set.statusCode, set.body).toBe(200);
+    expect(set.json()).toEqual({ languages: "spa+eng" });
+    expect((await send("GET", url, "cataloger")).json()).toEqual({ languages: "spa+eng" });
+    // A page added on the site is read in its languages, as far as the engine has them.
+    const page = await upload(ids.ledger ?? "", pngOf(52, 20, new Uint8Array([5])), "es.png");
+    await onlyNotes(page);
+    const stand = standIn(
+      () => ({ ok: true, pages: [{ page: 1, text: "Libro inventado", confidence: 88 }] }),
+      ["eng"],
+    );
+    await pass(stand.engine);
+    expect(stand.asked).toEqual(["eng"]);
+    expect(await pageRow(page)).toMatchObject({ text: "Libro inventado", languages: "eng" });
+  });
+});
+
+describe("the tesseract command (T-117b)", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "oculus-t117-cmd-"));
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const script = (name: string, body: string): string => {
+    const path = join(dir, name);
+    writeFileSync(path, `#!/bin/sh\n${body}\n`);
+    chmodSync(path, 0o700);
+    return path;
+  };
+
+  it("puts a page back together from its TSV, line by line and paragraph by paragraph", () => {
+    const row = (
+      level: number,
+      p: number,
+      b: number,
+      par: number,
+      l: number,
+      conf: number,
+      t = "",
+    ) => [level, p, b, par, l, 1, 0, 0, 1, 1, conf, t].join("\t");
+    const tsv = [
+      "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+      row(1, 1, 0, 0, 0, -1),
+      row(5, 1, 1, 1, 1, 90, "Dear"),
+      row(5, 1, 1, 1, 1, 80, "Sir,"),
+      row(5, 1, 1, 1, 2, 70, "the\u0007ferry"),
+      row(5, 1, 2, 1, 1, 60, "Yours"),
+      row(5, 1, 2, 1, 1, -1, " "),
+      row(1, 2, 0, 0, 0, -1),
+    ].join("\n");
+    expect(pagesFromTsv(tsv)).toEqual([
+      { page: 1, text: "Dear Sir,\ntheferry\n\nYours", confidence: 75 },
+      { page: 2, text: "", confidence: null },
+    ]);
+    expect(pagesFromTsv("")).toEqual([]);
+  });
+
+  it("runs without a shell or Oculus's settings, and is killed past its time limit", async () => {
+    const page = join(dir, "page; touch injected");
+    writeFileSync(page, "x");
+    const echo = script(
+      "echo-env",
+      'printf "level\\tpage_num\\tb\\tp\\tl\\tw\\tl\\tt\\tw\\th\\tconf\\ttext\\n"\n' +
+        'printf "5\\t1\\t1\\t1\\t1\\t1\\t0\\t0\\t1\\t1\\t90\\t[%s][%s][%s]\\n" "$OCULUS_DATABASE_URL" "$OMP_THREAD_LIMIT" "$1"',
+    );
+    const env = { OCULUS_TESSERACT: echo, OCULUS_DATABASE_URL: "postgresql://invented-secret" };
+    const read = await readPageImage(env, page, "eng");
+    expect(read).toEqual({
+      ok: true,
+      pages: [{ page: 1, text: `[][1][${page}]`, confidence: 90 }],
+    });
+    const slow = script("slow", "sleep 5");
+    const started = Date.now();
+    expect(
+      await readPageImage({ OCULUS_TESSERACT: slow }, page, "eng", { timeoutMs: 300 }),
+    ).toEqual({ ok: false, code: "timeout" });
+    expect(Date.now() - started).toBeLessThan(4000);
+    const refuses = script("refuses", "exit 1");
+    expect(await readPageImage({ OCULUS_TESSERACT: refuses }, page, "eng")).toEqual({
+      ok: false,
+      code: "unreadable",
+    });
+    expect(await readPageImage({ OCULUS_TESSERACT: echo }, page, "eng; rm")).toEqual({
+      ok: false,
+      code: "failed",
+    });
+    expect(await readPageImage({ OCULUS_OCR: "off" }, page, "eng")).toEqual({
+      ok: false,
+      code: "failed",
+    });
+  });
+});
+
+describe("page text in search and on the public sites (T-117e)", () => {
+  it("finds a record by its pages' words, only for people who may see it", async () => {
+    const search = async (who: UserId, words: string) =>
+      ok(
+        await w.service.searchRecords({ organizationId: w.a, actor: actorOf(who) }, words),
+      ).hits.map((h) => h.recordId);
+    expect(await search(w.cataloger, "checked ferry")).toContain(ids.ledger);
+    expect(await search(w.reader, "inventado")).toContain(ids.ledger);
+    expect(await search(w.other, "inventado")).not.toContain(ids.ledger);
+    expect(await search(w.cataloger, "nowordlikethis")).not.toContain(ids.ledger);
+  });
+
+  it("gives the public only pages marked public, of files the site serves, through the public reader", async () => {
+    const asset = ids.ledger ?? "";
+    const read = () => readPublicPageTexts(reader, w.a, w.a1, asset as never, { maxChars: 1000 });
+    // A draft's text: none, even marked public.
+    await w.db.execute(sql`UPDATE public.file_texts SET public = true
+      WHERE file_id = ${ids.page ?? ""}::uuid`);
+    expect(await read()).toEqual([]);
+    await publishAs(w, w.a, asset, 1);
+    const shown = await read();
+    expect(shown.map((t) => [t.fileId, t.machine])).toEqual([[ids.page, false]]);
+    expect(shown[0]?.text).toBe("Invented ferry ledger, 1921 (checked)");
+    // Machine text marked public shows as machine text; the cut holds.
+    await w.db.execute(sql`UPDATE public.file_texts SET public = true
+      WHERE file_id = ${ids.second ?? ""}::uuid`);
+    const both = await read();
+    expect(both.map((t) => t.machine)).toEqual([false, true]);
+    const cut = await readPublicPageTexts(reader, w.a, w.a1, asset as never, { maxChars: 10 });
+    expect(cut.map((t) => t.text)).toEqual(["Invented f"]);
+    // Another site, and a file a scan found infected: nothing.
+    expect(
+      await readPublicPageTexts(reader, w.a, w.a2, asset as never, { maxChars: 1000 }),
+    ).toEqual([]);
+    const [{ sha256 } = { sha256: "" }] = await w.db.rows<{ sha256: string }>(
+      sql`SELECT sha256 FROM public.stored_files WHERE id = ${ids.second ?? ""}::uuid`,
+    );
+    await w.db.transaction(async (tx) => {
+      await queueScan(tx, w.a, sha256);
+      await recordScanResult(
+        tx,
+        w.a,
+        sha256,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+    });
+    expect((await read()).map((t) => t.fileId)).toEqual([ids.page]);
+    // The public reader still reads no page text itself.
+    await expect(reader.rows(sql`SELECT text FROM public.file_texts LIMIT 1`)).rejects.toThrow();
+    await expect(
+      reader.rows(sql`SELECT file_id FROM public.file_text_wanted LIMIT 1`),
+    ).rejects.toThrow();
+    // The public search index: the published page's words, and never the rest.
+    const counted = await publicTermCountsForStaff(w.db, w.a, w.a1, {
+      baseUrl: "http://127.0.0.1/records/",
+    });
+    if (!counted.ok) throw new Error(JSON.stringify(counted.issues));
+    const doc = counted.value.searchDocuments.get(asset);
+    expect(doc?.text).toContain("1921 (checked)");
+    expect(doc?.text).not.toContain("new invented words");
+    expect(doc?.text).not.toContain("Libro inventado");
+    // Taking a page off the public side changes the marker, so the next
+    // background pass rebuilds the public search (independent review).
+    const before = await publicOutputMarker(w.db, w.a);
+    await w.db.execute(sql`UPDATE public.file_texts SET public = false
+      WHERE file_id = ${ids.page ?? ""}::uuid`);
+    expect(await publicOutputMarker(w.db, w.a)).not.toBe(before);
+  });
+
+  it("shows the item page's text, marked when a machine read it, as plain text", () => {
+    const recordId = "0b0e0c4a-1111-4222-8333-444455556666";
+    const file = "1b0e0c4a-1111-4222-8333-444455556666";
+    const look = { ...DEFAULT_LOOK, siteName: "Invented Society", logo: undefined };
+    const body = itemPage(look, {
+      id: `https://archive.example.org/records/${recordId}`,
+      recordId,
+      dublinCore: { title: ["An invented ledger"] },
+      files: [
+        { id: file, url: `/records/${recordId}/files/${file}`, size: 10, mediaType: "image/png" },
+      ],
+      pageTexts: [
+        {
+          fileId: file,
+          page: 1,
+          text: "Line one <script>alert(1)</script>\nLine two\n\nNext",
+          machine: true,
+        },
+      ],
+    }).body;
+    expect(body).toContain("Text of this page");
+    expect(body).toContain("Read by machine; may contain mistakes.");
+    expect(body).not.toContain("<script>alert(1)");
+    expect(body).toContain("&lt;script&gt;");
+    expect(body).toMatch(/Line one[^<]*<\/?[^>]*>[\s\S]*Line two/);
+    const checked = itemPage(look, {
+      id: `https://archive.example.org/records/${recordId}`,
+      recordId,
+      dublinCore: { title: ["An invented ledger"] },
+      files: [],
+      pageTexts: [{ fileId: file, page: 1, text: "Checked words", machine: false }],
+    }).body;
+    expect(checked).toContain("Checked words");
+    expect(checked).not.toContain("Read by machine");
+    const none = itemPage(look, {
+      id: `https://archive.example.org/records/${recordId}`,
+      recordId,
+      dublinCore: { title: ["An invented ledger"] },
+      files: [],
+    }).body;
+    expect(none).not.toContain("Text of this page");
+  });
+});
