@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:44 CT — O2 — S-227 Downloading a backup in many parts
+- Result: merged, not reviewed (branch autopilot/S-227)
+- What changed: the Backups tab says how many parts each backup downloads in before its link is made; Download all fetches the parts one at a time in the browser (a chosen folder in Chrome and Edge, else downloads), retries a cut-off part once, stops on a link gone for good and carries on from where it stopped; per-part links folded away past 10; guide updated.
+- Decisions: D-382
+- Review: n/a (not risky)
+- Gate: targeted: typecheck, Prettier and ESLint on changed files, downloadParts, Backups tab and backups API tests. The full gate runs on GitHub (S-345).
+- Next: S-258 (O2).
+
 ## 2026-12-08 03:40 CT — O1 — S-317 End password-only sessions when the rule narrows
 - Result: merged, not reviewed (branch autopilot/S-317)
 - What changed: migration 0412: saving a sign-in rule that no longer lets someone in with the password alone ends, in the same transaction, every session whose sign-in or latest re-entry was by the password alone for those people (writer role included); a switch copy of such a session is refused once the rule narrows. Sign-in rules screen and admin guide say so; trigger lists in two tests updated.
