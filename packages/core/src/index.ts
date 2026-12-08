@@ -1555,13 +1555,5 @@ export {
   validateRecordSetContents,
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
-export {
-  MAX_OWN_WIZARD_DRAFTS,
-  MAX_WIZARD_CONTENTS,
-  MAX_WIZARD_LABEL,
-  MAX_WIZARD_NOT_SURE,
-  isWizardKey,
-  validateWizardDraftContents,
-  wizardDraftLabel,
-} from "./wizard-drafts.js";
-export type { WizardDraftContents } from "./wizard-drafts.js";
+// Unfinished wizards (T-179): `@oculus/core/wizard-drafts`, loaded with
+// the wizard routes, not at start-up.

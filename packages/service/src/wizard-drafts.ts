@@ -12,18 +12,14 @@
  *
  * STAFF ONLY.
  */
+import { grantPermissions, isRecordId, issue, type SiteId, type UserId } from "@oculus/core";
 import {
   MAX_OWN_WIZARD_DRAFTS,
-  grantPermissions,
-  isRecordId,
   isWizardKey,
-  issue,
   validateWizardDraftContents,
   wizardDraftLabel,
-  type SiteId,
-  type UserId,
   type WizardDraftContents,
-} from "@oculus/core";
+} from "@oculus/core/wizard-drafts";
 import {
   countOwnWizardDrafts,
   deleteWizardDraft,

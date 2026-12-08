@@ -28,6 +28,10 @@
       "types": "./dist/spreadsheet-import.d.ts",
       "import": "./dist/spreadsheet-import.js"
     },
+    "./wizard-drafts": {
+      "types": "./dist/wizard-drafts.d.ts",
+      "import": "./dist/wizard-drafts.js"
+    },
     "./batch-edit": {
       "types": "./dist/batch-edit.d.ts",
       "import": "./dist/batch-edit.js"

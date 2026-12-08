@@ -24,6 +24,7 @@
       "@oculus/core/researchers": ["../core/src/researchers.ts"],
       "@oculus/core/deaccessions": ["../core/src/deaccessions.ts"],
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],
+      "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/exits": ["../core/src/exits.ts"],
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],

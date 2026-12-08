@@ -27,6 +27,10 @@ export default defineConfig({
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),
       // Batch editing too (T-147b, D-353): loaded only with the set routes.
+      // Unfinished wizards (T-179): loaded only with the wizard routes.
+      "@oculus/core/wizard-drafts": fileURLToPath(
+        new URL("./packages/core/src/wizard-drafts.ts", import.meta.url),
+      ),
       "@oculus/core/batch-edit": fileURLToPath(
         new URL("./packages/core/src/batch-edit.ts", import.meta.url),
       ),

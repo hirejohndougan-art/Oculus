@@ -8,7 +8,10 @@
     // Type checking and lint read @oculus/core from its sources, so they work
     // before anything is built. The build (tsconfig.build.json) reads core's
     // built types instead; core builds first (workspaces build in name order).
-    "paths": { "@oculus/core": ["../core/src/index.ts"] }
+    "paths": {
+      "@oculus/core": ["../core/src/index.ts"],
+      "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"]
+    }
   },
   "include": ["src"]
 }
