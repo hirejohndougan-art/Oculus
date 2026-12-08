@@ -1143,13 +1143,12 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     },
     {
       method: "GET",
-      path: "/api/sign-in-pictures/:organizationId/:recordId/:fileId",
+      path: "/api/sign-in-pictures/:recordId/:fileId",
       handler: async (request) => {
         const pictureOptions = options.signInPictures;
         if (pictureOptions === undefined) throw new Refusal(404, "not_found");
         const { signInPictureReply } = await import("./sign-in-pictures.js");
         const reply = await signInPictureReply(db, pictureOptions, {
-          organizationId: request.params.organizationId ?? "",
           recordId: request.params.recordId ?? "",
           fileId: request.params.fileId ?? "",
         });

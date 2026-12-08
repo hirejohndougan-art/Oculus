@@ -153,6 +153,8 @@ const ALL_TABLES = [
   "session_site_unlocks",
   "sessions",
   "sign_in_known_sources",
+  "sign_in_picture_events",
+  "sign_in_pictures",
   "sign_in_throttles",
   "site_design_drafts",
   "site_design_publications",

@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:46 CT — O9 — T-124k1 Sign-in pictures chosen from the collection (T-124k split)
+- Result: partial: T-124k split into T-124k1 (merged, branch autopilot/T-124k) and T-124k2 (the admin's screens; waits for S-419, the admin's JavaScript budget).
+- What changed: migration 0437 (`sign_in_pictures` and its log); system managers choose published digital assets with a credit line; `GET /api/sign-in-pictures` and each picture answered to anyone, only what the public may see (open site, public output, not hidden, clean image).
+- Decisions: D-409. S-420 (audit trail lines) and S-421 (cost on a shared host) filed. Reserved 0436 to 0437, D-409, S-420 to S-421 (0431 released).
+- Review: independent subagent: fixed pictures of password or closed sites being served, the migrate test's table list, the stream count, time limits, the organization ID in addresses.
+- Gate: targeted: typecheck; sign-in pictures and migrate tests; ESLint and Prettier on changed files; build; budgets.
+- Next: T-124k2 once S-419 is settled.
+
 ## 2026-12-08 13:20 CT — O9 — T-132c The placeholder "Available to view in person"
 - Result: merged, not reviewed (branch autopilot/T-132c)
 - What changed: migration 0436 `public_hidden_asset_for` (the public reader's); design A drawn in HTML and CSS where a hidden asset stands for a record with no picture shown (item page, Browse, search and home cards, "From the collection", collection cards, the search table); its own versioned stylesheet `/site/in-person.css`, also in index.php's copy list.

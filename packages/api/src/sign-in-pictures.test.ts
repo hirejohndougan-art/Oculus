@@ -16,6 +16,7 @@ import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { signInRoutes } from "./sign-in-api.js";
+import { forgetSignInPictures } from "./sign-in-pictures.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
 import {
   INC,
@@ -88,14 +89,16 @@ async function publishedPicture(title: string, templateKey?: string) {
   return { id, file };
 }
 
-const listed = async () =>
-  (
+const listed = async () => {
+  forgetSignInPictures();
+  return (
     await app.inject({
       method: "GET",
       url: "/api/sign-in-pictures",
       headers: { host: "localhost" },
     })
   ).json<{ pictures: { url: string; credit: string }[] }>().pictures;
+};
 
 const fetchPicture = (url: string) =>
   app.inject({ method: "GET", url, headers: { host: "localhost" } });
@@ -157,7 +160,7 @@ describe("sign-in pictures (T-124k)", () => {
     });
     const pictures = await listed();
     expect(pictures).toEqual([
-      { url: `/api/sign-in-pictures/${w.a}/${id}/${file}`, credit: "Invented Studio, 1912" },
+      { url: `/api/sign-in-pictures/${id}/${file}`, credit: "Invented Studio, 1912" },
     ]);
     // Nothing else of the asset: no title, no file name.
     const raw = JSON.stringify(pictures);
@@ -267,23 +270,35 @@ describe("sign-in pictures (T-124k)", () => {
     const shown = await publishedPicture("An invented shown view");
     ok(await w.service.setSignInPicture(root, shown.id, { credit: "Invented" }));
     const urls = (await listed()).map((p) => p.url);
-    expect(urls).toEqual([`/api/sign-in-pictures/${w.a}/${shown.id}/${shown.file}`]);
+    expect(urls).toEqual([`/api/sign-in-pictures/${shown.id}/${shown.file}`]);
     for (const [record, file] of [
       [draft, draftFile],
       [hidden.id, hidden.file],
       [held.id, held.file],
     ] as const) {
+      expect((await fetchPicture(`/api/sign-in-pictures/${record}/${file}`)).statusCode).toBe(404);
+    }
+    // Its site behind a password, or closed: nothing, as its public host shows a visitor.
+    let version = 0;
+    for (const access of ["restricted", "password", "open"] as const) {
+      const set = ok(
+        await w.service.setSitePublicAccess(root, w.a1, access, { expectedVersion: version }),
+      );
+      version = set.version;
+      if (access === "open") break;
+      expect(await listed()).toEqual([]);
       expect(
-        (await fetchPicture(`/api/sign-in-pictures/${w.a}/${record}/${file}`)).statusCode,
+        (await fetchPicture(`/api/sign-in-pictures/${shown.id}/${shown.file}`)).statusCode,
       ).toBe(404);
     }
+    expect((await listed()).length).toBe(1);
     // Withdrawn: gone at once.
     ok(await w.service.withdraw(root, shown.id as never, { expectedVersion: 2 }));
     expect(await listed()).toEqual([]);
     // Malformed addresses: the same 404.
     for (const url of [
-      `/api/sign-in-pictures/${w.a}/${shown.id}/not-a-file`,
-      `/api/sign-in-pictures/x/${shown.id}/${shown.file}`,
+      `/api/sign-in-pictures/${shown.id}/not-a-file`,
+      `/api/sign-in-pictures/x/${shown.file}`,
     ]) {
       expect((await fetchPicture(url)).statusCode).toBe(404);
     }
