@@ -1529,3 +1529,12 @@ export {
   validateVolunteerHours,
 } from "./volunteers.js";
 export type { Volunteer, VolunteerHours, VolunteerHoursId, VolunteerStatus } from "./volunteers.js";
+export {
+  MAX_OWN_SETS,
+  MAX_SET_NAME,
+  MAX_SET_RECORDS,
+  MAX_SET_TEXT,
+  recordSetName,
+  validateRecordSetContents,
+} from "./record-sets.js";
+export type { RecordSetContents } from "./record-sets.js";

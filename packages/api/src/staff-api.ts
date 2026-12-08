@@ -316,6 +316,14 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
+/** Saved sets' routes (T-147a), their module loaded on first use. */
+export const RECORD_SET_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sets" },
+  { method: "GET", path: "/api/sets/:id" },
+  { method: "PUT", path: "/api/sets/:id" },
+  { method: "DELETE", path: "/api/sets/:id" },
+] as const);
+
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
 export const AUTHORITY_MERGE_ROUTES = Object.freeze([
   { method: "POST", path: "/api/authorities/:id/merge" },
@@ -3086,6 +3094,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // EAC-CPF import into a draft agent (T-136b, D-302).
     ...lazyRoutes(EAC_CPF_IMPORT_ROUTES, async () =>
       (await import("./eac-cpf-import-api.js")).eacCpfImportApiRoutes({ service, log, signedIn }),
+    ),
+    // Saved sets of records (T-147a, D-353).
+    ...lazyRoutes(RECORD_SET_ROUTES, async () =>
+      (await import("./record-sets-api.js")).recordSetApiRoutes({ service, log, signedIn }),
     ),
     // Merging authorities, and undoing a merge (T-138d1, D-315).
     ...lazyRoutes(AUTHORITY_MERGE_ROUTES, async () =>

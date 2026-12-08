@@ -153,3 +153,14 @@ export {
   volunteerHoursTotal,
 } from "./volunteers.js";
 export type { StoredVolunteerRow, VolunteerSaveOutcome } from "./volunteers.js";
+export {
+  MAX_LISTED_SETS,
+  countOwnSets,
+  deleteRecordSet,
+  insertRecordSet,
+  listRecordSets,
+  readRecordSet,
+  updateRecordSet,
+  viewableSetRecords,
+} from "./record-sets.js";
+export type { StoredRecordSet } from "./record-sets.js";

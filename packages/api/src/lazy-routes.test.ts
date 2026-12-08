@@ -8,6 +8,7 @@ import { authorityMergeApiRoutes } from "./authority-merge-api.js";
 import { intakeApiRoutes } from "./intakes-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { givingApiRoutes } from "./memberships-api.js";
+import { recordSetApiRoutes } from "./record-sets-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import {
   API_KEY_ROUTES,
@@ -15,6 +16,7 @@ import {
   EAC_CPF_IMPORT_ROUTES,
   INTAKE_ROUTES,
   GIVING_ROUTES,
+  RECORD_SET_ROUTES,
   SAVED_REPORT_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
@@ -40,6 +42,7 @@ describe("lazy routes", () => {
       [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
       [GIVING_ROUTES, givingApiRoutes(shared)],
+      [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));
       for (const r of routes) {
