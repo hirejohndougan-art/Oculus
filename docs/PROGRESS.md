@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 00:08 CT — J1 chat — S-366 Password only for unticked methods
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: with Password only ticked and a person's code method unticked, they sign in and re-enter with the password alone (their set-up kept); migration 0403; screens and guides say so
+- Decisions: D-342 amended (S-366)
+- Review: self-review only (a scheduled build run with its own review was refused)
+- Gate: typecheck, ESLint, Prettier, db:fingerprints and 350 targeted tests (19 files, with a throwaway database) passed with main merged in
+- Next: an independent security review (REVIEW-LATER)
+
 ## 2026-12-07 23:21 CT — E1 — T-168d (batch-E1-8)
 - Result: merged, not reviewed
 - What changed: "Accession this", an intake into an accession in one step.
