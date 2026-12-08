@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-344 | J1 chat (2026-12-07) | Several pictures in one viewer on the item page (John, 2026-12-07 19:19 CT) |
 | migration 0390 (0370, 0371, 0380 and 0382 released: others merged past each first), D-353 | E1 (2026-12-07) | T-147a (0390: record sets; D-353: saved sets and batch editing, who sees and changes a set) |
 | S-338 | E1 (2026-12-07) | the admin bundle over its budget on main (filed) |
 | migration 0381 (built as 0368: main reached 0370, and 0371 to 0380 were reserved), D-352, S-339 to S-340 | E4 (2026-12-07) | T-198b (0381: reading-room requests and checkouts; D-352: what a request and a checkout are, who sees them, and the reading room as a storage place); S-339 to S-340 follow-ups or questions for John |
