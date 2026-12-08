@@ -32,6 +32,7 @@ export const EN: MessageCatalog = Object.freeze({
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",
+  "language.name.es": "Español",
   // A person's own language in the admin (T-139a4).
   "language.title": "Your language",
   "language.lead":

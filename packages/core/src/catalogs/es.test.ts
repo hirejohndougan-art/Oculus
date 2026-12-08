@@ -29,6 +29,6 @@ describe("the Spanish draft catalog (T-139c)", () => {
   it("shows Spanish where it has the words, English where it has not", () => {
     expect(translate("public.news.title", "es", ES, EN)).toBe("Noticias");
     expect(translate("public.home.records", "es", ES, EN, { count: 2 })).toBe("2 registros");
-    expect(translate("sheet.heading", "es", ES, EN)).toBe(EN["sheet.heading"]);
+    expect(translate("wizard.team.title", "es", ES, EN)).toBe(EN["wizard.team.title"]);
   });
 });

@@ -44,7 +44,7 @@ import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
 import { NavIcon } from "../icons/NavIcon";
 import { rememberConnectReturn } from "../assistant/Connections";
-import { applyAdminLanguage, chooseAdminLanguage, t } from "../i18n";
+import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -74,9 +74,17 @@ export function Frame() {
   const ownLanguage = signedIn?.language;
   useEffect(() => {
     if (signedIn === undefined) return;
-    applyAdminLanguage(
-      chooseAdminLanguage(ownLanguage, typeof navigator === "undefined" ? [] : navigator.languages),
+    const language = chooseAdminLanguage(
+      ownLanguage,
+      typeof navigator === "undefined" ? [] : navigator.languages,
     );
+    // Another language's catalog is a separate chunk (T-139b): shown once it has loaded.
+    if (language === "en") applyAdminLanguage(language);
+    else {
+      void loadAdminCatalog(language).then(() => {
+        applyAdminLanguage(language);
+      });
+    }
   }, [signedIn, ownLanguage]);
   const here = signedIn?.sites.find(
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
