@@ -490,6 +490,49 @@ describe("a published asset's files on its public host", () => {
     expect((await get(plain, path)).statusCode).toBe(404);
   });
 
+  it("never serves a hidden asset's files while the asset stays published (T-132a)", async () => {
+    const record = ids.published ?? "";
+    const path = `/records/${record}/files/${ids.clean ?? ""}`;
+    expect((await get(plain, path)).statusCode).toBe(200);
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    const cataloger = { organizationId: w.a, actor: actorOf(w.cataloger) };
+    // A cataloger may take files off the public, never put them back.
+    expect(await w.service.setAssetHidden(cataloger, record, { hidden: true })).toMatchObject({
+      ok: true,
+      value: { hidden: true, canHide: true, canShow: false },
+    });
+    expect((await get(plain, path)).statusCode).toBe(404);
+    expect((await get(plain, `/records/${record}/manifest`)).statusCode).toBe(404);
+    // The asset itself is still public, with no files.
+    expect((await listed(plain, record)) ?? []).toEqual([]);
+    expect(await w.service.setAssetHidden(cataloger, record, { hidden: false })).toMatchObject({
+      ok: false,
+      issues: [{ code: "not_permitted" }],
+    });
+    // Not a digital asset; a malformed request; nothing logged twice.
+    expect(await w.service.setAssetHidden(root, ids.withdrawn, { hidden: "yes" })).toMatchObject({
+      ok: false,
+      issues: [{ code: "invalid_request" }],
+    });
+    expect(await w.service.setAssetHidden(root, record, { hidden: true })).toMatchObject({
+      ok: true,
+      value: { hidden: true },
+    });
+    expect(await w.service.setAssetHidden(root, record, { hidden: false })).toMatchObject({
+      ok: true,
+      value: { hidden: false, hiddenAt: null },
+    });
+    expect((await get(plain, path)).statusCode).toBe(200);
+    const log = await w.db.rows<{ action: string }>(sql`
+      SELECT action FROM public.hidden_asset_events WHERE record_id = ${record}::uuid
+      ORDER BY occurred_at, id`);
+    expect(log.map((r) => r.action)).toEqual(["hidden", "shown"]);
+    // The writer can't rewrite the log, and only an asset is ever hidden.
+    await expect(w.db.execute(sql`DELETE FROM public.hidden_asset_events`)).rejects.toMatchObject({
+      code: "23000",
+    });
+  });
+
   it("refuses a client past its downloads at once", async () => {
     const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
     const capped = await buildServer({
