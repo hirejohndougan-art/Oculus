@@ -28,7 +28,6 @@ import { OrganizationPicker } from "../components/OrganizationPicker";
 import { QrCode } from "../components/QrCode";
 import { Button, Field, Note } from "../components/ui";
 import type { OrganizationChoice } from "../types";
-import { CODE_AGAIN, WRONG_CODE } from "./Code";
 import { usePendingSession } from "./pending";
 import styles from "./SetUp.module.css";
 import { t } from "../i18n";
