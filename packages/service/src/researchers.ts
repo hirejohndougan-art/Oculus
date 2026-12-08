@@ -993,6 +993,18 @@ export function researcherOperations(run: Runner): ResearcherOperations {
             "This researcher has requests that are open or out here. Check them in or cancel them before moving them to another reading room.",
           );
         }
+        // Copies noted here stay with this reading room's staff (T-198c's
+        // review): a researcher who has some isn't moved away from them.
+        if (
+          siteId !== found.stored.siteId &&
+          (await listCopies(tx, org, { sites: "all", researcherId: id }, 1)).length > 0
+        ) {
+          return refusal(
+            ["siteId"],
+            "copies_noted",
+            "Copies this researcher made are noted in this reading room, so they stay registered here.",
+          );
+        }
         const checked = validateResearcher({ id, organizationId: org, ...fields });
         if (!checked.ok) return { ok: false, issues: checked.issues };
         const stored = await updateResearcher(tx, checked.value, expected, a.userId);

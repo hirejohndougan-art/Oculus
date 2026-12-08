@@ -29,7 +29,8 @@ CREATE TABLE public.reading_room_copies (
     definition ->> 'id' = id::text AND definition ->> 'organizationId' = organization_id::text),
   CONSTRAINT reading_room_copies_count CHECK (
     jsonb_typeof(definition -> 'count') = 'number'
-    AND (definition ->> 'count')::numeric BETWEEN 1 AND 10000),
+    AND (definition ->> 'count') ~ '^[1-9][0-9]{0,4}$'
+    AND (definition ->> 'count')::integer <= 10000),
   FOREIGN KEY (organization_id, researcher_id)
     REFERENCES public.researchers (organization_id, id) ON DELETE CASCADE,
   FOREIGN KEY (organization_id, site_id) REFERENCES public.sites (organization_id, id),

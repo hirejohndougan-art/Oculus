@@ -539,6 +539,17 @@ describe("requests and checkouts (T-198b, D-352)", () => {
         who,
       ).not.toBe(201);
     }
+    // Not moved to another reading room while copies are noted here (review).
+    const root = { organizationId: w.a, actor: `user:${w.root}` };
+    const current = await w.service.researcher(root, id);
+    if (!current.ok) throw new Error("unread");
+    const moved = await w.service.updateResearcher(
+      root,
+      id,
+      { ...ada({ name: "Quinn Invented" }), siteId: w.a2 },
+      { expectedVersion: current.value.researcher.version },
+    );
+    expect(moved.ok ? [] : moved.issues.map((i) => i.code)).toEqual(["copies_noted"]);
     // The record is kept while its copies are noted.
     const me = { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 };
     const read = await w.service.readRecord(me, record as never);

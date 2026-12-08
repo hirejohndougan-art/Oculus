@@ -444,7 +444,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
     reading_room_checkouts: "eb33f1e463f47c69",
-    reading_room_copies: "96e67e356c510c44",
+    reading_room_copies: "844b5c16b0ecde31",
     record_identifiers: "dfe41849ed5b4a2e",
     record_sets: "158c038739c259f4",
     record_shares: "4ea301b0558ef353",
