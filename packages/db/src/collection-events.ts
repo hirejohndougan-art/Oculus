@@ -126,3 +126,53 @@ export async function readCollectionEvent(
     WHERE organization_id = ${organizationId}::uuid AND id = ${eventId}::uuid`);
   return row === undefined ? undefined : stored(row);
 }
+
+/** One event for a report (T-159b3), with who it names as the reader may see them. */
+export interface ReportEventRow {
+  readonly recordId: string;
+  readonly definition: unknown;
+  /** The named agent's title, when its home site is one the report reads. */
+  readonly agentTitle?: string;
+}
+
+/**
+ * The events of `recordIds` (records the caller has read as the person
+ * may), the newest happening first, at most `limit` (`more` says there were
+ * others). The agent an event names is given by title only when it lives on
+ * one of `sites` ("all": any). STAFF ONLY.
+ */
+export async function readReportEvents(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly string[],
+  sites: "all" | readonly string[],
+  limit: number,
+): Promise<{ readonly events: readonly ReportEventRow[]; readonly more: boolean }> {
+  const ids = [...new Set(recordIds)].filter((id) => isRecordId(id));
+  if (!isOrganizationId(organizationId) || ids.length === 0 || !Number.isInteger(limit)) {
+    return Object.freeze({ events: Object.freeze([]), more: false });
+  }
+  const all = sites === "all";
+  const rows = await db.rows<{ record_id: string; definition: unknown; agent: string | null }>(sql`
+    SELECT e.record_id::text AS record_id, e.definition,
+           CASE WHEN ${all}::boolean OR a.site_id = ANY(${all ? [] : [...sites]}::uuid[])
+                THEN a.title END AS agent
+    FROM public.collection_events e
+    LEFT JOIN public.records a
+      ON a.organization_id = e.organization_id AND a.id = e.agent_id
+    WHERE e.organization_id = ${organizationId}::uuid AND e.record_id = ANY(${ids}::uuid[])
+    ORDER BY e.definition ->> 'on' DESC, e.recorded_at DESC, e.id
+    LIMIT ${limit + 1}::integer`);
+  return Object.freeze({
+    events: Object.freeze(
+      rows.slice(0, limit).map((r) =>
+        Object.freeze({
+          recordId: r.record_id,
+          definition: r.definition,
+          ...(r.agent === null ? {} : { agentTitle: r.agent }),
+        }),
+      ),
+    ),
+    more: rows.length > limit,
+  });
+}

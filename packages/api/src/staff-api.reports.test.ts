@@ -12,11 +12,14 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { INC, fullSession, makeAs, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { actorOf } from "../../service/src/people.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
 let w: World;
 let app: FastifyInstance;
 const tokens: Record<string, string> = {};
+let tin = "";
+let hidden = "";
 
 beforeAll(async () => {
   w = await makeWorld();
@@ -50,10 +53,10 @@ beforeAll(async () => {
       recordTypeKey: "lantern",
       fields: { rights: { uri: INC }, ...fields },
     });
-  await lantern(w.a, w.a1, "Tin lantern", { note: "Dented", secret: "Invented shelf 4" });
+  tin = await lantern(w.a, w.a1, "Tin lantern", { note: "Dented", secret: "Invented shelf 4" });
   await lantern(w.a, w.a1, "Brass lantern", { note: "=SUM(A1:A9)" });
   await lantern(w.a, w.a1, "Glass lantern");
-  await lantern(w.a, w.a2, "Hidden lantern on the second site", { note: "Dented" });
+  hidden = await lantern(w.a, w.a2, "Hidden lantern on the second site", { note: "Dented" });
   await lantern(w.b, w.b1, "Library lantern", { note: "Dented" });
   // Not a lantern: never in a lantern report.
   await makeAs(w, w.a, w.a1, {
@@ -111,6 +114,39 @@ const REPORT = {
 };
 
 describe("POST /api/reports/run (T-143a)", () => {
+  it("lists events of the records the person may see, one row each (T-159b3)", async () => {
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    for (const [recordId, type, on, by] of [
+      [tin, "digitized", "2026-11-02", "Invented scanner"],
+      [tin, "rehoused", "2026-12-01", undefined],
+      [hidden, "conserved", "2026-11-20", "Invented conservator"],
+    ] as const) {
+      ok(
+        await w.service.addCollectionEvent(root, {
+          recordId,
+          type,
+          on,
+          ...(by === undefined ? {} : { by }),
+        }),
+      );
+    }
+    const res = await post(await fresh(), {
+      definition: {
+        source: "events",
+        recordType: "lantern",
+        columns: ["event_on", "event_type", "title", "event_by"],
+        sort: { column: "event_on", direction: "asc" },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(json(res).rows).toEqual([
+      ["2026-11-02", "Digitized", "Tin lantern", "Invented scanner"],
+      ["2026-12-01", "Rehoused", "Tin lantern", ""],
+    ]);
+    expect(res.body).not.toContain("Invented conservator");
+    expect(res.body).not.toContain("Hidden lantern");
+  });
+
   it("lists the working site's records of the type, staff-only fields included", async () => {
     const res = await post("cataloger", { definition: REPORT });
     expect(res.statusCode).toBe(200);
