@@ -7,7 +7,9 @@ import { openDatabase, type Database, type Queryable, type Row } from "./client.
 import { migrate } from "./migrate.js";
 import { grantWriterRole } from "./roles.js";
 import {
+  adoptBackupFile,
   backupFileName,
+  backupFileTime,
   backupSettingsProblem,
   backupsBeyond,
   beatBackupRun,
@@ -22,6 +24,7 @@ import {
   nextScheduledAt,
   readBackupSettings,
   requestBackup,
+  unrecordedBackupFiles,
   writeBackupSettings,
   zonedInstant,
   type BackupSettings,
@@ -260,6 +263,43 @@ describe("claiming runs", () => {
     });
     const runs = await listBackupRuns(db);
     expect(runs.map((r) => r.outcome)).toEqual([undefined, "ok"]);
+  });
+
+  it("tells a run whose heartbeat was missed to stop, and adopts its file (S-228)", async () => {
+    await requestBackup(db, "database", ROOT);
+    const claim = await claimBackupRun(db, now);
+    if (!claim.claimed) throw new Error("unreachable");
+    expect(await beatBackupRun(db, claim.run.id)).toBe(true);
+    await owner.execute(sql`UPDATE public.backup_runs
+      SET started_at = '2026-12-07T10:00:05Z', heartbeat_at = clock_timestamp() - interval '11 minutes'`);
+    await requestBackup(db, "database", ROOT);
+    const next = await claimBackupRun(db, now);
+    expect(next).toMatchObject({ claimed: true, closedStale: 1 });
+    expect(await beatBackupRun(db, claim.run.id)).toBe(false);
+    if (!next.claimed) throw new Error("unreachable");
+    await finishBackupRun(db, next.run.id, { outcome: "failed", errorCode: "no_tools" });
+
+    const name = backupFileName("database", now, "0000abcd");
+    expect(backupFileTime(name)?.toISOString()).toBe("2026-12-07T10:00:00.000Z");
+    expect(backupFileTime("x")).toBeUndefined();
+    expect(await unrecordedBackupFiles(db, [name, "notes.txt"])).toEqual([name]);
+    // A full backup's file never goes to a database run; one far in time to none.
+    expect(await adoptBackupFile(db, backupFileName("full", now, "0000abce"), 3)).toBe(false);
+    const far = backupFileName("database", new Date("2026-12-07T11:00:00Z"), "0000abcf");
+    expect(await adoptBackupFile(db, far, 3)).toBe(false);
+    expect(await adoptBackupFile(db, name, 42)).toBe(true);
+    expect(await adoptBackupFile(db, name, 42)).toBe(false);
+    expect(await unrecordedBackupFiles(db, [name])).toEqual([]);
+    const runs = await listBackupRuns(db);
+    expect(runs.find((r) => r.id === claim.run.id)).toMatchObject({
+      outcome: "ok",
+      fileName: name,
+      bytes: 42,
+    });
+    // A failed run is never adopted, nor a malformed name.
+    const other = backupFileName("database", now, "0000abd0");
+    expect(await adoptBackupFile(db, other, 1)).toBe(false);
+    await expect(adoptBackupFile(db, "../x.oculus-backup", 1)).rejects.toThrow(TypeError);
   });
 
   it("lists the backups beyond the newest kept, and marks them removed", async () => {

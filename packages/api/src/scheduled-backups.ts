@@ -36,6 +36,7 @@ import { lstat, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  adoptBackupFile,
   backup as databaseBackup,
   BackupError,
   fullBackup,
@@ -47,6 +48,8 @@ import {
   finishBackupRun,
   isBackupFileName,
   markBackupRemoved,
+  STALE_RUN_MINUTES,
+  unrecordedBackupFiles,
   type BackupKind,
   type BackupRun,
   type Database,
@@ -244,6 +247,10 @@ export interface BackupJobOptions {
   readonly make?: MakeBackup;
   readonly now?: () => Date;
   readonly appDir?: string;
+  /** Milliseconds now, for the heartbeat (tests). */
+  readonly clock?: () => number;
+  /** How often the heartbeat runs (tests). */
+  readonly heartbeatMs?: number;
 }
 
 /** What one tick did. */
@@ -311,19 +318,60 @@ export async function runDueBackup(
   const file = join(place.dir, name);
   const make = options.make ?? makeBackupFor(env);
   let bytes: number;
+  // Stopped by the job (stop()) or by a lost heartbeat (S-228).
+  const stop = new AbortController();
+  const onOuter = (): void => {
+    stop.abort();
+  };
+  if (signal.aborted) stop.abort();
+  else signal.addEventListener("abort", onOuter, { once: true });
+  let lost = false;
+  const clock = options.clock ?? Date.now;
   try {
     await removeLeftovers(place.dir);
-    // The heartbeat: a run whose process dies is closed within minutes, not hours.
+    await adoptUnrecorded(db, place.dir, report);
+    // The heartbeat: a run whose process dies is closed within minutes, not
+    // hours. A process that can't beat stops before its run would be closed
+    // (and a second run could start beside it); one whose run was closed
+    // anyway stops at once (S-228).
+    let lastBeat = clock();
+    const giveUp = (): void => {
+      if (lost) return;
+      lost = true;
+      stop.abort();
+    };
     const beat = setInterval(() => {
-      void beatBackupRun(db, run.id).catch(() => undefined);
-    }, HEARTBEAT_MS);
+      if (clock() - lastBeat >= HEARTBEAT_GIVE_UP_MS) {
+        giveUp();
+        return;
+      }
+      void beatBackupRun(db, run.id).then(
+        (open) => {
+          if (open) lastBeat = clock();
+          else giveUp();
+        },
+        () => {
+          if (clock() - lastBeat >= HEARTBEAT_GIVE_UP_MS) giveUp();
+        },
+      );
+    }, options.heartbeatMs ?? HEARTBEAT_MS);
     beat.unref();
     try {
-      bytes = (await make({ kind: run.kind, file, connectionString, signal })).bytes;
+      bytes = (await make({ kind: run.kind, file, connectionString, signal: stop.signal })).bytes;
     } finally {
       clearInterval(beat);
+      signal.removeEventListener("abort", onOuter);
     }
   } catch (error) {
+    signal.removeEventListener("abort", onOuter);
+    if (lost) {
+      await finishBackupRun(db, run.id, {
+        outcome: "interrupted",
+        errorCode: "heartbeat_lost",
+      }).catch(() => undefined);
+      report("heartbeat_lost");
+      return { ran: true, run, outcome: "failed" };
+    }
     const code = signal.aborted ? "interrupted" : codeOf(error);
     if (code === "interrupted") {
       await finishBackupRun(db, run.id, { outcome: "interrupted", errorCode: code }).catch(
@@ -346,6 +394,55 @@ export async function runDueBackup(
 
 /** How often a run being made stamps its heartbeat. */
 export const HEARTBEAT_MS = 60_000;
+/**
+ * A run that hasn't stamped its heartbeat for this long stops itself, well
+ * before `STALE_RUN_MINUTES`, when the next claim would close it (S-228).
+ */
+export const HEARTBEAT_GIVE_UP_MS = (STALE_RUN_MINUTES - 3) * 60_000;
+
+/**
+ * Adopts finished backup files no run records (S-228): a process killed
+ * after putting its file in place and before recording it. Only names
+ * Oculus makes, plain files directly in the folder, not changed in the last
+ * minute; each goes to its kind's interrupted run with no file nearest its
+ * name's time (adoptBackupFile). A file with no such run is left alone
+ * (after a restore from an older backup, the newer files are unrecorded
+ * too). Returns how many were adopted.
+ */
+export async function adoptUnrecorded(
+  db: Database,
+  dir: string,
+  report: (code: string) => void,
+  now = Date.now(),
+): Promise<number> {
+  let names: string[];
+  try {
+    names = (await readdir(dir)).filter(isBackupFileName);
+  } catch {
+    return 0;
+  }
+  if (names.length === 0) return 0;
+  let unrecorded: readonly string[];
+  try {
+    unrecorded = await unrecordedBackupFiles(db, names);
+  } catch {
+    report("cleanup_failed");
+    return 0;
+  }
+  let adopted = 0;
+  for (const name of unrecorded) {
+    const path = await keptBackupPath(dir, name);
+    if (path === undefined) continue;
+    try {
+      const stat = await lstat(path);
+      if (!stat.isFile() || now - stat.mtimeMs < 60_000) continue;
+      if (await adoptBackupFile(db, name, stat.size)) adopted++;
+    } catch {
+      report("cleanup_failed");
+    }
+  }
+  return adopted;
+}
 
 /** Temporary files a backup leaves only when its process is killed: `.oculus-….partial` or `.database`. */
 const LEFTOVER =

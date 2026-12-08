@@ -446,12 +446,17 @@ export async function readBackupRun(db: Queryable, id: string): Promise<BackupRu
  */
 export const STALE_RUN_MINUTES = 10;
 
-/** The process making a run is still at it. */
-export async function beatBackupRun(db: Queryable, id: string): Promise<void> {
+/**
+ * The process making a run is still at it. False when the run is no longer
+ * open (closed as interrupted for a missed heartbeat): the process must
+ * stop, since another run may already have started (S-228).
+ */
+export async function beatBackupRun(db: Queryable, id: string): Promise<boolean> {
   if (!isUserId(id)) throw new TypeError("a malformed run");
-  await db.execute(sql`
+  const n = await db.execute(sql`
     UPDATE public.backup_runs SET heartbeat_at = clock_timestamp()
     WHERE id = ${id}::uuid AND finished_at IS NULL`);
+  return n > 0;
 }
 
 export type BackupClaim =
@@ -560,6 +565,70 @@ export async function finishBackupRun(
     UPDATE public.backup_runs
       SET finished_at = clock_timestamp(), outcome = ${result.outcome}, error_code = ${code}
     WHERE id = ${id}::uuid AND finished_at IS NULL`);
+}
+
+/** The time in a backup file's name (to the second, UTC), or undefined. */
+export function backupFileTime(name: string): Date | undefined {
+  const m = /^oculus-(?:database|full)-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-/.exec(
+    name,
+  );
+  if (m === null || !isBackupFileName(name)) return undefined;
+  const when = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`);
+  return Number.isNaN(when.getTime()) ? undefined : when;
+}
+
+/** Of `names`, those no run records (S-228). */
+export async function unrecordedBackupFiles(
+  db: Queryable,
+  names: readonly string[],
+): Promise<readonly string[]> {
+  const ours = names.filter(isBackupFileName);
+  if (ours.length === 0) return [];
+  const rows = await db.rows<{ file_name: string }>(sql`
+    SELECT file_name FROM public.backup_runs WHERE file_name = ANY(${ours}::text[])`);
+  const known = new Set(rows.map((r) => r.file_name));
+  return ours.filter((n) => !known.has(n));
+}
+
+/** How far a file's name time may be from its run's start to be taken as that run's. */
+export const ADOPT_WINDOW_MINUTES = 15;
+
+/**
+ * Adopts a finished backup file no run records (S-228): its process was
+ * killed after putting the file in place and before recording it, so its
+ * run was closed as interrupted with no file. The run taken is that kind's
+ * interrupted run with no file whose start is nearest the name's time,
+ * within `ADOPT_WINDOW_MINUTES`; it becomes a good run with this file, so
+ * the number kept counts it and the oldest are deleted as usual. False
+ * when no such run exists (the file is left alone: after a restore from
+ * an older backup, newer files are unrecorded too and must not be lost).
+ */
+export async function adoptBackupFile(
+  db: Queryable,
+  fileName: string,
+  bytes: number,
+): Promise<boolean> {
+  const when = backupFileTime(fileName);
+  if (when === undefined || !Number.isSafeInteger(bytes) || bytes < 0) {
+    throw new TypeError("a malformed backup file");
+  }
+  const kind: BackupKind = fileName.startsWith("oculus-full-") ? "full" : "database";
+  const n = await db.execute(sql`
+    UPDATE public.backup_runs
+      SET outcome = 'ok', file_name = ${fileName}, byte_count = ${bytes}::bigint, error_code = NULL
+    WHERE id = (
+      SELECT id FROM public.backup_runs
+      WHERE kind = ${kind} AND outcome = 'interrupted' AND file_name IS NULL
+        AND started_at BETWEEN ${when.toISOString()}::timestamptz
+              - make_interval(mins => ${ADOPT_WINDOW_MINUTES}::integer)
+          AND ${when.toISOString()}::timestamptz
+              + make_interval(mins => ${ADOPT_WINDOW_MINUTES}::integer)
+        AND NOT EXISTS (SELECT 1 FROM public.backup_runs WHERE file_name = ${fileName})
+      ORDER BY abs(extract(epoch FROM started_at - ${when.toISOString()}::timestamptz)), id
+      LIMIT 1
+      FOR UPDATE)
+      AND outcome = 'interrupted' AND file_name IS NULL`);
+  return n > 0;
 }
 
 /**

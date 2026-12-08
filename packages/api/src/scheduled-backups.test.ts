@@ -28,7 +28,13 @@ import {
   type Database,
 } from "@oculus/db";
 import type { UserId } from "@oculus/core";
-import { backupPlace, keptBackupPath, runDueBackup, type MakeBackup } from "./scheduled-backups.js";
+import {
+  backupPlace,
+  HEARTBEAT_GIVE_UP_MS,
+  keptBackupPath,
+  runDueBackup,
+  type MakeBackup,
+} from "./scheduled-backups.js";
 import type { ApiLogRecord } from "./staff-api.js";
 import { makeWorld, type World } from "./staff-api.fixtures.js";
 
@@ -286,4 +292,135 @@ describe("the background job", () => {
     expect(list).toContain("oculus-full/database.oculus-backup");
     expect(list).toContain(`oculus-full/files/${org}/sha256/ab/ab${"0".repeat(62)}`);
   }, 120_000);
+});
+
+describe("a run that can't beat, and a file never recorded (S-228)", () => {
+  const ask = () => requestBackup(db, "database", w.root);
+  /** A backup that never ends until stopped. */
+  const hangs: MakeBackup = ({ signal }) =>
+    new Promise((_, reject) => {
+      signal.addEventListener("abort", () => {
+        reject(new BackupError("interrupted", "stopped"));
+      });
+    });
+
+  it("stops a run that can't reach the database before its run would be closed", async () => {
+    await ask();
+    let offset = 0;
+    const failing: Database = {
+      ...db,
+      execute: (q) =>
+        /heartbeat_at = clock_timestamp/.test(q.text)
+          ? Promise.reject(new Error("connection lost"))
+          : db.execute(q),
+    };
+    setTimeout(() => {
+      offset = HEARTBEAT_GIVE_UP_MS;
+    }, 30);
+    const tick = await runDueBackup({
+      db: failing,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: hangs,
+      appDir: appDir(),
+      clock: () => Date.now() + offset,
+      heartbeatMs: 10,
+    });
+    expect(tick).toMatchObject({ ran: true, outcome: "failed" });
+    expect(problems()).toEqual(["heartbeat_lost"]);
+    const runs = await w.db.rows<{ outcome: string; error_code: string }>(
+      sql`SELECT outcome, error_code FROM public.backup_runs`,
+    );
+    expect(runs).toEqual([{ outcome: "interrupted", error_code: "heartbeat_lost" }]);
+  });
+
+  it("keeps going while beats fail briefly", async () => {
+    await ask();
+    let beats = 0;
+    const flaky: Database = {
+      ...db,
+      execute: (q) => {
+        if (!/heartbeat_at = clock_timestamp/.test(q.text)) return db.execute(q);
+        beats++;
+        return Promise.reject(new Error("connection lost"));
+      },
+    };
+    const slowOk: MakeBackup = async (input) => {
+      while (beats < 3) await new Promise((r) => setTimeout(r, 5));
+      return fake(input);
+    };
+    const tick = await runDueBackup({
+      db: flaky,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: slowOk,
+      appDir: appDir(),
+      heartbeatMs: 5,
+    });
+    expect(tick).toMatchObject({ ran: true, outcome: "ok" });
+    expect(problems()).toEqual([]);
+  });
+
+  it("stops at once when its run was closed for a missed heartbeat", async () => {
+    await ask();
+    const closer: MakeBackup = async ({ signal }) => {
+      await w.db.execute(sql`UPDATE public.backup_runs
+        SET finished_at = clock_timestamp(), outcome = 'interrupted', error_code = 'interrupted'
+        WHERE finished_at IS NULL`);
+      return hangs({ kind: "database", file: "", connectionString: "", signal });
+    };
+    const tick = await runDueBackup({
+      db,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: closer,
+      appDir: appDir(),
+      heartbeatMs: 10,
+    });
+    expect(tick).toMatchObject({ ran: true, outcome: "failed" });
+    expect(problems()).toEqual(["heartbeat_lost"]);
+    expect(readdirSync(join(home, "backups"))).toEqual([]);
+  });
+
+  it("adopts a finished file whose process was killed before recording it", async () => {
+    const dir = join(home, "backups");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    // The killed run: closed as interrupted, no file.
+    await w.db.execute(sql`INSERT INTO public.backup_runs
+      (id, kind, started_at, heartbeat_at, finished_at, outcome, error_code)
+      VALUES (gen_random_uuid(), 'database', '2026-12-05T08:30:01Z', '2026-12-05T08:31:00Z',
+              '2026-12-05T08:45:00Z', 'interrupted', 'interrupted')`);
+    const orphan = "oculus-database-20261205T083000Z-0a1b2c3d.oculus-backup";
+    // A file with no run near its time (after a restore, say): left alone.
+    const stranger = "oculus-database-20261101T083000Z-0a1b2c3e.oculus-backup";
+    // A link with a backup's name: never adopted.
+    const linked = "oculus-database-20261205T083100Z-0a1b2c3f.oculus-backup";
+    writeFileSync(join(dir, orphan), "finished backup");
+    writeFileSync(join(dir, stranger), "older backup");
+    writeFileSync(join(home, "secret"), "x");
+    symlinkSync(join(home, "secret"), join(dir, linked));
+    for (const n of [orphan, stranger]) {
+      utimesSync(join(dir, n), new Date("2026-12-05T08:40:00Z"), new Date("2026-12-05T08:40:00Z"));
+    }
+    await ask();
+    const tick = await runDueBackup({
+      db,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: fake,
+      appDir: appDir(),
+    });
+    expect(tick).toMatchObject({ ran: true, outcome: "ok" });
+    expect(problems()).toEqual([]);
+    const runs = await w.db.rows<{ outcome: string; file_name: string | null; bytes: string }>(
+      sql`SELECT outcome, file_name, byte_count::text AS bytes FROM public.backup_runs
+          ORDER BY started_at`,
+    );
+    expect(runs[0]).toEqual({ outcome: "ok", file_name: orphan, bytes: "15" });
+    expect(runs.map((r) => r.file_name)).not.toContain(stranger);
+    expect(runs.map((r) => r.file_name)).not.toContain(linked);
+    const left = readdirSync(dir);
+    expect(left).toContain(stranger);
+    expect(left).toContain(orphan);
+  });
 });

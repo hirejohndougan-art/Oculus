@@ -95,6 +95,8 @@ export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
   write_failed: "The backup couldn't be written to the backup folder (is the disk full?).",
   exists: "A backup with the same name already existed.",
   interrupted: "The backup was stopped before it finished (the server stopped or restarted).",
+  heartbeat_lost:
+    "The backup was stopped because it lost touch with the database for several minutes, so a second backup could not start beside it.",
   folder_not_absolute: "The backup folder must be a full path (OCULUS_BACKUP_DIR).",
   folder_public:
     "The backup folder is inside a folder the web server serves. Choose one outside public_html.",
