@@ -62,7 +62,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
   const kinds = (chosen?.template.appliesTo ?? []).filter((k) =>
     (KINDS as readonly string[]).includes(k),
   );
-  const kind = kinds.includes(kindChoice as never) ? kindChoice : (kinds[0] ?? "");
+  const kind = kinds.includes(kindChoice) ? kindChoice : (kinds[0] ?? "");
   const fields = (chosen?.template.fields ?? []).filter((f) => FIELD_KINDS.has(f.kind));
 
   function query(withMapping: boolean, skip: boolean): string {
@@ -222,12 +222,10 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
                   label={heading}
                   value={mapping[heading] ?? ""}
                   onChange={(v) => {
-                    setMapping((m) => {
-                      const next = { ...m };
-                      if (v === "") delete next[heading];
-                      else next[heading] = v;
-                      return next;
-                    });
+                    setMapping((m) => ({
+                      ...Object.fromEntries(Object.entries(m).filter(([h]) => h !== heading)),
+                      ...(v === "" ? {} : { [heading]: v }),
+                    }));
                   }}
                   options={targets}
                 />

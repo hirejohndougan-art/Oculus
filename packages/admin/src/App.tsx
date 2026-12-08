@@ -78,6 +78,7 @@ import { BoxesScreen } from "./storage/Boxes";
 import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
 import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
+import { ReadingRoomLazy } from "./readingroom/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -268,6 +269,9 @@ export const ROUTES: RouteObject[] = [
           { path: "researchers", element: <Researchers /> },
           { path: "researchers/:researcherId", element: <ResearcherScreen /> },
           { path: "checkouts", element: <Checkouts /> },
+          // Copies made and statistics: their own chunk (T-198e).
+          { path: "copies", element: <ReadingRoomLazy screen="copies" /> },
+          { path: "reading-room/statistics", element: <ReadingRoomLazy screen="statistics" /> },
           // Intake and object exit, with printable receipts (T-168c).
           { path: "intakes", element: <MovementList kind="intake" /> },
           { path: "intakes/new", element: <MovementScreen kind="intake" isNew /> },
