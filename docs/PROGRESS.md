@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 20:08 CT — U2 — S-345 GitHub publishes the server builds
+- Result: done (merged, not reviewed in Stage 3). HIGH PRIORITY (John, 2026-12-07 19:44 CT).
+- What was wrong: `gate.yml` ran six jobs on every push to every branch; about 700 runs were queued, and `server-build.yml` (S-188c) had never completed a run (163 queued), so the release `server-builds` didn't exist and updates built on the server.
+- What changed: `gate.yml` runs on main, pull requests, `batch-**`/`train-**`, and a builder branch's merge-lock push only, with one run per branch (a newer push cancels the older); `server-build.yml` keeps one build of main running and the newest waiting. Every superseded queued or running run was cancelled (queued runs need `force-cancel`; five old ones answer 409 and stay listed, holding no runner).
+- Server build: published for f1a8e09 (`oculus-build-<commit>.tar.gz`, 29.7 MB, and its `.sha256`); build 53 s, publish 13 s, about 2 to 3 minutes from a push with the queue clear.
+- Decisions: D-355 (new); S-347 filed (a person's update waits a few minutes for a fresh commit's build)
+- Gate: workflow and docs changes only; typecheck, ESLint (passes with a 6.5 GB heap; `npm run lint`'s 4 GB aborts out of memory in this sandbox), Prettier, case check, actionlint. The full local gate didn't fit; CI's gate now runs on main.
+- Next: S-347
+
 ## 2026-12-07 20:07 CT — J1 chat — S-346 Zoom images on the live site
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: the decoder's memory guard no longer kills every image on a host without /proc, where Node's memory reading is nonsense
