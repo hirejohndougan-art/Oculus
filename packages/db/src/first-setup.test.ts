@@ -160,9 +160,13 @@ describe("setUpFirstInstall", () => {
         { field: "temporal", term: "temporal" },
         { field: "rights_holder", term: "rightsHolder" },
         { field: "subject_uri", term: "subject" },
+        // The record links (S-371b, D-371): public only while the linked record is.
+        { field: "creator_agent", term: "creator" },
+        { field: "place_link", term: "spatial" },
+        { field: "related_items", term: "relation" },
       ],
     });
-    expect(ok(validateDublinCoreMapping(stored?.mapping, template)).entries).toHaveLength(14);
+    expect(ok(validateDublinCoreMapping(stored?.mapping, template)).entries).toHaveLength(17);
     const [row] = await db.rows<{ changed_by: string }>(
       sql`SELECT changed_by::text AS changed_by FROM public.dublin_core_mappings`,
     );

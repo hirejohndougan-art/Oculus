@@ -27,7 +27,7 @@
 import type { PathSiteSettings } from "./path-sites.js";
 import { randomUUID } from "node:crypto";
 import { STANDARD_PRESETS, type RecordId } from "@oculus/core";
-import { moveOmekaDetails } from "@oculus/service";
+import { addStarterLinks, moveOmekaDetails } from "@oculus/service";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { bugReportLink } from "./problems.js";
 
@@ -346,6 +346,23 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   },
   {
+    name: "plan_link_fields",
+    description:
+      "For a template set up before Oculus had them (the starter item template by default): which record-link fields add_link_fields would add (creator_agent to person, family and organization records, place_link to place records, related_items to other items; each public and repeatable, shown on the public site only while the linked record is published), which are there in another form and left alone, and which Dublin Core entries it would add. Writes nothing. For those who may change templates.",
+    input_schema: schema({
+      templateKey: { type: "string", description: "The template's key; item when left out." },
+    }),
+    kind: "read",
+    summary: (input) => ({ templateKey: str(input, "templateKey") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.planStarterLinks(
+          context,
+          typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {},
+        ),
+      ),
+  },
+  {
     name: "list_record_types",
     description: "The organization's record types.",
     input_schema: schema({}),
@@ -461,6 +478,30 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           ...(typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {}),
           expectedTemplateVersion: num(input, "expectedTemplateVersion"),
           records: input.records,
+        }),
+      ),
+  },
+  {
+    name: "add_link_fields",
+    description:
+      "Adds what plan_link_fields showed: the missing record-link fields (creator_agent, place_link, related_items) on the template, then their Dublin Core entries (creator, spatial, relation) where no record holds a value yet. Only adds: no field or value is removed or changed. Pass plan_link_fields' templateVersion.",
+    input_schema: schema(
+      {
+        templateKey: { type: "string", description: "The template's key; item when left out." },
+        templateVersion: {
+          type: "integer",
+          description: "The templateVersion plan_link_fields gave.",
+        },
+      },
+      ["templateVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ templateKey: str(input, "templateKey") }),
+    run: async (service, context, input) =>
+      outcome(
+        await addStarterLinks(service, context, {
+          ...(typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {}),
+          expectedTemplateVersion: input.templateVersion,
         }),
       ),
   },

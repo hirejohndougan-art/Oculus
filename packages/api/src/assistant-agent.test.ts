@@ -541,6 +541,7 @@ describe("the tool list", () => {
       "install_theme",
       "move_omeka_details",
       "install_preset",
+      "add_link_fields",
     ]) {
       expect(kinds[risky]).toBe("risky");
     }

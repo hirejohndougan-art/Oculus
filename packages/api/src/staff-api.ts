@@ -224,6 +224,7 @@ import {
 import {
   contextFromSession,
   moveOmekaDetails,
+  addStarterLinks,
   reportPdf,
   type ContentSlice,
   type FileStore,
@@ -3375,6 +3376,35 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           templateKey: request.params.key ?? "",
           expectedTemplateVersion: body.expectedTemplateVersion,
           records: body.records,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // The starter template's link fields for an organization set up before
+    // them (S-371b, D-371): the plan (nothing written), then adding them
+    // from the plan's version. Those who may change definitions.
+    {
+      method: "GET",
+      path: "/api/templates/:key/starter-links",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.planStarterLinks(context, {
+          templateKey: request.params.key ?? "",
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/templates/:key/starter-links",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["expectedTemplateVersion"], reply);
+        if (extra) return extra;
+        // A definition change wants a recent sign-in (S-060a).
+        recentSignIn(session);
+        const result = await addStarterLinks(service, context, {
+          templateKey: request.params.key ?? "",
+          expectedTemplateVersion: body.expectedTemplateVersion,
         });
         return answer(result, reply, (value) => value);
       }),

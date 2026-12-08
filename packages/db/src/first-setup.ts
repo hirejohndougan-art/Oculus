@@ -40,6 +40,7 @@ import {
   validateDublinCoreMapping,
   validateTemplate,
   OMEKA_DETAIL_FIELDS,
+  STARTER_LINK_FIELDS,
   omekaDetailFieldDefinition,
   type DublinCoreEntry,
   type DublinCoreMapping,
@@ -159,8 +160,9 @@ function field(
  * The starter template's fields: the Dublin Core elements (DCMI Metadata
  * Terms) that suit most objects, photographs and documents, among them
  * those an Omeka S item carries (identifier, type, format, language,
- * publisher, coverage, rights holder, LCSH subject addresses; S-183), and
- * two staff-only fields that never leave the staff catalog.
+ * publisher, coverage, rights holder, LCSH subject addresses; S-183), links
+ * to creator, place and related records (S-371b), and two staff-only fields
+ * that never leave the staff catalog.
  */
 export const STARTER_TEMPLATE_FIELDS: readonly FieldDefinition[] = Object.freeze([
   field("description", "Description", "long_text", "public", { standards: dc("description") }),
@@ -176,6 +178,9 @@ export const STARTER_TEMPLATE_FIELDS: readonly FieldDefinition[] = Object.freeze
   }),
   // The rest of the Dublin Core details an Omeka item carries (S-183, D-281).
   ...OMEKA_DETAIL_FIELDS.map(omekaDetailFieldDefinition),
+  // Links to person, family, organization and place records, and to other
+  // items (S-371b, D-371): public only while the linked record is.
+  ...STARTER_LINK_FIELDS,
   field("location", "Shelf location", "text", "staff"),
   field("staff_notes", "Staff notes", "long_text", "staff"),
 ]);

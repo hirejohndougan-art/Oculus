@@ -1342,6 +1342,13 @@ export {
 } from "./site-path-names.js";
 
 export {
+  STARTER_LINK_FIELDS,
+  STARTER_LINK_TERMS,
+  withStarterLinkFields,
+  fittingStarterLinks,
+} from "./starter-links.js";
+
+export {
   OMEKA_DETAIL_FIELDS,
   omekaDetailFieldDefinition,
   omekaDetailFieldNamed,

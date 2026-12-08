@@ -2,7 +2,7 @@
 // tools, and agent and place records made with them. Every name and place
 // here is invented.
 import { randomBytes } from "node:crypto";
-import { loadSecretKeyring } from "@oculus/db";
+import { insertTemplateVersion, loadSecretKeyring } from "@oculus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ASSISTANT_TOOLS, claudeContext, type ToolOutcome } from "./assistant-tools.js";
 import { actorOf, makeWorld, ok, type World } from "./staff-api.fixtures.js";
@@ -237,5 +237,227 @@ describe("create_record and update_record with agentType, coordinates and links 
       },
     });
     expect(badLink.ok).toBe(false);
+  });
+});
+
+describe("plan_link_fields and add_link_fields (S-371b)", () => {
+  const dc = (element: string) => [
+    { standard: "dcterms", element, uri: `http://purl.org/dc/terms/${element}` },
+  ];
+  const plain = (key: string, kind: string, visibility: string, extra = {}) => ({
+    key,
+    label: key,
+    kind,
+    required: false,
+    repeatable: false,
+    inherited: false,
+    visibility,
+    ...extra,
+  });
+  let itemRecord = "";
+
+  beforeAll(async () => {
+    // An organization set up before the link fields: the old starter's shape.
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "item",
+        organizationId: w.a,
+        label: "Item",
+        appliesTo: ["object", "archival_unit", "digital_asset"],
+        fields: [
+          plain("description", "long_text", "public", { standards: dc("description") }),
+          plain("creator", "text", "public", { repeatable: true, standards: dc("creator") }),
+          plain("rights", "rights", "public", { standards: dc("rights") }),
+          plain("location", "text", "staff"),
+          plain("staff_notes", "long_text", "staff"),
+        ],
+      } as never),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        root,
+        "item",
+        {
+          template: "item",
+          organizationId: w.a,
+          entries: [
+            { field: "description", term: "description" },
+            { field: "creator", term: "creator" },
+            { field: "rights", term: "rights" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const made = ok(
+      await w.service.createRecord(
+        { ...root, siteId: w.a1 },
+        {
+          kind: "object",
+          title: "Invented photograph of a depot",
+          templateKey: "item",
+          fields: {
+            description: "An invented description.",
+            creator: ["Invented Studio"],
+            location: "Invented shelf",
+            staff_notes: "Invented staff note.",
+          },
+        },
+      ),
+    );
+    itemRecord = made.record.id;
+  });
+
+  it("plans the three fields and their Dublin Core entries, writing nothing", async () => {
+    const plan = value(await tool("plan_link_fields", {})) as {
+      templateVersion: number;
+      fieldsToAdd: string[];
+      fieldsInTheWay: string[];
+      mappingToAdd: { field: string; term: string }[];
+      mappingStored: boolean;
+    };
+    expect(plan.fieldsToAdd).toEqual(["creator_agent", "place_link", "related_items"]);
+    expect(plan.fieldsInTheWay).toEqual([]);
+    expect(plan.mappingStored).toBe(true);
+    expect(plan.mappingToAdd).toEqual([
+      { field: "creator_agent", term: "creator" },
+      { field: "place_link", term: "spatial" },
+      { field: "related_items", term: "relation" },
+    ]);
+    const again = value(await tool("plan_link_fields", {})) as { templateVersion: number };
+    expect(again.templateVersion).toBe(plan.templateVersion);
+  });
+
+  it("is refused to a cataloger, and add_link_fields is risky", async () => {
+    expect((await tool("plan_link_fields", {}, w.cataloger)).ok).toBe(false);
+    expect(ASSISTANT_TOOLS.find((t) => t.name === "add_link_fields")?.kind).toBe("risky");
+    const plan = value(await tool("plan_link_fields", {})) as { templateVersion: number };
+    const refused = await tool(
+      "add_link_fields",
+      { templateVersion: plan.templateVersion },
+      w.cataloger,
+    );
+    expect(refused.ok).toBe(false);
+  });
+
+  it("refuses a version the plan didn't show", async () => {
+    const plan = value(await tool("plan_link_fields", {})) as { templateVersion: number };
+    const refused = await tool("add_link_fields", { templateVersion: plan.templateVersion + 5 });
+    expect(refused.ok ? "" : refused.code).toBe("version_conflict");
+  });
+
+  it("adds the fields and entries without changing any field or record, once", async () => {
+    const before = value(await tool("read_record", { recordId: itemRecord })) as {
+      record: Record<string, unknown>;
+      version: number;
+    };
+    const plan = value(await tool("plan_link_fields", {})) as { templateVersion: number };
+    const added = value(
+      await tool("add_link_fields", { templateVersion: plan.templateVersion }),
+    ) as { fieldsAdded: string[]; mappingAdded: unknown[]; templateVersion: number };
+    expect(added.fieldsAdded).toEqual(["creator_agent", "place_link", "related_items"]);
+    expect(added.mappingAdded).toHaveLength(3);
+    expect(added.templateVersion).toBe(plan.templateVersion + 1);
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    const template = ok(await w.service.readTemplate(root, "item")).template;
+    expect(template.fields.map((f) => f.key)).toEqual([
+      "description",
+      "creator",
+      "rights",
+      "creator_agent",
+      "place_link",
+      "related_items",
+      "location",
+      "staff_notes",
+    ]);
+    const mapping = ok(await w.service.readDublinCoreMapping(root, "item")).mapping;
+    expect(mapping?.entries.map((e) => e.field)).toEqual([
+      "description",
+      "creator",
+      "rights",
+      "creator_agent",
+      "place_link",
+      "related_items",
+    ]);
+    // The record is untouched: same version, same values.
+    const after = value(await tool("read_record", { recordId: itemRecord })) as {
+      record: Record<string, unknown>;
+      version: number;
+    };
+    expect(after.version).toBe(before.version);
+    expect(after.record.fields).toEqual(before.record.fields);
+    // Nothing more the second time.
+    const plan2 = value(await tool("plan_link_fields", {})) as {
+      templateVersion: number;
+      fieldsToAdd: string[];
+      mappingToAdd: unknown[];
+    };
+    expect([plan2.fieldsToAdd, plan2.mappingToAdd]).toEqual([[], []]);
+    const twice = value(
+      await tool("add_link_fields", { templateVersion: plan2.templateVersion }),
+    ) as { fieldsAdded: string[]; mappingAdded: unknown[]; templateVersion: number };
+    expect([twice.fieldsAdded, twice.mappingAdded, twice.templateVersion]).toEqual([
+      [],
+      [],
+      plan2.templateVersion,
+    ]);
+  });
+
+  it("then takes a person and a place as links on the item", async () => {
+    const read = value(await tool("read_record", { recordId: itemRecord })) as {
+      record: Record<string, unknown>;
+      version: number;
+    };
+    const person = value(
+      await tool("create_record", {
+        siteId: w.a1,
+        draft: {
+          kind: "agent",
+          agentType: "organization",
+          title: "Invented Studio",
+          templateKey: "isaar-cpf-agent",
+          fields: { dates_of_existence: "1900/1950" },
+        },
+      }),
+    ) as { recordId: string };
+    const place = value(
+      await tool("create_record", {
+        siteId: w.a1,
+        draft: {
+          kind: "place",
+          title: "Invented Depot",
+          templateKey: "place-authority",
+          fields: {},
+        },
+      }),
+    ) as { recordId: string };
+    const fields = read.record.fields as Record<string, unknown>;
+    const saved = await tool("update_record", {
+      recordId: itemRecord,
+      expectedVersion: read.version,
+      draft: {
+        ...read.record,
+        fields: {
+          ...fields,
+          creator_agent: [{ recordId: person.recordId, label: "Invented Studio" }],
+          place_link: [{ recordId: place.recordId, label: "Invented Depot" }],
+        },
+      },
+    });
+    expect(saved.ok).toBe(true);
+    // A link to a person isn't a place.
+    const wrong = await tool("check_record", {
+      recordId: itemRecord,
+      draft: {
+        ...read.record,
+        fields: {
+          ...fields,
+          place_link: [{ recordId: person.recordId, label: "Invented Studio" }],
+        },
+      },
+    });
+    const issues = (value(wrong) as { issues: { path: unknown[] }[] }).issues;
+    expect(issues.some((i) => i.path.includes("place_link"))).toBe(true);
   });
 });
