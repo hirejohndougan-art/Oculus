@@ -2077,8 +2077,13 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                         },
                       )
                     ).ok);
-              } catch {
+              } catch (error) {
                 // The page still shows the record itself.
+                log({
+                  event: "service_error",
+                  operation: "itemInPerson",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
               }
             }
             const shown = await pages.item(site, {

@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:20 CT — O9 — T-132c The placeholder "Available to view in person"
+- Result: merged, not reviewed (branch autopilot/T-132c)
+- What changed: migration 0431 `public_hidden_asset_for` (the public reader's); design A drawn in HTML and CSS where a hidden asset stands for a record with no picture shown (item page, Browse, search and home cards, "From the collection", collection cards, the search table); its own versioned stylesheet `/site/in-person.css`, also in index.php's copy list.
+- Decisions: D-404. S-416 filed (one check per page of cards). S-192 (PLACEHOLDER-FIXES.md) can start.
+- Review: independent subagent: no leak; fixed the collection tries' extra reads, the scans' site rule, logging, a padding clash.
+- Gate: targeted: typecheck; public api and pages tests (508), migrate and fingerprints; ESLint and Prettier on changed files; build; budgets. Screenshots checked at 1200 and 390 pixels.
+- Next: T-124k.
+
 ## 2026-12-08 12:40 CT — O9 — T-132b Hidden assets in the admin, the Claude connection and the audit trail
 - Result: merged, not reviewed (branch autopilot/T-132b)
 - What changed: the asset screen's "Hide from the public" tick; `update_record`'s `hidden`, a risky call (asked first; connector full access only); the audit trail's `hidden_asset` lines; the trail's `rc` cursor (rights choices) accepted, which it refused before.

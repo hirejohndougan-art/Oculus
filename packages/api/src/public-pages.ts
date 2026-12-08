@@ -832,7 +832,7 @@ export function siteCss(look: Look): string {
     "figure.zoom>img{display:block;max-width:100%;height:auto}",
     `figure.zoom figcaption{margin-top:${unit(0.5)}}`,
     // "Available to view in person" (T-132c, D-404): its own look is /site/in-person.css.
-    `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)}}`,
+    `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)};padding:0}`,
     `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
     ".zoom-view.zoomed{touch-action:none}",
     `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
@@ -4172,7 +4172,7 @@ export function publicPages(options: PublicPageOptions): {
         )) {
           const entry = await entryOf(site, below);
           if (entry === undefined) continue;
-          const card = await cardOf(site, entry);
+          const card = await cardOf(site, entry, false);
           if (card.fileId !== undefined) {
             picture = { fileId: card.fileId, pictureOf: card.pictureOf ?? below };
             break;
@@ -4379,7 +4379,12 @@ export function publicPages(options: PublicPageOptions): {
    * none, its first published scan's (S-189). Scans are staff-listed
    * candidates only (S-182); each is read through the public reader.
    */
-  const cardOf = async (site: PublicSite, entry: BrowseEntry): Promise<HomeCard> => {
+  const cardOf = async (
+    site: PublicSite,
+    entry: BrowseEntry,
+    /** Whether a picture-less card asks for the placeholder (T-132c); not for a collection's tries. */
+    placeholder = true,
+  ): Promise<HomeCard> => {
     const files = options.files;
     if (files === undefined) return { ...entry };
     try {
@@ -4398,7 +4403,7 @@ export function publicPages(options: PublicPageOptions): {
         if (picture !== undefined) return { ...entry, fileId: picture.id, pictureOf: scanId };
       }
       // No picture: a hidden asset's placeholder when one stands for it (T-132c).
-      if (await inPersonFor(site, entry.id)) return { ...entry, inPerson: true };
+      if (placeholder && (await inPersonFor(site, entry.id))) return { ...entry, inPerson: true };
     } catch {
       // No picture: the card still shows.
     }
