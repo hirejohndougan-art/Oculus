@@ -92,7 +92,7 @@ function stored(row: DeaccessionRow): StoredDeaccession {
   });
 }
 
-/** The guards' own refusals (0370, 0393), by their constraint names. */
+/** The guards' own refusals (0370, 0397), by their constraint names. */
 const GUARD_CONSTRAINTS = new Set([
   "deaccessions_complete",
   "deaccessions_identity_fixed",
@@ -362,7 +362,7 @@ export interface DeaccessionPartRow {
   readonly workflowState: string;
   /** Its home site, for the reader's own checks (null: none). */
   readonly siteId: string | null;
-  /** Published or waiting for review: completing is refused while one is (0393). */
+  /** Published or waiting for review: completing is refused while one is (0397). */
   readonly open: boolean;
 }
 
@@ -371,7 +371,7 @@ export interface DeaccessionPartRow {
  * scans of them (`represents_id`, and theirs) that aren't among
  * `recordIds` themselves, open ones first, at most
  * `MAX_DEACCESSION_PARTS` (`more` says there were others). The same walk
- * the database's completion check makes (0393). STAFF ONLY: the service
+ * the database's completion check makes (0397). STAFF ONLY: the service
  * decides which of them a person may see.
  */
 export async function deaccessionParts(

@@ -511,7 +511,7 @@ function versionRefusal<T>(
         "This record was deaccessioned: it left the collection and is never published again.",
       );
     case "records_under_deaccessioned":
-      // 0393 (S-312, D-339): filed under or scanning a record that left
+      // 0397 (S-312, D-339): filed under or scanning a record that left
       // the collection; move it elsewhere first.
       return refused(
         ["recordId"],
