@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 19:15 CT — E1 — T-147b Batch editing a set
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core batch edits (their own entry point, `@oculus/core/batch-edit`), `POST /api/sets/:id/batch-edit/preview`, `/apply` and `/undo` (loaded with the set routes), built only on the service's ordinary record operations; no migration
+- Decisions: D-353 (amended)
+- Review: an independent security subagent found one high (a short replace with a long replacement could make a preview hundreds of MB): fixed with a 200,000-character limit worked out before any text is built; previews cut to ten records in the write bucket; low ones accepted in D-353
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330, admin 487 KB of 496) and targeted tests (68 in 5 files) passed with main merged
+- Next: T-147c, T-147d
+
 ## 2026-12-07 18:52 CT — E3 — T-168a Intake records
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core `@oculus/core/intakes` (validateIntake, intakeOverdue, its own entry point), migration 0391 (`intakes`, `intake_records`, `intake_versions`), db and service intakes (on demand), `/api/intakes` routes (loaded on first use); a record named by an intake can't be deleted (`in_intake`)
