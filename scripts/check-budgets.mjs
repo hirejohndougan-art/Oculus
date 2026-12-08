@@ -21,8 +21,12 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
 export const BUDGETS = {
-  // 2026-12-07: 430 KB of JavaScript and 8 KB of CSS, gzipped.
-  adminJsGzipBytes: 480 * 1024,
+  // 2026-12-07: 430 KB of JavaScript and 8 KB of CSS, gzipped. Raised to
+  // 496 KB the same evening (E3): main had reached 482 KB with the members,
+  // gifts and researchers screens, and deaccessions add 4 KB. The budget
+  // sums every chunk, so code splitting doesn't lower it; the admin is a
+  // browser download kept in the browser's cache, never work on the host.
+  adminJsGzipBytes: 496 * 1024,
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,

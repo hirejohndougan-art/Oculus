@@ -184,5 +184,17 @@ describe("renewal reminders (T-142g2)", () => {
       (await call("POST", "/api/membership-reminders", undefined, { membershipIds: [id] })).status,
     ).toBe(401);
     expect(sentMail).toHaveLength(1);
+    // Recorded (S-303): who sent how many, and not again within a week.
+    const batches = await call("GET", "/api/membership-reminders", "donor");
+    expect((batches.json.batches as { count: number }[]).map((b) => b.count)).toEqual([1]);
+    expect(batches.body).not.toContain("Renew at the desk");
+    const again = await call("POST", "/api/membership-reminders", "donor", { membershipIds: [id] });
+    expect(again.json).toEqual({
+      sent: 0,
+      skipped: [{ membershipId: id, why: "recently_reminded" }],
+    });
+    expect(sentMail).toHaveLength(1);
+    const listed = await call("GET", "/api/memberships/due?days=30", "donor");
+    expect(listed.body).toContain("lastRemindedAt");
   });
 });

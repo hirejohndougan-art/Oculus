@@ -48,7 +48,7 @@ describe("the two-step rule", () => {
       const r = validateSystemSettings({ ...base, secondStepMethods: value });
       expect(r.ok && secondStepMethodsOf(r.value)).toBe(value);
     }
-    for (const value of ["off", "none", "", null, 1, ["email"], "EMAIL"]) {
+    for (const value of ["off", "none", "", null, 1, ["sms"], "EMAIL"]) {
       const r = validateSystemSettings({ ...base, secondStepMethods: value });
       expect(r.ok).toBe(false);
       expect(!r.ok && r.issues[0]?.path).toEqual(["secondStepMethods"]);

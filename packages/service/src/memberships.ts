@@ -55,6 +55,9 @@ import {
   countMemberships,
   MAX_DUE_MEMBERSHIPS,
   insertMembership,
+  insertReminderBatch,
+  lastReminded,
+  readReminderBatches,
   MAX_MAILING_LIST,
   mailingListRows,
   membershipsDue,
@@ -91,6 +94,9 @@ export interface MembershipView {
 /** The most rows read for someone whose donor sites aren't every site (each checked one by one). */
 export const MAX_SCOPED_MAILING_LIST = 500;
 
+/** A membership is reminded again only this many days after its last reminder (S-303). */
+export const REMIND_AGAIN_AFTER_DAYS = 7;
+
 /** One person on a mailing list. */
 export interface MailingListRow {
   readonly name: string;
@@ -106,6 +112,8 @@ export interface DueMembership {
   readonly agentTitle: string;
   readonly levelName: string;
   readonly hasEmail: boolean;
+  /** When a reminder was last sent for it (S-303), if ever. */
+  readonly lastRemindedAt?: string;
 }
 
 /** Where one reminder goes, or why it doesn't. */
@@ -118,7 +126,7 @@ export type ReminderRecipient =
     }
   | {
       readonly membershipId: string;
-      readonly skipped: "not_found" | "not_due" | "no_email";
+      readonly skipped: "not_found" | "not_due" | "no_email" | "recently_reminded";
     };
 
 /** One saved version of a membership. */
@@ -191,6 +199,20 @@ export interface MembershipOperations {
    * sends nothing: the admin turns it into a CSV.
    */
   mailingList(context: unknown, who: unknown): Promise<ServiceResult<readonly MailingListRow[]>>;
+  /**
+   * Records that reminders went to `membershipIds` (1 to 200, each one the
+   * person reaches with `donors.edit`), sent by the person now (S-303). The
+   * note isn't kept.
+   */
+  recordReminders(context: unknown, membershipIds: unknown): Promise<ServiceResult<true>>;
+  /** The latest batches of reminders: who sent how many, when (S-303). */
+  reminderBatches(
+    context: unknown,
+  ): Promise<
+    ServiceResult<
+      readonly { readonly sentBy: string; readonly sentAt: string; readonly count: number }[]
+    >
+  >;
   /** A membership's saved versions, oldest first. */
   membershipHistory(
     context: unknown,
@@ -525,7 +547,13 @@ export function membershipOperations(run: Runner): MembershipOperations {
           }),
         );
         const due: DueMembership[] = [];
-        for (const m of await membershipsDue(tx, who.organizationId, until)) {
+        const rows = await membershipsDue(tx, who.organizationId, until);
+        const reminded = await lastReminded(
+          tx,
+          who.organizationId,
+          rows.map((r) => (r.definition as Membership).id),
+        );
+        for (const m of rows) {
           const membership = m.definition as Membership;
           if (
             !(await reaches(tx, who.organizationId, may.access, "donors.view", membership.agentId))
@@ -540,6 +568,9 @@ export function membershipOperations(run: Runner): MembershipOperations {
               agentTitle: m.agentTitle,
               levelName: levels.get(membership.levelKey) ?? membership.levelKey,
               hasEmail: typeof email === "string" && email !== "",
+              ...((at) => (at === undefined ? {} : { lastRemindedAt: at }))(
+                reminded.get(membership.id),
+              ),
             }),
           );
         }
@@ -570,6 +601,12 @@ export function membershipOperations(run: Runner): MembershipOperations {
           }),
         );
         const out: ReminderRecipient[] = [];
+        const reminded = await lastReminded(
+          tx,
+          who.organizationId,
+          (membershipIds as unknown[]).filter((m): m is string => typeof m === "string"),
+        );
+        const weekAgo = new Date(Date.now() - REMIND_AGAIN_AFTER_DAYS * 86_400_000).toISOString();
         for (const id of membershipIds as unknown[]) {
           const membershipId = typeof id === "string" ? id : "";
           const row = isMembershipId(id)
@@ -585,6 +622,11 @@ export function membershipOperations(run: Runner): MembershipOperations {
           }
           if (membership.status !== "active" || membership.expiresOn === undefined) {
             out.push({ membershipId, skipped: "not_due" });
+            continue;
+          }
+          const last = reminded.get(membershipId);
+          if (last !== undefined && last > weekAgo) {
+            out.push({ membershipId, skipped: "recently_reminded" });
             continue;
           }
           const contact = await readDonorContact(tx, who.organizationId, membership.agentId);
@@ -659,6 +701,56 @@ export function membershipOperations(run: Runner): MembershipOperations {
           );
         }
         return { ok: true, value: Object.freeze(out) };
+      });
+    },
+
+    async recordReminders(context, membershipIds) {
+      return run("recordReminders", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.edit");
+        if (!may.ok) return may;
+        if (
+          !Array.isArray(membershipIds) ||
+          membershipIds.length < 1 ||
+          membershipIds.length > MAX_DUE_MEMBERSHIPS ||
+          new Set(membershipIds).size !== membershipIds.length ||
+          !membershipIds.every((m) => isMembershipId(m))
+        ) {
+          return refusal(
+            ["membershipIds"],
+            "invalid_list",
+            `Give 1 to ${String(MAX_DUE_MEMBERSHIPS)} different membership IDs.`,
+          );
+        }
+        for (const id of membershipIds as string[]) {
+          const row = await readMembership(tx, who.organizationId, id);
+          const membership = row?.definition as Membership | undefined;
+          if (
+            membership === undefined ||
+            !(await reaches(tx, who.organizationId, may.access, "donors.edit", membership.agentId))
+          ) {
+            return refusal(
+              ["membershipIds"],
+              "unknown_membership",
+              "There is no such membership here.",
+            );
+          }
+        }
+        await insertReminderBatch(
+          tx,
+          who.organizationId,
+          newMembershipId(),
+          may.userId,
+          membershipIds,
+        );
+        return { ok: true, value: true as const };
+      });
+    },
+
+    async reminderBatches(context) {
+      return run("reminderBatches", context, async (tx, who) => {
+        const may = await accessOf(tx, who, "donors.view");
+        if (!may.ok) return may;
+        return { ok: true, value: await readReminderBatches(tx, who.organizationId) };
       });
     },
   };

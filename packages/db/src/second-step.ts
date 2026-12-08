@@ -64,6 +64,15 @@ export type PassMaterial =
        */
       readonly method: "desktop";
       readonly factorId: null;
+    }
+  | {
+      /**
+       * The password alone (S-309, 0363): only while the stored sign-in
+       * rule allows it, for someone with no two-step set-up in use; the
+       * database refuses it otherwise.
+       */
+      readonly method: "password";
+      readonly factorId: null;
     };
 
 /**

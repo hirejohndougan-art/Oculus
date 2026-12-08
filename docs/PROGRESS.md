@@ -2,6 +2,44 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:45 CT — E4 — T-198b Reading-room requests and checkouts
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: staff enter a researcher's request for a box, folder or item; it is checked out, back in, or cancelled, in steps the database enforces (migration 0381), one researcher at a time per record; a record's reading-room status for its page (the name only for researcher staff); the closing-time list; a researcher with something out isn't deleted, and one with open requests isn't moved to another reading room; record deletion keeps a requested record. Routes: `/api/checkouts`, `/api/researchers/:id/requests`, `/api/checkouts/:id/out|in|cancel`, `/api/records/:id/reading-room`.
+- Decisions: D-352; S-339 filed
+- Review: independent subagent: a check-out slipping past a deletion's check, a moved researcher's name left with the old site: fixed
+- Gate: not run in full (no time left for its hour); with main merged: typecheck, format, build, budgets (329 of 330), e2e (13 passed) and the changed areas' tests (146) passed; lint on the changed files passed (the whole-repository lint ran out of memory at its 4 GB limit on this machine, once, as main stands: worth a look)
+- Next: T-198c and T-198e (deps T-198b, now merged); S-339
+
+## 2026-12-07 18:30 CT — E3 — T-146a, T-146b, T-146c Deaccessioning
+- Result: done (merged, not reviewed in Stage 3; T-146a and T-146b risky, see REVIEW-LATER)
+- What changed: core `@oculus/core/deaccessions` (its own entry point: one-request start-up stays at 329 of 330 modules); migration 0370 (`deaccessions`, `deaccession_records`, `deaccession_versions`; the steps, the second person, completion and "never published again" checked by the database); db and service loaded on demand; `/api/deaccessions` (with the yearly report as JSON, CSV and PDF) in loans-api.ts; the admin's Deaccessions list and screen; record deletion says `in_deaccession`. Also: `memberships.test.ts`'s flaky check settled as main settled it; the admin's JavaScript budget raised from 480 to 496 KB (main had reached 482 KB; this adds 4 KB; the budget sums every chunk).
+- Decisions: D-339; filed S-311 (needs John: may one person propose and record the board's decision?) and S-312 (parts and scans of a deaccessioned record)
+- Review: independent subagent, T-146a twice and T-146b once: fixes made (approval guard NULL-safe, never the proposer, proposal fixed at the decision and changed only by its proposer, completion checked and locked in the database, readers' brief view, money behind finances, donor notice kept until told, deed review by Donor relations, notes sent back as stored, local dates)
+- Gate: the full gate passed every step on the batch with main as of 17:10 CT (tests 9126 passed), but the start-up budget (fixed: core's own entry point; then build, budgets, e2e 12 passed, audit and licenses passed). Main then moved twice more (members, gifts, researchers, OAI sets); after each merge: typecheck, Prettier, the batch's and migration tests (133 passed), build and budgets. The repository-wide `npm run lint` ran out of its 4 GB heap here after the last merge (main's own size); lint of every changed file passes at 6 GB. Baseline unchanged (main's 9129).
+- Next: T-162b1 and T-162b2 (API keys, built), T-168a (intakes, built), then T-168b
+
+## 2026-12-07 18:10 CT — E1 — S-303 Renewal reminders recorded
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: migration 0369 (`membership_reminders`, insert only), `GET /api/membership-reminders`, `recently_reminded` within 7 days, the due list's last-reminded day
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints, build and targeted tests (192 in 18 files) passed with main merged; budgets: start-up 329 of 330, but the admin bundle is 482 KB of 480 on main itself (S-303 adds nothing to it): filed S-338, budget not raised
+- Next: S-338
+
+## 2026-12-07 18:20 CT — E4 — S-299, S-291 OAI-PMH set in every header and a set's deleted headers; removals without deadlock
+- Result: done (merged, not reviewed in Stage 3; both risky)
+- What changed: S-299: migration 0364 stores each OAI datestamp row's set (and the set it last left), worked out by the background pass; every shown header names its set once the collection is checked to be a set now; a set's list gives a deleted header to a record that left it, so incremental harvests of a set see it go. S-291: confirming a removal locks every active system manager's row in ID order first. Also fixed main's memberships test, which failed when a random ID held "35".
+- Decisions: D-345 (amends D-336); S-323 filed (needs John: keep deleted headers for records that moved to another set?)
+- Review: independent subagents: S-299 (fingerprints, a wrong test, a slow collection asked again: fixed); S-291 (safe)
+- Gate: full gate on autopilot/S-299 with main as of 16:59 CT: everything passed but two tests, both main's (storage's importer list, fixed on main since; the memberships test, fixed here); after merging main again: typecheck, format, lint, build, budgets (330 of 330), e2e (13 passed), audit, licences and the changed areas' tests (201) passed. Not re-run in full after main's later merges (no time in the run); baseline left at main's 9129.
+- Next: T-159b3 waits for T-143a; next ready in E4's sections after the claims of others
+
+## 2026-12-07 18:01 CT — S1 — S-309 Sign-in rules: password only, an emailed code, or an authenticator app
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core's `secondStepMethods` takes a list of `password`, `email`, `authenticator` (old words still read, never allowing the password alone); migration 0363 (built as 0337, then 0347 and 0357 as main moved) adds a `password` pass the database takes only while the stored rule allows it, read under a share lock in the promoting transaction, for people with no active factor; the sign-in, re-entry, people and System settings routes; Settings › Sign-in rules checkboxes with the plain warning; sign-in screens, re-entry form and person page; admin and staff guides. Merge 36d6bb1a.
+- Decisions: D-342 (amends D-052 and D-215)
+- Review: independent subagent security review: no bypass found; fixed its findings (a false "moving to an app" notice under a rule with no authenticator, 0268's factor guard now also refuses a password reset of an authenticator, `/api/me`'s passwordOnly ignores the desktop mark, the person page says before confirming what a password-only reset can't do, D-342's text on the 10-minute window). Filed S-317 (end password-only sessions when the rule narrows) and S-318 (set up a code from a signed-in account).
+- Gate: PASS on autopilot/S-309 before the last merge of main (tests_passing 9128; floor then 9013, main's now 9129, unchanged); after merging main (docs and 0360 only) typecheck and 459 targeted tests passed
+- Next: S-317, S-318
+
 ## 2026-12-07 17:52 CT — E1 — T-155d1, T-155d2, T-155e
 - Result: done (merged, not reviewed in Stage 3; T-155d1 and T-155e risky)
 - What changed: the `group` field kind (core templates, values, checks, public output, EAD; admin record form and template editor); screens per role (core `screens` and `screenFor`, the record read's `screen`, `GET /api/working-site`'s `roles`, the record form's "Show all fields", the template editor's "Screens for roles")

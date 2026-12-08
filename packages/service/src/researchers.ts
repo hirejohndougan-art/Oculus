@@ -20,28 +20,42 @@
  */
 import {
   grantPermissions,
+  holdsForWholeCatalog,
+  isRecordId,
   issue,
   type Access,
   type OrganizationId,
   type RolePermission,
 } from "@oculus/core";
 import {
+  CHECKOUT_INPUT_KEYS,
+  CHECKOUT_STATUSES,
+  MAX_CHECKOUTS_LISTED,
   MAX_RESEARCHERS_LISTED,
   MAX_VISITS_LISTED,
   RESEARCHER_INPUT_KEYS,
   VISIT_INPUT_KEYS,
   isResearcherId,
+  newCheckoutId,
   newResearcherId,
   newResearcherVisitId,
+  validateCheckout,
   validateResearcher,
   validateResearcherVisit,
+  type Checkout,
+  type CheckoutStatus,
   type Researcher,
   type ResearcherVisit,
 } from "@oculus/core/researchers";
-import { readAssistantCap, sql, type Queryable } from "@oculus/db";
+import { readAssistantCap, readRecordPlace, sql, type Queryable } from "@oculus/db";
 import {
   deleteResearcher,
   deleteResearcherVisit,
+  hasCheckoutOut,
+  insertCheckout,
+  listCheckouts,
+  moveCheckout,
+  readCheckout,
   insertResearcher,
   insertResearcherEvent,
   insertResearcherVisit,
@@ -52,6 +66,7 @@ import {
   readResearcherVisit,
   updateResearcher,
   type ResearcherEventKind,
+  type StoredCheckout,
   type StoredResearcher,
 } from "@oculus/db/researchers";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
@@ -74,6 +89,35 @@ export interface ResearcherVisitView {
   readonly visit: ResearcherVisit;
   readonly recordedBy: string;
   readonly recordedAt: string;
+}
+
+/** A request or checkout as staff see it (T-198b, D-352). */
+export interface CheckoutView {
+  readonly checkout: Checkout;
+  readonly status: CheckoutStatus;
+  readonly outAt: string | null;
+  readonly returnedAt: string | null;
+  readonly cancelledAt: string | null;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+  /**
+   * The researcher's name: everyone who sees a checkout may see its
+   * researcher, since a researcher with open requests isn't moved to
+   * another reading room (D-352).
+   */
+  readonly researcherName?: string;
+}
+
+/** A record's place in a reading room now (T-198b). */
+export interface RecordInReadingRoom {
+  readonly out: {
+    readonly siteId: string;
+    readonly since: string;
+    /** Only for people who may see that reading room's researchers. */
+    readonly researcher?: { readonly id: string; readonly name: string };
+  } | null;
 }
 
 export interface ResearcherHistoryEntry {
@@ -120,6 +164,42 @@ export interface ResearcherOperations {
     researcherId: unknown,
     visitId: unknown,
   ): Promise<ServiceResult<null>>;
+  /**
+   * Requests and checkouts (T-198b, D-352) on the reading rooms the person
+   * may see: `siteId` narrows to one, `status` to one status ("out" is what
+   * hasn't come back), `researcherId` to one researcher; the newest first.
+   */
+  checkouts(
+    context: unknown,
+    filter: {
+      readonly siteId?: unknown;
+      readonly status?: unknown;
+      readonly researcherId?: unknown;
+    },
+  ): Promise<
+    ServiceResult<{ readonly checkouts: readonly CheckoutView[]; readonly more: boolean }>
+  >;
+  /** A researcher asks for a box, folder or item (`recordId`), entered by staff. */
+  requestItem(
+    context: unknown,
+    researcherId: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<CheckoutView>>;
+  /** Checks a requested item out to its researcher. */
+  checkOut(context: unknown, checkoutId: unknown): Promise<ServiceResult<CheckoutView>>;
+  /** Checks an item that is out back in. */
+  checkIn(context: unknown, checkoutId: unknown): Promise<ServiceResult<CheckoutView>>;
+  /** Cancels a request that hasn't gone out. */
+  cancelRequest(context: unknown, checkoutId: unknown): Promise<ServiceResult<CheckoutView>>;
+  /**
+   * Whether a record is out in a reading room now, for its page (T-198b):
+   * for people who may view the record; the researcher's name only for
+   * those who may see that reading room's researchers.
+   */
+  recordInReadingRoom(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<ServiceResult<RecordInReadingRoom>>;
   /** What happened to a researcher's entry, oldest first (no names). */
   researcherHistory(
     context: unknown,
@@ -136,6 +216,10 @@ const UNKNOWN_RESEARCHER = (): ServiceRefusal =>
   refusal(["researcherId"], "unknown_researcher", "There is no such researcher here.");
 const UNKNOWN_VISIT = (): ServiceRefusal =>
   refusal(["visitId"], "unknown_visit", "There is no such visit here.");
+const UNKNOWN_CHECKOUT = (): ServiceRefusal =>
+  refusal(["checkoutId"], "unknown_checkout", "There is no such request here.");
+const UNKNOWN_RECORD = (): ServiceRefusal =>
+  refusal(["recordId"], "unknown_record", "There is no such record here.");
 const UNKNOWN_SITE = (path: string[]): ServiceRefusal =>
   refusal(path, "unknown_site", "There is no such site here, or you can't add researchers to it.");
 const VERSION_CONFLICT = (): ServiceRefusal =>
@@ -256,7 +340,271 @@ export function researcherOperations(run: Runner): ResearcherOperations {
     await insertResearcherEvent(tx, { organizationId: org, researcherId, siteId, kind, actor });
   }
 
+  /** Whether the person may view the record (its home site's whole catalog). */
+  async function mayViewRecord(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    recordId: string,
+  ): Promise<boolean> {
+    const place = await readRecordPlace(tx, org, recordId as never);
+    if (place === undefined) return false;
+    if (access.systemManager) return true;
+    return place.siteId !== null && holdsForWholeCatalog(access, "records.view", place.siteId);
+  }
+
+  /** A checkout as staff see it, with its researcher's name when given. */
+  function checkoutView(stored: StoredCheckout, researcherName?: string): CheckoutView | undefined {
+    const valid = validateCheckout(stored.definition, "9999-12-31");
+    if (!valid.ok) return undefined;
+    return Object.freeze({
+      checkout: valid.value,
+      status: stored.status,
+      outAt: stored.outAt,
+      returnedAt: stored.returnedAt,
+      cancelledAt: stored.cancelledAt,
+      createdBy: stored.createdBy,
+      createdAt: stored.createdAt,
+      updatedBy: stored.updatedBy,
+      updatedAt: stored.updatedAt,
+      ...(researcherName === undefined ? {} : { researcherName }),
+    });
+  }
+
+  /** The researcher's name, read once per list. */
+  async function nameOf(
+    tx: Queryable,
+    org: OrganizationId,
+    researcherId: string,
+    names: Map<string, string | undefined>,
+  ): Promise<string | undefined> {
+    if (names.has(researcherId)) return names.get(researcherId);
+    const stored = await readResearcher(tx, org, researcherId);
+    const valid = stored === undefined ? undefined : validateResearcher(stored.definition);
+    const name = valid?.ok === true ? valid.value.name : undefined;
+    names.set(researcherId, name);
+    return name;
+  }
+
+  /** Moves a checkout on, for someone who may change its reading room's researchers. */
+  function step(
+    name: string,
+    from: CheckoutStatus,
+    to: CheckoutStatus,
+    kind: ResearcherEventKind,
+  ): (context: unknown, checkoutId: unknown) => Promise<ServiceResult<CheckoutView>> {
+    return (context, checkoutId) =>
+      run(name, context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        if (!isResearcherId(checkoutId)) return UNKNOWN_CHECKOUT();
+        // The researcher's row first (FOR SHARE), as deleting them takes it
+        // FOR UPDATE before checking nothing is out: a check-out can't slip
+        // in between and be deleted with them (review of T-198b).
+        const peek = await readCheckout(tx, org, checkoutId);
+        const owner = (peek?.definition as { researcherId?: unknown } | undefined)?.researcherId;
+        if (peek === undefined || typeof owner !== "string" || !isResearcherId(owner)) {
+          return UNKNOWN_CHECKOUT();
+        }
+        await tx.rows(sql`
+          SELECT 1 FROM public.researchers
+          WHERE organization_id = ${org}::uuid AND id = ${owner}::uuid FOR SHARE`);
+        const stored = await readCheckout(tx, org, checkoutId, true);
+        const def = stored?.definition as { siteId?: unknown; researcherId?: unknown } | undefined;
+        if (stored === undefined || typeof def?.siteId !== "string") return UNKNOWN_CHECKOUT();
+        if (!reaches(researcherSites(a.access, "researchers.view"), def.siteId)) {
+          return UNKNOWN_CHECKOUT();
+        }
+        if (!reaches(researcherSites(a.access, "researchers.edit"), def.siteId)) {
+          return NOT_PERMITTED();
+        }
+        if (stored.status !== from) {
+          return refusal(
+            ["checkoutId"],
+            "wrong_status",
+            from === "requested"
+              ? "This request has already gone out or been cancelled."
+              : "This isn't checked out now.",
+          );
+        }
+        let moved: StoredCheckout | undefined;
+        try {
+          await tx.execute(sql`SAVEPOINT checkout_step`);
+          moved = await moveCheckout(tx, org, checkoutId, from, to, a.userId);
+          await tx.execute(sql`RELEASE SAVEPOINT checkout_step`);
+        } catch (error) {
+          if ((error as { constraint?: unknown }).constraint !== "reading_room_checkouts_one_out") {
+            throw error;
+          }
+          await tx.execute(sql`ROLLBACK TO SAVEPOINT checkout_step`);
+          return refusal(
+            ["checkoutId"],
+            "already_out",
+            "This is checked out to someone already. Check it in first.",
+          );
+        }
+        if (moved === undefined) return UNKNOWN_CHECKOUT();
+        const researcherId = String(def.researcherId);
+        await log(tx, org, researcherId, def.siteId, kind, a.userId);
+        const shown = checkoutView(moved, await nameOf(tx, org, researcherId, new Map()));
+        if (shown === undefined) throw new Error("A saved request doesn't read back.");
+        return { ok: true, value: shown };
+      });
+  }
+
   return {
+    checkouts(context, filter) {
+      return run("checkouts", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const sites = researcherSites(a.access, "researchers.view");
+        let wanted: "all" | readonly string[];
+        if (filter.siteId !== undefined) {
+          const siteId = filter.siteId;
+          if (typeof siteId !== "string" || !isResearcherId(siteId) || !reaches(sites, siteId)) {
+            return UNKNOWN_SITE(["siteId"]);
+          }
+          wanted = [siteId];
+        } else {
+          wanted = sites === "all" ? "all" : [...sites];
+          if (wanted !== "all" && wanted.length === 0) return NOT_PERMITTED();
+        }
+        const status = filter.status;
+        if (status !== undefined && !(CHECKOUT_STATUSES as readonly unknown[]).includes(status)) {
+          return refusal(
+            ["status"],
+            "invalid_status",
+            `status is one of ${CHECKOUT_STATUSES.join(", ")}.`,
+          );
+        }
+        let researcherId: string | undefined;
+        if (filter.researcherId !== undefined) {
+          const found = await reachable(tx, org, a.access, filter.researcherId, "researchers.view");
+          if (!found.ok) return found;
+          researcherId = (found.stored.definition as { id: string }).id;
+        }
+        const rows = await listCheckouts(
+          tx,
+          org,
+          {
+            sites: wanted,
+            ...(status === undefined ? {} : { statuses: [status as CheckoutStatus] }),
+            ...(researcherId === undefined ? {} : { researcherId }),
+          },
+          MAX_CHECKOUTS_LISTED + 1,
+        );
+        const names = new Map<string, string | undefined>();
+        const views: CheckoutView[] = [];
+        for (const row of rows.slice(0, MAX_CHECKOUTS_LISTED)) {
+          const rid = (row.definition as { researcherId?: unknown }).researcherId;
+          const shown = checkoutView(
+            row,
+            typeof rid === "string" ? await nameOf(tx, org, rid, names) : undefined,
+          );
+          if (shown !== undefined) views.push(shown);
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            checkouts: Object.freeze(views),
+            more: rows.length > MAX_CHECKOUTS_LISTED,
+          }),
+        };
+      });
+    },
+
+    requestItem(context, researcherId, input) {
+      return run("requestItem", context, async (tx, who) => {
+        const org = who.organizationId;
+        const a = await accessFor(tx, who);
+        if (!a.ok) return a;
+        const found = await reachable(tx, org, a.access, researcherId, "researchers.edit");
+        if (!found.ok) return found;
+        const fields = fieldsOf(input, CHECKOUT_INPUT_KEYS);
+        if (fields === undefined) {
+          return refusal(
+            ["request"],
+            "invalid_request",
+            `A request is given as ${CHECKOUT_INPUT_KEYS.join(", ")}.`,
+          );
+        }
+        // Only a record the person may see; another site's, another
+        // organization's and a missing one answer alike.
+        const recordId = fields.recordId;
+        if (!isRecordId(recordId) || !(await mayViewRecord(tx, org, a.access, recordId))) {
+          return UNKNOWN_RECORD();
+        }
+        const id = (found.stored.definition as { id: string }).id;
+        const checked = validateCheckout(
+          {
+            id: newCheckoutId(),
+            organizationId: org,
+            researcherId: id,
+            siteId: found.stored.siteId,
+            requestedOn: await today(tx, org),
+            ...fields,
+          },
+          await today(tx, org),
+        );
+        if (!checked.ok) return { ok: false, issues: checked.issues };
+        const stored = await insertCheckout(tx, checked.value, a.userId);
+        await log(tx, org, id, found.stored.siteId, "requested", a.userId);
+        const name = validateResearcher(found.stored.definition);
+        const shown = checkoutView(stored, name.ok ? name.value.name : undefined);
+        if (shown === undefined) throw new Error("A saved request doesn't read back.");
+        return { ok: true, value: shown };
+      });
+    },
+
+    checkOut: step("checkOut", "requested", "out", "checked_out"),
+    checkIn: step("checkIn", "out", "returned", "returned"),
+    cancelRequest: step("cancelRequest", "requested", "cancelled", "request_cancelled"),
+
+    recordInReadingRoom(context, recordId) {
+      return run(
+        "recordInReadingRoom",
+        context,
+        async (tx, who): Promise<ServiceResult<RecordInReadingRoom>> => {
+          const org = who.organizationId;
+          const a = await accessFor(tx, who);
+          if (!a.ok) return a;
+          if (!isRecordId(recordId) || !(await mayViewRecord(tx, org, a.access, recordId))) {
+            return UNKNOWN_RECORD();
+          }
+          const [row] = await listCheckouts(
+            tx,
+            org,
+            { sites: "all", statuses: ["out"], recordId },
+            1,
+          );
+          const def = row?.definition as { siteId?: unknown; researcherId?: unknown } | undefined;
+          if (row === undefined || typeof def?.siteId !== "string" || row.outAt === null) {
+            return { ok: true, value: Object.freeze({ out: null }) };
+          }
+          let researcher: { id: string; name: string } | undefined;
+          if (
+            typeof def.researcherId === "string" &&
+            reaches(researcherSites(a.access, "researchers.view"), def.siteId)
+          ) {
+            const name = await nameOf(tx, org, def.researcherId, new Map());
+            if (name !== undefined) researcher = { id: def.researcherId, name };
+          }
+          return {
+            ok: true,
+            value: Object.freeze({
+              out: Object.freeze({
+                siteId: def.siteId,
+                since: row.outAt,
+                ...(researcher === undefined ? {} : { researcher: Object.freeze(researcher) }),
+              }),
+            }),
+          };
+        },
+      );
+    },
+
     researchers(context, filter) {
       return run("researchers", context, async (tx, who) => {
         const org = who.organizationId;
@@ -392,6 +740,26 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         }
         if (found.stored.version !== expected) return VERSION_CONFLICT();
         const id = (found.stored.definition as { id: string }).id;
+        // Not to another reading room while requests are open there (T-198b
+        // review): they belong to this site's staff, who would go on seeing
+        // the name, and the new site's couldn't check them in.
+        if (
+          siteId !== found.stored.siteId &&
+          (
+            await listCheckouts(
+              tx,
+              org,
+              { sites: "all", statuses: ["requested", "out"], researcherId: id },
+              1,
+            )
+          ).length > 0
+        ) {
+          return refusal(
+            ["siteId"],
+            "open_requests",
+            "This researcher has requests that are open or out here. Check them in or cancel them before moving them to another reading room.",
+          );
+        }
         const checked = validateResearcher({ id, organizationId: org, ...fields });
         if (!checked.ok) return { ok: false, issues: checked.issues };
         const stored = await updateResearcher(tx, checked.value, expected, a.userId);
@@ -411,6 +779,14 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         const found = await reachable(tx, org, a.access, researcherId, "researchers.edit");
         if (!found.ok) return found;
         const id = (found.stored.definition as { id: string }).id;
+        // Not while something is out to them (T-198b): it would lose track of it.
+        if (await hasCheckoutOut(tx, org, id)) {
+          return refusal(
+            ["researcherId"],
+            "items_out",
+            "Something is still checked out to this researcher. Check it in first.",
+          );
+        }
         if (!(await deleteResearcher(tx, org, id))) return UNKNOWN_RESEARCHER();
         await log(tx, org, id, found.stored.siteId, "deleted", a.userId);
         return { ok: true, value: null };

@@ -322,6 +322,20 @@ export async function deleteRecord(
         ),
       );
     }
+    // Deaccessions (T-146a, D-339): a record named in one is kept, with its
+    // history, for good (the foreign key would refuse anyway).
+    const [deaccessioned] = await db.rows<{ named: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.deaccession_records
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS named`);
+    if (deaccessioned?.named === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_deaccession",
+          "A deaccession names this record. It is kept, with its history, so the record is kept too.",
+        ),
+      );
+    }
     // Memberships (T-142b, D-338): the foreign key would refuse anyway; said
     // first, naming nothing of them.
     if (await hasMemberships(db, org, recordId)) {
@@ -351,6 +365,17 @@ export async function deleteRecord(
           ["recordId"],
           "event_agent",
           "Collection management events name this agent as who did them. They are kept for good, so the agent is kept too.",
+        ),
+      );
+    }
+    // Reading-room requests (T-198b, D-352): the foreign key would refuse
+    // anyway; said first, naming no researcher.
+    if (await readingRoomUses(db, org, recordId)) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_reading_room",
+          "Researchers asked for this record in a reading room. The record is kept while those requests are.",
         ),
       );
     }
@@ -482,6 +507,20 @@ async function exhibitionUses(
               WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
                 AND role = 'curator') AS curator`);
   return { shown: row?.shown === true, curator: row?.curator === true };
+}
+
+/** Whether reading-room requests name the record (record deletion, T-198b). */
+async function readingRoomUses(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const rows = await db.rows<{ one: number }>(sql`
+    SELECT 1 AS one FROM public.reading_room_checkouts
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    LIMIT 1`);
+  return rows.length > 0;
 }
 
 /** Whether events name the record, as the record they happened to or as who did them (record deletion). */

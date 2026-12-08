@@ -35,8 +35,9 @@
  * one module fewer loaded by every request in one-request mode (D-273's
  * start-up budget).
  */
-import { issue } from "@oculus/core";
-import type { RecordService } from "@oculus/service";
+import { issue, reportCsv } from "@oculus/core";
+import { reportPdf, type RecordService } from "@oculus/service";
+import { fileReply } from "./file-replies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -676,6 +677,17 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
  * - `DELETE /api/researchers/:id/visits/:visitId`: remove a visit.
  * - `GET /api/researchers/:id/history`: the change log (no names).
  *
+ * Requests and checkouts (T-198b, D-352):
+ * - `GET /api/checkouts[?siteId=…&status=…&researcherId=…]`: the newest
+ *   first (`status=out` is what hasn't come back: the closing-time list).
+ * - `POST /api/researchers/:id/requests` `{ request: { recordId, note? } }`:
+ *   a researcher asks for a box, folder or item (201).
+ * - `POST /api/checkouts/:id/out`, `/in`, `/cancel`: check it out, back in,
+ *   or cancel a request that hasn't gone out.
+ * - `GET /api/records/:id/reading-room`: whether a record is out in a
+ *   reading room now (the researcher's name only for those who may see
+ *   that reading room's researchers).
+ *
  * Every value in a reply is data: nothing here is rendered as markup.
  * Private data about real people: never cached (the server's staff replies
  * are `no-store`).
@@ -790,10 +802,194 @@ export function researcherApiRoutes(shared: Shared): OculusRoute[] {
     },
     {
       method: "GET",
+      path: "/api/checkouts",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { siteId, status, researcherId } = request.query;
+        const result = await service.checkouts(context, {
+          ...(siteId === undefined ? {} : { siteId }),
+          ...(status === undefined ? {} : { status }),
+          ...(researcherId === undefined ? {} : { researcherId }),
+        });
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/researchers/:id/requests",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["request"], reply);
+        if (extra) return extra;
+        const result = await service.requestItem(context, id(request), plainObject(body.request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return result.value;
+      }),
+    },
+    ...(
+      [
+        ["out", "checkOut"],
+        ["in", "checkIn"],
+        ["cancel", "cancelRequest"],
+      ] as const
+    ).map(([verb, operation]): OculusRoute => ({
+      method: "POST",
+      path: `/api/checkouts/:id/${verb}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service[operation](context, id(request));
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    })),
+    {
+      method: "GET",
+      path: "/api/records/:id/reading-room",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordInReadingRoom(context, id(request));
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
       path: "/api/researchers/:id/history",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.researcherHistory(context, id(request));
         return result.ok ? { events: result.value } : refused(result, reply, log);
+      }),
+    },
+  ];
+}
+
+/**
+ * Deaccessions over HTTP (T-146b, D-339), in this module so one-request
+ * mode loads no module more (D-273). The service decides who may take
+ * each step; another organization's deaccession, one naming a record out
+ * of sight and a missing one all answer `404 not_found`.
+ *
+ * - `GET /api/deaccessions`: `{ deaccessions }`, newest first.
+ * - `POST /api/deaccessions` `{ deaccession }`: a new proposal. `201`,
+ *   `ETag: "v1"`, `Location`.
+ * - `GET /api/deaccessions/:id`: one, with its checks and titles when the
+ *   person may edit its records; `ETag: "v<version>"`.
+ * - `PUT /api/deaccessions/:id` `{ deaccession }` with `If-Match`: the whole
+ *   deaccession again, one step on (approve, reject, record the disposal,
+ *   complete, cancel). A stale version is `412`.
+ * - `GET /api/deaccessions/:id/history`: `{ versions }`, oldest first.
+ * - `GET /api/records/:id/deaccessions`: `{ deaccessions }` naming it.
+ */
+export function deaccessionApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const idOf = (request: OculusRequest): string => request.params.id ?? "";
+  return [
+    {
+      method: "GET",
+      path: "/api/deaccessions",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listDeaccessions(context);
+        return result.ok ? { deaccessions: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/deaccessions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["deaccession"], reply);
+        if (extra) return extra;
+        const result = await service.saveDeaccession(context, null, body.deaccession, {
+          expectedVersion: 0,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply
+          .status(201)
+          .header("etag", tag(result.value.version))
+          .header("location", `/api/deaccessions/${result.value.deaccession.id}`);
+        return result.value;
+      }),
+    },
+    {
+      // The deaccessions completed in a year (T-146c): JSON, or a CSV or a
+      // printable PDF download (D-327's writer).
+      method: "GET",
+      path: "/api/deaccessions/report",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const raw = request.query.year;
+        const format = request.query.format;
+        if (typeof raw !== "string" || !/^\d{4}$/.test(raw)) throw new Refusal(400, "invalid_year");
+        if (format !== undefined && format !== "csv" && format !== "pdf" && format !== "json") {
+          throw new Refusal(400, "invalid_format");
+        }
+        const result = await service.deaccessionReport(context, Number(raw));
+        if (!result.ok) return refused(result, reply, log);
+        if (format === "csv") {
+          const bytes = new TextEncoder().encode(reportCsv(result.value));
+          return fileReply({
+            body: bytes,
+            size: bytes.byteLength,
+            mediaType: "text/csv",
+            fileName: `deaccessions-${raw}.csv`,
+            disposition: "attachment",
+          });
+        }
+        if (format === "pdf") {
+          const made = await reportPdf({
+            result: result.value,
+            title: `Deaccessions completed in ${raw}`,
+            madeAt: new Date(),
+          });
+          return fileReply({
+            body: made.pdf,
+            size: made.pdf.byteLength,
+            mediaType: "application/pdf",
+            fileName: `deaccessions-${raw}.pdf`,
+            disposition: "attachment",
+          });
+        }
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/deaccessions/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readDeaccession(context, idOf(request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/deaccessions/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["deaccession"], reply);
+        if (extra) return extra;
+        const result = await service.saveDeaccession(context, idOf(request), body.deaccession, {
+          expectedVersion,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/deaccessions/:id/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deaccessionHistory(context, idOf(request));
+        return result.ok ? { versions: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/records/:id/deaccessions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordDeaccessions(context, idOf(request));
+        return result.ok ? { deaccessions: result.value } : refused(result, reply, log);
       }),
     },
   ];

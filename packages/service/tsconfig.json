@@ -12,6 +12,7 @@
       "@oculus/core": ["../core/src/index.ts"],
       "@oculus/core/marc": ["../core/src/marc.ts"],
       "@oculus/core/researchers": ["../core/src/researchers.ts"],
+      "@oculus/core/deaccessions": ["../core/src/deaccessions.ts"],
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],

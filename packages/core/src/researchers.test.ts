@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   looksLikeIdNumber,
+  validateCheckout,
   newResearcherId,
   newResearcherVisitId,
   validateResearcher,
@@ -100,5 +101,29 @@ describe("validateResearcherVisit", () => {
     expect(
       codes(validateResearcherVisit({ ...visit(), on: "07/12/2026" }, "2026-12-07")),
     ).toContain("invalid_date");
+  });
+});
+
+describe("validateCheckout (T-198b)", () => {
+  const base = {
+    id: "11111111-1111-4111-8111-111111111111",
+    organizationId: "22222222-2222-4222-8222-222222222222",
+    researcherId: "33333333-3333-4333-8333-333333333333",
+    siteId: "44444444-4444-4444-8444-444444444444",
+    recordId: "55555555-5555-4555-8555-555555555555",
+    requestedOn: "2026-12-07",
+  };
+  it("takes a request with an optional note", () => {
+    expect(validateCheckout({ ...base, note: "Folder 2." }, "2026-12-07").ok).toBe(true);
+  });
+  it("refuses a future day, an unknown key, a bad record and an empty note", () => {
+    const codes = (input: unknown) => {
+      const r = validateCheckout(input, "2026-12-07");
+      return r.ok ? [] : r.issues.map((i) => i.code);
+    };
+    expect(codes({ ...base, requestedOn: "2026-12-08" })).toContain("future_date");
+    expect(codes({ ...base, status: "out" })).toContain("unknown_property");
+    expect(codes({ ...base, recordId: "box 4" })).toContain("invalid_record");
+    expect(codes({ ...base, note: " " })).toContain("invalid_text");
   });
 });
