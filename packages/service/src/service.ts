@@ -6071,7 +6071,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Object exit (T-168b1, D-354).
     ...onDemand<ExitOperations>(
       async () => (await import("./exits.js")).exitOperations(run),
-      ["listExits", "readExit", "saveExit", "exitHistory", "recordExits"],
+      ["listExits", "readExit", "saveExit", "exitHistory", "recordExits", "recordExitMove"],
     ),
     // Read-only API keys (T-162b1, D-350).
     ...onDemand<ApiKeyOperations>(

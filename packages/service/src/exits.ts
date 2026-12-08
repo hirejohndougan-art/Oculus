@@ -14,13 +14,27 @@
  * intake isn't told its ID. A save checks the stored version first, and the
  * person must be allowed on the site before and after.
  *
- * The storage move each object makes is T-168b2's.
+ * **Moves** (T-168b2, D-354 amended). `recordExitMove` writes one
+ * catalogued object's move out of a `done` exit (core's `exitMove`: a
+ * `departure`, or the exit's temporary reason due back on its return day)
+ * and the exit's link to it in one save, under the organization's storage
+ * lock, as a loan's move is. It takes `donors.edit` on the exit's site and
+ * `records.edit` on the object's home site (as any move). The links are the
+ * service's: a save sends back `moves` as it was shown, or none, and the
+ * stored ones are kept (a reader sees only the moves of records they may
+ * see).
  *
  * STAFF ONLY: nothing here is ever public. Exits are never deleted.
  */
 import {
+  createStorageMove,
   grantPermissions,
   holdsForWholeCatalog,
+  indexLocations,
+  indexMoves,
+  DEFAULT_STORAGE_LEVELS,
+  withMove,
+  type StorageMove,
   isRecordId,
   issue,
   type Access,
@@ -32,6 +46,7 @@ import {
 } from "@oculus/core";
 // Its own entry point, so one-request start-up never loads it (D-273).
 import {
+  exitMove,
   exitNumberKey,
   exitOverdue,
   isExitId,
@@ -40,7 +55,15 @@ import {
   type ObjectExit,
 } from "@oculus/core/exits";
 import { validateIntake } from "@oculus/core/intakes";
-import { readRecordPlace, sql, type Queryable } from "@oculus/db";
+import {
+  insertStorageMove,
+  lockStorage,
+  readRecordPlace,
+  readStorage,
+  sql,
+  storageNow,
+  type Queryable,
+} from "@oculus/db";
 import {
   MAX_EXITS,
   countExits,
@@ -92,7 +115,20 @@ export interface ExitOperations {
   exitHistory(context: unknown, exitId: unknown): Promise<ServiceResult<readonly ExitVersion[]>>;
   /** The exits naming a record the person may view, on sites where they hold `donors.view`. */
   recordExits(context: unknown, recordId: unknown): Promise<ServiceResult<readonly ExitView[]>>;
+  /**
+   * One catalogued object's move out of a `done` exit, and the exit's link
+   * to it, in one save (T-168b2): `{ recordId, locationId, movedOn?, note? }`
+   * at the exit's `expectedVersion`.
+   */
+  recordExitMove(
+    context: unknown,
+    exitId: unknown,
+    move: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<{ readonly move: StorageMove; readonly exit: ExitView }>>;
 }
+
+const EXIT_MOVE_KEYS = ["recordId", "locationId", "movedOn", "note"] as const;
 
 type Refusal = ServiceRefusal;
 
@@ -222,11 +258,17 @@ export function exitOperations(run: Runner): ExitOperations {
     const rest = Object.fromEntries(
       Object.entries(raw).filter(([key]) => key !== "intakeId"),
     ) as unknown as ObjectExit;
+    // A move's link shows only with its record (T-168b2).
+    const moves = [];
+    for (const m of raw.moves ?? []) {
+      if (await sees(m.recordId)) moves.push(m);
+    }
     const exit: ObjectExit = Object.freeze({
       ...(hideIntake ? rest : raw),
       ...(recipient === undefined ? {} : { recipient }),
       ...(authorisedBy === undefined ? {} : { authorisedBy }),
       objects: Object.freeze(objects),
+      ...(raw.moves === undefined ? {} : { moves: Object.freeze(moves) }),
     });
     return exit;
   }
@@ -430,8 +472,23 @@ export function exitOperations(run: Runner): ExitOperations {
             return refusal(["exit", key], "not_allowed", `Leave ${key} out: the service sets it.`);
           }
         }
+        // The moves' links are the service's (T-168b2): sent back as shown,
+        // or left out; the stored ones are kept, hidden ones included.
+        if (Object.hasOwn(named, "moves")) {
+          const shownMoves =
+            before === undefined ? undefined : (await shown(tx, org, got.access, before)).moves;
+          if (JSON.stringify(named.moves) !== JSON.stringify(shownMoves)) {
+            return refusal(
+              ["exit", "moves"],
+              "not_allowed",
+              "Leave moves as they are: an object's move out is recorded on its own.",
+            );
+          }
+        }
+        const { moves: _sent, ...unmoved } = named;
         const candidate = validateExit({
-          ...named,
+          ...unmoved,
+          ...(before?.moves === undefined ? {} : { moves: before.moves }),
           id: isNew ? newExitId() : exitId,
           organizationId: org,
         });
@@ -535,6 +592,149 @@ export function exitOperations(run: Runner): ExitOperations {
           }
         }
         return { ok: true, value: Object.freeze(out) };
+      });
+    },
+
+    recordExitMove(context, exitId, input, options) {
+      return run("recordExitMove", context, async (tx, who) => {
+        const org = who.organizationId;
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        const expected = options.expectedVersion;
+        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
+          return BAD_VERSION();
+        }
+        if (
+          typeof input !== "object" ||
+          input === null ||
+          Array.isArray(input) ||
+          Object.keys(input).some((k) => !(EXIT_MOVE_KEYS as readonly string[]).includes(k))
+        ) {
+          return refusal(
+            ["move"],
+            "invalid_request",
+            `An exit's move is given as ${EXIT_MOVE_KEYS.join(", ")}.`,
+          );
+        }
+        const field = (key: (typeof EXIT_MOVE_KEYS)[number]): unknown =>
+          Object.hasOwn(input, key) ? (input as Record<string, unknown>)[key] : undefined;
+        if (!isExitId(exitId)) return UNKNOWN();
+        // The storage lock first, as every move (D-115), then the exit.
+        await lockStorage(tx, org);
+        const stored = await readExit(tx, org, exitId);
+        const exit = stored === undefined ? undefined : readStored(stored);
+        if (stored === undefined || exit === undefined) return UNKNOWN();
+        if (!may(got.access, "donors.view", exit.siteId)) return UNKNOWN();
+        if (!may(got.access, "donors.edit", exit.siteId)) return NOT_PERMITTED();
+        if (stored.version !== expected) return CONFLICT();
+        const recordId = field("recordId");
+        // The object: one the person may see, and move (`records.edit` on its home site).
+        const place = isRecordId(recordId) ? await readRecordPlace(tx, org, recordId) : undefined;
+        if (
+          place === undefined ||
+          !(await seer(tx, org, got.access)(recordId as RecordId)) ||
+          !exit.objects.some((o) => o.recordId === recordId)
+        ) {
+          return refusal(
+            ["move", "recordId"],
+            "not_an_object",
+            "This record isn't one of the exit's objects.",
+          );
+        }
+        if (
+          !got.access.systemManager &&
+          (place.siteId === null || !holdsForWholeCatalog(got.access, "records.edit", place.siteId))
+        ) {
+          return refusal(["move", "recordId"], "not_permitted", NOT_PERMITTED_MESSAGE);
+        }
+        const planned = exitMove(exit, recordId, field("locationId"), {
+          movedOn: field("movedOn"),
+          note: field("note"),
+        });
+        if (!planned.ok) {
+          return {
+            ok: false,
+            issues: planned.issues.map((i) =>
+              issue(i.path[0] === "exitId" ? ["exitId"] : ["move", ...i.path], i.code, i.message),
+            ),
+          };
+        }
+        const now = await storageNow(tx);
+        const made = createStorageMove(planned.value, new Date(now));
+        if (!made.ok) {
+          return {
+            ok: false,
+            issues: made.issues.map((i) => issue(["move", ...i.path], i.code, i.message)),
+          };
+        }
+        const storage = await readStorage(tx, org);
+        const index = indexLocations(
+          storage.levels?.definition ?? {
+            organizationId: org,
+            levels: [...DEFAULT_STORAGE_LEVELS],
+          },
+          storage.locations.map((l) => l.definition),
+          storage.profiles.map((p) => p.definition),
+        );
+        const log = index.ok ? indexMoves(index.value, storage.moves) : undefined;
+        if (log === undefined || !log.ok) {
+          return refusal(["storage"], "unreadable_storage", "The stored moves can't be read now.");
+        }
+        const next = withMove(log.value, made.value, new Date(now));
+        if (!next.ok) {
+          return {
+            ok: false,
+            issues: next.issues.map((i) => issue(["move", ...i.path], i.code, i.message)),
+          };
+        }
+        const written = await insertStorageMove(
+          tx,
+          org,
+          made.value.id,
+          made.value,
+          got.userId,
+          made.value.recordedAt,
+        );
+        if (!written.ok) return UNKNOWN_RECORD(["move", "recordId"]);
+        const linked = validateExit({
+          ...exit,
+          moves: [...(exit.moves ?? []), { recordId: made.value.recordId, moveId: made.value.id }],
+        });
+        if (!linked.ok) return prefixed(linked.issues);
+        const saved = await updateExit(
+          tx,
+          linked.value,
+          exitNumberKey(linked.value.number),
+          got.userId,
+          expected,
+        );
+        if (!saved.ok) {
+          if (saved.code === "retry") {
+            return refusal(
+              ["exit"],
+              "retry",
+              "Someone else was saving at the same moment. Try again.",
+            );
+          }
+          // A refusal rolls the whole transaction back, the move above included.
+          return saved.code === "version_conflict"
+            ? CONFLICT()
+            : refusal(["exit"], saved.code, "The database refused this change.");
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            move: made.value,
+            exit: await viewOf(
+              tx,
+              org,
+              got.access,
+              linked.value,
+              saved.value,
+              await today(tx, org),
+            ),
+          }),
+        };
       });
     },
   };
