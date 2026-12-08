@@ -48,6 +48,9 @@
  *       and its title, linking to it;
  *     - `recent` `{ heading?, count }`: the site's most recently added or
  *       changed records, 1 to 12;
+ *     - `collections` `{ heading? }`: the site's published top-level
+ *       collections and fonds as cards, each with its picture, its
+ *       description shortened and a link to it (S-370);
  *   - the theme blocks (T-086a), drawn the same way:
  *     - `decades` `{ heading? }`: the site's decades as a bar of links to
  *       searches (Timeline);
@@ -187,6 +190,7 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "departures",
   "postcard",
   "map",
+  "collections",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
@@ -219,6 +223,7 @@ export type PageBlock =
     }
   | { readonly type: "recent"; readonly heading?: string; readonly count: number }
   | { readonly type: "decades"; readonly heading?: string }
+  | { readonly type: "collections"; readonly heading?: string }
   | {
       readonly type: "filmstrip";
       readonly frames: readonly { readonly recordId: string }[];
@@ -250,6 +255,7 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "departures",
   "postcard",
   "map",
+  "collections",
 ]);
 
 /** A page block that places one of the site's global blocks (T-088f1). */
@@ -711,6 +717,7 @@ export function checkBlock(
     }
     case "facets":
     case "decades":
+    case "collections":
     case "departures":
     case "recent": {
       const type = value.type;

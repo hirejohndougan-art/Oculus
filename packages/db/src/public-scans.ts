@@ -67,3 +67,63 @@ export async function representedCandidate(
   const id = rows[0]?.id;
   return id !== undefined && isRecordId(id) ? id : undefined;
 }
+
+/** The most collections a Collections block lists (S-370). */
+export const MAX_SITE_COLLECTIONS = 60;
+/** The most records below a collection looked at for its card's picture (S-370). */
+export const MAX_COLLECTION_PICTURE_TRIES = 6;
+
+/**
+ * The site's published top-level collections and fonds (S-370: the
+ * Collections block), by title: archival units at level `collection` or
+ * `fonds`, filed in nothing, published on the site. Candidates only, as
+ * the rest of this file: the public page reads each through the public
+ * reader before showing it.
+ */
+export async function listTopCollectionCandidates(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  limit: number = MAX_SITE_COLLECTIONS,
+): Promise<RecordId[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SITE_COLLECTIONS) bad();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.site_id = ${siteId}::uuid
+      AND r.kind = 'archival_unit'
+      AND r.parent_id IS NULL
+      AND r.level IN ('collection', 'fonds')
+      AND r.workflow_state = 'published'
+    ORDER BY lower(r.title), r.title, r.id
+    LIMIT ${limit}`);
+  return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));
+}
+
+/**
+ * A few published records filed directly in `recordId` on the site, by
+ * title (S-370): where a collection's card looks for a picture when the
+ * collection has none of its own. Candidates only.
+ */
+export async function listCollectionPictureCandidates(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  recordId: string,
+  limit: number = MAX_COLLECTION_PICTURE_TRIES,
+): Promise<RecordId[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) bad();
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_COLLECTION_PICTURE_TRIES) bad();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.parent_id = ${recordId}::uuid
+      AND r.site_id = ${siteId}::uuid
+      AND r.workflow_state = 'published'
+    ORDER BY lower(r.title), r.title, r.id
+    LIMIT ${limit}`);
+  return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));
+}

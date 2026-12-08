@@ -277,7 +277,9 @@ export type CollectionBlockType =
   | "filmstrip"
   | "departures"
   | "postcard"
-  | "map";
+  | "map"
+  // The site's collections as cards (S-370).
+  | "collections";
 
 /** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
 export type CollectionBlock =
@@ -294,6 +296,7 @@ export type CollectionBlock =
   | { readonly type: "recent"; readonly heading?: string; readonly count: number }
   // The theme blocks (T-086a).
   | { readonly type: "decades"; readonly heading?: string }
+  | { readonly type: "collections"; readonly heading?: string }
   | {
       readonly type: "filmstrip";
       readonly heading?: string;
