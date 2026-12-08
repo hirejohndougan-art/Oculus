@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 10:00 CT — O5 — S-177 Stage 3 review of the public pages and Site Design
+- Result: merged, not reviewed (branch autopilot/S-177)
+- What changed: all 60 never-reviewed lines (T-080, T-084, T-085 to T-088, S-108) reviewed by area with five independent subagents and ticked in REVIEW-LATER.md. Fixed: site forms, the deed form and the edit bar never worked in one-request mode (per-process keys; now `sealKeyFor` from OCULUS_SECRET_KEY) and site form counts are kept in the database there; an item page listed a held scan's files and picture; blocks inside global blocks and popups got no data or another block's; site media is cached a day by version; the default home page no longer reads its cards twice; the staff events list keeps upcoming events past 500. Filed S-398 (shared-host cost) and S-399 (risky follow-ups).
+- Decisions: D-389
+- Review: fresh independent security check of the fixes: one problem (per-process form counts now mattering in one-request mode), fixed and tested; comments corrected.
+- Gate: targeted: typecheck; seal keys, editor bar, site form page, site forms, shared scans, global blocks, site pages, popups, pages and home tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-398, S-399 (any builder).
+
 ## 2026-12-08 03:40 CT — O1 — S-317 End password-only sessions when the rule narrows
 - Result: merged, not reviewed (branch autopilot/S-317)
 - What changed: migration 0412: saving a sign-in rule that no longer lets someone in with the password alone ends, in the same transaction, every session whose sign-in or latest re-entry was by the password alone for those people (writer role included); a switch copy of such a session is refused once the rule narrows. Sign-in rules screen and admin guide say so; trigger lists in two tests updated.
