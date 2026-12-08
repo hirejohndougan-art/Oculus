@@ -132,6 +132,8 @@ export {
   MAX_SORT_FIELDS,
   MAX_SORT_CHOICES,
   isSortFieldKey,
+  isFieldRanges,
+  MAX_RANGE_FIELDS,
   sortableFieldsOf,
   publicSearchDocument,
   searchShownOnSite,
@@ -155,6 +157,8 @@ export type {
   SearchPart,
   SearchSort,
   FieldSort,
+  FieldRange,
+  RangeUnit,
   SortableField,
   SearchCondition,
   SearchQuery,
@@ -516,6 +520,7 @@ export {
   pendingSignInState,
   organizationChoices,
   readSignedInPerson,
+  savePersonLanguage,
   MAX_ORGANIZATION_CHOICES,
 } from "./sign-in-screens.js";
 export type { PendingSignInState, OrganizationChoice, SignedInPerson } from "./sign-in-screens.js";
