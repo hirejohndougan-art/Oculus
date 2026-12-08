@@ -126,6 +126,15 @@ export const DEFAULT_MIN_FREE_FRACTION = 0.05;
 /** How often the free space is looked at again while a file streams in. */
 const FREE_SPACE_EVERY = 64 * MIB;
 
+/** Bytes `start` to `end` of a stored copy, both counted from 0 and included (T-141a). */
+export interface ContentSlice {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Opens a stream of a stored copy, or of one slice of it (T-141a). */
+export type ContentOpener = (slice?: ContentSlice) => Readable;
+
 export interface FileStoreOptions {
   /** An absolute path to an existing directory, ours and writable by us alone. */
   readonly dir: string;
@@ -312,13 +321,14 @@ export interface FileStore {
    * the way a real directory of ours, the file a regular file of ours with
    * one link and exactly `size` bytes. Returns a function that opens a
    * stream of it (`O_NOFOLLOW`), or `undefined` when the copy is missing
-   * or isn't what it should be.
+   * or isn't what it should be. Given a slice (T-141a), the stream holds
+   * just those bytes.
    */
   openContent(
     organizationId: OrganizationId,
     sha256: string,
     size: number,
-  ): Promise<(() => Readable) | undefined>;
+  ): Promise<ContentOpener | undefined>;
   /**
    * A stored copy opened for reading (T-072: handed to the thumbnail
    * decoder process, which reads it itself), checked as `openContent`
@@ -1196,11 +1206,27 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       // synchronous open did. The stream reads nothing until both are done;
       // a failure is the stream's error before its first byte (the reply's
       // ordinary 500).
-      return () =>
-        createReadStream(path, {
+      return (slice?: ContentSlice) => {
+        // A slice within the size checked above (T-141a); anything else is
+        // a caller's bug, refused before anything is opened.
+        if (
+          slice !== undefined &&
+          !(
+            Number.isSafeInteger(slice.start) &&
+            Number.isSafeInteger(slice.end) &&
+            slice.start >= 0 &&
+            slice.start <= slice.end &&
+            slice.end < size
+          )
+        ) {
+          throw new Error("a slice of a stored file lies within it");
+        }
+        return createReadStream(path, {
           autoClose: true,
+          ...(slice === undefined ? {} : { start: slice.start, end: slice.end }),
           fs: { open: openPlainFile, read: readDescriptor, close: closeDescriptor },
         });
+      };
     },
 
     async openContentDescriptor(organizationId, sha256, size) {

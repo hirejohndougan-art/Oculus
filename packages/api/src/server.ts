@@ -543,7 +543,8 @@ function addRoute(
   /** Sends a file reply (file-replies.ts): bytes at once, a stream on the raw response. */
   const sendFile = (request: FastifyRequest, reply: FastifyReply, file: FileReply): unknown => {
     // A file (file-replies.ts): exactly its own headers, whatever the
-    // handler set, always a 200, with the file headers.
+    // handler set, with the file headers; a 200, or the 206 or 416 of a
+    // byte range (T-141a).
     for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
     if (file.body instanceof Uint8Array) {
       if (isIiifReply(file)) iiifReplies.add(request);
@@ -551,7 +552,7 @@ function addRoute(
       if (file.cacheControl !== undefined) fileCacheControls.set(request, file.cacheControl);
       // Bytes in hand: nothing is held open for them.
       file.ended?.();
-      return reply.code(200).headers(file.headers).send(file.body);
+      return reply.code(file.status).headers(file.headers).send(file.body);
     }
     // Closing: no new download starts (one already running is stopped).
     if (downloadsClosed.value) {
