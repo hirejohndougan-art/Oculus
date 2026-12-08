@@ -16,7 +16,7 @@
 // `checkBudgets(root)` returns the problems; the command prints them.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
@@ -143,6 +143,15 @@ export function checkBudgets(root, budgets = BUDGETS) {
     if (graph.packages.has(name)) {
       problems.push(
         `${name} is loaded by every request in one-request mode: load it with import() where it is used (see packages/service/src/deed-pdf-load.ts).`,
+      );
+    }
+  }
+  // The artifact icons' drawings (about 0.8 MB of source) are loaded with
+  // import() by the route and page that draw an icon (S-243).
+  for (const file of graph.own) {
+    if (ICON_DRAWINGS.test(basename(file))) {
+      problems.push(
+        `${basename(file)} is loaded by every request in one-request mode: load the artifact icons' drawings with import() (loadArtifactIconDrawings in @oculus/core).`,
       );
     }
   }
