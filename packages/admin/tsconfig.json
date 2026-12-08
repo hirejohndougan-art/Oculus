@@ -28,6 +28,7 @@
       "@oculus/core/exits": ["../core/src/exits.ts"],
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
+      "@oculus/core/i18n": ["../core/src/i18n.ts"],
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],

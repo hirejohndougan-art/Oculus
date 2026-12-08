@@ -22,6 +22,7 @@ export default defineConfig({
       "@oculus/core/sync-plan": fileURLToPath(
         new URL("./packages/core/src/sync-plan.ts", import.meta.url),
       ),
+      "@oculus/core/i18n": fileURLToPath(new URL("./packages/core/src/i18n.ts", import.meta.url)),
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),
