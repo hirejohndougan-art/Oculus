@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 01:08 CT — E2 — T-162c2b2 Applying a copied version
+- Result: merged, not reviewed (branch autopilot/T-162c2b2)
+- What changed: `PUT /api/sync/records/:id` behind a sync key applies one copy: the ordinary checked save at the planned version, create-only under the other install's ID (on its parent's site, else the site most of the set is on) and added to the key's set, and a deletion that arrives a withdrawal of a published record; the change log names the other install.
+- Decisions: D-365
+- Review: independent subagent: no way outside the organization or past the maker's rights; fixed six findings (see D-365); S-368 and S-369 filed. Took over J1 chat's S-370 merge lock, stale after 45 minutes with no push.
+- Gate: targeted: typecheck, Prettier, ESLint on changed files, build, budgets, sync API tests (9 new), lazy routes, service sync keys, core sync plan, record sets API.
+- Next: T-162c3 and T-162d (the sync runner and conflicts), or the next ready task.
+
 ## 2026-12-08 00:35 CT — E2 — S-367 The audit trail's Load more after a sync key or footer-credit line
 - Result: merged, not reviewed (branch autopilot/S-367)
 - What changed: `AUDIT_CURSOR` accepts the keys of sync key events and site footer credits, so a page ending on one gives a cursor that works; the paging test covers both (it timed out, looping on page one, before the fix).
