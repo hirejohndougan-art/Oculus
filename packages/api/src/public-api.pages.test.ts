@@ -753,6 +753,62 @@ describe("an archival unit's contents", () => {
   });
 });
 
+// S-373b (D-373): a collection's public page lists the published items
+// (objects) filed in it, through the same reader as its parts, and nothing
+// about an unpublished item or one filed under an unpublished unit.
+describe("the items filed in a collection, on its public page", () => {
+  const ids: Record<string, string> = {};
+  const item = async (title: string, parentId: string) =>
+    makeAs(w, w.a, w.a1, {
+      kind: "object",
+      title,
+      templateKey: "t-object",
+      parentId,
+      fields: { rights: { uri: INC }, note: "Tin.", secret: "Back room." },
+    });
+
+  beforeAll(async () => {
+    ids.series = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level: "series",
+      title: "Invented series of lighthouse things",
+      templateKey: "t-unit",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, ids.series);
+    ids.hidden = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level: "file",
+      parentId: ids.series,
+      title: "Invented unpublished file",
+      templateKey: "t-unit",
+      fields: { rights: { uri: INC } },
+    });
+    ids.shown = await item("Invented keeper lantern", ids.series);
+    await publishAs(w, w.a, ids.shown);
+    ids.draft = await item("Invented draft foghorn", ids.series);
+    ids.under = await item("Invented buoy under the unpublished file", ids.hidden);
+    await publishAs(w, w.a, ids.under);
+  });
+
+  it("lists the published item and nothing of the others", async () => {
+    const r = await get(`/records/${ids.series ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<h2 id="item-contents">Contents</h2>');
+    expect(r.body).toContain("Invented keeper lantern");
+    expect(r.body).toContain(`/records/${ids.shown ?? ""}`);
+    expect(r.body).not.toContain("foghorn");
+    expect(r.body).not.toContain(ids.draft ?? "none");
+    expect(r.body).not.toContain("unpublished");
+    expect(r.body).not.toContain(ids.under ?? "none");
+    expect(r.body).not.toContain("Back room.");
+    const rows = await reader.rows<{ c: { children: { id: string }[] } }>(sql`
+      SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.series ?? ""}::uuid,
+        0, 50) AS c`);
+    expect(rows[0]?.c.children.map((c) => c.id)).toEqual([ids.shown]);
+  });
+});
+
 // T-080e: a person's, group's or place's page lists the published records
 // whose public output names it; a link in a staff-only field never counts.
 describe("a person's, group's or place's page", () => {

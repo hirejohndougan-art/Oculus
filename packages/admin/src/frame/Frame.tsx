@@ -506,6 +506,12 @@ export function Frame() {
                     Use an authenticator app
                   </MenuItem>
                 ) : null}
+                {person.twoStepMove !== "offered" && (person.twoStepSetUp?.length ?? 0) > 0 ? (
+                  // S-318 (D-380): with Password only ticked, nobody is asked at sign-in.
+                  <MenuItem id="two-step" className={styles.menuItem}>
+                    Set up two-step sign-in
+                  </MenuItem>
+                ) : null}
                 <MenuItem id="claude-connections" className={styles.menuItem}>
                   Claude connections
                 </MenuItem>

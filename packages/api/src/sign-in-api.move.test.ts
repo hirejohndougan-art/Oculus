@@ -176,6 +176,8 @@ describe("moving to an authenticator over HTTP", () => {
       enrolledAt: expect.any(String) as unknown,
       recoveryCodesLeft: 10,
       move: "offered",
+      // S-318: nothing to set up from the account for someone with a set-up.
+      setUp: [],
     });
     expect((await send("GET", "/api/me", undefined, full)).json()).toMatchObject({
       twoStepMove: "offered",
@@ -255,6 +257,7 @@ describe("moving to an authenticator over HTTP", () => {
       enrolledAt: expect.any(String) as unknown,
       recoveryCodesLeft: 10,
       move: null,
+      setUp: [],
     });
     // The other session ended; this one goes on.
     expect((await send("GET", "/api/me", undefined, second)).statusCode).toBe(401);
