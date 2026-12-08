@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:34 CT — O6 — S-390 Setting up two-step sign-in from the account after a reset
+- Result: merged, not reviewed (branch autopilot/S-390)
+- What changed: after a system manager's reset, the account menu offers the set-up again and the screen asks for the set-up code from the email; `POST /api/two-step/set-up` takes it as `setUpLink` (refused `set_up_link_required` without the person's own current code). The database already demanded it, so no migration
+- Decisions: D-380 amended. Migration 0429, S-411 unused; S-410 filed (keep only the hash of a presented set-up code).
+- Review: independent subagent: nothing serious; wording made consistent.
+- Gate: targeted: typecheck; account-enrol (db), sign-in password (api), SetUpFromAccount and MoveToAuthenticator (admin) tests; ESLint and Prettier on changed files; build; budgets (330 of 330 modules, admin 527 of 540 KB). Note: `npm run i18n:check` fails on main before this merge for packages/admin/src/people/Person.tsx (96 of 88, from S-290), not from O6's files.
+- Next: none for O6.
+
 ## 2026-12-08 12:24 CT — O6 — S-368, S-369 Sync: a copy's field links stay within the set; a deletion that arrives is agreed
 - Result: merged, not reviewed (branch autopilot/S-368)
 - What changed: `PUT /api/sync/records/:id` refuses a copy whose fields link to records outside the key's set unless the record here already links to them (`outside_set`); a deletion that arrives takes the record out of the key's set here (a kept draft at once, a published one after its withdrawal) and answers DELETED_HASH, so the puller agrees and the plan lists it as left
