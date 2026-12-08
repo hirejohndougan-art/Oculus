@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-348 | J1 chat (2026-12-07) | An old failed install's notice stays after later updates |
 | S-346 | J1 chat (2026-12-07) | Images killed on SiteGround: implausible memory readings (no /proc) |
 | S-345, S-347, D-355 | U2 (2026-12-07; used, merged) | S-345 (D-355: what GitHub Actions still gates, and the server build's queue); S-347 its follow-up (filed) |
 | S-344 | J1 chat (2026-12-07) | Several pictures in one viewer on the item page (John, 2026-12-07 19:19 CT) |
