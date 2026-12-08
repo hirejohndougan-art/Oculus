@@ -32,13 +32,14 @@
  * asked can take it back. A published record says, by the upload control,
  * that added files go on its public site.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, FileTrigger } from "react-aria-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
 import { ConfirmPanel } from "./controls";
 import { FileViewer, fileUrl } from "./FileViewer";
+import { momentFromHash } from "./moments";
 import { whenText } from "./model";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
@@ -229,6 +230,19 @@ interface Upload {
 /** Types the viewer shows and the server makes thumbnails of (D-086, D-097). */
 export const VIEWABLE = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
+/** The recordings the server plays (T-141a, D-356, its PLAY_TYPES), by sniffed type. */
+export const PLAYABLE = new Set([
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+  "audio/flac",
+  "video/mp4",
+  "video/webm",
+]);
+
+/** The player (T-141d): its own chunk, loaded when a recording is played. */
+const RecordingPlayer = lazy(() => import("./RecordingPlayer"));
+
 const previewId = (fileId: string) => `preview-${fileId}`;
 
 /** The placeholder's label: the image's format (server-side thumbnails are off until T-072). */
@@ -409,6 +423,11 @@ export function FilesPanel(props: Props) {
   }>();
   const [notice, setNotice] = useState<{ tone: "amber" | "green"; text: string }>();
   const [viewing, setViewing] = useState<number>();
+  /** The recording being played (T-141d), and where to start: a moment's link opens it. */
+  const [playing, setPlaying] = useState<{ fileId: string; t?: number } | undefined>(() => {
+    const moment = momentFromHash(typeof location === "undefined" ? "" : location.hash);
+    return moment === undefined ? undefined : { fileId: moment.fileId, t: moment.t };
+  });
   const cancel = useRef<AbortController | undefined>(undefined);
   const nextKey = useRef(1);
   const cancelAll = useRef(false);
@@ -550,6 +569,7 @@ export function FilesPanel(props: Props) {
   }
 
   const files = list.data?.files ?? [];
+  const playingFile = files.find((f) => f.id === playing?.fileId && servable(f));
   const held = files.some((f) => f.hold !== undefined);
   const images = files.filter((f) => VIEWABLE.has(f.mediaType) && servable(f));
   const notYet = files.some((f) => f.scan === "not_yet_scanned");
@@ -709,6 +729,24 @@ export function FilesPanel(props: Props) {
       <p role="status" className={styles.meta}>
         {busy ? "Uploading…" : done > 0 ? `${String(done)} added.` : ""}
       </p>
+      {playingFile === undefined ? null : (
+        <Suspense fallback={<p role="status">Loading the player…</p>}>
+          <RecordingPlayer
+            key={playingFile.id}
+            recordId={recordId}
+            file={playingFile}
+            canChange={props.canUpload}
+            {...(playing?.t === undefined ? {} : { startAt: playing.t })}
+            onClose={() => {
+              const id = playingFile.id;
+              setPlaying(undefined);
+              requestAnimationFrame(() => {
+                document.getElementById(previewId(id))?.focus();
+              });
+            }}
+          />
+        </Suspense>
+      )}
       <FileViewer
         recordId={recordId}
         images={images}
@@ -779,6 +817,17 @@ export function FilesPanel(props: Props) {
                             label={FORMAT_LABELS[f.mediaType] ?? "View"}
                           />
                         </AriaButton>
+                      ) : PLAYABLE.has(f.mediaType) && servable(f) ? (
+                        <Button
+                          variant="secondary"
+                          id={previewId(f.id)}
+                          aria-label={`Play ${f.name}`}
+                          onPress={() => {
+                            setPlaying({ fileId: f.id });
+                          }}
+                        >
+                          Play
+                        </Button>
                       ) : (
                         <span className={styles.meta}>None</span>
                       )}

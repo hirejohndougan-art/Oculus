@@ -27,10 +27,10 @@ import { join, relative, sep } from "node:path";
 
 export const ADMIN_ORIGIN_ENV = "OCULUS_ADMIN_ORIGIN";
 
-/** The admin's own policy (D-073): same-origin scripts, styles, fonts and images only. */
+/** The admin's own policy (D-073): same-origin scripts, styles, fonts, images and (T-141d) recordings and their tracks only. */
 export const ADMIN_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; " +
-  "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; " +
+  "img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; " +
   "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /** Set on every reply of an admin file in place of the API's `SECURITY_HEADERS`. */

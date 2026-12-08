@@ -4,6 +4,8 @@ declare const styles: {
   readonly amber: string;
   readonly blue: string;
   readonly confirm: string;
+  readonly cueNow: string;
+  readonly cues: string;
   readonly danger: string;
   readonly details: string;
   readonly downloadLink: string;
@@ -31,6 +33,7 @@ declare const styles: {
   readonly panel: string;
   readonly parts: string;
   readonly pill: string;
+  readonly player: string;
   readonly popover: string;
   readonly progress: string;
   readonly proposal: string;

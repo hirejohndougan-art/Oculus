@@ -1,0 +1,378 @@
+/**
+ * The player for a recording on a record (T-141d, D-363): the browser's own
+ * `<video>` or `<audio>` with its keyboard controls, playing the file from
+ * the play route (T-141a: byte ranges, so it starts at once and seeks), its
+ * captions, subtitles and descriptions as `<track>`s (T-141c: WebVTT Oculus
+ * wrote out), a transcript beside it from the captions that follows the
+ * playback and can be searched, its chapters, and a link to a moment
+ * (`#play=<file>&t=<seconds>` on the record's page). People who may change
+ * the record add, replace and remove tracks here; the server decides.
+ *
+ * Loaded only when a recording is played (its own chunk). Cue text is shown
+ * as plain text (core `cueText`), never as markup.
+ */
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { cueText, readWebVtt, type Cue } from "@oculus/core/webvtt";
+import { api, apiFile, problemText } from "../api";
+import { Button, Note } from "../components/ui";
+import { Choice, TextInput } from "./controls";
+import type { StoredFileEntry } from "./FilesPanel";
+import { clock } from "./moments";
+import styles from "./Records.module.css";
+
+export interface TrackSummary {
+  readonly id: string;
+  readonly kind: "captions" | "subtitles" | "descriptions" | "chapters";
+  readonly language: string;
+  readonly label: string;
+  readonly cueCount: number;
+}
+
+const KIND_WORDS: Readonly<Record<TrackSummary["kind"], string>> = {
+  captions: "Captions",
+  subtitles: "Subtitles",
+  descriptions: "Audio descriptions",
+  chapters: "Chapters",
+};
+
+const base = (recordId: string, fileId: string) =>
+  `/api/records/${encodeURIComponent(recordId)}/files/${encodeURIComponent(fileId)}`;
+
+/** A track's cues, read from its WebVTT as the server wrote it out. */
+function useCues(recordId: string, fileId: string, track: TrackSummary | undefined) {
+  return useQuery({
+    queryKey: ["track-cues", recordId, fileId, track?.id],
+    enabled: track !== undefined,
+    queryFn: async (): Promise<readonly Cue[]> => {
+      const blob = await apiFile(`${base(recordId, fileId)}/tracks/${track?.id ?? ""}/vtt`);
+      const read = readWebVtt(await blob.text());
+      return read.ok ? read.cues : [];
+    },
+  });
+}
+
+interface Props {
+  readonly recordId: string;
+  readonly file: StoredFileEntry;
+  /** May the person try to change the tracks (the server decides). */
+  readonly canChange: boolean;
+  /** Where to start, in seconds (a moment's link). */
+  readonly startAt?: number;
+  readonly onClose: () => void;
+}
+
+export default function RecordingPlayer(props: Props) {
+  const { recordId, file } = props;
+  const queries = useQueryClient();
+  const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const [now, setNow] = useState(0);
+  const [search, setSearch] = useState("");
+  const [copied, setCopied] = useState<string | undefined>();
+  const tracksKey = ["tracks", recordId, file.id];
+  const tracks = useQuery({
+    queryKey: tracksKey,
+    queryFn: () =>
+      api<{ tracks: readonly TrackSummary[] }>(`${base(recordId, file.id)}/tracks`).then(
+        (r) => r.tracks,
+      ),
+  });
+  const list = tracks.data ?? [];
+  const transcriptTrack =
+    list.find((t) => t.kind === "captions") ?? list.find((t) => t.kind === "subtitles");
+  const chapterTrack = list.find((t) => t.kind === "chapters");
+  const transcript = useCues(recordId, file.id, transcriptTrack);
+  const chapters = useCues(recordId, file.id, chapterTrack);
+  const video = file.mediaType.startsWith("video/");
+
+  useEffect(() => {
+    const element = media.current;
+    if (element !== null && props.startAt !== undefined && props.startAt > 0) {
+      element.currentTime = props.startAt;
+    }
+  }, [props.startAt]);
+
+  const lines = useMemo(
+    () =>
+      (transcript.data ?? []).map((cue) => ({
+        start: cue.start / 1000,
+        end: cue.end / 1000,
+        text: cueText(cue.text),
+      })),
+    [transcript.data],
+  );
+  const wanted = search.trim().toLowerCase();
+  const shown = wanted === "" ? lines : lines.filter((l) => l.text.toLowerCase().includes(wanted));
+
+  const seek = (seconds: number) => {
+    const element = media.current;
+    if (element === null) return;
+    element.currentTime = seconds;
+    void element.play().catch(() => undefined);
+  };
+
+  async function copyMoment() {
+    const t = Math.floor(media.current?.currentTime ?? 0);
+    const link = `${location.origin}${location.pathname}#play=${file.id}&t=${String(t)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(`Copied a link to ${clock(t)}: ${link}`);
+    } catch {
+      setCopied(`A link to ${clock(t)}: ${link}`);
+    }
+  }
+
+  const src = `${base(recordId, file.id)}/play`;
+  const trackElements = list
+    .filter((t) => t.kind !== "chapters")
+    .map((t) => (
+      <track
+        key={t.id}
+        kind={t.kind}
+        label={t.label}
+        {...(t.language === "" ? {} : { srcLang: t.language })}
+        src={`${base(recordId, file.id)}/tracks/${t.id}/vtt`}
+        {...(t.id === transcriptTrack?.id ? { default: true } : {})}
+      />
+    ));
+
+  return (
+    <section className={styles.panel} aria-labelledby="player-title">
+      <h3 id="player-title" className={styles.sectionTitle}>
+        Playing {file.name}
+      </h3>
+      {video ? (
+        <video
+          ref={media}
+          className={styles.player}
+          controls
+          preload="metadata"
+          src={src}
+          onTimeUpdate={(e) => {
+            setNow(e.currentTarget.currentTime);
+          }}
+        >
+          {trackElements}
+        </video>
+      ) : (
+        <audio
+          ref={media}
+          className={styles.player}
+          controls
+          preload="metadata"
+          src={src}
+          onTimeUpdate={(e) => {
+            setNow(e.currentTarget.currentTime);
+          }}
+        >
+          {trackElements}
+        </audio>
+      )}
+      <div className={styles.fileActions}>
+        <Button variant="secondary" onPress={() => void copyMoment()}>
+          Link to this moment
+        </Button>
+        <Button variant="secondary" onPress={props.onClose}>
+          Close the player
+        </Button>
+      </div>
+      {copied === undefined ? null : <p role="status">{copied}</p>}
+      {tracks.isError ? (
+        <Note tone="amber" alert>
+          The captions couldn&apos;t be loaded. {problemText(tracks.error)}
+        </Note>
+      ) : null}
+      {chapterTrack !== undefined && (chapters.data ?? []).length > 0 ? (
+        <nav aria-label="Chapters">
+          <h4 className={styles.meta}>Chapters</h4>
+          <ol className={styles.cues}>
+            {(chapters.data ?? []).map((c) => (
+              <li key={`${String(c.start)}-${String(c.end)}`}>
+                <Button
+                  variant="link"
+                  onPress={() => {
+                    seek(c.start / 1000);
+                  }}
+                >
+                  {`${clock(c.start / 1000)} ${cueText(c.text)}`}
+                </Button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      ) : null}
+      {transcriptTrack === undefined ? (
+        <p className={styles.meta}>
+          No captions yet: a transcript shows here once captions are added.
+        </p>
+      ) : (
+        <section aria-label="Transcript">
+          <TextInput label="Search the transcript" value={search} onChange={setSearch} />
+          <p className={styles.meta} role="status">
+            {wanted === "" ? "" : `${String(shown.length)} of ${String(lines.length)} lines.`}
+          </p>
+          <ol className={styles.cues}>
+            {shown.map((l) => {
+              const current = now >= l.start && now < l.end;
+              return (
+                <li
+                  key={`${String(l.start)}-${String(l.end)}`}
+                  className={current ? styles.cueNow : undefined}
+                  {...(current ? { "aria-current": "true" as const } : {})}
+                >
+                  <Button
+                    variant="link"
+                    onPress={() => {
+                      seek(l.start);
+                    }}
+                  >
+                    {clock(l.start)}
+                  </Button>{" "}
+                  {l.text}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+      <TrackList
+        recordId={recordId}
+        fileId={file.id}
+        tracks={list}
+        canChange={props.canChange}
+        onChanged={() => queries.invalidateQueries({ queryKey: tracksKey })}
+      />
+    </section>
+  );
+}
+
+/** The recording's tracks, and (for people who may) adding and removing them. */
+function TrackList(props: {
+  readonly recordId: string;
+  readonly fileId: string;
+  readonly tracks: readonly TrackSummary[];
+  readonly canChange: boolean;
+  readonly onChanged: () => Promise<unknown>;
+}) {
+  const [kind, setKind] = useState<string>("captions");
+  const [language, setLanguage] = useState("en");
+  const [label, setLabel] = useState("English");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "green" | "amber"; text: string } | undefined>();
+  const path = `${base(props.recordId, props.fileId)}/tracks`;
+
+  async function readFile(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = event.target.files?.[0];
+    if (chosen === undefined) return;
+    if (chosen.size > 512 * 1024) {
+      setNotice({ tone: "amber", text: "That file is larger than captions may be (512 KB)." });
+      return;
+    }
+    setText(await chosen.text());
+  }
+
+  async function save() {
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      await api(path, {
+        body: { track: { kind, language: kind === "chapters" ? "" : language, label, vtt: text } },
+      });
+      setText("");
+      setNotice({ tone: "green", text: `Added ${label}.` });
+      await props.onChanged();
+    } catch (error) {
+      setNotice({ tone: "amber", text: `Nothing was added. ${problemText(error)}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(track: TrackSummary) {
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      await api(`${path}/${track.id}`, { method: "DELETE" });
+      setNotice({ tone: "green", text: `Removed ${track.label}.` });
+      await props.onChanged();
+    } catch (error) {
+      setNotice({ tone: "amber", text: `${track.label} wasn't removed. ${problemText(error)}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="tracks-title">
+      <h4 id="tracks-title" className={styles.meta}>
+        Captions, subtitles and chapters
+      </h4>
+      {props.tracks.length === 0 ? (
+        <p className={styles.meta}>None yet.</p>
+      ) : (
+        <ul className={styles.cues}>
+          {props.tracks.map((t) => (
+            <li key={t.id}>
+              {`${KIND_WORDS[t.kind]}: ${t.label}${t.language === "" ? "" : ` (${t.language})`}, ${String(t.cueCount)} ${t.kind === "chapters" ? "chapters" : "lines"}`}{" "}
+              {props.canChange ? (
+                <Button
+                  variant="link"
+                  isDisabled={busy}
+                  aria-label={`Remove ${t.label}`}
+                  onPress={() => void remove(t)}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {notice === undefined ? null : (
+        <Note tone={notice.tone} alert={notice.tone === "amber"}>
+          {notice.text}
+        </Note>
+      )}
+      {props.canChange ? (
+        <form
+          className={styles.fieldset}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <Choice
+            label="Kind"
+            value={kind}
+            options={Object.entries(KIND_WORDS).map(([id, word]) => ({ id, label: word }))}
+            onChange={setKind}
+          />
+          {kind === "chapters" ? null : (
+            <TextInput
+              label="Language"
+              help="A language tag, such as en, es or es-MX."
+              value={language}
+              onChange={setLanguage}
+            />
+          )}
+          <TextInput label="Label" value={label} onChange={setLabel} />
+          <label className={styles.meta}>
+            A WebVTT (.vtt) or SubRip (.srt) file{" "}
+            <input type="file" accept=".vtt,.srt,text/vtt" onChange={(e) => void readFile(e)} />
+          </label>
+          <TextInput
+            label="Or type or paste them"
+            help="WebVTT: a WEBVTT line, then each line's times (00:01.000 --> 00:04.000) and its words."
+            multiline
+            value={text}
+            onChange={setText}
+          />
+          <Button type="submit" variant="primary" isDisabled={busy || text.trim() === ""}>
+            Add
+          </Button>
+        </form>
+      ) : null}
+    </section>
+  );
+}

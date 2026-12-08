@@ -70,6 +70,8 @@ export interface ButtonProps {
   readonly expanded?: boolean;
   /** A fuller name than the words shown, e.g. "Apply Reading Room" for a card's "Apply". */
   readonly "aria-label"?: string;
+  /** Its element's ID, for giving it the focus back. */
+  readonly id?: string;
 }
 
 /** A button: dark (Sign in), primary (accent), secondary, or one that reads as a link. */
@@ -84,6 +86,7 @@ export function Button(props: ButtonProps) {
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
       {...(props.expanded === undefined ? {} : { "aria-expanded": props.expanded })}
       {...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] })}
+      {...(props.id === undefined ? {} : { id: props.id })}
     >
       {props.children}
     </AriaButton>
