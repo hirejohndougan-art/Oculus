@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:50 CT — batch S3 (Sonnet, Opus review) — S-243, S-268 (part), T-192c (part), S-127 (not built)
+- Result: merged, not reviewed (branch autopilot/J1-S3).
+- What changed: the icon drawings load only for the icon route and the home banner (S-243); saxes loads on the first XML read (S-268, part); public search sorts by number, measurement and duration fields (T-192c, part). S-127 left: fonts and shaping it needs are out of reach (see its entry).
+- Decisions: D-377.
+- Review: Opus checked every home-banner path loads the drawings (live page at /, the form re-render, the default home page through the same handler).
+- Gate: typecheck; 317 tests in the changed areas (21 files); budgets (start-up 330 of 330 modules, packages fastify and pg; admin 508 KB). Full gate on GitHub.
+- Usage: about 177,000 tokens (Sonnet) for the batch.
+
 ## 2026-12-08 03:05 CT — J1 batch — S-350, S-375, S-376, S-263, T-124j (part)
 - Result: merged, not reviewed (branch autopilot/J1-batch1). John chose the lighter process (2026-12-08 02:43 CT): five quick tasks in one run, built by Sonnet, reviewed by Opus before merging, targeted checks here and the full gate on GitHub.
 - What changed: lint sized to the machine (S-350); public places in the EAD export (S-375); the starter link fields screen (S-376); the owner's user name pre-filled on the Updates tab from OCULUS_OWNER_ROLE (S-263); empty-screen icons on deed history, redirects and submissions (T-124j; the wizard headers wait for the wizards).
