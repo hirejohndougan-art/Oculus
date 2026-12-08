@@ -22,6 +22,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { ApiError, api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { IconPicker } from "../icons/IconPicker";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import { KIND_LABELS, RECORD_KINDS } from "../records/model";
 import records from "../records/Records.module.css";
@@ -37,6 +38,7 @@ export interface ListedRecordType {
   readonly description?: string;
   readonly kind: string;
   readonly defaultTemplateKey: string;
+  readonly icon?: string;
   readonly version: number;
 }
 
@@ -48,6 +50,7 @@ interface ListedTemplate {
 interface Draft {
   readonly label: string;
   readonly description: string;
+  readonly icon: string;
   readonly kind: string;
   readonly defaultTemplateKey: string;
 }
@@ -77,7 +80,7 @@ export function recordTypeConfirmationOf(
 }
 
 /** The fields an issue's path names, for the message to go on the field itself. */
-const FIELDS = ["key", "label", "description", "kind", "defaultTemplateKey"] as const;
+const FIELDS = ["key", "label", "description", "icon", "kind", "defaultTemplateKey"] as const;
 type FieldName = (typeof FIELDS)[number];
 
 /** The server's issues by field, and those about no one field. */
@@ -230,6 +233,7 @@ function TypeForm(props: {
   const [draft, setDraft] = useState<Draft>(() => ({
     label: stored?.label ?? "",
     description: stored?.description ?? "",
+    icon: stored?.icon ?? "",
     kind: stored?.kind ?? "object",
     defaultTemplateKey: stored?.defaultTemplateKey ?? "",
   }));
@@ -277,6 +281,7 @@ function TypeForm(props: {
           recordType: {
             label: draft.label,
             ...(draft.description.trim() === "" ? {} : { description: draft.description }),
+            ...(draft.icon === "" ? {} : { icon: draft.icon }),
             kind: draft.kind,
             defaultTemplateKey: draft.defaultTemplateKey,
           },
@@ -406,6 +411,18 @@ function TypeForm(props: {
             help="Optional. Help for catalogers choosing a type."
             errors={refused?.byField.description}
           />
+          <IconPicker
+            label="Icon"
+            value={draft.icon}
+            isDisabled={save.isPending}
+            noneMeans="No icon chosen: the type's name decides, as before."
+            onChange={(icon) => {
+              change({ icon });
+            }}
+          />
+          {refused?.byField.icon === undefined ? null : (
+            <Note tone="amber">{refused.byField.icon.join(" ")}</Note>
+          )}
           <Choice
             label="Kind of record"
             value={draft.kind}

@@ -2,6 +2,71 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:40 CT — O3 — T-117a Where OCR text lives (T-117 split into T-117a to T-117f)
+- Result: merged, not reviewed (branch autopilot/T-117). T-117 is split as D-384 plans: T-117a merged; T-117b (the tesseract command in the background job), T-117c (the WebAssembly engine for shared hosting), T-117d (the admin's text panel), T-117e (staff and public search), T-117f (PDFs) and S-394 (the change log) are open.
+- What changed: migration 0427 `file_texts` (one row per page of a file; machine or person; public only by someone who may publish; a person's text never replaced by a machine, enforced by the table's trigger); db file-texts.ts (on demand); service file-texts.ts (`fileTexts`, `fileText`, `saveFileText`); `GET /api/records/:id/files/:fileId/text`, `GET` and `PUT …/text/:page`.
+- Decisions: D-384 (the OCR plan: Tesseract, the command where the host has it and its WebAssembly build where it doesn't, the background job only, text per page, public only when staff choose).
+- Review: independent subagent: no leak or permission hole; seven findings fixed (see REVIEW-LATER.md); the change log filed as S-394.
+- Gate: targeted: typecheck; staff API file-reads (page text), catalog fingerprint, migrate and service tests over PostgreSQL; ESLint and Prettier on changed files; build and budgets (admin 510 of 516 KB; one-request start-up 330 of 330, the page-text code loaded on first use). The full gate runs on GitHub (S-345).
+- Numbers: the migration moved from 0414 to 0420, 0424 and 0427 as other batches merged higher ones first; 0414, 0415, 0420 and 0424 released. D-383 and D-384 used; S-394 used, S-395 released.
+- Next: T-117b, then T-117c; T-117d and T-117e can follow T-117a in any order.
+
+## 2026-12-08 04:30 CT — O4 — T-139a Other languages: decision and groundwork (part)
+- Result: partial: T-139a1 merged, not reviewed (branch autopilot/T-139a); split into T-139a2 (the admin's words), T-139a3 (the public pages' words), T-139a4 (choosing the language, risky) and S-397.
+- What changed: `@oculus/core/i18n` (its own entry point): message formatting, language choice, right to left, the English catalog; the admin's `t()`; `scripts/i18n-literals.mjs` and its test, failing when a screen or public-page module gains literal words (`i18n-literals.json`, about 4,100 today); `npm run i18n:check`; SPRINT.md says how new words go in the catalog.
+- Decisions: D-387
+- Review: independent subagent: no hole; seven small fixes; S-397 filed.
+- Gate: targeted: typecheck; core messages and languages, admin i18n and the literal count tests; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-139a2 (the admin's words, screen by screen).
+
+## 2026-12-08 04:17 CT — O4 — T-138g Public pages and an "Add a person" wizard
+- Result: merged, not reviewed (branch autopilot/T-138g)
+- What changed: admin `wizard/AddPerson.tsx` (the first wizard on T-179; on the Wizards screen and Authorities); public `/people` and `/places` (the browse page with a kind filter in `listShownOnSite` and `countShownOnSite`); tests that a person's staff-only address and phone never reach a public page.
+- Decisions: D-386
+- Review: independent subagent: safe; fixed the name step and a doc comment; filed S-396 (cost on very large sites).
+- Gate: targeted: typecheck; admin wizard and authorities tests; public pages, browse and paging tests (PostgreSQL); fingerprints; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-139a (O4).
+
+## 2026-12-08 04:17 CT — O2 — T-132a Hidden assets: storage, the public boundary, service and staff API
+- Result: partial: T-132 split into T-132a (merged, branch autopilot/T-132), T-132b (admin switch, connector, change log) and T-132c (the public placeholder); S-192 waits for T-132c.
+- What changed: migration 0425 (`hidden_assets`, `hidden_asset_events`, `public_record_files` without a hidden asset's files); db helpers beside the site showings (no new start-up module); service operations loaded on demand; staff API routes; the search marker counts hidden assets.
+- Decisions: D-391 (migration 0425 reserved on main; 0413 and 0421 released)
+- Review: independent subagent: no leak found; fixed the migration's number (main reached 0422) and the search marker.
+- Gate: targeted: typecheck, Prettier and ESLint on changed files; catalog fingerprints regenerated; migrate, roles, public files, site showings tests with PostgreSQL. The full gate runs on GitHub (S-345).
+- Next: T-132b, T-132c (any builder).
+
+## 2026-12-08 04:04 CT — O2 — S-258 Card pictures served from copies the web server keeps
+- Result: merged, not reviewed (branch autopilot/S-258)
+- What changed: a Browse page's cards come from copies Apache serves after the first view (open sites only, the cached 480-pixel JPEG, `OCULUS_WEB_DIR` set); every change through Oculus, an infected scan and the holds and purge commands take all card copies away at once; cron removes copies over an hour old; README and update.sh updated.
+- Decisions: D-390 (reserved D-390 to D-392 and migration 0421 on main; 0413 released)
+- Review: independent subagent, twice; fixes listed in D-390 and REVIEW-LATER.
+- Gate: targeted: typecheck, Prettier and ESLint on changed files; static cache, card copies in cgi, site pages, file scans, holds and files CLIs, path sites, and the real index.php and htaccess.txt in Apache with mod_php (installed in this session; GitHub skips that file without Apache). The full gate runs on GitHub (S-345).
+- Next: T-132 (O2).
+
+## 2026-12-08 03:44 CT — O2 — S-227 Downloading a backup in many parts
+- Result: merged, not reviewed (branch autopilot/S-227)
+- What changed: the Backups tab says how many parts each backup downloads in before its link is made; Download all fetches the parts one at a time in the browser (a chosen folder in Chrome and Edge, else downloads), retries a cut-off part once, stops on a link gone for good and carries on from where it stopped; per-part links folded away past 10; guide updated.
+- Decisions: D-382
+- Review: n/a (not risky)
+- Gate: targeted: typecheck, Prettier and ESLint on changed files, downloadParts, Backups tab and backups API tests. The full gate runs on GitHub (S-345).
+- Next: S-258 (O2).
+
+## 2026-12-08 04:20 CT — batches S2 and S4 (Sonnet, Opus review)
+- Result: merged, not reviewed (branches autopilot/J1-S2, autopilot/J1-S4).
+- What changed: S2: choose existing files on an item (T-120); a record type's own icon (T-124i, part); the Researchers and Checkouts screens (T-198e, part); intake and object exit with printable receipts (T-168c, part); T-124k not built (needs an Opus run). S4: VIAF and GNIS look-ups (S-250, not yet tried against the live services); the CSV reader and dry-run check in core (T-116, part); the digital preservation report (T-144a, facts not yet independently checked).
+- Decisions: D-378 (S2 needed none).
+- Review: Opus read both diffs; fixes: the admin budget raised to 540 KB with its reason (S2's screens); T-116's limits type (S4's typecheck was not clean as reported).
+- Gate: typecheck; 424 tests (S2) and 37 (S4) in the changed areas; budgets: admin 519 KB of 540. One-request start-up is 331 of 330 on main since T-179 (O4), before these merges: O4 to fix.
+- Usage: about 263,000 (S2) and 218,000 (S4) tokens, Sonnet.
+
+## 2026-12-08 04:13 CT — O4 — T-179 The wizard framework
+- Result: merged, not reviewed (branch autopilot/T-179)
+- What changed: core `wizard-drafts.ts`; migration 0416 `wizard_drafts` (owner-only, per site, versioned); service and `/api/wizard-drafts` (lazy routes); the admin's `Wizard` screen, `stepsFromTemplate`, Unfinished wizards (`/sites/:id/wizards`, a Wizards item in the sidebar), and the full form taking a wizard's answers.
+- Decisions: D-385
+- Review: independent subagent: safe; fixed hidden drafts that couldn't be cleared, the size check in bytes, NUL and lone surrogates, answers left in history state.
+- Gate: targeted: typecheck; core, service (PostgreSQL), api lazy routes, db migrate and fingerprints, admin wizard and record editor tests; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-138g, then T-139a (O4).
+
 ## 2026-12-08 04:10 CT — O1 — S-318 Set up two-step sign-in from a signed-in account
 - Result: merged, not reviewed (branch autopilot/S-318)
 - What changed: with Password only ticked, someone with no set-up finds "Set up two-step sign-in" in the account menu: an authenticator app or an emailed code as the rule allows, from a full session with the password entered in the last 10 minutes, 10 recovery codes, other sessions ended, the two-step-changed notice sent. Migration 0422 adds the `enrol` pass and code purpose the database checks. Guides updated.

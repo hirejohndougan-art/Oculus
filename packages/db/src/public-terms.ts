@@ -530,7 +530,10 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
          FROM public.terms WHERE organization_id = ${org}::uuid),
       -- T-122 (D-288): which other sites a record shows on.
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
-         FROM public.record_site_showings WHERE organization_id = ${org}::uuid)
+         FROM public.record_site_showings WHERE organization_id = ${org}::uuid),
+      -- T-132a (D-391): assets whose files are hidden from the public.
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.hidden_assets WHERE organization_id = ${org}::uuid)
     ) AS marker`);
   return row?.marker ?? "";
 }

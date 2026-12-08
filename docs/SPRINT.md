@@ -8,6 +8,8 @@ While this file says the sprint is in force, its rules **override** AUTOPILOT.md
 
 **S-186 goes first (John, 2026-12-04 07:37 CT).** On Monday 2026-12-07 the S-186 run (always-running app on SiteGround) starts alone at 3:08 AM CT and has full priority. Every other builder starts an hour later (L2 4:06, L1 4:07, page builder workers B1 to B5 4:10 to 4:18, then every six hours). Until S-186's first merge is on main, or until 6:08 AM CT if it hasn't merged by then, no other builder takes the merge lock or pushes to main except its claim commit; build and push your own branch meanwhile. If the S-186 run holds the lock, wait for it as the lock rules say.
 
+**New words go in the catalog (T-139a, D-387; O4, 2026-12-08).** Admin screens (`.tsx`) and public-page modules (`packages/api/src/public-*.ts`) may not gain literal words: put them in the English catalog (`packages/core/src/catalogs/en.ts`) and show them with `t()` (admin: `packages/admin/src/i18n.ts`). `npm run i18n:check` says which file is over its allowance (`i18n-literals.json`); the test `scripts/i18n-literals.test.mjs` is part of the gate. A branch built before this rule that fails only this check after merging main may record its own files' counts with `node scripts/i18n-literals.mjs --write` in its merge commit, saying so, and file a small task to move those words; never for new work.
+
 ## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
 
 John's decision (17:16 CT): **stop reviewing task by task. Merge every built branch into main now, in batches, as long as the gate passes. One chat reviews the whole list later.** Nothing is deployed, so unreviewed code on main reaches no live site. The gate is the one check that is **not** skipped: every batch passes the full `npm run gate` before it reaches main.
@@ -220,11 +222,12 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | T-120, T-124i, T-124k, T-198e, T-168c | batch S2 (Sonnet) (2026-12-08); reserved D-376, S-384 to S-385 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | S-243, S-268, T-192c, S-127 | batch S3 (Sonnet) (2026-12-08); reserved D-377, S-386 to S-387 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | S-250, T-116, T-144a | batch S4 (Sonnet) (2026-12-08); reserved D-378, S-388 to S-389 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
-| migrations 0422 to 0423, D-388 (0417 to 0418 released: main reached 0419 first) | batch O1 (Opus) (2026-12-08, more) | 0412 went to S-317; 0422 for S-318 (setting up a code from a signed-in account), 0423 and D-388 for S-290 (making a system manager asked and confirmed) |
+| migrations 0422 and 0426, D-388 (0417 to 0418 released: main reached 0419 first; 0423 released: main reached 0425 first) | batch O1 (Opus) (2026-12-08, more) | 0412 went to S-317; 0422 for S-318 (setting up a code from a signed-in account), 0426 and D-388 for S-290 (making a system manager asked and confirmed) |
 | S-317, S-318, S-290 | batch O1 (Opus) (2026-12-08); reserved D-379 to D-380, S-390 to S-391, migration 0412 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
+| migration 0425 (0421 released: main reached 0422 first) | batch O2 (Opus) (2026-12-08, more) | T-132a (0425: hidden assets) |
 | D-390 to D-392, migration 0421 (0413 released: main reached 0420 first, so a new migration must sort after it) | batch O2 (Opus) (2026-12-08, more) | S-258 (D-390), T-132 (D-391 and 0421: hidden images), D-392 spare |
 | S-226, S-228, S-227, S-258, T-132 | batch O2 (Opus) (2026-12-08); reserved D-381 to D-382, S-392 to S-393, migration 0413 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
-| migration 0424 (0420 released: main reached 0422 first; 0414 and 0415 released earlier) | batch O3 (Opus) (2026-12-08, more) | T-117a (0424: page text of a file) |
+| migration 0427 (0424 released: 0425 merged first and 0426 is O1's; 0420, 0414 and 0415 released earlier) | batch O3 (Opus) (2026-12-08, more) | T-117a (0427: page text of a file) |
 | T-133, T-133d, T-117 | batch O3 (Opus) (2026-12-08); reserved D-383 to D-384, S-394 to S-395, migrations 0414 to 0415 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | T-179, T-138g, T-139a | batch O4 (Opus) (2026-12-08); reserved D-385 to D-387, S-396 to S-397, migration 0416 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | S-177 | batch O5 (Opus) (2026-12-08); reserved S-398 to S-399 (used), D-389 (used) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |

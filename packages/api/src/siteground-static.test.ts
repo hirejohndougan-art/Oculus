@@ -36,6 +36,10 @@ const PHP_MODULE = phpModule();
 const CSS = "body{color:#123}";
 const VERSION = createHash("sha256").update(CSS).digest("hex").slice(0, 16);
 const SITE = "archives";
+const R = "11111111-1111-4111-8111-111111111111";
+const F = "22222222-2222-4222-8222-222222222222";
+const G = "33333333-3333-4333-8333-333333333333";
+const H = "44444444-4444-4444-8444-444444444444";
 const OWNER = "0123456789abcdef";
 
 let root: string;
@@ -76,6 +80,14 @@ if (req.url === "/${SITE}/site.css?v=${VERSION}" || req.url === "/other/site.css
 } else if (req.url === "/${SITE}/items/1") {
   ans = { status: 200, headers: { "content-type": "text/html", "x-oculus-static": "fixed" }, body: b64("<p>page</p>") };
 }
+// S-258: public cards. R/F is marked, R/G isn't, R/H is slow (a change races it).
+const card = req.url.match(new RegExp("^/${SITE}/site/images/${R}/([0-9a-f-]{36})[?]size=card$"));
+if (card !== null) {
+  if (card[1] === "${H}") await new Promise((r) => setTimeout(r, 1500));
+  ans = { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=300" }, body: b64("JPEG " + card[1]) };
+  if (card[1] !== "${G}") ans.headers["x-oculus-static"] = "card";
+}
+if (req.method === "POST") ans = { status: 200, headers: { "content-type": "application/json" }, body: b64("{}") };
 // Oculus names the site an answer under a path site's address is for (S-233).
 if (req.url.startsWith("/${SITE}/")) ans.headers["x-oculus-path-site"] = "${SITE} ${OWNER}";
 process.stdout.write(JSON.stringify(ans));
@@ -227,6 +239,51 @@ describe.skipIf(PHP_MODULE === undefined)(
       expect(readFileSync(join(web, "oculus-cache", SITE, ".htowner"), "utf8")).toBe(OWNER);
       expect((await get(`/oculus-cache/${SITE}/.htowner`)).status).toBe(403);
       expect(again.headers.get("x-oculus-path-site")).toBeNull();
+    });
+
+    it("keeps a public card and serves it five minutes, private (S-258)", async () => {
+      const at = `/${SITE}/site/images/${R}/${F}?size=card`;
+      expect((await get(at)).body).toBe(`JPEG ${F}`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", R, `${F}.jpg`))).toBe(true);
+      const before = reached().length;
+      const again = await get(at);
+      expect(reached().length).toBe(before);
+      expect(again.body).toBe(`JPEG ${F}`);
+      expect(again.headers.get("content-type")).toBe("image/jpeg");
+      expect(again.headers.get("cache-control")).toBe("private, max-age=300");
+      expect(again.headers.get("x-content-type-options")).toBe("nosniff");
+      // Another size, or none, still goes to Oculus.
+      await get(`/${SITE}/site/images/${R}/${F}`);
+      await get(`/${SITE}/site/images/${R}/${F}?size=card&x=1`);
+      expect(reached().length).toBe(before + 2);
+      // An unmarked card is never kept.
+      await get(`/${SITE}/site/images/${R}/${G}?size=card`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", R, `${G}.jpg`))).toBe(false);
+      expect((await get("/oculus-cache/.cards-gen")).status).toBe(403);
+    });
+
+    it("takes every card away at any change, and a HEAD changes nothing (S-258)", async () => {
+      const at = `/${SITE}/site/images/${R}/${F}?size=card`;
+      await get(at);
+      await get(at, { method: "HEAD" });
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", R, `${F}.jpg`))).toBe(true);
+      await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
+      expect(existsSync(join(web, "oculus-cache", SITE, "card"))).toBe(false);
+      const before = reached().length;
+      expect((await get(at)).body).toBe(`JPEG ${F}`);
+      expect(reached().length).toBe(before + 1);
+      // The old folders are deleted after the answer.
+      const left = readdirSync(join(web, "oculus-cache")).filter((n) => n.startsWith(".old-"));
+      expect(left).toEqual([]);
+    });
+
+    it("never keeps a card read before a change that ends while it is written (S-258)", async () => {
+      const at = `/${SITE}/site/images/${R}/${H}?size=card`;
+      const slow = get(at);
+      await new Promise((r) => setTimeout(r, 500));
+      await get("/api/records/x/withdraw", { method: "POST", body: "{}" });
+      expect((await slow).body).toBe(`JPEG ${H}`);
+      expect(existsSync(join(web, "oculus-cache", SITE, "card", R, `${H}.jpg`))).toBe(false);
     });
 
     it("sends a copy whose file is gone back to Oculus", async () => {

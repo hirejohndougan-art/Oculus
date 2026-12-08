@@ -64,6 +64,9 @@ import { phpLimitsFrom, type PhpLimits } from "./php-limits.js";
 import {
   PATH_SITE_HEADER,
   STATIC_MARK_HEADER,
+  CARD_COPY_HEADER,
+  cardCopiesDir,
+  clearCardCopies,
   VERSIONED_CACHE_CONTROL,
   pathSiteMark,
   staticMarkOf,
@@ -345,6 +348,30 @@ export async function answerWithServer(
   route: PathRoute,
   method: string,
   request: CgiRequest,
+  spooled?: SpooledBody,
+  answerDir?: string,
+  /** The settings (`OCULUS_WEB_DIR`, S-258); default this process's. */
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<CgiAnswer> {
+  try {
+    return await answerRouted(app, paths, route, method, request, spooled, answerDir);
+  } finally {
+    // S-258 (D-390): any change takes the web server's card copies away
+    // once Oculus has finished it (its transaction committed), whatever
+    // happens to the PHP front meanwhile; index.php also does, around it.
+    if (method !== "GET" && method !== "HEAD") {
+      const web = cardCopiesDir(env);
+      if (web !== undefined) clearCardCopies(web);
+    }
+  }
+}
+
+async function answerRouted(
+  app: FastifyInstance,
+  paths: PathSites | undefined,
+  route: PathRoute,
+  method: string,
+  request: CgiRequest,
   /** The body spooled to a file (S-199, D-282), already opened; then `request.body` is unused. */
   spooled?: SpooledBody,
   /** The body folder, when a large answer may go back in a file (`answerToFile`). */
@@ -458,7 +485,9 @@ export async function answerWithServer(
   const outHeaders: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(replyHeaders)) {
     const lower = name.toLowerCase();
-    if (lower === STATIC_MARK_HEADER || lower === PATH_SITE_HEADER) continue;
+    if (lower === STATIC_MARK_HEADER || lower === PATH_SITE_HEADER || lower === CARD_COPY_HEADER) {
+      continue;
+    }
     if (mark === "versioned" && lower === "cache-control") continue;
     outHeaders[name] = value;
   }

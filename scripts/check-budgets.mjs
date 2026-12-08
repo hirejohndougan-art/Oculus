@@ -31,8 +31,11 @@ export const BUDGETS = {
   // its own fetched only when a batch upload holds a recording. Raised to
   // 516 KB (E2, 2026-12-08 00:20 CT): main reached 503 KB, and T-141d's
   // recording player adds 4.5 KB, a chunk of its own fetched only when a
-  // recording is played.
-  adminJsGzipBytes: 516 * 1024,
+  // recording is played. Raised to 540 KB (J1 review, 2026-12-08 04:30 CT):
+  // batch S2 adds the reading room, intake and exit, existing-scan and icon
+  // picker screens (about 12 KB), and the builders running today add more
+  // screens; the admin stays a cached browser download, never host work.
+  adminJsGzipBytes: 540 * 1024,
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,

@@ -17,6 +17,8 @@ import { CollectionScreen, Collections } from "../collections/Collections";
 import { AuthorityScreen } from "../authorities/AuthorityScreen";
 import { DataCleaning } from "../authorities/DataCleaning";
 import { LinkNames } from "../authorities/LinkNames";
+import { UnfinishedWizards } from "../wizard/UnfinishedWizards";
+import { AddPerson } from "../wizard/AddPerson";
 import { Reports } from "../reports/Reports";
 import { SetList, SetScreen } from "../sets/Sets";
 import { QuickCapture } from "../records/QuickCapture";
@@ -235,6 +237,22 @@ export function SiteLinkNames() {
       )}
     />
   );
+}
+
+/** `/sites/:siteId/wizards`: the wizards, and the person's unfinished ones (T-179). */
+export function SiteWizards() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <UnfinishedWizards key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-person`: the "Add a person" wizard (T-138g). */
+export function SiteAddPerson() {
+  return <SiteGuard render={(site) => <AddPerson key={site.siteId} siteId={site.siteId} />} />;
 }
 
 /** `/sites/:siteId/authorities/:recordId`: one authority and the records that use it. */

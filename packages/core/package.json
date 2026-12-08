@@ -24,6 +24,10 @@
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
     },
+    "./spreadsheet-import": {
+      "types": "./dist/spreadsheet-import.d.ts",
+      "import": "./dist/spreadsheet-import.js"
+    },
     "./batch-edit": {
       "types": "./dist/batch-edit.d.ts",
       "import": "./dist/batch-edit.js"
@@ -43,6 +47,10 @@
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"
+    },
+    "./i18n": {
+      "types": "./dist/i18n.d.ts",
+      "import": "./dist/i18n.js"
     }
   },
   "scripts": {

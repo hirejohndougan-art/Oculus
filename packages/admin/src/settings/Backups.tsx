@@ -14,6 +14,14 @@ import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import { when } from "../people/types";
+import {
+  downloadParts,
+  folderPicker,
+  PartsStopped,
+  saveAsDownload,
+  saveIntoFolder,
+  type SavePart,
+} from "./downloadParts";
 
 export const BACKUPS_KEY = ["system", "backups"] as const;
 
@@ -50,6 +58,8 @@ export interface BackupsView {
   };
   readonly next: string | null;
   readonly runs: readonly BackupRunView[];
+  /** A download's part size on this server (S-227). */
+  readonly partBytes?: number;
   readonly config: {
     readonly dir: string;
     readonly folderProblem: string | null;
@@ -112,6 +122,22 @@ export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
   failed: "The backup failed.",
 };
 
+/** How many parts a backup of `bytes` downloads in here (S-227). */
+export function partCount(bytes: number | null, partBytes: number | undefined): number {
+  if (bytes === null || partBytes === undefined || partBytes <= 0) return 1;
+  return Math.max(1, Math.ceil(bytes / partBytes));
+}
+
+const STOPPED: Readonly<Record<string, string>> = {
+  stopped: "Stopped.",
+  expired: "The download link has run out. Make a new one to carry on.",
+  too_many_tries: "This part has been started three times already. Make a new link to carry on.",
+  removed: "This backup has been deleted.",
+  not_found: "The download link no longer works in this browser. Make a new one to carry on.",
+  changed: "The backup changed on the server. Make a new link.",
+  part_in_progress: "This part is already being downloaded in another tab.",
+};
+
 function size(bytes: number | null): string {
   if (bytes === null) return "";
   if (bytes < 1024 * 1024) return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
@@ -160,6 +186,12 @@ export function Backups() {
   const [saved, setSaved] = useState<string>();
   const [estimate, setEstimate] = useState<FullEstimate>();
   const [download, setDownload] = useState<DownloadLink & { readonly runId: string }>();
+  const [fetching, setFetching] = useState<{
+    readonly done: number;
+    readonly stop: AbortController;
+  }>();
+  const [fetched, setFetched] = useState<string>();
+  const [resume, setResume] = useState<number>();
   const read = useQuery({
     queryKey: BACKUPS_KEY,
     queryFn: () => api<BackupsView>("/api/system/backups"),
@@ -260,8 +292,46 @@ export function Backups() {
     );
   }
 
+  /** Fetches every part, one after another, into a folder or as downloads (S-227). */
+  function downloadAll(link: DownloadLink, from: number) {
+    const stop = new AbortController();
+    setFetched(undefined);
+    setResume(undefined);
+    void (async () => {
+      let save: SavePart = saveAsDownload;
+      const pick = folderPicker();
+      if (pick !== undefined) {
+        try {
+          save = saveIntoFolder(await pick());
+        } catch {
+          return; // The person closed the folder picker.
+        }
+      }
+      setFetching({ done: from - 1, stop });
+      try {
+        await downloadParts(link.parts, save, {
+          signal: stop.signal,
+          from,
+          progress: (done) => {
+            setFetching({ done, stop });
+          },
+        });
+        setFetched(`All ${String(link.parts.length)} parts are saved.`);
+      } catch (error) {
+        const at = error instanceof PartsStopped ? error : new PartsStopped("failed", from);
+        setFetched(
+          `${STOPPED[at.code] ?? "A part couldn't be downloaded."} Parts before part ${String(at.part)} are saved; to carry on, choose "Carry on from part ${String(at.part)}".`,
+        );
+        setResume(at.part);
+      } finally {
+        setFetching(undefined);
+      }
+    })();
+  }
   function getLink(runId: string) {
     setDownload(undefined);
+    setFetched(undefined);
+    setResume(undefined);
     void send(async () => {
       const link = await api<DownloadLink>(
         `/api/system/backups/${encodeURIComponent(runId)}/link`,
@@ -487,6 +557,14 @@ export function Backups() {
                         Download
                       </Button>
                     ) : null}
+                    {run.outcome === "ok" &&
+                    run.removedAt === null &&
+                    partCount(run.bytes, view.partBytes) > 1 ? (
+                      <span className={styles.muted}>
+                        {" "}
+                        in {String(partCount(run.bytes, view.partBytes))} parts
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -498,19 +576,76 @@ export function Backups() {
             <p>
               {download.parts.length === 1
                 ? "Download the backup:"
-                : `Download all ${String(download.parts.length)} parts and keep them together in one folder; npm run restore puts them back together:`}{" "}
+                : `This backup is in ${String(download.parts.length)} parts. Keep them all together in one folder; npm run restore puts them back together`}{" "}
               (start before {when(download.expiresAt)}; the link then works for 6 hours)
             </p>
-            <ul>
-              {download.parts.map((p) => (
-                <li key={p.part}>
-                  <a href={p.url} download={p.fileName}>
-                    {p.fileName}
-                  </a>{" "}
-                  <span className={styles.muted}>{size(p.bytes)}</span>
-                </li>
-              ))}
-            </ul>
+            {download.parts.length === 1 ? null : (
+              <p>
+                {fetching === undefined ? (
+                  <>
+                    <Button
+                      isDisabled={busy}
+                      onPress={() => {
+                        downloadAll(download, 1);
+                      }}
+                    >
+                      {`Download all ${String(download.parts.length)} parts`}
+                    </Button>{" "}
+                    {resume === undefined ? null : (
+                      <Button
+                        variant="secondary"
+                        isDisabled={busy}
+                        onPress={() => {
+                          downloadAll(download, resume);
+                        }}
+                      >
+                        {`Carry on from part ${String(resume)}`}
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span role="status">
+                      {`Downloading: ${String(fetching.done)} of ${String(download.parts.length)} parts saved.`}
+                    </span>{" "}
+                    <Button
+                      variant="secondary"
+                      onPress={() => {
+                        fetching.stop.abort();
+                      }}
+                    >
+                      Stop
+                    </Button>
+                  </>
+                )}
+              </p>
+            )}
+            {fetched === undefined ? null : <p role="status">{fetched}</p>}
+            {download.parts.length === 1 ? null : (
+              <p className={styles.muted}>
+                This page fetches the parts one after another, in this browser (the link works only
+                here). Where the browser allows it, you choose a folder once and every part is saved
+                into it; otherwise each part is saved as a download, and the browser may ask once to
+                allow several downloads. Keep this page open until it says all are saved.
+              </p>
+            )}
+            <details open={download.parts.length <= 10}>
+              <summary>
+                {download.parts.length === 1
+                  ? "The download"
+                  : `Or one part at a time (${String(download.parts.length)} links)`}
+              </summary>
+              <ul>
+                {download.parts.map((p) => (
+                  <li key={p.part}>
+                    <a href={p.url} download={p.fileName}>
+                      {p.fileName}
+                    </a>{" "}
+                    <span className={styles.muted}>{size(p.bytes)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
             <p className={styles.muted}>
               A backup holds every private record, donor detail and person&apos;s account. Keep it
               somewhere private, away from this server.

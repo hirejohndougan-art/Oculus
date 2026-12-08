@@ -19,6 +19,7 @@ import {
   recordScanResult,
   releaseQuarantine,
   sql,
+  writeOaiStamps,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -826,7 +827,16 @@ describe("a person's, group's or place's page", () => {
   beforeAll(async () => {
     const as = { organizationId: w.a, actor: actorOf(w.root) };
     for (const [key, kind, fields] of [
-      ["t-agent", "agent", [f("rights", "rights")]],
+      [
+        "t-agent",
+        "agent",
+        [
+          f("rights", "rights"),
+          // A donor's private details (T-138g): staff-only, never on a public page.
+          f("address", "text", { visibility: "staff" }),
+          f("phone", "text", { visibility: "staff" }),
+        ],
+      ],
       [
         "t-linked",
         "object",
@@ -873,7 +883,7 @@ describe("a person's, group's or place's page", () => {
       agentType: "person",
       title: "Invented Maker",
       templateKey: "t-agent",
-      fields: { rights: { uri: INC } },
+      fields: { rights: { uri: INC }, address: "1 Invented Private Lane", phone: "555-0100" },
     });
     await publishAs(w, w.a, ids.maker);
     const object = async (title: string, fields: Record<string, unknown>, publish = true) => {
@@ -903,6 +913,37 @@ describe("a person's, group's or place's page", () => {
     expect(r.body).not.toContain("secretly");
     expect(r.body).not.toContain(ids.secret ?? "none");
     expect(r.body).not.toContain("draft stool");
+  });
+
+  it("never shows a person's staff-only details (T-138g)", async () => {
+    const r = await get(`/records/${ids.maker ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).not.toContain("Invented Private Lane");
+    expect(r.body).not.toContain("555-0100");
+  });
+
+  it("lists the published people on /people and no objects; /places has none yet (T-138g)", async () => {
+    // The background pass's stamps, as the browse page lists from them.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [ids.maker ?? "", "a".repeat(64)],
+        [ids.chair ?? "", "b".repeat(64)],
+      ]),
+    );
+    const people = await get("/people", BROWSER);
+    expect(people.statusCode).toBe(200);
+    expect(people.body).toContain("<h1>People, families and organizations</h1>");
+    expect(people.body).toContain(`/records/${ids.maker ?? ""}`);
+    expect(people.body).not.toContain("An invented chair");
+    expect(people.body).not.toContain("Invented Private Lane");
+    const places = await get("/places", BROWSER);
+    expect(places.statusCode).toBe(200);
+    expect(places.body).toContain("No places have been published here yet.");
+    expect((await get("/people?page=99", BROWSER)).statusCode).toBe(404);
+    expect((await get("/people?page=x", BROWSER)).statusCode).toBe(404);
   });
 
   it("answers nothing through the reader for a record that isn't a published agent or place", async () => {

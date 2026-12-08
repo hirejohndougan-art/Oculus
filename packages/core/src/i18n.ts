@@ -1,0 +1,24 @@
+/**
+ * Other languages (T-139a, D-387): message catalogs and formatting
+ * (messages.ts), which language to show (languages.ts), and the English
+ * catalog (catalogs/en.ts). Its own entry point, `@oculus/core/i18n`, so
+ * one-request mode loads it only on the requests that use it (S-188b).
+ */
+export {
+  catalogProblems,
+  formatMessage,
+  isReadableMessage,
+  messageArguments,
+  translate,
+} from "./messages.js";
+export type { MessageCatalog, MessageValue, MessageValues } from "./messages.js";
+export {
+  CATALOG_LANGUAGES,
+  acceptedLanguages,
+  bestLanguage,
+  directionOf,
+  isRightToLeft,
+  languageTag,
+  visitorLanguage,
+} from "./languages.js";
+export { EN } from "./catalogs/en.js";

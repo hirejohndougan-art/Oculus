@@ -20,7 +20,7 @@ import styles from "./Records.module.css";
 import { saveSet, setsKey } from "../sets/queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { ArtifactIcon } from "../icons/ArtifactIcon";
-import { artifactIconFor } from "../icons/artifact-icons";
+import { artifactIconFor, isArtifactIconId } from "../icons/artifact-icons";
 
 const START: ListParams = { q: "", state: "", type: "", sort: "updated", after: undefined };
 
@@ -60,6 +60,14 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
   const canCreate = (abilities.data?.createKinds.length ?? 0) > 0;
   const typeLabel = (key: string | null) =>
     key === null ? "" : (types.data?.find((t) => t.key === key)?.label ?? key);
+  /** The type's chosen icon (T-124i), else the guess from its name, else from the kind. */
+  const iconOf = (r: { recordTypeKey: string | null; kind: string }) => {
+    if (r.recordTypeKey === null) return artifactIconFor(r.kind);
+    const chosen = types.data?.find((t) => t.key === r.recordTypeKey)?.icon;
+    return chosen !== undefined && isArtifactIconId(chosen)
+      ? chosen
+      : artifactIconFor(typeLabel(r.recordTypeKey));
+  };
   const records = items.data?.records ?? [];
   const filtered = searching || params.state !== "" || params.type !== "";
 
@@ -220,12 +228,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                       </td>
                       <td>
                         <span className={styles.kindCell}>
-                          <ArtifactIcon
-                            id={artifactIconFor(
-                              r.recordTypeKey === null ? r.kind : typeLabel(r.recordTypeKey),
-                            )}
-                            size={24}
-                          />
+                          <ArtifactIcon id={iconOf(r)} size={24} />
                           <span>
                             {KIND_LABELS[r.kind] ?? r.kind}
                             {r.recordTypeKey === null ? null : ` · ${typeLabel(r.recordTypeKey)}`}
