@@ -2638,6 +2638,51 @@ export const BROWSE_PAGE_SIZE = 24;
 export const MAX_BROWSE_PAGE = Math.floor(MAX_SHOWN_OFFSET / BROWSE_PAGE_SIZE) + 1;
 
 /**
+ * The listing pages: Browse (every record the site shows), and the people
+ * and places pages (T-138g, D-386): the published people, families and
+ * organizations, and the published places, each linking to its own page
+ * (T-080e) with the published records that name it. Each card is read
+ * through the public reader as Browse reads it, so only public output is
+ * ever shown: a donor's address or phone, held in staff-only fields, never.
+ */
+export interface Listing {
+  readonly path: "/browse" | "/people" | "/places";
+  readonly kinds?: readonly ("agent" | "place")[];
+  readonly title: string;
+  readonly heading: string;
+  readonly lead: string;
+  readonly none: string;
+}
+
+const BROWSE_LISTING: Listing = {
+  path: "/browse",
+  title: "Browse",
+  heading: "Browse the collection",
+  lead: "Recently added and changed records first.",
+  none: "Nothing has been published here yet.",
+};
+
+export const LISTINGS: readonly Listing[] = Object.freeze([
+  BROWSE_LISTING,
+  {
+    path: "/people",
+    kinds: ["agent"],
+    title: "People and organizations",
+    heading: "People, families and organizations",
+    lead: "Each with the records that name them. Recently added and changed first.",
+    none: "No people, families or organizations have been published here yet.",
+  },
+  {
+    path: "/places",
+    kinds: ["place"],
+    title: "Places",
+    heading: "Places",
+    lead: "Each with the records that name it. Recently added and changed first.",
+    none: "No places have been published here yet.",
+  },
+]);
+
+/**
  * The site's browse page (T-080d1; cards and numbered pages, S-193, John
  * 2026-12-04): every record the site shows, most recently changed first,
  * as picture cards like the home page's (each with its main photo, when it
@@ -2649,21 +2694,22 @@ export function browsePage(
   cards: readonly HomeCard[],
   page: number,
   pages: number,
+  listing: Listing = BROWSE_LISTING,
 ): PageReply {
   const list =
     cards.length === 0
-      ? html`<p class="muted">
-          ${page === 1 ? "Nothing has been published here yet." : "There are no more records."}
-        </p>`
+      ? html`<p class="muted">${page === 1 ? listing.none : "There are no more records."}</p>`
       : homeCards(cards);
   return pageReply(
     200,
     layout(look, {
-      title: page === 1 ? "Browse" : `Browse, page ${String(page)}`,
-      main: html`<h1>Browse the collection</h1>
-        <p class="muted">Recently added and changed records first.</p>
+      title: page === 1 ? listing.title : `${listing.title}, page ${String(page)}`,
+      main: html`<h1>${listing.heading}</h1>
+        <p class="muted">${listing.lead}</p>
         <nav aria-label="Records">${list}</nav>
-        ${pageNumbers(page, pages)}`,
+        ${pageNumbers(page, pages, (n) =>
+          n === 1 ? listing.path : `${listing.path}?page=${String(n)}`,
+        )}`,
     }),
   );
 }
@@ -5256,9 +5302,9 @@ export function publicPages(options: PublicPageOptions): {
           });
         },
       },
-      {
+      ...LISTINGS.map((listing): OculusRoute => ({
         method: "GET",
-        path: "/browse",
+        path: listing.path,
         handler: async (request) => {
           const site = siteOf(request);
           const listDb = options.listDb;
@@ -5273,7 +5319,7 @@ export function publicPages(options: PublicPageOptions): {
             if (parseBrowsePoint(typeof raw === "string" ? raw : undefined) === "bad") {
               throw new Refusal(404, "not_found");
             }
-            return redirectReply("/browse");
+            return redirectReply(listing.path);
           }
           const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
           if (page === "bad") throw new Refusal(404, "not_found");
@@ -5285,6 +5331,7 @@ export function publicPages(options: PublicPageOptions): {
           try {
             const total = await countShownOnSite(listDb, site.organizationId, site.siteId, {
               skipScans: true,
+              ...(listing.kinds === undefined ? {} : { kinds: listing.kinds }),
             });
             pages = Math.min(MAX_BROWSE_PAGE, Math.max(1, Math.ceil(total / BROWSE_PAGE_SIZE)));
             if (page <= pages) {
@@ -5295,6 +5342,7 @@ export function publicPages(options: PublicPageOptions): {
                 offset: (page - 1) * BROWSE_PAGE_SIZE,
                 limit: BROWSE_PAGE_SIZE,
                 skipScans: true,
+                ...(listing.kinds === undefined ? {} : { kinds: listing.kinds }),
               });
               for (const candidate of shown) {
                 const entry = await entryOf(site, candidate.id);
@@ -5307,9 +5355,9 @@ export function publicPages(options: PublicPageOptions): {
             slots.give();
           }
           if (page > pages) throw new Refusal(404, "not_found");
-          return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages);
+          return browsePage(lookOf(stored, logoServed(stored), now()), cards, page, pages, listing);
         },
-      },
+      })),
       {
         // Search what the site shows (T-080d2, D-153; facets T-080d3, D-155):
         // a page, or its CSV (S-203). Search first, narrow after (S-203, D-268).

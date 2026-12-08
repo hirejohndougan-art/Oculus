@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:17 CT — O4 — T-138g Public pages and an "Add a person" wizard
+- Result: merged, not reviewed (branch autopilot/T-138g)
+- What changed: admin `wizard/AddPerson.tsx` (the first wizard on T-179; on the Wizards screen and Authorities); public `/people` and `/places` (the browse page with a kind filter in `listShownOnSite` and `countShownOnSite`); tests that a person's staff-only address and phone never reach a public page.
+- Decisions: D-386
+- Review: independent subagent: safe; fixed the name step and a doc comment; filed S-396 (cost on very large sites).
+- Gate: targeted: typecheck; admin wizard and authorities tests; public pages, browse and paging tests (PostgreSQL); fingerprints; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-139a (O4).
+
 ## 2026-12-08 04:17 CT — O2 — T-132a Hidden assets: storage, the public boundary, service and staff API
 - Result: partial: T-132 split into T-132a (merged, branch autopilot/T-132), T-132b (admin switch, connector, change log) and T-132c (the public placeholder); S-192 waits for T-132c.
 - What changed: migration 0425 (`hidden_assets`, `hidden_asset_events`, `public_record_files` without a hidden asset's files); db helpers beside the site showings (no new start-up module); service operations loaded on demand; staff API routes; the search marker counts hidden assets.
