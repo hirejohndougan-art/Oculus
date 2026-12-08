@@ -22,6 +22,7 @@ import {
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
+  insertTemplateVersion,
   openDatabase,
   queueScan,
   readPublicRecord,
@@ -492,5 +493,49 @@ describe("a shared item's scans on the receiving site (S-190)", () => {
     });
     expect(await readSharedScanFiles(reader, w.a, w.a1, t.scans.one as never)).toBeUndefined();
     expect((await get(`/records/${t.scans.one}/files/${t.files.picture}`)).statusCode).toBe(404);
+  });
+});
+
+describe("an item's own scans on its own site (S-177's review of S-182)", () => {
+  it("lists no file of a published scan whose own public output doesn't read", async () => {
+    // A scan template with no stored mapping (as public-api.test.ts's plain object).
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-asset-unmapped",
+        organizationId: w.a,
+        label: "Unmapped scan",
+        appliesTo: ["digital_asset"],
+        fields: [
+          {
+            key: "rights",
+            label: "rights",
+            kind: "rights",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const made = await makeObject(w, w.a, w.a1, "An invented ferry timetable");
+    await publishAs(w, w.a, made.id);
+    const shown = await makeAs(w, w.a, w.a1, scanOf("An invented ferry timetable -1", made.id));
+    // Published on the site, but its template maps no rights: its output
+    // fails, so its record and files answer 404 and the item's page must not
+    // name its files, sizes or picture either.
+    const held = await makeAs(w, w.a, w.a1, {
+      ...scanOf("An invented ferry timetable -2", made.id),
+      templateKey: "t-asset-unmapped",
+    });
+    const shownFile = await upload(w.a, shown, PICTURE, "shown.jpg");
+    const heldFile = await upload(w.a, held, makeJpeg(48, 48), "Held donor scan.jpg");
+    await publishAs(w, w.a, shown);
+    await publishAs(w, w.a, held);
+    expect((await get(`/records/${held}`)).statusCode).toBe(404);
+    expect((await get(`/records/${held}/files/${heldFile}`)).statusCode).toBe(404);
+    const view = await pageView(made.id);
+    expect(fileIds(view)).toEqual([shownFile]);
+    expect(JSON.stringify(view)).not.toContain(held);
   });
 });
