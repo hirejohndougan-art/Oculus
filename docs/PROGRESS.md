@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 05:00 CT — K2 — S-373b to S-373d Items in collections: filing, counts, public pages, the connector, EAD and OAI-PMH
+- Result: merged, not reviewed (branch autopilot/S-373b); S-373 done.
+- What changed: batch filing and the record form take items; the Collections screen counts filed items; a published collection's public page lists its published items; the connector's `file_in_collection` (up to 25, file or take, check); public and staff EAD write filed items as item-level components; OAI-PMH sets include them (tests).
+- Decisions: D-373 (extended)
+- Review: independent subagent: safe. Filed S-379 (large exports now count items toward the caps) and S-380 (needs John: taking an item out of a held collection).
+- Gate: targeted: 28 test files with PostgreSQL (EAD, OAI-PMH, public pages, batch filing, connector tools, collections, admin), typecheck, Prettier, ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: the claude.ai chat files the DHS items (project doc `claude/omeka-collections-plan.md`); S-379 after measuring.
+
 ## 2026-12-08 10:00 CT — O5 — S-177 Stage 3 review of the public pages and Site Design
 - Result: merged, not reviewed (branch autopilot/S-177)
 - What changed: all 60 never-reviewed lines (T-080, T-084, T-085 to T-088, S-108) reviewed by area with five independent subagents and ticked in REVIEW-LATER.md. Fixed: site forms, the deed form and the edit bar never worked in one-request mode (per-process keys; now `sealKeyFor` from OCULUS_SECRET_KEY) and site form counts are kept in the database there; an item page listed a held scan's files and picture; blocks inside global blocks and popups got no data or another block's; site media is cached a day by version; the default home page no longer reads its cards twice; the staff events list keeps upcoming events past 500. Filed S-398 (shared-host cost) and S-399 (risky follow-ups).
