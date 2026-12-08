@@ -48,7 +48,12 @@ export interface ReportSort {
  * management event of a record of the type, with the record's own columns
  * beside it.
  */
-export const REPORT_EVENT_COLUMNS = ["event_type", "event_on", "event_by", "event_outcome"] as const;
+export const REPORT_EVENT_COLUMNS = [
+  "event_type",
+  "event_on",
+  "event_by",
+  "event_outcome",
+] as const;
 
 /** The event columns as fields: the type's label, the day (a date), who, the outcome. */
 export const REPORT_EVENT_FIELDS: readonly ReportField[] = Object.freeze([
@@ -140,15 +145,15 @@ export function validateReportDefinition(input: unknown): Validated<ReportDefini
     return { ok: false, issues: [issue([], "invalid_report", "A report is an object.")] };
   }
   for (const key of Object.keys(input)) {
-    if (
-      !["source", "recordType", "columns", "filters", "state", "sort", "groupBy"].includes(key)
-    ) {
+    if (!["source", "recordType", "columns", "filters", "state", "sort", "groupBy"].includes(key)) {
       issues.push(issue([key], "unknown_key", "Not part of a report."));
     }
   }
   const source = input.source;
   if (source !== undefined && source !== "events") {
-    issues.push(issue(["source"], "invalid_source", 'The source is left out (records) or "events".'));
+    issues.push(
+      issue(["source"], "invalid_source", 'The source is left out (records) or "events".'),
+    );
   }
   const recordType = input.recordType;
   if (typeof recordType !== "string" || !KEY.test(recordType)) {

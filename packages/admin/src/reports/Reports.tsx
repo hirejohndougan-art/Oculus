@@ -340,7 +340,9 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
               </div>
             </fieldset>
             <fieldset className={styles.fieldset}>
-              <legend className={styles.legend}>{events ? "Only events where" : "Only records where"}</legend>
+              <legend className={styles.legend}>
+                {events ? "Only events where" : "Only records where"}
+              </legend>
               {filters.map((f, i) => (
                 <div
                   key={i}

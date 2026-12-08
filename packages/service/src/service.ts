@@ -5832,7 +5832,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                   c !== "title" &&
                   c !== "state" &&
                   c !== "updated" &&
-                  !(d.source === "events" && (REPORT_EVENT_COLUMNS as readonly string[]).includes(c)),
+                  !(
+                    d.source === "events" && (REPORT_EVENT_COLUMNS as readonly string[]).includes(c)
+                  ),
               ),
             ),
           ];
@@ -5898,7 +5900,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                   fields: {
                     ...record.fields,
                     event_type:
-                      type === "other" ? text(ev.label) || "Other" : (EVENT_TYPE_LABELS[type] ?? type),
+                      type === "other"
+                        ? text(ev.label) || "Other"
+                        : (EVENT_TYPE_LABELS[type] ?? type),
                     event_on: text(ev.on),
                     event_by: text(ev.by) || (e.agentTitle ?? ""),
                     event_outcome: text(ev.outcome),
