@@ -19,9 +19,11 @@ import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import { NavIcon } from "../icons/NavIcon";
+import { t } from "../i18n";
 import { useRecordTitles } from "../loans/queries";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
+import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
 
 export const NOT_PERMITTED =
@@ -68,7 +70,7 @@ const enc = encodeURIComponent;
 const RESEARCHERS = ["researchers"] as const;
 const checkoutsKey = (query: string) => ["checkouts", query] as const;
 
-function failure(error: unknown) {
+export function failure(error: unknown) {
   return (
     <Note tone="amber" alert>
       {error instanceof ApiError && error.status === 403 ? NOT_PERMITTED : problemText(error)}
@@ -76,7 +78,7 @@ function failure(error: unknown) {
   );
 }
 
-function Heading(props: { readonly title: string; readonly lead: string }) {
+export function Heading(props: { readonly title: string; readonly lead: string }) {
   return (
     <div className={styles.header}>
       <div>
@@ -87,7 +89,7 @@ function Heading(props: { readonly title: string; readonly lead: string }) {
   );
 }
 
-function Tabs() {
+export function Tabs() {
   return (
     <nav aria-label="Reading room screens" className={styles.actions}>
       <NavLink className={frame.navLink} to="/researchers" end>
@@ -95,6 +97,12 @@ function Tabs() {
       </NavLink>
       <NavLink className={frame.navLink} to="/checkouts" end>
         Checkouts
+      </NavLink>
+      <NavLink className={frame.navLink} to="/copies" end>
+        {t("readingroom.copies")}
+      </NavLink>
+      <NavLink className={frame.navLink} to="/reading-room/statistics" end>
+        {t("readingroom.statistics")}
       </NavLink>
     </nav>
   );
@@ -121,6 +129,18 @@ export function ReadingRoomNav() {
           <NavLink className={frame.navLink} to="/checkouts">
             <NavIcon id="archive-box" />
             Checkouts
+          </NavLink>
+        </li>
+        <li>
+          <NavLink className={frame.navLink} to="/copies">
+            <NavIcon id="magnifier" />
+            {t("readingroom.copies")}
+          </NavLink>
+        </li>
+        <li>
+          <NavLink className={frame.navLink} to="/reading-room/statistics">
+            <NavIcon id="archive-box" />
+            {t("readingroom.statistics")}
           </NavLink>
         </li>
       </ul>
@@ -339,7 +359,7 @@ export function ResearcherScreen() {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [asking, setAsking] = useState(false);
-  const [recordId, setRecordId] = useState("");
+  const [picked, setPicked] = useState<Picked>();
   const [note, setNote] = useState("");
   const [day, setDay] = useState(TODAY);
   const detail = useQuery({
@@ -369,13 +389,13 @@ export function ResearcherScreen() {
       api(`/api/researchers/${enc(id)}/requests`, {
         body: {
           request: {
-            recordId: recordId.trim(),
+            recordId: picked?.id ?? "",
             ...(note.trim() === "" ? {} : { note: note.trim() }),
           },
         },
       }),
     onSuccess: async () => {
-      setRecordId("");
+      setPicked(undefined);
       setNote("");
       await refresh();
     },
@@ -456,18 +476,17 @@ export function ResearcherScreen() {
                   request.mutate();
                 }}
               >
-                <TextInput
-                  label="Record ID of the box, folder or item"
-                  help="Copy it from the record's page."
-                  value={recordId}
-                  maxLength={64}
-                  onChange={setRecordId}
+                <RecordPicker
+                  label="Box, folder or item"
+                  siteId={view.researcher.siteId}
+                  value={picked}
+                  onChange={setPicked}
                 />
                 <TextInput label="Note" value={note} maxLength={2000} onChange={setNote} />
                 <Button
                   type="submit"
                   variant="primary"
-                  isDisabled={request.isPending || recordId.trim() === ""}
+                  isDisabled={request.isPending || picked === undefined}
                 >
                   Add the request
                 </Button>

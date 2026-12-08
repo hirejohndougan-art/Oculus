@@ -5,8 +5,10 @@
  *
  * The provider is `{ template, attribution, attributionUrl?, maxZoom }`:
  * - `template` is an https address with `{z}`, `{x}` and `{y}` each once
- *   and no other braces, at most 300 characters, with no user name or
- *   password; its origin is the only one a map page may load images from;
+ *   and no other braces, all three in its path, at most 300 characters,
+ *   with no user name or password, and a host name (never an IP literal in
+ *   brackets) written in lower case with no default port (S-399); its origin
+ *   is the only one a map page may load images from;
  * - `attribution` is the provider's required credit, plain text, 1 to 200
  *   characters, and `attributionUrl` an optional https address for it;
  * - `maxZoom` a whole number from 1 to 22.
@@ -78,6 +80,28 @@ function httpsUrl(value: string): URL | undefined {
   }
 }
 
+/**
+ * An origin a page's security headers may name for its images (as the
+ * public pages' own check, pages.ts): `https://` and a host name of letters,
+ * digits, dots and hyphens, with an optional port. No IPv6 literal, no
+ * user name, nothing else (S-399).
+ */
+const TILE_ORIGIN =
+  /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
+
+/**
+ * Whether a template's placeholders are in its path (after the origin and
+ * its "/"), and its origin is one a page may load images from (S-399).
+ */
+function tileOriginFits(template: string): boolean {
+  const url = httpsUrl(template.replace(/\{[zxy]\}/g, "0"));
+  if (url === undefined || !TILE_ORIGIN.test(url.origin)) return false;
+  // As written: no default port or capitals the URL parser would tidy away.
+  if (!template.startsWith(`${url.origin}/`)) return false;
+  const first = template.search(/\{[zxy]\}/);
+  return first > url.origin.length;
+}
+
 /** The tile host's origin (`https://host[:port]`) of a checked template. */
 export function tileOrigin(tiles: MapTiles): string {
   // The placeholders replaced first: braces aren't allowed in a host.
@@ -93,7 +117,18 @@ export function tileUrl(tiles: MapTiles, z: number, x: number, y: number): strin
 }
 
 /** Checks a tile provider (untrusted); `null` (no maps) is checked by the caller. */
-export function checkMapTiles(value: unknown, path: (string | number)[], issues: Issue[]) {
+export function checkMapTiles(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+  /**
+   * The S-399 origin rule (placeholders in the path, an origin a page may
+   * name). Off only where stored System settings are read, so a template
+   * saved before the rule never makes the whole settings row unreadable;
+   * the public pages check it again (`validateMapTiles`) and draw no map.
+   */
+  strict = true,
+) {
   const before = issues.length;
   if (!isPlainObject(value)) {
     issues.push(
@@ -118,7 +153,9 @@ export function checkMapTiles(value: unknown, path: (string | number)[], issues:
     CONTROL.test(template) ||
     /\s/.test(template) ||
     !placeholders ||
-    httpsUrl(template.replace(/\{[zxy]\}/g, "0")) === undefined
+    (strict
+      ? !tileOriginFits(template)
+      : httpsUrl(template.replace(/\{[zxy]\}/g, "0")) === undefined)
   ) {
     issues.push(
       issue(

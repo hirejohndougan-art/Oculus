@@ -17,11 +17,10 @@
  *   would fail the contrast check with its own adjustments. Recent sign-in.
  * - `GET /api/sites/:id/theme`: the site's settings (`{ settings: null }`
  *   before it has chosen a theme), with `ETag: "v<version>"`.
- * - `PUT /api/sites/:id/theme` `{ themeKey, adjustments }`, with
- *   `If-None-Match: *` the first time or `If-Match: "v<version>"`: saves
- *   them. Colours too low in contrast are `422` (`low_contrast`, naming the
- *   pair and the ratio); ones close to the line are saved and listed in
- *   `warnings`.
+ * - The live settings are never saved directly (S-399, D-400: the old
+ *   `PUT /api/sites/:id/theme` skipped the draft, the publish confirmation
+ *   and the accessibility check): they change by publishing the design
+ *   draft (`PUT /api/sites/:id/design/theme`, below).
  *
  * - `GET /api/themes/:key/preview.svg`: a theme's preview picture (an
  *   installed theme's, else a starter's), for its card on the Themes tab.
@@ -304,22 +303,9 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { settings: result.value };
       }),
     },
-    {
-      method: "PUT",
-      path: "/api/sites/:id/theme",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
-        const body = objectBody(request);
-        const extra = onlyKeys(body, ["themeKey", "adjustments"], reply);
-        if (extra) return extra;
-        const result = await service.saveSiteTheme(context, request.params.id ?? "", body, {
-          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
-        });
-        if (!result.ok) return refused(result, reply, log);
-        reply.header("etag", `"v${String(result.value.version)}"`);
-        return { settings: result.value };
-      }),
-    },
+    // No PUT here (S-399, D-400): the live theme changes only by publishing
+    // the design draft (`PUT /api/sites/:id/design/theme`, then publish),
+    // with its confirmation and accessibility check.
     // A site's design kept as a draft until published (T-084b, D-149).
     {
       method: "GET",

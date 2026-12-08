@@ -1268,6 +1268,31 @@ export function validateGlobalBlock(input: unknown): Validated<GlobalBlock> {
   }
 }
 
+/**
+ * `nested_form` for every form block inside a global block (S-399): a form
+ * is taken only through the page that holds it (its seal names that page),
+ * so one placed by a global block is never drawn or taken. Checked when the
+ * pages are saved, not when read: a stored document from before this check
+ * still reads, and the public pages leave its global block's form out.
+ */
+export function formsInGlobals(pages: SitePages): Issue[] {
+  const issues: Issue[] = [];
+  (pages.globals ?? []).forEach((global, g) => {
+    global.blocks.forEach((block, b) => {
+      if (block.type === "form") {
+        issues.push(
+          issue(
+            ["globals", g, "blocks", b, "type"],
+            "nested_form",
+            "A form goes on a page of its own, not in a global block.",
+          ),
+        );
+      }
+    });
+  });
+  return issues;
+}
+
 /** The IDs of the global blocks a page places, in order, each once. */
 export function placedGlobalIds(page: SitePage): readonly string[] {
   const ids = new Set<string>();

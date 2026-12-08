@@ -24,6 +24,7 @@ import {
   useContents,
   useRecordHeads,
 } from "./queries";
+import { TargetAssessments } from "../assessments/Assessments";
 
 export const containerPath = (id: string): string => `/storage/locations/${encodeURIComponent(id)}`;
 
@@ -202,6 +203,10 @@ export function ContainerScreen() {
               </table>
             </div>
           )}
+          {/* Its assessments (T-134, D-405); the server refuses an add the person may not make. */}
+          {data.location.container === true ? (
+            <TargetAssessments target={{ containerId: data.location.id }} canAdd />
+          ) : null}
           <LabelPrinter
             title="Print a label for this place"
             help="Its name, where it is, its container profile and its barcode."

@@ -8,13 +8,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newSiteId } from "@oculus/core";
+import { newSiteId, type SitePage } from "@oculus/core";
 import {
   grantPublicReaderRole,
   openDatabase,
   readPublicSitePage,
   sql,
   type Database,
+  type PublicSitePage,
   type Queryable,
 } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
@@ -22,6 +23,7 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
+import { pageBlocksWithGlobals } from "./public-pages.js";
 import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
@@ -297,5 +299,32 @@ describe("collection blocks inside a global block (S-177)", () => {
     // page's own blocks, so this drew nothing.
     expect(page.body).toContain(`<a href="/records/${kettle}">An invented featured kettle</a>`);
     expect(page.body).toContain("After the feature.");
+  });
+});
+
+describe("a form stored in a global block (S-399)", () => {
+  it("is left out where the global block is drawn; the page's own form stays", () => {
+    const page = {
+      id: VISIT,
+      title: "Visit",
+      address: "/visit",
+      blocks: [
+        { type: "form", kind: "contact" },
+        { type: "global", globalId: G_UNUSED },
+      ],
+    } as unknown as SitePage;
+    const found = {
+      globals: {
+        [G_UNUSED]: {
+          id: G_UNUSED,
+          name: "Invented stored form",
+          blocks: [
+            { type: "text", paragraphs: ["Write to us."] },
+            { type: "form", kind: "research_request" },
+          ],
+        },
+      },
+    } as unknown as PublicSitePage;
+    expect(pageBlocksWithGlobals(page, found).map((b) => b.type)).toEqual(["form", "text"]);
   });
 });

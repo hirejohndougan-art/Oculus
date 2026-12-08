@@ -24,6 +24,7 @@
  * The search words and page stay in this tab's memory, never in the page's
  * address or in storage. STAFF ONLY: titles of unpublished records.
  */
+import { t } from "../i18n";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
@@ -593,9 +594,7 @@ export function CollectionScreen(props: { readonly siteId: string; readonly reco
             <p className={styles.meta}>
               Up and Down move between parts. Right opens a part, and then moves to its buttons;
               Left closes it. Enter opens it in the editor.
-              {reply.data.sortedBy === "title"
-                ? " This unit has very many parts, so they are in title order, not identifier order."
-                : ""}
+              {reply.data.sortedBy === "title" ? ` ${t("collections.sorted_by_title")}` : ""}
             </p>
             <Tree
               aria-label={`Parts of ${unit.title}`}

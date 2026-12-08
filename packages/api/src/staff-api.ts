@@ -287,6 +287,13 @@ export const EAC_CPF_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/eac-cpf", upload: { maxBytes: 5 * 1024 * 1024 } },
 ] as const);
 
+/** Spreadsheet import's routes (T-116), uploads of at most 8 MiB, their module loaded on first use. */
+export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/spreadsheet-imports/template" },
+  { method: "POST", path: "/api/spreadsheet-imports/plan", upload: { maxBytes: 8 * 1024 * 1024 } },
+  { method: "POST", path: "/api/spreadsheet-imports", upload: { maxBytes: 8 * 1024 * 1024 } },
+] as const);
+
 /** Members, gifts, pledges and volunteers' routes (T-142b to T-142e), their module loaded on first use. */
 export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/membership-levels" },
@@ -320,6 +327,15 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "POST", path: "/api/volunteer-hours" },
   { method: "PUT", path: "/api/volunteer-hours/:id" },
   { method: "GET", path: "/api/volunteer-hours/by-year" },
+] as const);
+
+/** Collection assessments' routes (T-134, D-405), their module loaded on first use. */
+export const ASSESSMENT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/assessments" },
+  { method: "POST", path: "/api/records/:id/assessments" },
+  { method: "GET", path: "/api/storage/locations/:id/assessments" },
+  { method: "POST", path: "/api/storage/locations/:id/assessments" },
+  { method: "GET", path: "/api/assessments/report" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
@@ -3244,9 +3260,21 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(EAC_CPF_IMPORT_ROUTES, async () =>
       (await import("./eac-cpf-import-api.js")).eacCpfImportApiRoutes({ service, log, signedIn }),
     ),
+    // Spreadsheet import, checked first (T-116, D-378).
+    ...lazyRoutes(SPREADSHEET_IMPORT_ROUTES, async () =>
+      (await import("./spreadsheet-import-api.js")).spreadsheetImportApiRoutes({
+        service,
+        log,
+        signedIn,
+      }),
+    ),
     // Saved sets of records (T-147a, D-353).
     ...lazyRoutes(RECORD_SET_ROUTES, async () =>
       (await import("./record-sets-api.js")).recordSetApiRoutes({ service, log, signedIn }),
+    ),
+    // Collection assessments (T-134, D-405).
+    ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
+      (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
