@@ -968,7 +968,10 @@ export function refused(
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
         // A custom role that isn't the organization's (T-041a).
-        (i.code === "unknown_role" && onPath(i, "key")),
+        (i.code === "unknown_role" && onPath(i, "key")) ||
+        // A recording's file and track out of sight or missing alike (T-141c).
+        (i.code === "unknown_file" && onPath(i, "fileId")) ||
+        (i.code === "unknown_track" && onPath(i, "trackId")),
     )
   ) {
     throw new Refusal(404, "not_found");
