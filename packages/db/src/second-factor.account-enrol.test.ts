@@ -117,22 +117,6 @@ async function setRule(q: Queryable, rule: unknown): Promise<void> {
   );
 }
 
-/** A password-only pass as the writer with direct SQL. */
-function passwordPass(
-  userId: UserId,
-  sessionId: SessionId,
-  purpose = "sign_in",
-  target?: UserId,
-  id: string = randomUUID(),
-) {
-  return sql`
-    INSERT INTO public.second_step_passes
-      (id, user_id, factor_id, session_id, purpose, method, target_user_id,
-       created_at, created_xact)
-    VALUES (${id}::uuid, ${userId}::uuid, NULL, ${sessionId}::uuid, ${purpose}, 'password',
-            ${target ?? null}::uuid, clock_timestamp(), pg_current_xact_id())`;
-}
-
 async function writerDatabase(): Promise<Database> {
   const role = `oculus_test_s318w_${String(process.pid)}`;
   const run = async (statement: string, q: Queryable): Promise<void> => {

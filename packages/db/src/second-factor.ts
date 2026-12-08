@@ -2571,6 +2571,25 @@ export interface AccountEnrolmentOptions extends SessionCallOptions {
 }
 
 /**
+ * The methods the signed-in person may set up from their account now
+ * (S-318): none while they have a set-up in use, else the code methods the
+ * rule allows with mail as it is (core's `allowedSecondStepMethods`).
+ */
+export async function accountEnrolmentMethods(
+  db: Queryable,
+  userId: UserId,
+  mailAvailable: boolean,
+): Promise<readonly ("authenticator" | "email")[]> {
+  const rows = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM public.second_factors
+    WHERE user_id = ${userId}::uuid AND state = 'active'`);
+  if ((rows[0]?.n ?? 0) > 0) return Object.freeze([]);
+  const stored = await readSystemSettings(db);
+  const rule = stored.ok ? secondStepMethodsOf(stored.value.settings) : "either";
+  return allowedSecondStepMethods(rule, mailAvailable);
+}
+
+/**
  * Why the signed-in person can't start a set-up from their account, or
  * their user ID and session: a full session with the password entered in
  * the last 10 minutes (`reauthentication_required`), no set-up in use
@@ -2810,7 +2829,8 @@ export async function confirmAccountEnrolment(
     const { userId, sessionId } = current.session;
     const factor = await liveFactor(db, userId);
     if (factor?.state === "active") return ALREADY_ENROLLED;
-    if (factor === undefined || factor.enrol_session_id !== sessionId) return ENROLMENT_REQUIRED;
+    if (factor === undefined) return ENROLMENT_REQUIRED;
+    if (factor.enrol_session_id !== sessionId) return ENROLMENT_REQUIRED;
     const who: Who = { userId, sessionId, source };
     const checked = await checkCode(db, keys, who, factor, code, "enrol");
     if (!checked.ok) return checked;
