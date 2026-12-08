@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:57 CT — E1 — S-351, T-198d (batch-E1-6)
+- Result: merged, not reviewed
+- What changed: played recordings counted apart from downloads and slow readers logged as such (S-351); reading-room names kept for the organization's period, then counts, and statistics without names (T-198d, migration 0400).
+- Decisions: D-356 amended, D-364
+- Review: independent security review of T-198d, findings fixed
+- Gate: not the whole gate (time); typecheck, Prettier, ESLint on the changed files, and the tests of the changed areas (file replies and limits, researchers, migrations and fingerprints, sessions and the cleanup, sync after main's merge) passed
+- Next: T-198e onward in E1's sections
+
 ## 2026-12-07 22:47 CT — E3 — S-365 Sync reads in one statement, and a batch content route
 - Result: merged, not reviewed (branch autopilot/S-365)
 - What changed: a sync page reads its 500 records in one statement; GET /api/sync/contents?ids= gives up to 100 records' content in one request
