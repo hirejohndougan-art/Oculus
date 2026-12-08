@@ -28,6 +28,8 @@
  *   subject is a batch edit (`add`, `remove`).
  * - **Move into a box or out of one** (T-147c2b, `previewBatchBox`,
  *   `applyBatchBox`) records each chosen record's ordinary storage move.
+ * - **Add to or take from an exhibition** (T-147c2c, `previewBatchShow`,
+ *   `applyBatchShow`) is one ordinary save of the exhibition's objects.
  *
  * Every step names records of the set the person may see now (the set's
  * own rule, D-353); any other is `not_in_set` and untouched.
@@ -1071,4 +1073,189 @@ function readRecordIds(list: unknown): ServiceResult<readonly RecordId[]> {
     );
   }
   return { ok: true, value: list };
+}
+
+// ---------------------------------------------------------------------------
+// Batch adding to or taking from an exhibition (T-147c2c)
+
+export type BatchShowAction = "add" | "take";
+
+export interface BatchShowPreviewRow {
+  readonly id: string;
+  readonly title: string;
+  /** Whether the action changes it: not shown yet (add), shown (take); never an agent, place or event. */
+  readonly applies: boolean;
+  /** `not_exhibitable` for an agent, place or event. */
+  readonly issues: readonly Issue[];
+}
+
+export interface BatchShowPreview {
+  readonly rows: readonly BatchShowPreviewRow[];
+  readonly total: number;
+  readonly next?: string;
+  /** The exhibition's version now: send it back as `expectedVersion`. */
+  readonly version: number;
+}
+
+export type BatchShowResult =
+  | { readonly id: string; readonly outcome: "added" | "taken" | "unchanged" }
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+
+const NOT_EXHIBITABLE = (): Issue =>
+  issue(["kind"], "not_exhibitable", "People, places and events aren't shown in exhibitions.");
+const EXHIBITABLE: ReadonlySet<string> = new Set(["object", "archival_unit", "digital_asset"]);
+
+function readShowAction(value: unknown): ServiceResult<BatchShowAction> {
+  if (value === "add" || value === "take") return { ok: true, value };
+  return refusal(["action"], "invalid_action", "The action is add or take.");
+}
+
+/**
+ * A page of the set's records the person may see, with whether adding them
+ * to (or taking them from) the exhibition changes each. Nothing is written.
+ */
+export async function previewBatchShow(
+  service: RecordService,
+  context: ServiceContext,
+  setId: string,
+  input: unknown,
+): Promise<ServiceResult<BatchShowPreview>> {
+  if (!isObject(input)) {
+    return refusal([], "invalid_batch", "A preview is { action, exhibitionId, after? }.");
+  }
+  const extra = unknownKeys(input, ["action", "exhibitionId", "after"]);
+  if (extra) return extra;
+  const action = readShowAction(input.action);
+  if (!action.ok) return action;
+  const after = input.after;
+  if (after !== undefined && !isRecordId(after)) {
+    return refusal(["after"], "invalid_after", "after is the last record ID of the page before.");
+  }
+  // The set first: someone who may not see it learns nothing of the exhibition.
+  const set = await setRecords(service, context, setId);
+  if (!set.ok) return set;
+  const shown = await service.readExhibition(context, input.exhibitionId);
+  if (!shown.ok) return shown;
+  const onShow = new Set<string>(shown.value.exhibition.objects.map((o) => o.recordId));
+  const all = set.value.records;
+  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
+  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const rows: BatchShowPreviewRow[] = [];
+  for (const listed of page) {
+    const read = await service.readRecord(context, listed.id as RecordId);
+    if (!read.ok) continue;
+    const fits = EXHIBITABLE.has(read.value.record.kind);
+    rows.push(
+      Object.freeze({
+        id: listed.id,
+        title: read.value.record.title,
+        applies: fits && (action.value === "add") !== onShow.has(listed.id),
+        issues: Object.freeze(fits ? [] : [NOT_EXHIBITABLE()]),
+      }),
+    );
+  }
+  const last = page[page.length - 1];
+  const more = last !== undefined && start + page.length < all.length;
+  return {
+    ok: true,
+    value: Object.freeze({
+      rows: Object.freeze(rows),
+      total: all.length,
+      ...(more ? { next: last.id } : {}),
+      version: shown.value.version,
+    }),
+  };
+}
+
+/**
+ * Adds the chosen records of the set to the exhibition's objects (or takes
+ * them off it) in one ordinary save of the exhibition at the version the
+ * preview showed (`saveExhibition`: the edit permission on every record it
+ * names before and after, the kinds it may show, a new version in its
+ * history). All or nothing: a save refused changes none. Adding to an
+ * installed exhibition doesn't move the object (installing does, T-154c).
+ * There is no separate undo: the opposite action over the same records is it.
+ */
+export async function applyBatchShow(
+  service: RecordService,
+  context: ServiceContext,
+  setId: string,
+  input: unknown,
+): Promise<
+  ServiceResult<{ readonly version: number; readonly results: readonly BatchShowResult[] }>
+> {
+  if (!isObject(input)) {
+    return refusal(
+      [],
+      "invalid_batch",
+      "A batch is { action, exhibitionId, expectedVersion, records }.",
+    );
+  }
+  const extra = unknownKeys(input, ["action", "exhibitionId", "expectedVersion", "records"]);
+  if (extra) return extra;
+  const action = readShowAction(input.action);
+  if (!action.ok) return action;
+  if (!isVersion(input.expectedVersion)) {
+    return refusal(
+      ["expectedVersion"],
+      "invalid_version",
+      "expectedVersion is the preview's version.",
+    );
+  }
+  const wanted = readRecordIds(input.records);
+  if (!wanted.ok) return wanted;
+  const set = await setRecords(service, context, setId);
+  if (!set.ok) return set;
+  const shown = await service.readExhibition(context, input.exhibitionId);
+  if (!shown.ok) return shown;
+  if (shown.value.version !== input.expectedVersion) {
+    return refusal(
+      ["expectedVersion"],
+      "version_conflict",
+      "This exhibition was saved since the preview: preview it again.",
+    );
+  }
+  const inSet = new Set(set.value.records.map((r) => r.id));
+  const exhibition = shown.value.exhibition;
+  const onShow = new Set<string>(exhibition.objects.map((o) => o.recordId));
+  const results: BatchShowResult[] = [];
+  const changing = new Set<string>();
+  for (const id of wanted.value) {
+    const read = inSet.has(id) ? await service.readRecord(context, id) : undefined;
+    if (read?.ok !== true) {
+      results.push(notInSet(id) as BatchShowResult);
+      continue;
+    }
+    if (!EXHIBITABLE.has(read.value.record.kind)) {
+      results.push({ id, outcome: "refused", issues: [NOT_EXHIBITABLE()] });
+      continue;
+    }
+    if ((action.value === "add") === onShow.has(id)) {
+      results.push({ id, outcome: "unchanged" });
+      continue;
+    }
+    changing.add(id);
+    results.push({ id, outcome: action.value === "add" ? "added" : "taken" });
+  }
+  if (changing.size === 0) {
+    return {
+      ok: true,
+      value: Object.freeze({ version: shown.value.version, results: Object.freeze(results) }),
+    };
+  }
+  const objects =
+    action.value === "add"
+      ? [...exhibition.objects, ...[...changing].map((recordId) => ({ recordId }))]
+      : exhibition.objects.filter((o) => !changing.has(o.recordId));
+  const saved = await service.saveExhibition(
+    context,
+    exhibition.id,
+    { ...exhibition, objects },
+    { expectedVersion: shown.value.version },
+  );
+  if (!saved.ok) return saved;
+  return {
+    ok: true,
+    value: Object.freeze({ version: saved.value.version, results: Object.freeze(results) }),
+  };
 }
