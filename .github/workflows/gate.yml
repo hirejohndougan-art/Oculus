@@ -149,9 +149,11 @@ jobs:
       - run: npx vitest run packages/db/src/catalog-fingerprint.test.ts
 
   # The one check to require: passes only if every PostgreSQL version passed.
+  # Not when the run was cancelled (a newer push of the same branch, D-355):
+  # a superseded commit shows cancelled, not failed.
   gate:
     needs: [gate-postgres, catalog-fingerprints]
-    if: always() && (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/batch-') || startsWith(github.ref, 'refs/heads/train-') || contains(github.event.head_commit.message, '(lock)') || contains(github.event.head_commit.message, 'Merge lock') || contains(github.event.head_commit.message, 'lockbr') || contains(github.event.head_commit.message, '[gate]'))
+    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/batch-') || startsWith(github.ref, 'refs/heads/train-') || contains(github.event.head_commit.message, '(lock)') || contains(github.event.head_commit.message, 'Merge lock') || contains(github.event.head_commit.message, 'lockbr') || contains(github.event.head_commit.message, '[gate]')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Every PostgreSQL version passed
