@@ -201,6 +201,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ApiKeyOperations } from "./api-keys.js";
 import type { SyncKeyOperations } from "./sync-keys.js";
+import type { SyncOperations } from "./sync.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { IntakeOperations } from "./intakes.js";
@@ -896,6 +897,7 @@ export interface RecordService
     ExitOperations,
     ApiKeyOperations,
     SyncKeyOperations,
+    SyncOperations,
     DeaccessionOperations,
     MembershipOperations,
     GiftOperations,
@@ -6260,6 +6262,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<SyncKeyOperations>(
       async () => (await import("./sync-keys.js")).syncKeyOperations(run),
       ["listSyncKeys", "makeSyncKey", "revokeSyncKey"],
+    ),
+    // Reading a set for sync (T-162c2b1, D-361).
+    ...onDemand<SyncOperations>(
+      async () => (await import("./sync.js")).syncOperations(run),
+      ["syncSetRecords", "syncRecordContent"],
     ),
     // Deaccessioning (T-146a, D-339).
     ...onDemand<DeaccessionOperations>(
