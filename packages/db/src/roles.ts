@@ -214,6 +214,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   volunteer_hours: ["INSERT", "UPDATE"],
   // Collection management events (T-159a, D-331): only ever added.
   collection_events: ["INSERT"],
+  // A recording's captions, subtitles, descriptions and chapters (T-141c,
+  // D-363): saved, replaced and removed by staff who may edit the asset.
+  recording_tracks: ["INSERT", "UPDATE", "DELETE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on
   // request; their visits added and removed; the change log insert only.
   researchers: ["INSERT", "UPDATE", "DELETE"],
