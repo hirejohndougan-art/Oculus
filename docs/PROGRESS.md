@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:50 CT — O7 — S-399 Public forms, blocks and Site Design follow-ups (from S-177's review)
+- Result: merged, not reviewed (branch autopilot/S-399); (6) and (7) split to S-413.
+- What changed: migration 0434 `spent_form_seals` (append-only; the service spends a site form's nonce or the deed form's key in the transaction that stores what it carried, so one-request mode and simultaneous posts can't replay a seal); the deed form's seal has a nonce (forms opened before it ask for a reload once); `nested_form` for a form in a global block (on save; stored ones not drawn); map tile templates: placeholders in the path, a page-nameable origin (checked on save and by the map pages, lenient when stored settings are read); og:image in direct mode with the original's type and size; `PUT /api/sites/:id/theme` removed; gate pages via `pageBodyWith`.
+- Decisions: D-400. Migration 0434 used; D-408 unused (released).
+- Review: independent subagent: no replay path; fixed stored map templates making the System settings unreadable, and a stored global block's form drawn beside the page's own.
+- Gate: targeted: typecheck; site submissions, deed submissions, site and deed form, gate, themes (service, API), map tiles, second-factor email, global blocks, zoom, migrate and fingerprint tests over PostgreSQL; ESLint and Prettier on changed files; build; budgets (admin 528 of 540 KB; one-request start-up 330 of 330). Full gate on GitHub.
+- Note: 0434 sorts after 0429 to 0433 (other batches today): migrate no long-lived database from main until those are on main or released.
+- Next: S-398, then S-413.
+
 ## 2026-12-08 12:40 CT — O9 — T-132b Hidden assets in the admin, the Claude connection and the audit trail
 - Result: merged, not reviewed (branch autopilot/T-132b)
 - What changed: the asset screen's "Hide from the public" tick; `update_record`'s `hidden`, a risky call (asked first; connector full access only); the audit trail's `hidden_asset` lines; the trail's `rc` cursor (rights choices) accepted, which it refused before.
