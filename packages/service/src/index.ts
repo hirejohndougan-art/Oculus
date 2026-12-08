@@ -64,6 +64,8 @@ export {
   leaseGenerations,
 } from "./file-store.js";
 export type {
+  ContentOpener,
+  ContentSlice,
   CopyStamp,
   PlaceCheck,
   TrashEntry,
@@ -75,7 +77,12 @@ export type {
   ReceiveResult,
   StoreMarker,
 } from "./file-store.js";
-export { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS, VIEW_HEADER_BYTES } from "./files.js";
+export {
+  MAX_THUMBNAIL_SOURCE_BYTES,
+  PLAY_TYPES,
+  THUMBNAIL_RETRY_MS,
+  VIEW_HEADER_BYTES,
+} from "./files.js";
 export { scanStalled, shownScanState } from "./files.js";
 export {
   CLAMD_DEFAULT_STREAM_MAX_BYTES,
@@ -133,6 +140,7 @@ export {
 export type {
   FileContent,
   FileUse,
+  RecordFileUse,
   AttachCheck,
   AttachOptions,
   AttachedFile,

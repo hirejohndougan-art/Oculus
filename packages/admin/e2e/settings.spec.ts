@@ -42,10 +42,9 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await accessible(page, "Design: Theme settings");
 
   // Sites.
-  // System settings sit in the Settings menu by the account's name (S-307).
-  await press(page, "Settings", "button");
-  await page.getByRole("menuitem", { name: "System settings" }).focus();
-  await page.keyboard.press("Enter");
+  // The Settings cog by the account's name goes straight to System settings
+  // for a system manager (S-349: a link, no longer a menu).
+  await press(page, "Settings", "link");
   await expect(page.getByRole("heading", { level: 1, name: "System settings" })).toBeVisible();
   await expect(page.getByRole("cell", { name: siteName, exact: true })).toBeVisible();
   await accessible(page, "System settings: Sites");
