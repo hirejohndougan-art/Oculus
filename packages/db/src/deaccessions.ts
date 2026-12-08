@@ -92,7 +92,7 @@ function stored(row: DeaccessionRow): StoredDeaccession {
   });
 }
 
-/** The guard's own refusals (0370), by their constraint names. */
+/** The guards' own refusals (0370, 0393), by their constraint names. */
 const GUARD_CONSTRAINTS = new Set([
   "deaccessions_complete",
   "deaccessions_identity_fixed",
@@ -102,6 +102,7 @@ const GUARD_CONSTRAINTS = new Set([
   "deaccessions_approved_fixed",
   "deaccessions_second_person",
   "deaccessions_withdraw_first",
+  "deaccessions_parts_withdrawn",
 ]);
 
 /**
@@ -356,7 +357,7 @@ export interface DeaccessionPartRow {
   readonly recordId: string;
   /** The named record it is filed under or scans, however far down. */
   readonly underId: string;
-  /** A scan (it represents a record) or a part (filed under one). */
+  /** A scan of the record above it on the walk, or a part filed under it. */
   readonly via: "part" | "scan";
   readonly workflowState: string;
   /** Its home site, for the reader's own checks (null: none). */
@@ -389,22 +390,23 @@ export async function deaccessionParts(
     state: string;
     site_id: string | null;
   }>(sql`
-    WITH RECURSIVE below(id, under) AS (
-      SELECT r.id, coalesce(
-               CASE WHEN r.parent_id = ANY(${ids}::uuid[]) THEN r.parent_id END,
-               r.represents_id)
+    WITH RECURSIVE below(id, under, via, depth) AS (
+      SELECT r.id,
+             CASE WHEN r.parent_id = ANY(${ids}::uuid[]) THEN r.parent_id ELSE r.represents_id END,
+             CASE WHEN r.parent_id = ANY(${ids}::uuid[]) THEN 'part' ELSE 'scan' END, 1
       FROM public.records r
       WHERE r.organization_id = ${organizationId}::uuid
         AND (r.parent_id = ANY(${ids}::uuid[]) OR r.represents_id = ANY(${ids}::uuid[]))
-      UNION
-      SELECT r.id, b.under FROM public.records r JOIN below b
+      UNION ALL
+      SELECT r.id, b.under, CASE WHEN r.parent_id = b.id THEN 'part' ELSE 'scan' END, b.depth + 1
+      FROM below b JOIN public.records r
         ON r.organization_id = ${organizationId}::uuid
        AND (r.parent_id = b.id OR r.represents_id = b.id)
+      WHERE b.depth < 70
     ), one AS (
-      SELECT DISTINCT ON (b.id) b.id, b.under FROM below b ORDER BY b.id, b.under
+      SELECT DISTINCT ON (b.id) b.id, b.under, b.via FROM below b ORDER BY b.id, b.depth
     )
-    SELECT r.id::text AS id, o.under::text AS under,
-           CASE WHEN r.represents_id IS NOT NULL THEN 'scan' ELSE 'part' END AS via,
+    SELECT r.id::text AS id, o.under::text AS under, o.via,
            r.workflow_state AS state, r.site_id::text AS site_id
     FROM one o JOIN public.records r
       ON r.organization_id = ${organizationId}::uuid AND r.id = o.id

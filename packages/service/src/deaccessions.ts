@@ -486,7 +486,7 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
       return refusal(
         ["deaccession", "recordIds"],
         "parts_published",
-        "Records filed under these records, or scans of them, are published or waiting for review. Name them in this deaccession (before approval), withdraw them or move them elsewhere first.",
+        "Records filed under these records, or scans of them, are published or waiting for review. Name them in this deaccession (before approval), withdraw them or move them elsewhere first; for any on a site you can't see, ask a manager there.",
       );
     }
     if (step === "complete" && checks.some((c) => c.published)) {

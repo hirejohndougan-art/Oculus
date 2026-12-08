@@ -15,6 +15,8 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { deaccessionNumberKey } from "@oculus/core/deaccessions";
+import { updateDeaccession } from "@oculus/db/on-demand";
 import {
   grantWriterRole,
   insertOrganization,
@@ -852,18 +854,18 @@ describe("deaccessions (T-146a)", () => {
       "parts_published",
     ]);
     const stored = ok(await service.readDeaccession(root, id)).deaccession;
-    const completedDefinition = JSON.stringify({
-      ...stored,
-      status: "completed",
-      disposal,
-      completedOn: today,
-    });
-    await expect(
-      s.writer.execute(sql`UPDATE public.deaccessions
-        SET definition = ${completedDefinition}::jsonb, version = version + 1,
-            updated_by = ${w.reviewer}::uuid
-        WHERE organization_id = ${w.org}::uuid AND id = ${id}::uuid`),
-    ).rejects.toThrow(/parts and scans/);
+    // The database's own refusal is answered, not thrown.
+    expect(
+      await s.writer.transaction((tx) =>
+        updateDeaccession(
+          tx,
+          { ...stored, status: "completed", disposal, completedOn: today } as never,
+          deaccessionNumberKey(stored.number),
+          w.reviewer,
+          2,
+        ),
+      ),
+    ).toEqual({ ok: false, code: "refused", constraint: "deaccessions_parts_withdrawn" });
     ok(await service.withdraw(root, series, { expectedVersion: 4 }));
     expect(
       ok(await service.saveDeaccession(c, id, done, { expectedVersion: 2 })).deaccession.status,
@@ -900,6 +902,23 @@ describe("deaccessions (T-146a)", () => {
       );
     };
     expect(codes(await move(other, unit, "series"))).toEqual(["under_deaccessioned"]);
+    // Nor a draft unit with a published part under it.
+    const draft = await make(w.s1, {
+      kind: "archival_unit",
+      level: "series",
+      title: "Invented draft series",
+      parentId: other,
+    });
+    const inside = await make(w.s1, {
+      kind: "archival_unit",
+      level: "file",
+      title: "Invented published file",
+      parentId: draft,
+    });
+    ok(await service.publish(root, inside, { expectedVersion: 1 }));
+    expect(codes(await move(draft, unit, "series"))).toEqual(["under_deaccessioned"]);
+    ok(await service.withdraw(root, inside, { expectedVersion: 2 }));
+    ok(await move(draft, unit, "series"));
     // Moved elsewhere, a part may be published again.
     const keeper = await make(w.s1, {
       kind: "archival_unit",
