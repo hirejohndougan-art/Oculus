@@ -18,6 +18,7 @@
  */
 import { useState } from "react";
 import { ApiError, api } from "../api";
+import { t } from "../i18n";
 import { Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
@@ -145,7 +146,8 @@ export function AddTeamMember(props: {
   const [asking, setAsking] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
-  if (people.isPending || roles.isPending || me.isPending) return <p role="status">Loading…</p>;
+  if (people.isPending || roles.isPending || me.isPending)
+    return <p role="status">{t("common.loading")}</p>;
   const rights = people.data?.rights;
   if (
     rights === undefined ||
@@ -154,10 +156,8 @@ export function AddTeamMember(props: {
   ) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Add a team member</h1>
-        <Note tone="blue">
-          Only system managers and site managers can add people. Ask one of them.
-        </Note>
+        <h1 className={styles.pageTitle}>{t("wizard.team.title")}</h1>
+        <Note tone="blue">{t("wizard.team.no_rights")}</Note>
       </>
     );
   }
@@ -228,15 +228,15 @@ export function AddTeamMember(props: {
       ) : null}
       {confirmed ? (
         <Note tone="green" alert>
-          Thanks. Now choose Save again.
+          {t("wizard.team.save_again")}
         </Note>
       ) : null}
       <Wizard<MemberAnswers>
         key={props.draftId ?? "new"}
         siteId={props.siteId}
         wizard={ADD_TEAM_MEMBER}
-        title="Add a team member"
-        lead="Who they are, what they will do and where. You can stop and pick it up later. Saving asks you to enter your password again."
+        title={t("wizard.team.title")}
+        lead={t("wizard.team.lead")}
         steps={MEMBER_STEPS}
         initial={EMPTY}
         draftId={props.draftId ?? undefined}
@@ -248,7 +248,7 @@ export function AddTeamMember(props: {
             return (
               <>
                 <Choice
-                  label="Is this someone new or someone already here?"
+                  label={t("wizard.team.new_or_existing")}
                   value={a.mode}
                   onChange={(v) => {
                     set({ ...a, mode: v === "existing" ? "existing" : "email" });
@@ -262,7 +262,7 @@ export function AddTeamMember(props: {
                 />
                 {a.mode === "email" ? (
                   <TextInput
-                    label="Their email address"
+                    label={t("wizard.team.email")}
                     value={a.email}
                     onChange={(v) => {
                       set({ ...a, email: v });
@@ -272,7 +272,7 @@ export function AddTeamMember(props: {
                   />
                 ) : (
                   <Choice
-                    label="Who?"
+                    label={t("wizard.team.who")}
                     value={a.userId}
                     onChange={(v) => {
                       set({
@@ -293,7 +293,7 @@ export function AddTeamMember(props: {
             return (
               <>
                 <Choice
-                  label="Their job"
+                  label={t("wizard.team.job")}
                   value={a.job}
                   onChange={(v) => {
                     set({ ...a, job: v });
@@ -302,9 +302,15 @@ export function AddTeamMember(props: {
                 />
                 {summary === undefined ? null : (
                   <div aria-live="polite">
-                    <p>They will be able to: {summary.can.join(", ") || "nothing yet"}.</p>
                     <p>
-                      They will not be able to: {summary.cannot.join(", ") || "nothing listed"}.
+                      {t("wizard.team.can", {
+                        list: summary.can.join(", ") || t("wizard.team.nothing_yet"),
+                      })}
+                    </p>
+                    <p>
+                      {t("wizard.team.cannot", {
+                        list: summary.cannot.join(", ") || t("wizard.team.nothing_listed"),
+                      })}
                     </p>
                   </div>
                 )}
@@ -313,7 +319,7 @@ export function AddTeamMember(props: {
           }
           return (
             <Choice
-              label="Site"
+              label={t("wizard.team.site")}
               value={a.siteId}
               onChange={(v) => {
                 set({ ...a, siteId: v });
@@ -331,7 +337,7 @@ export function AddTeamMember(props: {
         saveLabel="Send the invitation or give the role"
       />
       <p>
-        <TextLink href="/people">Back to people</TextLink>
+        <TextLink href="/people">{t("wizard.team.back_to_people")}</TextLink>
       </p>
     </>
   );

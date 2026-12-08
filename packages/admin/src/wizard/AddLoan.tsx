@@ -12,6 +12,7 @@
  * procedure (a reference only).
  */
 import { useNavigate } from "react-router";
+import { t } from "../i18n";
 import { api } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note } from "../components/ui";
@@ -231,7 +232,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
   const navigate = useNavigate();
   const me = useMe();
   const abilities = useSiteAbilities(siteId);
-  if (abilities.isPending || me.isPending) return <p role="status">Loading…</p>;
+  if (abilities.isPending || me.isPending) return <p role="status">{t("common.loading")}</p>;
   const organizationId = me.data?.organizationId;
   if (
     organizationId === undefined ||
@@ -240,8 +241,8 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
   ) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Lend an item</h1>
-        <Note tone="blue">Your role on this site doesn&apos;t include lending items.</Note>
+        <h1 className={styles.pageTitle}>{t("wizard.add_loan.title")}</h1>
+        <Note tone="blue">{t("wizard.add_loan.no_rights")}</Note>
       </>
     );
   }
@@ -249,8 +250,8 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
     <Wizard<LoanAnswers>
       siteId={siteId}
       wizard={ADD_LOAN}
-      title="Lend an item"
-      lead="A loan out: who borrows, why, when, which items, the value and the terms. It is saved as a request; the condition check, the agreement and the return are on the loan's own page."
+      title={t("wizard.add_loan.title")}
+      lead={t("wizard.add_loan.lead")}
       steps={LOAN_STEPS}
       initial={EMPTY}
       draftId={props.draftId ?? undefined}
@@ -264,11 +265,11 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
               <>
                 {a.agentId === "" ? null : (
                   <p>
-                    Chosen: <strong>{a.agentLabel || a.agentId}</strong>
+                    {t("wizard.add_loan.chosen")} <strong>{a.agentLabel || a.agentId}</strong>
                   </p>
                 )}
                 <CatalogPicker
-                  label="Find the borrower in the catalog"
+                  label={t("wizard.add_loan.find_borrower")}
                   want="agent"
                   verb="Choose"
                   onChoose={(hit) => {
@@ -280,7 +281,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
           case "purpose":
             return (
               <TextInput
-                label="Purpose"
+                label={t("wizard.add_loan.purpose")}
                 value={a.purpose}
                 onChange={(v) => {
                   set({ ...a, purpose: v });
@@ -292,14 +293,14 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
             return (
               <>
                 <DayInput
-                  label="Goes out on"
+                  label={t("wizard.add_loan.goes_out")}
                   value={a.beginOn}
                   onChange={(v) => {
                     set({ ...a, beginOn: v });
                   }}
                 />
                 <DayInput
-                  label="Due back on"
+                  label={t("wizard.add_loan.due_back")}
                   value={a.endOn}
                   onChange={(v) => {
                     set({ ...a, endOn: v });
@@ -311,7 +312,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
             return (
               <>
                 {a.items.length === 0 ? null : (
-                  <ul aria-label="Items on this loan">
+                  <ul aria-label={t("wizard.add_loan.items_aria")}>
                     {a.items.map((i) => (
                       <li key={i.recordId}>
                         {i.title || i.recordId}{" "}
@@ -322,14 +323,14 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                             set({ ...a, items: a.items.filter((x) => x.recordId !== i.recordId) });
                           }}
                         >
-                          Remove
+                          {t("wizard.add_loan.remove")}
                         </Button>
                       </li>
                     ))}
                   </ul>
                 )}
                 <CatalogPicker
-                  label="Find an item to add"
+                  label={t("wizard.add_loan.find_item")}
                   want="record"
                   verb="Add"
                   onChoose={(hit) => {
@@ -346,8 +347,8 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
             return (
               <>
                 <TextInput
-                  label="Value"
-                  help="Numbers only, like 2500.00"
+                  label={t("wizard.add_loan.value")}
+                  help={t("wizard.add_loan.value_help")}
                   value={a.amount}
                   onChange={(v) => {
                     set({ ...a, amount: v });
@@ -355,8 +356,8 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                   maxLength={20}
                 />
                 <TextInput
-                  label="Currency"
-                  help="Three letters, like USD"
+                  label={t("wizard.add_loan.currency")}
+                  help={t("wizard.add_loan.currency_help")}
                   value={a.currency}
                   onChange={(v) => {
                     set({ ...a, currency: v });
@@ -364,8 +365,8 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                   maxLength={3}
                 />
                 <TextInput
-                  label="Insurance"
-                  help="Who insures it, the policy and the cover."
+                  label={t("wizard.add_loan.insurance")}
+                  help={t("wizard.add_loan.insurance_help")}
                   value={a.insurance}
                   onChange={(v) => {
                     set({ ...a, insurance: v });
@@ -378,7 +379,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
             return (
               <>
                 <TextInput
-                  label="Conditions"
+                  label={t("wizard.add_loan.conditions")}
                   value={a.terms}
                   onChange={(v) => {
                     set({ ...a, terms: v });
@@ -386,8 +387,8 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                   multiline
                 />
                 <TextInput
-                  label="Authorised by"
-                  help="Who approved the loan, if it has been approved."
+                  label={t("wizard.add_loan.authorised_by")}
+                  help={t("wizard.add_loan.authorised_help")}
                   value={a.authorisedBy}
                   onChange={(v) => {
                     set({ ...a, authorisedBy: v });
@@ -399,7 +400,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
           default:
             return (
               <TextInput
-                label="Loan number"
+                label={t("wizard.add_loan.number")}
                 value={a.number}
                 onChange={(v) => {
                   set({ ...a, number: v });

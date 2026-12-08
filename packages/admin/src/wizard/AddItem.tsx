@@ -12,6 +12,7 @@
  * cataloguing procedure (a reference only).
  */
 import { useNavigate, useSearchParams } from "react-router";
+import { t } from "../i18n";
 import { api } from "../api";
 import { Note, TextLink } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
@@ -181,13 +182,13 @@ export function AddItem(props: { readonly siteId: string }) {
   const types = useRecordTypes(siteId);
 
   if (abilities.isPending || templates.isPending || types.isPending) {
-    return <p role="status">Loading…</p>;
+    return <p role="status">{t("common.loading")}</p>;
   }
   if (abilities.data?.createKinds.includes("object") !== true) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Catalog an item</h1>
-        <Note tone="blue">Your role on this site doesn&apos;t include making item records.</Note>
+        <h1 className={styles.pageTitle}>{t("wizard.add_item.title")}</h1>
+        <Note tone="blue">{t("wizard.add_item.no_rights")}</Note>
       </>
     );
   }
@@ -195,12 +196,9 @@ export function AddItem(props: { readonly siteId: string }) {
   if (template === undefined) {
     return (
       <>
-        <h1 className={styles.pageTitle}>Catalog an item</h1>
-        <Note tone="amber">
-          There is no template for items yet. A system manager can add one under Settings,
-          Templates.
-        </Note>
-        <TextLink href={`/sites/${siteId}/wizards`}>← Wizards</TextLink>
+        <h1 className={styles.pageTitle}>{t("wizard.add_item.title")}</h1>
+        <Note tone="amber">{t("wizard.add_item.no_template")}</Note>
+        <TextLink href={`/sites/${siteId}/wizards`}>{t("wizard.back_to_wizards")}</TextLink>
       </>
     );
   }
@@ -214,8 +212,8 @@ export function AddItem(props: { readonly siteId: string }) {
       key={draftParam ?? "new"}
       siteId={siteId}
       wizard={ADD_ITEM}
-      title="Catalog an item"
-      lead="A photograph, document, object, book or recording. One question at a time; you can stop and pick it up later. Add the scan or photograph from the record once it is saved."
+      title={t("wizard.add_item.title")}
+      lead={t("wizard.add_item.lead")}
       steps={steps}
       initial={emptyAnswers(template)}
       draftId={draftParam ?? undefined}
@@ -234,7 +232,7 @@ export function AddItem(props: { readonly siteId: string }) {
         if (step.key === TYPE_STEP.key) {
           return (
             <Choice
-              label="What kind of item?"
+              label={t("wizard.add_item.what_kind")}
               value={answers.typeKey}
               onChange={(v) => {
                 set({ ...answers, typeKey: v });
@@ -246,7 +244,7 @@ export function AddItem(props: { readonly siteId: string }) {
         if (step.key === TITLE_STEP.key) {
           return (
             <TextInput
-              label="Title"
+              label={t("wizard.add_item.title_label")}
               value={answers.title}
               onChange={(v) => {
                 set({ ...answers, title: v });
