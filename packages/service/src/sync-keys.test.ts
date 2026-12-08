@@ -152,6 +152,17 @@ describe("sync keys (T-162c2a)", () => {
     expect(JSON.stringify(listed)).not.toContain(syncKeyHash(made.secret));
     const revoked = ok(await service.revokeSyncKey(root(w.org), made.key.id, { confirm: true }));
     expect(revoked.revokedBy).toBe(folks.root);
+    // In the change log, for system managers only: name and hint, never the secret or hash (S-360).
+    const page = ok(await service.auditTrail(root(w.org), {}));
+    const mine = page.entries
+      .filter((e) => e.type === "sync_key" && e.eventId === made.key.id)
+      .map((e) => (e.type === "sync_key" ? [e.kind, e.name, e.hint, e.actor] : []));
+    expect(mine).toEqual([
+      ["revoked", "Invented partner install", made.secret.slice(-4), actorOf(folks.root)],
+      ["made", "Invented partner install", made.secret.slice(-4), actorOf(folks.root)],
+    ]);
+    expect(JSON.stringify(page)).not.toContain(made.secret);
+    expect(JSON.stringify(page)).not.toContain(syncKeyHash(made.secret));
     expect(codes(await service.revokeSyncKey(root(w.org), made.key.id, { confirm: true }))).toEqual(
       ["unknown_key"],
     );

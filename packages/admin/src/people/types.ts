@@ -171,6 +171,17 @@ export type AuditEntry =
       readonly hint: string | null;
     }
   | {
+      /** A sync key made or revoked (S-360): system managers only. */
+      readonly type: "sync_key";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "made" | "revoked";
+      readonly name: string | null;
+      readonly hint: string | null;
+    }
+  | {
       readonly type: "move";
       readonly at: string;
       readonly actor: string;

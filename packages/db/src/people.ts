@@ -702,6 +702,21 @@ export type AuditEntry =
       readonly hint: string | null;
     }
   | {
+      /**
+       * A sync key made or revoked (S-360; T-162c2a, D-361), read from the
+       * key's own row (never deleted); system managers only, as API keys.
+       * Never the secret or its hash: the key's name and last four characters.
+       */
+      readonly type: "sync_key";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "made" | "revoked";
+      readonly name: string | null;
+      readonly hint: string | null;
+    }
+  | {
       /** A record moved to a storage location (T-018d). */
       readonly type: "move";
       readonly at: string;
@@ -1009,6 +1024,7 @@ function isRealTime(text: string): boolean {
 interface AuditRow {
   type:
     | "api_key"
+    | "sync_key"
     | "record"
     | "people"
     | "system"
@@ -1060,6 +1076,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "sync_key":
+      return Object.freeze({
+        type: "sync_key" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: r.kind === "revoked" ? ("revoked" as const) : ("made" as const),
+        name: text(detail.name),
+        hint: text(detail.hint),
+      });
     case "api_key":
       return Object.freeze({
         type: "api_key" as const,
@@ -1405,6 +1430,31 @@ export async function readAuditTrail(
         SELECT a.revoked_at, 'y' || a.id::text || ':r', a.revoked_by, a.id, 'revoked', a.name,
                a.hint
         FROM public.api_keys a
+        WHERE ${wantSystem}::boolean AND a.organization_id = ${organizationId}::uuid
+          AND a.revoked_at IS NOT NULL
+      ) AS k
+      WHERE (${actor}::uuid IS NULL OR k.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR k.at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR k.at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Sync keys made and revoked (S-360), from the keys' own rows (never
+      -- deleted, migration 0395): the organization's, for system managers
+      -- only (scope.system). The name and hint, never the hash.
+      SELECT 'sync_key', k.at, k.key, 'user:' || k.actor_id::text,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             k.id::text, k.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('name', k.name, 'hint', k.hint)
+      FROM (
+        SELECT a.created_at AS at, 'z' || a.id::text || ':m' AS key, a.created_by AS actor_id,
+               a.id, 'made' AS kind, a.name, a.hint
+        FROM public.sync_keys a
+        WHERE ${wantSystem}::boolean AND a.organization_id = ${organizationId}::uuid
+        UNION ALL
+        SELECT a.revoked_at, 'z' || a.id::text || ':r', a.revoked_by, a.id, 'revoked', a.name,
+               a.hint
+        FROM public.sync_keys a
         WHERE ${wantSystem}::boolean AND a.organization_id = ${organizationId}::uuid
           AND a.revoked_at IS NOT NULL
       ) AS k

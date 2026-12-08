@@ -257,8 +257,9 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
   }
   if (entry.type === "file_hold") return fileHoldText(entry);
-  if (entry.type === "api_key") {
-    const name = entry.name === null ? "an API key" : `the API key “${entry.name}”`;
+  if (entry.type === "api_key" || entry.type === "sync_key") {
+    const what = entry.type === "sync_key" ? "sync key" : "API key";
+    const name = entry.name === null ? `a ${what}` : `the ${what} “${entry.name}”`;
     const hint = entry.hint === null ? "" : ` (ending ${entry.hint})`;
     return `${entry.kind === "revoked" ? "Revoked" : "Made"} ${name}${hint}`;
   }
@@ -344,7 +345,8 @@ function rowKey(e: AuditEntry): string {
     case "file_hold":
       return `k${e.holdId}:${e.kind === "asked" ? "a" : "d"}`;
     case "api_key":
-      return `api_key:${e.eventId}:${e.kind}`;
+    case "sync_key":
+      return `${e.type}:${e.eventId}:${e.kind}`;
     default:
       return `${e.type}:${e.eventId}`;
   }
