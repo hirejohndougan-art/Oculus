@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 23:50 CT — E2 — S-362 One-request start-up back within its budget
+- Result: merged, not reviewed (branch autopilot/S-362)
+- What changed: roles.ts no longer imports sync-keys.ts (an on-demand module) for its table's grants; `npm run budgets` on main passes again (start-up 330 of 330).
+- Decisions: none
+- Review: n/a (the same grants, written out)
+- Gate: targeted: typecheck, Prettier, ESLint on the two files, build, budgets, db accounts/host-managed schema/migrate tests, service sync keys tests.
+- Next: E2: T-141d (the player in the admin).
+
 ## 2026-12-07 23:45 CT — E2 — S-361 A recording's track changes in the change log
 - Result: merged, not reviewed (branch autopilot/S-361)
 - What changed: migration 0404 `recording_track_events`, written by a trigger on every track added, replaced or removed (and removed with its file); the audit trail shows them as `track` lines for people who may see the record's site.
