@@ -970,6 +970,8 @@ const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
 /** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
 export interface SharedImage {
   readonly url: string;
+  /** Its media type: a rendering's JPEG, or the original's own type (S-399). */
+  readonly type: string;
   readonly width: number;
   readonly height: number;
   readonly alt: string;
@@ -1021,7 +1023,7 @@ export function layout(
       page.share?.image === undefined
         ? ""
         : html`<meta property="og:image" content="${page.share.image.url}" />
-            <meta property="og:image:type" content="image/jpeg" />
+            <meta property="og:image:type" content="${page.share.image.type}" />
             <meta property="og:image:width" content="${page.share.image.width}" />
             <meta property="og:image:height" content="${page.share.image.height}" />
             <meta property="og:image:alt" content="${page.share.image.alt}" />`
@@ -2528,16 +2530,25 @@ function sharedImageOf(
   const shown = shownPictures(view);
   const first = shown[0];
   if (!first?.image.service.startsWith("/")) return undefined;
+  const alt = pictureAlt(title, 0, shown.length);
+  // The original itself where pictures are shown directly (S-185), with its
+  // own type and size (S-399), not a rendering's.
+  if (first.image.direct === true) {
+    return {
+      url: first.file.url,
+      type: first.file.mediaType,
+      width: first.image.width,
+      height: first.image.height,
+      alt,
+    };
+  }
   const size = pictureSize(first.image);
   return {
-    // The original itself where pictures are shown directly (S-185).
-    url:
-      first.image.direct === true
-        ? first.file.url
-        : `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
+    url: `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
+    type: "image/jpeg",
     width: size.width,
     height: size.height,
-    alt: pictureAlt(title, 0, shown.length),
+    alt,
   };
 }
 
