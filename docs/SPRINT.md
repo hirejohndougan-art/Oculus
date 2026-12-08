@@ -216,6 +216,15 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-347, T-127b, S-220 | batch S1 (Sonnet) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| T-120, T-124i, T-124k, T-198e, T-168c | batch S2 (Sonnet) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| S-243, S-268, T-192c, S-127 | batch S3 (Sonnet) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| S-250, T-116, T-144a | batch S4 (Sonnet) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| S-317, S-318, S-290 | batch O1 (Opus) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| S-226, S-228, S-227, S-258, T-132 | batch O2 (Opus) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| T-133, T-133d, T-117 | batch O3 (Opus) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| T-179, T-138g, T-139a | batch O4 (Opus) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
+| S-177 | batch O5 (Opus) (2026-12-08) | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT); decision numbers taken at merge |
 | S-350, S-375, S-376, S-263, T-124j | J1 batch (2026-12-08; Sonnet builder, Opus review; merged, T-124j in part) | Five quick tasks built in one run to try the lighter process (John, 2026-12-08 02:43 CT) |
 | D-373 to D-374, S-379 to S-381, migration 0411 | K2 (2026-12-08) | S-373a to S-373d (D-373: how an object belongs to one collection; D-374 if the public lists or exports need their own decision; 0411 only if the model needs a migration; S-379 to S-381 follow-ups or questions for John) |
 | D-370 to D-372, S-375, S-376 (used; S-377, S-378 and migration 0410 released, unused) | K1 (2026-12-08; merged) | S-371a to S-371d (D-370 the place preset and installing presets through the connector; D-371 the starter item template's link fields and their upgrade step; D-372 containers through the connector; S-375 to S-378 follow-ups or questions for John; 0410 only if a part needs one, released if unused) |
