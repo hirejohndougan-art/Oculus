@@ -2654,14 +2654,16 @@ export interface Listing {
   readonly none: string;
 }
 
+const BROWSE_LISTING: Listing = {
+  path: "/browse",
+  title: "Browse",
+  heading: "Browse the collection",
+  lead: "Recently added and changed records first.",
+  none: "Nothing has been published here yet.",
+};
+
 export const LISTINGS: readonly Listing[] = Object.freeze([
-  {
-    path: "/browse",
-    title: "Browse",
-    heading: "Browse the collection",
-    lead: "Recently added and changed records first.",
-    none: "Nothing has been published here yet.",
-  },
+  BROWSE_LISTING,
   {
     path: "/people",
     kinds: ["agent"],
@@ -2692,7 +2694,7 @@ export function browsePage(
   cards: readonly HomeCard[],
   page: number,
   pages: number,
-  listing: Listing = LISTINGS[0] as Listing,
+  listing: Listing = BROWSE_LISTING,
 ): PageReply {
   const list =
     cards.length === 0
