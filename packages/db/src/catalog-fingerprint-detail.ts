@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0404_recording_track_events.sql";
+export const CATALOG_DETAIL_MIGRATION = "0411_items_in_collections.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -470,7 +470,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_versions: "5d5fcc5922b2ff59",
     recording_track_events: "d7f2ef201c42b565",
     recording_tracks: "da632edfd4dca610",
-    records: "0a9adfebe390110d",
+    records: "444f3d4330aca853",
     relationship_types: "038e1812662bc969",
     request_counts: "7150ead68a6ff623",
     researcher_events: "4491aae40f87ad60",
@@ -862,6 +862,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_close_file_holds: "9773b9bb34ee1889",
     records_close_stale_changes: "e1b5014cc201ff01",
     records_delete_needs_version: "f2bea9436ed627d8",
+    records_item_collection_guard: "18430ed3d99870a6",
     records_no_truncate: "370d40641747f0ea",
     records_not_deaccessioned: "872b81dfcb47492c",
     records_not_deleted: "443dcb8e0a3dc8f6",
@@ -1052,7 +1053,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_versions: "97dbc29141d7d182",
     recording_track_events: "cfa18f35f3819afc",
     recording_tracks: "3e4df78e80f92e2b",
-    records: "f9ad8cd40a5cf9cc",
+    records: "2d42778477e6a2b0",
     relationship_types: "46fd7c02f7852222",
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",

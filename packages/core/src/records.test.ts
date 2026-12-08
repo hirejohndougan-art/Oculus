@@ -5,7 +5,9 @@ import {
   MAX_STRING_LENGTH,
   MAX_TITLE_LENGTH,
   RECORD_KINDS,
+  canFileItemIn,
   createRecord,
+  filedUnder,
   isTemplateKey,
   newRecordId,
   validateRecord,
@@ -44,6 +46,7 @@ function paths(result: Validated<unknown>): string[] {
 describe("validateRecord: each kind", () => {
   it.each([
     ["object", {}],
+    ["object", { parentId: OTHER }],
     ["event", {}],
     ["archival_unit", { level: "item" }],
     ["archival_unit", { level: "series", parentId: OTHER }],
@@ -501,5 +504,37 @@ describe("templateKey (D-029)", () => {
         }),
       ),
     ).toEqual(["invalid_template_key"]);
+  });
+});
+
+describe("an item filed in one collection (S-373a, D-373)", () => {
+  it("refuses an item filed in itself or under a malformed ID", () => {
+    expect(codes(validateRecord(base({ kind: "object", parentId: ID })))).not.toEqual([]);
+    expect(codes(validateRecord(base({ kind: "object", parentId: "box 12" })))).not.toEqual([]);
+  });
+
+  it("still refuses a parent on agents, places, events and digital assets", () => {
+    for (const extra of [
+      { kind: "agent", agentType: "person" },
+      { kind: "place" },
+      { kind: "event" },
+      { kind: "digital_asset", mediaType: "image/tiff" },
+    ]) {
+      expect(validateRecord(base({ ...extra, parentId: OTHER })).ok).toBe(false);
+    }
+  });
+
+  it("says where a unit or an item is filed, and nothing for other kinds", () => {
+    expect(filedUnder({ kind: "object", parentId: OTHER })).toBe(OTHER);
+    expect(filedUnder({ kind: "archival_unit", parentId: OTHER })).toBe(OTHER);
+    expect(filedUnder({ kind: "object" })).toBeUndefined();
+    expect(filedUnder({ kind: "digital_asset", parentId: OTHER })).toBeUndefined();
+  });
+
+  it("files an item at any level but item", () => {
+    expect(["fonds", "series", "collection", "file"].every((l) => canFileItemIn(l as never))).toBe(
+      true,
+    );
+    expect(canFileItemIn("item")).toBe(false);
   });
 });
