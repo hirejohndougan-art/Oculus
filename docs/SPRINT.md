@@ -217,7 +217,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 |---|---|---|
 | migration 0380 (0370 and 0371 released: E3 had them too; 0380 leaves room for the numbers others are taking now), D-353 | E1 (2026-12-07) | T-147a (0380: record sets; D-353: saved sets and batch editing, who sees and changes a set) |
 | S-338 | E1 (2026-12-07) | the admin bundle over its budget on main (filed) |
-| migration 0368, D-352, S-339 to S-340 | E4 (2026-12-07) | T-198b (0368: reading-room requests and checkouts; D-352: what a request and a checkout are, who sees them, and the reading room as a storage place); S-339 to S-340 follow-ups or questions for John |
+| migration 0381 (built as 0368: main reached 0370, and 0371 to 0380 were reserved), D-352, S-339 to S-340 | E4 (2026-12-07) | T-198b (0381: reading-room requests and checkouts; D-352: what a request and a checkout are, who sees them, and the reading room as a storage place); S-339 to S-340 follow-ups or questions for John |
 | migration 0369 (0362, 0364 and 0368 released: main moved past or others reserved each) | E1 (2026-12-07) | S-303 (0369: the renewal reminders sent, by whom and when) |
 | S-335 | J1 chat (2026-12-07) | The home page banner of falling icons (John, 2026-12-07 16:34 CT) |
 | migration 0352, D-347 to D-349, S-327 to S-334 | U1 (2026-12-07) | S-327 (D-347: backups' row counts and hashes without XML), S-328 (D-348: a person's update run and the published build), S-329, S-330 (D-349: the Updates tab's courier, progress and versions); migration 0352 and S-331 to S-334 released, unused |
