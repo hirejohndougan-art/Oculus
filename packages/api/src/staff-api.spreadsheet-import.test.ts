@@ -1,0 +1,221 @@
+// Spreadsheet import over HTTP (T-116, D-378): a check first that saves
+// nothing, then drafts through the ordinary record save. Every record is
+// invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, type OrganizationId, type RecordId, type UserId } from "@oculus/core";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import {
+  CSRF_HEADER,
+  SITE_HEADER,
+  SPREADSHEET_IMPORT_ROUTES,
+  staffApiRoutes,
+} from "./staff-api.js";
+import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+import { spreadsheetImportApiRoutes } from "./spreadsheet-import-api.js";
+
+let w: World;
+let app: FastifyInstance;
+const tokens: Record<string, string> = {};
+
+beforeAll(async () => {
+  w = await makeWorld();
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: () => undefined,
+      rateLimits: { import: 1000, ead: 1000 },
+    }),
+  });
+  const make = async (name: string, user: UserId, org: OrganizationId) => {
+    tokens[name] = (await fullSession(w.db, user, org)).token;
+  };
+  await make("cataloger", w.cataloger, w.a);
+  await make("reader", w.reader, w.a);
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+async function call(
+  method: "GET" | "POST",
+  path: string,
+  as: string,
+  payload?: string | Buffer,
+  csrf = true,
+) {
+  const token = tokens[as] ?? "";
+  const res = await app.inject({
+    method,
+    url: path,
+    headers: {
+      origin: SAME_ORIGIN.origin,
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [SITE_HEADER]: w.a1,
+      ...(method === "POST"
+        ? {
+            "content-type": "application/octet-stream",
+            ...(csrf ? { [CSRF_HEADER]: csrfTokenFor(token) ?? "" } : {}),
+          }
+        : {}),
+    },
+    ...(payload === undefined ? {} : { payload }),
+  });
+  return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
+}
+
+const CSV =
+  "Title,note,secret,Unknown\nInvented lantern,Tin.,Hidden,x\nInvented bell,Brass.,,y\n,No title,,z\n";
+const Q = "template=t-object&kind=object";
+
+const titles = async (): Promise<string[]> => {
+  const found = await w.service.listItems(
+    { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+    { limit: 100 },
+  );
+  return found.ok ? found.value.records.map((r) => r.title) : [];
+};
+
+describe("spreadsheet import routes (T-116)", () => {
+  it("lists the same routes as its module", () => {
+    const loaded = spreadsheetImportApiRoutes({
+      service: w.service,
+      log: () => undefined,
+      signedIn: () => () => Promise.resolve(undefined),
+    });
+    expect(
+      loaded.map((r) => `${r.method} ${r.path} ${String(r.upload?.maxBytes ?? "")}`).sort(),
+    ).toEqual(
+      SPREADSHEET_IMPORT_ROUTES.map(
+        (r) => `${r.method} ${r.path} ${"upload" in r ? String(r.upload.maxBytes) : ""}`,
+      ).sort(),
+    );
+  });
+
+  it("gives a template spreadsheet's heading row", async () => {
+    const r = await call("GET", "/api/spreadsheet-imports/template?template=t-object", "cataloger");
+    expect(r.status).toBe(200);
+    expect(r.json.heading).toBe("Title,note,secret\n");
+  });
+
+  it("checks without saving: suggests a mapping, says what is made and refused", async () => {
+    const before = await titles();
+    const r = await call("POST", `/api/spreadsheet-imports/plan?${Q}`, "cataloger", CSV);
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({
+      suggested: true,
+      mapping: { Title: "title", note: "note", secret: "secret" },
+      wouldCreate: 2,
+      refused: 1,
+      rowCount: 3,
+    });
+    expect(r.json.skippedColumns).toEqual([{ column: "Unknown", reason: "not mapped to a field" }]);
+    const rows = r.json.rows as { row: number; status: string }[];
+    expect(rows.map((x) => `${String(x.row)} ${x.status}`)).toEqual([
+      "2 create",
+      "3 create",
+      "4 refused",
+    ]);
+    expect(await titles()).toEqual(before);
+  });
+
+  it("takes the staff's mapping, and refuses a bad one", async () => {
+    const mapping = encodeURIComponent(JSON.stringify({ note: "title" }));
+    const r = await call(
+      "POST",
+      `/api/spreadsheet-imports/plan?${Q}&mapping=${mapping}`,
+      "cataloger",
+      CSV,
+    );
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ suggested: false, wouldCreate: 3 });
+    const bad = encodeURIComponent(JSON.stringify({ Title: "no_such_field" }));
+    expect(
+      (await call("POST", `/api/spreadsheet-imports/plan?${Q}&mapping=${bad}`, "cataloger", CSV))
+        .status,
+    ).toBe(422);
+    expect(
+      (await call("POST", `/api/spreadsheet-imports/plan?${Q}&mapping=%5B%5D`, "cataloger", CSV))
+        .status,
+    ).toBe(400);
+  });
+
+  it("refuses a file with refused rows unless they are skipped, then saves drafts only", async () => {
+    const refused = await call("POST", `/api/spreadsheet-imports?${Q}`, "cataloger", CSV);
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ error: "has_refused_rows", refused: 1 });
+    expect(await titles()).not.toContain("Invented lantern");
+
+    const done = await call(
+      "POST",
+      `/api/spreadsheet-imports?${Q}&skipRefused=1`,
+      "cataloger",
+      CSV,
+    );
+    expect(done.status).toBe(201);
+    expect(done.json).toMatchObject({ created: 2, skippedRefused: 1 });
+    const rows = done.json.rows as { row: number; recordId?: string }[];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const read = ok(
+        await w.service.readRecord(
+          { organizationId: w.a, actor: actorOf(w.root) },
+          row.recordId as RecordId,
+        ),
+      );
+      expect(read.state).toBe("draft");
+      expect(read.record.siteId).toBe(w.a1);
+    }
+    // Run again: more drafts, never over the first ones.
+    const again = await call(
+      "POST",
+      `/api/spreadsheet-imports?${Q}&skipRefused=1`,
+      "cataloger",
+      CSV,
+    );
+    const ids = new Set([...rows, ...(again.json.rows as typeof rows)].map((x) => x.recordId));
+    expect(ids.size).toBe(4);
+  });
+
+  it("refuses hostile or malformed files, bad queries, no CSRF and people who may not make records", async () => {
+    const plan = (query: string, payload: string | Buffer, as = "cataloger") =>
+      call("POST", `/api/spreadsheet-imports/plan?${query}`, as, payload);
+    expect((await plan(Q, "Title\n\u0007bell\n")).status).toBe(422);
+    expect((await plan(Q, 'Title\n"open\n')).status).toBe(422);
+    expect((await plan(Q, Buffer.from([0xff, 0xfe, 0x41]))).status).toBe(422);
+    expect((await plan("template=t-object&kind=agent", CSV)).status).toBe(400);
+    expect((await plan("template=t-object", CSV)).status).toBe(400);
+    expect((await plan("template=../x&kind=object", CSV)).status).toBe(400);
+    expect((await plan("template=t-object&kind=archival_unit", CSV)).status).toBe(422);
+    expect((await plan(Q, "")).status).toBe(400);
+    expect((await plan(Q, Buffer.alloc(8 * 1024 * 1024 + 10, 32))).status).toBe(413);
+    expect(
+      (await call("POST", `/api/spreadsheet-imports?${Q}&skipRefused=1`, "cataloger", CSV, false))
+        .status,
+    ).toBe(403);
+    expect(
+      (await call("POST", `/api/spreadsheet-imports?${Q}&skipRefused=2`, "cataloger", CSV)).status,
+    ).toBe(400);
+    expect(
+      (await call("POST", `/api/spreadsheet-imports?${Q}&skipRefused=1`, "reader", CSV)).status,
+    ).toBe(403);
+  });
+
+  it("keeps a formula-like cell as text and says so", async () => {
+    const r = await call(
+      "POST",
+      `/api/spreadsheet-imports/plan?${Q}`,
+      "cataloger",
+      'Title,note\nInvented sign,"=1+1"\n',
+    );
+    expect(r.status).toBe(200);
+    expect(r.json.formulaLike).toEqual([{ row: 2, column: "note" }]);
+  });
+});

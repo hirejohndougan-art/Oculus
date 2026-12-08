@@ -486,3 +486,56 @@ export function planSpreadsheetImport(
     }),
   };
 }
+
+// ---------------------------------------------------------------------------
+
+/** The fields of `template` a spreadsheet can fill now, in the template's order. */
+function importableFields(template: FieldTemplate): readonly FieldDefinition[] {
+  return template.fields.filter((f) => (SHEET_FIELD_KINDS as readonly string[]).includes(f.kind));
+}
+
+const REPEAT_NOTE = / \(values between \|\)$/;
+
+/**
+ * A mapping to start from: each heading that is `title`, a field's key or a
+ * field's label (case and surrounding space aside) of a field a spreadsheet
+ * can fill, mapped to it; the first column wins a target. Staff change it
+ * before anything is saved.
+ */
+export function suggestSheetMapping(
+  header: readonly string[],
+  template: FieldTemplate,
+): Readonly<Record<string, string>> {
+  const targets = new Map<string, string>([["title", "title"]]);
+  for (const f of importableFields(template)) {
+    targets.set(f.key.toLowerCase(), f.key);
+    const label = f.label.trim().toLowerCase();
+    if (!targets.has(label)) targets.set(label, f.key);
+  }
+  const mapping: Record<string, string> = {};
+  const taken = new Set<string>();
+  for (const heading of header) {
+    const target = targets.get(heading.replace(REPEAT_NOTE, "").trim().toLowerCase());
+    if (target === undefined || taken.has(target)) continue;
+    taken.add(target);
+    mapping[heading] = target;
+  }
+  return Object.freeze(mapping);
+}
+
+function csvCell(text: string): string {
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/**
+ * The heading row of a template spreadsheet: "Title", then each field a
+ * spreadsheet can fill, by label, as a CSV line. A repeatable field's heading
+ * says values go between `|`.
+ */
+export function templateSheetHeading(template: FieldTemplate): string {
+  const cells = ["Title"];
+  for (const f of importableFields(template)) {
+    cells.push(f.repeatable ? `${f.label} (values between |)` : f.label);
+  }
+  return `${cells.map(csvCell).join(",")}\n`;
+}
