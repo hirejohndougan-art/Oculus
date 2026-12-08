@@ -22,6 +22,7 @@ export type {
   ReadRecord,
   RecordScreen,
   FindingAidFile,
+  FindingAidPrint,
   VersionSummary,
   VersionList,
   ReviewQueue,
@@ -303,7 +304,8 @@ export type { NameGroup, NameGroups, NameOperations } from "./free-text-names.js
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 // Loaded when a deed is made, not at start-up (S-188e).
-export { blankDeedPdf, signedDeedPdf, reportPdf } from "./deed-pdf-load.js";
+export { blankDeedPdf, signedDeedPdf, reportPdf, findingAidPdf } from "./deed-pdf-load.js";
+export type { FindingAidAudience, FindingAidPdf, FindingAidPdfInput } from "./finding-aid-pdf.js";
 export type { ReportPdf, ReportPdfInput } from "./report-pdf.js";
 export type { SignedDeedSource } from "./signed-deed-pdf.js";
 export type { DeedPdf, DeedPdfOptions, DeedPdfValues } from "./deed-pdf.js";

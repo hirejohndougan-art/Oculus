@@ -129,6 +129,7 @@ import {
   sql,
 } from "@oculus/db";
 import {
+  findingAidPdf,
   iiifImage,
   iiifInformation,
   shownScanState,
@@ -1647,6 +1648,102 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     });
   }
 
+  // A collection's finding aid as a printable PDF (T-152b, D-358): the
+  // archival unit and the published units below it, only what this site
+  // shows (readPublicFindingAid, through the public reader, as the EAD
+  // download), drawn by findingAidPdf with nothing internal. Shares the EAD
+  // download's brake and slot; everything else answers 404 as an unknown
+  // record does. Kept by the running server until the collection changes:
+  // keyed by a hash of what was read and the day, so any change, or the
+  // next day, makes a new one (one-request mode makes it each time). A
+  // download, never rendered.
+  if (staffDb !== undefined) {
+    const made = new FindingAidPdfCache();
+    eadRoutes.push({
+      method: "GET",
+      path: "/records/:id/finding-aid.pdf",
+      handler: async (request) => {
+        const origin = originOf(request);
+        const site = origin === undefined ? undefined : byOrigin.get(origin);
+        if (site === undefined) throw NOT_FOUND();
+        if (!limiter.take(clientKey(request.ip), "ead")) {
+          throw new Refusal(429, "rate_limited");
+        }
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        if (Object.keys(request.query).length > 0) throw NOT_FOUND();
+        if (!eadSlots.take()) throw new Refusal(503, "busy");
+        if (!slots.take()) {
+          eadSlots.give();
+          throw new Refusal(503, "busy");
+        }
+        let pdf: Uint8Array | undefined;
+        let timedOut: boolean;
+        try {
+          const read = await readPublicFindingAid(
+            options.db,
+            site.organizationId,
+            site.siteId,
+            id,
+            {
+              staffDb,
+              baseUrl: `${site.origin}/records/`,
+              ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+            },
+          );
+          timedOut = !read.ok && read.issues.some((i) => i.code === "timeout");
+          // Drawn while the slots are still held, so they bound this work too.
+          if (read.ok && !read.value.findingAid.archdesc.internal) {
+            const now = new Date(options.clock?.() ?? Date.now());
+            const key = createHash("sha256")
+              .update(
+                `${site.siteId} ${id} ${now.toISOString().slice(0, 10)} ${JSON.stringify(site.siteName ?? "")} `,
+              )
+              .update(JSON.stringify(read.value.findingAid))
+              .digest("hex");
+            pdf = made.get(key);
+            if (pdf === undefined) {
+              pdf = (
+                await findingAidPdf({
+                  findingAid: read.value.findingAid,
+                  audience: "public",
+                  madeAt: now,
+                  ...(site.siteName === undefined ? {} : { holder: site.siteName }),
+                })
+              ).pdf;
+              // As the EAD download: nothing past its byte limit (D-358 bounds it well below).
+              if (pdf.byteLength > MAX_EAD_EXPORT_BYTES) pdf = undefined;
+              else made.set(key, pdf);
+            }
+          }
+        } catch (error) {
+          log({
+            event: "service_error",
+            operation: "readPublicFindingAid",
+            name: isDatabaseTimeout(error)
+              ? "timeout"
+              : error instanceof Error
+                ? error.constructor.name.slice(0, 40)
+                : "unknown",
+          });
+          throw new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+        } finally {
+          slots.give();
+          eadSlots.give();
+        }
+        if (timedOut) throw new Refusal(503, "busy");
+        if (pdf === undefined) throw NOT_FOUND();
+        return fileReply({
+          body: pdf,
+          size: pdf.byteLength,
+          mediaType: "application/pdf",
+          fileName: `${id}-finding-aid.pdf`,
+          disposition: "attachment",
+        });
+      },
+    });
+  }
+
   // A published person, family or organization as EAC-CPF (T-136c2, D-328),
   // beside the finding aid's EAD: `?version=2` (default) or `1`. Only what
   // the agent's public output holds (readPublicAgent, through the public
@@ -2221,4 +2318,51 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       }),
     },
   ];
+}
+
+/**
+ * Finding aid PDFs a running server has made (T-152b, D-358), by a hash of
+ * what was read: at most FINDING_AID_PDF_CACHE_ENTRIES of them and
+ * FINDING_AID_PDF_CACHE_BYTES in all, the least recently used dropped first.
+ */
+export const FINDING_AID_PDF_CACHE_ENTRIES = 50;
+export const FINDING_AID_PDF_CACHE_BYTES = 32 * 1024 * 1024;
+
+export class FindingAidPdfCache {
+  private readonly entries = new Map<string, Uint8Array>();
+  private bytes = 0;
+
+  get(key: string): Uint8Array | undefined {
+    const pdf = this.entries.get(key);
+    if (pdf !== undefined) {
+      this.entries.delete(key);
+      this.entries.set(key, pdf);
+    }
+    return pdf;
+  }
+
+  set(key: string, pdf: Uint8Array): void {
+    if (pdf.byteLength > FINDING_AID_PDF_CACHE_BYTES) return;
+    const old = this.entries.get(key);
+    if (old !== undefined) {
+      this.entries.delete(key);
+      this.bytes -= old.byteLength;
+    }
+    this.entries.set(key, pdf);
+    this.bytes += pdf.byteLength;
+    for (const [k, v] of this.entries) {
+      if (
+        this.entries.size <= FINDING_AID_PDF_CACHE_ENTRIES &&
+        this.bytes <= FINDING_AID_PDF_CACHE_BYTES
+      ) {
+        break;
+      }
+      this.entries.delete(k);
+      this.bytes -= v.byteLength;
+    }
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
 }
