@@ -17,12 +17,7 @@
  * The icons are decoration beside a visible label, so the SVG carries
  * `aria-hidden="true"` and no title.
  */
-import {
-  ARTIFACT_ICON_ALIASES,
-  ARTIFACT_ICON_DRAWINGS,
-  ARTIFACT_ICON_LIST,
-  ARTIFACT_ICON_PALETTES,
-} from "./artifact-icons-data.js";
+import { ARTIFACT_ICON_ALIASES, ARTIFACT_ICON_LIST } from "./artifact-icons-data.js";
 
 export interface ArtifactIcon {
   readonly id: string;
@@ -74,24 +69,36 @@ export function artifactIcon(id: string): ArtifactIcon {
   return BY_ID.get(id) ?? FALLBACK;
 }
 
-const INK = "#1d3461";
-const MID = "#3b5a8f";
-const ACCENT = "#f28c28";
+// The drawings are a module of their own (S-243): the public pages need only
+// the icons' names to choose one, so a request loads the drawings (about
+// 0.8 MB of source) only when it draws an icon. `loadArtifactIconDrawings()`
+// must have resolved before `artifactIconSvg` draws; until then it draws no
+// shapes (decoration only, never an error).
+let loaded: Readonly<Record<string, string>> | undefined;
+let loading: Promise<void> | undefined;
 
-// <drawings>
-/** A drawing's markup ("" for none). */
-function drawingOf(id: string): string {
-  return ARTIFACT_ICON_DRAWINGS[id] ?? "";
+/** Loads the drawings (once); resolves when they are in. */
+export function loadArtifactIconDrawings(): Promise<void> {
+  loading ??= import("./artifact-icon-drawings.js").then(
+    (module) => {
+      loaded = module.ARTIFACT_ICON_DRAWINGS;
+    },
+    (error: unknown) => {
+      loading = undefined;
+      throw error;
+    },
+  );
+  return loading;
 }
-// </drawings>
 
-/** The drawing's markup with a variation's colours swapped in. */
-function paint(markup: string, palette: string): string {
-  const swap = (
-    ARTIFACT_ICON_PALETTES as Readonly<Record<string, { ink: string; mid: string; accent: string }>>
-  )[palette];
-  if (swap === undefined) return markup;
-  return markup.replaceAll(INK, swap.ink).replaceAll(MID, swap.mid).replaceAll(ACCENT, swap.accent);
+/** True once the drawings are in. */
+export function artifactIconDrawingsLoaded(): boolean {
+  return loaded !== undefined;
+}
+
+/** A drawing's markup ("" for none, or before the drawings are in). */
+function drawingOf(id: string): string {
+  return loaded?.[id] ?? "";
 }
 
 /**
@@ -100,7 +107,7 @@ function paint(markup: string, palette: string): string {
  */
 export function artifactIconSvg(id: string, size = 48): string {
   const icon = artifactIcon(id);
-  const markup = paint(drawingOf(icon.drawing), icon.palette);
+  const markup = drawingOf(icon.drawing);
   const px = Number.isFinite(size) && size > 0 && size <= 512 ? Math.round(size) : 48;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${String(px)}" height="${String(px)}" ` +

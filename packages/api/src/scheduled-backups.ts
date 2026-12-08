@@ -36,6 +36,7 @@ import { lstat, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  adoptBackupFile,
   backup as databaseBackup,
   BackupError,
   fullBackup,
@@ -47,6 +48,9 @@ import {
   finishBackupRun,
   isBackupFileName,
   markBackupRemoved,
+  planBackupFile,
+  STALE_RUN_MINUTES,
+  unadoptedBackupRuns,
   type BackupKind,
   type BackupRun,
   type Database,
@@ -244,6 +248,10 @@ export interface BackupJobOptions {
   readonly make?: MakeBackup;
   readonly now?: () => Date;
   readonly appDir?: string;
+  /** Milliseconds now, for the heartbeat (tests). */
+  readonly clock?: () => number;
+  /** How often the heartbeat runs (tests). */
+  readonly heartbeatMs?: number;
 }
 
 /** What one tick did. */
@@ -296,6 +304,8 @@ export async function runDueBackup(
   if (!claim.claimed) return { ran: false, reason: claim.reason };
   const { run, settings } = claim;
   if (claim.lateMs > LATE_MS) report("backup_missed");
+  const clock = options.clock ?? Date.now;
+  const claimedAt = clock();
   const fail = async (code: string): Promise<BackupTick> => {
     report(code);
     await finishBackupRun(db, run.id, { outcome: "failed", errorCode: code }).catch(() => {
@@ -311,19 +321,63 @@ export async function runDueBackup(
   const file = join(place.dir, name);
   const make = options.make ?? makeBackupFor(env);
   let bytes: number;
+  // Stopped by the job (stop()) or by a lost heartbeat (S-228).
+  const stop = new AbortController();
+  const onOuter = (): void => {
+    stop.abort();
+  };
+  if (signal.aborted) stop.abort();
+  else signal.addEventListener("abort", onOuter, { once: true });
+  const heart = { lost: false };
+  // The heartbeat starts with the claim's own stamp, before any other work:
+  // a process that can't beat stops before its run would be closed (and a
+  // second run could start beside it); one whose run was closed anyway
+  // stops at once (S-228).
+  let lastBeat = claimedAt;
+  const giveUp = (): void => {
+    if (heart.lost) return;
+    heart.lost = true;
+    stop.abort();
+  };
+  const beat = setInterval(() => {
+    if (clock() - lastBeat >= HEARTBEAT_GIVE_UP_MS) {
+      giveUp();
+      return;
+    }
+    void beatBackupRun(db, run.id).then(
+      (open) => {
+        if (open) lastBeat = clock();
+        else giveUp();
+      },
+      () => {
+        if (clock() - lastBeat >= HEARTBEAT_GIVE_UP_MS) giveUp();
+      },
+    );
+  }, options.heartbeatMs ?? HEARTBEAT_MS);
+  beat.unref();
   try {
-    await removeLeftovers(place.dir);
-    // The heartbeat: a run whose process dies is closed within minutes, not hours.
-    const beat = setInterval(() => {
-      void beatBackupRun(db, run.id).catch(() => undefined);
-    }, HEARTBEAT_MS);
-    beat.unref();
     try {
-      bytes = (await make({ kind: run.kind, file, connectionString, signal })).bytes;
+      await removeLeftovers(place.dir);
+      await adoptUnrecorded(db, place.dir, report);
+      // The file's name goes on the run first, so a file a killed process
+      // put in place is adopted by exactly this run (S-228).
+      if (!(await planBackupFile(db, run.id, name))) giveUp();
+      if (stop.signal.aborted) throw new BackupError("interrupted", "stopped");
+      bytes = (await make({ kind: run.kind, file, connectionString, signal: stop.signal })).bytes;
     } finally {
       clearInterval(beat);
+      signal.removeEventListener("abort", onOuter);
     }
   } catch (error) {
+    signal.removeEventListener("abort", onOuter);
+    if (heart.lost) {
+      await finishBackupRun(db, run.id, {
+        outcome: "interrupted",
+        errorCode: "heartbeat_lost",
+      }).catch(() => undefined);
+      report("heartbeat_lost");
+      return { ran: true, run, outcome: "failed" };
+    }
     const code = signal.aborted ? "interrupted" : codeOf(error);
     if (code === "interrupted") {
       await finishBackupRun(db, run.id, { outcome: "interrupted", errorCode: code }).catch(
@@ -346,6 +400,47 @@ export async function runDueBackup(
 
 /** How often a run being made stamps its heartbeat. */
 export const HEARTBEAT_MS = 60_000;
+/**
+ * A run that hasn't stamped its heartbeat for this long stops itself, well
+ * before `STALE_RUN_MINUTES`, when the next claim would close it (S-228).
+ */
+export const HEARTBEAT_GIVE_UP_MS = (STALE_RUN_MINUTES - 3) * 60_000;
+
+/**
+ * Adopts finished backup files whose process was killed after putting the
+ * file in place and before recording it (S-228): each interrupted run that
+ * had named its file (planBackupFile) and whose file is in the folder, a
+ * plain file (never a link) not changed in the last minute, becomes a good
+ * run with that file. Only names this install's runs planned, so another
+ * install's files in a shared folder are never taken. Returns how many.
+ */
+export async function adoptUnrecorded(
+  db: Database,
+  dir: string,
+  report: (code: string) => void,
+  now = Date.now(),
+): Promise<number> {
+  let runs: Awaited<ReturnType<typeof unadoptedBackupRuns>>;
+  try {
+    runs = await unadoptedBackupRuns(db);
+  } catch {
+    report("cleanup_failed");
+    return 0;
+  }
+  let adopted = 0;
+  for (const run of runs) {
+    const path = await keptBackupPath(dir, run.fileName);
+    if (path === undefined) continue;
+    try {
+      const stat = await lstat(path);
+      if (!stat.isFile() || now - stat.mtimeMs < 60_000) continue;
+      if (await adoptBackupFile(db, run.id, stat.size)) adopted++;
+    } catch {
+      report("cleanup_failed");
+    }
+  }
+  return adopted;
+}
 
 /** Temporary files a backup leaves only when its process is killed: `.oculus-….partial` or `.database`. */
 const LEFTOVER =

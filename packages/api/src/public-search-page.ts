@@ -854,8 +854,8 @@ function sortControl(state: SearchState, fields: readonly SortableField[]): Safe
       ${SEARCH_SORTS.map((s) => option(s, SORT_LABELS[s]))}
       ${fields.map(
         (f) =>
-          html`${option(`f.${f.key}`, `${f.label}, oldest first`)}
-          ${option(`f.${f.key}.desc`, `${f.label}, newest first`)}`,
+          html`${option(`f.${f.key}`, `${f.label}, ${f.kind === undefined ? "oldest" : "lowest"} first`)}
+          ${option(`f.${f.key}.desc`, `${f.label}, ${f.kind === undefined ? "newest" : "highest"} first`)}`,
       )}
     </select>
     <button type="submit">Sort</button>

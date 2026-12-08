@@ -17,11 +17,7 @@
  * The icons are decoration beside a visible label, so the SVG carries
  * `aria-hidden="true"` and no title.
  */
-import {
-  ARTIFACT_ICON_ALIASES,
-  ARTIFACT_ICON_LIST,
-  ARTIFACT_ICON_PALETTES,
-} from "./artifact-icons-data.js";
+import { ARTIFACT_ICON_ALIASES, ARTIFACT_ICON_LIST } from "./artifact-icons-data.js";
 
 export interface ArtifactIcon {
   readonly id: string;
@@ -73,10 +69,6 @@ export function artifactIcon(id: string): ArtifactIcon {
   return BY_ID.get(id) ?? FALLBACK;
 }
 
-const INK = "#1d3461";
-const MID = "#3b5a8f";
-const ACCENT = "#f28c28";
-
 // The drawings arrive in a file of their own (D-294): the first screen
 // doesn't wait for them, and an icon shows once they are in.
 let loaded: Readonly<Record<string, string>> | undefined;
@@ -116,22 +108,13 @@ function drawingOf(id: string): string {
   return loaded?.[id] ?? "";
 }
 
-/** The drawing's markup with a variation's colours swapped in. */
-function paint(markup: string, palette: string): string {
-  const swap = (
-    ARTIFACT_ICON_PALETTES as Readonly<Record<string, { ink: string; mid: string; accent: string }>>
-  )[palette];
-  if (swap === undefined) return markup;
-  return markup.replaceAll(INK, swap.ink).replaceAll(MID, swap.mid).replaceAll(ACCENT, swap.accent);
-}
-
 /**
  * A whole `<svg>` for the icon (the fallback for an unknown id), `size`
  * pixels square. Decoration only: `aria-hidden="true"`, `focusable="false"`.
  */
 export function artifactIconSvg(id: string, size = 48): string {
   const icon = artifactIcon(id);
-  const markup = paint(drawingOf(icon.drawing), icon.palette);
+  const markup = drawingOf(icon.drawing);
   const px = Number.isFinite(size) && size > 0 && size <= 512 ? Math.round(size) : 48;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${String(px)}" height="${String(px)}" ` +
