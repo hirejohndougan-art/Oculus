@@ -211,6 +211,7 @@ import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { CollectionEventOperations } from "./collection-events.js";
+import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -904,6 +905,7 @@ export interface RecordService
     VolunteerOperations,
     RecordSetOperations,
     CollectionEventOperations,
+    RecordingTrackOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6341,6 +6343,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<CollectionEventOperations>(
       async () => (await import("./collection-events.js")).collectionEventOperations(run),
       ["collectionEvents", "addCollectionEvent"],
+    ),
+    // A recording's captions, subtitles, descriptions and chapters (T-141c, D-363).
+    ...onDemand<RecordingTrackOperations>(
+      async () => (await import("./recording-tracks.js")).recordingTrackOperations(run),
+      ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
     ),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...onDemand<ResearcherOperations>(

@@ -286,6 +286,11 @@ export type { SyncListEntry, SyncListPage, SyncOperations, SyncRecordContent } f
 export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
 export type {
+  RecordingTrack,
+  RecordingTrackOperations,
+  RecordingTrackSummary,
+} from "./recording-tracks.js";
+export type {
   DueMembership,
   MailingListRow,
   ReminderRecipient,

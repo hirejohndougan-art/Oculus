@@ -36,6 +36,10 @@
       "types": "./dist/exits.d.ts",
       "import": "./dist/exits.js"
     },
+    "./webvtt": {
+      "types": "./dist/webvtt.d.ts",
+      "import": "./dist/webvtt.js"
+    },
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"

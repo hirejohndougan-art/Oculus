@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 23:21 CT — E1 — T-168d (batch-E1-8)
+- Result: merged, not reviewed
+- What changed: "Accession this", an intake into an accession in one step.
+- Decisions: D-351 amended
+- Review: independent security review, findings fixed
+- Gate: not the whole gate; typecheck, Prettier, ESLint on the changed files, and the accessions, intakes, exits and lazy-route tests passed
+- Next: nothing ready in E1's sections (the screens wait for room in the admin bundle, 502 of 504 KB)
+
+## 2026-12-07 23:15 CT — E2 — T-141c Captions, transcripts and chapters (WebVTT)
+- Result: merged, not reviewed (branch autopilot/T-141c)
+- What changed: core `@oculus/core/webvtt` (WebVTT or SubRip read, checked, written out again in one plain form); migration 0401 `recording_tracks`; db and service modules loaded on demand; staff routes to list, add, replace, remove and fetch a recording's tracks, the last as `text/vtt` with every file reply's headers.
+- Decisions: D-363
+- Review: independent subagent: no high finding; fixed six (see D-363); S-361 filed (track changes in the change log). S-362 filed: one-request start-up is at 331 of 330 on main from other merges (T-141c adds no start-up module).
+- Gate: targeted: typecheck (all), Prettier (all), ESLint on core, db, service and api (whole-tree ESLint runs out of memory, S-350), tests for core webvtt, db migrate/fingerprints/roles, api file reads and tracks, lazy routes, all service tests, build; `npm run budgets` fails on main's start-up count (S-362), not on this change.
+- Next: E2 builds T-141d (the player in the admin).
+
 ## 2026-12-07 23:05 CT — E1 — S-342, S-343 (batch-E1-7)
 - Result: merged, not reviewed
 - What changed: an exit marks the intake it returns returned in the same save (S-342); hidden-link refusals weighed and kept (S-343, docs only).
