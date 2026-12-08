@@ -80,7 +80,14 @@ export function startCleanup(options: CleanupRunnerOptions): CleanupRunner {
   };
   const once = async (): Promise<void> => {
     try {
-      const done = await clean(db);
+      // A stop ends the run between batches (S-220); a table that reaches its
+      // cap says a backlog remains, for the next run (an hour later).
+      const done = await clean(db, {
+        shouldStop: () => stopped,
+        onCapped: ({ batches }) => {
+          record({ event: "cleanup_backlog", code: String(batches) });
+        },
+      });
       const total =
         done.sessions +
         done.signInThrottles +

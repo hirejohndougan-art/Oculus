@@ -1344,7 +1344,7 @@ export async function runCleanup(
   // T-111b: request counts whose window ended long ago.
   await deleteOldRequestCounts(db, sizes);
   // T-128: the connector's expired requests, old grants and unused apps.
-  await deleteOldConnectorRows(db);
+  await deleteOldConnectorRows(db, sizes);
   // core's SECOND_STEP_THROTTLE forgets a counter after a day without a
   // failure; a waiting session's counter is useless once the session is gone.
   // A person's unexplained wrong codes (`wrong:`, S-045) an hour old can't
