@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:45 CT — E3 — T-162b1, T-162b2 Read-only API keys
+- Result: done (merged, not reviewed in Stage 3; T-162b1 risky, see REVIEW-LATER)
+- What changed: migration 0382 (`api_keys`: SHA-256 of the secret, a hint, a scale, revoked once, never deleted); db functions in people.ts (no module more at start-up); the service (on demand) and `/api/system/api-keys` (loaded on first use, recent sign-in); `ApiKeyBook` in public-api.ts and the new request header `x-oculus-api-key`; System settings › API keys. The public API's reference is version 1.1.0 (the optional key).
+- Decisions: D-350; filed S-327 (keys in the audit trail)
+- Review: independent subagent: safe; fixed: bad keys still counted by address, stale reads ignored, one read at a time, no key book without public routes, keys read newest first
+- Gate: not the full run (main kept moving): typecheck, Prettier, lint of the changed files, targeted tests (api keys, public API, OAI-PMH, lazy routes, the reference, migrations and fingerprints, settings screens: 378 passed), build, budgets (start-up 329 of 330; admin 487 of 496 KB) and the end-to-end tests (13 passed). Baseline unchanged.
+- Next: T-168a (intakes, built), then T-168b
+
 ## 2026-12-07 18:45 CT — E4 — T-198b Reading-room requests and checkouts
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: staff enter a researcher's request for a box, folder or item; it is checked out, back in, or cancelled, in steps the database enforces (migration 0381), one researcher at a time per record; a record's reading-room status for its page (the name only for researcher staff); the closing-time list; a researcher with something out isn't deleted, and one with open requests isn't moved to another reading room; record deletion keeps a requested record. Routes: `/api/checkouts`, `/api/researchers/:id/requests`, `/api/checkouts/:id/out|in|cancel`, `/api/records/:id/reading-room`.

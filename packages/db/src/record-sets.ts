@@ -1,5 +1,5 @@
 /**
- * Saved sets of records (T-147a, D-353): the rows of `0382_record_sets.sql`,
+ * Saved sets of records (T-147a, D-353): the rows of `0390_record_sets.sql`,
  * kept as saved reports are (saved-reports.ts). Core checks a set's name and
  * contents (record-sets.ts); who sees and changes one is the service's
  * (record-sets.ts there). `viewableSetRecords` reads a set's records on the

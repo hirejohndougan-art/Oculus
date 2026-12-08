@@ -33,6 +33,8 @@ import type { SystemEventKind } from "./system-events.js";
 /** The writer's grants for this module's table (D-067): the change log is insert-only. */
 export const PEOPLE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   people_events: Object.freeze(["INSERT"]),
+  // API keys (T-162b1, D-350): made, and revoked once (0382's guard).
+  api_keys: Object.freeze(["INSERT", "UPDATE"]),
 });
 
 // ---------------------------------------------------------------------------
@@ -1904,4 +1906,104 @@ export async function listOpenRemovals(q: Queryable): Promise<readonly OpenRemov
       }),
     ),
   );
+}
+
+// ---------------------------------------------------------------------------
+// API keys (T-162b1, D-350; migration 0382). Here, beside the people's
+// credentials, so one-request mode loads no module more (D-273).
+
+/** An API key as staff see it: never its secret or hash. */
+export interface ApiKeyRow {
+  readonly id: string;
+  readonly name: string;
+  readonly hint: string;
+  readonly rateScale: number;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly revokedBy: string | null;
+  readonly revokedAt: string | null;
+}
+
+/** A key the public routes may accept: its hash, organization and scale. */
+export interface ActiveApiKey {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly keyHash: string;
+  readonly rateScale: number;
+}
+
+/** The most keys one organization keeps, revoked ones included. */
+export const MAX_API_KEYS = 200;
+
+const API_KEY_COLUMNS = sql`id::text AS id, name, hint, rate_scale AS "rateScale",
+  created_by::text AS "createdBy",
+  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",
+  revoked_by::text AS "revokedBy",
+  to_char(revoked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "revokedAt"`;
+
+/** The organization's keys, newest first (at most `MAX_API_KEYS`). */
+export async function listApiKeys(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly ApiKeyRow[]> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<ApiKeyRow>(sql`
+    SELECT ${API_KEY_COLUMNS} FROM public.api_keys
+    WHERE organization_id = ${organizationId}::uuid
+    ORDER BY created_at DESC, id
+    LIMIT ${MAX_API_KEYS}::integer`);
+  return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
+}
+
+/** Saves a new key (its hash only). False when the organization has `MAX_API_KEYS` already. */
+export async function insertApiKey(
+  db: Queryable,
+  key: {
+    readonly organizationId: OrganizationId;
+    readonly id: string;
+    readonly name: string;
+    readonly keyHash: string;
+    readonly hint: string;
+    readonly rateScale: number;
+    readonly createdBy: string;
+  },
+): Promise<ApiKeyRow | undefined> {
+  const [count] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.api_keys
+    WHERE organization_id = ${key.organizationId}::uuid`);
+  if ((count?.n ?? 0) >= MAX_API_KEYS) return undefined;
+  const [row] = await db.rows<ApiKeyRow>(sql`
+    INSERT INTO public.api_keys
+      (organization_id, id, name, key_hash, hint, rate_scale, created_by)
+    VALUES (${key.organizationId}::uuid, ${key.id}::uuid, ${key.name}, ${key.keyHash},
+            ${key.hint}, ${key.rateScale}, ${key.createdBy}::uuid)
+    RETURNING ${API_KEY_COLUMNS}`);
+  if (row === undefined) throw new Error("the key was not saved");
+  return Object.freeze({ ...row });
+}
+
+/** Revokes the organization's key; undefined when there is no such key, or it is revoked already. */
+export async function revokeApiKey(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  userId: string,
+): Promise<ApiKeyRow | undefined> {
+  if (!isOrganizationId(organizationId) || !isRecordId(id)) return undefined;
+  const [row] = await db.rows<ApiKeyRow>(sql`
+    UPDATE public.api_keys SET revoked_by = ${userId}::uuid, revoked_at = clock_timestamp()
+    WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid AND revoked_at IS NULL
+    RETURNING ${API_KEY_COLUMNS}`);
+  return row === undefined ? undefined : Object.freeze({ ...row });
+}
+
+/** Every key not revoked, of every organization (the public routes' book, D-350). */
+export async function readActiveApiKeys(db: Queryable): Promise<readonly ActiveApiKey[]> {
+  const rows = await db.rows<ActiveApiKey>(sql`
+    SELECT id::text AS id, organization_id::text AS "organizationId", key_hash AS "keyHash",
+           rate_scale AS "rateScale"
+    FROM public.api_keys WHERE revoked_at IS NULL
+    ORDER BY created_at DESC, id
+    LIMIT 100000`);
+  return Object.freeze(rows.map((r) => Object.freeze({ ...r })));
 }

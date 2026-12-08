@@ -1,5 +1,5 @@
--- Saved sets of records (T-147a, D-353; core: record-sets.ts). Numbered 0382
--- (built as 0380; E4 merged 0381 first): above main's highest and every reservation.
+-- Saved sets of records (T-147a, D-353; core: record-sets.ts). Numbered 0390
+-- (built as 0380, then 0382; others merged past each first): above main's highest and every reservation.
 --
 -- record_sets: a named list of records under its owner, kept as saved
 -- reports are (0327, D-326): `shared_site_id` NULL, only its owner sees it;

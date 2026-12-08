@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0382_record_sets.sql";
+export const CATALOG_DETAIL_MIGRATION = "0390_record_sets.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -15,6 +15,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accession_records: "e660d334c1932552",
     accession_versions: "77dad6b2ecbc8f15",
     accessions: "3b789b667cc91fe3",
+    api_keys: "8da51b8a6949cfdd",
     approval_step_events: "8f0f5689818d4eca",
     assistant_actions: "d894268a8c6d9a14",
     assistant_conversations: "ee63b006c8b7bb91",
@@ -182,6 +183,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accession_records: "f6a81ffa8c12e97e",
     accession_versions: "ab2c3f445f7aff23",
     accessions: "7335e43e1f06b63d",
+    api_keys: "3f1dd53a21424a18",
     approval_step_events: "fc80e089811049b9",
     assistant_actions: "7e85609028b8f67c",
     assistant_conversations: "0b472aebdeea223a",
@@ -347,6 +349,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accession_records: "e7629c0f3b312356",
     accession_versions: "3c6b92d4c18f9467",
     accessions: "99e3b7c6d9f81ac0",
+    api_keys: "957ccea0e3c4dd19",
     approval_step_events: "7f141bec5e281f6b",
     assistant_actions: "9ecf8dd8b02a4986",
     assistant_conversations: "8d7c9ad65fb4c63c",
@@ -510,6 +513,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accession_records: "a080b5b0f47ca805",
     accession_versions: "6fd7e958690a233a",
     accessions: "755fc73b66e6c547",
+    api_keys: "494700396c05dd4b",
     approval_step_events: "167fde7aa70a0c17",
     assistant_actions: "ffa209606fa9fea2",
     assistant_conversations: "f4129aa2b1093501",
@@ -676,6 +680,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accession_holds_of: "3e14610d2a9a357c",
     accessions_after: "426419c44d50ef86",
     accessions_guard: "78eb775166cd1b1f",
+    api_keys_guard: "7dfa0e555a78b753",
     append_only_guard: "e9d89060a2e9b60e",
     arrangement_lock: "36e29680de24171f",
     arrangement_lock_shared: "b67f0329f1cb9d21",
@@ -923,6 +928,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     accession_files: "b26c1f56e0ca70c8",
     accession_versions: "12eb4bb8b0300b67",
     accessions: "d571d56f17df0f61",
+    api_keys: "ed379b3ee8fd7f53",
     approval_step_events: "f671a8c8a7e12224",
     assistant_actions: "c85b319d7fd5a308",
     assistant_events: "fb2e23851e35542c",
