@@ -71,7 +71,7 @@ export async function representedCandidate(
 /** The most collections a Collections block lists (S-370). */
 export const MAX_SITE_COLLECTIONS = 60;
 /** The most records below a collection looked at for its card's picture (S-370). */
-export const MAX_COLLECTION_PICTURE_TRIES = 6;
+export const MAX_COLLECTION_PICTURE_TRIES = 3;
 
 /**
  * The site's published top-level collections and fonds (S-370: the
