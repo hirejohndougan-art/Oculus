@@ -25,15 +25,22 @@
 import {
   holdsForWholeCatalog,
   isRecordId,
+  isSiteId,
   issue,
+  permits,
   type OrganizationId,
   type RecordId,
 } from "@oculus/core";
 import { readRecordPlace, sql, storedFileById, type Queryable } from "@oculus/db";
 import {
   readFileText,
+  readFileTextReading,
   readFileTexts,
+  readSiteOcrLanguages,
   saveFileText,
+  saveSiteOcrLanguages,
+  wantFileText,
+  type FileTextReading,
   type StoredPageText,
   type StoredPageTextSummary,
 } from "@oculus/db/on-demand";
@@ -42,6 +49,7 @@ import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 export type PageTextSummary = StoredPageTextSummary;
+export type PageTextReading = FileTextReading;
 export type PageText = StoredPageText;
 
 /** The most characters one page's text holds. */
@@ -78,6 +86,34 @@ export interface FileTextOperations {
     input: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<PageTextSummary>>;
+  /**
+   * Whether the file waits for its text to be read by machine (T-117b,
+   * D-401), and why it wasn't when it couldn't be: null when it doesn't wait.
+   */
+  fileTextReading(
+    context: unknown,
+    recordId: unknown,
+    fileId: unknown,
+  ): Promise<ServiceResult<PageTextReading | null>>;
+  /**
+   * "Read the text" (T-117b): asks the background job to read the file's
+   * pages by machine (`{ languages? }`: Tesseract's codes; left out, its
+   * home site's). A person's text is never replaced; a machine's is.
+   */
+  readFileTextAgain(
+    context: unknown,
+    recordId: unknown,
+    fileId: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<PageTextReading>>;
+  /** A site's OCR languages ("eng" when it has set none), for people who may see the site. */
+  siteOcrLanguages(context: unknown, siteId: unknown): Promise<ServiceResult<string>>;
+  /** Sets a site's OCR languages (`site.settings` there). */
+  setSiteOcrLanguages(
+    context: unknown,
+    siteId: unknown,
+    languages: unknown,
+  ): Promise<ServiceResult<string>>;
 }
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
@@ -87,6 +123,8 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 const NOT_PERMITTED = (): ServiceRefusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
 const UNKNOWN_FILE = (): ServiceRefusal =>
   refusal(["fileId"], "unknown_file", "The record has no such file.");
+const UNKNOWN_SITE = (): ServiceRefusal =>
+  refusal(["siteId"], "unknown_site", "There is no such site.");
 const NO_TEXT = (): ServiceRefusal => refusal(["page"], "no_text", "This page has no text yet.");
 const CONFLICT = (): ServiceRefusal =>
   refusal(
@@ -331,6 +369,91 @@ export function fileTextOperations(run: Runner): FileTextOperations {
         );
         if (!saved.ok) return saved.code === "missing_file" ? UNKNOWN_FILE() : CONFLICT();
         return { ok: true, value: saved.value };
+      });
+    },
+
+    fileTextReading(context, recordId, fileId) {
+      return run("fileTextReading", context, async (tx, who) => {
+        const found = await checked(tx, who, recordId, fileId, "records.view");
+        if ("ok" in found) return found;
+        return {
+          ok: true,
+          value: (await readFileTextReading(tx, who.organizationId, found.fileId)) ?? null,
+        };
+      });
+    },
+
+    readFileTextAgain(context, recordId, fileId, input) {
+      return run("readFileTextAgain", context, async (tx, who) => {
+        const found = await checked(tx, who, recordId, fileId, "records.edit");
+        if ("ok" in found) return found;
+        if (input !== undefined && input !== null && !hasOnly(input, ["languages"])) {
+          return refusal(["read"], "invalid_request", "Reading a file's text is { languages? }.");
+        }
+        const asked = input === undefined || input === null ? undefined : own(input, "languages");
+        const languages = asked === undefined ? null : pageLanguages(asked);
+        if (languages === undefined) {
+          return refusal(
+            ["languages"],
+            "invalid_languages",
+            "Name one to four languages by their three-letter codes (eng, spa).",
+          );
+        }
+        const noted = await wantFileText(
+          tx,
+          who.organizationId,
+          found.fileId,
+          languages,
+          `user:${found.userId}`,
+        );
+        return noted === undefined ? UNKNOWN_FILE() : { ok: true, value: noted };
+      });
+    },
+
+    siteOcrLanguages(context, siteId) {
+      return run("siteOcrLanguages", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (typeof siteId !== "string" || !isSiteId(siteId)) return UNKNOWN_SITE();
+        const may =
+          access.value.systemManager ||
+          holdsForWholeCatalog(access.value, "records.view", siteId) ||
+          permits(access.value, "site.settings", { on: "site", siteId });
+        if (!may) return UNKNOWN_SITE();
+        const languages = await readSiteOcrLanguages(tx, who.organizationId, siteId);
+        return languages === undefined ? UNKNOWN_SITE() : { ok: true, value: languages };
+      });
+    },
+
+    setSiteOcrLanguages(context, siteId, value) {
+      return run("setSiteOcrLanguages", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (typeof siteId !== "string" || !isSiteId(siteId)) return UNKNOWN_SITE();
+        const sees =
+          access.value.systemManager ||
+          holdsForWholeCatalog(access.value, "records.view", siteId) ||
+          permits(access.value, "site.settings", { on: "site", siteId });
+        if (!sees) return UNKNOWN_SITE();
+        if (
+          !access.value.systemManager &&
+          !permits(access.value, "site.settings", { on: "site", siteId })
+        ) {
+          return NOT_PERMITTED();
+        }
+        const languages = pageLanguages(value);
+        if (languages === undefined) {
+          return refusal(
+            ["languages"],
+            "invalid_languages",
+            "Name one to four languages by their three-letter codes (eng, spa).",
+          );
+        }
+        if ((await readSiteOcrLanguages(tx, who.organizationId, siteId)) === undefined) {
+          return UNKNOWN_SITE();
+        }
+        await saveSiteOcrLanguages(tx, who.organizationId, siteId, languages, access.userId);
+        return { ok: true, value: languages };
       });
     },
   };

@@ -1,0 +1,271 @@
+/**
+ * Reading the text of page images with the `tesseract` command (T-117b,
+ * D-384, D-401). Loaded only when used: by the background job's OCR pass
+ * (ocr-pass.ts) and the host check's OCR line, never at start-up (one-request
+ * mode's module budget, S-188).
+ *
+ * The command runs as a child process through `execFile` (no shell), with
+ * a fixed small environment (`PATH`, `OMP_THREAD_LIMIT=1` so it takes one
+ * thread, and `TESSDATA_PREFIX` when the host set it), a time limit after
+ * which it is killed, and a cap on what it may print. Its words come back
+ * as TSV (`tesseract <image> stdout -l <languages> tsv`): the page's text
+ * is put back together line by line, paragraphs apart, and its mean word
+ * confidence kept. Nothing it prints is logged: a page's text is staff data.
+ *
+ * `OCULUS_TESSERACT` names the command by its full path when it isn't on
+ * the PATH; `OCULUS_OCR=off` turns reading by machine off.
+ */
+import { execFile } from "node:child_process";
+import { isAbsolute } from "node:path";
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** The oldest Tesseract read here: 4 (its LSTM engine, D-384). */
+export const MIN_TESSERACT_MAJOR = 4;
+/** How long one page may take before the command is killed. */
+export const OCR_PAGE_TIMEOUT_MS = 120_000;
+/** How long `--version` and `--list-langs` may take. */
+const PROBE_TIMEOUT_MS = 10_000;
+/** The most the command may print for one page (its TSV). */
+const MAX_TSV_BYTES = 16 * 1024 * 1024;
+/** The most characters one page's text keeps (the table's limit). */
+export const MAX_OCR_PAGE_TEXT = 100_000;
+/** The most pages one reading keeps (the table's limit). */
+const MAX_OCR_PAGES = 10_000;
+
+const LANGUAGE = /^[a-z]{3}(_[a-z]{3,4})?$/;
+
+/** Why the command can't be used: off by setting, or the setting is wrong. */
+export class OcrSettingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OcrSettingError";
+  }
+}
+
+/**
+ * The command to run: `OCULUS_TESSERACT` (a full path), else `tesseract`
+ * on the PATH; undefined when `OCULUS_OCR=off`. Throws `OcrSettingError`
+ * for a setting it can't use.
+ */
+export function tesseractCommand(env: Env): string | undefined {
+  const switched = env.OCULUS_OCR?.trim().toLowerCase();
+  if (switched === "off") return undefined;
+  if (switched !== undefined && switched !== "" && switched !== "on") {
+    throw new OcrSettingError("OCULUS_OCR is on or off.");
+  }
+  const named = env.OCULUS_TESSERACT?.trim();
+  if (named === undefined || named === "") return "tesseract";
+  if (!isAbsolute(named) || /[\0\r\n]/.test(named)) {
+    throw new OcrSettingError("OCULUS_TESSERACT is the command's full path.");
+  }
+  return named;
+}
+
+/** The only environment the command sees. */
+function commandEnv(env: Env): Record<string, string> {
+  const out: Record<string, string> = {
+    PATH: env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+    OMP_THREAD_LIMIT: "1",
+    LC_ALL: "C",
+  };
+  const data = env.TESSDATA_PREFIX;
+  if (data !== undefined && isAbsolute(data) && !/[\0\r\n]/.test(data)) {
+    out.TESSDATA_PREFIX = data;
+  }
+  return out;
+}
+
+interface Ran {
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+function run(
+  command: string,
+  args: readonly string[],
+  env: Env,
+  timeoutMs: number,
+  maxBuffer: number,
+): Promise<Ran> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      command,
+      [...args],
+      {
+        env: commandEnv(env),
+        timeout: timeoutMs,
+        killSignal: "SIGKILL",
+        maxBuffer,
+        encoding: "utf8",
+        windowsHide: true,
+        shell: false,
+      },
+      (error, stdout, stderr) => {
+        if (error === null) resolve({ stdout, stderr });
+        else reject(error instanceof Error ? error : new Error("failed"));
+      },
+    );
+  });
+}
+
+/** What the host's Tesseract is: its version and the languages it has (never `osd`). */
+export interface TesseractFound {
+  readonly version: string;
+  readonly major: number;
+  readonly languages: readonly string[];
+}
+
+/** Reads `--version` and `--list-langs`; rejects when the command isn't there or can't run. */
+export async function findTesseract(env: Env): Promise<TesseractFound | undefined> {
+  const command = tesseractCommand(env);
+  if (command === undefined) return undefined;
+  const version = await run(command, ["--version"], env, PROBE_TIMEOUT_MS, 64 * 1024);
+  // Tesseract 4 printed its version on stderr, 5 on stdout.
+  const match = /tesseract\s+v?(\d{1,3})\.(\d{1,3})(?:\.(\d{1,3}))?/i.exec(
+    `${version.stdout}\n${version.stderr}`,
+  );
+  if (match === null) throw new OcrSettingError("The command didn't say it is Tesseract.");
+  const major = Number(match[1]);
+  const listed = await run(command, ["--list-langs"], env, PROBE_TIMEOUT_MS, 256 * 1024);
+  const languages = [
+    ...new Set(
+      `${listed.stdout}\n${listed.stderr}`
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => LANGUAGE.test(line) && line !== "osd"),
+    ),
+  ].sort();
+  return Object.freeze({
+    version: [match[1], match[2], match[3]].filter((p) => p !== undefined).join("."),
+    major,
+    languages: Object.freeze(languages),
+  });
+}
+
+/** One page as the command read it. */
+export interface OcrPage {
+  readonly page: number;
+  readonly text: string;
+  /** The mean confidence of its words (0 to 100); null when it found none. */
+  readonly confidence: number | null;
+}
+
+export type OcrResult =
+  | { readonly ok: true; readonly pages: readonly OcrPage[] }
+  | { readonly ok: false; readonly code: "timeout" | "failed" | "unreadable" };
+
+/**
+ * Reads the page image at `path` (a file of Oculus's own) in `languages`
+ * ("eng+spa", each one the command has). Never throws for the image's sake:
+ * too slow is `timeout`, a refusal of the image `unreadable`, anything
+ * else `failed`.
+ */
+export async function readPageImage(
+  env: Env,
+  path: string,
+  languages: string,
+  options: { readonly timeoutMs?: number } = {},
+): Promise<OcrResult> {
+  const command = tesseractCommand(env);
+  if (command === undefined) return { ok: false, code: "failed" };
+  if (!isAbsolute(path) || !languages.split("+").every((l) => LANGUAGE.test(l))) {
+    return { ok: false, code: "failed" };
+  }
+  let ran: Ran;
+  try {
+    ran = await run(
+      command,
+      [path, "stdout", "-l", languages, "tsv"],
+      env,
+      options.timeoutMs ?? OCR_PAGE_TIMEOUT_MS,
+      MAX_TSV_BYTES,
+    );
+  } catch (error) {
+    const e = error as { killed?: unknown; signal?: unknown; code?: unknown } | null;
+    if (e?.killed === true || e?.signal === "SIGKILL" || e?.signal === "SIGTERM") {
+      return { ok: false, code: "timeout" };
+    }
+    // An exit with an error code: Tesseract says so for an image it can't read.
+    if (typeof e?.code === "number") return { ok: false, code: "unreadable" };
+    return { ok: false, code: "failed" };
+  }
+  return { ok: true, pages: pagesFromTsv(ran.stdout) };
+}
+
+/**
+ * The pages of Tesseract's TSV, put back together: words of a line joined
+ * by a space, lines by a line feed, paragraphs and blocks by an empty line;
+ * as plain text a page may hold (composed, no control characters but tab
+ * and line feed, at most `MAX_OCR_PAGE_TEXT` characters). A page with no
+ * words has empty text and no confidence.
+ */
+export function pagesFromTsv(tsv: string): OcrPage[] {
+  interface Building {
+    lines: string[];
+    words: string[];
+    key: string;
+    paragraph: string;
+    confidence: number;
+    counted: number;
+  }
+  const pages = new Map<number, Building>();
+  const endLine = (b: Building): void => {
+    if (b.words.length > 0) b.lines.push(b.words.join(" "));
+    b.words = [];
+  };
+  for (const line of tsv.split("\n")) {
+    const cells = line.replace(/\r$/, "").split("\t");
+    if (cells.length < 12 || cells[0] === "level") continue;
+    const [level, pageText, block, par, lineNum] = cells;
+    const page = Number(pageText);
+    if (!Number.isSafeInteger(page) || page < 1 || page > MAX_OCR_PAGES) continue;
+    let b = pages.get(page);
+    if (b === undefined) {
+      if (pages.size >= MAX_OCR_PAGES) continue;
+      b = { lines: [], words: [], key: "", paragraph: "", confidence: 0, counted: 0 };
+      pages.set(page, b);
+    }
+    if (level !== "5") continue;
+    const word = cells.slice(11).join(" ").trim();
+    if (word === "") continue;
+    const paragraph = `${block ?? ""}.${par ?? ""}`;
+    const key = `${paragraph}.${lineNum ?? ""}`;
+    if (key !== b.key) {
+      endLine(b);
+      if (b.paragraph !== "" && paragraph !== b.paragraph && b.lines.length > 0) b.lines.push("");
+      b.key = key;
+      b.paragraph = paragraph;
+    }
+    b.words.push(word);
+    const conf = Number(cells[10]);
+    if (Number.isFinite(conf) && conf >= 0) {
+      b.confidence += Math.min(conf, 100);
+      b.counted += 1;
+    }
+  }
+  return [...pages.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([page, b]) => {
+      endLine(b);
+      return Object.freeze({
+        page,
+        text: plainText(b.lines.join("\n")),
+        confidence: b.counted === 0 ? null : Math.round(b.confidence / b.counted),
+      });
+    });
+}
+
+/** Text as a page keeps it (as the service's cleanPageText, and the table's check). */
+function plainText(text: string): string {
+  return (
+    text
+      .normalize("NFC")
+      // Control characters are what this takes out (the table refuses them too).
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+      .slice(0, MAX_OCR_PAGE_TEXT)
+      // A cut never leaves half a surrogate pair.
+      .replace(/[\ud800-\udbff]$/, "")
+  );
+}

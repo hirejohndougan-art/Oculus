@@ -117,12 +117,14 @@ import {
   TimeLimitError,
   readPublicRecord,
   listScanCandidates,
+  readPublicPageTexts,
   readPublicRecordFiles,
   readSharedScanFiles,
   representedCandidate,
   readSharedPublicRecord,
   type Database,
   type PublicFile,
+  type PublicPageText,
   type SharedHome,
   readEadSettings,
   readPublicAgent,
@@ -218,7 +220,17 @@ export interface PublicItemView {
   readonly contentsPage?: number;
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
   readonly tab?: "about" | "details";
+  /**
+   * The text of its shown files' pages staff published (T-117e, D-402), in
+   * file and page order: "Text of this page", marked when a machine read it.
+   */
+  readonly pageTexts?: readonly PublicPageText[];
 }
+
+/** The most published page text an item page shows, in characters (T-117e). */
+export const MAX_ITEM_PAGE_TEXT = 50_000;
+/** The most pages of text an item page shows (T-117e). */
+export const MAX_ITEM_TEXT_PAGES = 50;
 
 /** A file's IIIF image service as an item page shows it (T-058d, D-163). */
 export interface PublicImageService {
@@ -2041,6 +2053,42 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 });
               }
             }
+            // The text of its pages staff published (T-117e, D-402), of the
+            // files the page shows: read through the public reader, by the
+            // record each file belongs to (itself, or one of its scans).
+            const pageTexts: PublicPageText[] = [];
+            const shownIds = new Set(shownFiles.map((f) => f.id));
+            // Each file's record is in the address this code just made for it
+            // (`<origin>/records/<record>/files/<file>`).
+            const owners = [
+              ...new Set(
+                shownFiles.map((f) => /\/records\/([^/]+)\/files\//.exec(f.url)?.[1] ?? ""),
+              ),
+            ].filter((r) => isRecordId(r));
+            try {
+              let left = MAX_ITEM_PAGE_TEXT;
+              for (const owner of owners) {
+                if (left < 1) break;
+                for (const t of await readPublicPageTexts(
+                  options.db,
+                  site.organizationId,
+                  site.siteId,
+                  owner,
+                  { maxChars: left, timeLimitMs: limit.timeLimitMs },
+                )) {
+                  if (!shownIds.has(t.fileId) || pageTexts.length >= MAX_ITEM_TEXT_PAGES) continue;
+                  pageTexts.push(t);
+                  left -= t.text.length;
+                }
+              }
+            } catch (error) {
+              // The page still shows the record and its files.
+              log({
+                event: "service_error",
+                operation: "readPublicPageTexts",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+            }
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
@@ -2049,6 +2097,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               files: shownFiles,
               ...(tab === undefined ? {} : { tab }),
               ...(partOf === undefined ? {} : { partOf }),
+              ...(pageTexts.length === 0 ? {} : { pageTexts }),
             });
             if (shown !== undefined) return shown;
           }

@@ -9,7 +9,13 @@
  * STAFF ONLY: nothing here may reach a public reply (T-117e decides what of
  * the text marked public does, and only for a published file).
  */
-import { isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
+import {
+  isOrganizationId,
+  isRecordId,
+  isSiteId,
+  type OrganizationId,
+  type RecordId,
+} from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -172,4 +178,236 @@ export async function saveFileText(
     if (failure?.code === "23514") return { ok: false, code: "conflict" };
     throw error;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Files that want their text read (T-117b, D-401; 0435's file_text_wanted)
+
+/** Why a file's text wasn't read (0435's `problem`). */
+export type FileTextProblem = "too_large" | "unreadable" | "no_language" | "failed" | "timeout";
+
+/** What the staff screens show of a file's note: waiting, or why it isn't read. */
+export interface FileTextReading {
+  readonly requestedAt: string;
+  /** Languages asked for; null: the record's home site's when it is read. */
+  readonly languages: string | null;
+  readonly attempts: number;
+  readonly problem: FileTextProblem | null;
+}
+
+/** A note the OCR pass may read now, with what it needs to read it. */
+export interface WantedFileText {
+  readonly organizationId: OrganizationId;
+  readonly fileId: string;
+  readonly recordId: RecordId;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly mediaType: string;
+  /** The note's languages, else the home site's, else "eng". */
+  readonly languages: string;
+  /** Asked for by a person (`user:…`) or noted when the file was added (`system:…`). */
+  readonly requestedBy: string;
+  /** The note's stamp: a later request replaces it, and the pass's result is then dropped. */
+  readonly requestedAt: string;
+  readonly attempts: number;
+}
+
+/** How many times a `failed` or `timeout` note is tried before it waits for a person. */
+export const FILE_TEXT_ATTEMPTS = 3;
+
+/**
+ * Notes `fileId` as wanting its text read (again): a person's request
+ * (`user:<id>`) replaces any note there, its tries and problem cleared; a
+ * system's (`system:<name>`) never replaces one.
+ */
+export async function wantFileText(
+  db: Queryable,
+  organizationId: OrganizationId,
+  fileId: string,
+  languages: string | null,
+  requestedBy: string,
+): Promise<FileTextReading | undefined> {
+  if (!isRecordId(fileId)) return undefined;
+  const replace = requestedBy.startsWith("user:");
+  const [row] = await db.rows<ReadingRow>(sql`
+    INSERT INTO public.file_text_wanted AS w (organization_id, file_id, languages, requested_by)
+    VALUES (${organizationId}::uuid, ${fileId}::uuid, ${languages}, ${requestedBy})
+    ON CONFLICT (organization_id, file_id) DO UPDATE
+      SET languages = EXCLUDED.languages, requested_by = EXCLUDED.requested_by,
+          requested_at = clock_timestamp(), attempts = 0, tried_at = NULL, problem = NULL
+      WHERE ${replace}::boolean
+    RETURNING ${READING}`);
+  return row === undefined ? undefined : reading(row);
+}
+
+interface ReadingRow {
+  requested_at: string;
+  languages: string | null;
+  attempts: number;
+  problem: FileTextProblem | null;
+}
+
+const READING = sql`to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS requested_at,
+  w.languages, w.attempts, w.problem`;
+
+function reading(row: ReadingRow): FileTextReading {
+  return Object.freeze({
+    requestedAt: row.requested_at,
+    languages: row.languages,
+    attempts: row.attempts,
+    problem: row.problem,
+  });
+}
+
+/** A file's note, when it has one (staff only). */
+export async function readFileTextReading(
+  db: Queryable,
+  organizationId: OrganizationId,
+  fileId: string,
+): Promise<FileTextReading | undefined> {
+  if (!isRecordId(fileId)) return undefined;
+  const [row] = await db.rows<ReadingRow>(sql`
+    SELECT ${READING} FROM public.file_text_wanted w
+    WHERE w.organization_id = ${organizationId}::uuid AND w.file_id = ${fileId}::uuid`);
+  return row === undefined ? undefined : reading(row);
+}
+
+/**
+ * Up to `limit` notes the pass may read now, oldest first, of files of the
+ * given media types that a virus scan found clean or that were stored with
+ * no scanner: never tried, or `failed` or `timeout` fewer than
+ * `FILE_TEXT_ATTEMPTS` times and not in the last `retryAfterMs`. Across
+ * organizations (the background job's own read).
+ */
+export async function wantedFileTexts(
+  db: Queryable,
+  mediaTypes: readonly string[],
+  limit: number,
+  retryAfterMs: number,
+): Promise<readonly WantedFileText[]> {
+  const rows = await db.rows<{
+    organization_id: string;
+    file_id: string;
+    record_id: string;
+    sha256: string;
+    byte_size: string | number;
+    media_type: string;
+    languages: string;
+    requested_by: string;
+    requested_at: string;
+    attempts: number;
+  }>(sql`
+    SELECT w.organization_id::text AS organization_id, w.file_id::text AS file_id,
+           f.record_id::text AS record_id, f.sha256, f.byte_size, f.media_type,
+           coalesce(w.languages, s.languages, 'eng') AS languages, w.requested_by,
+           to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS requested_at,
+           w.attempts
+    FROM public.file_text_wanted w
+    JOIN public.stored_files f ON f.organization_id = w.organization_id AND f.id = w.file_id
+    JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+    LEFT JOIN public.site_ocr_languages s
+      ON s.organization_id = r.organization_id AND s.site_id = r.site_id
+    LEFT JOIN public.file_scans fs ON fs.organization_id = f.organization_id AND fs.sha256 = f.sha256
+    WHERE f.media_type = ANY (${[...mediaTypes]}::text[])
+      -- Never handed to the decoders before a scan found it clean (or with
+      -- no scanner, never scanned): not pending, failed, infected or
+      -- released (independent review). A pending one waits for its scan.
+      AND (fs.sha256 IS NULL OR (fs.state = 'clean' AND fs.released_at IS NULL))
+      AND (w.problem IS NULL
+           OR (w.problem IN ('failed', 'timeout') AND w.attempts < ${FILE_TEXT_ATTEMPTS}
+               AND w.tried_at < clock_timestamp() - make_interval(secs => ${retryAfterMs / 1000})))
+    ORDER BY w.requested_at, w.organization_id, w.file_id
+    LIMIT ${Math.max(1, Math.min(100, Math.trunc(limit)))}`);
+  const out: WantedFileText[] = [];
+  for (const row of rows) {
+    if (!isOrganizationId(row.organization_id) || !isRecordId(row.record_id)) continue;
+    out.push(
+      Object.freeze({
+        organizationId: row.organization_id,
+        fileId: row.file_id,
+        recordId: row.record_id,
+        sha256: row.sha256,
+        bytes: Number(row.byte_size),
+        mediaType: row.media_type,
+        languages: row.languages,
+        requestedBy: row.requested_by,
+        requestedAt: row.requested_at,
+        attempts: row.attempts,
+      }),
+    );
+  }
+  return Object.freeze(out);
+}
+
+/** Drops a note, unless a later request replaced it meanwhile. */
+export async function dropWantedFileText(
+  db: Queryable,
+  want: Pick<WantedFileText, "organizationId" | "fileId" | "requestedAt">,
+): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM public.file_text_wanted w
+    WHERE w.organization_id = ${want.organizationId}::uuid AND w.file_id = ${want.fileId}::uuid
+      AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}`);
+}
+
+/** Marks why a note wasn't read (one more attempt), unless a later request replaced it. */
+export async function markWantedFileText(
+  db: Queryable,
+  want: Pick<WantedFileText, "organizationId" | "fileId" | "requestedAt">,
+  problem: FileTextProblem,
+): Promise<void> {
+  await db.execute(sql`
+    UPDATE public.file_text_wanted w
+    SET problem = ${problem}, attempts = least(w.attempts + 1, 1000), tried_at = clock_timestamp()
+    WHERE w.organization_id = ${want.organizationId}::uuid AND w.file_id = ${want.fileId}::uuid
+      AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}`);
+}
+
+/** Whether any page of a file has text (of any source). */
+export async function fileHasText(
+  db: Queryable,
+  organizationId: OrganizationId,
+  fileId: string,
+): Promise<boolean> {
+  if (!isRecordId(fileId)) return false;
+  const [row] = await db.rows<{ found: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM public.file_texts t
+      WHERE t.organization_id = ${organizationId}::uuid AND t.file_id = ${fileId}::uuid) AS found`);
+  return row?.found === true;
+}
+
+// ---------------------------------------------------------------------------
+// A site's OCR languages (T-117b, D-401; 0435's site_ocr_languages)
+
+/** The languages a site reads its pages in when it has set none. */
+export const DEFAULT_OCR_LANGUAGES = "eng";
+
+/** A site's OCR languages ("eng" when it has set none); undefined for a site not found. */
+export async function readSiteOcrLanguages(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string,
+): Promise<string | undefined> {
+  if (!isSiteId(siteId)) return undefined;
+  const [row] = await db.rows<{ languages: string | null }>(sql`
+    SELECT o.languages FROM public.sites s
+    LEFT JOIN public.site_ocr_languages o
+      ON o.organization_id = s.organization_id AND o.site_id = s.id
+    WHERE s.organization_id = ${organizationId}::uuid AND s.id = ${siteId}::uuid`);
+  return row === undefined ? undefined : (row.languages ?? DEFAULT_OCR_LANGUAGES);
+}
+
+/** Sets a site's OCR languages (the caller checks who and what). */
+export async function saveSiteOcrLanguages(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string,
+  languages: string,
+  userId: string,
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.site_ocr_languages AS o (organization_id, site_id, languages, set_by)
+    VALUES (${organizationId}::uuid, ${siteId}::uuid, ${languages}, ${userId}::uuid)
+    ON CONFLICT (organization_id, site_id) DO UPDATE
+      SET languages = EXCLUDED.languages, set_by = EXCLUDED.set_by, set_at = clock_timestamp()`);
 }

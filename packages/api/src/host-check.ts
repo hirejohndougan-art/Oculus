@@ -113,6 +113,16 @@ export interface HostCheckDeps {
   ) => Promise<{ readonly status: number; readonly body: unknown }>;
   /** This copy's commit, to compare with the always-running app's. */
   readonly ownVersion: () => string | null;
+  /**
+   * The host's `tesseract` command (T-117b, D-401): its version and
+   * languages; undefined when OCULUS_OCR=off; rejects when there is none.
+   */
+  readonly tesseract: (
+    env: Env,
+  ) => Promise<
+    | { readonly version: string; readonly major: number; readonly languages: readonly string[] }
+    | undefined
+  >;
 }
 
 export interface HostCheckInput {
@@ -250,6 +260,8 @@ export const defaultHostCheckDeps: HostCheckDeps = {
     return { status: response.status, body };
   },
   ownVersion: () => codeVersionOf(RUNNING_ROOT, process.env),
+  // Loaded when used, never at start-up (S-188).
+  tesseract: async (env) => (await import("./ocr.js")).findTesseract(env),
 };
 
 // ---------------------------------------------------------------- probes
@@ -1053,6 +1065,79 @@ function adminBuild(input: HostCheckInput): HostProbe {
 }
 
 /** Every probe, in the order the report lists them. Never throws. */
+/** What a host with no OCR engine does, in plain words (D-384). */
+const NO_OCR_WORDS =
+  "This server can't read text from scans, so page images keep no machine-read text; staff can still type or paste a page's text";
+
+/**
+ * Reading text from scans (T-117b, D-401): the `tesseract` command, version
+ * 4 or later, with its languages. None is a warning Oculus lives with
+ * (shared hosting has none; T-117c brings an engine that needs no command),
+ * so it isn't put on the Problems list.
+ */
+async function ocr(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProbe> {
+  const base = { feature: "ocr", label: "Reading text from scans (OCR)" };
+  let found: Awaited<ReturnType<HostCheckDeps["tesseract"]>>;
+  try {
+    found = await withTimeout(deps.tesseract(input.env), 2 * PROBE_TIMEOUT_MS + 1_000);
+  } catch (error) {
+    if (error instanceof Error && error.name === "OcrSettingError") {
+      return {
+        ...base,
+        status: "warning",
+        using: "none",
+        detail: `${error.message} ${NO_OCR_WORDS}.`,
+        fix: "Correct OCULUS_OCR or OCULUS_TESSERACT, or remove them.",
+      };
+    }
+    return {
+      ...base,
+      status: "warning",
+      using: "none",
+      detail: `No Tesseract command was found (${codeOf(error)}). ${NO_OCR_WORDS}.`,
+      fix: "On a server you manage, install Tesseract 4 or later and its languages (for example the tesseract-ocr and tesseract-ocr-spa packages), or set OCULUS_TESSERACT to its full path.",
+      accepted: true,
+    };
+  }
+  if (found === undefined) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none (OCULUS_OCR=off)",
+      detail: `Reading text by machine is turned off. ${NO_OCR_WORDS}.`,
+      fix: "Remove OCULUS_OCR to read text from scans where the server has Tesseract.",
+      accepted: true,
+    };
+  }
+  if (found.major < 4) {
+    return {
+      ...base,
+      status: "warning",
+      using: "none",
+      detail: `Tesseract ${found.version} is too old (Oculus needs 4 or later). ${NO_OCR_WORDS}.`,
+      fix: "Install Tesseract 4 or later.",
+    };
+  }
+  if (found.languages.length === 0) {
+    return {
+      ...base,
+      status: "warning",
+      using: `Tesseract ${found.version}`,
+      detail: "Tesseract has no languages installed, so it can't read any page.",
+      fix: "Install a language for it (for example tesseract-ocr-eng).",
+    };
+  }
+  const shown = found.languages.slice(0, 20).join(", ");
+  const more =
+    found.languages.length > 20 ? ` and ${String(found.languages.length - 20)} more` : "";
+  return {
+    ...base,
+    status: "ok",
+    using: `Tesseract ${found.version}, one page at a time in the background job`,
+    detail: `Languages: ${shown}${more}.`,
+  };
+}
+
 export async function runHostCheck(input: HostCheckInput): Promise<readonly HostProbe[]> {
   const deps: HostCheckDeps = { ...defaultHostCheckDeps, ...input.deps };
   const safe = async (
@@ -1092,6 +1177,7 @@ export async function runHostCheck(input: HostCheckInput): Promise<readonly Host
     safe("files", "Files folder", () => filesFolder(input, deps)),
     safe("outgoing", "Outgoing connections (updates)", () => outgoing(input, deps)),
     safe("always-on", "Always-running app", async () => (await alwaysOnProbe(input, deps)) ?? []),
+    safe("ocr", "Reading text from scans (OCR)", () => ocr(input, deps)),
   ]);
   return Object.freeze(
     [

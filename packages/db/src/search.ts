@@ -28,6 +28,11 @@
  * `websearch_to_tsquery` as a parameter, never built into SQL text: quotes
  * for phrases, `or`, `-` to exclude; anything else is just words.
  *
+ * **Page text** (T-117e, D-402): a record is found too by the words on its
+ * files' pages (`file_texts.search_document`, 0435, folded the same way),
+ * ranked at half the weight of its own fields; the best of the two ranks
+ * counts. Machine-read text included: it is staff data, as the fields are.
+ *
  * A query that a record holding none of its words would match finds nothing
  * by text (`querytree` is `T`): an exclusion alone (`-chair`, `-a -b`) and
  * any exclusion OR'd with the rest (`chair or -table`, `"a b" or -c`), which
@@ -346,12 +351,27 @@ export async function searchRecords(
       FROM public.identifier_holdings h
       WHERE h.organization_id = ${org}::uuid AND h.key = ${numberKey}::text
     ), by_text AS (
-      SELECT r.id, (ts_rank(r.search_document, ${tsq}) * ${RANK_SCALE}::double precision)::bigint AS rank_key
-      FROM public.records r
-      WHERE r.organization_id = ${org}::uuid
-        AND ${onSites}
-        AND querytree(${tsq}) <> 'T'
-        AND r.search_document @@ ${tsq}
+      SELECT t.id, max(t.rank_key) AS rank_key FROM (
+        SELECT r.id, (ts_rank(r.search_document, ${tsq}) * ${RANK_SCALE}::double precision)::bigint AS rank_key
+        FROM public.records r
+        WHERE r.organization_id = ${org}::uuid
+          AND ${onSites}
+          AND querytree(${tsq}) <> 'T'
+          AND r.search_document @@ ${tsq}
+        UNION ALL
+        -- The text on its files' pages (T-117e, D-402), ranked below a
+        -- match in the record's own fields: read by the same people (the
+        -- record's whole-catalog view, the sites given here).
+        SELECT r.id, (ts_rank(p.search_document, ${tsq}) * ${RANK_SCALE / 2}::double precision)::bigint
+        FROM public.file_texts p
+        JOIN public.stored_files f ON f.organization_id = p.organization_id AND f.id = p.file_id
+        JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+        WHERE p.organization_id = ${org}::uuid
+          AND ${onSites}
+          AND querytree(${tsq}) <> 'T'
+          AND p.search_document @@ ${tsq}
+      ) t
+      GROUP BY t.id
     ), hits AS (
       SELECT r.id, r.title, r.kind, r.record_type_key, r.site_id, r.workflow_state,
              r.version, r.updated_at,

@@ -47,6 +47,7 @@ const good: HostCheckDeps = {
     Promise.resolve({ sinceStartSeconds: 60, sinceFinishSeconds: 10, outcome: "ok", runs: 9 }),
   alwaysOnHealth: () => Promise.reject(Object.assign(new Error("x"), { code: "ECONNREFUSED" })),
   ownVersion: () => null,
+  tesseract: () => Promise.resolve({ version: "5.3.4", major: 5, languages: ["eng", "spa"] }),
 };
 
 /** A database that answers the version (and fails the writer check, as no real writer). */
@@ -771,5 +772,60 @@ describe("as one of Oculus's checks on itself (the Problems screen)", () => {
       ok: false,
       detail: "Found. Do this.",
     });
+  });
+});
+
+describe("reading text from scans (T-117b, D-401)", () => {
+  it("names Tesseract's version and languages when the command is there", async () => {
+    const p = of(await check({}), "ocr");
+    expect(p).toMatchObject({ status: "ok", detail: "Languages: eng, spa." });
+    expect(p?.using).toContain("Tesseract 5.3.4");
+  });
+
+  it("says plainly when the host can't, without putting it on the Problems list", async () => {
+    const none = of(await check({}, { tesseract: fail("ENOENT") }), "ocr");
+    expect(none?.status).toBe("warning");
+    expect(none?.detail).toContain("can't read text from scans");
+    expect(none?.detail).toContain("ENOENT");
+    expect(none?.detail).not.toContain("/secret/path");
+    expect(none?.accepted).toBe(true);
+    if (none !== undefined) expect(hostSelfCheck(none).accepted).toBe(true);
+    const off = of(await check({}, { tesseract: () => Promise.resolve(undefined) }), "ocr");
+    expect(off).toMatchObject({ status: "warning", accepted: true });
+    const old = of(
+      await check(
+        {},
+        {
+          tesseract: () => Promise.resolve({ version: "3.05", major: 3, languages: ["eng"] }),
+        },
+      ),
+      "ocr",
+    );
+    expect(old?.status).toBe("warning");
+    expect(old?.accepted).toBeUndefined();
+    const bare = of(
+      await check(
+        {},
+        {
+          tesseract: () => Promise.resolve({ version: "5.0", major: 5, languages: [] }),
+        },
+      ),
+      "ocr",
+    );
+    expect(bare?.detail).toContain("no languages");
+  });
+
+  it("asks the real command, when this machine has one, through the same code the job uses", async () => {
+    const { findTesseract, tesseractCommand } = await import("./ocr.js");
+    expect(tesseractCommand({ OCULUS_OCR: "off" })).toBeUndefined();
+    expect(() => tesseractCommand({ OCULUS_TESSERACT: "tesseract; rm -rf /" })).toThrow(
+      "full path",
+    );
+    expect(() => tesseractCommand({ OCULUS_OCR: "maybe" })).toThrow();
+    await expect(findTesseract({ OCULUS_TESSERACT: "/nonexistent/tesseract" })).rejects.toThrow();
+    const found = await findTesseract(process.env).catch(() => undefined);
+    if (found === undefined) return; // No Tesseract on this machine: nothing more to ask.
+    expect(found.major).toBeGreaterThanOrEqual(4);
+    expect(found.languages).not.toContain("osd");
   });
 });

@@ -31,6 +31,8 @@ export const MAX_PUBLIC_SEARCH_QUERY = 200;
 export const MAX_PUBLIC_SEARCH_OFFSET = 1_000;
 /** The most public text one record puts in the public search index. */
 export const MAX_PUBLIC_SEARCH_TEXT = 100_000;
+/** The most published page text (T-117e) one record adds to it, besides. */
+export const MAX_PUBLIC_PAGE_TEXT = 100_000;
 /** The most values of one facet a record keeps (the rest are left out). */
 export const MAX_FACET_VALUES = 50;
 /** The longest facet value kept (a longer one is left out, never cut). */
@@ -331,6 +333,11 @@ export function publicSearchDocument(
     readonly hasImage?: boolean;
     /** S-214: sort keys of the sortable fields the public output shows (the caller's). */
     readonly sortFields?: Readonly<Record<string, number>>;
+    /**
+     * T-117e (D-402): the text of its pages staff marked public, of files
+     * the site serves (the caller's, through `public_page_texts`).
+     */
+    readonly pageText?: string;
   } = {},
 ): PublicSearchDocument {
   const of = (term: string): readonly string[] => {
@@ -353,7 +360,11 @@ export function publicSearchDocument(
   // The record's own number, not the page address Dublin Core also carries (S-183).
   const sortIdentifier = sortKey(of("identifier").find((v) => !/^https?:\/\//i.test(v)));
   return Object.freeze({
-    text: Object.values(dublinCore).flat().join("\n").slice(0, MAX_PUBLIC_SEARCH_TEXT),
+    text:
+      Object.values(dublinCore).flat().join("\n").slice(0, MAX_PUBLIC_SEARCH_TEXT) +
+      (options.pageText === undefined || options.pageText === ""
+        ? ""
+        : `\n${options.pageText.slice(0, MAX_PUBLIC_PAGE_TEXT)}`),
     types: Object.freeze(facetValues(of("type"))),
     subjects: Object.freeze(facetValues(of("subject"))),
     decades: Object.freeze([...decades].slice(0, MAX_FACET_VALUES).sort((a, b) => a - b)),
