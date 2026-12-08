@@ -9,6 +9,7 @@ import {
   CATALOG_LANGUAGES,
   EN,
   acceptedLanguages,
+  loadCatalog,
   bestLanguage,
   directionOf,
   translate,
@@ -16,8 +17,23 @@ import {
   type MessageValues,
 } from "@oculus/core/i18n";
 
-/** The catalogs the admin carries, by language. Spanish joins with T-139b. */
-const CATALOGS: Readonly<Record<string, MessageCatalog>> = { en: EN };
+/**
+ * The catalogs the admin has, by language: English always; others are
+ * loaded with `loadAdminCatalog` (T-139b), so they stay out of the main chunk.
+ */
+const CATALOGS: Record<string, MessageCatalog> = { en: EN };
+
+/**
+ * Loads the catalog of a language other than English (a separate chunk),
+ * so `t()` can show it. Languages whose catalog is still a draft aren't
+ * offered to people yet (`CATALOG_LANGUAGES` lists only reviewed ones).
+ */
+export async function loadAdminCatalog(language: string): Promise<void> {
+  const primary = language.toLowerCase().split("-")[0] ?? "en";
+  if (primary === "en" || Object.hasOwn(CATALOGS, primary)) return;
+  const catalog = await loadCatalog(primary);
+  if (catalog !== undefined) CATALOGS[primary] = catalog;
+}
 
 /** The language the admin shows now. */
 export function adminLanguage(): string {

@@ -6,6 +6,7 @@
  * about it, then the form.
  */
 import type { ReactNode } from "react";
+import { t } from "../i18n";
 import { SignInPictures } from "./SignInPictures";
 import styles from "./AuthLayout.module.css";
 
@@ -17,7 +18,7 @@ export function AuthLayout(props: {
   return (
     <div className={styles.page}>
       <a className={styles.skip} href="#main">
-        Skip to main content
+        {t("auth.skip")}
       </a>
       <div className={styles.picture} aria-hidden="true">
         <SignInPictures />
@@ -29,7 +30,7 @@ export function AuthLayout(props: {
               <span className={styles.icon} aria-hidden="true" />
               Oculus
             </span>
-            <span className={styles.tagline}>Collections and archive</span>
+            <span className={styles.tagline}>{t("auth.tagline")}</span>
           </div>
           <h1 className={styles.title}>{props.title}</h1>
           <p className={styles.intro}>{props.intro}</p>

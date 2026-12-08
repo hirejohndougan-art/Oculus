@@ -44,7 +44,7 @@ import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
 import { NavIcon } from "../icons/NavIcon";
 import { rememberConnectReturn } from "../assistant/Connections";
-import { applyAdminLanguage, chooseAdminLanguage, t } from "../i18n";
+import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -74,9 +74,17 @@ export function Frame() {
   const ownLanguage = signedIn?.language;
   useEffect(() => {
     if (signedIn === undefined) return;
-    applyAdminLanguage(
-      chooseAdminLanguage(ownLanguage, typeof navigator === "undefined" ? [] : navigator.languages),
+    const language = chooseAdminLanguage(
+      ownLanguage,
+      typeof navigator === "undefined" ? [] : navigator.languages,
     );
+    // Another language's catalog is a separate chunk (T-139b): shown once it has loaded.
+    if (language === "en") applyAdminLanguage(language);
+    else {
+      void loadAdminCatalog(language).then(() => {
+        applyAdminLanguage(language);
+      });
+    }
   }, [signedIn, ownLanguage]);
   const here = signedIn?.sites.find(
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
@@ -177,7 +185,7 @@ export function Frame() {
     return (
       <main className={styles.loading}>
         {me.error === null ? (
-          <p role="status">Loading…</p>
+          <p role="status">{t("frame.loading")}</p>
         ) : (
           <Note tone="amber" alert>
             {problemText(me.error)}
@@ -281,7 +289,7 @@ export function Frame() {
       return (
         <>
           <main id="main" className={styles.content} tabIndex={-1}>
-            <NavLink to="/">Back to setting up an authenticator app</NavLink>
+            <NavLink to="/">{t("frame.back_to_authenticator")}</NavLink>
             <SignInSettings />
           </main>
           {idleGuard}
@@ -302,7 +310,7 @@ export function Frame() {
   return (
     <div className={styles.frame}>
       <a className={styles.skip} href="#main">
-        Skip to main content
+        {t("auth.skip")}
       </a>
       {navOpen ? (
         <div
@@ -352,13 +360,13 @@ export function Frame() {
             <li>
               <NavLink className={styles.navLink} to={`/sites/${here.siteId}`} end>
                 <NavIcon id="catalog-card" />
-                Item records
+                {t("frame.nav.items")}
               </NavLink>
             </li>
             <li>
               <NavLink className={styles.navLink} to={`/sites/${here.siteId}/shared`}>
                 <NavIcon id="folder" />
-                Shared with this site
+                {t("frame.nav.shared")}
               </NavLink>
             </li>
             {abilities.data?.view === false ? null : (
@@ -367,31 +375,31 @@ export function Frame() {
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/collections`}>
                     <NavIcon id="archive-box-teal" />
-                    Collections
+                    {t("frame.nav.collections")}
                   </NavLink>
                 </li>
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
                     <NavIcon id="address-book" />
-                    Authorities
+                    {t("frame.nav.authorities")}
                   </NavLink>
                 </li>
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/reports`}>
                     <NavIcon id="ledger" />
-                    Reports
+                    {t("frame.nav.reports")}
                   </NavLink>
                 </li>
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/sets`}>
                     <NavIcon id="catalog-card" />
-                    Sets
+                    {t("frame.nav.sets")}
                   </NavLink>
                 </li>
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
                     <NavIcon id="photograph" />
-                    Quick capture
+                    {t("frame.nav.capture")}
                   </NavLink>
                 </li>
                 <li>
@@ -404,7 +412,7 @@ export function Frame() {
                   <li>
                     <NavLink className={styles.navLink} to={`/sites/${here.siteId}/wizards`}>
                       <NavIcon id="compass" />
-                      Wizards
+                      {t("frame.nav.wizards")}
                     </NavLink>
                   </li>
                 ) : null}
@@ -414,7 +422,7 @@ export function Frame() {
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
                   <NavIcon id="archive-box" />
-                  Import a finding aid
+                  {t("frame.nav.import_ead")}
                 </NavLink>
               </li>
             ) : null}
@@ -430,7 +438,7 @@ export function Frame() {
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
                   <NavIcon id="brayer" />
-                  Design
+                  {t("frame.nav.design")}
                 </NavLink>
               </li>
             ) : null}
@@ -439,7 +447,7 @@ export function Frame() {
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
                   <NavIcon id="envelope" />
-                  Public submissions
+                  {t("frame.nav.submissions")}
                 </NavLink>
               </li>
             ) : null}
@@ -451,7 +459,7 @@ export function Frame() {
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
                   <NavIcon id="magnifier" />
-                  Waiting for review
+                  {t("frame.nav.review")}
                 </NavLink>
               </li>
             ) : null}
@@ -477,7 +485,7 @@ export function Frame() {
             }}
           >
             <span className={styles.menuBars} aria-hidden="true" />
-            Menu
+            {t("frame.menu")}
           </button>
           <span className={styles.topbarBrand} aria-hidden="true">
             <span className={styles.icon} />
@@ -494,8 +502,8 @@ export function Frame() {
             <Link
               className={styles.settingsButton}
               to={person.systemAdmin ? "/settings" : `/sites/${here?.siteId ?? ""}/settings`}
-              aria-label="Settings"
-              title="Settings"
+              aria-label={t("frame.settings")}
+              title={t("frame.settings")}
             >
               <svg className={styles.cog} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path
@@ -530,26 +538,26 @@ export function Frame() {
                 {person.twoStepMove === "offered" ? (
                   // T-104d (D-220): moving from emailed codes to an app.
                   <MenuItem id="two-step" className={styles.menuItem}>
-                    Use an authenticator app
+                    {t("frame.two_step_use_app")}
                   </MenuItem>
                 ) : null}
                 {person.twoStepMove !== "offered" && (person.twoStepSetUp?.length ?? 0) > 0 ? (
                   // S-318 (D-380): with Password only ticked, nobody is asked at sign-in.
                   <MenuItem id="two-step" className={styles.menuItem}>
-                    Set up two-step sign-in
+                    {t("frame.two_step_set_up")}
                   </MenuItem>
                 ) : null}
                 <MenuItem id="claude-connections" className={styles.menuItem}>
-                  Claude connections
+                  {t("frame.claude_connections")}
                 </MenuItem>
                 <MenuItem id="language" className={styles.menuItem}>
                   {t("language.menu")}
                 </MenuItem>
                 <MenuItem id="sign-out" className={styles.menuItem}>
-                  Sign out
+                  {t("frame.sign_out")}
                 </MenuItem>
                 <MenuItem id="sign-out-others" className={styles.menuItem}>
-                  Sign out everywhere else
+                  {t("frame.sign_out_others")}
                 </MenuItem>
               </Menu>
             </Popover>
@@ -560,23 +568,22 @@ export function Frame() {
           {person.systemAdmin ? <UpdateNotice /> : null}
           {person.secondStepAlerts !== undefined && person.secondStepAlerts.recent > 0 ? (
             <Note tone="amber">
-              Someone typed wrong two-step codes for your account{" "}
-              {person.secondStepAlerts.recent === 1
-                ? "once"
-                : `${String(person.secondStepAlerts.recent)} times`}{" "}
-              in the last 30 days
-              {person.secondStepAlerts.lastAt === null
-                ? ""
-                : ` (last ${new Date(person.secondStepAlerts.lastAt).toLocaleString()})`}
-              . If it wasn&apos;t you, your password may be known to someone else: sign out, choose
-              a new password with &quot;Forgot your password?&quot; and tell your system manager.
+              {t("frame.second_step_alert", {
+                recent: person.secondStepAlerts.recent,
+                last:
+                  person.secondStepAlerts.lastAt === null
+                    ? ""
+                    : t("frame.second_step_alert_last", {
+                        when: new Date(person.secondStepAlerts.lastAt).toLocaleString(),
+                      }),
+              })}
             </Note>
           ) : null}
           <div aria-live="polite">
             {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
             {status?.retry === undefined ? null : (
               <Button variant="secondary" onPress={status.retry}>
-                Try again
+                {t("frame.try_again")}
               </Button>
             )}
           </div>
@@ -589,7 +596,7 @@ export function Frame() {
               workKept={kept}
             />
           ) : here !== undefined && locked === undefined && !kept ? (
-            <p role="status">Loading…</p>
+            <p role="status">{t("frame.loading")}</p>
           ) : null}
           {here === undefined || locked === false || kept ? (
             // Always in this wrapper, so the screens are the same ones
