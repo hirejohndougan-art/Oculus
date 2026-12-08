@@ -57,6 +57,13 @@ type Fields =
 type Text = Record<Fields, string>;
 
 /** Today on this computer's calendar (not UTC: a US evening is still today). */
+const PART_STATE_LABELS: Readonly<Record<string, string>> = {
+  draft: "draft",
+  ready_for_review: "waiting for review",
+  published: "published",
+  withdrawn: "withdrawn",
+};
+
 const today = (): string => {
   const d = new Date();
   const two = (n: number) => String(n).padStart(2, "0");
@@ -368,6 +375,33 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
           />
         ) : null}
       </section>
+      {view !== undefined && ((view.parts ?? []).length > 0 || (view.partsNotShown ?? 0) > 0) ? (
+        <section aria-labelledby="deaccession-parts">
+          <h2 id="deaccession-parts">Parts and scans</h2>
+          <p>
+            Records filed under these records, or scans of them, that this deaccession doesn&apos;t
+            name. They stay in the collection. While one is published or waiting for review, it
+            can&apos;t be approved or completed: name it here (before approval), withdraw it or move
+            it elsewhere first.
+          </p>
+          {view.partsOpen === true ? (
+            <Note tone="amber">A part or scan is published or waiting for review.</Note>
+          ) : null}
+          <ul>
+            {(view.parts ?? []).map((p) => (
+              <li key={p.recordId}>
+                {p.title || p.recordId} ({p.via === "scan" ? "a scan" : "a part"} of{" "}
+                {nameOf(p.underId)}, {PART_STATE_LABELS[p.workflowState] ?? p.workflowState})
+              </li>
+            ))}
+          </ul>
+          {(view.partsNotShown ?? 0) > 0 ? (
+            <p>
+              {`And ${String(view.partsNotShown)} more that you can't see or that don't fit here.`}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
       {view !== undefined && proposing ? (
         <section aria-labelledby="deaccession-decision">
           <h2 id="deaccession-decision">The decision</h2>

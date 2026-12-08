@@ -347,3 +347,82 @@ export async function countDeaccessions(
     WHERE organization_id = ${organizationId}::uuid`);
   return row?.n ?? 0;
 }
+
+/** The most parts and scans `deaccessionParts` lists (S-312). */
+export const MAX_DEACCESSION_PARTS = 500;
+
+/** A part or scan of a named record that the deaccession doesn't name (S-312). */
+export interface DeaccessionPartRow {
+  readonly recordId: string;
+  /** The named record it is filed under or scans, however far down. */
+  readonly underId: string;
+  /** A scan (it represents a record) or a part (filed under one). */
+  readonly via: "part" | "scan";
+  readonly workflowState: string;
+  /** Its home site, for the reader's own checks (null: none). */
+  readonly siteId: string | null;
+  /** Published or waiting for review: completing is refused while one is (0393). */
+  readonly open: boolean;
+}
+
+/**
+ * The parts filed under `recordIds` (`parent_id`, all the way down) and the
+ * scans of them (`represents_id`, and theirs) that aren't among
+ * `recordIds` themselves, open ones first, at most
+ * `MAX_DEACCESSION_PARTS` (`more` says there were others). The same walk
+ * the database's completion check makes (0393). STAFF ONLY: the service
+ * decides which of them a person may see.
+ */
+export async function deaccessionParts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+): Promise<{ readonly parts: readonly DeaccessionPartRow[]; readonly more: boolean }> {
+  const ids = [...new Set(recordIds)].filter((id) => isRecordId(id)).slice(0, 200);
+  if (!isOrganizationId(organizationId) || ids.length === 0) {
+    return Object.freeze({ parts: Object.freeze([]), more: false });
+  }
+  const rows = await db.rows<{
+    id: string;
+    under: string;
+    via: "part" | "scan";
+    state: string;
+    site_id: string | null;
+  }>(sql`
+    WITH RECURSIVE below(id, under) AS (
+      SELECT r.id, coalesce(
+               CASE WHEN r.parent_id = ANY(${ids}::uuid[]) THEN r.parent_id END,
+               r.represents_id)
+      FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid
+        AND (r.parent_id = ANY(${ids}::uuid[]) OR r.represents_id = ANY(${ids}::uuid[]))
+      UNION
+      SELECT r.id, b.under FROM public.records r JOIN below b
+        ON r.organization_id = ${organizationId}::uuid
+       AND (r.parent_id = b.id OR r.represents_id = b.id)
+    ), one AS (
+      SELECT DISTINCT ON (b.id) b.id, b.under FROM below b ORDER BY b.id, b.under
+    )
+    SELECT r.id::text AS id, o.under::text AS under,
+           CASE WHEN r.represents_id IS NOT NULL THEN 'scan' ELSE 'part' END AS via,
+           r.workflow_state AS state, r.site_id::text AS site_id
+    FROM one o JOIN public.records r
+      ON r.organization_id = ${organizationId}::uuid AND r.id = o.id
+    WHERE NOT (r.id = ANY(${ids}::uuid[]))
+    ORDER BY (r.workflow_state IN ('published', 'ready_for_review')) DESC, r.id
+    LIMIT ${MAX_DEACCESSION_PARTS + 1}`);
+  const parts = rows.slice(0, MAX_DEACCESSION_PARTS).map((r) =>
+    Object.freeze({
+      recordId: r.id,
+      underId: r.under,
+      via: r.via,
+      workflowState: r.state,
+      siteId: r.site_id,
+      open: r.state === "published" || r.state === "ready_for_review",
+    }),
+  );
+  return Object.freeze({
+    parts: Object.freeze(parts),
+    more: rows.length > MAX_DEACCESSION_PARTS,
+  });
+}

@@ -66,9 +66,11 @@ export {
 export type { ExitSaveOutcome, StoredExit, StoredExitVersion } from "./exits.js";
 export {
   MAX_DEACCESSIONS,
+  MAX_DEACCESSION_PARTS,
   MAX_DEACCESSION_VERSIONS,
   countDeaccessions,
   deaccessionChecks,
+  deaccessionParts,
   deaccessionsOfRecord,
   insertDeaccession,
   readDeaccession,
@@ -78,6 +80,7 @@ export {
 } from "./deaccessions.js";
 export type {
   DeaccessionCheckRow,
+  DeaccessionPartRow,
   DeaccessionSaveOutcome,
   StoredDeaccession,
   StoredDeaccessionVersion,
