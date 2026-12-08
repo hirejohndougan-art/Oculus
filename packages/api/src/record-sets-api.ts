@@ -7,9 +7,16 @@
  * new), `DELETE /api/sets/:id?version=N` (the owner's own). A set the person
  * may not see answers 404. Loaded on first use (staff-api.ts `RECORD_SET_ROUTES`).
  *
+ * Batch editing a set (T-147b, record-batch.ts): `POST /api/sets/:id/batch-edit/preview`
+ * `{ edits, after? }` (a page of the set's records with what would change),
+ * `POST /api/sets/:id/batch-edit/apply` `{ edits, records: [{ id, version }], reason? }`
+ * (each saved through the ordinary save, or proposed where review holds it),
+ * `POST /api/sets/:id/batch-edit/undo` `{ steps, reason?, confirmMadePublic? }`.
+ *
  * STAFF ONLY. Every value in a reply is data.
  */
 import type { RecordService } from "@oculus/service";
+import { applyBatchEdit, previewBatchEdit, undoBatchEdit } from "./record-batch.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -80,6 +87,25 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
         return { set: result.value };
       }),
     },
+    ...(
+      [
+        // A preview reads and dry-runs up to ten records: the write bucket, not "check".
+        ["preview", "write", previewBatchEdit],
+        ["apply", "write", applyBatchEdit],
+        ["undo", "write", undoBatchEdit],
+      ] as const
+    ).map(([step, bucket, work]): OculusRoute => ({
+      method: "POST",
+      path: `/api/sets/:id/batch-edit/${step}`,
+      handler: signedIn(bucket, true, async (request, reply, { context }) => {
+        const result = await work(service, context, request.params.id ?? "", objectBody(request));
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    })),
     {
       method: "DELETE",
       path: "/api/sets/:id",

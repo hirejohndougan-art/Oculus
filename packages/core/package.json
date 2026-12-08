@@ -24,6 +24,10 @@
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
     },
+    "./batch-edit": {
+      "types": "./dist/batch-edit.d.ts",
+      "import": "./dist/batch-edit.js"
+    },
     "./intakes": {
       "types": "./dist/intakes.d.ts",
       "import": "./dist/intakes.js"

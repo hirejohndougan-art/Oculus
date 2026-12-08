@@ -1,0 +1,268 @@
+/**
+ * Batch editing of a set's records (roadmap T-147b, D-353): what one batch
+ * does to each record's fields, checked here and worked out per record
+ * without touching anything. Saving is never done here: each changed record
+ * goes through the ordinary record save (its checks, version, change log and
+ * the approval step), one record at a time.
+ *
+ * An edit names one field by key and does one of four things:
+ * - `set`: the field holds `value` (any value a field may hold);
+ * - `clear`: the field holds nothing;
+ * - `add`: `value` is added to the field's list (once: a value already in it
+ *   isn't added again); an empty field becomes a list of it; a field holding
+ *   one value that isn't a list is left alone and reported (`not_a_list`);
+ * - `replace`: every `find` in the field's text (its own text, or the text
+ *   values of its list) becomes `value`, exactly as typed, case and all;
+ *   refused for a record (`too_long`) when the field's text would pass
+ *   `MAX_REPLACED_CHARS`.
+ *
+ * Whether the result fits the record's template is the save's question: the
+ * preview shows the change, and a save the checks refuse changes nothing.
+ */
+import { type Issue, type Validated } from "./issues.js";
+import { IssueList, readPlainData, type JsonValue } from "./plain-data.js";
+
+/** The most edits one batch makes to each record. */
+export const MAX_BATCH_EDITS = 10;
+/** The most records one call previews or saves (a shared host's request). */
+export const MAX_BATCH_RECORDS = 25;
+/** The most records one preview shows (each read and dry-run saved). */
+export const MAX_BATCH_PREVIEW = 10;
+/**
+ * The most text a field may hold after `replace` (every text value in it
+ * added together): a short find and a long replacement can't blow a field up.
+ */
+export const MAX_REPLACED_CHARS = 200_000;
+/** The longest text `replace` looks for. */
+export const MAX_BATCH_FIND = 1_000;
+
+export type BatchEditOperation = "set" | "clear" | "add" | "replace";
+
+export type BatchFieldEdit =
+  | { readonly field: string; readonly op: "set"; readonly value: JsonValue }
+  | { readonly field: string; readonly op: "clear" }
+  | { readonly field: string; readonly op: "add"; readonly value: JsonValue }
+  | {
+      readonly field: string;
+      readonly op: "replace";
+      readonly find: string;
+      readonly value: string;
+    };
+
+/** One field's change on one record. */
+export interface BatchFieldChange {
+  readonly field: string;
+  readonly before: JsonValue | null;
+  readonly after: JsonValue | null;
+}
+
+/** What a batch does to one record's fields. */
+export interface BatchRecordOutcome {
+  /** The fields after every edit (the record's own object when nothing changed). */
+  readonly fields: Readonly<Record<string, JsonValue>>;
+  /** The fields that change, in the order of the edits. */
+  readonly changes: readonly BatchFieldChange[];
+  /** Edits that couldn't apply to this record (`not_a_list`); the others still do. */
+  readonly notices: readonly Issue[];
+}
+
+const FIELD_KEY = /^[a-z][a-z0-9_]{0,63}$/;
+const OPS: ReadonlySet<string> = new Set(["set", "clear", "add", "replace"]);
+/** A value an edit sets or adds: the limits of one record's field, made smaller. */
+const VALUE_LIMITS = {
+  maxDepth: 8,
+  maxValues: 500,
+  maxStringLength: 100_000,
+  maxKeyLength: 200,
+  maxTotalChars: 200_000,
+} as const;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Checks a batch's edits as sent: a list of 1 to `MAX_BATCH_EDITS`
+ * `{ field, op, value?, find? }`, each field named once. Never throws.
+ */
+export function validateBatchEdits(input: unknown): Validated<readonly BatchFieldEdit[]> {
+  const issues = new IssueList();
+  if (!Array.isArray(input) || input.length === 0 || input.length > MAX_BATCH_EDITS) {
+    issues.add(
+      [],
+      "invalid_edits",
+      `A batch makes 1 to ${String(MAX_BATCH_EDITS)} edits: [{ field, op, value?, find? }].`,
+    );
+    return { ok: false, issues: issues.items };
+  }
+  const edits: BatchFieldEdit[] = [];
+  const seen = new Set<string>();
+  input.forEach((raw: unknown, i) => {
+    if (!isObject(raw)) {
+      issues.add([i], "invalid_edit", "An edit is { field, op, value?, find? }.");
+      return;
+    }
+    for (const key of Object.keys(raw)) {
+      if (!["field", "op", "value", "find"].includes(key)) {
+        issues.add([i, key], "unknown_property", "Not a property of an edit.");
+      }
+    }
+    const field = raw.field;
+    const op = raw.op;
+    if (typeof field !== "string" || !FIELD_KEY.test(field)) {
+      issues.add([i, "field"], "invalid_field", "The field is a field key, such as `subjects`.");
+      return;
+    }
+    if (seen.has(field)) {
+      issues.add([i, "field"], "field_twice", "Each field is edited once in a batch.");
+      return;
+    }
+    seen.add(field);
+    if (typeof op !== "string" || !OPS.has(op)) {
+      issues.add([i, "op"], "invalid_op", "The op is set, clear, add or replace.");
+      return;
+    }
+    const has = (key: string): boolean => Object.prototype.hasOwnProperty.call(raw, key);
+    if (op === "clear") {
+      if (has("value") || has("find")) {
+        issues.add([i], "invalid_edit", "Clearing a field takes no value.");
+        return;
+      }
+      edits.push({ field, op });
+      return;
+    }
+    if (op === "replace") {
+      const find = raw.find;
+      const value = raw.value;
+      if (typeof find !== "string" || find === "" || find.length > MAX_BATCH_FIND) {
+        issues.add(
+          [i, "find"],
+          "invalid_find",
+          `Replace looks for text of 1 to ${String(MAX_BATCH_FIND)} characters.`,
+        );
+        return;
+      }
+      if (typeof value !== "string" || value.length > MAX_BATCH_FIND) {
+        issues.add(
+          [i, "value"],
+          "invalid_value",
+          `Replace puts text of at most ${String(MAX_BATCH_FIND)} characters in its place.`,
+        );
+        return;
+      }
+      edits.push({ field, op, find, value });
+      return;
+    }
+    if (has("find")) {
+      issues.add([i, "find"], "invalid_edit", "Only replace looks for text.");
+      return;
+    }
+    if (!has("value")) {
+      issues.add([i, "value"], "value_required", "Setting or adding a value needs the value.");
+      return;
+    }
+    const value = readPlainData(raw.value, [i, "value"], VALUE_LIMITS, issues);
+    if (value === undefined) return;
+    if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) {
+      issues.add([i, "value"], "empty_value", "To empty a field, clear it.");
+      return;
+    }
+    edits.push(op === "set" ? { field, op, value } : { field, op: "add", value });
+  });
+  if (issues.count > 0) return { ok: false, issues: issues.items };
+  return { ok: true, value: Object.freeze(edits) };
+}
+
+/** Two plain values the same (object keys in any order). */
+function same(a: JsonValue, b: JsonValue): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    const bl = b as readonly JsonValue[];
+    return (a as readonly JsonValue[]).every((v, i) => same(v, bl[i] as JsonValue));
+  }
+  if (isObject(a) && isObject(b)) {
+    const ka = Object.keys(a);
+    if (ka.length !== Object.keys(b).length) return false;
+    const ob = b as Readonly<Record<string, JsonValue>>;
+    return ka.every(
+      (k) =>
+        Object.prototype.hasOwnProperty.call(b, k) &&
+        same((a as Readonly<Record<string, JsonValue>>)[k] as JsonValue, ob[k] as JsonValue),
+    );
+  }
+  return false;
+}
+
+/**
+ * What `edits` do to `fields` (a record's own fields). Pure: `fields` is
+ * never changed; when nothing changes, it is returned as it was.
+ */
+export function applyBatchEdits(
+  fields: Readonly<Record<string, JsonValue>>,
+  edits: readonly BatchFieldEdit[],
+): BatchRecordOutcome {
+  const next = new Map<string, JsonValue>(Object.entries(fields));
+  const changes: BatchFieldChange[] = [];
+  const notices: Issue[] = [];
+  for (const edit of edits) {
+    const before = next.get(edit.field);
+    let after: JsonValue | undefined = before;
+    switch (edit.op) {
+      case "set":
+        after = edit.value;
+        break;
+      case "clear":
+        after = undefined;
+        break;
+      case "add":
+        if (before === undefined) after = [edit.value];
+        else if (!Array.isArray(before)) {
+          notices.push({
+            path: [edit.field],
+            code: "not_a_list",
+            message: "This field holds one value, not a list: nothing was added.",
+          });
+        } else if (!(before as readonly JsonValue[]).some((v) => same(v, edit.value))) {
+          after = [...(before as readonly JsonValue[]), edit.value];
+        }
+        break;
+      case "replace": {
+        const texts =
+          typeof before === "string"
+            ? [before]
+            : Array.isArray(before)
+              ? (before as readonly JsonValue[]).filter((v): v is string => typeof v === "string")
+              : [];
+        // The length the field's text would have, worked out before any of it is built.
+        let total = 0;
+        for (const t of texts) {
+          total +=
+            t.length + (t.split(edit.find).length - 1) * (edit.value.length - edit.find.length);
+        }
+        if (total > MAX_REPLACED_CHARS) {
+          notices.push({
+            path: [edit.field],
+            code: "too_long",
+            message: "Replacing here would make this field's text too long: nothing was replaced.",
+          });
+          break;
+        }
+        const swap = (v: JsonValue): JsonValue =>
+          typeof v === "string" ? v.split(edit.find).join(edit.value) : v;
+        if (typeof before === "string") after = swap(before);
+        else if (Array.isArray(before)) after = (before as readonly JsonValue[]).map(swap);
+        break;
+      }
+    }
+    if (after === "" || (Array.isArray(after) && after.length === 0)) after = undefined;
+    const unchanged =
+      after === undefined ? before === undefined : before !== undefined && same(before, after);
+    if (unchanged) continue;
+    if (after === undefined) next.delete(edit.field);
+    else next.set(edit.field, after);
+    changes.push({ field: edit.field, before: before ?? null, after: after ?? null });
+  }
+  if (changes.length === 0) return { fields, changes: [], notices };
+  return { fields: Object.fromEntries(next), changes, notices };
+}
