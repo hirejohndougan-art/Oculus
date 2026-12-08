@@ -169,14 +169,12 @@ export function intakeOperations(run: Runner): IntakeOperations {
    * may see that record (`records.view` or `donors.view` on its home site;
    * review of T-168a), as accessions hide what is out of sight.
    */
-  async function viewOf(
+  async function shown(
     tx: Queryable,
     org: OrganizationId,
     access: Access,
     raw: Intake,
-    stored: StoredIntake,
-    day: string,
-  ): Promise<IntakeView> {
+  ): Promise<Intake> {
     const sees = async (id: RecordId | undefined): Promise<boolean> => {
       if (id === undefined || access.systemManager) return true;
       const place = await readRecordPlace(tx, org, id);
@@ -211,6 +209,18 @@ export function intakeOperations(run: Runner): IntakeOperations {
       ...(depositor === undefined ? {} : { depositor }),
       objects: Object.freeze(objects),
     });
+    return intake;
+  }
+
+  async function viewOf(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    raw: Intake,
+    stored: StoredIntake,
+    day: string,
+  ): Promise<IntakeView> {
+    const intake = await shown(tx, org, access, raw);
     return Object.freeze({
       intake,
       version: stored.version,
@@ -435,7 +445,8 @@ export function intakeOperations(run: Runner): IntakeOperations {
           versions.push(
             Object.freeze({
               version: v.version,
-              intake: d.value,
+              // Each version hides what the current view hides (review of T-168b1).
+              intake: await shown(tx, org, got.access, d.value),
               savedBy: v.savedBy,
               savedAt: v.savedAt,
             }),

@@ -382,6 +382,20 @@ export async function deleteRecord(
         ),
       );
     }
+    // Exits (T-168b1, D-354): a record an exit names (an object, its
+    // recipient or who authorised it) is kept; the foreign key would refuse anyway.
+    const [inExit] = await db.rows<{ named: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM public.exit_records
+                     WHERE organization_id = ${org}::uuid AND record_id = ${recordId}::uuid) AS named`);
+    if (inExit?.named === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_exit",
+          "An object exit names this record. Take it off the exit first (an exit you can't open: ask someone who works with donors).",
+        ),
+      );
+    }
     // Reading-room requests (T-198b, D-352): the foreign key would refuse
     // anyway; said first, naming no researcher.
     if (await readingRoomUses(db, org, recordId)) {

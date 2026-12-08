@@ -186,6 +186,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Intakes (T-168a, D-351): made and changed, never deleted. The records
   // they name and their history are the migration's trigger's.
   intakes: ["INSERT", "UPDATE"],
+  // Object exits (T-168b1, D-354): made and changed, never deleted. The
+  // records they name and their history are the migration's trigger's.
+  exits: ["INSERT", "UPDATE"],
   // Deaccessions (T-146a, D-339): made and changed, never deleted. The
   // records they name and their history are the migration's trigger's.
   deaccessions: ["INSERT", "UPDATE"],

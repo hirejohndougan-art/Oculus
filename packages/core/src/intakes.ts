@@ -148,7 +148,8 @@ const LIMITS = {
     20_000 + (2 * MAX_INTAKE_LINE + MAX_STORAGE_NOTE_LENGTH + 100) * MAX_INTAKE_OBJECTS,
 } as const;
 
-const ONE_LINE_BREAKS = /[\t\n\r\u2028\u2029]/;
+/** Shared with exits (T-168b1). */
+export const ONE_LINE_BREAKS = /[\t\n\r\u2028\u2029]/;
 
 export function newIntakeId(): IntakeId {
   return randomUUID() as IntakeId;
@@ -163,7 +164,8 @@ export function intakeNumberKey(number: string): string {
   return fold(number);
 }
 
-function checkLine(
+/** Shared with exits (T-168b1). */
+export function checkLine(
   value: JsonValue | undefined,
   path: readonly (string | number)[],
   what: string,
@@ -191,7 +193,8 @@ function checkLine(
   if (ONE_LINE_BREAKS.test(value)) issues.add(path, "line_break", `The ${what} is one line.`);
 }
 
-function checkNote(
+/** Shared with exits (T-168b1). */
+export function checkNote(
   value: JsonValue | undefined,
   path: readonly (string | number)[],
   what: string,
@@ -209,7 +212,8 @@ function checkNote(
   }
 }
 
-function checkDay(
+/** Shared with exits (T-168b1). */
+export function checkDay(
   value: JsonValue | undefined,
   path: readonly (string | number)[],
   required: boolean,
@@ -231,7 +235,8 @@ function plainObject(
     : undefined;
 }
 
-function checkParty(value: JsonValue | undefined, path: string, issues: IssueList): void {
+/** Shared with exits (T-168b1). */
+export function checkParty(value: JsonValue | undefined, path: string, issues: IssueList): void {
   if (value === undefined) return;
   const p = plainObject(value);
   if (p === undefined) {
@@ -252,7 +257,8 @@ function checkParty(value: JsonValue | undefined, path: string, issues: IssueLis
   checkLine(p.name, [path, "name"], "name", false, issues);
 }
 
-function checkObject(o: JsonValue, i: number, seen: Set<string>, issues: IssueList): void {
+/** Shared with exits (T-168b1). */
+export function checkObject(o: JsonValue, i: number, seen: Set<string>, issues: IssueList): void {
   const at = ["objects", i];
   const entry = plainObject(o);
   if (entry === undefined) {

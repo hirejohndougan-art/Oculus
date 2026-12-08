@@ -287,6 +287,8 @@ describe("storage stays staff-only", () => {
       // Deaccessions are staff-only too (T-146a, D-339).
       "deaccessions.ts",
       "exhibitions.ts",
+      // Object exits are staff-only too (T-168b1, D-354).
+      "exits.ts",
       // Gifts, memberships and volunteers are staff-only too (T-142b,
       // T-142c, T-142e, D-338): added here when E2 found main failing.
       "gifts.ts",

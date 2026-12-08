@@ -53,6 +53,18 @@ export {
 } from "./intakes.js";
 export type { IntakeSaveOutcome, StoredIntake, StoredIntakeVersion } from "./intakes.js";
 export {
+  MAX_EXITS,
+  MAX_EXIT_VERSIONS,
+  countExits,
+  exitsOfRecord,
+  insertExit,
+  readExit,
+  readExitHistory,
+  readExits,
+  updateExit,
+} from "./exits.js";
+export type { ExitSaveOutcome, StoredExit, StoredExitVersion } from "./exits.js";
+export {
   MAX_DEACCESSIONS,
   MAX_DEACCESSION_VERSIONS,
   countDeaccessions,

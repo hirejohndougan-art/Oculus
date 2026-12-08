@@ -1,0 +1,512 @@
+/**
+ * Object exit through the service (T-168b1, D-354; core: exits.ts; db:
+ * exits.ts, 0392). Loaded on demand.
+ *
+ * **Who.** As intakes (D-351): an exit belongs to the site it leaves.
+ * Reading takes `donors.view` there, changing it `donors.edit`: recipients
+ * are donor data. Another site's exit, another organization's and a missing
+ * one answer alike (`unknown_exit`). The records it names (the recipient's
+ * and authoriser's agent records, the catalogued objects) are checked as an
+ * intake's: a newly named one takes `donors.edit` on its home site; ones
+ * the stored exit names already stay; a reader sees a named record's ID only
+ * when they may see that record. The intake it returns must be one the
+ * person may read (`donors.view` on its site); a reader who can't see that
+ * intake isn't told its ID. A save checks the stored version first, and the
+ * person must be allowed on the site before and after.
+ *
+ * The storage move each object makes is T-168b2's.
+ *
+ * STAFF ONLY: nothing here is ever public. Exits are never deleted.
+ */
+import {
+  grantPermissions,
+  holdsForWholeCatalog,
+  isRecordId,
+  issue,
+  type Access,
+  type Issue,
+  type OrganizationId,
+  type RecordId,
+  type RolePermission,
+  type SiteId,
+} from "@oculus/core";
+// Its own entry point, so one-request start-up never loads it (D-273).
+import {
+  exitNumberKey,
+  exitOverdue,
+  isExitId,
+  newExitId,
+  validateExit,
+  type ObjectExit,
+} from "@oculus/core/exits";
+import { validateIntake } from "@oculus/core/intakes";
+import { readRecordPlace, sql, type Queryable } from "@oculus/db";
+import {
+  MAX_EXITS,
+  countExits,
+  exitsOfRecord,
+  insertExit,
+  readExit,
+  readExitHistory,
+  readExits,
+  readIntake,
+  updateExit,
+  type StoredExit,
+} from "@oculus/db/on-demand";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import type { Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** An exit as staff see it. */
+export interface ExitView {
+  readonly exit: ObjectExit;
+  readonly version: number;
+  readonly updatedAt: string;
+  /** Open and past its return date, on the organization's day. */
+  readonly overdue: boolean;
+}
+
+export interface ExitVersion {
+  readonly version: number;
+  readonly exit: ObjectExit;
+  readonly savedBy: string;
+  readonly savedAt: string;
+}
+
+export interface ExitOperations {
+  /** Every exit of the sites where the person holds `donors.view`, newest first. */
+  listExits(context: unknown): Promise<ServiceResult<readonly ExitView[]>>;
+  readExit(context: unknown, exitId: unknown): Promise<ServiceResult<ExitView>>;
+  /**
+   * Saves an exit: a new one when `exitId` is null (expected version 0;
+   * the service gives it its ID and organization), otherwise the whole
+   * exit again at `expectedVersion`.
+   */
+  saveExit(
+    context: unknown,
+    exitId: unknown,
+    exit: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<ExitView>>;
+  exitHistory(context: unknown, exitId: unknown): Promise<ServiceResult<readonly ExitVersion[]>>;
+  /** The exits naming a record the person may view, on sites where they hold `donors.view`. */
+  recordExits(context: unknown, recordId: unknown): Promise<ServiceResult<readonly ExitView[]>>;
+}
+
+type Refusal = ServiceRefusal;
+
+function refusal(path: (string | number)[], code: string, message: string): Refusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN = (): Refusal => refusal(["exitId"], "unknown_exit", "There is no such exit here.");
+const UNKNOWN_RECORD = (path: (string | number)[]): Refusal =>
+  refusal(path, "unknown_record", "There is no such record here.");
+const CONFLICT = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "version_conflict",
+    "It was saved by someone else since you opened it. Read it again.",
+  );
+const BAD_VERSION = (): Refusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "invalid_version",
+    "Give the version you edited (a whole number; 0 for a new one) as expectedVersion.",
+  );
+
+function prefixed(issues: readonly Issue[]): Refusal {
+  return {
+    ok: false,
+    issues: issues.map((i) => issue(["exit", ...i.path], i.code, i.message)),
+  };
+}
+
+/** The sites where the person holds `permission` for the whole catalog, or "all". */
+function sitesWith(access: Access, permission: RolePermission): "all" | readonly string[] {
+  if (access.systemManager) return "all";
+  const sites = new Set<string>();
+  for (const g of access.grants) {
+    if (g.scope !== null || !grantPermissions(g).includes(permission)) continue;
+    if (g.siteId === null) return "all";
+    sites.add(g.siteId);
+  }
+  return [...sites];
+}
+
+function readStored(stored: StoredExit): ObjectExit | undefined {
+  const valid = validateExit(stored.definition);
+  return valid.ok ? valid.value : undefined;
+}
+
+export function exitOperations(run: Runner): ExitOperations {
+  async function accessOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+  ): Promise<{ ok: true; access: Access; userId: string } | Refusal> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    return { ok: true, access: access.value, userId: access.userId };
+  }
+
+  const may = (
+    access: Access,
+    permission: "donors.view" | "donors.edit",
+    siteId: string,
+  ): boolean => access.systemManager || holdsForWholeCatalog(access, permission, siteId as SiteId);
+
+  async function today(tx: Queryable, org: OrganizationId): Promise<string> {
+    const [row] = await tx.rows<{ today: string | null }>(
+      sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+    );
+    return row?.today ?? new Date().toISOString().slice(0, 10);
+  }
+
+  /**
+   * The exit as this person sees it: a named record's ID only when they
+   * may see that record (`records.view` or `donors.view` on its home site;
+   * as intakes), and the intake it returns only when they may read it.
+   */
+  async function shown(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    raw: ObjectExit,
+  ): Promise<ObjectExit> {
+    const sees = async (id: RecordId | undefined): Promise<boolean> => {
+      if (id === undefined || access.systemManager) return true;
+      const place = await readRecordPlace(tx, org, id);
+      return (
+        place?.siteId != null &&
+        (holdsForWholeCatalog(access, "records.view", place.siteId) ||
+          holdsForWholeCatalog(access, "donors.view", place.siteId))
+      );
+    };
+    const party = async (p: ObjectExit["recipient"]): Promise<ObjectExit["recipient"]> => {
+      if (p === undefined || (await sees(p.recordId))) return p;
+      return Object.freeze(p.name === undefined ? {} : { name: p.name });
+    };
+    const objects = [];
+    for (const o of raw.objects) {
+      if (await sees(o.recordId)) objects.push(o);
+      else {
+        objects.push(
+          Object.freeze({
+            description: o.description,
+            ...(o.count === undefined ? {} : { count: o.count }),
+            ...(o.condition === undefined ? {} : { condition: o.condition }),
+          }),
+        );
+      }
+    }
+    const recipient = await party(raw.recipient);
+    const authorisedBy = await party(raw.authorisedBy);
+    // The intake it returns, only when the reader may read that intake.
+    let hideIntake = false;
+    if (raw.intakeId !== undefined && !access.systemManager) {
+      const linked = await readIntake(tx, org, raw.intakeId);
+      const intake = linked === undefined ? undefined : validateIntake(linked.definition);
+      hideIntake = !(intake?.ok === true && may(access, "donors.view", intake.value.siteId));
+    }
+    const { intakeId: _intakeId, ...rest } = raw;
+    const exit: ObjectExit = Object.freeze({
+      ...(hideIntake ? rest : raw),
+      ...(recipient === undefined ? {} : { recipient }),
+      ...(authorisedBy === undefined ? {} : { authorisedBy }),
+      objects: Object.freeze(objects),
+    });
+    return exit;
+  }
+
+  async function viewOf(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    raw: ObjectExit,
+    stored: StoredExit,
+    day: string,
+  ): Promise<ExitView> {
+    const exit = await shown(tx, org, access, raw);
+    return Object.freeze({
+      exit,
+      version: stored.version,
+      updatedAt: stored.updatedAt,
+      overdue: exitOverdue(exit, day),
+    });
+  }
+
+  /** The records a candidate names exist here, are of the right kind, and the person may view them. */
+  async function checkRecords(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    exit: ObjectExit,
+    before: ObjectExit | undefined,
+  ): Promise<Refusal | undefined> {
+    // Records the stored exit names already stay as they are, whoever
+    // named them (as intakes, review of T-168a); a newly named one is checked.
+    const already = new Set<string>(
+      before === undefined
+        ? []
+        : [
+            before.recipient?.recordId,
+            before.authorisedBy?.recordId,
+            ...before.objects.map((o) => o.recordId),
+          ].filter((id): id is RecordId => id !== undefined),
+    );
+    const named: [RecordId, (string | number)[], "agent" | "object"][] = [];
+    if (exit.recipient?.recordId !== undefined) {
+      named.push([exit.recipient.recordId, ["exit", "recipient", "recordId"], "agent"]);
+    }
+    if (exit.authorisedBy?.recordId !== undefined) {
+      named.push([exit.authorisedBy.recordId, ["exit", "authorisedBy", "recordId"], "agent"]);
+    }
+    exit.objects.forEach((o, i) => {
+      if (o.recordId !== undefined) {
+        named.push([o.recordId, ["exit", "objects", i, "recordId"], "object"]);
+      }
+    });
+    for (const [id, path, role] of named) {
+      const place = await readRecordPlace(tx, org, id);
+      if (place === undefined) return UNKNOWN_RECORD(path);
+      // Naming a record keeps it from being deleted, so, as accessions do,
+      // a new one takes `donors.edit` on its home site (as intakes).
+      if (
+        !already.has(id) &&
+        !access.systemManager &&
+        (place.siteId === null || !holdsForWholeCatalog(access, "donors.edit", place.siteId))
+      ) {
+        return place.siteId !== null &&
+          (holdsForWholeCatalog(access, "records.view", place.siteId) ||
+            holdsForWholeCatalog(access, "donors.view", place.siteId))
+          ? refusal(path, "not_permitted", NOT_PERMITTED_MESSAGE)
+          : UNKNOWN_RECORD(path);
+      }
+      if (role === "agent" && place.kind !== "agent") {
+        return refusal(
+          path,
+          "not_an_agent",
+          "A recipient or who authorised it is a person, family or organization record.",
+        );
+      }
+      if (role === "object" && ["agent", "place", "event"].includes(place.kind)) {
+        return refusal(
+          path,
+          "not_an_object",
+          "An object is an object, archival unit or scan record.",
+        );
+      }
+    }
+    return undefined;
+  }
+
+  return {
+    listExits(context) {
+      return run("listExits", context, async (tx, who) => {
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        const sites = sitesWith(got.access, "donors.view");
+        if (sites !== "all" && sites.length === 0) return NOT_PERMITTED();
+        const day = await today(tx, who.organizationId);
+        const out: ExitView[] = [];
+        for (const stored of await readExits(tx, who.organizationId, sites)) {
+          const exit = readStored(stored);
+          if (exit !== undefined) {
+            out.push(await viewOf(tx, who.organizationId, got.access, exit, stored, day));
+          }
+        }
+        return { ok: true, value: Object.freeze(out.reverse()) };
+      });
+    },
+
+    readExit(context, exitId) {
+      return run("readExit", context, async (tx, who) => {
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        if (!isExitId(exitId)) return UNKNOWN();
+        const stored = await readExit(tx, who.organizationId, exitId);
+        const exit = stored === undefined ? undefined : readStored(stored);
+        if (stored === undefined || exit === undefined) return UNKNOWN();
+        if (!may(got.access, "donors.view", exit.siteId)) return UNKNOWN();
+        return {
+          ok: true,
+          value: await viewOf(
+            tx,
+            who.organizationId,
+            got.access,
+            exit,
+            stored,
+            await today(tx, who.organizationId),
+          ),
+        };
+      });
+    },
+
+    saveExit(context, exitId, input, options) {
+      return run("saveExit", context, async (tx, who) => {
+        const org = who.organizationId;
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        const editSites = sitesWith(got.access, "donors.edit");
+        if (editSites !== "all" && editSites.length === 0) return NOT_PERMITTED();
+        const expected = options.expectedVersion;
+        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0) {
+          return BAD_VERSION();
+        }
+        if (typeof input !== "object" || input === null || Array.isArray(input)) {
+          return refusal(["exit"], "not_an_object", "The exit is an object.");
+        }
+        const isNew = exitId === null;
+        if (isNew && expected !== 0) return BAD_VERSION();
+        if (!isNew && !isExitId(exitId)) return UNKNOWN();
+        let before: ObjectExit | undefined;
+        if (!isNew) {
+          const stored = await readExit(tx, org, exitId);
+          before = stored === undefined ? undefined : readStored(stored);
+          if (stored === undefined || before === undefined) return UNKNOWN();
+          if (!may(got.access, "donors.view", before.siteId)) return UNKNOWN();
+          if (!may(got.access, "donors.edit", before.siteId)) return NOT_PERMITTED();
+          if (stored.version !== expected) return CONFLICT();
+        } else if ((await countExits(tx, org)) >= MAX_EXITS) {
+          return refusal(
+            ["exit"],
+            "too_many",
+            `An organization keeps at most ${String(MAX_EXITS)} exits.`,
+          );
+        }
+        let named = input as Record<string, unknown>;
+        // An intake link the person isn't shown stays when they send the exit
+        // back without it (they can't have meant to drop what they never saw).
+        if (before?.intakeId !== undefined && !Object.hasOwn(named, "intakeId")) {
+          const linked = await readIntake(tx, org, before.intakeId);
+          const intake = linked === undefined ? undefined : validateIntake(linked.definition);
+          if (intake?.ok !== true || !may(got.access, "donors.view", intake.value.siteId)) {
+            named = { ...named, intakeId: before.intakeId };
+          }
+        }
+        for (const key of ["id", "organizationId"] as const) {
+          const own = Object.hasOwn(named, key) ? named[key] : undefined;
+          const wanted = key === "id" ? (isNew ? undefined : exitId) : org;
+          if (own !== undefined && own !== wanted) {
+            return refusal(["exit", key], "not_allowed", `Leave ${key} out: the service sets it.`);
+          }
+        }
+        const candidate = validateExit({
+          ...named,
+          id: isNew ? newExitId() : exitId,
+          organizationId: org,
+        });
+        if (!candidate.ok) return prefixed(candidate.issues);
+        const next = candidate.value;
+        if (!may(got.access, "donors.edit", next.siteId)) {
+          return refusal(["exit", "siteId"], "not_permitted", NOT_PERMITTED_MESSAGE);
+        }
+        const refused = await checkRecords(tx, org, got.access, next, before);
+        if (refused !== undefined) return refused;
+        // The intake it returns: one the person may read, unless the stored
+        // exit names it already (it stays, whoever named it).
+        if (next.intakeId !== undefined && next.intakeId !== before?.intakeId) {
+          const linked = await readIntake(tx, org, next.intakeId);
+          const intake = linked === undefined ? undefined : validateIntake(linked.definition);
+          if (intake?.ok !== true || !may(got.access, "donors.view", intake.value.siteId)) {
+            return refusal(["exit", "intakeId"], "unknown_intake", "There is no such intake here.");
+          }
+        }
+        const key = exitNumberKey(next.number);
+        const saved = isNew
+          ? await insertExit(tx, next, key, got.userId)
+          : await updateExit(tx, next, key, got.userId, expected);
+        if (!saved.ok) {
+          switch (saved.code) {
+            case "duplicate_number":
+              return refusal(
+                ["exit", "number"],
+                "duplicate_number",
+                "Another exit has this exit number.",
+              );
+            case "missing_record":
+              return UNKNOWN_RECORD(["exit"]);
+            case "retry":
+              return refusal(
+                ["exit"],
+                "retry",
+                "Someone else was saving at the same moment. Try again.",
+              );
+            case "refused":
+              return refusal(
+                ["exit"],
+                saved.constraint ?? "refused",
+                "The database refused this change.",
+              );
+            default:
+              return CONFLICT();
+          }
+        }
+        return {
+          ok: true,
+          value: await viewOf(tx, org, got.access, next, saved.value, await today(tx, org)),
+        };
+      });
+    },
+
+    exitHistory(context, exitId) {
+      return run("exitHistory", context, async (tx, who) => {
+        const org = who.organizationId;
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        if (!isExitId(exitId)) return UNKNOWN();
+        const stored = await readExit(tx, org, exitId);
+        const now = stored === undefined ? undefined : readStored(stored);
+        if (now === undefined) return UNKNOWN();
+        const versions: ExitVersion[] = [];
+        for (const v of await readExitHistory(tx, org, exitId)) {
+          const d = validateExit(v.definition);
+          if (!d.ok) continue;
+          versions.push(
+            Object.freeze({
+              version: v.version,
+              // Each version hides what the current view hides (review of T-168b1).
+              exit: await shown(tx, org, got.access, d.value),
+              savedBy: v.savedBy,
+              savedAt: v.savedAt,
+            }),
+          );
+        }
+        // Every site any version was received by must be one the person may read.
+        for (const site of new Set([now.siteId, ...versions.map((v) => v.exit.siteId)])) {
+          if (!may(got.access, "donors.view", site)) return UNKNOWN();
+        }
+        return { ok: true, value: Object.freeze(versions) };
+      });
+    },
+
+    recordExits(context, recordId) {
+      return run("recordExits", context, async (tx, who) => {
+        const org = who.organizationId;
+        const got = await accessOf(tx, who);
+        if (!got.ok) return got;
+        if (!isRecordId(recordId)) return UNKNOWN_RECORD(["recordId"]);
+        const place = await readRecordPlace(tx, org, recordId);
+        if (
+          place === undefined ||
+          (!got.access.systemManager &&
+            (place.siteId === null ||
+              (!holdsForWholeCatalog(got.access, "records.view", place.siteId) &&
+                !holdsForWholeCatalog(got.access, "donors.view", place.siteId))))
+        ) {
+          return UNKNOWN_RECORD(["recordId"]);
+        }
+        const day = await today(tx, org);
+        const out: ExitView[] = [];
+        for (const stored of await exitsOfRecord(tx, org, recordId)) {
+          const exit = readStored(stored);
+          if (exit !== undefined && may(got.access, "donors.view", exit.siteId)) {
+            out.push(await viewOf(tx, org, got.access, exit, stored, day));
+          }
+        }
+        return { ok: true, value: Object.freeze(out) };
+      });
+    },
+  };
+}

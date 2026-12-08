@@ -340,6 +340,16 @@ export const INTAKE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/intakes" },
 ] as const);
 
+/** The object exit routes (T-168b1, D-354), loaded on first use. */
+export const EXIT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/exits" },
+  { method: "POST", path: "/api/exits" },
+  { method: "GET", path: "/api/exits/:id" },
+  { method: "PUT", path: "/api/exits/:id" },
+  { method: "GET", path: "/api/exits/:id/history" },
+  { method: "GET", path: "/api/records/:id/exits" },
+] as const);
+
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/api-keys" },
@@ -3082,6 +3092,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Intake, or object entry (T-168a, D-351).
     ...lazyRoutes(INTAKE_ROUTES, async () =>
       (await import("./intakes-api.js")).intakeApiRoutes({ service, log, signedIn }),
+    ),
+    // Object exit (T-168b1, D-354).
+    ...lazyRoutes(EXIT_ROUTES, async () =>
+      (await import("./exits-api.js")).exitApiRoutes({ service, log, signedIn }),
     ),
     // Read-only API keys (T-162b1, D-350): system managers only.
     ...lazyRoutes(API_KEY_ROUTES, async () =>

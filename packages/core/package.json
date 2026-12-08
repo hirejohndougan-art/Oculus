@@ -27,6 +27,10 @@
     "./intakes": {
       "types": "./dist/intakes.d.ts",
       "import": "./dist/intakes.js"
+    },
+    "./exits": {
+      "types": "./dist/exits.d.ts",
+      "import": "./dist/exits.js"
     }
   },
   "scripts": {

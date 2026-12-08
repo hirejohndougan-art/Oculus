@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0391_intakes.sql";
+export const CATALOG_DETAIL_MIGRATION = "0392_exits.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -57,6 +57,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exhibition_records: "18192a9c555d1d41",
     exhibition_versions: "90c743e2212bfccb",
     exhibitions: "3b53a0a38baf60a4",
+    exit_records: "1269eefcb64a47f6",
+    exit_versions: "ec89699c35349daa",
+    exits: "f58244b5f53ef019",
     file_purge_steps: "af78eaf40d6b4492",
     file_scan_events: "e94c8d494ffb2e18",
     file_scans: "42917dc3729b83a4",
@@ -227,6 +230,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exhibition_records: "d556c1fe7b6c091d",
     exhibition_versions: "9b37de929346b115",
     exhibitions: "0b210bef70ac877d",
+    exit_records: "ab15a3ad977b1cc0",
+    exit_versions: "caf12377d348d29e",
+    exits: "c2a1d318f9e4f120",
     file_purge_steps: "114a2e0440676315",
     file_scan_events: "b5892b578f20deaa",
     file_scans: "2f68fc90ca8b00c4",
@@ -396,6 +402,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exhibition_records: "7edd6aa64e053798",
     exhibition_versions: "01a841dc7ac0632a",
     exhibitions: "79e273a4ec221cfc",
+    exit_records: "2d5a8006acfe7350",
+    exit_versions: "b336de1fceb17def",
+    exits: "ba72a4eb0c0ba5e0",
     file_purge_steps: "198019ba0e322efa",
     file_scan_events: "381495aea768409d",
     file_scans: "7730c0e9db4da5c0",
@@ -563,6 +572,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     exhibition_records: "69e68f2d5ecf5712",
     exhibition_versions: "bb9f6842ae446851",
     exhibitions: "af8550e2d14a5460",
+    exit_records: "e891db237e95d84c",
+    exit_versions: "c2df8dbbd8f66ca8",
+    exits: "6e7f3665bb291086",
     file_purge_steps: "bf3557f0eec3ddec",
     file_scan_events: "93afde66bcf97c41",
     file_scans: "9e9d06f66d10588b",
@@ -724,6 +736,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_staff_only_reviews_fixed: "27f8384b88a95b02",
     exhibitions_after: "8ed9a69192612819",
     exhibitions_guard: "20678fa2ed63057e",
+    exits_after: "20715712a2ce780d",
+    exits_guard: "91cc9cb683e6722f",
     file_purge_steps_stamp: "041a97bb89ed67e6",
     file_scans_guard: "8fcbc8494197ddee",
     file_scans_stamp: "e5965f15c201d566",
@@ -965,6 +979,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     ead_settings_events: "08346bca39cddd60",
     ead_staff_only_reviews: "14bd953116b066bb",
     exhibitions: "296d3ae1d27d4056",
+    exits: "a494763c93e9ecff",
     file_purge_steps: "8cfd1034a819e2bc",
     file_scan_events: "8d0743374ff5b945",
     file_scans: "6787a8dcf9e9fee3",

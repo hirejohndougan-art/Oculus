@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { apiKeyApiRoutes } from "./api-keys-api.js";
 import { authorityMergeApiRoutes } from "./authority-merge-api.js";
+import { exitApiRoutes } from "./exits-api.js";
 import { intakeApiRoutes } from "./intakes-api.js";
 import { eacCpfImportApiRoutes } from "./eac-cpf-import-api.js";
 import { givingApiRoutes } from "./memberships-api.js";
@@ -14,6 +15,7 @@ import {
   API_KEY_ROUTES,
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
+  EXIT_ROUTES,
   INTAKE_ROUTES,
   GIVING_ROUTES,
   RECORD_SET_ROUTES,
@@ -38,6 +40,7 @@ describe("lazy routes", () => {
     for (const [listed, routes] of [
       [SAVED_REPORT_ROUTES, savedReportApiRoutes(shared)],
       [INTAKE_ROUTES, intakeApiRoutes(shared)],
+      [EXIT_ROUTES, exitApiRoutes(shared)],
       [API_KEY_ROUTES, apiKeyApiRoutes(shared)],
       [AUTHORITY_MERGE_ROUTES, authorityMergeApiRoutes(shared)],
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
