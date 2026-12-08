@@ -459,10 +459,12 @@ describe("a rule that no longer allows the password alone", () => {
     await expect(writerPromotes(person.userId, p.sessionId)).rejects.toMatchObject({
       constraint: "second_step_passes_password",
     });
-    // A session from before can't re-enter the password alone either.
+    // A session from before ended with the change (S-317), so it can't
+    // re-enter the password alone either.
+    expect((await resolveSession(db, done.token)).ok).toBe(false);
     expect(
       await reauthenticate(db, keys, done.token, { password: PASSWORD, source: source() }),
-    ).toMatchObject({ ok: false, code: "invalid_request" });
+    ).toMatchObject({ ok: false });
   });
 
   it("refuses the pass in the same transaction that drops the password alone", async () => {
@@ -530,5 +532,171 @@ describe("a rule that no longer allows the password alone", () => {
       { before: ["password"], after: ["email", "authenticator"] },
       { before: expect.anything() as unknown, after: ["password"] },
     ]);
+  });
+});
+
+describe("sessions let in by the password alone when the rule narrows (S-317, 0412)", () => {
+  async function passwordSession(userId: UserId): Promise<{ token: string; sessionId: SessionId }> {
+    const p = await pending(userId);
+    const done = await completePasswordOnlySignIn(db, p.token, { source: source() });
+    if (!done.ok) throw new Error(JSON.stringify(done));
+    return { token: done.token, sessionId: p.sessionId };
+  }
+
+  async function live(token: string): Promise<boolean> {
+    return (await resolveSession(db, token)).ok;
+  }
+
+  it("ends them, in the change's own transaction, when the password alone leaves the rule", async () => {
+    await setRule(db, ["password", "authenticator"]);
+    const a = await member();
+    const b = await member();
+    const sa = await passwordSession(a.userId);
+    const sb = await passwordSession(b.userId);
+    // Someone signed in with a code keeps theirs.
+    const c = await member();
+    const factor = await giveTestFactor(db, keys, c.userId, 3);
+    const pc = await pending(c.userId);
+    const withCode = await completeSecondStep(db, keys, pc.token, {
+      source: source(),
+      recoveryCode: factor.codes.pop() ?? "",
+    });
+    if (!withCode.ok) throw new Error(JSON.stringify(withCode));
+    // And someone still waiting for their second step is left to the pass guard.
+    const waiting = await pending(a.userId);
+    // A change that rolls back ends nothing.
+    await expect(
+      db.transaction(async (q) => {
+        await setRule(q, ["authenticator"]);
+        expect(
+          await q.rows(sql`SELECT count(*)::int AS n FROM public.sessions
+                           WHERE user_id IN (${a.userId}::uuid, ${b.userId}::uuid)
+                             AND stage = 'full'`),
+        ).toEqual([{ n: 0 }]);
+        throw new Error("roll back");
+      }),
+    ).rejects.toThrow("roll back");
+    expect(await live(sa.token)).toBe(true);
+    // Saving the session limits alone, the rule unchanged, ends nothing.
+    await setRule(db, ["password", "authenticator"]);
+    expect(await live(sa.token)).toBe(true);
+    // Narrowed: their sessions end, the code one stays, the waiting one stays waiting.
+    await setRule(db, ["authenticator"]);
+    expect(await live(sa.token)).toBe(false);
+    expect(await live(sb.token)).toBe(false);
+    expect(await live(withCode.token)).toBe(true);
+    expect(
+      await db.rows(sql`SELECT stage FROM public.sessions WHERE id = ${waiting.sessionId}::uuid`),
+    ).toEqual([{ stage: "second_step" }]);
+    // The narrowing by the writer role directly does the same.
+    await setRule(db, ["password", "authenticator"]);
+    const sd = await passwordSession(a.userId);
+    await writer.execute(sql`
+      UPDATE public.system_settings
+      SET settings = settings || '{"secondStepMethods": ["email", "authenticator"]}'::jsonb,
+          version = version + 1, changed_by = ${admin}::uuid, changed_at = now()`);
+    expect(await live(sd.token)).toBe(false);
+  });
+
+  it("ends a password re-entry's session too, and keeps sessions the new rule still lets in", async () => {
+    await setRule(db, ["password", "email", "authenticator"]);
+    const plain = await member();
+    const s = await passwordSession(plain.userId);
+    const again = await reauthenticate(db, keys, s.token, { password: PASSWORD, source: source() });
+    if (!again.ok) throw new Error(JSON.stringify(again));
+    // Dropping a code method the person doesn't use leaves them let in.
+    await setRule(db, ["password", "authenticator"]);
+    expect(await live(again.token)).toBe(true);
+    await setRule(db, ["email"]);
+    expect(await live(again.token)).toBe(false);
+  });
+
+  it("ends the sessions of someone whose own method is ticked again (S-366)", async () => {
+    await setRule(db, ["password"]);
+    const person = await member();
+    await giveTestFactor(db, keys, person.userId, 3);
+    const s = await passwordSession(person.userId);
+    // Ticking the other code method leaves them on the password alone.
+    await setRule(db, ["password", "email"]);
+    expect(await live(s.token)).toBe(true);
+    // Their own method ticked again: the password alone no longer lets them in.
+    await setRule(db, ["password", "email", "authenticator"]);
+    expect(await live(s.token)).toBe(false);
+    // Someone with no set-up, under the same rule, is still let in.
+    const plain = await member();
+    const t = await passwordSession(plain.userId);
+    await setRule(db, ["password", "authenticator"]);
+    expect(await live(t.token)).toBe(true);
+  });
+
+  it("ends a session promoted while the change was waiting for it", async () => {
+    await setRule(db, ["password", "authenticator"]);
+    const person = await member();
+    const p = await pending(person.userId);
+    // The promotion holds the rule FOR SHARE until it commits.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let promoted: () => void = () => undefined;
+    const didPromote = new Promise<void>((resolve) => {
+      promoted = resolve;
+    });
+    const promotion = writer.transaction(async (tx) => {
+      const pass = randomUUID();
+      await tx.execute(passwordPass(person.userId, p.sessionId, "sign_in", undefined, pass));
+      await tx.execute(sql`
+        UPDATE public.sessions
+        SET stage = 'full', token_hash = ${hashSessionToken(newSessionToken())},
+            rotated_at = clock_timestamp(), second_step_at = clock_timestamp(),
+            last_seen_at = clock_timestamp(), second_step_pass = ${pass}::uuid,
+            expires_at = signed_in_at + make_interval(secs => absolute_seconds)
+        WHERE id = ${p.sessionId}::uuid`);
+      promoted();
+      await gate;
+    });
+    await didPromote;
+    const change = setRule(db, ["authenticator"]);
+    const settled = await Promise.race([
+      change.then(() => "done"),
+      new Promise((resolve) => {
+        setTimeout(() => {
+          resolve("waiting");
+        }, 300);
+      }),
+    ]);
+    expect(settled).toBe("waiting");
+    release();
+    await promotion;
+    await change;
+    expect(
+      await db.rows(sql`SELECT id FROM public.sessions WHERE id = ${p.sessionId}::uuid`),
+    ).toEqual([]);
+  });
+
+  it("refuses a copy of such a session once the rule no longer lets its person in", async () => {
+    await setRule(db, ["password", "authenticator"]);
+    const person = await member();
+    const s = await passwordSession(person.userId);
+    // The ending is switched off here only to reach the copy guard on its own.
+    await expect(
+      db.transaction(async (q) => {
+        await q.execute(sql`ALTER TABLE public.system_settings
+                            DISABLE TRIGGER system_settings_end_password_only_sessions`);
+        await setRule(q, ["authenticator"]);
+        await q.execute(sql`
+          INSERT INTO public.sessions
+            (id, token_hash, user_id, organization_id, stage, signed_in_at, created_at,
+             last_seen_at, rotated_at, password_at, second_step_at, second_step_pass,
+             idle_seconds, absolute_seconds, expires_at)
+          SELECT ${newSessionId()}::uuid, ${hashSessionToken(newSessionToken())}, o.user_id,
+                 o.organization_id, 'full', o.signed_in_at, c.t, c.t, c.t, o.signed_in_at,
+                 o.second_step_at, o.second_step_pass, o.idle_seconds, o.absolute_seconds,
+                 o.expires_at
+          FROM public.sessions o, (SELECT clock_timestamp() AS t) c
+          WHERE o.user_id = ${person.userId}::uuid AND o.stage = 'full'`);
+      }),
+    ).rejects.toMatchObject({ constraint: "sessions_password_only" });
+    expect(await live(s.token)).toBe(true);
   });
 });
