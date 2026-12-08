@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-365 | J1 chat (2026-12-07) | The Updates tab redesign and the backup question at Install (filed, not claimed) |
 | migration 0398, D-364, S-363 to S-364 | E1 (2026-12-07) | T-198d (0398: how long names stay in the reading room's history; D-364: retention and statistics without names); S-363 to S-364 follow-ups or questions for John |
 | migration 0399, D-363, S-361 to S-362 | E2 (2026-12-07) | T-141c (D-363: WebVTT captions, transcripts and chapters, how they are kept, checked and served); S-361 to S-362 follow-ups or questions for John |
 | D-360, S-358 to S-359 | E2 (2026-12-07) | T-141b (D-360: what is read from audio and video files, where, and into which fields); S-358 to S-359 follow-ups or questions for John |
