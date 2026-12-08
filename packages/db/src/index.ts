@@ -879,7 +879,12 @@ export {
   unlockSite,
 } from "./site-passwords.js";
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
-export { readPublicPageTexts, readPublicRecordFiles, readSharedScanFiles } from "./public-files.js";
+export {
+  readPublicHiddenAsset,
+  readPublicPageTexts,
+  readPublicRecordFiles,
+  readSharedScanFiles,
+} from "./public-files.js";
 export {
   MAX_COLLECTION_PICTURE_TRIES,
   MAX_ITEM_SCANS,

@@ -117,6 +117,7 @@ import {
   TimeLimitError,
   readPublicRecord,
   listScanCandidates,
+  readPublicHiddenAsset,
   readPublicPageTexts,
   readPublicRecordFiles,
   readSharedScanFiles,
@@ -225,6 +226,12 @@ export interface PublicItemView {
    * file and page order: "Text of this page", marked when a machine read it.
    */
   readonly pageTexts?: readonly PublicPageText[];
+  /**
+   * A published asset standing for it (itself, or a scan of it) is hidden
+   * from the public (T-132c, D-404): with no picture to show, the page draws
+   * "Available to view in person".
+   */
+  readonly inPerson?: boolean;
 }
 
 /** The most published page text an item page shows, in characters (T-117e). */
@@ -2089,6 +2096,44 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
               });
             }
+            // No picture to show: "Available to view in person" when a
+            // published asset standing for it is hidden (T-132c, D-404),
+            // that asset's own public output read first (a held scan is
+            // never hinted at).
+            let inPerson = false;
+            if (!shownFiles.some((f) => f.image !== undefined)) {
+              try {
+                const assetId = await readPublicHiddenAsset(
+                  options.db,
+                  site.organizationId,
+                  site.siteId,
+                  id,
+                  limit,
+                );
+                inPerson =
+                  assetId !== undefined &&
+                  (assetId === id ||
+                    (
+                      await readPublicRecord(
+                        options.db,
+                        site.organizationId,
+                        site.siteId,
+                        assetId,
+                        {
+                          baseUrl: `${site.origin}/records/`,
+                          ...limit,
+                        },
+                      )
+                    ).ok);
+              } catch (error) {
+                // The page still shows the record itself.
+                log({
+                  event: "service_error",
+                  operation: "itemInPerson",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
+              }
+            }
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
@@ -2098,6 +2143,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               ...(tab === undefined ? {} : { tab }),
               ...(partOf === undefined ? {} : { partOf }),
               ...(pageTexts.length === 0 ? {} : { pageTexts }),
+              ...(inPerson ? { inPerson } : {}),
             });
             if (shown !== undefined) return shown;
           }

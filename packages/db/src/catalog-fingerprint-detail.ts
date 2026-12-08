@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0435_ocr.sql";
+export const CATALOG_DETAIL_MIGRATION = "0436_public_hidden_asset_for.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -851,6 +851,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges_after: "71f592aff992ef06",
     pledges_guard: "3ab2e5b449daaf64",
     public_dublin_core_mapping: "6534d625577f34f3",
+    public_hidden_asset_for: "140f322551571bab",
     public_map_tiles: "7bb7474cc9e65456",
     public_page_texts: "5844fd4ec81b6c7c",
     public_place_points: "e5355eed834c733a",

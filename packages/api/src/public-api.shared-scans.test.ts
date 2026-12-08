@@ -538,4 +538,42 @@ describe("an item's own scans on its own site (S-177's review of S-182)", () => 
     expect(fileIds(view)).toEqual([shownFile]);
     expect(JSON.stringify(view)).not.toContain(held);
   });
+
+  it("draws the placeholder for an item whose only picture is a hidden scan, never for a held one (T-132c)", async () => {
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    const made = await makeObject(w, w.a, w.a1, "An invented lighthouse log");
+    await publishAs(w, w.a, made.id);
+    const scan = await makeAs(w, w.a, w.a1, scanOf("An invented lighthouse log -1", made.id));
+    const file = await upload(w.a, scan, makeJpeg(52, 52), "lighthouse.jpg");
+    await publishAs(w, w.a, scan);
+    const before = await pageView(made.id);
+    expect(fileIds(before)).toEqual([file]);
+    expect(before?.inPerson).toBeUndefined();
+    ok(await w.service.setAssetHidden(root, scan, { hidden: true }));
+    // The item: no file of the scan, and the placeholder; the scan itself too.
+    const item = await pageView(made.id);
+    expect(fileIds(item)).toEqual([]);
+    expect(item?.inPerson).toBe(true);
+    const own = await pageView(scan);
+    expect([fileIds(own), own?.inPerson]).toEqual([[], true]);
+    expect((await get(`/records/${scan}/files/${file}`)).statusCode).toBe(404);
+    // Shown again: the picture back, no placeholder.
+    ok(await w.service.setAssetHidden(root, scan, { hidden: false }));
+    expect((await pageView(made.id))?.inPerson).toBeUndefined();
+
+    // A hidden scan whose own public output doesn't read: never hinted at.
+    const other = await makeObject(w, w.a, w.a1, "An invented ferry ledger");
+    await publishAs(w, w.a, other.id);
+    const held = await makeAs(w, w.a, w.a1, {
+      ...scanOf("An invented ferry ledger -1", other.id),
+      templateKey: "t-asset-unmapped",
+    });
+    await upload(w.a, held, makeJpeg(50, 50), "held.jpg");
+    await publishAs(w, w.a, held);
+    ok(await w.service.setAssetHidden(root, held, { hidden: true }));
+    expect((await get(`/records/${held}`)).statusCode).toBe(404);
+    const view = await pageView(other.id);
+    expect(view?.inPerson).toBeUndefined();
+    expect(JSON.stringify(view)).not.toContain(held);
+  });
 });

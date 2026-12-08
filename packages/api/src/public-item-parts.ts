@@ -25,6 +25,8 @@
  * published that field (D-269).
  */
 import { html, type SafeHtml } from "./pages.js";
+import { FONT_PATH, fontFileName } from "./public-fonts.js";
+import { assetVersion } from "./static-cache.js";
 import { dateWords, typeWords } from "./public-words.js";
 
 /** The item page's two tabs. */
@@ -480,4 +482,147 @@ export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "
     );
   }
   return parts.length === 0 ? "" : html`<aside class="item-aside panel">${parts}</aside>`;
+}
+
+/**
+ * "Available to view in person" (T-132c, D-404): what the public pages draw
+ * where a published asset hidden from the public would show its picture
+ * (D-391). Design A, still (John, 2026-12-04): artifact icons scattered on
+ * the sign-in background behind a white card with the orange padlock, the
+ * words in Roboto 700 midnight and an orange rule under them; the sign-in
+ * screen's colours on every site, whatever its theme. HTML and CSS only (the
+ * icons are the public sites' own `/site/artifact-icons/`), never an image
+ * file; the words are text, so screen readers read them, and the pictures
+ * are decoration (`alt=""`, `aria-hidden`). A fixed scatter per record,
+ * from its ID, so a page looks the same on every visit. No other words,
+ * reason or organization's name (John: "leave it at that").
+ */
+export const IN_PERSON_WORDS = "Available to view in person";
+
+/**
+ * The drawings the scatter takes from: archive things, never the padlock
+ * (it is on the card) or the Oculus eye. Each is an artifact icon id
+ * (checked by public-in-person.test.ts).
+ */
+export const IN_PERSON_ICONS: readonly string[] = Object.freeze([
+  "letter",
+  "postcard",
+  "deed",
+  "ledger",
+  "diary",
+  "newspaper",
+  "ticket",
+  "sheet-music",
+  "map",
+  "photograph",
+  "photo-album",
+  "film-strip",
+  "lantern-slide",
+  "cassette-tape",
+  "vinyl-record",
+  "book",
+  "atlas",
+  "typewriter",
+  "pocket-watch",
+  "compass",
+  "fountain-pen",
+  "lantern",
+  "telephone",
+  "quilt",
+]);
+
+/** How many icons a scatter holds (each placed by the stylesheet). */
+export const IN_PERSON_SCATTER = 7;
+
+/** `/site/in-person.css`'s text, made once from fixed values. */
+export const IN_PERSON_STYLE = inPersonCss(`${FONT_PATH}${fontFileName("roboto", 700)}`).join("\n");
+
+/** Its address, versioned (S-186a) so the web server and browsers may keep a copy. */
+export const IN_PERSON_HREF = `/site/in-person.css?v=${assetVersion(IN_PERSON_STYLE)}`;
+
+/** A record ID's fixed number (FNV-1a), for its scatter. */
+function seedOf(id: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+/**
+ * The placeholder for `recordId`: `page` on an item's page, `card` on
+ * Browse, search and home cards and the "From the collection" block,
+ * `thumb` in the search results' small table cell (the padlock only, the
+ * words for screen readers: they don't fit 64 × 48 pixels).
+ */
+export function inPersonHtml(recordId: string, size: "page" | "card" | "thumb"): SafeHtml {
+  const lock = html`<img
+    class="in-person-lock"
+    src="/site/artifact-icons/padlock.svg"
+    alt=""
+    width="64"
+    height="64"
+  />`;
+  // Its look, a stylesheet of its own linked where it is drawn (a site's
+  // stylesheet keeps only what its theme asks for); fetched once per visit.
+  const look = html`<link rel="stylesheet" href="${IN_PERSON_HREF}" />`;
+  if (size === "thumb") {
+    return html`<span class="in-person in-person-thumb"
+      >${look}${lock}<span class="visually-hidden">${IN_PERSON_WORDS}</span></span
+    >`;
+  }
+  const seed = seedOf(recordId);
+  const start = seed % IN_PERSON_ICONS.length;
+  const variant = (seed >>> 8) % 3;
+  const icons = Array.from(
+    { length: IN_PERSON_SCATTER },
+    (_, i) => IN_PERSON_ICONS[(start + i * 5) % IN_PERSON_ICONS.length] ?? "letter",
+  );
+  // Whole attribute values from here, so no words sit between the tags.
+  const kind = `in-person in-person-${size === "page" ? "page" : "small"} in-person-v${String(variant)}`;
+  const sources = icons.map((id) => `/site/artifact-icons/${id}.svg`);
+  return html`<span class="${kind}"
+    ><span class="in-person-icons" aria-hidden="true"
+      >${sources.map((src) => html`<img alt="" width="64" height="64" src="${src}" />`)}</span
+    >${look}<span class="in-person-card"
+      >${lock}<span class="in-person-words">${IN_PERSON_WORDS}</span></span
+    ></span
+  >`;
+}
+
+/**
+ * The placeholder's stylesheet (T-132c): fixed colours from the sign-in
+ * screen (DESIGN.md), the same on every site; the words in Roboto 700 under
+ * a family name of their own, so a site's own fonts are untouched (a
+ * browser fetches the file only on a page that shows the words).
+ */
+export function inPersonCss(robotoBold: string): string[] {
+  // Where each of the seven icons sits: left, top and width (% of the
+  // placeholder's width) and its turn.
+  const spots: readonly (readonly [number, number, number, number])[] = [
+    [4, 6, 16, -12],
+    [74, 4, 14, 18],
+    [40, -6, 12, 8],
+    [-3, 56, 15, 22],
+    [80, 60, 17, -20],
+    [20, 76, 12, -6],
+    [58, 78, 13, 30],
+  ];
+  return [
+    `@font-face{font-family:"Oculus In Person";font-style:normal;font-weight:700;font-display:swap;src:url("${robotoBold}") format("woff2")}`,
+    ".in-person{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;box-sizing:border-box;width:100%;aspect-ratio:4/3;background:#f3f5f9;color:#1d3461}",
+    ".in-person-icons{position:absolute;inset:0}.in-person-v1 .in-person-icons{transform:scaleX(-1)}.in-person-v2 .in-person-icons{transform:translate(3%,4%)}",
+    ".in-person-icons img{position:absolute;height:auto}",
+    ...spots.map(
+      ([left, top, width, turn], i) =>
+        `.in-person-icons img:nth-child(${String(i + 1)}){left:${String(left)}%;top:${String(top)}%;width:${String(width)}%;transform:rotate(${String(turn)}deg)}`,
+    ),
+    ".in-person-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:0.5em;max-width:80%;box-sizing:border-box;padding:1.2em 1.5em;background:#ffffff;border:1px solid #d7dce2;border-radius:16px;box-shadow:0 6px 18px rgba(29,52,97,0.12);text-align:center}",
+    ".in-person-lock{display:block;width:3.5em;height:3.5em}",
+    '.in-person-words{display:inline-block;font-family:"Oculus In Person",Roboto,"Helvetica Neue",Arial,sans-serif;font-weight:700;line-height:1.25;color:#1d3461;padding-bottom:0.3em;border-bottom:0.22em solid #f28c28}',
+    ".in-person-page{font-size:clamp(1rem,2.4vw,1.6rem);border-radius:8px}",
+    ".in-person-small{font-size:0.85rem}.in-person-small .in-person-card{padding:0.7em 0.9em}.in-person-small .in-person-lock{width:2.2em;height:2.2em}",
+    ".in-person-thumb{display:inline-flex;width:64px;height:48px;aspect-ratio:auto}.in-person-thumb .in-person-lock{width:28px;height:28px}",
+  ];
 }

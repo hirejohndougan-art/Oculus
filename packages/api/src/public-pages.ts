@@ -155,6 +155,7 @@ import {
   searchShownOnSite,
   sortableFieldsOf,
   readPublicRecordsNaming,
+  readPublicHiddenAsset,
   readPublicRecordFiles,
   readPublicSiteLook,
   isDatabaseTimeout,
@@ -290,6 +291,8 @@ import {
   itemStory,
   itemTabLabels,
   itemTabs,
+  IN_PERSON_STYLE,
+  inPersonHtml,
 } from "./public-item-parts.js";
 import {
   MAX_CHIP_COUNTS,
@@ -851,6 +854,8 @@ export function siteCss(look: Look): string {
     "figure.zoom{margin:0;min-width:0}",
     "figure.zoom>img{display:block;max-width:100%;height:auto}",
     `figure.zoom figcaption{margin-top:${unit(0.5)}}`,
+    // "Available to view in person" (T-132c, D-404): its own look is /site/in-person.css.
+    `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)};padding:0}`,
     `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
     ".zoom-view.zoomed{touch-action:none}",
     `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
@@ -1165,6 +1170,8 @@ export interface CollectionCard {
   /** The picture's file, and the record it belongs to when that isn't the collection. */
   readonly fileId?: string;
   readonly pictureOf?: string;
+  /** No picture shown because a hidden asset stands for it (T-132c). */
+  readonly inPerson?: boolean;
 }
 
 /** How long a collection card's description runs before it is shortened (S-370). */
@@ -1187,18 +1194,24 @@ export function collectionCardsHtml(
         (c) =>
           html`<li class="collection-card">
             ${
-              c.fileId === undefined
-                ? html`<span
-                    class="collection-card-picture collection-card-empty"
-                    aria-hidden="true"
-                    ><img src="/site/artifact-icons/archive-box.svg" alt="" width="64" height="64"
-                  /></span>`
-                : html`<img
-                    class="collection-card-picture"
-                    src="/site/images/${c.pictureOf ?? c.id}/${c.fileId}?size=card"
-                    alt=""
-                    loading="lazy"
-                  />`
+              c.fileId === undefined && c.inPerson === true
+                ? inPersonHtml(c.id, "card")
+                : c.fileId === undefined
+                  ? html`<span
+                      class="collection-card-picture collection-card-empty"
+                      aria-hidden="true"
+                      ><img
+                        src="/site/artifact-icons/archive-box.svg"
+                        alt=""
+                        width="64"
+                        height="64"
+                    /></span>`
+                  : html`<img
+                      class="collection-card-picture"
+                      src="/site/images/${c.pictureOf ?? c.id}/${c.fileId}?size=card"
+                      alt=""
+                      loading="lazy"
+                    />`
             }
             <div class="collection-card-body">
               <h3 class="collection-card-title"><a href="/records/${c.id}">${c.title}</a></h3>
@@ -1996,6 +2009,11 @@ export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageR
  */
 export type HomeCard = BrowseEntry & {
   readonly fileId?: string;
+  /**
+   * No picture shown because a published asset standing for it is hidden
+   * from the public (T-132c): "Available to view in person" instead.
+   */
+  readonly inPerson?: boolean;
   /** The record the picture belongs to, when it isn't the card's own (a scan). */
   readonly pictureOf?: string;
 };
@@ -2154,20 +2172,22 @@ function homeCards(cards: readonly HomeCard[]): SafeHtml {
         html`<li>
           <a href="/records/${e.id}">
             ${
-              e.fileId === undefined
-                ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"
-                    ><img
-                      src="/site/artifact-icons/${artifactIconFor(e.type === undefined ? "" : facetLabel("type", e.type))}.svg"
+              e.fileId === undefined && e.inPerson === true
+                ? inPersonHtml(e.id, "card")
+                : e.fileId === undefined
+                  ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"
+                      ><img
+                        src="/site/artifact-icons/${artifactIconFor(e.type === undefined ? "" : facetLabel("type", e.type))}.svg"
+                        alt=""
+                        width="64"
+                        height="64"
+                    /></span>`
+                  : html`<img
+                      class="home-card-picture"
+                      src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"
                       alt=""
-                      width="64"
-                      height="64"
-                  /></span>`
-                : html`<img
-                    class="home-card-picture"
-                    src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"
-                    alt=""
-                    loading="lazy"
-                  />`
+                      loading="lazy"
+                    />`
             }
             ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type)}</span>`}
             <span class="home-card-title">${e.title}</span>
@@ -2405,7 +2425,12 @@ export function itemPage(
     ]),
   ) as Readonly<Record<string, readonly string[] | undefined>>;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
-  const pictures = picturesOf(title, view);
+  // With no picture to show, a hidden asset's placeholder in its place (T-132c).
+  const shownPicture = picturesOf(title, view);
+  const pictures =
+    shownPicture === "" && view.inPerson === true
+      ? html`<section class="item-images">${inPersonHtml(view.recordId, "page")}</section>`
+      : shownPicture;
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
   // Shared and listed by its own address and description (T-088c2).
   const summary = view.dublinCore.description?.find((v) => v.trim() !== "");
@@ -4214,7 +4239,7 @@ export function publicPages(options: PublicPageOptions): {
       const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
       const title = dc.title?.[0] ?? "Untitled";
       const text = dc.description?.[0];
-      let picture: { fileId?: string; pictureOf?: string } = {};
+      let picture: { fileId?: string; pictureOf?: string; inPerson?: boolean } = {};
       const own = await cardOf(site, { id, title });
       if (own.fileId !== undefined) {
         picture = {
@@ -4232,12 +4257,14 @@ export function publicPages(options: PublicPageOptions): {
           belowTries += 1;
           const entry = await entryOf(site, below);
           if (entry === undefined) continue;
-          const card = await cardOf(site, entry);
+          const card = await cardOf(site, entry, false);
           if (card.fileId !== undefined) {
             picture = { fileId: card.fileId, pictureOf: card.pictureOf ?? below };
             break;
           }
         }
+        // The collection's own hidden asset, when nothing filed in it has a picture.
+        if (picture.fileId === undefined && own.inPerson === true) picture = { inPerson: true };
       }
       cards.push({
         id,
@@ -4454,7 +4481,12 @@ export function publicPages(options: PublicPageOptions): {
    */
   // Takes only an entry just read through the public reader (`entryOf`, or
   // `readPublicRecord` ok): its own images skip that read (S-398).
-  const cardOf = async (site: PublicSite, entry: BrowseEntry): Promise<HomeCard> => {
+  const cardOf = async (
+    site: PublicSite,
+    entry: BrowseEntry,
+    /** Whether a picture-less card asks for the placeholder (T-132c); not for a collection's tries. */
+    placeholder = true,
+  ): Promise<HomeCard> => {
     const files = options.files;
     if (files === undefined) return { ...entry };
     try {
@@ -4473,10 +4505,37 @@ export function publicPages(options: PublicPageOptions): {
         const picture = (await publicImages(site, scanId, files.scanLimitBytes))[0];
         if (picture !== undefined) return { ...entry, fileId: picture.id, pictureOf: scanId };
       }
+      // No picture: a hidden asset's placeholder when one stands for it (T-132c).
+      if (placeholder && (await inPersonFor(site, entry.id))) return { ...entry, inPerson: true };
     } catch {
       // No picture: the card still shows.
     }
     return { ...entry };
+  };
+
+  /**
+   * Whether a published asset hidden from the public stands for a record
+   * the caller has read as public (T-132c, D-404): the record itself, or a
+   * scan of it whose own public output reads (every rule of
+   * `readPublicRecord`, as before its files), so a held scan is never
+   * hinted at.
+   */
+  const inPersonFor = async (site: PublicSite, recordId: string): Promise<boolean> => {
+    if (!isRecordId(recordId)) return false;
+    const assetId = await readPublicHiddenAsset(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      recordId,
+      timeLimit,
+    );
+    if (assetId === undefined) return false;
+    if (assetId === recordId) return true;
+    const output = await readPublicRecord(options.db, site.organizationId, site.siteId, assetId, {
+      baseUrl: `${site.origin}/records/`,
+      ...timeLimit,
+    });
+    return output.ok;
   };
 
   const homeContent = async (site: PublicSite, look: Look): Promise<HomeContent> => {
@@ -6091,6 +6150,17 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request) => {
           siteOf(request);
           return ZOOM_ASSET;
+        },
+      },
+      // "Available to view in person"'s own look (T-132c, D-404), linked
+      // only by a page that draws it: fixed, the same for every site.
+      {
+        method: "GET",
+        path: "/site/in-person.css",
+        handler: (request, reply) => {
+          siteOf(request);
+          reply.type("text/css; charset=utf-8");
+          return IN_PERSON_STYLE;
         },
       },
       // The advanced search's type-ahead (S-196), loaded only by a page with the panel.
