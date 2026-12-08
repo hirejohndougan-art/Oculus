@@ -108,6 +108,10 @@ describe("Public submissions (T-088h3a)", () => {
     const user = userEvent.setup();
     renderAt(PAGE);
     expect(await screen.findByText(/Nothing new/)).toBeTruthy();
+    // The icon group above the message (T-124j), hidden from screen readers.
+    expect(
+      screen.getByTestId("empty-picture").querySelectorAll("[data-artifact-icon]"),
+    ).toHaveLength(3);
     expect(screen.getByRole("button", { name: "New" }).getAttribute("aria-pressed")).toBe("true");
     await user.click(screen.getByRole("button", { name: "All" }));
     expect(await screen.findByRole("listitem", { name: /Contact form/ })).toBeTruthy();

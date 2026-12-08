@@ -73,6 +73,67 @@ async function startInstall(user: ReturnType<typeof userEvent.setup>, backup = t
   await user.click(within(ask).getByRole("button", { name: "Continue" }));
 }
 
+describe("the owner's user name saved on the server (S-263)", () => {
+  const route = (dbUpdate: unknown): Record<string, Reply> => ({
+    "GET /api/system/update": [200, status(dbUpdate)],
+    "POST /api/system/update/git-database": [
+      200,
+      { ticket: TICKET, at: "2026-12-07T05:01:00Z", expiresAt: "2026-12-07T05:31:00Z" },
+    ],
+    "POST /api/system/update/git-database/password": [200, { accepted: true }],
+  });
+
+  it("fills in the user name, leaves the password empty, and still lets the name be changed", async () => {
+    const user = userEvent.setup();
+    const sent = server(route({ request: null, progress: null, ownerRole: "saved_owner" }));
+    renderAt("/settings/updates");
+    await startInstall(user);
+    const name = await screen.findByLabelText(/The database owner's user name/);
+    expect((name as HTMLInputElement).value).toBe("saved_owner");
+    expect(screen.getByLabelText<HTMLInputElement>(/The database owner's password/).value).toBe("");
+    await user.clear(name);
+    await user.type(name, "other_owner");
+    await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/system/update/git-database/password")).toBe(true);
+    });
+    const offer = sent.find((s) => s.path === "/api/system/update/git-database/password");
+    expect(offer?.body).toEqual({ ticket: TICKET, owner: "other_owner", password: PASSWORD });
+  });
+
+  it("sends the saved name as it stands when it is not changed", async () => {
+    const user = userEvent.setup();
+    const sent = server(route({ request: null, progress: null, ownerRole: "saved_owner" }));
+    renderAt("/settings/updates");
+    await startInstall(user);
+    await user.type(await screen.findByLabelText(/The database owner's password/), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/system/update/git-database/password")).toBe(true);
+    });
+    const offer = sent.find((s) => s.path === "/api/system/update/git-database/password");
+    expect(offer?.body).toEqual({ ticket: TICKET, owner: "saved_owner", password: PASSWORD });
+  });
+
+  it("leaves the user name empty when the server has none", async () => {
+    const user = userEvent.setup();
+    server(route({ request: null, progress: null, ownerRole: null }));
+    renderAt("/settings/updates");
+    await startInstall(user);
+    const name = await screen.findByLabelText(/The database owner's user name/);
+    expect((name as HTMLInputElement).value).toBe("");
+    // An older server's status has no such key at all.
+    cleanup();
+    server(route({ request: null, progress: null }));
+    renderAt("/settings/updates");
+    await startInstall(user);
+    expect(
+      (await screen.findByLabelText<HTMLInputElement>(/The database owner's user name/)).value,
+    ).toBe("");
+  });
+});
+
 describe("installing a held database update from the tab (T-126)", () => {
   it("asks, then hands the password to the job once it is ready, and forgets it", async () => {
     const user = userEvent.setup();

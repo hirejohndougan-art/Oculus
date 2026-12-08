@@ -20,6 +20,7 @@ import settings from "../settings/Settings.module.css";
 import { useMorePages } from "../shares/paging";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "./Submissions.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 export type SubmissionStatus = "new" | "read" | "archived";
 
@@ -158,11 +159,14 @@ export function SiteSubmissions() {
           </Note>
         )
       ) : pages.rows.length === 0 ? (
-        <p className={records.meta}>
-          {status === "new"
-            ? "Nothing new. Submissions arrive here when visitors send a form."
-            : "None here."}
-        </p>
+        <>
+          <EmptyPicture icons={["mailbox", "envelope", "postcard"]} />
+          <p className={records.meta}>
+            {status === "new"
+              ? "Nothing new. Submissions arrive here when visitors send a form."
+              : "None here."}
+          </p>
+        </>
       ) : (
         <>
           <ul className={styles.list}>
