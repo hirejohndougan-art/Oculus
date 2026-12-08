@@ -199,6 +199,7 @@ import type { ExhibitionOperations } from "./exhibitions.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
+import type { RecordSetOperations } from "./record-sets.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
@@ -862,6 +863,7 @@ export interface RecordService
     MembershipOperations,
     GiftOperations,
     VolunteerOperations,
+    RecordSetOperations,
     CollectionEventOperations,
     ResearcherOperations,
     EadImportOperations,
@@ -6083,6 +6085,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "pledgeHistory",
         "giftsByYear",
       ],
+    ),
+    // Saved sets of records (T-147a, D-353).
+    ...onDemand<RecordSetOperations>(
+      async () => (await import("./record-sets.js")).recordSetOperations(run),
+      ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
     ),
     // Volunteers and their hours (T-142e, D-338).
     ...onDemand<VolunteerOperations>(

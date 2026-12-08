@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0369_membership_reminders.sql";
+export const CATALOG_DETAIL_MIGRATION = "0380_record_sets.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -87,6 +87,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_search_documents: "b28a32d011d8f7d7",
     public_submissions: "7f373e0397987840",
     record_identifiers: "d5d562efcafb5eaa",
+    record_sets: "7f6730b5adf54f10",
     record_shares: "28251a07c8771d7e",
     record_site_showing_events: "aa560d51e2768fc0",
     record_site_showings: "8e2623a9484e9135",
@@ -248,6 +249,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_search_documents: "340a52b428c5466b",
     public_submissions: "aa3b9d9a6b44b7e4",
     record_identifiers: "b4daecbc4a616fa7",
+    record_sets: "0080aa6fd367b761",
     record_shares: "f5279d2f288dc7bb",
     record_site_showing_events: "f97a5bbc68163695",
     record_site_showings: "1ec389ed56949f9c",
@@ -408,6 +410,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
     record_identifiers: "dfe41849ed5b4a2e",
+    record_sets: "158c038739c259f4",
     record_shares: "4ea301b0558ef353",
     record_site_showing_events: "a5926b93cbef41ac",
     record_site_showings: "df2d0951f4d1a1e8",
@@ -566,6 +569,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_search_documents: "6834cc02229a0fd8",
     public_submissions: "dcb8a04939729cd6",
     record_identifiers: "ae9d164f62428dce",
+    record_sets: "73a1a0dd085c242c",
     record_shares: "9b6213a34d7a1375",
     record_site_showing_events: "37f105fa79bc7ee7",
     record_site_showings: "4dab6d54d488912c",
@@ -754,6 +758,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_marked_staff_only: "7389a50f13db70d5",
     record_public_on_site: "cb2787760b4dda12",
     record_search_document: "3ac3772cb0615d3f",
+    record_sets_guard: "489a0656c3a2af27",
     record_shares_check: "226ebe43d03aa7ac",
     record_shares_follow_record: "a23ea0bcfe2249ac",
     record_site_showing_events_append_only: "752c3eef43f205b1",
@@ -943,6 +948,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "37a90b2d96c2483e",
     public_submissions: "1f3dc680ea956a5f",
     record_identifiers: "8a59a875936dced9",
+    record_sets: "18cc4060ae5f16aa",
     record_shares: "880154c9320e453d",
     record_site_showing_events: "ef53756673aab9ce",
     record_site_showings: "47d99545c04c70f2",

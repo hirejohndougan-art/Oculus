@@ -102,6 +102,7 @@ const ALL_TABLES = [
   "public_search_documents",
   "public_submissions",
   "record_identifiers",
+  "record_sets",
   "record_shares",
   "record_site_showing_events",
   "record_site_showings",
