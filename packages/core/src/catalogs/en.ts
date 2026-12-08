@@ -57,6 +57,23 @@ export const EN: MessageCatalog = Object.freeze({
   "two_step.set_up_link_missing": "Type the set-up code from the email a system manager sent.",
   "two_step.set_up_link_wrong":
     "That set-up code isn't right or has expired. Use the code from the newest email, or ask a system manager to reset your two-step sign-in again.",
+  // Moving an item or a box by scanning (T-145d).
+  "scan_move.title": "Move by scanning",
+  "scan_move.help":
+    "Scan a box's barcode or an item's ID number, then the barcode of the place it goes, then confirm. Nothing moves until you confirm.",
+  "scan_move.form": "Scan",
+  "scan_move.scan_what": "Scan the box or item to move",
+  "scan_move.scan_where": "Scan the barcode of where it goes",
+  "scan_move.next": "Next",
+  "scan_move.chosen": "Moving: {what}",
+  "scan_move.destination": "To: {to}",
+  "scan_move.confirm": "Move {what} to {to}",
+  "scan_move.choices": "Matching records",
+  "scan_move.done": "Moved so far",
+  "scan_move.moved": "Moved {what} to {to}.",
+  "scan_move.nothing_found":
+    "No box has the barcode {code}, and no record on this site matches it.",
+  "scan_move.no_such_place": "No container has the barcode {code}.",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",

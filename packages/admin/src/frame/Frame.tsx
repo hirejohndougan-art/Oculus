@@ -28,6 +28,7 @@ import { ExhibitionNav } from "../exhibitions/Exhibitions";
 import { DeaccessionNav } from "../deaccessions/Deaccessions";
 import { StorageNav } from "../storage/StorageNav";
 import type { Me, SiteChoice } from "../types";
+import { t } from "../i18n";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
@@ -382,6 +383,12 @@ export function Frame() {
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
                     <NavIcon id="photograph" />
                     Quick capture
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/move-by-scanning`}>
+                    <NavIcon id="barcode-label" />
+                    {t("scan_move.title")}
                   </NavLink>
                 </li>
                 {abilities.data?.createKinds.includes("object") === true ? (

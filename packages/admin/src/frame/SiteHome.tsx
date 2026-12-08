@@ -7,7 +7,7 @@
  * site (T-041e) have a list and a read-only view of their own.
  */
 import { RapidEntry } from "../records/RapidEntry";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";
@@ -30,6 +30,7 @@ import { isId } from "../shares/model";
 import { SharedItemScreen, SharedWithSite } from "../shares/SharedWithSite";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
+import { t } from "../i18n";
 import styles from "./Frame.module.css";
 
 function SiteGuard(props: {
@@ -212,6 +213,24 @@ export function SiteQuickCapture() {
     <SiteGuard
       render={(site) => (
         <QuickCapture key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
+    />
+  );
+}
+
+const MoveByScanning = lazy(() => import("../storage/MoveByScanning"));
+
+/** `/sites/:siteId/move-by-scanning`: move an item or box by scanning (T-145d). */
+export function SiteMoveByScanning() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <>
+          <h1 className={styles.pageTitle}>{t("scan_move.title")}</h1>
+          <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+            <MoveByScanning key={site.siteId} siteId={site.siteId} />
+          </Suspense>
+        </>
       )}
     />
   );
