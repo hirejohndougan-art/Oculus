@@ -909,7 +909,7 @@ describe("GET /api/records/:id/finding-aid.pdf for staff (T-152c)", () => {
     expect(reply.headers["content-disposition"]).toContain("attachment");
     expect(reply.rawPayload.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     const text = textOf(reply.rawPayload);
-    expect(text).toContain("For staff.");
+    expect(text).toContain("For staff:");
     for (const name of ["fonds", "series", "file", "draftfile", "hidden"]) {
       expect(text).toContain(`Invented ${name}`);
     }

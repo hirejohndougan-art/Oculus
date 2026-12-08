@@ -5378,12 +5378,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       );
       if (!read.ok) return read;
       // Drawn outside the transaction, so no connection waits on it (D-358 bounds it).
-      const { findingAidPdf } = await import("./deed-pdf-load.js");
-      const made = await findingAidPdf({
-        findingAid: read.value.findingAid,
-        audience: "staff",
-        madeAt: new Date(read.value.madeAt),
-      });
+      let made: Awaited<ReturnType<typeof import("./deed-pdf-load.js").findingAidPdf>>;
+      try {
+        const { findingAidPdf } = await import("./deed-pdf-load.js");
+        made = await findingAidPdf({
+          findingAid: read.value.findingAid,
+          audience: "staff",
+          madeAt: new Date(read.value.madeAt),
+        });
+      } catch (error) {
+        // Logged, and answered cleanly, as an error inside a transaction is (review of T-152c).
+        try {
+          onError?.(error, "printFindingAid");
+        } catch {
+          // The log's own failure changes nothing.
+        }
+        return cleanError(error);
+      }
+      if (made.pdf.byteLength > MAX_EAD_EXPORT_BYTES) {
+        return refusal(
+          ["recordId"],
+          "too_large",
+          "This finding aid is too big for one file; print a unit lower down.",
+        );
+      }
       return {
         ok: true,
         value: Object.freeze({

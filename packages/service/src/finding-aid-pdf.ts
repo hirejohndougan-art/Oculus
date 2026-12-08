@@ -240,7 +240,7 @@ export async function findingAidPdf(input: FindingAidPdfInput): Promise<FindingA
   front.push({ text: `Printed ${fixed.toISOString().slice(0, 10)}.` });
   if (staff) {
     front.push({
-      text: `For staff. Parts marked "${STAFF_ONLY}" are never shown to the public.`,
+      text: `For staff: it may hold unpublished parts and box and folder numbers, marked or not. Don't share it as it is; parts marked "${STAFF_ONLY}" are staff-only fields.`,
       bold: true,
     });
   }

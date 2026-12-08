@@ -129,7 +129,7 @@ describe("findingAidPdf", () => {
     const made = await findingAidPdf({ findingAid: AID, audience: "staff", madeAt: MADE });
     expect(made.unitsInAll).toBe(4);
     const text = textOf(made.pdf);
-    expect(text).toContain("For staff.");
+    expect(text).toContain("For staff:");
     expect(text).toContain("Processing information (Staff only)");
     expect(text).toContain("Secret donor remark.");
     expect(text).toContain("Box 9 · Hidden appraisal file (Staff only)");
