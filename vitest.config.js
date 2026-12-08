@@ -16,6 +16,9 @@ export default defineConfig({
         new URL("./packages/core/src/intakes.ts", import.meta.url),
       ),
       "@oculus/core/exits": fileURLToPath(new URL("./packages/core/src/exits.ts", import.meta.url)),
+      "@oculus/core/webvtt": fileURLToPath(
+        new URL("./packages/core/src/webvtt.ts", import.meta.url),
+      ),
       "@oculus/core/deaccessions": fileURLToPath(
         new URL("./packages/core/src/deaccessions.ts", import.meta.url),
       ),

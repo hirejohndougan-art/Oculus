@@ -16,6 +16,7 @@
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/exits": ["../core/src/exits.ts"],
+      "@oculus/core/webvtt": ["../core/src/webvtt.ts"],
       "@oculus/db": ["../db/src/index.ts"],
       "@oculus/db/on-demand": ["../db/src/on-demand.ts"],
       "@oculus/db/authority-merges": ["../db/src/authority-merges.ts"],
