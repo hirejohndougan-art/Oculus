@@ -4833,6 +4833,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "An exhibition names it as a curator. Name the kept record there instead first (an exhibition you can't open: ask someone who can), then merge.",
           );
           if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
+          // Nor can it move what other tables name by ID (S-341): a loan, an
+          // accession's source, a membership, gift, pledge, volunteer log, a
+          // collection event, a storage place, an intake, an exit or a
+          // deaccession. Refused while any does, naming none of them (some
+          // are donor or money records the person may not see).
+          const namedElsewhere: ServiceResult<AuthorityMerge> = refusal(
+            ["mergedId"],
+            "named_by_id",
+            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit or deaccession names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
+          );
+          if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
+            return namedElsewhere;
+          }
 
           // The two as the person saw them, before anything is written.
           const keptStored = await readStoredRecord(tx, org, keptId);
@@ -4970,6 +4983,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           // Checked again once every record is written: one named meanwhile.
           if (await (await loadMerges()).namedAsCurator(tx, org, mergedId)) return curates;
+          if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
+            return namedElsewhere;
+          }
           if (changes.length === 0) {
             return refusal(
               ["mergedId"],
