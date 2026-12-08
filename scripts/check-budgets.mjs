@@ -28,8 +28,11 @@ export const BUDGETS = {
   // browser download kept in the browser's cache, never work on the host.
   // Raised to 504 KB (E2, 2026-12-07 22:30 CT): main reached 492 KB with
   // the sets screens, and T-141b's recording reader adds 5 KB, a chunk of
-  // its own fetched only when a batch upload holds a recording.
-  adminJsGzipBytes: 504 * 1024,
+  // its own fetched only when a batch upload holds a recording. Raised to
+  // 516 KB (E2, 2026-12-08 00:20 CT): main reached 503 KB, and T-141d's
+  // recording player adds 4.5 KB, a chunk of its own fetched only when a
+  // recording is played.
+  adminJsGzipBytes: 516 * 1024,
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,
