@@ -381,3 +381,14 @@ describe("downloading the paper form (S-153)", () => {
     expect(paperProblem(new ApiError(0, "network_error", {}))).toMatch(/couldn.t be reached/);
   });
 });
+
+describe("the deed's history with nothing in it (T-124j)", () => {
+  it("shows the icon group above its message", async () => {
+    server();
+    renderAt(DEED);
+    expect(await screen.findByText("No changes recorded.")).toBeTruthy();
+    const group = screen.getByTestId("empty-picture");
+    expect(group.getAttribute("aria-hidden")).toBe("true");
+    expect(group.querySelectorAll("[data-artifact-icon]")).toHaveLength(3);
+  });
+});

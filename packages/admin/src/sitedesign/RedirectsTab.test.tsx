@@ -167,5 +167,9 @@ describe("Design › Redirects", () => {
     expect(await screen.findByText("Removed the redirect from /old path.")).toBeTruthy();
     expect(sent.filter((s) => s.method === "DELETE")).toHaveLength(1);
     expect(await screen.findByText("No redirects yet.")).toBeTruthy();
+    // The icon group above the message (T-124j), hidden from screen readers.
+    expect(
+      screen.getByTestId("empty-picture").querySelectorAll("[data-artifact-icon]"),
+    ).toHaveLength(3);
   });
 });
