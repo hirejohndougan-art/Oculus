@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-366 | J1 chat (2026-12-07) | Password only lets in people whose code method is no longer allowed (filed for its own run) |
 | S-365 | J1 chat (2026-12-07) | The Updates tab redesign and the backup question at Install (filed, not claimed) |
 | migration 0400 (built as 0398: E4 merged 0398 first and 0399 is reserved), D-364 (S-363 to S-364 released, unused) | E1 (2026-12-07; used, merged) | T-198d (0400: how long names stay in the reading room's history; D-364: retention and statistics without names); S-363 to S-364 follow-ups or questions for John |
 | migration 0399, D-363, S-361 to S-362 | E2 (2026-12-07) | T-141c (D-363: WebVTT captions, transcripts and chapters, how they are kept, checked and served); S-361 to S-362 follow-ups or questions for John |
