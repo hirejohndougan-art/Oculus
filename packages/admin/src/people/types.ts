@@ -160,6 +160,17 @@ export type AuditEntry =
       readonly reason: string | null;
     }
   | {
+      /** A read-only API key made or revoked (S-356): system managers only. */
+      readonly type: "api_key";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "made" | "revoked";
+      readonly name: string | null;
+      readonly hint: string | null;
+    }
+  | {
       readonly type: "move";
       readonly at: string;
       readonly actor: string;

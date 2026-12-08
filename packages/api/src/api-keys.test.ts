@@ -254,4 +254,58 @@ describe("API keys (T-162b1)", () => {
       w.db.execute(sql`UPDATE public.api_keys SET rate_scale = 10 WHERE id = ${keyId}::uuid`),
     ).rejects.toThrow();
   });
+
+  it("are in the organization's change log, for system managers only (S-356)", async () => {
+    const made = await call("POST", "/api/system/api-keys", "root", {
+      name: "Invented audit portal",
+      confirm: true,
+    });
+    expect(made.status).toBe(201);
+    const id = (made.json.key as { id: string }).id;
+    const secretMade = made.json.secret as string;
+    expect(
+      (await call("POST", `/api/system/api-keys/${id}/revoke`, "root", { confirm: true })).status,
+    ).toBe(200);
+    const page = ok(
+      await w.service.auditTrail({ organizationId: w.a, actor: actorOf(w.root) }, {}),
+    );
+    const trail = { body: JSON.stringify(page) };
+    const mine = page.entries
+      .filter((e) => e.type === "api_key" && e.eventId === id)
+      .map((e) => (e.type === "api_key" ? [e.kind, e.name, e.hint] : []));
+    expect(mine).toEqual([
+      ["revoked", "Invented audit portal", secretMade.slice(-4)],
+      ["made", "Invented audit portal", secretMade.slice(-4)],
+    ]);
+    // Never the secret or its hash.
+    expect(trail.body).not.toContain(secretMade);
+    const [row] = await w.db.rows<{ key_hash: string }>(
+      sql`SELECT key_hash FROM public.api_keys WHERE id = ${id}::uuid`,
+    );
+    expect(trail.body).not.toContain(row?.key_hash ?? "none");
+    // Paging past a key's entry works (review): one entry a page, from the newest.
+    const first = ok(
+      await w.service.auditTrail({ organizationId: w.a, actor: actorOf(w.root) }, { limit: 1 }),
+    );
+    expect(first.entries[0]?.type).toBe("api_key");
+    expect(first.next).not.toBeNull();
+    const second = ok(
+      await w.service.auditTrail(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        { limit: 1, after: first.next },
+      ),
+    );
+    const next = second.entries[0];
+    expect(next?.type === "api_key" ? next.kind : undefined).toBe("made");
+    // Not for anyone else, and not in another organization's log.
+    const cataloger = await w.service.auditTrail(
+      { organizationId: w.a, actor: actorOf(w.cataloger) },
+      {},
+    );
+    expect(JSON.stringify(cataloger)).not.toContain(id);
+    const other = ok(
+      await w.service.auditTrail({ organizationId: w.b, actor: actorOf(w.root) }, {}),
+    );
+    expect(JSON.stringify(other)).not.toContain(id);
+  });
 });

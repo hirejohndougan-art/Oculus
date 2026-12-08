@@ -686,6 +686,22 @@ export type AuditEntry =
       readonly reason: string | null;
     }
   | {
+      /**
+       * A read-only API key made or revoked (S-356; T-162b1, D-350), read
+       * from the key's own row (never deleted); system managers only
+       * (scope.system). Never the secret: the key's name and its last four
+       * characters, as the keys list shows them.
+       */
+      readonly type: "api_key";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "made" | "revoked";
+      readonly name: string | null;
+      readonly hint: string | null;
+    }
+  | {
       /** A record moved to a storage location (T-018d). */
       readonly type: "move";
       readonly at: string;
@@ -959,12 +975,13 @@ export interface AuditPage {
 }
 
 /**
- * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g|o><key>`, as `next` gives it (`c`: a deed
+ * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g|o|y><key>`, as `next` gives it (`c`: a deed
  * scan, S-095b1; `k`: a custom role's change, T-041g2; `g`: a deed change, S-095b2, and a site's
- * public access, T-080f4; `o`: a held file change proposed or decided, S-112).
+ * public access, T-080f4; `o`: a held file change proposed or decided, S-112; `y`: an API key
+ * made or revoked, S-356).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:y[0-9a-f-]{36}:[mr]))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -991,6 +1008,7 @@ function isRealTime(text: string): boolean {
 
 interface AuditRow {
   type:
+    | "api_key"
     | "record"
     | "people"
     | "system"
@@ -1042,6 +1060,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "api_key":
+      return Object.freeze({
+        type: "api_key" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: r.kind === "revoked" ? ("revoked" as const) : ("made" as const),
+        name: text(detail.name),
+        hint: text(detail.hint),
+      });
     case "site_rights_choices":
       return Object.freeze({
         type: "site_rights_choices" as const,
@@ -1359,6 +1386,31 @@ export async function readAuditTrail(
         AND (${actor}::text IS NULL OR d.actor = 'user:' || ${actor}::text)
         AND (${from}::timestamptz IS NULL OR d.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR d.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Read-only API keys made and revoked (S-356), from the keys' own rows
+      -- (never deleted, migration 0382): the organization's, for system
+      -- managers only (scope.system). The name and hint, never the hash.
+      SELECT 'api_key', k.at, k.key, 'user:' || k.actor_id::text,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             k.id::text, k.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('name', k.name, 'hint', k.hint)
+      FROM (
+        SELECT a.created_at AS at, 'y' || a.id::text || ':m' AS key, a.created_by AS actor_id,
+               a.id, 'made' AS kind, a.name, a.hint
+        FROM public.api_keys a
+        WHERE ${wantSystem}::boolean AND a.organization_id = ${organizationId}::uuid
+        UNION ALL
+        SELECT a.revoked_at, 'y' || a.id::text || ':r', a.revoked_by, a.id, 'revoked', a.name,
+               a.hint
+        FROM public.api_keys a
+        WHERE ${wantSystem}::boolean AND a.organization_id = ${organizationId}::uuid
+          AND a.revoked_at IS NOT NULL
+      ) AS k
+      WHERE (${actor}::uuid IS NULL OR k.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR k.at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR k.at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
