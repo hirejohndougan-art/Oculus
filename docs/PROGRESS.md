@@ -9,6 +9,20 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: fresh independent security check of the fixes: one problem (per-process form counts now mattering in one-request mode), fixed and tested; comments corrected.
 - Gate: targeted: typecheck; seal keys, editor bar, site form page, site forms, shared scans, global blocks, site pages, popups, pages and home tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
 - Next: S-398, S-399 (any builder).
+## 2026-12-08 04:20 CT — K2 — S-373a An item (object record) can belong to one collection: the model
+- Result: merged, not reviewed (branch autopilot/S-373a)
+- What changed: an object's collection is its `parentId` (an archival unit at any level but item), checked by the writer and backed by migration 0419's check and trigger; scoped grants on a collection reach its items and their scans; filing is a move (D-074); the admin editor and the connector keep it. S-373b to S-373d (batch filing, Collections counts, public collection pages, the connector's `file_in_collection`, EAD and OAI-PMH) are built on autopilot/S-373b.
+- Decisions: D-373 (migration reserved as 0411, built as 0419: main reached 0412 first)
+- Review: independent subagent: one data-loss bug (the editor's save unfiled an item), a trigger race, kind not watched, filed items as inheritance dependents, messages; all fixed with tests.
+- Gate: targeted: core, db (61 files), service collections, permissions, workflow, record checks, upgrade and fingerprint tests with PostgreSQL; typecheck; Prettier; ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: S-373b to S-373d (K2).
+## 2026-12-08 04:10 CT — batch S1 (Sonnet, Opus review) — S-347, T-127b, S-220 (part)
+- Result: merged, not reviewed (branch autopilot/J1-S1).
+- What changed: a person's update waits for the published build, then installs the newest earlier one, building on the host last (S-347); a daily email to system managers while the update job is stopped (T-127b); cleanup stops between batches, logs a capped run, deletes connector rows in batches (S-220, parts 1, 2, 4).
+- Decisions: D-375.
+- Review: Opus read update.sh's change line by line; one fix (first-parent commits only, where builds are published).
+- Gate: typecheck; 159 tests in the changed areas (9 files, the update.sh tests included); bash -n; budgets (start-up 330 of 330). Full gate on GitHub.
+- Usage: about 175,000 tokens (Sonnet) for the batch.
 
 ## 2026-12-08 03:40 CT — O1 — S-317 End password-only sessions when the rule narrows
 - Result: merged, not reviewed (branch autopilot/S-317)

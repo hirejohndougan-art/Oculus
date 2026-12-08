@@ -336,12 +336,14 @@ export class RecordAccess {
     any: readonly Permission[],
     stored: boolean,
   ): Promise<Refusal | undefined> {
-    const placeId =
-      position.kind === "archival_unit"
-        ? (position.parentId ?? null)
-        : position.kind === "digital_asset"
-          ? (position.represents ?? null)
-          : null;
+    // A unit's parent, the collection an item is filed in (D-373), or what
+    // a scan represents.
+    const filed = position.kind === "archival_unit" || position.kind === "object";
+    const placeId = filed
+      ? (position.parentId ?? null)
+      : position.kind === "digital_asset"
+        ? (position.represents ?? null)
+        : null;
     if (placeId !== null) {
       const locked = await lockRecord(this.tx, this.organizationId, placeId, "share");
       const place =
@@ -349,16 +351,18 @@ export class RecordAccess {
           ? undefined
           : await readRecordPlace(this.tx, this.organizationId, placeId);
       if (place === undefined || !(await this.views(placeId, place))) {
-        return position.kind === "archival_unit"
+        return filed
           ? {
               ok: false,
               issues: [
                 issue(
                   ["parentId"],
                   "missing_parent",
-                  stored
-                    ? "The unit it would be filed under doesn't exist, or is not an archival unit."
-                    : "There is no archival unit with this ID in the organization.",
+                  position.kind === "object"
+                    ? "There is no collection (archival unit) with this ID in the organization."
+                    : stored
+                      ? "The unit it would be filed under doesn't exist, or is not an archival unit."
+                      : "There is no archival unit with this ID in the organization.",
                 ),
               ],
             }
@@ -382,11 +386,13 @@ export class RecordAccess {
           ok: false,
           issues: [
             issue(
-              position.kind === "archival_unit" ? ["parentId"] : ["represents"],
+              filed ? ["parentId"] : ["represents"],
               "other_site",
               position.kind === "archival_unit"
                 ? "A unit is filed under a unit of its own site."
-                : "A scan represents a record of its own site.",
+                : position.kind === "object"
+                  ? "An item is filed in a collection of its own site."
+                  : "A scan represents a record of its own site.",
             ),
           ],
         };

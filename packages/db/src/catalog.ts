@@ -520,6 +520,13 @@ function versionRefusal<T>(
       );
     case "records_arrangement_loop":
       return refused(["parentId"], "loop", "An archival unit can't be filed inside itself.");
+    case "records_item_collection":
+      // 0419 (S-373a, D-373): an item is filed only in a unit that isn't an item.
+      return refused(
+        ["parentId"],
+        "wrong_level",
+        "An item can be filed only in an archival unit that isn't an item, and a unit holding items can't become an item.",
+      );
     case "records_arrangement_too_deep":
       return refused(
         ["parentId"],
@@ -628,7 +635,8 @@ function columnsOf(r: CatalogRecord) {
   const coordinates = r.kind === "place" ? r.coordinates : undefined;
   return {
     level: r.kind === "archival_unit" ? r.level : null,
-    parentId: r.kind === "archival_unit" ? (r.parentId ?? null) : null,
+    // An archival unit's parent, or the collection an item is filed in (D-373).
+    parentId: r.kind === "archival_unit" || r.kind === "object" ? (r.parentId ?? null) : null,
     mediaType: r.kind === "digital_asset" ? r.mediaType : null,
     represents: r.kind === "digital_asset" ? (r.represents ?? null) : null,
     agentType: r.kind === "agent" ? r.agentType : null,

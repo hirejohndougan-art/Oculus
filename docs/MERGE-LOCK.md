@@ -1,2 +1,2 @@
 
-LOCKED: K2 · S-373a · 2026-12-08 CT
+FREE
