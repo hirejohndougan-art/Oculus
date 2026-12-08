@@ -309,7 +309,9 @@ import {
   readTemplate,
   readIdentifierTypes,
   effectiveEntries,
+  findingAidItemIds,
   findingAidUnitIds,
+  MAX_STAFF_FINDING_AID_ITEMS,
   MAX_STAFF_FINDING_AID_UNITS,
   readVersion,
   readVersionSummaries,
@@ -4020,10 +4022,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           : "Only an archival unit (a fonds, series, collection, file or item) can be exported as EAD.",
       );
     }
-    const tree = await findingAidUnitIds(tx, who.organizationId, recordId);
+    const unitTree = await findingAidUnitIds(tx, who.organizationId, recordId);
     // The MARC record describes the top unit alone (T-135a).
-    const rows = topOnly ? tree.filter((r) => r.id === recordId) : tree;
-    if (rows.length > MAX_STAFF_FINDING_AID_UNITS) {
+    const unitRows = topOnly ? unitTree.filter((r) => r.id === recordId) : unitTree;
+    // Items filed in the units: the first MAX_STAFF_FINDING_AID_ITEMS, the
+    // rest left out with a note (S-379); units are always kept.
+    const itemList =
+      topOnly || unitRows.length > MAX_STAFF_FINDING_AID_UNITS
+        ? { items: [], leftOut: false }
+        : await findingAidItemIds(tx, who.organizationId, unitRows, MAX_STAFF_FINDING_AID_ITEMS);
+    const rows = [...unitRows, ...itemList.items].sort(
+      (a, b) => a.depth - b.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    if (unitRows.length > MAX_STAFF_FINDING_AID_UNITS) {
       return refusal(
         ["recordId"],
         "too_many_units",
@@ -4037,6 +4048,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     const templates = new Map<string, Awaited<ReturnType<typeof readTemplate>>>();
     const units: EadExportUnit[] = [];
     const notices: Issue[] = [];
+    if (itemList.leftOut) {
+      notices.push(
+        issue(
+          [],
+          "items_left_out",
+          `Only the first ${String(MAX_STAFF_FINDING_AID_ITEMS)} filed items are listed; the rest were left out.`,
+        ),
+      );
+    }
     // Where each unit is (T-133e1, D-290): staff-only, so only in this
     // staff file, and only for units whose storage the person may see.
     const seesStorage =
@@ -4191,7 +4211,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       publicIdentifierTypes: publicTypes,
     });
     if (!made.ok) return made;
-    return { ok: true, value: { made: made.value, units: units.length, notices } };
+    // What was left out is said in the file itself, too (S-379).
+    const note = itemList.leftOut
+      ? notices.find((n) => n.code === "items_left_out")?.message
+      : undefined;
+    const noted: EadExport =
+      note === undefined
+        ? made.value
+        : {
+            ...made.value,
+            findingAid: {
+              ...made.value.findingAid,
+              header: {
+                ...made.value.findingAid.header,
+                notes: [...made.value.findingAid.header.notes, note],
+              },
+            },
+          };
+    return { ok: true, value: { made: noted, units: units.length, notices } };
   }
 
   return Object.freeze({
