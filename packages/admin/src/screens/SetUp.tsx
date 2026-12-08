@@ -28,9 +28,9 @@ import { OrganizationPicker } from "../components/OrganizationPicker";
 import { QrCode } from "../components/QrCode";
 import { Button, Field, Note } from "../components/ui";
 import type { OrganizationChoice } from "../types";
-import { CODE_AGAIN, WRONG_CODE } from "./Code";
 import { usePendingSession } from "./pending";
 import styles from "./SetUp.module.css";
+import { t } from "../i18n";
 
 interface Sent {
   readonly sentTo: string;
@@ -43,10 +43,10 @@ interface Sent {
 export function sendProblem(error: unknown): string {
   if (error instanceof ApiError && error.status === 429) {
     const wait = Number(error.body.retryAfterSeconds ?? 30);
-    return `A code was sent a moment ago. You can ask for another in ${String(Math.max(1, Math.ceil(wait)))} seconds.`;
+    return t("auth.setup.retry_wait", { seconds: Math.max(1, Math.ceil(wait)) });
   }
   if (error instanceof ApiError && error.code === "mail_failed") {
-    return "The email couldn't be sent just now. Try again in a minute.";
+    return t("auth.setup.mail_failed");
   }
   return problemText(error);
 }
@@ -60,14 +60,9 @@ interface Secret {
 export function EmailCodesWarning(props: { readonly authenticatorOffered: boolean }) {
   return (
     <Note tone="amber">
-      <strong>You are a system manager.</strong> Emailed codes are less secure than an authenticator
-      app: anyone who can read your email could sign in as you and manage the whole install. While
-      you use emailed codes, you can&apos;t reset other people&apos;s authenticator apps. We
-      recommend an authenticator app
-      {props.authenticatorOffered
-        ? "."
-        : ": this install allows emailed codes only, which you can change under System settings, Two-step sign-in."}{" "}
-      You may still use email.
+      <strong>{t("auth.setup.warn_title")}</strong> {t("auth.setup.warn_body")}
+      {props.authenticatorOffered ? "." : t("auth.setup.warn_only_email")}{" "}
+      {t("auth.setup.warn_may_use_email")}
     </Note>
   );
 }
@@ -106,9 +101,7 @@ export function SetUp() {
     if (!(error instanceof ApiError)) {
       setProblem(problemText(error));
     } else if (error.code === "set_up_link_required") {
-      setProblem(
-        "That set-up code isn't right or has expired. Use the newest email from your administrator, or ask them to send a new one.",
-      );
+      setProblem(t("auth.setup.link_wrong"));
     } else if (error.code === "already_set_up") {
       await navigate("/sign-in/code", { replace: true });
     } else if (error.code === "invalid_code" && organizations !== undefined) {
@@ -116,15 +109,15 @@ export function SetUp() {
       // one, keeping the choice.
       setOrganizations(undefined);
       setCode("");
-      setProblem(CODE_AGAIN);
+      setProblem(t("auth.code.again"));
     } else if (error.code === "invalid_code") {
-      setProblem(WRONG_CODE);
+      setProblem(t("auth.code.wrong"));
     } else if (error.code === "choose_organization") {
       setOrganizations((error.body.organizations ?? []) as OrganizationChoice[]);
     } else if (error.code === "too_many_attempts" || error.code === "unauthenticated") {
       await navigate("/sign-in", {
         replace: true,
-        state: { notice: "Your sign-in has ended. Sign in again to finish setting up." },
+        state: { notice: t("auth.setup.ended") },
       });
     } else {
       setProblem(problemText(error));
@@ -136,7 +129,7 @@ export function SetUp() {
   async function start(method: "authenticator" | "email") {
     if (busy) return;
     if (pending?.setUpLinkRequired === true && link.trim() === "") {
-      setProblem("Type the set-up code from the email your administrator sent.");
+      setProblem(t("auth.setup.type_link"));
       return;
     }
     setBusy(true);
@@ -163,11 +156,11 @@ export function SetUp() {
     event.preventDefault();
     if (busy) return;
     if (code.trim() === "") {
-      setProblem("Type the 6-digit code your app shows now.");
+      setProblem(t("auth.setup.type_app_code"));
       return;
     }
     if (organizations !== undefined && organizationId === undefined) {
-      setProblem("Choose the organization to work in.");
+      setProblem(t("auth.code.choose_org_first"));
       return;
     }
     setBusy(true);
@@ -205,15 +198,9 @@ export function SetUp() {
 
   if (recoveryCodes !== undefined) {
     return (
-      <AuthLayout
-        title="Save your recovery codes"
-        intro="If you lose your phone or can't get your email, each of these codes lets you sign in once instead of a code. They are shown only now."
-      >
-        <Note tone="amber">
-          Write these down or print them, and keep them somewhere safe, away from your password.
-          Oculus can't show them again.
-        </Note>
-        <ol className={styles.codes} aria-label="Recovery codes">
+      <AuthLayout title={t("auth.setup.codes_title")} intro={t("auth.setup.codes_intro")}>
+        <Note tone="amber">{t("auth.setup.codes_note")}</Note>
+        <ol className={styles.codes} aria-label={t("auth.setup.codes_label")}>
           {recoveryCodes.map((c) => (
             <li key={c}>
               <code>{c}</code>
@@ -222,12 +209,12 @@ export function SetUp() {
         </ol>
         <CheckboxField isSelected={saved} onChange={setSaved}>
           <CheckboxButton className={styles.check}>
-            <span className={styles.box} aria-hidden="true" />I have saved these codes somewhere
-            safe
+            <span className={styles.box} aria-hidden="true" />
+            {t("auth.setup.codes_saved")}
           </CheckboxButton>
         </CheckboxField>
         <Button variant="primary" isDisabled={!saved} onPress={() => void finish()}>
-          Continue to Oculus
+          {t("auth.setup.codes_continue")}
         </Button>
       </AuthLayout>
     );
@@ -236,8 +223,8 @@ export function SetUp() {
   if (sent !== undefined) {
     return (
       <AuthLayout
-        title="Check your email"
-        intro={`We sent a 6-digit code to ${sent.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`}
+        title={t("auth.setup.email_title")}
+        intro={t("auth.code.email_sent", { to: sent.sentTo })}
       >
         {pending?.emailWarning === true || sent.emailWarning === true ? (
           <EmailCodesWarning authenticatorOffered={methods.includes("authenticator")} />
@@ -245,7 +232,7 @@ export function SetUp() {
         <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>
           {organizations === undefined ? (
             <Field
-              label="6-digit code from the email"
+              label={t("auth.code.email_code_label")}
               name="code"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -268,11 +255,11 @@ export function SetUp() {
             </Note>
           )}
           <Button type="submit" isDisabled={busy}>
-            {busy ? "Checking…" : "Confirm"}
+            {busy ? t("auth.code.checking") : t("auth.setup.confirm")}
           </Button>
           <div className={authStyles.row}>
             <Button variant="link" onPress={() => void sendAgain()}>
-              Send a new code
+              {t("auth.code.send_new")}
             </Button>
           </div>
         </form>
@@ -282,18 +269,12 @@ export function SetUp() {
 
   if (secret !== undefined) {
     return (
-      <AuthLayout
-        title="Scan the code with your app"
-        intro="Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the 6-digit code the app shows."
-      >
+      <AuthLayout title={t("auth.setup.scan_title")} intro={t("auth.setup.scan_intro")}>
         <div className={styles.qr}>
-          <QrCode
-            value={secret.otpauthUri}
-            label="QR code to add Oculus to your authenticator app"
-          />
+          <QrCode value={secret.otpauthUri} label={t("auth.setup.qr_label")} />
         </div>
         <div>
-          <p className={styles.keyLabel}>Can't scan it? Type this key into the app instead:</p>
+          <p className={styles.keyLabel}>{t("auth.setup.cant_scan")}</p>
           <p className={styles.key}>
             <code>{groupedKey(secret.secret)}</code>
           </p>
@@ -301,7 +282,7 @@ export function SetUp() {
         <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>
           {organizations === undefined ? (
             <Field
-              label="6-digit code from the app"
+              label={t("auth.setup.app_code_label")}
               name="code"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -323,7 +304,7 @@ export function SetUp() {
             </Note>
           )}
           <Button type="submit" isDisabled={busy}>
-            {busy ? "Checking…" : "Confirm"}
+            {busy ? t("auth.code.checking") : t("auth.setup.confirm")}
           </Button>
         </form>
       </AuthLayout>
@@ -332,13 +313,13 @@ export function SetUp() {
 
   return (
     <AuthLayout
-      title="Set up two-step sign-in"
+      title={t("auth.setup.title")}
       intro={
         methods.includes("email") && methods.includes("authenticator")
-          ? "Every Oculus account signs in with a password and a second step: a code from an authenticator app on your phone, or a code sent to your email. The app is safer; email is simpler. Setting it up takes a minute."
+          ? t("auth.setup.intro_both")
           : methods.includes("email")
-            ? "Every Oculus account signs in with a password and a second step: a code sent to your email. Setting it up takes a minute."
-            : "Every Oculus account signs in with a password and a code from an authenticator app on your phone. Setting it up takes a minute."
+            ? t("auth.setup.intro_email")
+            : t("auth.setup.intro_app")
       }
     >
       <form
@@ -354,10 +335,10 @@ export function SetUp() {
         ) : null}
         {pending?.setUpLinkRequired === true ? (
           <Field
-            label="Set-up code from the email"
+            label={t("auth.setup.link_label")}
             name="setUpLink"
             autoComplete="off"
-            help="Your administrator reset your two-step sign-in. The email they sent has a one-time set-up code."
+            help={t("auth.setup.link_help")}
             value={link}
             onChange={setLink}
             isRequired
@@ -372,12 +353,12 @@ export function SetUp() {
         )}
         <Button type="submit" variant="primary" isDisabled={busy || pending === undefined}>
           {busy
-            ? "Starting…"
+            ? t("auth.setup.starting")
             : methods.includes("authenticator") && methods.includes("email")
-              ? "Use an authenticator app"
+              ? t("auth.setup.start_app")
               : methods.includes("email")
-                ? "Email me a code"
-                : "Start setting up"}
+                ? t("auth.setup.start_email")
+                : t("auth.setup.start")}
         </Button>
         {methods.includes("authenticator") && methods.includes("email") ? (
           <Button
@@ -385,7 +366,7 @@ export function SetUp() {
             isDisabled={busy || pending === undefined}
             onPress={() => void start("email")}
           >
-            Email me a code instead
+            {t("auth.setup.start_email_instead")}
           </Button>
         ) : null}
       </form>

@@ -6,10 +6,11 @@
 import { useState, type SubmitEvent } from "react";
 import { api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
+import { EN } from "@oculus/core/i18n";
 import { Button, Field, Note, TextLink } from "../components/ui";
+import { t } from "../i18n";
 
-export const RESET_SENT =
-  "If that address belongs to an account that can sign in, a link to choose a new password is on its way to it. The link works once, for 30 minutes. If nothing arrives, ask your administrator.";
+export const RESET_SENT = EN["auth.reset.sent"] ?? "";
 
 export function ResetRequest() {
   const [email, setEmail] = useState("");
@@ -21,7 +22,7 @@ export function ResetRequest() {
     event.preventDefault();
     if (busy) return;
     if (email.trim() === "") {
-      setProblem("Type the email address you sign in with.");
+      setProblem(t("auth.reset.type_email"));
       return;
     }
     setBusy(true);
@@ -37,18 +38,15 @@ export function ResetRequest() {
   }
 
   return (
-    <AuthLayout
-      title="Choose a new password"
-      intro="Type the email address you sign in with, and Oculus will send a link to choose a new password. You'll still need your sign-in code to sign in."
-    >
+    <AuthLayout title={t("auth.reset.title")} intro={t("auth.reset.intro")}>
       {sent ? (
         <Note tone="green" alert>
-          {RESET_SENT}
+          {t("auth.reset.sent")}
         </Note>
       ) : (
         <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
           <Field
-            label="Email"
+            label={t("auth.email")}
             name="email"
             type="email"
             inputMode="email"
@@ -64,12 +62,12 @@ export function ResetRequest() {
             </Note>
           )}
           <Button type="submit" isDisabled={busy}>
-            {busy ? "Sending…" : "Send the link"}
+            {busy ? t("auth.reset.sending") : t("auth.reset.send")}
           </Button>
         </form>
       )}
       <div className={authStyles.row}>
-        <TextLink href="/sign-in">Back to sign in</TextLink>
+        <TextLink href="/sign-in">{t("auth.back_to_sign_in")}</TextLink>
       </div>
     </AuthLayout>
   );

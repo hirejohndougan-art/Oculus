@@ -113,3 +113,48 @@ export function dateWords(value: string): string {
   }
   return value;
 }
+
+type PublicWords = typeof import("@oculus/core/i18n");
+type MessageCatalog = import("@oculus/core/i18n").MessageCatalog;
+type MessageValues = import("@oculus/core/i18n").MessageValues;
+
+/** What `loadPublicWords` loaded: the message functions, English, and the catalogs by language. */
+let words:
+  | {
+      readonly i18n: PublicWords;
+      readonly catalogs: Map<string, MessageCatalog>;
+    }
+  | undefined;
+
+/**
+ * Loads the message catalogs the public pages use (T-139a3). With import(),
+ * where the first public page is made, so what one-request mode loads at
+ * start-up doesn't grow; later calls find them loaded. Spanish and other
+ * languages are loaded here too, as pages ask for them.
+ */
+export async function loadPublicWords(language?: string): Promise<void> {
+  words ??= { i18n: await import("@oculus/core/i18n"), catalogs: new Map() };
+  const tag = (language ?? "en").toLowerCase().split("-")[0] ?? "en";
+  if (tag !== "en" && !words.catalogs.has(tag)) {
+    const catalog = await words.i18n.loadCatalog(tag);
+    if (catalog !== undefined) words.catalogs.set(tag, catalog);
+  }
+}
+
+/**
+ * A public page's words (T-139a3): the message `key` in the page's
+ * language, else English, else the key. Plain text, never markup: `html`
+ * escapes it where it is put in a page. Needs `loadPublicWords` first;
+ * until then the key shows, so a missed load is seen at once.
+ */
+export function pt(language: string | undefined, key: string, values?: MessageValues): string {
+  if (words === undefined) return key;
+  const tag = (language ?? "en").toLowerCase();
+  const catalog = words.catalogs.get(tag.split("-")[0] ?? "en") ?? words.i18n.EN;
+  return words.i18n.translate(key, tag, catalog, words.i18n.EN, values);
+}
+
+/** `ltr` or `rtl` for a page in a language (T-139a3); `ltr` until the words are loaded. */
+export function pageDirection(language: string | undefined): "ltr" | "rtl" {
+  return words?.i18n.directionOf(language ?? "en") === "rtl" ? "rtl" : "ltr";
+}

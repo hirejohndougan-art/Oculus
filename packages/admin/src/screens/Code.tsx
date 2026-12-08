@@ -12,13 +12,14 @@ import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { OrganizationPicker } from "../components/OrganizationPicker";
 import { Button, Field, Note } from "../components/ui";
+import { EN } from "@oculus/core/i18n";
 import type { OrganizationChoice, PendingState } from "../types";
 import { usePendingSession } from "./pending";
 import { sendProblem } from "./SetUp";
+import { t } from "../i18n";
 
-export const WRONG_CODE = "That code isn't right, or was used already. Try the next code.";
-export const CODE_AGAIN =
-  "That code has run out while you chose. Type the new code from your app; your choice of organization is kept.";
+export const WRONG_CODE = EN["auth.code.wrong"] ?? "";
+export const CODE_AGAIN = EN["auth.code.again"] ?? "";
 
 export function Code() {
   const navigate = useNavigate();
@@ -52,9 +53,7 @@ export function Code() {
     setProblem(undefined);
     try {
       const reply = await api<{ sentTo: string }>("/api/sign-in/send-code", { body: {} });
-      setEmailNote(
-        `We sent a 6-digit code to ${reply.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`,
-      );
+      setEmailNote(t("auth.code.email_sent", { to: reply.sentTo }));
     } catch (error) {
       setProblem(sendProblem(error));
     }
@@ -68,11 +67,11 @@ export function Code() {
       return;
     }
     if (code.trim() === "") {
-      setProblem(recovery ? "Type one of your recovery codes." : "Type the 6-digit code.");
+      setProblem(recovery ? t("auth.code.type_recovery") : t("auth.code.type_code"));
       return;
     }
     if (organizations !== undefined && organizationId === undefined) {
-      setProblem("Choose the organization to work in.");
+      setProblem(t("auth.code.choose_org_first"));
       return;
     }
     await finish();
@@ -81,7 +80,7 @@ export function Code() {
   /** Sends the code (or, on the desktop, nothing) with the organization if one was chosen. */
   async function finish() {
     if (desktop && organizations !== undefined && organizationId === undefined) {
-      setProblem("Choose the organization to work in.");
+      setProblem(t("auth.code.choose_org_first"));
       return;
     }
     setBusy(true);
@@ -114,21 +113,19 @@ export function Code() {
         // chosen: ask for a fresh one, keeping the choice.
         setOrganizations(undefined);
         setCode("");
-        setProblem(CODE_AGAIN);
+        setProblem(t("auth.code.again"));
       } else if (error.code === "invalid_code") {
-        setProblem(WRONG_CODE);
+        setProblem(t("auth.code.wrong"));
       } else if (error.code === "use_recovery_code") {
         setRecovery(true);
         setCode("");
-        setProblem(
-          "Codes from your app can't be checked just now. Use one of your recovery codes instead.",
-        );
+        setProblem(t("auth.code.app_unavailable"));
       } else if (error.code === "code_required") {
         // The desktop's mark went, the sign-in rules changed, or a set-up
         // came into use meanwhile.
         await navigate("/sign-in", {
           replace: true,
-          state: { notice: "Two-step sign-in is needed here. Sign in again." },
+          state: { notice: t("auth.code.two_step_needed") },
         });
       } else if (error.code === "set_up_required") {
         await navigate("/sign-in/set-up", { replace: true });
@@ -138,8 +135,8 @@ export function Code() {
           state: {
             notice:
               error.code === "too_many_attempts"
-                ? "Too many wrong codes. Sign in again."
-                : "Your sign-in took too long and has ended. Sign in again.",
+                ? t("auth.code.too_many")
+                : t("auth.code.took_too_long"),
           },
         });
       } else {
@@ -169,7 +166,7 @@ export function Code() {
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) {
         setCancelFailed(true);
-        setProblem(`Your sign-in wasn't cancelled: ${problemText(error)}`);
+        setProblem(t("auth.code.not_cancelled", { problem: problemText(error) }));
         return;
       }
     }
@@ -180,42 +177,41 @@ export function Code() {
     <AuthLayout
       title={
         organizations !== undefined
-          ? "Choose an organization"
+          ? t("auth.code.title_org")
           : desktop
-            ? "Signing you in"
-            : "Enter your code"
+            ? t("auth.code.title_desktop")
+            : t("auth.code.title_code")
       }
       intro={
         organizations !== undefined
-          ? "You work for more than one organization. Oculus keeps their records apart, so choose the one to work in now; you can switch later."
+          ? t("auth.code.intro_org")
           : passwordOnly
-            ? "Your organization's sign-in rules let you sign in with your password only."
+            ? t("auth.code.intro_password_only")
             : desktop
-              ? "On this computer, two-step sign-in is optional, and you haven't set it up."
+              ? t("auth.code.intro_desktop")
               : recovery
-                ? "Type one of the recovery codes you saved when you set up two-step sign-in. Each code works once."
+                ? t("auth.code.intro_recovery")
                 : byEmail
                   ? (emailNote ??
-                    `We're sending a code to ${pending.sentTo ?? "your email address"}. If mail isn't working, use one of your recovery codes, or ask a system manager to reset your two-step sign-in.`)
-                  : "Open your authenticator app and type the 6-digit code it shows for Oculus. This second step keeps your account safe even if someone learns your password."
+                    t("auth.code.intro_email", {
+                      to: pending.sentTo ?? t("auth.code.your_email"),
+                    }))
+                  : t("auth.code.intro_app")
       }
     >
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         {pending?.moveToAuthenticator === true && organizations === undefined ? (
           // T-104d (D-220): the rule no longer allows emailed codes.
-          <Note tone="blue">
-            Your organization now uses authenticator apps for two-step sign-in. After this code,
-            you&apos;ll set up an app on your phone; this is the last emailed code you need.
-          </Note>
+          <Note tone="blue">{t("auth.code.move_to_app")}</Note>
         ) : null}
         {organizations === undefined && desktop ? null : organizations === undefined ? (
           recovery ? (
             <Field
               key="recovery"
-              label="Recovery code"
+              label={t("auth.code.recovery_label")}
               name="recoveryCode"
               autoComplete="off"
-              help="24 letters and digits; dashes and spaces don't matter."
+              help={t("auth.code.recovery_help")}
               value={code}
               onChange={setCode}
               isRequired
@@ -225,7 +221,7 @@ export function Code() {
           ) : (
             <Field
               key="code"
-              label={byEmail ? "6-digit code from the email" : "6-digit code"}
+              label={byEmail ? t("auth.code.email_code_label") : t("auth.code.code_label")}
               name="code"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -256,11 +252,11 @@ export function Code() {
               void cancel();
             }}
           >
-            Try again
+            {t("auth.code.try_again")}
           </Button>
         ) : null}
         <Button type="submit" isDisabled={busy || pending === undefined}>
-          {busy ? "Checking…" : "Continue"}
+          {busy ? t("auth.code.checking") : t("auth.code.continue")}
         </Button>
         <div className={authStyles.row}>
           {organizations === undefined && !desktop ? (
@@ -274,18 +270,18 @@ export function Code() {
             >
               {recovery
                 ? byEmail
-                  ? "Use the emailed code"
-                  : "Use the code from my app"
-                : "Use a recovery code instead"}
+                  ? t("auth.code.use_emailed")
+                  : t("auth.code.use_app")
+                : t("auth.code.use_recovery")}
             </Button>
           ) : null}
           {organizations === undefined && byEmail && !recovery ? (
             <Button variant="link" onPress={() => void sendCode()}>
-              Send a new code
+              {t("auth.code.send_new")}
             </Button>
           ) : null}
           <Button variant="link" onPress={() => void cancel()}>
-            Cancel and sign in again
+            {t("auth.code.cancel")}
           </Button>
         </div>
       </form>
