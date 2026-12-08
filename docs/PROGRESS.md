@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:40 CT — batch S6 (Sonnet, Opus review) — T-192c, T-116 (more), T-198e, T-168c
+- Result: merged, not reviewed (branch autopilot/J1-S6).
+- What changed: range filters on public search (T-192c); spreadsheet import saves drafts, with its admin screen (T-116, part); copies-made and statistics screens and a record picker (T-198e); intake–exit links, record pickers and the move out (T-168c).
+- Decisions: D-394.
+- Review: Opus; main's untranslated-words check fixed first (S-290's and S-315's words into the catalog); a merge fix (Frame.tsx imported t twice).
+- Gate: typecheck; 88 tests in the changed areas; i18n check clean; budgets: admin 539 KB of 540, start-up 330 of 330.
+- Usage: about 334,000 tokens (Sonnet).
+
 ## 2026-12-08 12:57 CT — O10 — T-139a4a A person's own language in the admin (T-139a4 split)
 - Result: partial: T-139a4a merged, not reviewed (branch autopilot/T-139a4); T-139a4b (a public site's languages and the visitor's choice) filed, waiting for a second catalog (T-139b).
 - What changed: migration 0433 `users.language` (a tag or NULL to follow the browser); `PUT /api/me/language` (the signed-in person's own, a catalog language or null; CSRF, origin, limits, 8 KiB body) and `language` in `GET /api/me`; the admin sets `lang` and `dir` from the person's choice, else the browser's best catalog language, else English; "Language" in the account menu opens `/language`.
