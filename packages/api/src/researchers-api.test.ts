@@ -428,6 +428,49 @@ describe("requests and checkouts (T-198b, D-352)", () => {
     expect(gone.ok ? "" : JSON.stringify(gone.issues)).not.toContain("Ola");
   });
 
+  it("hides the record of a request out of the person's view, and won't hand it out (S-339)", async () => {
+    const made = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Pia Invented" }),
+    });
+    const id = (made.json.researcher as { id: string }).id;
+    // Asked for by a system manager: a record on the other site, which the
+    // reading room's manager may not view.
+    const far = await box("Invented Site Two box 9", w.a2);
+    const near = await box("Invented box 9");
+    const root = { organizationId: w.a, actor: `user:${w.root}` };
+    const asked = await w.service.requestItem(root, id, { recordId: far });
+    const kept = await w.service.requestItem(root, id, { recordId: near });
+    if (!asked.ok || !kept.ok) throw new Error("not asked");
+    const list = await call("GET", `/api/checkouts?researcherId=${id}`, "manager");
+    expect(list.status).toBe(200);
+    expect(list.body).not.toContain(far);
+    const rows = list.json.checkouts as {
+      checkout: { id: string; recordId: string | null };
+      recordHidden: boolean;
+    }[];
+    const byId = new Map(rows.map((r) => [r.checkout.id, r]));
+    expect(byId.get(asked.value.checkout.id)?.recordHidden).toBe(true);
+    expect(byId.get(asked.value.checkout.id)?.checkout.recordId).toBeNull();
+    expect(byId.get(kept.value.checkout.id)?.recordHidden).toBe(false);
+    expect(byId.get(kept.value.checkout.id)?.checkout.recordId).toBe(near);
+    // Not handed out; cancelled all the same, still without the ID.
+    const out = await call("POST", `/api/checkouts/${asked.value.checkout.id}/out`, "manager", {});
+    expect(out.status).not.toBe(200);
+    expect(out.body).not.toContain(far);
+    const cancelled = await call(
+      "POST",
+      `/api/checkouts/${asked.value.checkout.id}/cancel`,
+      "manager",
+      {},
+    );
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.json.status).toBe("cancelled");
+    expect(cancelled.body).not.toContain(far);
+    // A system manager sees it.
+    const all = await w.service.checkouts(root, { researcherId: id });
+    expect(JSON.stringify(all)).toContain(far);
+  });
+
   it("the database keeps a checkout's steps whoever writes", async () => {
     const [row] = await w.db.rows<{ id: string }>(sql`
       SELECT id::text AS id FROM public.reading_room_checkouts WHERE status = 'requested' LIMIT 1`);
