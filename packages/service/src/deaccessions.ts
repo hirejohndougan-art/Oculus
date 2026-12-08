@@ -31,24 +31,27 @@
  * STAFF ONLY: nothing here is ever public. Deaccessions are never deleted.
  */
 import {
-  deaccessionChange,
-  deaccessionNumberKey,
   grantPermissions,
   holdsForWholeCatalog,
-  isDeaccessionId,
   isRecordId,
   issue,
-  newDeaccessionId,
-  validateDeaccession,
   type Access,
-  type Deaccession,
-  type DeaccessionDisposal,
   type Issue,
   type OrganizationId,
   type RecordId,
   type ReportResult,
   type RolePermission,
 } from "@oculus/core";
+// Its own entry point, so one-request start-up never loads it (D-273).
+import {
+  deaccessionChange,
+  deaccessionNumberKey,
+  isDeaccessionId,
+  newDeaccessionId,
+  validateDeaccession,
+  type Deaccession,
+  type DeaccessionDisposal,
+} from "@oculus/core/deaccessions";
 import { readRecordPlace, type Queryable } from "@oculus/db";
 import {
   MAX_DEACCESSIONS,

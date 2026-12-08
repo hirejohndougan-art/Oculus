@@ -344,29 +344,6 @@ export {
   newExhibitionId,
   validateExhibition,
 } from "./exhibitions.js";
-export {
-  DEACCESSION_REASONS,
-  DEACCESSION_STATUSES,
-  DISPOSAL_METHODS,
-  DISPOSAL_METHODS_WITH_RECIPIENT,
-  DONOR_NOTICES,
-  MAX_DEACCESSION_RECORDS,
-  deaccessionChange,
-  deaccessionNumberKey,
-  isDeaccessionId,
-  newDeaccessionId,
-  validateDeaccession,
-} from "./deaccessions.js";
-export type {
-  Deaccession,
-  DeaccessionApproval,
-  DeaccessionDisposal,
-  DeaccessionId,
-  DeaccessionReason,
-  DeaccessionStatus,
-  DisposalMethod,
-  DonorNotice,
-} from "./deaccessions.js";
 export type {
   Exhibition,
   ExhibitionId,

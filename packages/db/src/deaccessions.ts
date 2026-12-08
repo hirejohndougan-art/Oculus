@@ -21,18 +21,18 @@
  *
  * STAFF ONLY: nothing here may reach a public reply.
  */
-import {
-  isOrganizationId,
-  isRecordId,
-  type Deaccession,
-  type OrganizationId,
-  type RecordId,
-} from "@oculus/core";
+import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
 /** The most deaccessions one organization's list reads. */
 export const MAX_DEACCESSIONS = 10_000;
+
+/** What this module needs of core's Deaccession (core's own entry point isn't one db reads). */
+interface Deaccession {
+  readonly id: string;
+  readonly organizationId: string;
+}
 
 /** A stored deaccession: its core definition and its row's bookkeeping. */
 export interface StoredDeaccession {
