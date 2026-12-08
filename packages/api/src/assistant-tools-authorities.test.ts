@@ -371,7 +371,9 @@ describe("plan_link_fields and add_link_fields (S-371b)", () => {
       "location",
       "staff_notes",
     ]);
-    const mapping = ok(await w.service.readDublinCoreMapping(root, "item")).mapping;
+    const mapping = ok(await w.service.readDublinCoreMapping(root, "item")).mapping as {
+      entries: { field: string }[];
+    } | null;
     expect(mapping?.entries.map((e) => e.field)).toEqual([
       "description",
       "creator",
