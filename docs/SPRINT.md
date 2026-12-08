@@ -222,6 +222,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-250, T-116, T-144a | batch S4 (Sonnet) (2026-12-08); reserved D-378, S-388 to S-389 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | migrations 0417 to 0418, D-388 | batch O1 (Opus) (2026-12-08, more) | 0412 went to S-317; 0417 for S-318 (setting up a code from a signed-in account), 0418 and D-388 for S-290 (making a system manager asked and confirmed) |
 | S-317, S-318, S-290 | batch O1 (Opus) (2026-12-08); reserved D-379 to D-380, S-390 to S-391, migration 0412 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
+| D-390 to D-392, migration 0421 (0413 released: main reached 0420 first, so a new migration must sort after it) | batch O2 (Opus) (2026-12-08, more) | S-258 (D-390), T-132 (D-391 and 0421: hidden images), D-392 spare |
 | S-226, S-228, S-227, S-258, T-132 | batch O2 (Opus) (2026-12-08); reserved D-381 to D-382, S-392 to S-393, migration 0413 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
 | migration 0420 (0414 and 0415 released: main reached 0419 first, so a new migration must sort after it) | batch O3 (Opus) (2026-12-08, more) | T-117a (0420: page text of a file) |
 | T-133, T-133d, T-117 | batch O3 (Opus) (2026-12-08); reserved D-383 to D-384, S-394 to S-395, migrations 0414 to 0415 | Batch of 30 with the lighter process (John, 2026-12-08 03:11 CT) |
