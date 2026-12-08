@@ -1087,6 +1087,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(pathSites === undefined ? {} : { pathSites }),
       toolSetting,
       mailAvailable: realMail,
+      // "Check my setup" (T-189, D-407): yes or no about the server's
+      // settings, never their values; the test message through the mailer.
+      setup: {
+        secretKeySet: (env.OCULUS_SECRET_KEY ?? "") !== "",
+        previousSecretKeySet: (env.OCULUS_SECRET_KEY_PREVIOUS ?? "") !== "",
+        publicReaderSet: publicDb !== undefined,
+        mailAvailable: realMail,
+        ...(mailer === undefined ? {} : { deliverTest: mailer.deliverSetupTest }),
+      },
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
