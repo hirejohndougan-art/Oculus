@@ -35,6 +35,14 @@ describe("the map tile provider", () => {
     expect(validateMapTiles(DEFAULT_MAP_TILES).ok).toBe(true);
     expect(tileOrigin(DEFAULT_MAP_TILES)).toBe("https://tile.openstreetmap.org");
     expect(tileUrl(DEFAULT_MAP_TILES, 3, 1, 2)).toBe("https://tile.openstreetmap.org/3/1/2.png");
+    // A port, and an address with a number for a host, are fine (S-399).
+    for (const template of [
+      "https://tiles.example.org:8443/{z}/{x}/{y}.png",
+      "https://192.0.2.10/tiles/{z}/{x}/{y}.png",
+      "https://tiles.example.org/?z={z}&x={x}&y={y}",
+    ]) {
+      expect([template, validateMapTiles(provider({ template })).ok]).toEqual([template, true]);
+    }
   });
 
   it("refuses http, other hosts' tricks, missing or doubled placeholders and bad credits", () => {
@@ -47,6 +55,15 @@ describe("the map tile provider", () => {
       "javascript:alert(1)//{z}{x}{y}",
       "https://tiles.example.org/{z}/{x}/{y}.png\n",
       "https://{z}.example.org/{x}/{y}.png ",
+      // S-399: placeholders only in the path, and an origin a page may name.
+      "https://{z}.example.org/{x}/{y}.png",
+      "https://tiles{z}.example.org/{x}/{y}.png",
+      "https://tiles.example.org:8{z}/{x}/{y}.png",
+      "https://[::1]/{z}/{x}/{y}.png",
+      "https://[2001:db8::1]:8443/{z}/{x}/{y}.png",
+      "https://Tiles.Example.org/{z}/{x}/{y}.png",
+      "https://tiles.example.org:443/{z}/{x}/{y}.png",
+      "https://tiles.example.org.{z}/{x}/{y}.png",
     ]) {
       expect([template, codes(provider({ template }))]).toEqual([template, ["invalid_template"]]);
     }
