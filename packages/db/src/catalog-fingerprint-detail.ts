@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0392_exits.sql";
+export const CATALOG_DETAIL_MIGRATION = "0397_deaccession_parts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -167,6 +167,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "c17ecbf4408569fc",
     stored_file_holds: "589e8f5b778645d2",
     stored_files: "678dd7def5b49b46",
+    sync_keys: "f311b8eb5e28cfc5",
     system_events: "8090012e0c2ae2aa",
     system_manager_grants: "6512d6dea311430e",
     system_manager_removals: "5058b1b1e36c463a",
@@ -339,6 +340,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "83b5cdb738ea74b2",
     stored_file_holds: "d71336c20cc7a2ca",
     stored_files: "8dd8696f64d7e177",
+    sync_keys: "157f72853f6de1e3",
     system_events: "3364faa858e1e0d1",
     system_manager_grants: "8b3ec6c1eace6c7d",
     system_manager_removals: "ff501024a5293ece",
@@ -509,6 +511,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "669beb4c625ab11a",
     stored_file_holds: "610a8fcdaabd6b3c",
     stored_files: "dfeca92d7d126997",
+    sync_keys: "4637d5a946f46c85",
     system_events: "f89e0b488d4805f1",
     system_manager_grants: "67d74ccd6204b91f",
     system_manager_removals: "68f10630a30075d6",
@@ -679,6 +682,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "b423dd27df5f95e0",
     stored_file_holds: "d559b862063ed412",
     stored_files: "9d6d915d2cf4a85a",
+    sync_keys: "2986d158b5f5a783",
     system_events: "0632b60aba2bcb8b",
     system_manager_grants: "688e0b180bbc7171",
     system_manager_removals: "a37aeea88d321a60",
@@ -719,6 +723,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     custom_roles_version_step: "a3d5a5f264e4e04e",
     deaccessions_after: "986a66d98704a1a2",
     deaccessions_guard: "41df006f65140d62",
+    deaccessions_parts_withdrawn: "b9cdf9209c9b9e98",
     deed_form_files_check: "37f9bf76b691256b",
     deed_form_links_check: "94ae7fa54ab9c5b5",
     deed_submissions_keep_signed: "7d7ac6d0ec357e05",
@@ -834,6 +839,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_no_truncate: "370d40641747f0ea",
     records_not_deaccessioned: "872b81dfcb47492c",
     records_not_deleted: "443dcb8e0a3dc8f6",
+    records_not_under_deaccessioned: "2cfcc587860a35fd",
     records_require_version: "fd11353fa8cde6c6",
     records_version_step: "7c0d3e99b96b7cd6",
     relationship_types_guard: "f922287527656139",
@@ -922,6 +928,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_files_check_new: "9df9ea937bee3c82",
     stored_files_fixed: "cc011fdf29ce0b3a",
     stored_files_hold_new: "f0292dedc312f1ab",
+    sync_keys_guard: "b9ebf4395e329e57",
     system_events_append_only: "92892d0ad752cce8",
     system_events_check_key_loss: "5a805da526c22de3",
     system_events_check_new: "133ffc84fa16d0f1",
@@ -965,7 +972,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     condition_checks: "159d5c73c4061135",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",
-    deaccessions: "0de5d21cb3067fd1",
+    deaccessions: "2dc57ccbd14582b1",
     deed_form_file_events: "361b436a7102d07d",
     deed_form_files: "6e91898fc4655046",
     deed_form_links: "eb5057d6c81e2ce1",
@@ -1015,7 +1022,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "84609de9eba7caa0",
     record_types: "6fee160adc8ddf97",
     record_versions: "97dbc29141d7d182",
-    records: "bb62eb634738e816",
+    records: "f9ad8cd40a5cf9cc",
     relationship_types: "46fd7c02f7852222",
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",
@@ -1064,6 +1071,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stored_file_events: "5cd8388fbb8e14c4",
     stored_file_holds: "dbcafa85c871fd41",
     stored_files: "ce705a86abf459b7",
+    sync_keys: "9b4fc5195d11fd18",
     system_events: "24dc6c78a8ed707b",
     system_manager_grants: "16b1a05fde25ef8e",
     system_manager_removals: "65cd7c909acc820f",

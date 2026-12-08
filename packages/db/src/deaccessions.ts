@@ -92,7 +92,7 @@ function stored(row: DeaccessionRow): StoredDeaccession {
   });
 }
 
-/** The guard's own refusals (0370), by their constraint names. */
+/** The guards' own refusals (0370, 0397), by their constraint names. */
 const GUARD_CONSTRAINTS = new Set([
   "deaccessions_complete",
   "deaccessions_identity_fixed",
@@ -102,6 +102,7 @@ const GUARD_CONSTRAINTS = new Set([
   "deaccessions_approved_fixed",
   "deaccessions_second_person",
   "deaccessions_withdraw_first",
+  "deaccessions_parts_withdrawn",
 ]);
 
 /**
@@ -346,4 +347,84 @@ export async function countDeaccessions(
     SELECT count(*)::integer AS n FROM public.deaccessions
     WHERE organization_id = ${organizationId}::uuid`);
   return row?.n ?? 0;
+}
+
+/** The most parts and scans `deaccessionParts` lists (S-312). */
+export const MAX_DEACCESSION_PARTS = 500;
+
+/** A part or scan of a named record that the deaccession doesn't name (S-312). */
+export interface DeaccessionPartRow {
+  readonly recordId: string;
+  /** The named record it is filed under or scans, however far down. */
+  readonly underId: string;
+  /** A scan of the record above it on the walk, or a part filed under it. */
+  readonly via: "part" | "scan";
+  readonly workflowState: string;
+  /** Its home site, for the reader's own checks (null: none). */
+  readonly siteId: string | null;
+  /** Published or waiting for review: completing is refused while one is (0397). */
+  readonly open: boolean;
+}
+
+/**
+ * The parts filed under `recordIds` (`parent_id`, all the way down) and the
+ * scans of them (`represents_id`, and theirs) that aren't among
+ * `recordIds` themselves, open ones first, at most
+ * `MAX_DEACCESSION_PARTS` (`more` says there were others). The same walk
+ * the database's completion check makes (0397). STAFF ONLY: the service
+ * decides which of them a person may see.
+ */
+export async function deaccessionParts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+): Promise<{ readonly parts: readonly DeaccessionPartRow[]; readonly more: boolean }> {
+  const ids = [...new Set(recordIds)].filter((id) => isRecordId(id)).slice(0, 200);
+  if (!isOrganizationId(organizationId) || ids.length === 0) {
+    return Object.freeze({ parts: Object.freeze([]), more: false });
+  }
+  const rows = await db.rows<{
+    id: string;
+    under: string;
+    via: "part" | "scan";
+    state: string;
+    site_id: string | null;
+  }>(sql`
+    WITH RECURSIVE below(id, under, via, depth) AS (
+      SELECT r.id,
+             CASE WHEN r.parent_id = ANY(${ids}::uuid[]) THEN r.parent_id ELSE r.represents_id END,
+             CASE WHEN r.parent_id = ANY(${ids}::uuid[]) THEN 'part' ELSE 'scan' END, 1
+      FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid
+        AND (r.parent_id = ANY(${ids}::uuid[]) OR r.represents_id = ANY(${ids}::uuid[]))
+      UNION ALL
+      SELECT r.id, b.under, CASE WHEN r.parent_id = b.id THEN 'part' ELSE 'scan' END, b.depth + 1
+      FROM below b JOIN public.records r
+        ON r.organization_id = ${organizationId}::uuid
+       AND (r.parent_id = b.id OR r.represents_id = b.id)
+      WHERE b.depth < 70
+    ), one AS (
+      SELECT DISTINCT ON (b.id) b.id, b.under, b.via FROM below b ORDER BY b.id, b.depth
+    )
+    SELECT r.id::text AS id, o.under::text AS under, o.via,
+           r.workflow_state AS state, r.site_id::text AS site_id
+    FROM one o JOIN public.records r
+      ON r.organization_id = ${organizationId}::uuid AND r.id = o.id
+    WHERE NOT (r.id = ANY(${ids}::uuid[]))
+    ORDER BY (r.workflow_state IN ('published', 'ready_for_review')) DESC, r.id
+    LIMIT ${MAX_DEACCESSION_PARTS + 1}`);
+  const parts = rows.slice(0, MAX_DEACCESSION_PARTS).map((r) =>
+    Object.freeze({
+      recordId: r.id,
+      underId: r.under,
+      via: r.via,
+      workflowState: r.state,
+      siteId: r.site_id,
+      open: r.state === "published" || r.state === "ready_for_review",
+    }),
+  );
+  return Object.freeze({
+    parts: Object.freeze(parts),
+    more: rows.length > MAX_DEACCESSION_PARTS,
+  });
 }

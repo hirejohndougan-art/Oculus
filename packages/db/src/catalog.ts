@@ -510,6 +510,14 @@ function versionRefusal<T>(
         "deaccessioned",
         "This record was deaccessioned: it left the collection and is never published again.",
       );
+    case "records_under_deaccessioned":
+      // 0397 (S-312, D-339): filed under or scanning a record that left
+      // the collection; move it elsewhere first.
+      return refused(
+        ["recordId"],
+        "under_deaccessioned",
+        "This record is filed under, or is a scan of, a record that was deaccessioned. Move it elsewhere before publishing it.",
+      );
     case "records_arrangement_loop":
       return refused(["parentId"], "loop", "An archival unit can't be filed inside itself.");
     case "records_arrangement_too_deep":

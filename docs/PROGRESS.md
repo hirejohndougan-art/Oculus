@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:24 CT — E3 — S-360 Sync keys in the change log
+- Result: merged, not reviewed (branch autopilot/S-360)
+- What changed: making and revoking a sync key appear in the organization's change log and on the Audit screen, as API keys do
+- Decisions: none new (D-361)
+- Review: none separate (not risky)
+- Gate: typecheck, ESLint and Prettier on the changed files, the sync key, audit trail and admin people tests passed; full gate not run (S-350)
+- Next: T-162c2b
+
+## 2026-12-07 22:19 CT — E1 — S-312, T-147d, S-341, T-159b3 (batch-E1-5)
+- Result: merged, not reviewed
+- What changed: a deaccession's parts and scans (S-312, migration 0397); the sets screens and batch editor (T-147d); authority merges refused while another table names the record by ID (S-341); events as a report source (T-159b3).
+- Decisions: D-339, D-353, D-331 and S-275's entry amended
+- Review: independent security reviews of S-312 and S-341, findings fixed
+- Gate: the full test suite (563 files, 9,346 passed), typecheck, Prettier, build, budgets (admin 492 of 496 KB), end-to-end (13 passed), audit and licenses passed; ESLint on the changed files only (whole-tree ESLint runs out of memory, S-350)
+- Next: S-339 onward in E1's sections
+
+## 2026-12-07 22:14 CT — E3 — T-162c2a Sync keys stored, made and revoked
+- Result: merged, not reviewed (branch autopilot/T-162c2a)
+- What changed: migration 0395 (sync_keys), the db and service operations to make a sync key for one's own saved set, list and revoke it; no routes yet (T-162c2b). S-360 filed (the change log).
+- Decisions: D-361
+- Review: independent review; the set-ownership hole fixed, the count made per key in use
+- Gate: typecheck (all workspaces), ESLint and Prettier on the changed files, the sync key, migrate and catalog fingerprint tests passed; fingerprints regenerated; full gate not run (S-350)
+- Next: T-162c2b, or the next ready task
+
 ## 2026-12-07 22:03 CT — E3 — T-162c1 The sync plan in core
 - Result: merged, not reviewed (branch autopilot/T-162c1)
 - What changed: core's planSync: what to copy between two installs, what is a conflict, tombstones, records that left the set, bounded batches; no network yet. T-162c split into T-162c1 to T-162c4. S-353 made a question for John.

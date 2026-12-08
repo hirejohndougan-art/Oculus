@@ -78,6 +78,70 @@ export async function namedAsCurator(
   return rows.length > 0;
 }
 
+/**
+ * Whether anything other than a record's fields names `recordId` by its ID
+ * (S-341): a loan's other party, an accession's source, a donor's contact
+ * details, a condition check's checker, a scan of it, a membership, gift,
+ * pledge, volunteer or volunteer hours (their person, or the event they
+ * were logged for), a collection event's person, a storage place's holder,
+ * an intake's owner or depositor, an exit's recipient or authoriser, or a
+ * deaccession's recipient. These keep their agent by ID in their own
+ * tables, not as links in fields, so a merge can't move them: the service
+ * refuses while one does, as for exhibition curators (S-275). Call after
+ * `namedAsCurator`, which locks the record's row FOR UPDATE: each of these
+ * but the deaccession's recipient holds a foreign key to it (KEY SHARE), so
+ * none can be saved naming it until the merge ends; the service checks
+ * again after the records are written. Names nothing it found.
+ */
+export async function namedOutsideFields(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (!isRecordId(recordId)) throw new TypeError("Not a record ID.");
+  const org = organizationId;
+  const id = recordId;
+  const rows = await db.rows<{ named: boolean }>(sql`
+    SELECT (
+      EXISTS (SELECT 1 FROM public.loans
+              WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.accessions
+                 WHERE organization_id = ${org}::uuid AND source_agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.memberships
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.gifts
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.pledges
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.volunteers
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.volunteer_hours
+                 WHERE organization_id = ${org}::uuid
+                   AND (agent_id = ${id}::uuid OR event_id = ${id}::uuid))
+      OR EXISTS (SELECT 1 FROM public.collection_events
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.storage_locations
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.intake_records
+                 WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid
+                   AND role <> 'object')
+      OR EXISTS (SELECT 1 FROM public.exit_records
+                 WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid
+                   AND role <> 'object')
+      OR EXISTS (SELECT 1 FROM public.donor_contacts
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.condition_checks
+                 WHERE organization_id = ${org}::uuid AND checker_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.records
+                 WHERE organization_id = ${org}::uuid AND represents_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.deaccessions
+                 WHERE organization_id = ${org}::uuid
+                   AND definition #>> '{disposal,recipientId}' = ${id}::text)
+    ) AS named`);
+  return rows[0]?.named === true;
+}
+
 export interface MergeChange {
   readonly recordId: RecordId;
   /** The version the merge wrote. */
