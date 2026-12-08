@@ -394,6 +394,12 @@ export function Frame() {
                     Quick capture
                   </NavLink>
                 </li>
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/move-by-scanning`}>
+                    <NavIcon id="barcode-label" />
+                    {t("scan_move.title")}
+                  </NavLink>
+                </li>
                 {abilities.data?.createKinds.includes("object") === true ? (
                   <li>
                     <NavLink className={styles.navLink} to={`/sites/${here.siteId}/wizards`}>

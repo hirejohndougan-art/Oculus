@@ -77,3 +77,27 @@ describe("validateSiteSearchSettings", () => {
     expect(codes({ indexing: "allow", description: ok + "x" })).toEqual(["too_long"]);
   });
 });
+
+describe("categoryIcons (T-124i)", () => {
+  const base = { indexing: "allow", description: "" };
+
+  it("keeps a record type's chosen artifact icon, and leaves the key out when none", () => {
+    const r = validateSiteSearchSettings({ ...base, categoryIcons: { image: "photograph" } });
+    expect(r.ok && r.value.categoryIcons).toEqual({ image: "photograph" });
+    const none = validateSiteSearchSettings({ ...base, categoryIcons: {} });
+    expect(none.ok && "categoryIcons" in none.value).toBe(false);
+    expect(validateSiteSearchSettings(base).ok).toBe(true);
+  });
+
+  it("refuses unknown icons, keys that aren't record type keys and too many", () => {
+    expect(codes({ ...base, categoryIcons: { image: "no-such-icon" } })).toEqual(["unknown_icon"]);
+    expect(codes({ ...base, categoryIcons: { "Not A Key": "photograph" } })).toEqual([
+      "invalid_category",
+    ]);
+    expect(codes({ ...base, categoryIcons: "photograph" })).toEqual(["invalid_category_icons"]);
+    const many = Object.fromEntries(
+      Array.from({ length: 101 }, (_, i) => [`type${String(i)}`, "photograph"]),
+    );
+    expect(codes({ ...base, categoryIcons: many })).toEqual(["invalid_category_icons"]);
+  });
+});

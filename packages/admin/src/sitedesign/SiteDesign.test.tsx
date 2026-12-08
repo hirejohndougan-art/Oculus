@@ -3101,6 +3101,46 @@ describe("search and sharing (T-088c3)", () => {
     expect(puts[1]?.headers["if-match"]).toBe('"v1"');
   });
 
+  it("chooses the icon for a browse category and saves it with the settings (T-124i)", async () => {
+    const puts: Sent[] = [];
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      "GET /api/record-types": [
+        200,
+        {
+          recordTypes: [
+            { key: "image", label: "Image", kind: "object", defaultTemplateKey: "photo" },
+          ],
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        { settings: { indexing: "allow", description: "" }, version: 2 },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: (sent) => {
+        puts.push(sent);
+        return [200, { settings: sent.body, version: 3 }];
+      },
+    });
+    renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: "Change the icon for Image" }));
+    const picker = await screen.findByRole("group", { name: "Icon for Image" });
+    await userEvent.type(
+      within(picker).getByRole("textbox", { name: /Search icons/ }),
+      "archive box",
+    );
+    const [first] = within(picker).getAllByRole("button", { pressed: false });
+    if (first === undefined) throw new Error("no icon matched");
+    await userEvent.click(first);
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    const body = puts[0]?.body as { categoryIcons?: Record<string, string> };
+    expect(Object.keys(body.categoryIcons ?? {})).toEqual(["image"]);
+    expect(typeof body.categoryIcons?.image).toBe("string");
+  });
+
   it("shows stored settings as text, and the server's reasons by the field", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],

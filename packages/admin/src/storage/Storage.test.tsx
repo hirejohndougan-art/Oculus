@@ -318,6 +318,15 @@ describe("a container's page (T-133c2)", () => {
     expect(sent.filter((x) => x.path === "/api/storage/labels")[1]?.body).toEqual({
       labels: { stock: "avery-5160", start: 1, locationIds: [], recordIds: [LETTERS] },
     });
+    // A QR code on item labels is asked for, never on by itself (T-166).
+    await userEvent.click(within(items).getByRole("checkbox", { name: /QR code/ }));
+    await userEvent.click(within(items).getByRole("button", { name: /Download the label/ }));
+    await waitFor(() => {
+      expect(sent.filter((x) => x.path === "/api/storage/labels")).toHaveLength(3);
+    });
+    expect(sent.filter((x) => x.path === "/api/storage/labels")[2]?.body).toEqual({
+      labels: { stock: "avery-5160", start: 1, locationIds: [], recordIds: [LETTERS], qr: true },
+    });
   });
 
   it("finds a box by its barcode, and says when none has it", async () => {

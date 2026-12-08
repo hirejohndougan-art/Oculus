@@ -1334,6 +1334,7 @@ export {
   readBackupSettings,
   requestBackup,
   planBackupFile,
+  failedBackupFileNames,
   unadoptedBackupRuns,
   writeBackupSettings,
   zonedInstant,

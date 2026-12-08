@@ -607,6 +607,25 @@ export async function unadoptedBackupRuns(
 }
 
 /**
+ * Failed runs that had named their file (planBackupFile) and never recorded
+ * it (S-392): a file of such a run that is in the folder belongs to nobody
+ * and is never adopted, so it is removed. Started in the last week, newest
+ * first, at most 20.
+ */
+export async function failedBackupFileNames(
+  db: Queryable,
+): Promise<readonly { readonly id: string; readonly fileName: string }[]> {
+  const rows = await db.rows<{ id: string; file_name: string }>(sql`
+    SELECT id::text AS id, file_name FROM public.backup_runs
+    WHERE outcome = 'failed' AND file_name IS NOT NULL AND byte_count IS NULL
+      AND started_at > clock_timestamp() - interval '7 days'
+    ORDER BY started_at DESC, id LIMIT 20`);
+  return rows
+    .filter((r) => isBackupFileName(r.file_name))
+    .map((r) => ({ id: r.id, fileName: r.file_name }));
+}
+
+/**
  * Adopts the finished file of an interrupted run that had named it (S-228):
  * the run becomes a good one with the file's size, so the number kept
  * counts it and the oldest are deleted as usual. False when the run isn't
