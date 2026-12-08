@@ -179,7 +179,36 @@ describe("Backups", () => {
     await user.click(screen.getByRole("button", { name: "Confirm and continue" }));
     const first = await screen.findByRole("link", { name: "b.oculus-backup.part-001-of-002" });
     expect(first.getAttribute("href")).toBe("/api/system/backups/download/token/1");
-    expect(screen.getByText(/Download all 2 parts/)).toBeTruthy();
+    expect(screen.getByText(/This backup is in 2 parts/)).toBeTruthy();
+    // S-227: one button fetches them all, one after another.
+    const saved: string[] = [];
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.startsWith("/api/system/backups/download/")
+        ? Promise.resolve(
+            new Response(new Uint8Array(url.endsWith("/1") ? 2 * 1024 * 1024 : 1024 * 1024)),
+          )
+        : realFetch(url, init),
+    );
+    await user.click(screen.getByRole("button", { name: "Download all 2 parts" }));
+    expect(await screen.findByText("All 2 parts are saved.")).toBeTruthy();
+    expect(saved).toEqual(["b.oculus-backup.part-001-of-002", "b.oculus-backup.part-002-of-002"]);
+    click.mockRestore();
+  });
+
+  it("says how many parts a backup downloads in before the link is made (S-227)", async () => {
+    server({ ...VIEW, partBytes: 1024 * 1024 });
+    renderAt("/settings/backups");
+    expect(await screen.findByText(/in 3 parts/)).toBeTruthy();
   });
 
   it("offers a full backup and says its size before it runs", async () => {

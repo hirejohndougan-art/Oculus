@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:44 CT — O2 — S-227 Downloading a backup in many parts
+- Result: merged, not reviewed (branch autopilot/S-227)
+- What changed: the Backups tab says how many parts each backup downloads in before its link is made; Download all fetches the parts one at a time in the browser (a chosen folder in Chrome and Edge, else downloads), retries a cut-off part once, stops on a link gone for good and carries on from where it stopped; per-part links folded away past 10; guide updated.
+- Decisions: D-382
+- Review: n/a (not risky)
+- Gate: targeted: typecheck, Prettier and ESLint on changed files, downloadParts, Backups tab and backups API tests. The full gate runs on GitHub (S-345).
+- Next: S-258 (O2).
+
 ## 2026-12-08 04:20 CT — batches S2 and S4 (Sonnet, Opus review)
 - Result: merged, not reviewed (branches autopilot/J1-S2, autopilot/J1-S4).
 - What changed: S2: choose existing files on an item (T-120); a record type's own icon (T-124i, part); the Researchers and Checkouts screens (T-198e, part); intake and object exit with printable receipts (T-168c, part); T-124k not built (needs an Opus run). S4: VIAF and GNIS look-ups (S-250, not yet tried against the live services); the CSV reader and dry-run check in core (T-116, part); the digital preservation report (T-144a, facts not yet independently checked).

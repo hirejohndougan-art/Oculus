@@ -24,6 +24,8 @@ Once the build is finished, bug, security and efficiency checks are done togethe
 - **Results** go in [SHARED-HOSTING.md](SHARED-HOSTING.md): the baseline, each fix's before-and-after numbers, and what the hosted site showed.
 
 ## Waiting for review
+- [ ] S-227 · Downloading a backup in many parts: the part count before the link (`partBytes` in GET /api/system/backups), Download all in the admin one part after another (File System Access where there is one, else downloads), Carry on from part N (D-382) · autopilot/S-227 · not risky (browser side only; the session-bound link unchanged) · O2, 2026-12-08 03:44 CT
+
 - [ ] T-120, T-124i (part), T-198e (part), T-168c (part) · batch S2 (Sonnet builder, Opus review); admin budget raised to 540 KB. Look at: T-168c's exit rules against real use; T-198e's photo-ID box · autopilot/J1-S2 · not risky · 2026-12-08 04:20 CT
 - [ ] S-250, T-116 (part), T-144a · batch S4 (Sonnet builder, Opus review; review fix: SheetLimits typecheck). Look at: VIAF and GNIS answer shapes against the live services; T-144a's unchecked facts · autopilot/J1-S4 · not risky · 2026-12-08 04:20 CT
 - [ ] T-179 · The wizard framework: one question per step, "not sure", review with Edit, duplicate confirmation, the full form's handover; unfinished wizards kept per owner and site (`wizard_drafts`, migration 0416, `/api/wizard-drafts`), D-385 · autopilot/T-179 · risky (staff-only answers kept on the server for their owner alone; the full form's handover through the router's state) · O4, 2026-12-08 · independent check: safe; fixed: own drafts listable and deletable without create rights, per-site limit, byte limit, NUL refused, history state cleared; open: no leave warning on a handed-over full form until edited
