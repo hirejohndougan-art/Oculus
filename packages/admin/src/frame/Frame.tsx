@@ -24,6 +24,7 @@ import { AdminNav } from "../people/AdminNav";
 import { DonorNav } from "../accessions/DonorNav";
 import { LoanNav } from "../loans/LoanNav";
 import { ExhibitionNav } from "../exhibitions/Exhibitions";
+import { DeaccessionNav } from "../deaccessions/Deaccessions";
 import { StorageNav } from "../storage/StorageNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
@@ -351,6 +352,13 @@ export function Frame() {
             </li>
             {abilities.data?.view === false ? null : (
               <>
+                {/* The site's fonds and collections and their trees (S-310). */}
+                <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/collections`}>
+                    <NavIcon id="archive-box-teal" />
+                    Collections
+                  </NavLink>
+                </li>
                 <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/authorities`}>
                     <NavIcon id="address-book" />
@@ -413,6 +421,7 @@ export function Frame() {
         <DonorNav />
         <LoanNav />
         <ExhibitionNav />
+        <DeaccessionNav />
         <StorageNav />
         <AdminNav />
       </nav>

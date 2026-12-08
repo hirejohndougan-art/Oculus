@@ -13,6 +13,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";
 import { BatchUpload } from "../records/BatchUpload";
 import { Authorities } from "../authorities/Authorities";
+import { CollectionScreen, Collections } from "../collections/Collections";
 import { AuthorityScreen } from "../authorities/AuthorityScreen";
 import { DataCleaning } from "../authorities/DataCleaning";
 import { LinkNames } from "../authorities/LinkNames";
@@ -120,6 +121,41 @@ export function SiteAuthorities() {
       render={(site) => (
         <Authorities key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
       )}
+    />
+  );
+}
+
+/** `/sites/:siteId/collections`: the site's fonds and collections (S-310). */
+export function SiteCollections() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <Collections key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/collections/:recordId`: one unit and the tree of its parts (S-310). */
+export function SiteCollection() {
+  const { recordId } = useParams();
+  return (
+    <SiteGuard
+      render={(site) =>
+        isRecordId(recordId) ? (
+          <CollectionScreen
+            key={`${site.siteId}/${recordId}`}
+            siteId={site.siteId}
+            recordId={recordId}
+          />
+        ) : (
+          <>
+            <h1 className={styles.pageTitle}>Unit not found</h1>
+            <Note tone="amber">There is no such archival unit on this site.</Note>
+            <TextLink href={`/sites/${site.siteId}/collections`}>Back to collections</TextLink>
+          </>
+        )
+      }
     />
   );
 }

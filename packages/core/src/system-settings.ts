@@ -19,7 +19,10 @@
  * provider (map-tiles.ts). Left out, OpenStreetMap's own tiles
  * (`DEFAULT_MAP_TILES`); `null`, no maps. `secondStepMethods` (T-104a,
  * D-215) is the other: which two-step methods people may set up, `either`
- * when left out.
+ * when left out. Since S-309 (D-342) it may also be a list of the sign-in
+ * methods allowed, any of `password` (the password alone), `email` and
+ * `authenticator`, at least one; the three older words stay readable
+ * (`authenticator`, `email`, `either` = both codes, no password alone).
  */
 import { types } from "node:util";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
@@ -33,15 +36,30 @@ export interface SystemSettings {
   /** The map tile provider (T-086b1); left out, the default; `null`, no maps. */
   readonly mapTiles?: MapTiles | null;
   /**
-   * Which two-step methods people may set up (T-104a, D-215): an
-   * authenticator app, an emailed code, or either (each person picks).
-   * Left out, `either`. There is no "off" on a server install.
+   * Which sign-in methods are allowed (T-104a, D-215; S-309, D-342): the
+   * older words (an authenticator app, an emailed code, or either, each
+   * person picks), or a list of `password`, `email` and `authenticator`.
+   * Left out, `either`. With `password` in the list, someone with no second
+   * step set up signs in with the password alone.
    */
-  readonly secondStepMethods?: SecondStepMethods;
+  readonly secondStepMethods?: SecondStepRule;
 }
 
-/** The two-step rule (T-104a, D-215). */
+/** The two-step rule's older words (T-104a, D-215), still read and written. */
 export type SecondStepMethods = "authenticator" | "email" | "either";
+
+/** One way of signing in the rule may allow (S-309, D-342). */
+export type SignInMethod = "password" | "email" | "authenticator";
+
+/** Every sign-in method, in the order they are stored and shown. */
+export const SIGN_IN_METHODS: readonly SignInMethod[] = Object.freeze([
+  "password",
+  "email",
+  "authenticator",
+]);
+
+/** The stored rule: an older word, or the list of allowed methods (S-309, D-342). */
+export type SecondStepRule = SecondStepMethods | readonly SignInMethod[];
 
 /** Every value `secondStepMethods` may take. */
 export const SECOND_STEP_METHODS: readonly SecondStepMethods[] = Object.freeze([
@@ -51,22 +69,63 @@ export const SECOND_STEP_METHODS: readonly SecondStepMethods[] = Object.freeze([
 ]);
 
 /** The two-step rule the settings choose: `either` when they don't say. */
-export function secondStepMethodsOf(settings: SystemSettings): SecondStepMethods {
+export function secondStepMethodsOf(settings: SystemSettings): SecondStepRule {
   return settings.secondStepMethods ?? "either";
 }
 
 /**
- * The methods a person may set up now, from the rule and whether email can
- * be sent (T-104a, D-215): emailed codes need working mail, and the rule can
- * never leave no method, so while mail isn't set up an authenticator is
- * allowed even under "email only". Never empty.
+ * The sign-in methods a rule allows, as a list in `SIGN_IN_METHODS`' order
+ * (S-309, D-342). The older words never allow the password alone:
+ * `authenticator`, `email`, and `either` (both codes). Anything else (a rule
+ * core can't read) is `either`'s, so a broken rule never lets the password
+ * alone in.
+ */
+export function signInMethodsOf(rule: SecondStepRule): readonly SignInMethod[] {
+  if (rule === "authenticator") return Object.freeze(["authenticator"] as const);
+  if (rule === "email") return Object.freeze(["email"] as const);
+  if (!Array.isArray(rule)) return Object.freeze(["email", "authenticator"] as const);
+  const listed = rule as readonly unknown[];
+  const methods = SIGN_IN_METHODS.filter((m) => listed.includes(m));
+  return Object.freeze(methods.length === 0 ? (["email", "authenticator"] as const) : methods);
+}
+
+/**
+ * Whether the rule lets someone with no second step set up sign in with the
+ * password alone (S-309, D-342; John, 2026-12-07: "just the password should
+ * be an option in sign in rules"). The database checks the stored rule
+ * again in the transaction that makes the session full (0363).
+ */
+export function passwordOnlyAllowed(rule: SecondStepRule): boolean {
+  return signInMethodsOf(rule).includes("password");
+}
+
+/**
+ * Whether the rule allows emailed codes and nothing else (no password
+ * alone, no authenticator): refused while Oculus's email isn't set up
+ * (T-104b), since then nobody could set up.
+ */
+export function onlyEmailedCodes(rule: SecondStepRule): boolean {
+  const methods = signInMethodsOf(rule);
+  return methods.length === 1 && methods[0] === "email";
+}
+
+/**
+ * The two-step methods a person may set up now, from the rule and whether
+ * email can be sent (T-104a, D-215): emailed codes need working mail. While
+ * the rule doesn't allow the password alone, it can never leave no method,
+ * so while mail isn't set up an authenticator is allowed even under "email
+ * only": then never empty. With the password alone allowed (S-309, D-342),
+ * only the codes the rule names that can work are offered, which may be
+ * none.
  */
 export function allowedSecondStepMethods(
-  rule: SecondStepMethods,
+  rule: SecondStepRule,
   mailAvailable: boolean,
 ): readonly ("authenticator" | "email")[] {
-  const email = mailAvailable && rule !== "authenticator";
-  const authenticator = rule !== "email" || !email;
+  const methods = signInMethodsOf(rule);
+  const email = mailAvailable && methods.includes("email");
+  const authenticator =
+    methods.includes("authenticator") || (!email && !methods.includes("password"));
   return Object.freeze([
     ...(authenticator ? (["authenticator"] as const) : []),
     ...(email ? (["email"] as const) : []),
@@ -159,21 +218,27 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
     const value: unknown = "value" in mapSlot ? mapSlot.value : undefined;
     mapTiles = value === null ? null : checkMapTiles(value, ["mapTiles"], issues);
   }
-  // The two-step rule (T-104a): one of a closed list, never "off".
-  let secondStepMethods: SecondStepMethods | undefined;
+  // The two-step rule (T-104a): one of a closed list of words, or (S-309)
+  // a list of allowed methods, never empty.
+  let secondStepMethods: SecondStepRule | undefined;
   const methodsSlot = Object.getOwnPropertyDescriptor(input, "secondStepMethods");
   if (methodsSlot !== undefined) {
     const value: unknown = "value" in methodsSlot ? methodsSlot.value : undefined;
     if (typeof value === "string" && (SECOND_STEP_METHODS as readonly string[]).includes(value)) {
       secondStepMethods = value as SecondStepMethods;
     } else {
-      issues.push(
-        issue(
-          ["secondStepMethods"],
-          "invalid_setting",
-          'This is "authenticator", "email" or "either".',
-        ),
-      );
+      const methods = methodList(value);
+      if (methods === undefined) {
+        issues.push(
+          issue(
+            ["secondStepMethods"],
+            "invalid_setting",
+            'This is a list of one or more of "password", "email" and "authenticator", each once (or "authenticator", "email" or "either").',
+          ),
+        );
+      } else {
+        secondStepMethods = methods;
+      }
     }
   }
   if (issues.length > 0) return { ok: false, issues };
@@ -185,4 +250,36 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       ...(secondStepMethods === undefined ? {} : { secondStepMethods }),
     }) as unknown as SystemSettings,
   };
+}
+
+/**
+ * A list of sign-in methods from untrusted input (S-309): a plain array of
+ * 1 to 3 strings from `SIGN_IN_METHODS`, each once, read without running
+ * any getter; a fresh frozen copy in `SIGN_IN_METHODS`' order, or
+ * `undefined`.
+ */
+function methodList(value: unknown): readonly SignInMethod[] | undefined {
+  if (!Array.isArray(value) || types.isProxy(value)) return undefined;
+  let keys: (string | symbol)[];
+  try {
+    keys = Reflect.ownKeys(value);
+  } catch {
+    return undefined;
+  }
+  const length = Object.getOwnPropertyDescriptor(value, "length")?.value as unknown;
+  if (typeof length !== "number" || length < 1 || length > SIGN_IN_METHODS.length) {
+    return undefined;
+  }
+  if (keys.length !== length + 1) return undefined;
+  const seen = new Set<SignInMethod>();
+  for (let i = 0; i < length; i += 1) {
+    const slot = Object.getOwnPropertyDescriptor(value, String(i));
+    const item: unknown = slot !== undefined && "value" in slot ? slot.value : undefined;
+    if (typeof item !== "string" || !(SIGN_IN_METHODS as readonly string[]).includes(item)) {
+      return undefined;
+    }
+    if (seen.has(item as SignInMethod)) return undefined;
+    seen.add(item as SignInMethod);
+  }
+  return Object.freeze(SIGN_IN_METHODS.filter((m) => seen.has(m)));
 }

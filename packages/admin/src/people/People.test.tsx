@@ -332,6 +332,64 @@ describe("a person's page", () => {
       recoveryCode: "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01",
     });
   });
+
+  it("resets without a code for a system manager on the password alone, never an authenticator (S-309)", async () => {
+    const passwordOnlyMe = {
+      "GET /api/me": [200, { ...me([A1, A2]), systemAdmin: true, passwordOnly: true }],
+    };
+    const sent = server(
+      SYSTEM,
+      {
+        sessions: [],
+        secondStep: {
+          inUse: true,
+          method: "email",
+          enrolledAt: null,
+          recentAlerts: 0,
+          lastAlertAt: null,
+        },
+      },
+      {
+        ...passwordOnlyMe,
+        [`POST /api/people/${PERSON}/reset-two-step`]: [
+          200,
+          { hadFactor: true, ended: 1, delivered: true },
+        ],
+      },
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Reset two-step sign-in…" }));
+    const confirm = screen.getByRole("region", { name: "Reset their two-step sign-in?" });
+    expect(within(confirm).queryByLabelText(/Your own code/)).toBeNull();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Reset two-step sign-in" }));
+    await screen.findByText(/set-up code is on its way/);
+    expect(sent.find((s) => s.path.endsWith("/reset-two-step"))?.body).toEqual({});
+    cleanup();
+
+    server(
+      SYSTEM,
+      {
+        sessions: [],
+        secondStep: {
+          inUse: true,
+          method: "authenticator",
+          enrolledAt: null,
+          recentAlerts: 0,
+          lastAlertAt: null,
+        },
+      },
+      passwordOnlyMe,
+    );
+    renderAt(`/people/${PERSON}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Reset two-step sign-in…" }));
+    const again = screen.getByRole("region", { name: "Reset their two-step sign-in?" });
+    expect(within(again).getByText(/you can.t reset someone.s\s+authenticator app/)).toBeTruthy();
+    expect(
+      within(again)
+        .getByRole("button", { name: "Reset two-step sign-in" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
 });
 
 describe("system managers on a person's page (T-150d)", () => {

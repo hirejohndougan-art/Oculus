@@ -22,7 +22,10 @@
  *
  * STAFF ONLY. Every value in a reply is data: nothing here is rendered as markup.
  */
+import { normalizeEmail } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
+import { Refusal } from "./errors.js";
+import { MAX_REMINDER_NOTE, type MembershipReminderMailInput } from "./mail-messages.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -36,6 +39,8 @@ import {
 
 interface Shared {
   readonly service: RecordService;
+  /** Queues a renewal reminder (T-142g2); absent when Oculus has no mail set up. */
+  readonly remind?: ((message: MembershipReminderMailInput) => Promise<void>) | undefined;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
     bucket: RateBucket,
@@ -132,6 +137,106 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", tag(result.value.version));
         return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/mailing-list",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const who = (request.query as Record<string, unknown>).who ?? "members";
+        const result = await service.mailingList(context, who);
+        return result.ok ? { people: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/gifts/by-year",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.giftsByYear(context);
+        return result.ok ? { years: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/membership-reminders",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.reminderBatches(context);
+        return result.ok ? { batches: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/memberships/due",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const days = Number((request.query as Record<string, unknown>).days ?? "30");
+        const result = await service.membershipsDue(context, days);
+        return result.ok ? { due: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/membership-reminders",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["membershipIds", "note"], reply);
+        if (extra) return extra;
+        const note = body.note;
+        if (note !== undefined && (typeof note !== "string" || note.length > MAX_REMINDER_NOTE)) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              {
+                path: ["note"],
+                code: "invalid_note",
+                message: `The note is text of at most ${String(MAX_REMINDER_NOTE)} characters.`,
+              },
+            ],
+          };
+        }
+        if (shared.remind === undefined) throw new Refusal(409, "mail_not_set_up");
+        const result = await service.reminderRecipients(context, body.membershipIds);
+        if (!result.ok) return refused(result, reply, log);
+        let sent = 0;
+        const skipped: { membershipId: string; why: string }[] = [];
+        const queued: string[] = [];
+        // One reminder per address a request, however many memberships share it.
+        const reached = new Set<string>();
+        for (const r of result.value.recipients) {
+          if ("skipped" in r) {
+            skipped.push({ membershipId: r.membershipId, why: r.skipped });
+            continue;
+          }
+          const email = normalizeEmail(r.email);
+          if (email === undefined) {
+            skipped.push({ membershipId: r.membershipId, why: "bad_email" });
+            continue;
+          }
+          if (reached.has(email)) {
+            skipped.push({ membershipId: r.membershipId, why: "same_address" });
+            continue;
+          }
+          reached.add(email);
+          try {
+            await shared.remind({
+              email,
+              organizationName: result.value.organizationName,
+              levelName: r.levelName,
+              expiresOn: r.expiresOn,
+              ...(typeof note === "string" && note.trim() !== "" ? { note } : {}),
+            });
+            sent += 1;
+            queued.push(r.membershipId);
+          } catch {
+            skipped.push({ membershipId: r.membershipId, why: "not_sent" });
+          }
+        }
+        // Who sent which (S-303): the memberships reminded now, never the note.
+        if (queued.length > 0) {
+          const recorded = await service.recordReminders(context, queued);
+          if (!recorded.ok) return refused(recorded, reply, log);
+        }
+        return { sent, skipped };
       }),
     },
     {

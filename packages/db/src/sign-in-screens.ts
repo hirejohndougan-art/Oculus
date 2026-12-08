@@ -7,7 +7,8 @@
  *   screen comes next: the code (two-step sign-in is set up) or setting it
  *   up, and whether the one-time set-up link from a system admin's reset is
  *   needed (D-077); how the code comes (an authenticator or email, with the
- *   masked address) and the System settings' two-step rule (T-104b). Only the holder of a waiting session (who typed the
+ *   masked address) and the System settings' two-step rule (T-104b), and
+ *   whether the password alone completes it (S-309). Only the holder of a waiting session (who typed the
  *   right password) can ask.
  * - `organizationChoices`: the organizations a person may choose to work
  *   in, with their names, for the "choose an organization" step after a
@@ -17,8 +18,8 @@
  * - `readSignedInPerson`: the signed-in person's own name and address, for
  *   the top bar.
  */
-import type { OrganizationId, SecondStepMethods, UserId } from "@oculus/core";
-import { isUserId, maskEmailAddress, secondStepMethodsOf } from "@oculus/core";
+import type { OrganizationId, SecondStepRule, UserId } from "@oculus/core";
+import { isUserId, maskEmailAddress, passwordOnlyAllowed, secondStepMethodsOf } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { readSystemSettings } from "./permissions.js";
 import { readPendingSession, type NoSession, type SessionCallOptions } from "./sessions.js";
@@ -39,7 +40,13 @@ export interface PendingSignInState {
   /** For `email`: the address the codes go to, masked ("j•••@example.org"); else `null`. */
   readonly sentTo: string | null;
   /** The System settings' two-step rule (T-104b, D-215), for the set-up screen's choice. */
-  readonly rule: SecondStepMethods;
+  readonly rule: SecondStepRule;
+  /**
+   * The sign-in rule allows the password alone and this person has no
+   * set-up in use (S-309, D-342): the sign-in completes without a code
+   * (`completePasswordOnlySignIn`; the database checks both again).
+   */
+  readonly passwordOnly: boolean;
   /**
    * A desktop install's database (the owner's mark, T-105b, D-216) and no
    * set-up in use: the desktop launcher signs this person in without a code.
@@ -83,6 +90,7 @@ export async function pendingSignInState(
     const row = rows[0];
     const active = row?.kind === "totp" || row?.kind === "email";
     const stored = await readSystemSettings(db);
+    const rule = stored.ok ? secondStepMethodsOf(stored.value.settings) : "either";
     return Object.freeze({
       ok: true,
       expiresAt: pending.session.expiresAt,
@@ -90,7 +98,8 @@ export async function pendingSignInState(
       enrolmentTokenRequired: !active && row?.required === true,
       method: !active ? null : row.kind === "email" ? "email" : "authenticator",
       sentTo: row?.kind === "email" && row.email !== null ? maskEmailAddress(row.email) : null,
-      rule: stored.ok ? secondStepMethodsOf(stored.value.settings) : "either",
+      rule,
+      passwordOnly: !active && passwordOnlyAllowed(rule),
       desktop: !active && row?.marked === true,
       systemManager: row?.system_admin === true,
     });

@@ -88,6 +88,9 @@ import type { AutomaticUpdates } from "./update-automatic.js";
  * request, and only the Updates tab needs it (D-273's start-up budget).
  */
 const handoff = () => import("./update-owner-handoff.js");
+/** S-330's courier, readable versions and install notice, loaded the same way. */
+const courierModule = () => import("./update-courier.js");
+const versionsModule = () => import("./update-versions.js");
 
 export interface UpdateApiOptions {
   /** `undefined` when updates aren't set up: the status says how, every change answers 503. */
@@ -103,6 +106,18 @@ export interface UpdateApiOptions {
    * (`OCULUS_GIT_UPDATES_STATUS`, D-229); shown when there's no manager.
    */
   readonly gitStatusFile?: string;
+  /**
+   * Starts the courier that holds the owner's password until the update job
+   * listens (S-330, D-349); tests replace it. Default: a detached process.
+   */
+  readonly startCourier?: (
+    statusFile: string,
+    message: { ticket: string; by: string; owner: string; password: string },
+  ) => Promise<{
+    readonly state: string;
+    readonly reason: string | null;
+    readonly startedAt: string;
+  } | null>;
 }
 
 interface Shared {
@@ -209,6 +224,48 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
               mine: waiting.by === userId,
             },
       progress: await shownProgress(file),
+      courier: await shownCourier(file, waiting?.commit ?? null),
+    };
+  }
+
+  /**
+   * The courier holding the owner's password for the job (S-330): only while
+   * it is for the request waiting (or just ended), never anything secret.
+   */
+  async function shownCourier(file: string, commit: string | null) {
+    const c = await (await courierModule()).readCourierState(file);
+    if (c === null || c.state === "unavailable") return null;
+    // An old courier's word is only news while it is recent.
+    if (c.state !== "holding" && Date.now() - Date.parse(c.at) > 60 * 60 * 1000) return null;
+    if (c.state === "holding" && c.commit !== commit) return null;
+    return { state: c.state, at: c.at, startedAt: c.startedAt, reason: c.reason, stale: c.stale };
+  }
+
+  /** The last finished install (from the tab, or "Update now"), for the notice at sign-in (S-330). */
+  async function installNotice(file: string, userId: string) {
+    const p = await shownProgress(file);
+    if (p === null || (p.state !== "updated" && p.state !== "failed")) return null;
+    const v = await versionsModule();
+    if (Date.now() - Date.parse(p.at) > v.INSTALL_NOTICE_MS) return null;
+    if ((await v.readInstallSeen(file))[userId] === p.at) return null;
+    const versions = await v.readUpdateVersions(file);
+    const version =
+      versions === null
+        ? null
+        : versions.running.commit === p.commit
+          ? versions.running.version
+          : versions.latest.commit === p.commit
+            ? versions.latest.version
+            : null;
+    return {
+      state: p.state,
+      kind: p.kind,
+      commit: p.commit,
+      at: p.at,
+      startedAt: p.startedAt,
+      step: p.step,
+      backup: p.backup,
+      version,
     };
   }
 
@@ -222,9 +279,17 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
     const p = await h.readDbUpdateProgress(file);
     if (p === null) return null;
     const working = ["waiting_for_password", "building", "backing_up", "migrating", "switching"];
+    const busy = working.includes(p.state);
+    const lastSign = Math.max(
+      Date.parse(p.at),
+      p.heartbeatAt === null ? 0 : Date.parse(p.heartbeatAt),
+    );
     return {
       ...p,
-      stale: working.includes(p.state) && Date.now() - Date.parse(p.at) > 2 * 60 * 60 * 1000,
+      stale: busy && Date.now() - Date.parse(p.at) > 2 * 60 * 60 * 1000,
+      // S-330: a run that keeps a heartbeat (it lists its steps) but hasn't
+      // touched the file for 90 seconds may have stopped; the tab says so.
+      quiet: busy && p.steps.length > 0 && Date.now() - lastSign > 90_000,
     };
   }
 
@@ -274,6 +339,11 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
               options.gitStatusFile === undefined
                 ? null
                 : await dbUpdateStatus(options.gitStatusFile, who.userId),
+            // Readable versions and what the update brings (S-330).
+            gitVersions:
+              options.gitStatusFile === undefined
+                ? null
+                : await (await versionsModule()).readUpdateVersions(options.gitStatusFile),
           };
         }
         return answer(reply, async () => ({
@@ -359,16 +429,37 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         if (!h.ticketMatches(waiting, ticket, who.userId)) {
           throw new Refusal(403, "update_ticket_invalid");
         }
-        const answered = await h.deliverOwnerPassword(file, {
-          ticket: ticket as string,
-          by: who.userId,
-          owner,
-          password,
-        });
-        if (answered === "not_waiting") throw new Refusal(409, "update_job_not_waiting");
-        if (answered.ok) return { accepted: true };
-        const [status, code] = HANDOFF_REFUSALS[answered.reason] ?? [500, "internal_error"];
-        throw new Refusal(status, code);
+        const message = { ticket: ticket as string, by: who.userId, owner, password };
+        const answered = await h.deliverOwnerPassword(file, message);
+        if (answered !== "not_waiting") {
+          if (answered.ok) return { accepted: true };
+          const [status, code] = HANDOFF_REFUSALS[answered.reason] ?? [500, "internal_error"];
+          throw new Refusal(status, code);
+        }
+        // The job isn't listening yet (it starts within 5 minutes): a courier
+        // holds the password in memory until it is (S-330, D-349), so the
+        // person may leave the page. One courier per request.
+        const c = await courierModule();
+        const live = await c.readCourierState(file);
+        const mine = live?.request === c.requestKey(waiting.ticketHash) ? live : null;
+        if (mine?.state === "holding" && !mine.stale) {
+          throw new Refusal(409, "update_password_held");
+        }
+        // A courier couldn't be started for this request: not again (the
+        // browser keeps offering, and the tab says to keep the page open).
+        if (mine?.state === "unavailable") throw new Refusal(409, "update_job_not_waiting");
+        const started = await (options.startCourier ?? c.startCourier)(file, message);
+        if (started === null) throw new Refusal(409, "update_job_not_waiting");
+        if (started.state === "holding") {
+          reply.status(202);
+          return { accepted: false, held: true, courierStartedAt: started.startedAt };
+        }
+        if (started.state === "delivered") return { accepted: true };
+        if (started.state === "refused") {
+          const [status, code] = HANDOFF_REFUSALS[started.reason ?? ""] ?? [500, "internal_error"];
+          throw new Refusal(status, code);
+        }
+        throw new Refusal(409, "no_database_update_request");
       }),
     },
     {
@@ -421,10 +512,17 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const who = await allowed(request, reply, context, false);
         if ("refusal" in who) return who.refusal;
-        if (checker === undefined) return { notice: null };
+        // A finished install from the Updates tab, until each system
+        // manager closes it (S-330): shared hosting's updates by git pull.
+        const install =
+          options.gitStatusFile === undefined || manager !== undefined
+            ? null
+            : await installNotice(options.gitStatusFile, who.userId);
+        const extra = install === null ? {} : { install };
+        if (checker === undefined) return { notice: null, ...extra };
         return answer(reply, async () => {
           const notice = await checker.notice(who.userId);
-          if (notice === null) return { notice: null };
+          if (notice === null) return { notice: null, ...extra };
           const pending = manager === undefined ? null : (await manager.status()).pending;
           return {
             notice: {
@@ -436,8 +534,27 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
                 : {}),
               automatic: automatic === undefined ? null : await automatic.lastFor(notice.version),
             },
+            ...extra,
           };
         });
+      }),
+    },
+    {
+      // Closes the notice of a finished install for this person (S-330).
+      method: "POST",
+      path: "/api/system/update/notice/install-seen",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["at"]);
+        if ("refusal" in read) return read.refusal;
+        const { at } = read.value;
+        if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(at)) {
+          throw new Refusal(400, "bad_body");
+        }
+        const file = gitFile();
+        await (await versionsModule()).markInstallSeen(file, who.userId, at);
+        return { seen: true };
       }),
     },
     {

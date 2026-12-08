@@ -1175,6 +1175,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(editorPasses === undefined
         ? {}
         : { editor: { passes: editorPasses.passes, sites: publicSites } }),
+      // Renewal reminders to members (T-142g2): only with mail set up.
+      ...(mailer === undefined
+        ? {}
+        : { memberships: { remind: mailer.deliverMembershipReminder } }),
       // Donors' deed form links (T-067d2): the site's own address, and the mailer.
       deedFormLinks: {
         siteOrigin: (siteId: string) => {

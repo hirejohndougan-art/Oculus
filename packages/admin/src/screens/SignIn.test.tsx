@@ -131,6 +131,58 @@ describe("the Login screen", () => {
   });
 });
 
+describe("signing in with the password alone (S-309)", () => {
+  it("goes from the password straight in when the password step signed them in", async () => {
+    const sent = fakeServer({
+      "POST /api/sign-in": [
+        200,
+        { next: "signed_in", session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } },
+      ],
+      "GET /api/me": [200, ONE_SITE],
+    });
+    renderAt("/sign-in");
+    await userEvent.type(await screen.findByLabelText(/^Email/), "ada@example.org");
+    await userEvent.type(screen.getByLabelText(/^Password/), "Invented river bend");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+    ).toBeTruthy();
+    expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
+    expect(sent.some((s) => s.path === "/api/sign-in/code")).toBe(false);
+  });
+
+  it("asks only for the organization, then signs in without a code", async () => {
+    const sent = fakeServer({
+      "GET /api/sign-in/pending": [200, { ...PENDING, next: "password" }],
+      "POST /api/sign-in/password": (s) =>
+        (s.body as { organizationId?: string }).organizationId === undefined
+          ? [
+              409,
+              {
+                error: "choose_organization",
+                organizations: [
+                  { organizationId: ORG_A, name: "Invented Archive" },
+                  { organizationId: ORG_B, name: "Invented Museum" },
+                ],
+              },
+            ]
+          : [200, { session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } }],
+      "GET /api/me": [200, ONE_SITE],
+    });
+    renderAt("/sign-in/set-up");
+    expect(await screen.findByRole("heading", { name: "Choose an organization" })).toBeTruthy();
+    expect(screen.queryByLabelText(/^6-digit code/)).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: /Invented Archive/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+    ).toBeTruthy();
+    const posts = sent.filter((s) => s.path === "/api/sign-in/password");
+    expect(posts.map((p) => p.body)).toEqual([{}, { organizationId: ORG_A }]);
+    expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
+  });
+});
+
 describe("the code screen", () => {
   it("sends the code with the waiting session's CSRF token, then opens the only site", async () => {
     const sent = fakeServer({

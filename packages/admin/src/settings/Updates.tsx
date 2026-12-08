@@ -30,6 +30,23 @@ import {
   type DbUpdate,
 } from "./UpdatesDatabase";
 
+/** One version in words (S-330): the website's and the database's. */
+export interface VersionInfo {
+  readonly commit: string;
+  readonly version: string;
+  readonly database: number | null;
+}
+
+/** What the server worked out about the running and available versions (S-330, D-349). */
+export interface GitVersions {
+  readonly at: string;
+  readonly running: VersionInfo;
+  readonly latest: VersionInfo;
+  readonly databaseChanges: number;
+  readonly changes: readonly { readonly id: string; readonly title: string }[];
+  readonly more: number;
+}
+
 export const UPDATE_KEY = ["system", "update"] as const;
 
 interface Job {
@@ -135,6 +152,8 @@ export interface UpdateStatus {
   readonly gitCheckRequestedAt?: string | null;
   /** Installing a held database update from the tab (T-126): the request and the last install's progress. */
   readonly dbUpdate?: DbUpdate | null;
+  /** Readable versions and what the update brings (S-330). */
+  readonly gitVersions?: GitVersions | null;
 }
 
 /** The command that runs an update the script held for its database changes. */
@@ -143,28 +162,46 @@ export const HELD_UPDATE_COMMAND =
 
 /**
  * Shared hosting's updates from GitHub by git pull (D-227, D-229): the
- * version running, the last check, and what, if anything, needs a person.
+ * version running and the one available in words (S-330: the website's and
+ * the database's version, what the update brings), the last check, one
+ * Update button, the update's progress, and what, if anything, needs a person.
  */
 function GitUpdatesPanel(props: {
   readonly running: string;
   readonly git: GitUpdates;
   readonly requestedAt: string | null;
   readonly dbUpdate: DbUpdate | null;
+  readonly versions: GitVersions | null;
 }) {
   const { git } = props;
+  // The versions file is for the commits the status names, or it is old news.
+  const versions =
+    props.versions !== null &&
+    "running" in git &&
+    props.versions.running.commit === git.running &&
+    props.versions.latest.commit === git.latest
+      ? props.versions
+      : null;
   const check = <CheckNow requestedAt={props.requestedAt} />;
   const intro = (
     <div>
       <h2 className={styles.panelTitle}>Updates</h2>
+      {versions === null ? (
+        <p>
+          This server is running {props.running}
+          {"running" in git ? (
+            <>
+              {" "}
+              (commit <code>{git.running.slice(0, 8)}</code>)
+            </>
+          ) : null}
+          .
+        </p>
+      ) : (
+        <VersionLines versions={versions} />
+      )}
       <p>
-        This server is running {props.running}
-        {"running" in git ? (
-          <>
-            {" "}
-            (commit <code>{git.running.slice(0, 8)}</code>)
-          </>
-        ) : null}
-        . It updates itself from GitHub about every 30 minutes
+        It updates itself from GitHub about every 30 minutes
         {"branch" in git ? (
           <>
             , following <code>{git.branch}</code>
@@ -188,10 +225,16 @@ function GitUpdatesPanel(props: {
     );
   }
   const latest = git.latest.slice(0, 8);
+  const latestVersion = versions?.latest.version ?? null;
+  const progress = props.dbUpdate?.progress ?? null;
+  // An update at work, from this tab or "Update now" (S-330): shown first.
+  const working =
+    progress !== null && DB_UPDATE_BUSY.has(progress.state) && progress.stale !== true;
   // The last install from this tab, once it is over (T-126): while the site
   // runs what it installed, or while the job's last run is that failure.
-  const lastInstall = props.dbUpdate?.progress ?? null;
+  const lastInstall = progress;
   const showLast =
+    !working &&
     lastInstall !== null &&
     ((lastInstall.state === "updated" && lastInstall.commit === git.running) ||
       (lastInstall.state === "failed" &&
@@ -203,39 +246,66 @@ function GitUpdatesPanel(props: {
     git.migrations > 0 &&
     lastInstall?.state === "failed" &&
     lastInstall.commit === git.latest;
+  // A newer version without database changes: "Update now" (S-330).
+  const codeUpdate =
+    git.latest !== git.running &&
+    git.migrations === 0 &&
+    (git.state === "waiting_for_build" || git.state === "failed");
   return (
     <>
       {intro}
+      {versions !== null && versions.latest.commit !== versions.running.commit ? (
+        <WhatsNew versions={versions} />
+      ) : null}
       <p>Last checked: {when(git.checkedAt)}.</p>
       {git.stale ? (
         <Note tone="amber">
-          The update job hasn't run since then. Check the host's scheduled jobs (cron).
+          The update job hasn&apos;t run since then. Check the host&apos;s scheduled jobs (cron).
         </Note>
       ) : null}
-      {git.state === "up_to_date" ? <Note tone="green">Up to date with GitHub.</Note> : null}
-      {git.state === "updated" ? (
+      {working && progress.commit !== git.latest && progress.kind === "code" ? (
+        <ProgressNote progress={progress} />
+      ) : null}
+      {git.state === "up_to_date" && !working ? (
+        <Note tone="green">Up to date with GitHub.</Note>
+      ) : null}
+      {git.state === "updated" && !working ? (
         <Note tone="green">Updated to the latest version from GitHub at the last check.</Note>
       ) : null}
-      {showLast && !retry ? <ProgressNote progress={lastInstall} /> : null}
+      {showLast && !retry ? (
+        <ProgressNote
+          progress={lastInstall}
+          version={
+            lastInstall.commit === versions?.running.commit
+              ? versions.running.version
+              : lastInstall.commit === versions?.latest.commit
+                ? versions.latest.version
+                : null
+          }
+        />
+      ) : null}
       {git.state === "held" || retry ? (
         <DatabaseUpdateInstall
           commit={git.latest}
           migrations={git.migrations}
           dbUpdate={props.dbUpdate}
           command={HELD_UPDATE_COMMAND}
+          version={latestVersion}
         />
+      ) : working && (progress.commit === git.latest || progress.kind !== "code") ? (
+        <ProgressNote progress={progress} version={latestVersion} />
       ) : null}
-      {git.state === "failed" && !retry ? (
+      {git.state === "failed" && !retry && !working ? (
         <Note tone="amber">
           The last update (commit <code>{latest}</code>) failed, so the site stays on its version.
           The details are in ~/oculus-update.log on the server.
         </Note>
       ) : null}
-      {git.state === "waiting_for_build" ? (
+      {git.state === "waiting_for_build" && !working ? (
         <Note tone="blue">
           A newer version (commit <code>{latest}</code>) is being built on GitHub. The update job
           installs it when the build is published (usually within a few minutes), or builds it on
-          this server after half an hour.
+          this server after half an hour. Update now to build it on this server at once.
         </Note>
       ) : null}
       {git.state === "unreachable" ? (
@@ -249,8 +319,62 @@ function GitUpdatesPanel(props: {
           is updated until a person looks. See ~/oculus-update.log on the server.
         </Note>
       ) : null}
-      {check}
+      {working ? null : codeUpdate ? <CheckNow requestedAt={props.requestedAt} update /> : check}
     </>
+  );
+}
+
+function versionText(v: VersionInfo): string {
+  return `website version ${v.version}${v.database === null ? "" : `, database version ${String(v.database)}`}`;
+}
+
+/** Running and available, in words (S-330). */
+function VersionLines(props: { readonly versions: GitVersions }) {
+  const v = props.versions;
+  const newer = v.latest.commit !== v.running.commit;
+  const changes =
+    v.databaseChanges === 0
+      ? "no database changes"
+      : v.databaseChanges === 1
+        ? "1 database change"
+        : `${String(v.databaseChanges)} database changes`;
+  return (
+    <dl>
+      <dt>Running</dt>
+      <dd>
+        {versionText(v.running)} (commit <code>{v.running.commit.slice(0, 8)}</code>)
+      </dd>
+      <dt>Available</dt>
+      <dd>
+        {newer ? (
+          <>
+            {versionText(v.latest)} (commit <code>{v.latest.commit.slice(0, 8)}</code>), with{" "}
+            {changes}
+          </>
+        ) : (
+          "nothing newer: this is the latest version"
+        )}
+      </dd>
+    </dl>
+  );
+}
+
+/** What the available update brings, from the tasks finished since (S-330). */
+function WhatsNew(props: { readonly versions: GitVersions }) {
+  const v = props.versions;
+  if (v.changes.length === 0) return null;
+  return (
+    <section aria-labelledby="whats-new-title">
+      <h3 id="whats-new-title">What the update brings</h3>
+      <ul>
+        {v.changes.map((c) => (
+          <li key={c.id}>
+            {c.title} <span className={styles.muted}>({c.id})</span>
+          </li>
+        ))}
+      </ul>
+      {v.more > 0 ? <p className={styles.muted}>And {String(v.more)} more.</p> : null}
+    </section>
   );
 }
 
@@ -260,7 +384,7 @@ function GitUpdatesPanel(props: {
  * finds unless the update changes the database (that one still waits for
  * the command above). Polls until the job has run.
  */
-function CheckNow(props: { readonly requestedAt: string | null }) {
+function CheckNow(props: { readonly requestedAt: string | null; readonly update?: boolean }) {
   const queries = useQueryClient();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -279,14 +403,20 @@ function CheckNow(props: { readonly requestedAt: string | null }) {
   return (
     <div>
       {props.requestedAt === null ? (
-        <Button variant="secondary" isDisabled={busy} onPress={() => void ask()}>
-          Check for updates now
+        <Button
+          variant={props.update === true ? "primary" : "secondary"}
+          isDisabled={busy}
+          onPress={() => void ask()}
+        >
+          {props.update === true ? "Update" : "Check for updates now"}
         </Button>
       ) : (
         <Note tone="blue">
-          Checking for updates: you asked at {when(props.requestedAt)}. The server&apos;s update job
-          checks GitHub within 5 minutes and installs a newer version unless it changes the
-          database. This page updates by itself.
+          {props.update === true ? "Update" : "Checking for updates"}: you asked at{" "}
+          {when(props.requestedAt)}. The server&apos;s update job starts within 5 minutes and
+          installs a newer version unless it changes the database (building it on this server if
+          GitHub hasn&apos;t published its build yet). You can leave this page: the progress shows
+          here, and you&apos;ll see a notice when it finishes the next time you sign in.
         </Note>
       )}
       {problem === undefined ? null : (
@@ -419,6 +549,7 @@ export function Updates() {
         git={s.gitUpdates}
         requestedAt={s.gitCheckRequestedAt ?? null}
         dbUpdate={s.dbUpdate ?? null}
+        versions={s.gitVersions ?? null}
       />
     );
   }

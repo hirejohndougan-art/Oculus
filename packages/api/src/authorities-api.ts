@@ -14,9 +14,19 @@
  *   D-298): `{ report, entries, total, next }`, LC terms with no URI or
  *   link labels that differ, on the working site.
  * - `GET /api/name-groups?template=&text=&link=&all=1&after=&limit=`
- *   (T-138e2, D-319): `{ groups, next, truncated, linkKinds }`, names
+ *   (T-138e2, D-318): `{ groups, next, truncated, linkKinds }`, names
  *   typed in a text field grouped by likely match. Reads only: the admin
  *   links a group through the ordinary record routes.
+ *
+ * - `GET /api/collections?q=&after=&limit=&targets=1` (S-310, D-341):
+ *   `{ collections, next }`, the working site's units filed in nothing with
+ *   what is below each; with `targets=1`, every unit but items (the move
+ *   picker), without counts.
+ * - `GET /api/collections/:id/parts?after=&limit=` (S-310): `{ unit, path,
+ *   parts, next }` (`unit` and `path` on the first page only). Another
+ *   site's or organization's record, a non-unit and a missing one all
+ *   answer `404`. Making a collection or a part and moving a unit go
+ *   through the ordinary record routes, with every check they make.
  *
  * Reads only; staff search's rate bucket. Every value in a reply is data:
  * nothing here is rendered as markup.
@@ -136,6 +146,48 @@ export function authorityApiRoutes(shared: Shared): OculusRoute[] {
           textField,
           linkField,
           onlyUnlinked: all !== "1",
+          ...(after === undefined ? {} : { after }),
+          ...(limit === undefined ? {} : { limit }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { ...result.value, next: result.value.next ?? null };
+      }),
+    },
+    // The Collections screen (S-310, D-341): here, not a module of its own, to
+    // keep one-request start-up within its budget (S-188b).
+    {
+      method: "GET",
+      path: "/api/collections",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const query = queryText(request, "q");
+        const after = queryText(request, "after");
+        const targets = queryText(request, "targets");
+        const limit = queryNumber(request, "limit", 50);
+        if (
+          (after !== undefined && !AFTER.test(after)) ||
+          (targets !== undefined && targets !== "1") ||
+          query?.trim() === ""
+        ) {
+          throw new Refusal(400, "bad_query");
+        }
+        const result = await service.listCollections(context, {
+          ...(query === undefined ? {} : { query }),
+          ...(after === undefined ? {} : { after }),
+          ...(limit === undefined ? {} : { limit }),
+          ...(targets === "1" ? { targets: true } : {}),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { ...result.value, next: result.value.next ?? null };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/collections/:id/parts",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const limit = queryNumber(request, "limit", 50);
+        if (after !== undefined && !AFTER.test(after)) throw new Refusal(400, "bad_query");
+        const result = await service.collectionParts(context, request.params.id ?? "", {
           ...(after === undefined ? {} : { after }),
           ...(limit === undefined ? {} : { limit }),
         });

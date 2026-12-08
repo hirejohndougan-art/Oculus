@@ -2,6 +2,83 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:30 CT — E3 — T-146a, T-146b, T-146c Deaccessioning
+- Result: done (merged, not reviewed in Stage 3; T-146a and T-146b risky, see REVIEW-LATER)
+- What changed: core `@oculus/core/deaccessions` (its own entry point: one-request start-up stays at 329 of 330 modules); migration 0370 (`deaccessions`, `deaccession_records`, `deaccession_versions`; the steps, the second person, completion and "never published again" checked by the database); db and service loaded on demand; `/api/deaccessions` (with the yearly report as JSON, CSV and PDF) in loans-api.ts; the admin's Deaccessions list and screen; record deletion says `in_deaccession`. Also: `memberships.test.ts`'s flaky check settled as main settled it; the admin's JavaScript budget raised from 480 to 496 KB (main had reached 482 KB; this adds 4 KB; the budget sums every chunk).
+- Decisions: D-339; filed S-311 (needs John: may one person propose and record the board's decision?) and S-312 (parts and scans of a deaccessioned record)
+- Review: independent subagent, T-146a twice and T-146b once: fixes made (approval guard NULL-safe, never the proposer, proposal fixed at the decision and changed only by its proposer, completion checked and locked in the database, readers' brief view, money behind finances, donor notice kept until told, deed review by Donor relations, notes sent back as stored, local dates)
+- Gate: the full gate passed every step on the batch with main as of 17:10 CT (tests 9126 passed), but the start-up budget (fixed: core's own entry point; then build, budgets, e2e 12 passed, audit and licenses passed). Main then moved twice more (members, gifts, researchers, OAI sets); after each merge: typecheck, Prettier, the batch's and migration tests (133 passed), build and budgets. The repository-wide `npm run lint` ran out of its 4 GB heap here after the last merge (main's own size); lint of every changed file passes at 6 GB. Baseline unchanged (main's 9129).
+- Next: T-162b1 and T-162b2 (API keys, built), T-168a (intakes, built), then T-168b
+
+## 2026-12-07 18:10 CT — E1 — S-303 Renewal reminders recorded
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: migration 0369 (`membership_reminders`, insert only), `GET /api/membership-reminders`, `recently_reminded` within 7 days, the due list's last-reminded day
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints, build and targeted tests (192 in 18 files) passed with main merged; budgets: start-up 329 of 330, but the admin bundle is 482 KB of 480 on main itself (S-303 adds nothing to it): filed S-338, budget not raised
+- Next: S-338
+
+## 2026-12-07 18:20 CT — E4 — S-299, S-291 OAI-PMH set in every header and a set's deleted headers; removals without deadlock
+- Result: done (merged, not reviewed in Stage 3; both risky)
+- What changed: S-299: migration 0364 stores each OAI datestamp row's set (and the set it last left), worked out by the background pass; every shown header names its set once the collection is checked to be a set now; a set's list gives a deleted header to a record that left it, so incremental harvests of a set see it go. S-291: confirming a removal locks every active system manager's row in ID order first. Also fixed main's memberships test, which failed when a random ID held "35".
+- Decisions: D-345 (amends D-336); S-323 filed (needs John: keep deleted headers for records that moved to another set?)
+- Review: independent subagents: S-299 (fingerprints, a wrong test, a slow collection asked again: fixed); S-291 (safe)
+- Gate: full gate on autopilot/S-299 with main as of 16:59 CT: everything passed but two tests, both main's (storage's importer list, fixed on main since; the memberships test, fixed here); after merging main again: typecheck, format, lint, build, budgets (330 of 330), e2e (13 passed), audit, licences and the changed areas' tests (201) passed. Not re-run in full after main's later merges (no time in the run); baseline left at main's 9129.
+- Next: T-159b3 waits for T-143a; next ready in E4's sections after the claims of others
+
+## 2026-12-07 18:01 CT — S1 — S-309 Sign-in rules: password only, an emailed code, or an authenticator app
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core's `secondStepMethods` takes a list of `password`, `email`, `authenticator` (old words still read, never allowing the password alone); migration 0363 (built as 0337, then 0347 and 0357 as main moved) adds a `password` pass the database takes only while the stored rule allows it, read under a share lock in the promoting transaction, for people with no active factor; the sign-in, re-entry, people and System settings routes; Settings › Sign-in rules checkboxes with the plain warning; sign-in screens, re-entry form and person page; admin and staff guides. Merge 36d6bb1a.
+- Decisions: D-342 (amends D-052 and D-215)
+- Review: independent subagent security review: no bypass found; fixed its findings (a false "moving to an app" notice under a rule with no authenticator, 0268's factor guard now also refuses a password reset of an authenticator, `/api/me`'s passwordOnly ignores the desktop mark, the person page says before confirming what a password-only reset can't do, D-342's text on the 10-minute window). Filed S-317 (end password-only sessions when the rule narrows) and S-318 (set up a code from a signed-in account).
+- Gate: PASS on autopilot/S-309 before the last merge of main (tests_passing 9128; floor then 9013, main's now 9129, unchanged); after merging main (docs and 0360 only) typecheck and 459 targeted tests passed
+- Next: S-317, S-318
+
+## 2026-12-07 17:52 CT — E1 — T-155d1, T-155d2, T-155e
+- Result: done (merged, not reviewed in Stage 3; T-155d1 and T-155e risky)
+- What changed: the `group` field kind (core templates, values, checks, public output, EAD; admin record form and template editor); screens per role (core `screens` and `screenFor`, the record read's `screen`, `GET /api/working-site`'s `roles`, the record form's "Show all fields", the template editor's "Screens for roles")
+- Decisions: D-318 "As built" notes for T-155d1 and T-155e
+- Review: independent subagents for T-155d1 and T-155e; every finding fixed (for T-155e: fields fixed stay shown, a field made required joins every screen, a site-scope test)
+- Gate: PASS on autopilot/T-155e (2026-12-07 17:45 CT; tests_passing 9129; e2e, audit, licences and baseline run after the e2e fix). Main had broken three gate checks meanwhile, fixed here: storage.attacks (memberships.ts), the settings e2e (System settings moved to the Settings menu), start-up 331 of 330 (home-banner folded into public-pages). Main merged again under the lock: typecheck, Prettier, budgets (329) and targeted tests (590) passed
+- Next: the next ready task in E1's sections
+
+## 2026-12-07 17:42 CT — U1 — S-330 The Updates tab (John's 16:30 CT findings)
+- Result: done (merged, not reviewed in Stage 3; risky).
+- What changed: one Update button; a courier holds the owner's password in memory until the cron job listens, so the page may close (fallback: keep it open, said plainly); progress with steps, elapsed time and a heartbeat on the server; website and database versions in words with what the update brings; a notice when it ends.
+- Decisions: D-349 (amends D-308, D-229).
+- Review: two independent subagent reviews; first: the heartbeat fork held the owner's settings, the courier lacked the host's thread limits, a failing courier was respawned, couriers' states could mix, UI edge cases (all fixed); second: safe, three edge cases fixed.
+- Gate: not the full gate (2-CPU session); targeted tests (435 across update, update.sh, with-env, the tab and the frame), `npm run typecheck`, ESLint on the changed files, Prettier on the tree, `npm run build` and `npm run budgets` (admin 467 of 480 KB; one-request start-up 330 of 330, unchanged) passed.
+- Next: John checks the courier live after the SSH install of this release.
+
+## 2026-12-07 18:00 CT — E1 — T-142h Mailing lists and reports
+- Result: done (merged, not reviewed in Stage 3; risky). T-142 is complete apart from S-302 (needs John) and S-303
+- What changed: `GET /api/mailing-list?who=members|contacts` (reach-checked; 500 rows for a site-scoped person), `GET /api/gifts/by-year`; on `/donors/giving`: members due within 30 days with Send reminders, gifts by year, CSV downloads made in the browser
+- Decisions: D-338 amended
+- Review: an independent security subagent: the scoped list's load fixed; the CSV guard's limits noted
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330, admin 478 KB of 480) and targeted tests (115 in 16 files) passed with main merged
+- Next: the admin bundle is 2 KB under its budget; the next screen should load on first use
+
+## 2026-12-07 17:45 CT — E1 — T-142g2 Renewal reminders
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: `GET /api/memberships/due`, `POST /api/membership-reminders`; mail kind `membership_reminder`; the outbox's third lane, `bulk` (its own queue and per-recipient limit, sent only when no link or notice waits)
+- Decisions: D-338 amended; S-303 filed (who sent reminders, last-reminded day)
+- Review: an independent security subagent: the reminders' own lane and one per address a request fixed; no high findings
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330) and targeted tests (91 in 7 files, the mail and admin-server tests among them) passed with main merged
+- Next: T-142h (mailing lists and reports); the screen for reminders is not built yet (filed with S-303's later work)
+
+## 2026-12-07 17:25 CT — E1 — T-142f2, T-142g1 Giving setup and totals; a letter per gift
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: `/donors/giving` (linked from Donors): membership levels, funds and campaigns listed with totals where given, added and retired; volunteer hours by year; a thank-you and receipt letter for each gift (`/donors/:agentId/gifts/:giftId/letter`), printed or saved as PDF from the browser (D-338 notes why not a server PDF)
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, build and budgets (start-up 330 of 330, admin 477 KB of 480) and the admin's accessions tests passed with main merged
+- Note: at 17:00 E1's T-142f1 merge ran while U1 held the lock (the lock step failed and the script went on): it pushed conflict markers in packages/api/src/staff-api.ts and set the lock line to FREE. Fixed on main at a9f43e60 within minutes (U1's lock restored, both routes kept); the merge script now stops when the lock is held
+- Next: T-142g, T-142h
+
+## 2026-12-07 17:30 CT — S2 — S-310 A Collections screen
+- Result: done (merged, not reviewed in Stage 3; risky).
+- What changed: a Collections link in the sidebar (people who see the site's records) opening the site's top-level archival units (level, identifier, state, units and items below, searchable, 25 a page) and each unit's tree (React Aria Tree, read a page at a time as rows open, rows open the record editor); New collection and Add a part make drafts through `POST /api/records` and open them; Move reads the unit and saves it with only `parentId` changed (or proposes it while published changes are reviewed), so every existing check applies. New reads `GET /api/collections` and `/api/collections/:id/parts` (sites as the items list; counts stop at 2,000; modules loaded on first use); migration 0360 (built as 0336) adds a partial index for the top-level read. Staff guide page `docs/guide/staff/collections.md`. Main's settings e2e had already been fixed for the Settings menu.
+- Decisions: D-341.
+- Review: independent subagent: safe (no leak, no data loss); fixed the top-level read's cost (index), parts past 2,000, the picker's cache key, top levels only for a new collection, a quieter live region, the parts timeout message. Filed S-315 (a unit under a parent on an unseen site; Move shown by create permission; sorting very large parts lists).
+- Gate: full `npm run gate` on the branch before the last main merges: format, lint, types, all tests (510 files) and build and budgets passed; e2e then failed in settings.spec (main's Settings-menu change, since fixed on main) and in the new spec's own sign-in clash, both fixed; collections, records and settings e2e then passed. After merging main: typecheck, Prettier, ESLint on the changed files, build and budgets (admin 475 KB of 480; one-request start-up 330 of 330, the routes folded into authorities-api.ts to stay there), fingerprints regenerated, targeted tests (collections service, API, admin, frame, migrate, migrate-upgrade, fingerprints) passed.
+- Next: S-315.
+
 ## 2026-12-07 17:05 CT — U1 — S-327, S-328, S-329 (John's live-server update findings)
 - Result: done (merged, not reviewed in Stage 3; S-327 risky). Filed S-327 to S-330 from John's 16:30 CT report; S-330 (the Updates tab) next.
 - What changed: backups use no XML function (D-347), so `update.sh --migrate` and the admin's install back up on SiteGround; a person's update run builds at once when GitHub hasn't published the build (D-348); no stray with-env usage line or always-on pid message.

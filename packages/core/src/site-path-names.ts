@@ -30,6 +30,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "backups",
   "claude-connections",
   "connect-claude",
+  // The deaccessions screens (T-146b, D-339).
+  "deaccessions",
   "deed-templates",
   "deeds",
   "donor-links",

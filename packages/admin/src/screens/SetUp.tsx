@@ -96,7 +96,10 @@ export function SetUp() {
   // D-216): never offered set-up on the way in, even by an old link or a
   // reload here. Setting one up stays possible from the person's account.
   useEffect(() => {
-    if (pending?.next === "desktop") void navigate("/sign-in/code", { replace: true });
+    // S-309: likewise while the sign-in rules allow the password alone.
+    if (pending?.next === "desktop" || pending?.next === "password") {
+      void navigate("/sign-in/code", { replace: true });
+    }
   }, [pending, navigate]);
 
   async function failed(error: unknown) {

@@ -327,3 +327,162 @@ export async function lockAgentMemberships(
     sql`SELECT pg_advisory_xact_lock(343, hashtext(${organizationId} || ' ' || ${agentId}))`,
   );
 }
+
+/** The most memberships `membershipsDue` reads. */
+export const MAX_DUE_MEMBERSHIPS = 200;
+
+/**
+ * Active memberships of the organization ending on or before `until`
+ * (`YYYY-MM-DD`), soonest first, with their member's title (T-142g2): at
+ * most `MAX_DUE_MEMBERSHIPS`. STAFF ONLY: the service keeps only those whose
+ * member the person reaches.
+ */
+export async function membershipsDue(
+  db: Queryable,
+  organizationId: OrganizationId,
+  until: string,
+): Promise<readonly (StoredMembership & { readonly agentTitle: string })[]> {
+  if (!isOrganizationId(organizationId) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+    return Object.freeze([]);
+  }
+  const rows = await db.rows<MembershipRow & { agent_title: string }>(sql`
+    SELECT m.definition, m.version, m.created_by::text AS created_by,
+           to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+           m.updated_by::text AS updated_by,
+           to_char(m.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
+           r.title AS agent_title
+    FROM public.memberships m
+    JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.agent_id
+    WHERE m.organization_id = ${organizationId}::uuid
+      AND m.definition ->> 'status' = 'active'
+      AND m.definition ? 'expiresOn'
+      AND (m.definition ->> 'expiresOn') <= ${until}
+    ORDER BY m.definition ->> 'expiresOn', m.id
+    LIMIT ${MAX_DUE_MEMBERSHIPS}::integer`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ ...storedMembership(r), agentTitle: r.agent_title })),
+  );
+}
+
+/** The most people `mailingListRows` reads. */
+export const MAX_MAILING_LIST = 5_000;
+
+/**
+ * One row per person for a mailing list (T-142h): `members`, every agent
+ * with an active membership (and its level key); `contacts`, every agent
+ * with saved contact details. Each with the agent's title and their saved
+ * email, phone and address (empty when none), by title; at most
+ * `MAX_MAILING_LIST`. STAFF ONLY: the service keeps only those the person
+ * reaches.
+ */
+export async function mailingListRows(
+  db: Queryable,
+  organizationId: OrganizationId,
+  who: "members" | "contacts",
+  limit: number = MAX_MAILING_LIST,
+): Promise<
+  readonly {
+    readonly agentId: string;
+    readonly title: string;
+    readonly levelKey: string;
+    readonly contact: unknown;
+  }[]
+> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows =
+    who === "members"
+      ? await db.rows<{ agent_id: string; title: string; level_key: string; contact: unknown }>(sql`
+          SELECT DISTINCT ON (r.title, m.agent_id)
+                 m.agent_id::text AS agent_id, r.title, m.level_key, c.definition AS contact
+          FROM public.memberships m
+          JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.agent_id
+          LEFT JOIN public.donor_contacts c
+            ON c.organization_id = m.organization_id AND c.agent_id = m.agent_id
+          WHERE m.organization_id = ${organizationId}::uuid
+            AND m.definition ->> 'status' = 'active'
+          ORDER BY r.title, m.agent_id, m.definition ->> 'joinedOn' DESC
+          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`)
+      : await db.rows<{ agent_id: string; title: string; level_key: string; contact: unknown }>(sql`
+          SELECT c.agent_id::text AS agent_id, r.title, '' AS level_key, c.definition AS contact
+          FROM public.donor_contacts c
+          JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.agent_id
+          WHERE c.organization_id = ${organizationId}::uuid
+          ORDER BY r.title, c.agent_id
+          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        agentId: r.agent_id,
+        title: r.title,
+        levelKey: r.level_key,
+        contact: r.contact,
+      }),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Reminders sent (S-303, `0369_membership_reminders.sql`)
+
+/** Records a batch of reminders sent by `userId` (insert only; the note isn't kept). */
+export async function insertReminderBatch(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  userId: string,
+  membershipIds: readonly string[],
+): Promise<void> {
+  if (!isOrganizationId(organizationId) || !isMembershipId(id)) throw new TypeError("Bad batch.");
+  if (
+    membershipIds.length < 1 ||
+    membershipIds.length > 200 ||
+    !membershipIds.every((m) => isMembershipId(m))
+  ) {
+    throw new TypeError("A batch names 1 to 200 memberships.");
+  }
+  await db.execute(sql`
+    INSERT INTO public.membership_reminders (organization_id, id, sent_by, membership_ids)
+    VALUES (${organizationId}::uuid, ${id}::uuid, ${userId}::uuid, ${[...membershipIds]}::uuid[])`);
+}
+
+/** When each of `membershipIds` was last reminded, by ID (those never reminded left out). */
+export async function lastReminded(
+  db: Queryable,
+  organizationId: OrganizationId,
+  membershipIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(membershipIds)].filter((m) => isMembershipId(m)).slice(0, 1_000);
+  if (!isOrganizationId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; at: string }>(sql`
+    SELECT m.id::text AS id,
+           to_char(max(r.sent_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
+    FROM public.membership_reminders r
+    CROSS JOIN LATERAL unnest(r.membership_ids) AS m(id)
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.membership_ids && ${ids}::uuid[]
+      AND m.id = ANY(${ids}::uuid[])
+    GROUP BY m.id`);
+  return new Map(rows.map((r) => [r.id, r.at]));
+}
+
+/** The organization's latest batches (at most 50): who, when, how many. */
+export async function readReminderBatches(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<
+  readonly { readonly sentBy: string; readonly sentAt: string; readonly count: number }[]
+> {
+  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const rows = await db.rows<{ sent_by: string; sent_at: string; n: number }>(sql`
+    SELECT u.display_name AS sent_by,
+           to_char(r.sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at,
+           cardinality(r.membership_ids) AS n
+    FROM public.membership_reminders r
+    JOIN public.users u ON u.id = r.sent_by
+    WHERE r.organization_id = ${organizationId}::uuid
+    ORDER BY r.sent_at DESC
+    LIMIT 50`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ sentBy: r.sent_by, sentAt: r.sent_at, count: r.n })),
+  );
+}
