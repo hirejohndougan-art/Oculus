@@ -490,6 +490,9 @@ export async function listCopies(
     ORDER BY recorded_at DESC, id
     LIMIT ${limit}::integer`);
   return Object.freeze(rows.map(copyOf));
+}
+
+// ---------------------------------------------------------------------------
 // How long names stay, and statistics without names (T-198d, D-364; 0400)
 
 /** The period when an organization has set none, in years. */
