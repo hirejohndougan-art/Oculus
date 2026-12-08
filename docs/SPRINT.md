@@ -215,11 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-<<<<<<< HEAD
-| migration 0382 (0370, 0371 and 0380 released: others had or merged past them first), D-353 | E1 (2026-12-07) | T-147a (0382: record sets; D-353: saved sets and batch editing, who sees and changes a set) |
-=======
 | migration 0390 (0370, 0371, 0380 and 0382 released: others merged past each first), D-353 | E1 (2026-12-07) | T-147a (0390: record sets; D-353: saved sets and batch editing, who sees and changes a set) |
->>>>>>> origin/main
 | S-338 | E1 (2026-12-07) | the admin bundle over its budget on main (filed) |
 | migration 0381 (built as 0368: main reached 0370, and 0371 to 0380 were reserved), D-352, S-339 to S-340 | E4 (2026-12-07) | T-198b (0381: reading-room requests and checkouts; D-352: what a request and a checkout are, who sees them, and the reading room as a storage place); S-339 to S-340 follow-ups or questions for John |
 | migration 0369 (0362, 0364 and 0368 released: main moved past or others reserved each) | E1 (2026-12-07) | S-303 (0369: the renewal reminders sent, by whom and when) |
