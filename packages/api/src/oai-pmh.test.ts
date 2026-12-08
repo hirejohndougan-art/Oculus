@@ -2262,14 +2262,14 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
       `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.items)}`,
     );
     expect(listed.sort()).toEqual(
-      [ids.items, ids.keepsake].map((id) => `${PREFIX}${id ?? ""}`).sort(),
+      [ids.items, ids.keepsake].map((id) => `${PREFIX}${id}`).sort(),
     );
     const fondsSet = await listAll(
       `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.fonds)}`,
     );
-    expect(fondsSet).not.toContain(`${PREFIX}${ids.hiddenKeepsake ?? ""}`);
+    expect(fondsSet).not.toContain(`${PREFIX}${ids.hiddenKeepsake}`);
     const got = await oai(
-      `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${ids.keepsake ?? ""}`,
+      `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${ids.keepsake}`,
     );
     expect(setSpecs(got.body)).toEqual([spec(ids.items)]);
   }, 120_000);

@@ -987,7 +987,11 @@ describe("items filed in a unit, in its EAD (S-373d)", () => {
     expect(xml).not.toContain("STAFF");
     const read = readEad(xml);
     if (!read.ok) throw new Error(JSON.stringify(read.issues));
-    type Unit = { title?: string; level: string; children: readonly Unit[] };
+    interface Unit {
+      title?: string;
+      level: string;
+      children: readonly Unit[];
+    }
     const walk = (u: Unit): Unit[] => [u, ...u.children.flatMap(walk)];
     const found = walk(read.value.findingAid.archdesc as unknown as Unit).find(
       (u) => u.title === "Invented lantern",

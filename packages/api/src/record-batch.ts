@@ -920,7 +920,7 @@ export async function fileInCollection(
   const head = action.value === "file" ? "Filed in a collection" : "Taken out of a collection";
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
   const results: (BatchApplyResult | BatchCheckResult)[] = [];
-  for (const id of ids as RecordId[]) {
+  for (const id of ids) {
     const read = await service.readRecord(context, id);
     if (!read.ok) {
       results.push({
