@@ -464,7 +464,7 @@ describe("a rule that no longer allows the password alone", () => {
     expect((await resolveSession(db, done.token)).ok).toBe(false);
     expect(
       await reauthenticate(db, keys, done.token, { password: PASSWORD, source: source() }),
-    ).toMatchObject({ ok: false, code: "no_session" });
+    ).toMatchObject({ ok: false, code: "invalid_request" });
   });
 
   it("refuses the pass in the same transaction that drops the password alone", async () => {
