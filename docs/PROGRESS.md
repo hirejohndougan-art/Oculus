@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:20 CT — batches S2 and S4 (Sonnet, Opus review)
+- Result: merged, not reviewed (branches autopilot/J1-S2, autopilot/J1-S4).
+- What changed: S2: choose existing files on an item (T-120); a record type's own icon (T-124i, part); the Researchers and Checkouts screens (T-198e, part); intake and object exit with printable receipts (T-168c, part); T-124k not built (needs an Opus run). S4: VIAF and GNIS look-ups (S-250, not yet tried against the live services); the CSV reader and dry-run check in core (T-116, part); the digital preservation report (T-144a, facts not yet independently checked).
+- Decisions: D-378 (S2 needed none).
+- Review: Opus read both diffs; fixes: the admin budget raised to 540 KB with its reason (S2's screens); T-116's limits type (S4's typecheck was not clean as reported).
+- Gate: typecheck; 424 tests (S2) and 37 (S4) in the changed areas; budgets: admin 519 KB of 540. One-request start-up is 331 of 330 on main since T-179 (O4), before these merges: O4 to fix.
+- Usage: about 263,000 (S2) and 218,000 (S4) tokens, Sonnet.
+
 ## 2026-12-08 04:13 CT — O4 — T-179 The wizard framework
 - Result: merged, not reviewed (branch autopilot/T-179)
 - What changed: core `wizard-drafts.ts`; migration 0416 `wizard_drafts` (owner-only, per site, versioned); service and `/api/wizard-drafts` (lazy routes); the admin's `Wizard` screen, `stepsFromTemplate`, Unfinished wizards (`/sites/:id/wizards`, a Wizards item in the sidebar), and the full form taking a wizard's answers.
