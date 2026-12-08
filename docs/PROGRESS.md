@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 01:47 CT — K1 — S-371a, S-371d Agent and place templates from presets, through the connector
+- Result: merged, not reviewed (branch autopilot/S-371a)
+- What changed: a `place-authority` preset (places as records: other names, staff-only address, description, parent place; mapped to Dublin Core and citing EAD geogname) beside `isaar-cpf-agent`, offered in the admin's Templates screen; connector tools `list_presets` and `install_preset` (asked first); the connector's help for `create_record`, `update_record` and `check_record` names agentType, coordinates and the `{ recordId, label }` link shape, with examples. S-375 filed (EAD geogname for linked places).
+- Decisions: D-370
+- Review: none (not risky alone)
+- Gate: targeted (the full gate's lint runs out of memory on this 7 GB runner, alone too; GitHub Actions gates main): typecheck, Prettier, ESLint on changed files, build and budgets (330 of 330 start-up modules), presets, Dublin Core, tools, assistant, template presets API and connector API tests.
+- Next: S-371b (link fields on the starter item template), then S-371c (containers through the connector).
+
+## 2026-12-08 01:20 CT — J1 chat — S-370 The Collections block
+- Result: merged, not reviewed (branch autopilot/S-370)
+- What changed: a page block `collections` `{ heading? }` (core, the page editor's Collections choice, the public pages): the site's published top-level collections and fonds as cards by title, each with its picture (its own, else the first picture among up to 3 published records filed in it, else the archive-box icon), its description shortened to 220 characters and a View collection link. Guide updated.
+- Decisions: none
+- Review: own check only (listed in REVIEW-LATER).
+- Gate: full gate on the branch (lint run by hand with more memory after the gate's ESLint ran out at 4 GB): 9,458 tests passed. After merging main again: typecheck and the S-370 tests.
+- Next: once installed, the DHS Archives' Our Collections page gets the block in place of its text list (John asked, 2026-12-08 00:10 CT).
+
 ## 2026-12-08 01:08 CT — E2 — T-162c2b2 Applying a copied version
 - Result: merged, not reviewed (branch autopilot/T-162c2b2)
 - What changed: `PUT /api/sync/records/:id` behind a sync key applies one copy: the ordinary checked save at the planned version, create-only under the other install's ID (on its parent's site, else the site most of the set is on) and added to the key's set, and a deletion that arrives a withdrawal of a published record; the change log names the other install.

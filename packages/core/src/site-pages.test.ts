@@ -372,6 +372,12 @@ describe("the theme blocks (T-086a)", () => {
   it("accepts each kind, with its optional parts left out or given", () => {
     const record = newRecordId();
     expect(blockOf({ type: "decades" })).toEqual({ type: "decades" });
+    // S-370: the site's collections as cards.
+    expect(blockOf({ type: "collections" })).toEqual({ type: "collections" });
+    expect(blockOf({ type: "collections", heading: "Our collections" })).toEqual({
+      type: "collections",
+      heading: "Our collections",
+    });
     expect(blockOf({ type: "decades", heading: "By decade" })).toEqual({
       type: "decades",
       heading: "By decade",
@@ -424,6 +430,7 @@ describe("the theme blocks (T-086a)", () => {
     ]);
     expect(codes(one({ type: "departures", count: 0 }))).toEqual(["invalid_count"]);
     expect(codes(one({ type: "decades", count: 3 }))).toContain("unknown_key");
+    expect(codes(one({ type: "collections", count: 3 }))).toContain("unknown_key");
     expect(codes(one({ type: "postcard", recordId: record }))).not.toEqual([]);
     expect(
       codes(
