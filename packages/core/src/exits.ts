@@ -376,12 +376,22 @@ export function exitMove(
   if (exit.exitedOn !== undefined && movedOn < exit.exitedOn) {
     return refuse(["movedOn"], "before_exit", "It can't move out before the exit.");
   }
-  const note = options.note === undefined ? `Exit ${exit.number}` : options.note;
+  if (reason !== "departure" && exit.returnBy !== undefined && movedOn > exit.returnBy) {
+    return refuse(
+      ["movedOn"],
+      "after_return_day",
+      "It moves out after the exit's return day: change the exit's return day first.",
+    );
+  }
+  // Moves are read with `records.view`, exits only with `donors.view`: the
+  // default note names no exit (review of T-168b2).
+  const note = options.note === undefined ? "Left on an object exit" : options.note;
   return {
     ok: true,
     value: Object.freeze({
       organizationId: exit.organizationId,
       recordId: recordId,
+      // Checked by createStorageMove and withMove, as the note is.
       locationId: locationId as StorageMove["locationId"],
       movedOn,
       reason,

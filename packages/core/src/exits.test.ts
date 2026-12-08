@@ -208,7 +208,7 @@ describe("an exit's moves (T-168b2)", () => {
       locationId: location,
       movedOn: "2026-12-11",
       reason: "departure",
-      note: "Exit X-1",
+      note: "Left on an object exit",
     });
     expect(gone.ok && "expectedReturnOn" in gone.value).toBe(false);
     const unauthorised = Object.fromEntries(
@@ -239,5 +239,14 @@ describe("an exit's moves (T-168b2)", () => {
       "before_exit",
     );
     expect(code(exitMove(valid(done), object, location, { movedOn: "soon" }))).toBe("invalid_day");
+    // Past a temporary exit's return day: the exit's day changes first.
+    const away = valid({
+      ...Object.fromEntries(Object.entries(done).filter(([k]) => k !== "authorisedBy")),
+      reason: "research",
+      returnBy: "2026-12-20",
+    });
+    expect(code(exitMove(away, object, location, { movedOn: "2026-12-21" }))).toBe(
+      "after_return_day",
+    );
   });
 });

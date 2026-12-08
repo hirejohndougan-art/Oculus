@@ -50,6 +50,7 @@ import {
   exitNumberKey,
   exitOverdue,
   isExitId,
+  isTemporaryExit,
   newExitId,
   validateExit,
   type ObjectExit,
@@ -511,6 +512,29 @@ export function exitOperations(run: Runner): ExitOperations {
         const next = candidate.value;
         if (!may(got.access, "donors.edit", next.siteId)) {
           return refusal(["exit", "siteId"], "not_permitted", NOT_PERMITTED_MESSAGE);
+        }
+        // Once objects moved, what the moves were made from stays (review of
+        // T-168b2): a reason for good or for a while stays so, and the day it
+        // left never moves later than it was.
+        if (before?.moves !== undefined && before.moves.length > 0) {
+          if (isTemporaryExit(before.reason) !== isTemporaryExit(next.reason)) {
+            return refusal(
+              ["exit", "reason"],
+              "moved",
+              "Objects of this exit were moved in storage as leaving for good or for a while; that stays.",
+            );
+          }
+          if (
+            before.exitedOn !== undefined &&
+            next.exitedOn !== undefined &&
+            next.exitedOn > before.exitedOn
+          ) {
+            return refusal(
+              ["exit", "exitedOn"],
+              "moved",
+              "Objects of this exit were moved in storage; the day it left can't be later.",
+            );
+          }
         }
         const refused = await checkRecords(tx, org, got.access, next, before);
         if (refused !== undefined) return refused;

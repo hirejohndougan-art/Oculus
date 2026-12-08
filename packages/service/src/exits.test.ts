@@ -587,7 +587,7 @@ describe("an exit's moves in storage (T-168b2)", () => {
       movedOn: "2026-11-02",
       reason: "conservation",
       expectedReturnOn: "2026-12-01",
-      note: "Exit X-2026-1",
+      note: "Left on an object exit",
     });
     expect(done.exit.version).toBe(3);
     expect(done.exit.exit.moves).toEqual([{ recordId: w.ledger, moveId: done.move.id }]);
@@ -640,6 +640,22 @@ describe("an exit's moves in storage (T-168b2)", () => {
       "not_allowed",
     ]);
     expect(codes(await send({ status: "cancelled" }))).toContain("moved");
+    // What the move was made from stays: for a while, and not leaving later.
+    expect(
+      codes(
+        await service.saveExit(
+          d,
+          id,
+          {
+            ...omit(left, "returnBy"),
+            reason: "sale",
+            authorisedBy: { name: "Invented Director" },
+          },
+          { expectedVersion: 5 },
+        ),
+      ),
+    ).toEqual(["moved"]);
+    expect(codes(await send({ exitedOn: "2026-11-05" }))).toEqual(["moved"]);
     expect(codes(await send({ objects: [{ description: "A tin lantern, dented" }] }))).toContain(
       "not_an_object",
     );
@@ -699,6 +715,9 @@ describe("an exit's moves in storage (T-168b2)", () => {
       note: "Invented van",
     });
     expect("expectedReturnOn" in gone.move).toBe(false);
+    // An exit's departure is explained: it isn't listed as a loan's.
+    const unexplained = ok(await service.unexplainedLoanMoves(at(w.org, w.cataloger)));
+    expect(unexplained.departures.map((m) => m.id)).not.toContain(gone.move.id);
     // Not before the exit.
     const early = await service.saveExit(
       d,

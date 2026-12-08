@@ -1051,9 +1051,20 @@ export function loanOperations(run: Runner): LoanOperations {
         const sent = unexplainedLoanMoves(b.book);
         const came = unexplainedArrivals(b.book);
         if (!gone.ok || !sent.ok || !came.ok) return UNREADABLE();
+        // A departure an object exit links is explained by that exit (T-168b2, D-354).
+        const byExit = new Set(
+          (
+            await tx.rows<{ move_id: string | null }>(sql`
+              SELECT m.value ->> 'moveId' AS move_id
+              FROM public.exits AS e,
+                   jsonb_array_elements(COALESCE(e.definition -> 'moves', '[]'::jsonb)) AS m(value)
+              WHERE e.organization_id = ${who.organizationId}::uuid`)
+          ).map((r) => r.move_id),
+        );
         const visible = async (moves: readonly StorageMove[]): Promise<StorageMove[]> => {
           const kept: StorageMove[] = [];
           for (const m of moves) {
+            if (byExit.has(m.id)) continue;
             if (await mayAll(tx, who.organizationId, may.access, [m.recordId], "records.view")) {
               kept.push(m);
             }
