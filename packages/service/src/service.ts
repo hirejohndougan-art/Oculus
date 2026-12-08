@@ -6131,6 +6131,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "addResearcherVisit",
         "removeResearcherVisit",
         "researcherHistory",
+        "checkouts",
+        "requestItem",
+        "checkOut",
+        "checkIn",
+        "cancelRequest",
+        "recordInReadingRoom",
       ],
     ),
     ...onDemand<AuthorityOperations>(

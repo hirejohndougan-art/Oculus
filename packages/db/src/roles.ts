@@ -210,6 +210,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   researchers: ["INSERT", "UPDATE", "DELETE"],
   researcher_visits: ["INSERT", "DELETE"],
   researcher_events: ["INSERT"],
+  // Their requests and checkouts (T-198b, D-352): made, then moved on
+  // (requested → out → returned, or cancelled); deleted with the researcher.
+  reading_room_checkouts: ["INSERT", "UPDATE"],
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while

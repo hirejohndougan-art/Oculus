@@ -104,6 +104,7 @@ const ALL_TABLES = [
   "pledges",
   "public_search_documents",
   "public_submissions",
+  "reading_room_checkouts",
   "record_identifiers",
   "record_sets",
   "record_shares",

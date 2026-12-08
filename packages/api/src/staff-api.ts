@@ -892,6 +892,8 @@ export function refused(
         // a missing one alike, and their visits (T-198a).
         (i.code === "unknown_researcher" && onPath(i, "researcherId")) ||
         (i.code === "unknown_visit" && onPath(i, "visitId")) ||
+        // A request or checkout out of the person's reading rooms (T-198b).
+        (i.code === "unknown_checkout" && onPath(i, "checkoutId")) ||
         (i.code === "unknown_pledge" && onPath(i, "pledgeId")) ||
         (i.code === "unknown_hours" && onPath(i, "entryId")) ||
         // Another organization's location, container profile or barcode
