@@ -821,6 +821,39 @@ describe("merging authorities (T-138d1, D-315)", () => {
     expect(ok(await ask())).toMatchObject({ keptId: w.smith, mergedId: w.smithAgain });
   });
 
+  it("refuses, naming nothing, while another table names the merged record by ID (S-341)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root);
+    const read = async (id: RecordId) => ok(await service.readRecord(root, id));
+    const c = at(w.org, w.cataloger, w.s1);
+    const o2 = await read(w.o2);
+    const ask = async () =>
+      service.mergeAuthorities(c, {
+        keptId: w.smith,
+        mergedId: w.smithAgain,
+        keptVersion: (await read(w.smith)).version,
+        mergedVersion: (await read(w.smithAgain)).version,
+      });
+    // A collection event names who did the work, for good.
+    const event = ok(
+      await service.addCollectionEvent(root, {
+        recordId: w.o1,
+        type: "processed",
+        on: "2026-12-01",
+        agentId: w.smithAgain,
+        note: "Invented S-341 note",
+      }),
+    );
+    const refused = await ask();
+    expect(codes(refused)).toEqual(["named_by_id"]);
+    for (const told of ["Invented S-341 note", event.event.id, "collection event names"]) {
+      expect(JSON.stringify(refused)).not.toContain(told);
+    }
+    // All or nothing: the record linking to it is as it was.
+    expect((await read(w.o2)).version).toBe(o2.version);
+  });
+
   it("refuses, naming nothing, when a record the person can't change links to it (S-241)", async () => {
     await ready();
     const w = await world();
