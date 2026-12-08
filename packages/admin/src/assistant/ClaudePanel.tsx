@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
 import { Choice } from "../records/controls";
+import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "./ClaudePanel.module.css";
 
@@ -79,6 +80,9 @@ export function describeCall(call: Call): string {
     typeof input.recordId === "string" ? `record ${input.recordId.slice(0, 8)}…` : undefined,
     typeof input.name === "string" ? `“${input.name}”` : undefined,
     typeof input.state === "string" ? `as ${input.state}` : undefined,
+    typeof input.hidden === "boolean"
+      ? t(input.hidden ? "hidden.call.hide" : "hidden.call.show")
+      : undefined,
   ].filter((b): b is string => b !== undefined);
   return `${verb[0]?.toUpperCase() ?? ""}${verb.slice(1)}${bits.length === 0 ? "" : `: ${bits.join(", ")}`}`;
 }

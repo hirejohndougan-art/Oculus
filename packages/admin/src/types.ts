@@ -39,6 +39,8 @@ export interface Me {
   readonly twoStepMove?: "required" | "offered" | null;
   /** S-318 (D-380): what someone with no two-step set-up may set up from their account. */
   readonly twoStepSetUp?: readonly ("authenticator" | "email")[];
+  /** S-390: after a system manager's reset, that set-up asks for the set-up code from the link. */
+  readonly twoStepSetUpLinkRequired?: boolean;
   /**
    * The sign-in rules let this person in with the password alone just now
    * (S-309, D-342): re-entry for a sensitive change asks only for it.

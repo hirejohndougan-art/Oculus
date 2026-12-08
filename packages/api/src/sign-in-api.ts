@@ -77,6 +77,7 @@ import {
   completePasswordOnlySignIn,
   completePasswordReset,
   completeSecondStep,
+  accountEnrolmentLinkRequired,
   accountEnrolmentMethods,
   confirmAccountEnrolment,
   confirmAuthenticatorMove,
@@ -957,12 +958,19 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const setUp = await redacted("accountEnrolmentMethods", () =>
           accountEnrolmentMethods(db, session.userId, mailAvailable),
         );
+        // S-390: after a reset, the set-up code from the link is asked for.
+        const setUpLinkRequired =
+          setUp.length > 0 &&
+          (await redacted("accountEnrolmentLinkRequired", () =>
+            accountEnrolmentLinkRequired(db, session.userId),
+          ));
         return {
           method: status.method,
           enrolledAt: status.enrolledAt,
           recoveryCodesLeft: status.recoveryCodesLeft,
           move,
           setUp,
+          setUpLinkRequired,
         };
       },
     },
@@ -1041,12 +1049,16 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       credentials: true,
       handler: async (request, reply) => {
         const { token } = await fullSessionOf(request, true);
-        const body = textBody(request, ["method"]);
+        // S-390: after a system manager's reset, the set-up code from the
+        // link sent to the person (checked here and in the database).
+        const body = textBody(request, ["method", "setUpLink"]);
+        const link = body.setUpLink === undefined ? {} : { enrolmentToken: body.setUpLink };
         if (body.method === "authenticator") {
           const started = await startAccountEnrolment(db, keys, token, {
             onError: onError("startAccountEnrolment"),
             mailAvailable,
             ...(options.issuer === undefined ? {} : { issuer: options.issuer }),
+            ...link,
           });
           if (!started.ok) return secondStepRefusal(reply, token, started);
           // Shown once, to the person in their own session, never stored or logged.
@@ -1060,6 +1072,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (deliverCode === undefined || !mailAvailable) throw fixedAnswer("method_not_allowed");
         const sent = await startAccountEmailEnrolment(db, token, deliverCode, {
           onError: onError("startAccountEmailEnrolment"),
+          ...link,
         });
         if (!sent.ok) return secondStepRefusal(reply, token, sent);
         return { method: "email", sentTo: sent.sentTo, expiresAt: sent.expiresAt };
@@ -1322,6 +1335,13 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const twoStepSetUp = await redacted("accountEnrolmentMethods", () =>
           accountEnrolmentMethods(db, session.userId, mailAvailable),
         );
+        // S-390: after a system manager's reset, the set-up from the account
+        // asks for the set-up code from the link sent to the person.
+        const twoStepSetUpLinkRequired =
+          twoStepSetUp.length > 0 &&
+          (await redacted("accountEnrolmentLinkRequired", () =>
+            accountEnrolmentLinkRequired(db, session.userId),
+          ));
         return {
           ...sessionView(session, token),
           displayName: person.displayName,
@@ -1336,6 +1356,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
             named?.organizationName ?? (organization?.ok === true ? organization.value.name : ""),
           twoStepMove,
           twoStepSetUp,
+          twoStepSetUpLinkRequired,
           passwordOnly,
           // The desktop launcher opens public sites itself (T-071, D-109).
           ...(options.desktopOpensPublicSites === true

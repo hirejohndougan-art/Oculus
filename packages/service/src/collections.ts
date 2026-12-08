@@ -57,6 +57,8 @@ export interface CollectionParts {
   readonly path?: readonly CollectionPathStep[];
   /** The units filed directly in it, by identifier and then title. */
   readonly parts: readonly CollectionUnitRow[];
+  /** `"title"` when the parts are in title order because there are very many (S-315). */
+  readonly sortedBy?: "title";
   /** Present when there are more: pass it back as `after`. */
   readonly next?: string;
 }
@@ -249,6 +251,7 @@ export function collectionOperations(
               ...(unit === undefined ? {} : { unit }),
               ...(path === undefined ? {} : { path }),
               parts: parts.units,
+              ...(parts.sortedBy === undefined ? {} : { sortedBy: parts.sortedBy }),
               ...(parts.next === undefined ? {} : { next: String(parts.next) }),
             }),
           };

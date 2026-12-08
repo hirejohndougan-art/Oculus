@@ -224,6 +224,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | T-145d, T-166, T-124i, S-392 | batch S8 (Sonnet) (2026-12-08); reserved D-396, S-406 to S-407 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | T-139a2, T-139a3, T-139c, T-139b, T-139d | batch S9 (Sonnet) (2026-12-08); reserved D-397, S-408 to S-409 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | S-368, S-369, S-390 | batch O6 (Opus) (2026-12-08); reserved D-398 to D-399, S-410 to S-411, migration 0429 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
+| migration 0434, D-408 | batch O7 (Opus) (2026-12-08, more) | S-399 (0434: spent form seals kept in the database), D-408 spare |
 | S-398, S-399 | batch O7 (Opus) (2026-12-08); reserved D-400, S-412 to S-413 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | T-117b, T-117e | batch O8 (Opus) (2026-12-08); reserved D-401 to D-402, S-414 to S-415, migration 0430 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | T-132b, T-132c, T-124k | batch O9 (Opus) (2026-12-08); reserved D-403 to D-404, S-416 to S-417, migration 0431 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |

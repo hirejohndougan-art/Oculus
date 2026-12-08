@@ -117,4 +117,42 @@ describe("setting up two-step sign-in from the account", () => {
     expect(await screen.findByRole("menuitem", { name: "Sign out" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Set up two-step sign-in" })).toBeNull();
   });
+
+  it("after a reset, asks for the set-up code from the email and sends it (S-390)", async () => {
+    const sent = fakeServer({
+      "GET /api/me": () => [
+        200,
+        {
+          ...me([A1]),
+          twoStepMove: null,
+          twoStepSetUp: ["authenticator"],
+          twoStepSetUpLinkRequired: true,
+        },
+      ],
+      "POST /api/two-step/set-up": (request) =>
+        (request.body as { setUpLink?: string }).setUpLink === "invented-set-up-code"
+          ? [200, SECRET]
+          : [403, { error: "set_up_link_required" }],
+    });
+    renderAt("/two-step");
+    const field = await screen.findByLabelText(/Set-up code from the email/);
+    await userEvent.click(screen.getByRole("button", { name: "Start setting up" }));
+    expect(
+      await screen.findByText(/Type the set-up code from the email a system manager sent/),
+    ).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/two-step/set-up")).toBe(false);
+    await userEvent.type(field, "a wrong code");
+    await userEvent.click(screen.getByRole("button", { name: "Start setting up" }));
+    expect(await screen.findByText(/That set-up code isn't right/)).toBeTruthy();
+    await userEvent.clear(field);
+    await userEvent.type(field, " invented-set-up-code ");
+    await userEvent.click(screen.getByRole("button", { name: "Start setting up" }));
+    expect(
+      await screen.findByRole("heading", { name: "Scan the code with your app" }),
+    ).toBeTruthy();
+    expect(sent.filter((s) => s.path === "/api/two-step/set-up").at(-1)?.body).toEqual({
+      method: "authenticator",
+      setUpLink: "invented-set-up-code",
+    });
+  });
 });

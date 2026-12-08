@@ -7,6 +7,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
+import { t } from "../i18n";
 import { api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
@@ -270,6 +271,11 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
       entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
     const tail = entry.kind === "removed_with_file" ? ", with its file," : "";
     return `${verb} ${which}${tail} ${entry.kind === "added" ? "to" : "of"} a recording on ${recordName(entry.title)}`;
+  }
+  if (entry.type === "hidden_asset") {
+    return t(entry.hidden ? "audit.hidden_asset.hidden" : "audit.hidden_asset.shown", {
+      record: recordName(entry.title),
+    });
   }
   if (entry.type === "api_key" || entry.type === "sync_key") {
     const what = entry.type === "sync_key" ? "sync key" : "API key";

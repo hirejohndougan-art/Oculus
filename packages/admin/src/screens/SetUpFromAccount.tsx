@@ -21,6 +21,7 @@ import {
   RadioGroup,
 } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
+import { t } from "../i18n";
 import { authStyles } from "../components/AuthLayout";
 import picker from "../components/OrganizationPicker.module.css";
 import { QrCode } from "../components/QrCode";
@@ -42,7 +43,11 @@ type Started =
 const INTRO =
   "Your organization lets you sign in with your password alone. A second step keeps your account safe even if someone learns your password: once it is set up, you sign in with your password and a code.";
 
-export function SetUpFromAccount(props: { readonly methods: readonly Method[] }) {
+export function SetUpFromAccount(props: {
+  readonly methods: readonly Method[];
+  /** S-390: after a system manager's reset, the set-up code from the link is asked for. */
+  readonly linkRequired?: boolean;
+}) {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [method, setMethod] = useState<Method | undefined>(
@@ -51,6 +56,7 @@ export function SetUpFromAccount(props: { readonly methods: readonly Method[] })
   const [reauth, setReauth] = useState<Method>();
   const [started, setStarted] = useState<Started>();
   const [code, setCode] = useState("");
+  const [link, setLink] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<readonly string[]>();
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -70,10 +76,8 @@ export function SetUpFromAccount(props: { readonly methods: readonly Method[] })
     } else if (error.code === "already_enrolled") {
       await queries.invalidateQueries({ queryKey: ME_KEY });
       await navigate("/", { replace: true });
-    } else if (error.code === "enrolment_token_required") {
-      setProblem(
-        "A system manager reset your two-step sign-in: use the link they sent you to set it up.",
-      );
+    } else if (error.code === "set_up_link_required") {
+      setProblem(t("two_step.set_up_link_wrong"));
     } else if (error.code === "method_not_allowed") {
       setProblem("Your organization doesn't allow that way of signing in just now.");
     } else if (error.code === "too_many_attempts" || error.code === "unauthenticated") {
@@ -96,10 +100,19 @@ export function SetUpFromAccount(props: { readonly methods: readonly Method[] })
 
   async function start(chosen: Method) {
     if (busy) return;
+    const needsLink = props.linkRequired === true;
+    if (needsLink && link.trim() === "") {
+      setProblem(t("two_step.set_up_link_missing"));
+      return;
+    }
     setBusy(true);
     setProblem(undefined);
     try {
-      setStarted(await api<Started>("/api/two-step/set-up", { body: { method: chosen } }));
+      setStarted(
+        await api<Started>("/api/two-step/set-up", {
+          body: { method: chosen, ...(needsLink ? { setUpLink: link.trim() } : {}) },
+        }),
+      );
       setReauth(undefined);
       setCode("");
     } catch (error) {
@@ -270,6 +283,18 @@ export function SetUpFromAccount(props: { readonly methods: readonly Method[] })
                 </RadioField>
               ))}
             </RadioGroup>
+          ) : null}
+          {props.linkRequired === true ? (
+            <Field
+              label={t("two_step.set_up_link_label")}
+              name="setUpLink"
+              autoComplete="off"
+              help={t("two_step.set_up_link_help")}
+              value={link}
+              onChange={setLink}
+              isRequired
+              maxLength={100}
+            />
           ) : null}
           {problemNote}
           <div>
