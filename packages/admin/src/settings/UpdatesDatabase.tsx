@@ -28,6 +28,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import card from "./UpdatesCard.module.css";
 import { when } from "../people/types";
 
 export interface DbUpdateProgress {
@@ -174,42 +175,101 @@ export function LiveProgress(props: {
       </Note>
     );
   }
+  // Every step this kind of update takes, in order (S-365): done, working or
+  // next. A backup the person declined (or, for an update without database
+  // changes, didn't ask for) is left out once a later step has begun.
+  const seen = new Set(steps.map((s) => s.step));
+  const plan = (p.kind === "code" ? CODE_PLAN : DATABASE_PLAN).filter(
+    (step) =>
+      step !== "backing_up" ||
+      seen.has("backing_up") ||
+      (p.kind !== "code" && !seen.has("migrating") && !seen.has("placing")),
+  );
+  const current = steps.at(-1)?.step ?? null;
+  const currentIndex = current === null ? -1 : plan.indexOf(current);
+  const at = (step: string) => steps.find((s) => s.step === step)?.at ?? null;
+  const percent =
+    plan.length === 0 ? 0 : Math.round((Math.max(currentIndex, 0) / plan.length) * 100);
   return (
-    <section aria-label="Update progress" aria-live="polite">
-      <Note tone={p.quiet === true ? "amber" : "blue"}>
-        Updating to {target}
-        {started === null
-          ? ""
-          : `: started ${when(started)}, ${duration(now - Date.parse(started))} ago`}
-        .{" "}
+    <section className={card.progress} aria-label="Update progress" aria-live="polite">
+      <div className={card.progressHead}>
+        <h3 className={card.dialogTitle}>Installing {target}</h3>
+        <span className={card.when}>
+          {started === null
+            ? null
+            : `Started ${when(started)}, ${duration(now - Date.parse(started))} ago`}
+        </span>
+      </div>
+      <div
+        className={card.bar}
+        role="progressbar"
+        aria-label="Update progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <div className={card.fill} style={{ width: `${String(percent)}%` }} />
+      </div>
+      {steps.length === 0 ? <p>{BUSY_TEXT[p.state] ?? "Updating…"}</p> : null}
+      <ol className={card.steps}>
+        {plan.map((step, i) => {
+          const done = currentIndex > i;
+          const now_ = currentIndex === i;
+          const began = at(step);
+          const next = plan[i + 1];
+          const ended = next === undefined ? null : at(next);
+          return (
+            <li
+              key={step}
+              className={`${card.step} ${now_ ? card.current : done ? "" : card.waiting}`}
+              aria-current={now_ ? "step" : undefined}
+            >
+              {done ? (
+                <span className={card.done} aria-hidden="true">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                  >
+                    <path d="M5 12l5 5 9-10" />
+                  </svg>
+                </span>
+              ) : (
+                <span className={now_ ? card.now : card.next} aria-hidden="true" />
+              )}
+              <span className={card.stepName}>{STEP_LABEL[step] ?? step}</span>
+              <span className={card.when}>
+                {done
+                  ? `Done${began !== null && ended !== null ? ` · ${duration(Date.parse(ended) - Date.parse(began))}` : ""}`
+                  : now_
+                    ? `Working… ${began === null ? "" : duration(now - Date.parse(began))}`
+                    : "Next"}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className={card.note}>
         {p.quiet === true
           ? `No sign of life from the update job for ${duration(now - lastSign)}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.`
-          : `Still working (last sign of life ${duration(now - lastSign)} ago).`}{" "}
-        You can leave this page: it shows here when it is done, and as a notice the next time you
-        sign in.
-      </Note>
-      {steps.length === 0 ? (
-        <p>{BUSY_TEXT[p.state] ?? "Updating…"}</p>
-      ) : (
-        <ol>
-          {steps.map((s, i) => {
-            const next = steps[i + 1];
-            const current = next === undefined;
-            return (
-              <li key={`${s.step}-${s.at}`} aria-current={current ? "step" : undefined}>
-                {current ? "Now: " : "Done: "}
-                {STEP_LABEL[s.step] ?? s.step}
-                {current
-                  ? ` (${duration(now - Date.parse(s.at))} so far)`
-                  : ` (${duration(Date.parse(next.at) - Date.parse(s.at))})`}
-              </li>
-            );
-          })}
-        </ol>
-      )}
+          : "You can leave this page: the update keeps going, and you'll see how it went here and as a notice the next time you sign in. If a step fails, the site stays on its current version."}
+      </p>
     </section>
   );
 }
+
+const CODE_PLAN: readonly string[] = ["building", "backing_up", "placing", "switching"];
+const DATABASE_PLAN: readonly string[] = [
+  "building",
+  "backing_up",
+  "migrating",
+  "granting",
+  "placing",
+  "switching",
+];
 
 /** What the last install from this tab did, in words. */
 export function ProgressNote(props: {
@@ -372,14 +432,36 @@ export function DatabaseUpdateInstall(props: {
   readonly command: string;
   /** The available version in words (S-330), when the server worked it out. */
   readonly version?: string | null;
+  /**
+   * Install on the card (S-365): the backup choice made there opens the
+   * form at once, without its own "Update…" button or backup checkbox.
+   */
+  readonly begin?: {
+    readonly backup: boolean;
+    readonly hostBackupConfirmed: boolean;
+    readonly at: number;
+  } | null;
+  readonly onCancel?: () => void;
 }) {
   const queries = useQueryClient();
   const reauth = useReauthenticated("For installing a database update");
+  const fromCard = props.begin !== undefined;
+  const skipBackup = props.begin?.backup === false;
   const [phase, setPhase] = useState<Phase>("idle");
   const [owner, setOwner] = useState("");
   const [password, setPassword] = useState("");
   const [hostBackup, setHostBackup] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const beganAt = props.begin?.at ?? null;
+  const beganHost = props.begin?.hostBackupConfirmed ?? false;
+  // A new Install on the card opens the form (state kept from the props, not an effect).
+  const [seenBegin, setSeenBegin] = useState<number | null>(null);
+  if (beganAt !== null && beganAt !== seenBegin) {
+    setSeenBegin(beganAt);
+    setHostBackup(beganHost);
+    setProblem(undefined);
+    if (phase === "idle") setPhase("form");
+  }
   const [busy, setBusy] = useState(false);
   // Each new password typed restarts the offers.
   const [attempt, setAttempt] = useState(0);
@@ -497,7 +579,11 @@ export function DatabaseUpdateInstall(props: {
         try {
           const reply = await api<{ ticket: string; expiresAt: string }>(
             "/api/system/update/git-database",
-            { body: { commit: props.commit, hostBackupConfirmed: hostBackup } },
+            {
+              body: skipBackup
+                ? { commit: props.commit, hostBackupConfirmed: true, skipBackup: true }
+                : { commit: props.commit, hostBackupConfirmed: hostBackup },
+            },
           );
           ticket.current = reply.ticket;
           secret.current = password;
@@ -573,21 +659,28 @@ export function DatabaseUpdateInstall(props: {
 
   return (
     <div>
-      <Note tone="amber">
-        A newer version (
-        {props.version === null || props.version === undefined
-          ? null
-          : `version ${props.version}, `}
-        commit <code>{props.commit.slice(0, 8)}</code>) changes the database ({changes}), so it
-        waits for you. Update it here with the database owner&apos;s password, or over SSH with{" "}
-        <code>{props.command}</code>.
-      </Note>
+      {fromCard ? (
+        <p className={styles.muted}>
+          This update changes the database ({changes}), so it needs the database owner&apos;s
+          password. You can also install it over SSH with <code>{props.command}</code>.
+        </p>
+      ) : (
+        <Note tone="amber">
+          A newer version (
+          {props.version === null || props.version === undefined
+            ? null
+            : `version ${props.version}, `}
+          commit <code>{props.commit.slice(0, 8)}</code>) changes the database ({changes}), so it
+          waits for you. Update it here with the database owner&apos;s password, or over SSH with{" "}
+          <code>{props.command}</code>.
+        </Note>
+      )}
       {shownProgress === null ? null : (
         <ProgressNote progress={shownProgress} version={props.version ?? null} />
       )}
       {phase === "idle" && !working && courier !== null ? <CourierNote courier={courier} /> : null}
       {reauth.form}
-      {phase === "idle" && !working ? (
+      {phase === "idle" && !working && !(fromCard && (request === null || request.mine)) ? (
         request !== null && !request.mine ? (
           <Note tone="blue">
             Another system manager asked for this install at {when(request.at)}; it waits for their
@@ -611,11 +704,13 @@ export function DatabaseUpdateInstall(props: {
       {phase === "form" ? (
         <form onSubmit={(e) => void ask(e)} aria-label="Update with the database changes">
           <p>
-            Oculus backs up the database first, then applies the changes as the database&apos;s
-            owner and switches to the new version. If anything fails, the site stays on its version.
-            The owner&apos;s password goes to the server&apos;s update job (it starts within 5
-            minutes), is held only in memory until then, and is never stored. You don&apos;t need to
-            keep this page open. You will be asked for your own password and code again.
+            {skipBackup
+              ? "Oculus doesn't back up first, as you chose (you confirmed your host's own backup). It applies the changes as the database's owner and switches to the new version."
+              : "Oculus backs up the database first, then applies the changes as the database's owner and switches to the new version."}{" "}
+            If anything fails, the site stays on its version. The owner&apos;s password goes to the
+            server&apos;s update job (it starts within 5 minutes), is held only in memory until
+            then, and is never stored. You don&apos;t need to keep this page open. You will be asked
+            for your own password and code again.
           </p>
           <Field
             label="The database owner's user name"
@@ -637,20 +732,22 @@ export function DatabaseUpdateInstall(props: {
             isRequired
             maxLength={1024}
           />
-          <div className={styles.label}>
-            <label>
-              <input
-                type="checkbox"
-                checked={hostBackup}
-                onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                  setHostBackup(event.target.checked);
-                }}
-              />{" "}
-              I made a backup with my host just now (SiteGround: Site Tools &gt; Security &gt;
-              Backups &gt; Create). Only needed when Oculus can&apos;t back up the database itself;
-              without it, the update then stops before changing anything.
-            </label>
-          </div>
+          {fromCard ? null : (
+            <div className={styles.label}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={hostBackup}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                    setHostBackup(event.target.checked);
+                  }}
+                />{" "}
+                I made a backup with my host just now (SiteGround: Site Tools &gt; Security &gt;
+                Backups &gt; Create). Only needed when Oculus can&apos;t back up the database
+                itself; without it, the update then stops before changing anything.
+              </label>
+            </div>
+          )}
           <div className={styles.actions}>
             <Button
               type="submit"
@@ -665,6 +762,7 @@ export function DatabaseUpdateInstall(props: {
                 setPhase("idle");
                 setPassword("");
                 setProblem(undefined);
+                props.onCancel?.();
               }}
             >
               Cancel

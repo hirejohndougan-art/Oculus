@@ -196,17 +196,61 @@ describe("the Updates screen", () => {
         },
       });
       renderAt("/settings/updates");
+      // The card (S-365): a new version is ready, with what it brings in a dialog.
+      expect(await screen.findByRole("heading", { name: "A new version is ready" })).toBeTruthy();
+      expect(screen.getByText(/Version 2026\.12\.07\.2205/)).toBeTruthy();
+      expect(screen.getByText(/5 improvements and fixes/)).toBeTruthy();
+      expect(screen.getByText(/no database changes/)).toBeTruthy();
+      expect(screen.queryByText(/Backups without any XML function/)).toBeNull();
+      await user.click(screen.getByRole("button", { name: "See what's new" }));
+      const news = await screen.findByRole("dialog", { name: "What this update brings" });
+      expect(within(news).getByText(/Backups without any XML function/)).toBeTruthy();
+      expect(within(news).getByText(/And 3 more/)).toBeTruthy();
+      const closers = within(news).getAllByRole("button", { name: "Close" });
+      const close = closers.at(-1);
+      if (close === undefined) throw new Error("no Close button");
+      await user.click(close);
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      // Install asks about a backup first; yes is chosen already.
+      await user.click(screen.getByRole("button", { name: "Install update" }));
+      const ask = await screen.findByRole("dialog", { name: "Back up the database first?" });
       expect(
-        await screen.findByText(/website version 2026\.12\.07\.1620, database version 351/),
-      ).toBeTruthy();
-      expect(screen.getByText(/website version 2026\.12\.07\.2205/)).toBeTruthy();
-      expect(screen.getByText(/with no database changes/)).toBeTruthy();
-      expect(screen.getByRole("heading", { name: "What the update brings" })).toBeTruthy();
-      expect(screen.getByText(/Backups without any XML function/)).toBeTruthy();
-      expect(screen.getByText("And 3 more.")).toBeTruthy();
-      await user.click(screen.getByRole("button", { name: "Update" }));
+        within(ask).getByRole<HTMLInputElement>("radio", { name: /Yes, back up first/ }).checked,
+      ).toBe(true);
+      await user.click(within(ask).getByRole("button", { name: "Continue" }));
       expect(await screen.findByText(/You can leave this page/)).toBeTruthy();
-      expect(sent.some((x) => x.path === "/api/system/update/git-check")).toBe(true);
+      const asked_ = sent.find((x) => x.path === "/api/system/update/git-check");
+      expect(asked_?.body).toEqual({ backup: true });
+      expect(screen.getByRole("button", { name: "Installing…" })).toBeTruthy();
+    });
+
+    it("installs without a backup when asked not to (S-365)", async () => {
+      const user = userEvent.setup();
+      const sent = fakeServer({
+        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+        "GET /api/people": [403, { error: "not_permitted" }],
+        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        "GET /api/system/update": [
+          200,
+          {
+            ...status({ ...checked, state: "waiting_for_build", latest: B }),
+            gitCheckRequestedAt: null,
+          },
+        ],
+        "POST /api/system/update/git-check": [200, { gitCheckRequestedAt: "2026-12-07T22:40:00Z" }],
+      });
+      renderAt("/settings/updates");
+      await user.click(await screen.findByRole("button", { name: "Install update" }));
+      const ask = await screen.findByRole("dialog", { name: "Back up the database first?" });
+      await user.click(within(ask).getByRole("radio", { name: /No, install without a backup/ }));
+      await user.click(within(ask).getByRole("button", { name: "Continue" }));
+      await waitFor(() => {
+        expect(sent.find((x) => x.path === "/api/system/update/git-check")?.body).toEqual({
+          backup: false,
+        });
+      });
     });
 
     it("keeps the set-up message where the server isn't told about the script", async () => {

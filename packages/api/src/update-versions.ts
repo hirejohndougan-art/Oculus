@@ -26,7 +26,7 @@ import { dirname, join } from "node:path";
 
 export const VERSIONS_FILE = "oculus-update-versions.json";
 /** The most roadmap changes listed. */
-export const MAX_CHANGES = 40;
+export const MAX_CHANGES = 200;
 /** The longest title shown. */
 export const MAX_TITLE = 160;
 

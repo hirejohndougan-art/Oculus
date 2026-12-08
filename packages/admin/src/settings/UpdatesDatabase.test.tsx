@@ -6,7 +6,7 @@
 // offered to the update job with the ticket until the job takes it; it is
 // never put in the browser's storage and the field is emptied. A refused
 // password asks again; the job's progress and a failure's backup are shown.
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -60,6 +60,19 @@ function server(routes: Record<string, Reply | ((s: Sent) => Reply)>): Sent[] {
   });
 }
 
+/** Install update on the card, then yes to the backup question (S-365). */
+async function startInstall(user: ReturnType<typeof userEvent.setup>, backup = true) {
+  await user.click(await screen.findByRole("button", { name: "Install update" }));
+  const ask = await screen.findByRole("dialog", { name: "Back up the database first?" });
+  if (!backup) {
+    await user.click(within(ask).getByRole("radio", { name: /No, install without a backup/ }));
+    // No backup with database changes: only with the host's own, confirmed.
+    expect(within(ask).getByRole("button", { name: "Continue" })).toHaveProperty("disabled", true);
+    await user.click(within(ask).getByRole("checkbox"));
+  }
+  await user.click(within(ask).getByRole("button", { name: "Continue" }));
+}
+
 describe("installing a held database update from the tab (T-126)", () => {
   it("asks, then hands the password to the job once it is ready, and forgets it", async () => {
     const user = userEvent.setup();
@@ -79,7 +92,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/changes the database \(5 changes\)/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Update…" }));
+    await startInstall(user);
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Update" }));
@@ -120,10 +133,9 @@ describe("installing a held database update from the tab (T-126)", () => {
           : [422, { error: "owner_password_wrong" }],
     });
     renderAt("/settings/updates");
-    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    await startInstall(user, false);
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), "first try");
-    await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Update" }));
     expect(await screen.findByText(/The database refused that password/)).toBeTruthy();
     const again = await screen.findByLabelText(/The database owner's password/);
@@ -136,6 +148,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     expect(sent.find((s) => s.path === "/api/system/update/git-database")?.body).toEqual({
       commit: B,
       hostBackupConfirmed: true,
+      skipBackup: true,
     });
   });
 
@@ -237,7 +250,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/stopped at .* while building the new version/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Update…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Install update" })).toBeTruthy();
     cleanup();
     server({
       "GET /api/system/update": [
@@ -257,7 +270,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/stopped without finishing/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Update…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Install update" })).toBeTruthy();
   });
 
   it("hands the password to the server's courier and says the page may close (S-330)", async () => {
@@ -298,7 +311,7 @@ describe("installing a held database update from the tab (T-126)", () => {
       },
     });
     renderAt("/settings/updates");
-    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    await startInstall(user);
     expect(screen.getByText(/You don't need to keep this page open/)).toBeTruthy();
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
@@ -327,7 +340,7 @@ describe("installing a held database update from the tab (T-126)", () => {
       "POST /api/system/update/git-database/password": [409, { error: "update_job_not_waiting" }],
     });
     renderAt("/settings/updates");
-    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    await startInstall(user);
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Update" }));
@@ -367,11 +380,23 @@ describe("installing a held database update from the tab (T-126)", () => {
       ],
     });
     renderAt("/settings/updates");
-    expect(await screen.findByText(/Done: Getting the new version ready/)).toBeTruthy();
-    expect(screen.getByText(/Now: Backing up the database/)).toBeTruthy();
-    expect(screen.getByText(/Still working \(last sign of life/)).toBeTruthy();
+    // Every step, done, working or next, under a progress bar (S-365).
+    const progress = await screen.findByRole("region", { name: "Update progress" });
+    const steps = within(progress).getByRole("list");
+    const items = within(steps).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^Getting the new version readyDone/),
+      expect.stringMatching(/^Backing up the databaseWorking…/),
+      "Applying the database changesNext",
+      "Giving the site's database user its rightsNext",
+      "Copying the admin's files into placeNext",
+      "Switching to the new versionNext",
+    ]);
+    expect(items[1]?.getAttribute("aria-current")).toBe("step");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("17");
+    expect(screen.getByText(/You can leave this page/)).toBeTruthy();
     expect(screen.getByText(/2 min \d+ s ago/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Update…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Installing…" })).toHaveProperty("disabled", true);
   });
 
   it("asks for the password again when the job refuses what the courier carried (S-330)", async () => {
@@ -415,7 +440,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     // Another system manager's request isn't this one: the page shows its own.
-    await user.click(await screen.findByRole("button", { name: "Update…" }));
+    await startInstall(user);
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), "first try");
     await user.click(screen.getByRole("button", { name: "Update" }));

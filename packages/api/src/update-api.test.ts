@@ -305,6 +305,19 @@ describe("the status", () => {
     expect(asked.status).toBe(200);
     const waiting = await call("GET", "/api/system/update", { as: "root", server: offGit });
     expect(waiting.json.gitCheckRequestedAt).toBe(asked.json.gitCheckRequestedAt);
+    // Install's backup choice (S-365): a yes or no, nothing else.
+    const backup = await call("POST", "/api/system/update/git-check", {
+      as: "root",
+      server: offGit,
+      body: { backup: true },
+    });
+    expect(backup.status).toBe(200);
+    const badBackup = await call("POST", "/api/system/update/git-check", {
+      as: "root",
+      server: offGit,
+      body: { backup: "yes" },
+    });
+    expect(badBackup.status).toBe(400);
     const notAllowed = await call("POST", "/api/system/update/git-check", {
       as: "cataloger",
       server: offGit,
@@ -349,6 +362,12 @@ describe("the status", () => {
     expect([other.status, other.json.error]).toEqual([409, "no_database_update_waiting"]);
     expect((await ask("root", { commit, hostBackupConfirmed: "yes" })).status).toBe(400);
     expect((await ask("root", { commit, hostBackupConfirmed: false, extra: 1 })).status).toBe(422);
+    // No backup first only with the host's own (S-365).
+    const noBackup = await ask("root", { commit, hostBackupConfirmed: false, skipBackup: true });
+    expect([noBackup.status, noBackup.json.error]).toEqual([400, "host_backup_needed"]);
+    expect((await ask("root", { commit, hostBackupConfirmed: true, skipBackup: 1 })).status).toBe(
+      400,
+    );
     const asked = await ask("root", { commit, hostBackupConfirmed: false });
     expect(asked.status).toBe(200);
     const ticket = asked.json.ticket as string;
