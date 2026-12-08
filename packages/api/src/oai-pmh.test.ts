@@ -2261,9 +2261,7 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
     const listed = await listAll(
       `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.items)}`,
     );
-    expect(listed.sort()).toEqual(
-      [ids.items, ids.keepsake].map((id) => `${PREFIX}${id}`).sort(),
-    );
+    expect(listed.sort()).toEqual([ids.items, ids.keepsake].map((id) => `${PREFIX}${id}`).sort());
     const fondsSet = await listAll(
       `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.fonds)}`,
     );
