@@ -73,6 +73,7 @@ import { ContainerScreen } from "./storage/Container";
 import { ShelfReportScreen } from "./storage/ShelfReport";
 import { BoxesScreen } from "./storage/Boxes";
 import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
+import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -255,6 +256,10 @@ export const ROUTES: RouteObject[] = [
           { path: "loans/overdue", element: <OverdueLoans /> },
           { path: "loans/unexplained", element: <UnexplainedMoves /> },
           { path: "loans/:loanId", element: <LoanScreen /> },
+          // The reading room: researchers and checkouts (T-198e).
+          { path: "researchers", element: <Researchers /> },
+          { path: "researchers/:researcherId", element: <ResearcherScreen /> },
+          { path: "checkouts", element: <Checkouts /> },
           { path: "exhibitions", element: <ExhibitionList /> },
           { path: "exhibitions/new", element: <ExhibitionScreen isNew /> },
           { path: "exhibitions/:exhibitionId", element: <ExhibitionScreen /> },

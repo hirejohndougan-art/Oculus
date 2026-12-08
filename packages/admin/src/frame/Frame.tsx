@@ -23,6 +23,7 @@ import { Button, Note } from "../components/ui";
 import { AdminNav } from "../people/AdminNav";
 import { DonorNav } from "../accessions/DonorNav";
 import { LoanNav } from "../loans/LoanNav";
+import { ReadingRoomNav } from "../readingroom/ReadingRoom";
 import { ExhibitionNav } from "../exhibitions/Exhibitions";
 import { DeaccessionNav } from "../deaccessions/Deaccessions";
 import { StorageNav } from "../storage/StorageNav";
@@ -426,6 +427,7 @@ export function Frame() {
         )}
         <DonorNav />
         <LoanNav />
+        <ReadingRoomNav />
         <ExhibitionNav />
         <DeaccessionNav />
         <StorageNav />
