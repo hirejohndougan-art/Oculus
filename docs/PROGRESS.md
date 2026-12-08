@@ -2,7 +2,7 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-12-08 12:34 CT — O6 — S-390 Setting up two-step sign-in from the account after a reset
+## 2026-12-08 12:37 CT — O6 — S-390 Setting up two-step sign-in from the account after a reset
 - Result: merged, not reviewed (branch autopilot/S-390)
 - What changed: after a system manager's reset, the account menu offers the set-up again and the screen asks for the set-up code from the email; `POST /api/two-step/set-up` takes it as `setUpLink` (refused `set_up_link_required` without the person's own current code). The database already demanded it, so no migration
 - Decisions: D-380 amended. Migration 0429, S-411 unused; S-410 filed (keep only the hash of a presented set-up code).
