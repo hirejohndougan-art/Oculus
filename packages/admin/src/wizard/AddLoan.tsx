@@ -1,0 +1,452 @@
+/**
+ * "Lend an item" (T-184): a loan out, in the order the work goes. To whom
+ * (a person or organization in the catalog), why and for how long, which
+ * items, the value and insurance, the terms, and the loan's number. Saved
+ * as a loan with the status "requested" through `POST /api/loans`, exactly
+ * as the loan screen's own save does, so the server's checks apply (the
+ * dates, the lender's own items, one borrower at a time, what the person may
+ * edit). What follows on the loan's own screen, not here: the condition
+ * check before it leaves, the loan agreement from a template, object exit,
+ * the reminders before the return date (the overdue list) and the return
+ * with its own condition check. The order follows Spectrum 5.1's loan-out
+ * procedure (a reference only).
+ */
+import { useNavigate } from "react-router";
+import { api } from "../api";
+import { CatalogPicker } from "../accessions/CatalogPicker";
+import { Button, Note } from "../components/ui";
+import ui from "../components/ui.module.css";
+import { useMe } from "../frame/useMe";
+import { TextInput } from "../records/controls";
+import { useSiteAbilities } from "../records/queries";
+import styles from "../records/Records.module.css";
+import type { LoanView } from "../loans/model";
+import { Wizard, type PossibleDuplicate } from "./Wizard";
+import { newWizardDraftId, type WizardStep } from "./model";
+
+export const ADD_LOAN = "add-loan";
+
+export interface LoanAnswers {
+  readonly agentId: string;
+  readonly agentLabel: string;
+  readonly purpose: string;
+  readonly beginOn: string;
+  readonly endOn: string;
+  readonly items: readonly { readonly recordId: string; readonly title: string }[];
+  readonly amount: string;
+  readonly currency: string;
+  readonly insurance: string;
+  readonly terms: string;
+  readonly authorisedBy: string;
+  readonly number: string;
+}
+
+const EMPTY: LoanAnswers = Object.freeze({
+  agentId: "",
+  agentLabel: "",
+  purpose: "",
+  beginOn: "",
+  endOn: "",
+  items: [],
+  amount: "",
+  currency: "USD",
+  insurance: "",
+  terms: "",
+  authorisedBy: "",
+  number: "",
+});
+
+export const LOAN_STEPS: readonly WizardStep[] = Object.freeze([
+  {
+    key: "borrower",
+    question: "Who is borrowing it?",
+    why: "The borrower is a person or organization already in the catalog; add them with Add a person first if they aren't.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "purpose",
+    question: "Why is it being borrowed?",
+    why: "An exhibit, research or a photograph: it is on the loan agreement and the record's history.",
+    required: false,
+    allowNotSure: true,
+  },
+  {
+    key: "dates",
+    question: "From when until when?",
+    why: "The loan is overdue when the end date passes and an item hasn't come back.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "items",
+    question: "Which items are going?",
+    why: "Each item gets its own return and condition check on the loan.",
+    required: true,
+    allowNotSure: false,
+  },
+  {
+    key: "value",
+    question: "What is it worth, and who insures it?",
+    why: "The value is for the insurance and the loan agreement. It is never shown publicly.",
+    required: false,
+    allowNotSure: true,
+  },
+  {
+    key: "terms",
+    question: "Are there conditions of the loan?",
+    why: "Handling, display, lighting or credit lines the borrower must follow.",
+    required: false,
+    allowNotSure: true,
+  },
+  {
+    key: "number",
+    question: "What is the loan's number?",
+    why: "Your own reference, like 2026-L-014; no two loans out share one.",
+    required: true,
+    allowNotSure: false,
+  },
+]);
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const AMOUNT = /^(0|[1-9][0-9]{0,14})(\.[0-9]{1,2})?$/;
+
+export function todayText(now: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${String(now.getFullYear())}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+/** Stored answers read back, or undefined when they aren't this wizard's shape. */
+export function decodeLoan(raw: unknown): LoanAnswers | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const a = raw as Record<string, unknown>;
+  const text = (k: keyof LoanAnswers): string | undefined => {
+    const v = a[k];
+    if (v === undefined) return "";
+    return typeof v === "string" ? v.slice(0, 5000) : undefined;
+  };
+  const out: Record<string, unknown> = { ...EMPTY };
+  for (const k of Object.keys(EMPTY) as (keyof LoanAnswers)[]) {
+    if (k === "items") continue;
+    const v = text(k);
+    if (v === undefined) return undefined;
+    if (a[k] !== undefined) out[k] = v;
+  }
+  if (a.items !== undefined) {
+    if (!Array.isArray(a.items)) return undefined;
+    const items: { recordId: string; title: string }[] = [];
+    for (const i of a.items as unknown[]) {
+      if (typeof i !== "object" || i === null) return undefined;
+      const { recordId, title } = i as Record<string, unknown>;
+      if (typeof recordId !== "string" || typeof title !== "string") return undefined;
+      items.push({ recordId: recordId.slice(0, 80), title: title.slice(0, 500) });
+    }
+    out.items = items.slice(0, 500);
+  }
+  return out as unknown as LoanAnswers;
+}
+
+/** The loan the answers make, as `POST /api/loans` takes it. */
+export function loanBody(
+  a: LoanAnswers,
+  notSure: readonly string[],
+  organizationId: string,
+  id: string,
+  today: string,
+): Record<string, unknown> {
+  const asked = (key: string) => !notSure.includes(key);
+  const loan: Record<string, unknown> = {
+    id,
+    organizationId,
+    direction: "out",
+    number: a.number.trim(),
+    agentId: a.agentId,
+    beginOn: a.beginOn,
+    endOn: a.endOn,
+    status: "requested",
+    statusOn: today,
+    items: a.items.map((i) => ({ recordId: i.recordId })),
+  };
+  if (asked("purpose") && a.purpose.trim() !== "") loan.purpose = a.purpose.trim();
+  if (asked("value")) {
+    if (a.amount.trim() !== "") {
+      loan.valuation = { amount: a.amount.trim(), currency: a.currency.trim().toUpperCase() };
+    }
+    if (a.insurance.trim() !== "") loan.insurance = a.insurance.trim();
+  }
+  if (asked("terms") && a.terms.trim() !== "") loan.terms = a.terms.trim();
+  if (a.authorisedBy.trim() !== "") loan.authorisedBy = a.authorisedBy.trim();
+  return loan;
+}
+
+/** What a step's answer reads as in the review, "" when unanswered. */
+export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
+  switch (step.key) {
+    case "borrower":
+      return a.agentId === "" ? "" : a.agentLabel || a.agentId;
+    case "purpose":
+      return a.purpose.trim();
+    case "dates":
+      return DAY.test(a.beginOn) && DAY.test(a.endOn) ? `${a.beginOn} to ${a.endOn}` : "";
+    case "items":
+      return a.items.map((i) => i.title || i.recordId).join("; ");
+    case "value":
+      return [
+        a.amount.trim() === "" ? "" : `${a.amount.trim()} ${a.currency.trim().toUpperCase()}`,
+        a.insurance.trim(),
+      ]
+        .filter((s) => s !== "")
+        .join("; insurance: ");
+    case "terms":
+      return a.terms.trim();
+    case "number":
+      return a.number.trim();
+    default:
+      return "";
+  }
+}
+
+function DayInput(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (v: string) => void;
+}) {
+  return (
+    <label className={ui.field}>
+      <span className={ui.label}>{props.label}</span>
+      <input
+        className={ui.input}
+        type="date"
+        value={props.value}
+        onChange={(event) => {
+          props.onChange(event.target.value);
+        }}
+      />
+    </label>
+  );
+}
+
+export function AddLoan(props: { readonly siteId: string; readonly draftId?: string | null }) {
+  const { siteId } = props;
+  const navigate = useNavigate();
+  const me = useMe();
+  const abilities = useSiteAbilities(siteId);
+  if (abilities.isPending || me.isPending) return <p role="status">Loading…</p>;
+  const organizationId = me.data?.organizationId;
+  if (
+    organizationId === undefined ||
+    abilities.data === undefined ||
+    abilities.data.createKinds.length === 0
+  ) {
+    return (
+      <>
+        <h1 className={styles.pageTitle}>Lend an item</h1>
+        <Note tone="blue">Your role on this site doesn&apos;t include lending items.</Note>
+      </>
+    );
+  }
+  return (
+    <Wizard<LoanAnswers>
+      siteId={siteId}
+      wizard={ADD_LOAN}
+      title="Lend an item"
+      lead="A loan out: who borrows, why, when, which items, the value and the terms. It is saved as a request; the condition check, the agreement and the return are on the loan's own page."
+      steps={LOAN_STEPS}
+      initial={EMPTY}
+      draftId={props.draftId ?? undefined}
+      decode={decodeLoan}
+      encode={(a) => ({ ...a, items: a.items.map((i) => ({ ...i })) })}
+      label={(a) => a.number.trim() || a.agentLabel || "A new loan"}
+      renderStep={(step, a, set) => {
+        switch (step.key) {
+          case "borrower":
+            return (
+              <>
+                {a.agentId === "" ? null : (
+                  <p>
+                    Chosen: <strong>{a.agentLabel || a.agentId}</strong>
+                  </p>
+                )}
+                <CatalogPicker
+                  label="Find the borrower in the catalog"
+                  want="agent"
+                  verb="Choose"
+                  onChoose={(hit) => {
+                    set({ ...a, agentId: hit.recordId, agentLabel: hit.title });
+                  }}
+                />
+              </>
+            );
+          case "purpose":
+            return (
+              <TextInput
+                label="Purpose"
+                value={a.purpose}
+                onChange={(v) => {
+                  set({ ...a, purpose: v });
+                }}
+                maxLength={200}
+              />
+            );
+          case "dates":
+            return (
+              <>
+                <DayInput
+                  label="Goes out on"
+                  value={a.beginOn}
+                  onChange={(v) => {
+                    set({ ...a, beginOn: v });
+                  }}
+                />
+                <DayInput
+                  label="Due back on"
+                  value={a.endOn}
+                  onChange={(v) => {
+                    set({ ...a, endOn: v });
+                  }}
+                />
+              </>
+            );
+          case "items":
+            return (
+              <>
+                {a.items.length === 0 ? null : (
+                  <ul aria-label="Items on this loan">
+                    {a.items.map((i) => (
+                      <li key={i.recordId}>
+                        {i.title || i.recordId}{" "}
+                        <Button
+                          variant="link"
+                          aria-label={`Take ${i.title || i.recordId} off the loan`}
+                          onPress={() => {
+                            set({ ...a, items: a.items.filter((x) => x.recordId !== i.recordId) });
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <CatalogPicker
+                  label="Find an item to add"
+                  want="record"
+                  verb="Add"
+                  onChoose={(hit) => {
+                    if (a.items.some((i) => i.recordId === hit.recordId)) return;
+                    set({
+                      ...a,
+                      items: [...a.items, { recordId: hit.recordId, title: hit.title }],
+                    });
+                  }}
+                />
+              </>
+            );
+          case "value":
+            return (
+              <>
+                <TextInput
+                  label="Value"
+                  help="Numbers only, like 2500.00"
+                  value={a.amount}
+                  onChange={(v) => {
+                    set({ ...a, amount: v });
+                  }}
+                  maxLength={20}
+                />
+                <TextInput
+                  label="Currency"
+                  help="Three letters, like USD"
+                  value={a.currency}
+                  onChange={(v) => {
+                    set({ ...a, currency: v });
+                  }}
+                  maxLength={3}
+                />
+                <TextInput
+                  label="Insurance"
+                  help="Who insures it, the policy and the cover."
+                  value={a.insurance}
+                  onChange={(v) => {
+                    set({ ...a, insurance: v });
+                  }}
+                  multiline
+                />
+              </>
+            );
+          case "terms":
+            return (
+              <>
+                <TextInput
+                  label="Conditions"
+                  value={a.terms}
+                  onChange={(v) => {
+                    set({ ...a, terms: v });
+                  }}
+                  multiline
+                />
+                <TextInput
+                  label="Authorised by"
+                  help="Who approved the loan, if it has been approved."
+                  value={a.authorisedBy}
+                  onChange={(v) => {
+                    set({ ...a, authorisedBy: v });
+                  }}
+                  maxLength={200}
+                />
+              </>
+            );
+          default:
+            return (
+              <TextInput
+                label="Loan number"
+                value={a.number}
+                onChange={(v) => {
+                  set({ ...a, number: v });
+                }}
+                maxLength={100}
+                isRequired
+              />
+            );
+        }
+      }}
+      answerText={(step, a) => {
+        // A required step with a half answer counts as unanswered, so the review says so.
+        if (step.key === "dates" && a.beginOn !== "" && a.endOn !== "" && a.endOn < a.beginOn) {
+          return "";
+        }
+        if (step.key === "value" && a.amount.trim() !== "" && !AMOUNT.test(a.amount.trim())) {
+          return "";
+        }
+        return loanAnswerText(step, a);
+      }}
+      checkDuplicates={async (a) => {
+        const number = a.number.trim().toLowerCase();
+        if (number === "") return [];
+        const reply = await api<{ loans: readonly LoanView[] }>("/api/loans");
+        return reply.loans
+          .filter(
+            (v) => v.loan.direction === "out" && v.loan.number.trim().toLowerCase() === number,
+          )
+          .map((v): PossibleDuplicate => ({
+            id: v.loan.id,
+            title: `Loan ${v.loan.number}`,
+            href: `/loans/${v.loan.id}`,
+          }));
+      }}
+      fullForm={() => {
+        void navigate("/loans");
+      }}
+      save={async (a, notSure) => {
+        const id = newWizardDraftId();
+        const saved = await api<LoanView>("/api/loans", {
+          method: "POST",
+          body: { loan: loanBody(a, notSure, organizationId, id, todayText()) },
+        });
+        return { title: `loan ${saved.loan.number}`, href: `/loans/${saved.loan.id}` };
+      }}
+      madeWhat="a loan request"
+      saveLabel="Save the loan request"
+    />
+  );
+}

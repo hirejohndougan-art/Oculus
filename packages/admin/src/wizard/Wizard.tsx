@@ -78,6 +78,10 @@ export interface WizardProps<A> {
   readonly save: (answers: A, notSure: readonly string[]) => Promise<SavedRecord>;
   /** Offer "Save and start the next" (working through a batch), with these words. */
   readonly nextLabel?: string;
+  /** What the wizard makes, in the "Saved ..." line and on the save button ("a draft record"). */
+  readonly madeWhat?: string;
+  /** The save button's words; default "Save as a draft record". */
+  readonly saveLabel?: string;
 }
 
 export function Wizard<A>(props: WizardProps<A>) {
@@ -241,7 +245,7 @@ export function Wizard<A>(props: WizardProps<A>) {
   const savedNote =
     saved === undefined ? null : (
       <Note tone="green">
-        Saved {saved.title} as a draft record.{" "}
+        Saved {saved.title} as {props.madeWhat ?? "a draft record"}.{" "}
         {saved.href === undefined ? null : <TextLink href={saved.href}>Open it</TextLink>}
       </Note>
     );
@@ -481,7 +485,7 @@ function Review<A>(
             props.finish(false);
           }}
         >
-          Save as a draft record
+          {props.saveLabel ?? "Save as a draft record"}
         </Button>
         {props.nextLabel === undefined ? null : (
           <Button

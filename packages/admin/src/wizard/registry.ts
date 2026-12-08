@@ -27,6 +27,8 @@ export const WIZARDS: readonly WizardEntry[] = Object.freeze([
   entry("add-person", "Add a person", "add-person"),
   // T-180: the everyday cataloguing wizard.
   entry("add-item", "Catalog an item", "add-item"),
+  // T-184: a loan out.
+  entry("add-loan", "Lend an item", "add-loan"),
 ]);
 
 export function wizardEntry(key: string): WizardEntry | undefined {
