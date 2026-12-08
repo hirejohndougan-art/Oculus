@@ -434,4 +434,18 @@ describe("an item filed in one collection (S-373a)", () => {
     // The item's own scans still depend on the item.
     expect((await recordDependents(s.owner, w.org, w.object)).map((d) => d.id)).toEqual([picture]);
   });
+
+  it("counts filed items among the items below a unit on the Collections screen (S-373b)", async () => {
+    await ready();
+    const w = await world();
+    const before = ok(await service.listCollections(at(w, w.reader1)));
+    const fondsBefore = before.collections.find((c) => c.recordId === w.fonds);
+    ok(await file(w, w.cataloger, w.object, w.file));
+    const after = ok(await service.listCollections(at(w, w.reader1)));
+    const fonds = after.collections.find((c) => c.recordId === w.fonds);
+    expect(fonds?.below?.items).toBe((fondsBefore?.below?.items ?? 0) + 1);
+    expect(fonds?.below?.units).toBe(fondsBefore?.below?.units);
+    // The item is still no "part" a unit is listed with, and no move target.
+    expect(fonds?.parts).toBe(fondsBefore?.parts);
+  });
 });

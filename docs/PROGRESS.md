@@ -2,6 +2,7 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+<<<<<<< HEAD
 ## 2026-12-08 04:10 CT — O1 — S-318 Set up two-step sign-in from a signed-in account
 - Result: merged, not reviewed (branch autopilot/S-318)
 - What changed: with Password only ticked, someone with no set-up finds "Set up two-step sign-in" in the account menu: an authenticator app or an emailed code as the rule allows, from a full session with the password entered in the last 10 minutes, 10 recovery codes, other sessions ended, the two-step-changed notice sent. Migration 0422 adds the `enrol` pass and code purpose the database checks. Guides updated.
@@ -9,6 +10,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent subagent: no hole; fixed the number, the upgrade test, the reset-link dead end, added database tests; accepted the 10-minute window as a move has (D-380).
 - Gate: targeted: typecheck; second-factor, sessions, migrate-upgrade, fingerprints, sign-in API, admin screens and frame tests; build and budgets (admin 510 of 516 KB); Prettier and ESLint on changed files. Full gate on GitHub.
 - Next: S-290 (O1).
+=======
+## 2026-12-08 05:00 CT — K2 — S-373b to S-373d Items in collections: filing, counts, public pages, the connector, EAD and OAI-PMH
+- Result: merged, not reviewed (branch autopilot/S-373b); S-373 done.
+- What changed: batch filing and the record form take items; the Collections screen counts filed items; a published collection's public page lists its published items; the connector's `file_in_collection` (up to 25, file or take, check); public and staff EAD write filed items as item-level components; OAI-PMH sets include them (tests).
+- Decisions: D-373 (extended)
+- Review: independent subagent: safe. Filed S-379 (large exports now count items toward the caps) and S-380 (needs John: taking an item out of a held collection).
+- Gate: targeted: 28 test files with PostgreSQL (EAD, OAI-PMH, public pages, batch filing, connector tools, collections, admin), typecheck, Prettier, ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: the claude.ai chat files the DHS items (project doc `claude/omeka-collections-plan.md`); S-379 after measuring.
+>>>>>>> origin/main
 
 ## 2026-12-08 10:00 CT — O5 — S-177 Stage 3 review of the public pages and Site Design
 - Result: merged, not reviewed (branch autopilot/S-177)
