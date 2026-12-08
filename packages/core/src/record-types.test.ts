@@ -181,6 +181,16 @@ describe("validateRecordType", () => {
     ).toContain("too_long");
   });
 
+  it("takes an icon of the library, and refuses one that is not (T-124i)", () => {
+    expect(validateRecordType(oralHistory({ icon: "catalog-card" }), templates()).ok).toBe(true);
+    expect(codes(validateRecordType(oralHistory({ icon: "no-such-icon" }), templates()))).toEqual([
+      "invalid_icon",
+    ]);
+    expect(codes(validateRecordType(oralHistory({ icon: 3 }), templates()))).toEqual([
+      "invalid_icon",
+    ]);
+  });
+
   it("uses the template key rule for its key", () => {
     expect(isRecordTypeKey("oral-history")).toBe(true);
     expect(isRecordTypeKey("oral_history2")).toBe(true);

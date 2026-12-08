@@ -24,6 +24,18 @@ export function DonorNav() {
           </NavLink>
         </li>
         <li>
+          <NavLink className={styles.navLink} to="/intakes">
+            <NavIcon id="archive-box" />
+            Intake
+          </NavLink>
+        </li>
+        <li>
+          <NavLink className={styles.navLink} to="/exits">
+            <NavIcon id="steamer-trunk" />
+            Object exit
+          </NavLink>
+        </li>
+        <li>
           <NavLink className={styles.navLink} to="/deeds">
             <NavIcon id="deed" />
             Deeds
