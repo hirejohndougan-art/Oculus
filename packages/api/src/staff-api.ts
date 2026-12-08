@@ -451,7 +451,9 @@ export interface ApiLogRecord {
     | "oai_record_skipped"
     // A look-up in an outside authority file failed (T-138f1): the source as
     // `operation`, the reason as `code`; never the words looked up.
-    | "authority_lookup_failed";
+    | "authority_lookup_failed"
+    // S-290: the notice to every system manager couldn't be queued (`operation` what).
+    | "system_manager_notice_failed";
   readonly operation?: string;
   readonly code?: string;
   readonly name?: string;

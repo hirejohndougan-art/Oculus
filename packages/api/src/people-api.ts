@@ -198,14 +198,18 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
     return result.ok ? ok(result.value) : peopleRefused(result, reply, log);
   }
 
-  /** S-290: tells every active system manager, never awaited, failures dropped. */
-  function notify(notice: SystemManagerNotice): void {
+  /**
+   * S-290: tells every active system manager. Awaited before the answer, so
+   * the messages are queued before one-request mode closes the mailer (the
+   * review); a failure is dropped and never stops the change it tells of.
+   */
+  async function notify(notice: SystemManagerNotice): Promise<void> {
     const send = options.notifySystemManagers;
     if (send === undefined || !notice.byId.startsWith("user:")) return;
     try {
-      send({ ...notice, byId: notice.byId.slice("user:".length) }).catch(() => undefined);
+      await send({ ...notice, byId: notice.byId.slice("user:".length) });
     } catch {
-      // A notice never stops the change it tells of.
+      log({ event: "system_manager_notice_failed", operation: notice.what });
     }
   }
 
@@ -324,7 +328,7 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
           options.keys,
         );
         if (result.ok)
-          notify({ what: "made", subjectId: result.value.userId, byId: context.actor });
+          await notify({ what: "made", subjectId: result.value.userId, byId: context.actor });
         return answer(result, reply, (value) => value);
       }),
     },
@@ -345,7 +349,7 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
           { confirm: body.confirm },
         );
         if (result.ok && typeof subjectId === "string") {
-          notify({ what: "grant_asked", subjectId, byId: context.actor });
+          await notify({ what: "grant_asked", subjectId, byId: context.actor });
         }
         return answer(result, reply, (value) => {
           reply.status(201);
@@ -382,7 +386,12 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
           typeof subjectId === "string" &&
           (body.action === "demote" || body.action === "disable")
         ) {
-          notify({ what: "removal_asked", subjectId, byId: context.actor, action: body.action });
+          await notify({
+            what: "removal_asked",
+            subjectId,
+            byId: context.actor,
+            action: body.action,
+          });
         }
         return answer(result, reply, (value) => {
           reply.status(201);

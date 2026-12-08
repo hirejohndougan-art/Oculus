@@ -2112,6 +2112,13 @@ export async function insertGrantRequest(
 ): Promise<Validated<{ readonly id: string }>> {
   const id = randomUUID();
   try {
+    // A request left past its seven days is closed first, so it never
+    // blocks asking again (the review: the open index still counted it).
+    await tx.execute(sql`
+      UPDATE public.system_manager_grant_requests
+      SET cancelled_by = ${requestedBy}::uuid, cancelled_at = now()
+      WHERE user_id = ${userId}::uuid AND confirmed_at IS NULL AND cancelled_at IS NULL
+        AND requested_at <= now() - make_interval(days => ${REMOVAL_OPEN_DAYS})`);
     await tx.execute(sql`
       INSERT INTO public.system_manager_grant_requests (id, user_id, requested_by)
       VALUES (${id}::uuid, ${userId}::uuid, ${requestedBy}::uuid)`);

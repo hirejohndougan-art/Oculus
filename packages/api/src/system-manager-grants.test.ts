@@ -187,6 +187,47 @@ describe("making a system manager with two (S-290)", () => {
     expect(alone.status).toBe(409);
   });
 
+  it("lets a request left past its seven days be asked again", async () => {
+    await signIn("root", w.root);
+    const asked = await send("POST", `/api/people/${fourth}/system-manager-request`, "root", {
+      confirm: true,
+    });
+    expect(asked.status, asked.body).toBe(201);
+    const id = (JSON.parse(asked.body) as { requestId: string }).requestId;
+    // Eight days old (the owner moves it back, the guard off for that only).
+    await w.db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.system_manager_grant_requests
+        DISABLE TRIGGER system_manager_grant_requests_check_change`);
+      await q.execute(sql`UPDATE public.system_manager_grant_requests
+        SET requested_at = requested_at - interval '8 days' WHERE id = ${id}::uuid`);
+      await q.execute(sql`ALTER TABLE public.system_manager_grant_requests
+        ENABLE ALWAYS TRIGGER system_manager_grant_requests_check_change`);
+    });
+    // A confirmation of the lapsed one is refused in the database.
+    await expect(
+      w.db.execute(sql`UPDATE public.system_manager_grant_requests
+        SET confirmed_by = ${w.root}::uuid, confirmed_at = now() WHERE id = ${id}::uuid`),
+    ).rejects.toMatchObject({ constraint: "system_manager_grant_requests_expired" });
+    await signIn("deputy", deputy);
+    const again = await send("POST", `/api/people/${fourth}/system-manager-request`, "deputy", {
+      confirm: true,
+    });
+    expect(again.status, again.body).toBe(201);
+    const [old] = await w.db.rows<{ cancelled: boolean }>(sql`
+      SELECT cancelled_at IS NOT NULL AS cancelled
+      FROM public.system_manager_grant_requests WHERE id = ${id}::uuid`);
+    expect(old).toEqual({ cancelled: true });
+    // A confirmation by hand without the confirmer's pass is refused too.
+    const fresh = (JSON.parse(again.body) as { requestId: string }).requestId;
+    await expect(
+      w.db.execute(sql`UPDATE public.system_manager_grant_requests
+        SET confirmed_by = ${w.root}::uuid, confirmed_at = now() WHERE id = ${fresh}::uuid`),
+    ).rejects.toMatchObject({ constraint: "system_manager_grant_requests_confirmer" });
+    expect(
+      (await send("POST", `/api/system-manager-requests/${fresh}/cancel`, "root", {})).status,
+    ).toBe(200);
+  });
+
   it("is refused to anyone but a system manager", async () => {
     await signIn("manager", w.manager);
     expect(
