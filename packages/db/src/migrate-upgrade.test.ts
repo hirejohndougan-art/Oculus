@@ -204,6 +204,11 @@ const COVERED = [
   // 0433 (T-139a4, O10) adds users.language, NULL for every stored person:
   // the scrypt test below keeps the stored values through it.
   "0433_person_language.sql",
+  // 0435 (T-117e, O8; reserved as 0430, renumbered after main reached 0434) adds a stored generated column to file_texts (0427,
+  // after the seed's schema): the database computes it for any rows there,
+  // and its only new check is the generated column's own (none to fail).
+  // Its trigger on stored_files fires on new rows only: the seed's files keep.
+  "0435_ocr.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

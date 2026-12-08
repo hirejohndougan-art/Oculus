@@ -276,6 +276,10 @@ export const DOWNLOADS_EVERY_MS = 10_000;
 
 /** How often a server on a port makes the public cards' wanted pictures (S-194). */
 export const CARD_PICTURES_EVERY_MS = 60_000;
+/** How often a server on a port reads page images' text (T-117b). */
+export const OCR_EVERY_MS = 60_000;
+/** How often the OCR pass asks the command for its version and languages again. */
+const OCR_FIND_EVERY_MS = 600_000;
 
 /** How many it makes a minute for an organization there when images are made in its own process. */
 export const CARD_PICTURES_IN_PROCESS = 4;
@@ -1009,6 +1013,60 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // Reading page images' text (T-117b, D-401): a few at a time in the
+  // background job, never in a request. A server on a port looks every
+  // minute; the cron run does one pass. Loaded only when it runs (S-188).
+  const ocrPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          // The command is asked for its version and languages at most every
+          // ten minutes, and only when there is something to read.
+          let known: { at: number; found: Promise<unknown> } | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const [{ readWantedTexts }, ocr] = await Promise.all([
+                import("./ocr-pass.js"),
+                import("./ocr.js"),
+              ]);
+              await readWantedTexts({
+                db: options.db,
+                store: files,
+                env,
+                signal: stop.signal,
+                engine: {
+                  read: ocr.readPageImage,
+                  find: (e) => {
+                    if (known === undefined || Date.now() - known.at > OCR_FIND_EVERY_MS) {
+                      known = { at: Date.now(), found: ocr.findTesseract(e) };
+                    }
+                    return known.found as ReturnType<typeof ocr.findTesseract>;
+                  },
+                },
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "ocrPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, OCR_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              // The cron run lets its pass finish: it is the only one on that host.
+              if (!cronRun) stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
   const pages =
@@ -1418,6 +1476,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         // The cron run stays until every queued download has run (D-246).
         await downloadWorker?.stop({ drain: cronRun });
         await cardPictures?.stop();
+        await ocrPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

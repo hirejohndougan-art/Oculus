@@ -290,7 +290,12 @@ export type {
   RecordingTrackOperations,
   RecordingTrackSummary,
 } from "./recording-tracks.js";
-export type { FileTextOperations, PageText, PageTextSummary } from "./file-texts.js";
+export type {
+  FileTextOperations,
+  PageText,
+  PageTextReading,
+  PageTextSummary,
+} from "./file-texts.js";
 export type {
   DueMembership,
   MailingListRow,

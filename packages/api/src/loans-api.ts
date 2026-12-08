@@ -793,8 +793,14 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
  * sight, another organization's, a missing one and a page with no text
  * answer the same 404 (`refused`).
  *
- * - `GET /api/records/:id/files/:fileId/text`: `{ pages }`, each page that
- *   has text, without it.
+ * - `GET /api/records/:id/files/:fileId/text`: `{ pages, reading }`, each
+ *   page that has text, without it; and whether the file waits to be read
+ *   by machine (`reading`: null, or `{ requestedAt, languages, attempts,
+ *   problem }`, T-117b).
+ * - `POST …/text/read` `{ read: { languages? } }`: "Read the text" (202,
+ *   `{ reading }`): the background job reads it by machine (T-117b).
+ * - `GET` and `PUT /api/sites/:siteId/ocr-languages` `{ languages }`: a
+ *   site's OCR languages ("eng+spa"; T-117b, D-401).
  * - `GET …/text/:page`: `{ page }` with its text, `ETag: "v<version>"`.
  * - `PUT …/text/:page` `{ text: { text, languages, public? } }` with
  *   `If-None-Match: *` for a page with no text yet or `If-Match` with the
@@ -816,7 +822,47 @@ export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
       path: base,
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.fileTexts(context, ...ids(request));
-        return result.ok ? { pages: result.value } : refused(result, reply, log);
+        if (!result.ok) return refused(result, reply, log);
+        // Whether it waits to be read by machine, and why not when it can't be (T-117b).
+        const reading = await service.fileTextReading(context, ...ids(request));
+        if (!reading.ok) return refused(reading, reply, log);
+        return { pages: result.value, reading: reading.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: `${base}/read`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["read"], reply);
+        if (extra) return extra;
+        const result = await service.readFileTextAgain(context, ...ids(request), body.read);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(202);
+        return { reading: result.value };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/ocr-languages",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteOcrLanguages(context, request.params.siteId ?? "");
+        return result.ok ? { languages: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:siteId/ocr-languages",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["languages"], reply);
+        if (extra) return extra;
+        const result = await service.setSiteOcrLanguages(
+          context,
+          request.params.siteId ?? "",
+          body.languages,
+        );
+        return result.ok ? { languages: result.value } : refused(result, reply, log);
       }),
     },
     {
