@@ -61,6 +61,7 @@ $$;
 
 CREATE TRIGGER stored_files_want_text AFTER INSERT ON public.stored_files
   FOR EACH ROW EXECUTE FUNCTION public.stored_files_want_text();
+ALTER TABLE public.stored_files ENABLE ALWAYS TRIGGER stored_files_want_text;
 
 CREATE TABLE public.site_ocr_languages (
   organization_id uuid NOT NULL,

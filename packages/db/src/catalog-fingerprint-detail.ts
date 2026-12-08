@@ -1145,7 +1145,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     storage_moves: "f13d8dfd6cf8977f",
     stored_file_events: "5cd8388fbb8e14c4",
     stored_file_holds: "dbcafa85c871fd41",
-    stored_files: "b683323969092377",
+    stored_files: "adb62de3c1984573",
     sync_keys: "9b4fc5195d11fd18",
     system_events: "24dc6c78a8ed707b",
     system_manager_grant_requests: "46d1a6f9bc551b0f",
