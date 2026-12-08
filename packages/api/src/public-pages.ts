@@ -4335,10 +4335,9 @@ export function publicPages(options: PublicPageOptions): {
     const found: PublicSitePage = { page, globals: {}, pageAddresses: {}, publicRecords: [] };
     try {
       const got = await pageCollections(site, page, found, look);
-      const recent: HomeCard[] = [];
-      for (const entry of got.recent.slice(0, HOME_RECENT_COUNT)) {
-        recent.push(await cardOf(site, entry));
-      }
+      // Already cards with their pictures (pageCollections' cardOf): not read
+      // again (S-177; that was up to 8 × 1 to 7 more reads per home visit).
+      const recent = got.recent.slice(0, HOME_RECENT_COUNT);
       // A few at random on each visit (S-189), read like the rest; a failure
       // leaves the section out, never the page.
       const random: HomeCard[] = [];
