@@ -660,7 +660,8 @@ describe("the tables back up core's rules against direct SQL", () => {
     for (const query of [
       rawRecord({ kind: "archival_unit", template: "dacs-archival-unit" }), // no level
       rawRecord({ kind: "object", level: "item" }),
-      rawRecord({ kind: "object", parent: unit }),
+      // An object may be filed in a unit since D-373; an event never has a parent.
+      rawRecord({ kind: "event", parent: unit, template: "authority" }),
       rawRecord({ kind: "digital_asset", template: "dublin-core-digital-asset" }), // no media type
       rawRecord({ kind: "object", mediaType: "image/tiff" }),
       rawRecord({ kind: "object", represents: unit }),

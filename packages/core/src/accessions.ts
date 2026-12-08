@@ -1103,7 +1103,8 @@ function heldBy(
     below.set(from, list);
   };
   for (const r of records) {
-    if (r.kind === "archival_unit") add(r.parentId, r.id);
+    // An item filed in a collection is below it too (S-373, D-373).
+    if (r.kind === "archival_unit" || r.kind === "object") add(r.parentId, r.id);
     if (r.kind === "digital_asset") add(r.represents, r.id);
   }
   const holds = new Map<RecordId, AccessionId[]>();

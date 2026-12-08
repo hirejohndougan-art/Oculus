@@ -336,6 +336,55 @@ describe("storage over the staff API (T-133b)", () => {
     expect(unsigned.status).toBe(401);
   });
 
+  it("prints box and item labels as a PDF for people who may see them (T-133d)", async () => {
+    const labels = { stock: "avery-5160", start: 1, locationIds: [at("box")], recordIds: [] };
+    const sheet = await send("/api/storage/labels", {
+      as: "reader",
+      method: "POST",
+      body: { labels: { ...labels, recordIds: [at("letters")] } },
+    });
+    expect(sheet.status).toBe(200);
+    // An attachment, sent as bytes to save (file-replies.ts), named as a PDF.
+    expect(String(sheet.headers["content-disposition"])).toContain("attachment");
+    expect(String(sheet.headers["content-disposition"])).toContain("labels.pdf");
+    // The far site's clock is out of the reader's sight: like a missing record.
+    const far = await send("/api/storage/labels", {
+      as: "reader",
+      method: "POST",
+      body: { labels: { ...labels, recordIds: [at("far")] } },
+    });
+    expect(far.status).toBe(404);
+    // Another organization's people can't print this one's boxes.
+    const theirs = await send("/api/storage/labels", {
+      as: "bRoot",
+      method: "POST",
+      body: { labels },
+    });
+    expect(theirs.status).toBe(404);
+    const noCsrf = await send("/api/storage/labels", {
+      as: "reader",
+      method: "POST",
+      csrf: false,
+      body: { labels },
+    });
+    expect(noCsrf.status).toBe(403);
+    const extra = await send("/api/storage/labels", {
+      as: "reader",
+      method: "POST",
+      body: { labels, more: true },
+    });
+    expect(extra.status).toBe(422);
+    const badStock = await send("/api/storage/labels", {
+      as: "reader",
+      method: "POST",
+      body: { labels: { ...labels, stock: "nope" } },
+    });
+    expect(badStock.status).toBe(422);
+    expect((await send("/api/storage/labels", { method: "POST", body: { labels } })).status).toBe(
+      401,
+    );
+  });
+
   it("changes boxes in one batch and merges one into another (T-133f1)", async () => {
     const second = await send("/api/storage/locations", {
       as: "cataloger",

@@ -2,6 +2,21 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:50 CT — O3 — T-133d Barcode and number labels (PDF); T-133 closed
+- Result: merged, not reviewed (branch autopilot/T-133d). T-133 is done: every part (a to f3) is merged.
+- What changed: a Code 128 encoder (code128.ts) with its table read from GS1 General Specifications Release 26.0, Table 5-25, and checked against Wikipedia's (all 107 patterns agree); label sheets on Avery 5160, 5163 and 5164 (label-pdf.ts, pdf-lib); `storageLabels` in the service and `POST /api/storage/labels`; "Print labels" on a container's page and on All containers, with a start position for part-used sheets.
+- Decisions: D-383.
+- Review: independent subagent: no permission hole or leak; five findings fixed (unprintable characters made the sheet fail, the folder printed beside the normal place while away, an outside place on item labels, three digits started in C, long codes cut instead of shrunk).
+- Gate: targeted: typecheck; code128, label-pdf, service storage, staff API storage and admin storage tests (56, PostgreSQL ones included); ESLint and Prettier on changed files; build and budgets (admin 509 of 516 KB; one-request start-up 330 of 330 modules, the label code loaded on first use). The full gate runs on GitHub (S-345).
+- Next: T-117 (OCR), this batch's last task.
+
+## 2026-12-08 04:20 CT — K2 — S-373a An item (object record) can belong to one collection: the model
+- Result: merged, not reviewed (branch autopilot/S-373a)
+- What changed: an object's collection is its `parentId` (an archival unit at any level but item), checked by the writer and backed by migration 0419's check and trigger; scoped grants on a collection reach its items and their scans; filing is a move (D-074); the admin editor and the connector keep it. S-373b to S-373d (batch filing, Collections counts, public collection pages, the connector's `file_in_collection`, EAD and OAI-PMH) are built on autopilot/S-373b.
+- Decisions: D-373 (migration reserved as 0411, built as 0419: main reached 0412 first)
+- Review: independent subagent: one data-loss bug (the editor's save unfiled an item), a trigger race, kind not watched, filed items as inheritance dependents, messages; all fixed with tests.
+- Gate: targeted: core, db (61 files), service collections, permissions, workflow, record checks, upgrade and fingerprint tests with PostgreSQL; typecheck; Prettier; ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: S-373b to S-373d (K2).
 ## 2026-12-08 04:10 CT — batch S1 (Sonnet, Opus review) — S-347, T-127b, S-220 (part)
 - Result: merged, not reviewed (branch autopilot/J1-S1).
 - What changed: a person's update waits for the published build, then installs the newest earlier one, building on the host last (S-347); a daily email to system managers while the update job is stopped (T-127b); cleanup stops between batches, logs a capped run, deletes connector rows in batches (S-220, parts 1, 2, 4).
