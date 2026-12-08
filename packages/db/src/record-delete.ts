@@ -354,6 +354,17 @@ export async function deleteRecord(
         ),
       );
     }
+    // Reading-room requests (T-198b, D-352): the foreign key would refuse
+    // anyway; said first, naming no researcher.
+    if (await readingRoomUses(db, org, recordId)) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "in_reading_room",
+          "Researchers asked for this record in a reading room. The record is kept while those requests are.",
+        ),
+      );
+    }
     const storage = await storageUses(db, org, recordId);
     if (storage.moves) {
       problems.push(
@@ -482,6 +493,20 @@ async function exhibitionUses(
               WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
                 AND role = 'curator') AS curator`);
   return { shown: row?.shown === true, curator: row?.curator === true };
+}
+
+/** Whether reading-room requests name the record (record deletion, T-198b). */
+async function readingRoomUses(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const rows = await db.rows<{ one: number }>(sql`
+    SELECT 1 AS one FROM public.reading_room_checkouts
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    LIMIT 1`);
+  return rows.length > 0;
 }
 
 /** Whether events name the record, as the record they happened to or as who did them (record deletion). */

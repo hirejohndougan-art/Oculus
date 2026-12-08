@@ -420,4 +420,3 @@ export async function hasCheckoutOut(
     LIMIT 1`);
   return rows.length > 0;
 }
-

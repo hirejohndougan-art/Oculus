@@ -12,7 +12,7 @@ import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
-import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { fullSession, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 import { grant } from "../../service/src/people.fixtures.js";
 
@@ -244,5 +244,191 @@ describe("the researcher routes (T-198a)", () => {
       researcher: ada({ ssn: "x" }),
     });
     expect(unknown.status).toBe(422);
+  });
+});
+
+describe("requests and checkouts (T-198b, D-352)", () => {
+  const box = (title: string, siteId = w.a1) =>
+    makeAs(w, w.a, siteId, {
+      kind: "archival_unit",
+      level: "file",
+      title,
+      templateKey: "t-unit",
+      fields: {},
+    });
+
+  it("asks for a box, checks it out and back in; one researcher at a time; the closing-time list", async () => {
+    const made = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Lin Invented" }),
+    });
+    const id = (made.json.researcher as { id: string }).id;
+    const other = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Mo Invented" }),
+    });
+    const otherId = (other.json.researcher as { id: string }).id;
+    const record = await box("Invented box 4");
+
+    const asked = await call("POST", `/api/researchers/${id}/requests`, "manager", {
+      request: { recordId: record, note: "Folder 2 only." },
+    });
+    expect(asked.status, asked.body).toBe(201);
+    expect(asked.json.status).toBe("requested");
+    expect(asked.json.researcherName).toBe("Lin Invented");
+    const checkoutId = (asked.json.checkout as { id: string }).id;
+    const second = await call("POST", `/api/researchers/${otherId}/requests`, "manager", {
+      request: { recordId: record },
+    });
+    const secondId = (second.json.checkout as { id: string }).id;
+
+    // Not out yet: checking in is refused; the record isn't in the reading room.
+    expect((await call("POST", `/api/checkouts/${checkoutId}/in`, "manager", {})).status).toBe(422);
+    expect((await call("GET", `/api/records/${record}/reading-room`, "manager")).json).toEqual({
+      out: null,
+    });
+
+    const out = await call("POST", `/api/checkouts/${checkoutId}/out`, "manager", {});
+    expect(out.status, out.body).toBe(200);
+    expect(out.json.status).toBe("out");
+    expect(typeof out.json.outAt).toBe("string");
+    // Out to one researcher at a time.
+    const clash = await call("POST", `/api/checkouts/${secondId}/out`, "manager", {});
+    expect(clash.status).toBe(422);
+    expect(clash.body).toContain("already_out");
+    // Nor deleted while something is out to them.
+    const del = await call("DELETE", `/api/researchers/${id}`, "manager");
+    expect(del.status).toBe(422);
+    expect(del.body).toContain("items_out");
+
+    // The record's page says where it is; the name only for researcher staff.
+    const where = await call("GET", `/api/records/${record}/reading-room`, "manager");
+    expect(where.json.out).toMatchObject({
+      siteId: w.a1,
+      researcher: { id, name: "Lin Invented" },
+    });
+    const cat = await call("GET", `/api/records/${record}/reading-room`, "cataloger");
+    expect(cat.status).toBe(200);
+    expect(cat.json.out).toMatchObject({ siteId: w.a1 });
+    expect(cat.body).not.toContain("Lin");
+    // Someone who can't see the record gets the unknown record's 404.
+    expect((await call("GET", `/api/records/${record}/reading-room`, "stranger")).status).toBe(404);
+
+    // The closing-time list: what is out and hasn't come back.
+    const notBack = await call("GET", `/api/checkouts?siteId=${w.a1}&status=out`, "manager");
+    expect(notBack.status).toBe(200);
+    expect(
+      (notBack.json.checkouts as { checkout: { id: string } }[]).map((c) => c.checkout.id),
+    ).toEqual([checkoutId]);
+
+    const back = await call("POST", `/api/checkouts/${checkoutId}/in`, "manager", {});
+    expect(back.status, back.body).toBe(200);
+    expect(back.json.status).toBe("returned");
+    expect(back.json.outAt).toBe(out.json.outAt);
+    expect((await call("POST", `/api/checkouts/${checkoutId}/in`, "manager", {})).status).toBe(422);
+    // Now the other researcher may have it; or the request is cancelled.
+    expect(
+      (await call("POST", `/api/checkouts/${secondId}/cancel`, "manager", {})).json.status,
+    ).toBe("cancelled");
+    expect((await call("POST", `/api/checkouts/${secondId}/out`, "manager", {})).status).toBe(422);
+
+    // The change log names no one.
+    const log = await w.db.rows<{ kind: string; row: string }>(sql`
+      SELECT kind, to_jsonb(e)::text AS row FROM public.researcher_events e
+      WHERE researcher_id = ${id}::uuid ORDER BY at`);
+    expect(log.map((l) => l.kind)).toEqual(["created", "requested", "checked_out", "returned"]);
+    expect(log.map((l) => l.row).join(" ")).not.toMatch(/Lin|Folder|Invented/);
+
+    // Deleted on request now, with what they asked for.
+    expect((await call("DELETE", `/api/researchers/${id}`, "manager")).status).toBe(200);
+    const left = await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.reading_room_checkouts WHERE researcher_id = ${id}::uuid`);
+    expect(left).toEqual([{ n: 0 }]);
+  });
+
+  it("only for researcher staff of the reading room, and only a record they may see", async () => {
+    const made = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Noor Invented" }),
+    });
+    const id = (made.json.researcher as { id: string }).id;
+    const record = await box("Invented box 9");
+    const elsewhere = await box("Invented box on A2", w.a2);
+    // A record of a site the manager can't see is the unknown record's 404.
+    const hidden = await call("POST", `/api/researchers/${id}/requests`, "manager", {
+      request: { recordId: elsewhere },
+    });
+    expect(hidden.status).toBe(404);
+    const missing = await call("POST", `/api/researchers/${id}/requests`, "manager", {
+      request: { recordId: "00000000-0000-4000-8000-0000000000ee" },
+    });
+    expect(hidden.body).toBe(missing.body);
+    expect(
+      (
+        await call("POST", `/api/researchers/${id}/requests`, "manager", {
+          request: { recordId: record, status: "out" },
+        })
+      ).status,
+    ).toBe(422);
+    const asked = await call("POST", `/api/researchers/${id}/requests`, "manager", {
+      request: { recordId: record },
+    });
+    const checkoutId = (asked.json.checkout as { id: string }).id;
+    const unknown = await call(
+      "POST",
+      "/api/checkouts/00000000-0000-4000-8000-0000000000ee/out",
+      "manager",
+      {},
+    );
+    expect(unknown.status).toBe(404);
+    for (const who of ["otherManager", "cataloger", "donor", "stranger"]) {
+      for (const [method, url, body] of [
+        ["POST", `/api/checkouts/${checkoutId}/out`, {}],
+        ["POST", `/api/checkouts/${checkoutId}/cancel`, {}],
+        ["POST", `/api/researchers/${id}/requests`, { request: { recordId: record } }],
+      ] as const) {
+        const res = await call(method, url, who, body);
+        expect([who, url, res.status]).toEqual([who, url, 404]);
+      }
+      const list = await call("GET", "/api/checkouts", who);
+      expect(list.body).not.toContain("Noor");
+    }
+    // Still requested: nobody else moved it.
+    const mine = await call("GET", `/api/checkouts?researcherId=${id}`, "manager");
+    expect((mine.json.checkouts as { status: string }[]).map((c) => c.status)).toEqual([
+      "requested",
+    ]);
+    expect((await call("GET", "/api/checkouts?status=lost", "manager")).status).toBe(422);
+  });
+
+  it("keeps a record a request names", async () => {
+    const made = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Ola Invented" }),
+    });
+    const id = (made.json.researcher as { id: string }).id;
+    const record = await box("Invented box 12");
+    await call("POST", `/api/researchers/${id}/requests`, "manager", {
+      request: { recordId: record },
+    });
+    const me = { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 };
+    const read = await w.service.readRecord(me, record as never);
+    if (!read.ok) throw new Error("unread");
+    const gone = await w.service.deleteRecord(me, record as never, {
+      expectedVersion: read.value.version,
+    });
+    expect(gone.ok ? [] : gone.issues.map((i) => i.code)).toContain("in_reading_room");
+    expect(gone.ok ? "" : JSON.stringify(gone.issues)).not.toContain("Ola");
+  });
+
+  it("the database keeps a checkout's steps whoever writes", async () => {
+    const [row] = await w.db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.reading_room_checkouts WHERE status = 'requested' LIMIT 1`);
+    const cid = row?.id ?? "";
+    await expect(
+      w.db.execute(sql`UPDATE public.reading_room_checkouts SET status = 'returned'
+                       WHERE id = ${cid}::uuid`),
+    ).rejects.toMatchObject({ constraint: "reading_room_checkouts_steps" });
+    await expect(
+      w.db.execute(sql`UPDATE public.reading_room_checkouts
+                       SET definition = definition || '{"note":"changed"}'::jsonb
+                       WHERE id = ${cid}::uuid`),
+    ).rejects.toMatchObject({ constraint: "reading_room_checkouts_kept" });
   });
 });

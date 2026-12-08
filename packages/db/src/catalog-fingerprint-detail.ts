@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0364_oai_set_of_each_record.sql";
+export const CATALOG_DETAIL_MIGRATION = "0368_reading_room_checkouts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -85,6 +85,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "b6343bd9db65c1b4",
     public_search_documents: "b28a32d011d8f7d7",
     public_submissions: "7f373e0397987840",
+    reading_room_checkouts: "dfd0cefa3eb7a862",
     record_identifiers: "d5d562efcafb5eaa",
     record_shares: "28251a07c8771d7e",
     record_site_showing_events: "aa560d51e2768fc0",
@@ -245,6 +246,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "0ac6c165019ccc39",
     public_search_documents: "340a52b428c5466b",
     public_submissions: "aa3b9d9a6b44b7e4",
+    reading_room_checkouts: "d470cac2786e9dfd",
     record_identifiers: "b4daecbc4a616fa7",
     record_shares: "f5279d2f288dc7bb",
     record_site_showing_events: "f97a5bbc68163695",
@@ -404,6 +406,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "14feae5934156d34",
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
+    reading_room_checkouts: "eb33f1e463f47c69",
     record_identifiers: "dfe41849ed5b4a2e",
     record_shares: "4ea301b0558ef353",
     record_site_showing_events: "a5926b93cbef41ac",
@@ -416,7 +419,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "0a9adfebe390110d",
     relationship_types: "038e1812662bc969",
     request_counts: "7150ead68a6ff623",
-    researcher_events: "995ede91c0ca6976",
+    researcher_events: "4491aae40f87ad60",
     researcher_visits: "2998349f920f0151",
     researchers: "29d847d457d59dd4",
     role_assignments: "3afc87654b12904d",
@@ -561,6 +564,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pledges: "f1d9a36022163260",
     public_search_documents: "6834cc02229a0fd8",
     public_submissions: "dcb8a04939729cd6",
+    reading_room_checkouts: "104dd6a24e39d0b7",
     record_identifiers: "ae9d164f62428dce",
     record_shares: "9b6213a34d7a1375",
     record_site_showing_events: "37f105fa79bc7ee7",
@@ -742,6 +746,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_site_redirect: "1d4a09c12c8538c7",
     public_site_search: "1cb8781f63f30002",
     public_submissions_step: "66726e4118221615",
+    reading_room_checkouts_guard: "f6d3df2f6d5d2dc6",
     rebuild_search_documents: "0e61c3c7227c17a4",
     record_identifier_snapshot: "a8b9c67dc122e37c",
     record_identifier_type_snapshot: "46e707dc78cea6c1",
@@ -936,6 +941,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     people_events: "7082afe68262818c",
     pledges: "37a90b2d96c2483e",
     public_submissions: "1f3dc680ea956a5f",
+    reading_room_checkouts: "68b51e7109fb9d59",
     record_identifiers: "8a59a875936dced9",
     record_shares: "880154c9320e453d",
     record_site_showing_events: "ef53756673aab9ce",

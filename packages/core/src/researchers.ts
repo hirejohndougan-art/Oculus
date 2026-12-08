@@ -332,4 +332,3 @@ export function validateCheckout(input: unknown, today: string): Validated<Check
     return { ok: true, value: Object.freeze(view.copy) as unknown as Checkout };
   }, "The request could not be read as plain data.");
 }
-

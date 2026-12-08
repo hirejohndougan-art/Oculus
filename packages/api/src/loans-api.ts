@@ -831,19 +831,17 @@ export function researcherApiRoutes(shared: Shared): OculusRoute[] {
         ["in", "checkIn"],
         ["cancel", "cancelRequest"],
       ] as const
-    ).map(
-      ([verb, operation]): OculusRoute => ({
-        method: "POST",
-        path: `/api/checkouts/:id/${verb}`,
-        handler: signedIn("write", true, async (request, reply, { context }) => {
-          const body = objectBody(request);
-          const extra = onlyKeys(body, [], reply);
-          if (extra) return extra;
-          const result = await service[operation](context, id(request));
-          return result.ok ? result.value : refused(result, reply, log);
-        }),
+    ).map(([verb, operation]): OculusRoute => ({
+      method: "POST",
+      path: `/api/checkouts/:id/${verb}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service[operation](context, id(request));
+        return result.ok ? result.value : refused(result, reply, log);
       }),
-    ),
+    })),
     {
       method: "GET",
       path: "/api/records/:id/reading-room",

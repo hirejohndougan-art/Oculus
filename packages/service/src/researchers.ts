@@ -167,8 +167,14 @@ export interface ResearcherOperations {
    */
   checkouts(
     context: unknown,
-    filter: { readonly siteId?: unknown; readonly status?: unknown; readonly researcherId?: unknown },
-  ): Promise<ServiceResult<{ readonly checkouts: readonly CheckoutView[]; readonly more: boolean }>>;
+    filter: {
+      readonly siteId?: unknown;
+      readonly status?: unknown;
+      readonly researcherId?: unknown;
+    },
+  ): Promise<
+    ServiceResult<{ readonly checkouts: readonly CheckoutView[]; readonly more: boolean }>
+  >;
   /** A researcher asks for a box, folder or item (`recordId`), entered by staff. */
   requestItem(
     context: unknown,
@@ -451,10 +457,7 @@ export function researcherOperations(run: Runner): ResearcherOperations {
           if (wanted !== "all" && wanted.length === 0) return NOT_PERMITTED();
         }
         const status = filter.status;
-        if (
-          status !== undefined &&
-          !(CHECKOUT_STATUSES as readonly unknown[]).includes(status)
-        ) {
+        if (status !== undefined && !(CHECKOUT_STATUSES as readonly unknown[]).includes(status)) {
           return refusal(
             ["status"],
             "invalid_status",
@@ -545,44 +548,46 @@ export function researcherOperations(run: Runner): ResearcherOperations {
     cancelRequest: step("cancelRequest", "requested", "cancelled", "request_cancelled"),
 
     recordInReadingRoom(context, recordId) {
-      return run("recordInReadingRoom", context, async (tx, who): Promise<
-        ServiceResult<RecordInReadingRoom>
-      > => {
-        const org = who.organizationId;
-        const a = await accessFor(tx, who);
-        if (!a.ok) return a;
-        if (!isRecordId(recordId) || !(await mayViewRecord(tx, org, a.access, recordId))) {
-          return UNKNOWN_RECORD();
-        }
-        const [row] = await listCheckouts(
-          tx,
-          org,
-          { sites: "all", statuses: ["out"], recordId },
-          1,
-        );
-        const def = row?.definition as { siteId?: unknown; researcherId?: unknown } | undefined;
-        if (row === undefined || typeof def?.siteId !== "string" || row.outAt === null) {
-          return { ok: true, value: Object.freeze({ out: null }) };
-        }
-        let researcher: { id: string; name: string } | undefined;
-        if (
-          typeof def.researcherId === "string" &&
-          reaches(researcherSites(a.access, "researchers.view"), def.siteId)
-        ) {
-          const name = await nameOf(tx, org, def.researcherId, new Map());
-          if (name !== undefined) researcher = { id: def.researcherId, name };
-        }
-        return {
-          ok: true,
-          value: Object.freeze({
-            out: Object.freeze({
-              siteId: def.siteId,
-              since: row.outAt,
-              ...(researcher === undefined ? {} : { researcher: Object.freeze(researcher) }),
+      return run(
+        "recordInReadingRoom",
+        context,
+        async (tx, who): Promise<ServiceResult<RecordInReadingRoom>> => {
+          const org = who.organizationId;
+          const a = await accessFor(tx, who);
+          if (!a.ok) return a;
+          if (!isRecordId(recordId) || !(await mayViewRecord(tx, org, a.access, recordId))) {
+            return UNKNOWN_RECORD();
+          }
+          const [row] = await listCheckouts(
+            tx,
+            org,
+            { sites: "all", statuses: ["out"], recordId },
+            1,
+          );
+          const def = row?.definition as { siteId?: unknown; researcherId?: unknown } | undefined;
+          if (row === undefined || typeof def?.siteId !== "string" || row.outAt === null) {
+            return { ok: true, value: Object.freeze({ out: null }) };
+          }
+          let researcher: { id: string; name: string } | undefined;
+          if (
+            typeof def.researcherId === "string" &&
+            reaches(researcherSites(a.access, "researchers.view"), def.siteId)
+          ) {
+            const name = await nameOf(tx, org, def.researcherId, new Map());
+            if (name !== undefined) researcher = { id: def.researcherId, name };
+          }
+          return {
+            ok: true,
+            value: Object.freeze({
+              out: Object.freeze({
+                siteId: def.siteId,
+                since: row.outAt,
+                ...(researcher === undefined ? {} : { researcher: Object.freeze(researcher) }),
+              }),
             }),
-          }),
-        };
-      });
+          };
+        },
+      );
     },
 
     researchers(context, filter) {
