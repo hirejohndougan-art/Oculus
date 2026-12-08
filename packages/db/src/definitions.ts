@@ -145,7 +145,7 @@ export async function publishedAmong(
             SELECT r.id FROM down
             JOIN public.records r
               ON r.organization_id = ${organizationId}::uuid
-             AND (r.parent_id = down.id OR r.represents_id = down.id)
+             AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
           )
           SELECT r.id::text AS id FROM public.records r
           WHERE r.organization_id = ${organizationId}::uuid
@@ -185,7 +185,7 @@ function holdersOfType(organizationId: OrganizationId, typeKey: string): Sql {
       SELECT r.id FROM down
       JOIN public.records r
         ON r.organization_id = ${organizationId}::uuid
-       AND (r.parent_id = down.id OR r.represents_id = down.id)
+       AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
     )`;
 }
 

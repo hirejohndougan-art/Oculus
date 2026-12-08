@@ -100,6 +100,7 @@ import {
   isOrganizationId,
   isPlainObject,
   isRecordId,
+  filedUnder,
   isSessionId,
   isSiteId,
   holdsForWholeCatalog,
@@ -1834,7 +1835,11 @@ interface Placed {
 function positionOf(record: Placed): RecordPosition {
   return {
     kind: record.kind,
-    parentId: record.kind === "archival_unit" ? (record.parentId ?? null) : null,
+    // A unit's parent or the collection an item is filed in (D-373).
+    parentId:
+      record.kind === "archival_unit" || record.kind === "object"
+        ? (record.parentId ?? null)
+        : null,
     represents: record.kind === "digital_asset" ? (record.represents ?? null) : null,
     siteId: record.siteId ?? null,
   };
@@ -2019,6 +2024,8 @@ function movesInArrangement(
   if (place.kind === "archival_unit") {
     return (after.parentId ?? null) !== place.parentId || (after.level ?? null) !== place.level;
   }
+  // Filing an item in a collection or taking it out (D-373).
+  if (place.kind === "object") return (after.parentId ?? null) !== place.parentId;
   if (place.kind === "digital_asset") return (after.represents ?? null) !== place.represents;
   return false;
 }
@@ -2033,8 +2040,9 @@ function retryRefusal(): ServiceRefusal {
  * filed it across sites): its checks then answer as for a missing parent.
  */
 async function parentHidden(checker: RecordAccess, record: CatalogRecord): Promise<boolean> {
-  if (record.kind !== "archival_unit" || record.parentId === undefined) return false;
-  return (await checker.hiddenAmong([record.parentId])).size > 0;
+  const parentId = filedUnder(record);
+  if (parentId === undefined) return false;
+  return (await checker.hiddenAmong([parentId])).size > 0;
 }
 
 /**
@@ -2100,7 +2108,8 @@ function stillPublishable(found: readonly Issue[]): ServiceRefusal | undefined {
 
 /** The records `record` is filed under or represents (S-020). */
 function placeIds(record: CatalogRecord): RecordId[] {
-  if (record.kind === "archival_unit" && record.parentId !== undefined) return [record.parentId];
+  const parentId = filedUnder(record);
+  if (parentId !== undefined) return [parentId];
   if (record.kind === "digital_asset" && record.represents !== undefined) {
     return [record.represents];
   }
@@ -3740,8 +3749,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (who.siteId !== null && !(await allowed.value.worksOn(who.siteId))) {
       return unknownSite(["context", "siteId"]);
     }
-    // The arrangement lock before the parent is locked and checked (D-065).
-    if (record.kind === "archival_unit" && record.parentId !== undefined) {
+    // The arrangement lock before the parent is locked and checked (D-065);
+    // an item filed in a collection too (D-373).
+    if (filedUnder(record) !== undefined) {
       await lockArrangement(tx, who.organizationId);
     }
     const denied = await allowed.value.intoPlace(
@@ -4213,6 +4223,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (record.kind === "archival_unit") {
           draft.level = record.level;
           if (record.parentId !== undefined) draft.parentId = record.parentId;
+        }
+        // A copy of an item is filed in the same collection (D-373).
+        if (record.kind === "object" && record.parentId !== undefined) {
+          draft.parentId = record.parentId;
         }
         if (record.kind === "agent") draft.agentType = record.agentType;
         if (record.kind === "place" && record.coordinates !== undefined) {

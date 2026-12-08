@@ -443,6 +443,8 @@ export interface ApiLogRecord {
     | "alert_notices"
     // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
     | "cleanup"
+    // A cleanup table stopped at its batch cap with rows left (S-220): `code` is the batch count.
+    | "cleanup_backlog"
     // Software updates (T-060): the step in `operation`, a version in `code`.
     | "update_event"
     // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.
