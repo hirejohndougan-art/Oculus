@@ -31,7 +31,12 @@
  *
  * Copyright notices are read by none of this: a record's rights are a
  * rights statement chosen from a list (D-027), not free text.
+ *
+ * Recordings (T-141b, D-360) are read by mediaDetails.ts, loaded only when
+ * a chosen file looks like audio or video: their title and recording date
+ * come back here as a photo's do, and their technical details as `media`.
  */
+import type { MediaDetails } from "./mediaDetails";
 
 /** How much of a file is read: metadata sits at the start of JPEG and PNG files. */
 export const READ_BYTES = 1024 * 1024;
@@ -48,6 +53,8 @@ export interface PhotoDetails {
   readonly date?: string;
   readonly keywords: readonly string[];
   readonly creators: readonly string[];
+  /** A recording's technical details (T-141b). */
+  readonly media?: MediaDetails;
 }
 
 export const NO_DETAILS: PhotoDetails = Object.freeze({ keywords: [], creators: [] });
@@ -394,8 +401,35 @@ export function parsePhotoDetails(bytes: Uint8Array): PhotoDetails {
   });
 }
 
+/** Names and types a browser gives audio and video: only these load the recording reader. */
+const RECORDING_NAME = /\.(mp3|m4a|m4b|m4v|mp4|mov|webm|mkv|wav|flac|ogg|oga|ogv|opus|avi)$/i;
+
+/** Whether a chosen file may be a recording, by the browser's type or its name (its bytes decide). */
+export function mayBeRecording(file: Blob): boolean {
+  const name = typeof (file as Partial<File>).name === "string" ? (file as File).name : "";
+  return /^(audio|video)\//i.test(file.type) || RECORDING_NAME.test(name);
+}
+
 /** Reads the start of `file` and its details; nothing for a file that can't be read. */
 export async function readPhotoDetails(file: Blob): Promise<PhotoDetails> {
+  if (mayBeRecording(file)) {
+    try {
+      // Loaded only for a batch that holds a recording (T-141b).
+      const { readMediaDetails } = await import("./mediaDetails");
+      const media = await readMediaDetails(file);
+      if (media !== undefined) {
+        return Object.freeze({
+          ...(media.title === undefined ? {} : { title: media.title }),
+          ...(media.date === undefined ? {} : { date: media.date }),
+          keywords: [],
+          creators: [],
+          media,
+        });
+      }
+    } catch {
+      // Read as any other file below.
+    }
+  }
   try {
     const part = file.slice(0, READ_BYTES);
     const buffer =
@@ -414,7 +448,8 @@ export function hasDetails(d: PhotoDetails): boolean {
     d.description !== undefined ||
     d.date !== undefined ||
     d.keywords.length > 0 ||
-    d.creators.length > 0
+    d.creators.length > 0 ||
+    d.media !== undefined
   );
 }
 
@@ -432,8 +467,46 @@ export function detailsText(d: PhotoDetails): string {
   if (d.keywords.length > 0)
     parts.push(`keywords ${d.keywords.slice(0, 6).join(", ")}${d.keywords.length > 6 ? "…" : ""}`);
   if (d.creators.length > 0) parts.push(`creator ${d.creators.join(", ")}`);
-  return parts.length === 0 ? "" : `From the file: ${parts.join(" · ")}.`;
+  if (d.media !== undefined) parts.push(technicalText(d.media));
+  const said = parts.length === 0 ? "" : `From the file: ${parts.join(" · ")}.`;
+  return d.media !== undefined && !d.media.playable ? `${said} ${NEEDS_CONVERTING}` : said;
 }
+
+/** "45 s", "12 min 34 s", "1 h 2 min 3 s" (T-141b). */
+export function durationText(seconds: number): string {
+  const whole = Math.round(seconds);
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const s = whole % 60;
+  const parts: string[] = [];
+  if (h > 0) parts.push(`${String(h)} h`);
+  if (m > 0) parts.push(`${String(m)} min`);
+  if (s > 0 || parts.length === 0) parts.push(`${String(s)} s`);
+  return parts.join(" ");
+}
+
+/** A recording in one line: "MP4 video: H.264 and AAC, 1920 × 1080, 12 min 34 s, 4.2 Mbit/s" (T-141b). */
+export function technicalText(d: MediaDetails): string {
+  const codecs = [d.videoCodec, d.audioCodec].filter((c) => c !== undefined).join(" and ");
+  const parts: string[] = [];
+  if (codecs !== "") parts.push(codecs);
+  if (d.width !== undefined && d.height !== undefined) {
+    parts.push(`${String(d.width)} × ${String(d.height)}`);
+  }
+  if (d.durationSeconds !== undefined) parts.push(durationText(d.durationSeconds));
+  if (d.bitRate !== undefined) {
+    parts.push(
+      d.bitRate >= 1_000_000
+        ? `${(d.bitRate / 1_000_000).toFixed(1)} Mbit/s`
+        : `${String(Math.round(d.bitRate / 1000))} kbit/s`,
+    );
+  }
+  return `${d.container} ${d.kind}${parts.length === 0 ? "" : `: ${parts.join(", ")}`}`;
+}
+
+/** Said in the plan of a recording a browser can't play as it is (T-141b). */
+export const NEEDS_CONVERTING =
+  "A browser can't play this file as it is: convert it first (to MP4 with H.264 video and AAC sound, or to MP3 for sound only). It is still stored as it is.";
 
 // ---------------------------------------------------------------------------
 // Into a template's fields
@@ -471,8 +544,9 @@ function fit(field: FieldLike, text: string): string {
 /**
  * The fields a new draft gets from a file's details: each value goes to the
  * template's field mapped to its Dublin Core element (description or
- * abstract; date or created; subject; creator), text into text fields and
- * the date into a date field; a list into a repeatable field, or joined with
+ * abstract; date or created; subject; creator; a recording's length to
+ * extent and its technical line to format or medium), text into text fields
+ * and the date into a date field; a list into a repeatable field, or joined with
  * "; " into a single one. Fields the template doesn't map are left out.
  */
 export function fieldsFromDetails(
@@ -497,5 +571,15 @@ export function fieldsFromDetails(
   );
   put(fieldFor(fields, ["subject"], TEXT), details.keywords);
   put(fieldFor(fields, ["creator"], TEXT), details.creators);
+  // A recording (T-141b): its length into an extent field, the whole
+  // technical line into a format field.
+  const media = details.media;
+  if (media !== undefined) {
+    put(
+      fieldFor(fields, ["extent"], TEXT),
+      media.durationSeconds === undefined ? [] : [durationText(media.durationSeconds)],
+    );
+    put(fieldFor(fields, ["format", "medium"], TEXT), [technicalText(media)]);
+  }
   return out;
 }
