@@ -230,9 +230,10 @@ describe("the password alone over HTTP", () => {
     expect(refused.statusCode).toBe(409);
     expect(
       (await send("POST", "/api/reauthenticate", { password: TEST_PASSWORD }, before)).statusCode,
-    ).toBe(400);
-    const me = await send("GET", "/api/me", undefined, before);
-    expect(me.json<{ passwordOnly: boolean }>().passwordOnly).toBe(false);
+    ).toBe(401);
+    // The session let in by the password alone ended with the change (S-317),
+    // so re-entry and every other call answer 401.
+    expect((await send("GET", "/api/me", undefined, before)).statusCode).toBe(401);
   });
 
   it('refuses "emailed code only" in the new form while mail isn\'t set up, not with the password alone', async () => {

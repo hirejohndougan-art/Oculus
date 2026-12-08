@@ -18,9 +18,22 @@
  * Comments and processing instructions are not content and are left out.
  * CDATA sections become text. Never throws: every problem is an `Issue`.
  */
-import { SaxesParser, type SaxesTagNS } from "saxes";
+import { createRequire } from "node:module";
+import type { SaxesTagNS } from "saxes";
 import { issue, type Validated } from "./issues.js";
 import { shown, withoutBadText } from "./plain-data.js";
+
+/**
+ * `saxes` is loaded by the first file read, not when core is imported (S-268,
+ * D-377): only EAD, EAC-CPF and MARCXML reads need it, and one-request mode
+ * starts afresh for every request. It is plain CommonJS, so `require` loads it
+ * at once and `parseXml` stays synchronous.
+ */
+let saxes: typeof import("saxes") | undefined;
+function saxesModule(): typeof import("saxes") {
+  saxes ??= createRequire(import.meta.url)("saxes") as typeof import("saxes");
+  return saxes;
+}
 
 /** The largest file read: 50 MiB (D-107). */
 export const MAX_XML_BYTES = 50 * 1024 * 1024;
@@ -221,7 +234,7 @@ export function parseXmlDocument(input: string | Uint8Array): Validated<XmlDocum
   }
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
 
-  const parser = new SaxesParser({ xmlns: true, position: true });
+  const parser = new (saxesModule().SaxesParser)({ xmlns: true, position: true });
   const stack: Building[] = [];
   let root: XmlElement | undefined;
   let elements = 0;

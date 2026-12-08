@@ -913,13 +913,15 @@ async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<S
 export interface SortableField {
   readonly key: string;
   readonly label: string;
+  /** Left out for a date; "number", "measurement" or "duration" are put low to high (T-192c). */
+  readonly kind?: "number" | "measurement" | "duration";
 }
 
 /** The most sortable fields a search offers (S-214). */
 export const MAX_SORT_CHOICES = 10;
 
 /**
- * The site's sortable fields (S-214, D-304): each public `date` field a
+ * The site's sortable fields (S-214, D-304): each public `date`, `number`, `measurement` or `duration` field a
  * current template of the organization marks `sortable` and for which the
  * site's public index holds at least one sort key (so one its public output
  * shows), by key (the first label by
@@ -933,8 +935,9 @@ export async function sortableFieldsOf(
   siteId: string,
 ): Promise<readonly SortableField[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
-  const rows = await db.rows<{ key: string; label: string }>(sql`
-    SELECT DISTINCT ON (f.field ->> 'key') f.field ->> 'key' AS key, f.field ->> 'label' AS label
+  const rows = await db.rows<{ key: string; label: string; kind: string }>(sql`
+    SELECT DISTINCT ON (f.field ->> 'key') f.field ->> 'key' AS key, f.field ->> 'label' AS label,
+           f.field ->> 'kind' AS kind
     FROM (
       SELECT DISTINCT ON (v.key) v.key, v.definition
       FROM public.template_versions v
@@ -944,7 +947,8 @@ export async function sortableFieldsOf(
     CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(
       CASE WHEN pg_catalog.jsonb_typeof(t.definition -> 'fields') = 'array'
            THEN t.definition -> 'fields' ELSE '[]'::jsonb END) AS f(field)
-    WHERE f.field ->> 'sortable' = 'true' AND f.field ->> 'kind' = 'date'
+    WHERE f.field ->> 'sortable' = 'true'
+      AND f.field ->> 'kind' IN ('date', 'number', 'measurement', 'duration')
       AND f.field ->> 'visibility' = 'public'
       -- Only a field this site's index holds keys for: one its public output
       -- shows (mapped, not hidden on the site), so no other label is offered.
@@ -963,6 +967,14 @@ export async function sortableFieldsOf(
           r.label.trim() !== "" &&
           r.label.length <= 200,
       )
-      .map((r) => Object.freeze({ key: r.key, label: r.label.trim() })),
+      .map((r) =>
+        Object.freeze({
+          key: r.key,
+          label: r.label.trim(),
+          ...(r.kind === "number" || r.kind === "measurement" || r.kind === "duration"
+            ? { kind: r.kind }
+            : {}),
+        }),
+      ),
   );
 }

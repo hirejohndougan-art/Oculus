@@ -889,7 +889,10 @@ function FieldCard(props: {
           />
         </div>
       ) : null}
-      {field.kind === "date" ? (
+      {field.kind === "date" ||
+      field.kind === "number" ||
+      field.kind === "measurement" ||
+      field.kind === "duration" ? (
         <div className={styles.checks}>
           <Check
             label="Offer as a sort on the public search"
@@ -901,7 +904,9 @@ function FieldCard(props: {
           />
           <p className={records.meta}>
             {field.visibility === "public"
-              ? "Visitors can sort search results by this date, oldest or newest first."
+              ? field.kind === "date"
+                ? "Visitors can sort search results by this date, oldest or newest first."
+                : "Visitors can sort search results by this value, lowest or highest first."
               : "Only a public field can be offered as a sort."}
           </p>
         </div>

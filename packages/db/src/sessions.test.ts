@@ -2055,6 +2055,8 @@ describe("guards in replica mode and the writer role", () => {
       { name: "organization_members.organization_members_end_sessions", enabled: "A" },
       { name: "sessions.sessions_check_change", enabled: "A" },
       { name: "sessions.sessions_check_new", enabled: "A" },
+      // S-317 (0412): a copy of a session let in by the password alone.
+      { name: "sessions.sessions_password_only_copy", enabled: "A" },
       { name: "sessions.zzzz_sessions_keep_identity", enabled: "A" },
       { name: "users.users_end_sessions", enabled: "A" },
       { name: "users.users_sessions_valid_after", enabled: "A" },
