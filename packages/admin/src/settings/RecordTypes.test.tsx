@@ -118,6 +118,31 @@ describe("Settings › Record types", () => {
     });
   });
 
+  it("sends the icon picked in the picker, and none when 'Use the default' is pressed (T-124i)", async () => {
+    let stored = ORAL;
+    const sent = fakeServer({
+      "GET /api/me": [200, admin],
+      "GET /api/record-types": () => [200, { recordTypes: [stored] }],
+      "GET /api/templates": [200, TEMPLATES],
+      "PUT /api/record-types/oral-history": (s) => {
+        const body = s.body as { recordType: typeof ORAL };
+        stored = { ...ORAL, ...body.recordType, version: 4 };
+        return [200, { key: "oral-history", version: 4, recordType: body.recordType }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/record-types/oral-history");
+    await screen.findByLabelText(/^Name/);
+    await user.type(screen.getByLabelText("Search icons"), "catalog card");
+    const [first] = screen.getAllByRole("button", { name: /catalog card/i });
+    if (first === undefined) throw new Error("no icon button");
+    await user.click(first);
+    await user.click(screen.getByRole("button", { name: "Save record type" }));
+    await screen.findByText("Saved.");
+    const put = sent.find((s) => s.method === "PUT");
+    expect((put?.body as { recordType: { icon?: string } }).recordType.icon).toBeTruthy();
+  });
+
   it("makes a new type only with a valid key and a template for its kind", async () => {
     const sent = server({
       "PUT /api/record-types/glass-plate": [

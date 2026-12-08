@@ -1,0 +1,108 @@
+/**
+ * A searchable icon picker (T-124i): the 1,100 artifact icons by name,
+ * narrowed by a category. The chosen icon's id goes to `onChange`; "" means
+ * "no choice", where the name-based guess stays the icon. Only the first
+ * `SHOWN` matches are drawn, so a broad search stays quick.
+ */
+import { useMemo, useState } from "react";
+import { Button as AriaButton } from "react-aria-components";
+import { Button } from "../components/ui";
+import { Choice, TextInput } from "../records/controls";
+import { ArtifactIcon } from "./ArtifactIcon";
+import { ARTIFACT_ICONS, artifactIcon, isArtifactIconId } from "./artifact-icons";
+import styles from "./IconPicker.module.css";
+
+const SHOWN = 60;
+
+export function IconPicker(props: {
+  readonly label: string;
+  /** The saved icon id, or "" for none. */
+  readonly value: string;
+  readonly onChange: (id: string) => void;
+  readonly isDisabled?: boolean;
+  /** What "no choice" does, in words (shown beside the icon). */
+  readonly noneMeans?: string;
+}) {
+  const [words, setWords] = useState("");
+  const [category, setCategory] = useState("");
+  const categories = useMemo(
+    () => [...new Set(ARTIFACT_ICONS.map((i) => i.category))].sort((a, b) => a.localeCompare(b)),
+    [],
+  );
+  const shown = useMemo(() => {
+    const q = words.trim().toLowerCase();
+    return ARTIFACT_ICONS.filter(
+      (i) =>
+        (category === "" || i.category === category) &&
+        (q === "" || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)),
+    );
+  }, [words, category]);
+  const has = props.value !== "" && isArtifactIconId(props.value);
+  const disabled = props.isDisabled ?? false;
+  return (
+    <div className={styles.picker} role="group" aria-label={props.label}>
+      <div className={styles.current}>
+        {has ? <ArtifactIcon id={props.value} size={32} /> : null}
+        <span>
+          {has
+            ? `Icon: ${artifactIcon(props.value).name}`
+            : (props.noneMeans ?? "No icon chosen: the name decides.")}
+        </span>
+        {has ? (
+          <Button
+            variant="secondary"
+            isDisabled={disabled}
+            onPress={() => {
+              props.onChange("");
+            }}
+          >
+            Use the default
+          </Button>
+        ) : null}
+      </div>
+      <div className={styles.filters}>
+        <TextInput
+          label="Search icons"
+          value={words}
+          onChange={setWords}
+          isReadOnly={disabled}
+          maxLength={60}
+        />
+        <Choice
+          label="Category"
+          value={category}
+          options={[
+            { id: "", label: "All categories" },
+            ...categories.map((c) => ({ id: c, label: c })),
+          ]}
+          onChange={setCategory}
+          isDisabled={disabled}
+        />
+      </div>
+      {shown.length === 0 ? (
+        <p>No icon matches.</p>
+      ) : (
+        <ul className={styles.grid} aria-label="Icons">
+          {shown.slice(0, SHOWN).map((icon) => (
+            <li key={icon.id}>
+              <AriaButton
+                className={`${styles.choice} ${icon.id === props.value ? styles.chosen : ""}`}
+                aria-pressed={icon.id === props.value}
+                isDisabled={disabled}
+                onPress={() => {
+                  props.onChange(icon.id);
+                }}
+              >
+                <ArtifactIcon id={icon.id} size={32} />
+                <span>{icon.name}</span>
+              </AriaButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.length > SHOWN ? (
+        <p>{`Showing ${String(SHOWN)} of ${String(shown.length)}: search or choose a category to narrow it.`}</p>
+      ) : null}
+    </div>
+  );
+}

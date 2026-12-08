@@ -187,6 +187,8 @@ export interface RecordTypeSummary {
   readonly description?: string;
   readonly kind: string;
   readonly defaultTemplateKey: string;
+  /** The artifact icon chosen for the type (T-124i), if any. */
+  readonly icon?: string;
 }
 
 /** A record as the API answers it (core's `CatalogRecord`). */
