@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:03 CT — E3 — T-162c1 The sync plan in core
+- Result: merged, not reviewed (branch autopilot/T-162c1)
+- What changed: core's planSync: what to copy between two installs, what is a conflict, tombstones, records that left the set, bounded batches; no network yet. T-162c split into T-162c1 to T-162c4. S-353 made a question for John.
+- Decisions: D-359
+- Review: independent review; seven findings fixed or written as rules for T-162c2 to T-162d
+- Gate: core typecheck, ESLint and Prettier on the changed files, the sync plan's tests (8) passed; full gate not run (ESLint over the whole tree runs out of memory here, S-350)
+- Next: T-162c2 (read-write sync keys and routes), or the next ready task
+
+## 2026-12-07 22:05 CT — E2 — T-141a Playing a recording: byte ranges and a play read
+- Result: merged, not reviewed (branch autopilot/T-141a)
+- What changed: T-141 split into T-141a to T-141e. T-141a: file replies honour one `Range` for audio and video shown inline (206 at most 4 MiB, 416, Accept-Ranges; everything else the whole file), the file store opens a slice, the service's `play` read by sniffed type and the staff route `/api/records/:id/files/:fileId/play`; works in one-request mode. Also fixed e2e/settings.spec.ts, broken on main since S-349 made the Settings cog a link.
+- Decisions: D-356
+- Review: independent subagent: no security hole; fixed the uncapped open range (one-request mode wrote the rest of the file to disk before sending), dropped audio/webm; filed S-351 (players vs the download caps and the slow-stream warning) and S-352 (does SiteGround's Apache range replies itself? check on the server)
+- Gate: every step of `npm run gate` passed except whole-tree ESLint, which runs out of memory here as on main's CI (S-350); ESLint run per package (core, db, service, admin, api) and on scripts/deploy instead, all clean. Tests 9344 passing; e2e 13 of 13 after the settings fix; audit: 1 low. tests_passing floor raised 9129 → 9344.
+- Next: E2 takes T-141b (technical details read from audio and video).
+
 ## 2026-12-07 21:57 CT — E3 — T-168b2, T-152a to T-152c
 - Result: merged, not reviewed (batch autopilot/E3-batch5)
 - What changed: T-168b2: an object exit's catalogued objects get their storage move (departure, or a temporary move due back), linked from the exit in one save. T-152a to T-152c: a printable finding aid PDF, public at /records/:id/finding-aid.pdf (published parts only, cached by a running server) and for staff at /api/records/:id/finding-aid.pdf (staff-only parts marked), linked from the EAD panel; T-152d (the public page's link) waits for the page builder; S-353 filed.

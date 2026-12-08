@@ -70,9 +70,11 @@
  * attachment; `.../view` shows a JPEG, PNG, GIF or WebP inline (by its
  * sniffed type, never its name or claimed type; `422 not_viewable`
  * otherwise); `.../thumbnail?size=small|medium` a JPEG thumbnail made by
- * the service (`422 no_thumbnail` when none can be made). A file the asset
- * doesn't have is the same `404 not_found` as a missing record. No byte
- * ranges (fileReply sends whole files).
+ * the service (`422 no_thumbnail` when none can be made); `.../play` plays
+ * an audio or video file inline by its sniffed type (`422 not_playable`
+ * otherwise), honouring one byte range so it seeks (T-141a, D-356). A file
+ * the asset doesn't have is the same `404 not_found` as a missing record.
+ * Downloads and views are always whole files.
  * Virus scanning (S-040, D-113): each listed file carries its content's
  * `scan` (`pending`, `clean`, `infected`, `failed`, `not_scanned`). With a
  * scanner set up only clean files are read: `409 scan_pending` and `409
@@ -223,6 +225,7 @@ import {
   contextFromSession,
   moveOmekaDetails,
   reportPdf,
+  type ContentSlice,
   type FileStore,
   type RecordService,
   type ServiceContext,
@@ -826,6 +829,8 @@ export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   // A file the asset doesn't have: the same reply as a missing record.
   if (codes.has("unknown_file")) return new Refusal(404, "not_found");
   if (codes.has("not_viewable")) return new Refusal(422, "not_viewable");
+  // Not a recording a browser plays (T-141a): downloaded instead.
+  if (codes.has("not_playable")) return new Refusal(422, "not_playable");
   // Virus scanning (S-040, D-113): only clean files are read while a
   // scanner is set up; an infected one is never read.
   if (codes.has("quarantined")) return new Refusal(423, "quarantined");
@@ -1273,11 +1278,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     session: FullSession,
     work: (
       send: (file: {
-        readonly open: () => Readable;
+        /** Opens the file, or one slice of it when `ranges` asks (T-141a). */
+        readonly open: (slice?: ContentSlice) => Readable;
         readonly size: number;
         readonly mediaType: string;
         readonly fileName: string;
         readonly disposition: "inline" | "attachment";
+        /** A played recording's byte range (T-141a): the request's headers. */
+        readonly ranges?: {
+          readonly range: string | undefined;
+          readonly ifRange: string | undefined;
+        };
       }) => FileReply,
     ) => Promise<unknown>,
   ): Promise<unknown> {
@@ -1293,11 +1304,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Whether `work` made the file reply, whose `ended` then frees the count.
     const sent = { value: false };
     try {
-      const result = await work(({ open, ...file }) => {
+      const result = await work(({ open, ranges, ...file }) => {
         const deadlineMs = streaming.deadlineMs(file.size);
         const made = fileReply({
           ...file,
-          body: rateKept(session, open),
+          body: rateKept(session, () => open()),
+          // A slice is kept to the same rate and session as the whole file.
+          ...(ranges === undefined
+            ? {}
+            : {
+                ranges: {
+                  ...ranges,
+                  openSlice: (slice: ContentSlice) => rateKept(session, () => open(slice))(),
+                },
+              }),
           ended: release,
           ...(deadlineMs === undefined ? {} : { deadlineMs }),
         });
@@ -1318,7 +1338,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     reply: OculusReply,
     session: FullSession,
     context: ServiceContext,
-    use: "download" | "view",
+    use: "download" | "view" | "play",
   ): Promise<unknown> {
     return countedDownload(request, session, async (send) => {
       const result = await service.fileContent(
@@ -1340,7 +1360,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // application/octet-stream whatever it is.
         mediaType: file.mediaType,
         fileName: file.name,
-        disposition: use === "view" ? "inline" : "attachment",
+        disposition: use === "download" ? "attachment" : "inline",
+        // A recording is played and sought by byte ranges (T-141a, D-356).
+        ...(use === "play"
+          ? { ranges: { range: request.headers.range, ifRange: request.headers["if-range"] } }
+          : {}),
       });
     });
   }
@@ -1792,6 +1816,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/records/:id/files/:fileId/view",
       handler: signedIn("read", false, (request, reply, { session, context }) =>
         readFileRoute(request, reply, session, context, "view"),
+      ),
+    },
+    {
+      // Play one recording inline (T-141a, D-356): audio or video of a type
+      // a browser plays (by sniffed type only), with byte ranges so it
+      // starts at once and seeks; fileReply's sandboxing CSP and nosniff.
+      method: "GET",
+      path: "/api/records/:id/files/:fileId/play",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        readFileRoute(request, reply, session, context, "play"),
       ),
     },
     {

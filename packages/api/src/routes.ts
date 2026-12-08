@@ -76,6 +76,9 @@ export const REQUEST_HEADERS = [
   "if-match",
   "if-modified-since",
   "if-none-match",
+  // A byte range of a recording (T-141a, D-356): read only by fileReply.
+  "if-range",
+  "range",
   "user-agent",
   "x-oculus-csrf",
   "x-oculus-site",

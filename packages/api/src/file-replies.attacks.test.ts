@@ -16,11 +16,14 @@ import {
   FILE_SECURITY_HEADERS,
   INLINE_FILE_TYPES,
   MAX_FILE_NAME_LENGTH,
+  MAX_RANGE_REPLY_BYTES,
+  RANGE_TYPES,
   SessionEndedError,
   contentDisposition,
   fileReply,
   isFileReply,
   mayShowInline,
+  rangeAsked,
   safeFileName,
   type FileReplyInput,
 } from "./file-replies.js";
@@ -239,6 +242,176 @@ describe("fileReply", () => {
     for (const type of ["image/tiff", "image/bmp", "image/x-icon", "video/quicktime", 5, null]) {
       expect(mayShowInline(type)).toBe(false);
     }
+  });
+});
+
+describe("byte ranges of recordings (T-141a, D-356)", () => {
+  const SIZE = 1000;
+  it("reads one range, cuts its end to the file, and ignores everything else", () => {
+    const slice = (start: number, end: number) => ({ kind: "slice", slice: { start, end } });
+    const whole = { kind: "whole" };
+    const unsatisfiable = { kind: "unsatisfiable" };
+    const cases: [unknown, unknown, unknown][] = [
+      ["bytes=0-0", undefined, slice(0, 0)],
+      ["bytes=0-", undefined, slice(0, 999)],
+      ["bytes=500-1500", undefined, slice(500, 999)],
+      ["bytes=-1", undefined, slice(999, 999)],
+      ["bytes=-5000", undefined, slice(0, 999)],
+      [" Bytes=1-2 ", undefined, slice(1, 2)],
+      ["bytes=1000-", undefined, unsatisfiable],
+      ["bytes=1000-2000", undefined, unsatisfiable],
+      ["bytes=-0", undefined, unsatisfiable],
+      ["bytes=5-4", undefined, whole],
+      ["bytes=-", undefined, whole],
+      ["bytes=0-1,3-4", undefined, whole],
+      ["bytes = 0-1", undefined, whole],
+      ["bytes=0 - 1", undefined, whole],
+      ["bytes=+1-2", undefined, whole],
+      ["bytes=0x10-20", undefined, whole],
+      ["bytes=1e3-", undefined, whole],
+      ["bytes=0-1;x", undefined, whole],
+      ["items=0-1", undefined, whole],
+      ["bytes=1234567890123456-", undefined, whole],
+      [`bytes=0-1${" ".repeat(200)}`, undefined, whole],
+      ["bytes=0-1", '"etag"', whole],
+      ["bytes=0-1", "", whole],
+      [undefined, undefined, whole],
+      [42, undefined, whole],
+      [["bytes=0-1"], undefined, whole],
+    ];
+    for (const [header, ifRange, expected] of cases) {
+      expect(rangeAsked(header, ifRange, SIZE), String(header)).toEqual(expected);
+    }
+    // At most MAX_RANGE_REPLY_BYTES a reply, whatever was asked (review).
+    const big = 100 * MAX_RANGE_REPLY_BYTES;
+    const cap = MAX_RANGE_REPLY_BYTES;
+    expect(rangeAsked("bytes=0-", undefined, big)).toEqual(slice(0, cap - 1));
+    expect(rangeAsked("bytes=10-", undefined, big)).toEqual(slice(10, cap + 9));
+    expect(rangeAsked(`bytes=5-${String(big)}`, undefined, big)).toEqual(slice(5, cap + 4));
+    expect(rangeAsked(`bytes=-${String(big)}`, undefined, big)).toEqual(slice(0, cap - 1));
+    expect(rangeAsked("bytes=-10", undefined, big)).toEqual(slice(big - 10, big - 1));
+    // An empty file has no byte to range over; a bad size is never ranged.
+    expect(rangeAsked("bytes=0-0", undefined, 0)).toEqual(whole);
+    expect(rangeAsked("bytes=0-0", undefined, -1)).toEqual(whole);
+    expect(rangeAsked("bytes=0-0", undefined, Number.NaN)).toEqual(whole);
+  });
+
+  it("ranges only audio and video shown inline", () => {
+    expect([...RANGE_TYPES].every((t) => INLINE_FILE_TYPES.has(t))).toBe(true);
+    expect([...RANGE_TYPES].every((t) => /^(audio|video)\//.test(t))).toBe(true);
+    const bytes = Buffer.alloc(100, 1);
+    const ranges = { range: "bytes=0-9", ifRange: undefined };
+    for (const [mediaType, disposition] of [
+      ["image/png", "inline"],
+      ["text/html", "inline"],
+      ["audio/mpeg", "attachment"],
+      ["video/mp4", undefined],
+      ["application/octet-stream", "inline"],
+    ] as const) {
+      const reply = fileReply({
+        body: bytes,
+        size: 100,
+        mediaType,
+        fileName: "f",
+        ranges,
+        ...(disposition === undefined ? {} : { disposition }),
+      });
+      expect(reply.status, mediaType).toBe(200);
+      expect(reply.headers["content-range"]).toBeUndefined();
+      expect(reply.headers["accept-ranges"]).toBeUndefined();
+      expect(reply.headers["content-length"]).toBe("100");
+    }
+    const played = fileReply({
+      body: bytes,
+      size: 100,
+      mediaType: "audio/mpeg",
+      fileName: "f",
+      disposition: "inline",
+      ranges,
+    });
+    expect(played.status).toBe(206);
+    expect(played.headers["content-range"]).toBe("bytes 0-9/100");
+    expect(played.headers["content-length"]).toBe("10");
+    expect(played.headers["accept-ranges"]).toBe("bytes");
+  });
+
+  it("needs openSlice for a streamed range, and never opens the whole file for one", () => {
+    const base = {
+      size: 100,
+      mediaType: "video/webm",
+      fileName: "f",
+      disposition: "inline" as const,
+    };
+    expect(() =>
+      fileReply({
+        ...base,
+        body: () => Readable.from([Buffer.alloc(100)]),
+        ranges: { range: "bytes=0-9", ifRange: undefined },
+      }),
+    ).toThrow(/openSlice/);
+    expect(() =>
+      fileReply({
+        ...base,
+        body: () => Readable.from([Buffer.alloc(100)]),
+        ranges: { range: "bytes=0-9", ifRange: undefined, openSlice: "x" as never },
+      }),
+    ).toThrow(/openSlice/);
+    expect(() =>
+      fileReply({ ...base, body: Buffer.alloc(100), ranges: "bytes=0-1" as never }),
+    ).toThrow(/ranges/);
+    const asked: unknown[] = [];
+    let wholeOpened = false;
+    const reply = fileReply({
+      ...base,
+      body: () => {
+        wholeOpened = true;
+        return Readable.from([Buffer.alloc(100)]);
+      },
+      ranges: {
+        range: "bytes=-10",
+        ifRange: undefined,
+        openSlice: (slice) => {
+          asked.push(slice);
+          return Readable.from([Buffer.alloc(10)]);
+        },
+      },
+    });
+    expect(reply.status).toBe(206);
+    if (typeof reply.body !== "function") throw new Error("not streamed");
+    reply.body();
+    expect(asked).toEqual([{ start: 90, end: 99 }]);
+    expect(wholeOpened).toBe(false);
+  });
+
+  it("streams a slice over HTTP and cuts off an opener that gives the wrong length", async () => {
+    const DATA = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 256));
+    const make = (honest: boolean) => () => ({
+      body: () => Readable.from([DATA]),
+      size: DATA.length,
+      mediaType: "audio/mpeg",
+      fileName: "a.mp3",
+      disposition: "inline" as const,
+      ranges: {
+        range: "bytes=100-149",
+        ifRange: undefined,
+        openSlice: ({ start, end }: { start: number; end: number }) =>
+          Readable.from([honest ? DATA.subarray(start, end + 1) : DATA]),
+      },
+    });
+    const ok = await serve(make(true));
+    expect(ok.statusCode).toBe(206);
+    expect(ok.headers["content-range"]).toBe("bytes 100-149/300");
+    expect(ok.headers["content-security-policy"]).toBe(FILE_CSP);
+    expect(ok.rawPayload.equals(DATA.subarray(100, 150))).toBe(true);
+    await stop();
+    let received: number | undefined;
+    try {
+      const r = await serve(make(false));
+      received = r.statusCode === 500 ? undefined : r.rawPayload.byteLength;
+    } catch {
+      received = undefined;
+    }
+    if (received !== undefined) expect(received).toBeLessThanOrEqual(50);
   });
 });
 

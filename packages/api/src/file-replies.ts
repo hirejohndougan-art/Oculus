@@ -32,8 +32,17 @@
  *   that can't be read before its first byte is the ordinary 500. HEAD
  *   opens nothing.
  *
+ * - **Byte ranges** (T-141a, D-356) only where a route asks for them
+ *   (`ranges`), and only for audio and video shown inline (`RANGE_TYPES`),
+ *   so a recording starts at once and seeks without downloading it all:
+ *   exactly one range (`bytes=a-b`, `bytes=a-`, `bytes=-n`) is a 206 with
+ *   `Content-Range`; one past the end is a 416; anything else (several
+ *   ranges, a malformed header, an `If-Range`, which no validator of ours
+ *   can match) is ignored and the whole file sent, as RFC 9110 §14.2
+ *   allows. Never a multipart reply.
+ *
  * Where files are served from (an origin of their own, apart from the public
- * sites) is T-050's; ranges and caching are M-003's or later.
+ * sites) is T-050's; caching is S-188d's.
  */
 import type { ServerResponse } from "node:http";
 import { Readable, Transform, pipeline, type TransformCallback } from "node:stream";
@@ -58,6 +67,86 @@ export const INLINE_FILE_TYPES: ReadonlySet<string> = new Set([
   "video/webm",
   "video/ogg",
 ]);
+
+/**
+ * The types a reply may send a byte range of (T-141a, D-356): the audio and
+ * video of `INLINE_FILE_TYPES`, and only when shown inline.
+ */
+export const RANGE_TYPES: ReadonlySet<string> = new Set(
+  [...INLINE_FILE_TYPES].filter((type) => type.startsWith("audio/") || type.startsWith("video/")),
+);
+
+/**
+ * The most bytes one 206 sends (T-141a, review): 4 MiB. A browser asks for
+ * the rest of a recording (`bytes=N-`) on every start and seek; a shorter
+ * `Content-Range` than asked is allowed (RFC 9110 §14.4) and it asks again
+ * for the next piece. So a seek never makes the server read, or one-request
+ * mode write to its answer file, the whole rest of a long video, and a
+ * paused player holds a download slot only for one piece.
+ */
+export const MAX_RANGE_REPLY_BYTES = 4 * 1024 * 1024;
+
+/** The longest `Range` header read (T-141a); a longer one is ignored. */
+export const MAX_RANGE_HEADER_LENGTH = 100;
+
+/** Bytes `start` to `end` of a file, both counted from 0 and included. */
+export interface ByteSlice {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** What a request's `Range` asks of a file of a known size (T-141a). */
+export type RangeAsked =
+  | { readonly kind: "whole" }
+  | { readonly kind: "slice"; readonly slice: ByteSlice }
+  | { readonly kind: "unsatisfiable" };
+
+const WHOLE: RangeAsked = Object.freeze({ kind: "whole" });
+
+/**
+ * Reads a `Range` header (RFC 9110 §14.1.2) for a file of `size` bytes.
+ * Only one byte range is honoured; every other header (several ranges,
+ * another unit, a malformed or over-long one, numbers past what a file can
+ * be) is `whole`, as is any range when an `If-Range` came with it (no reply
+ * of ours carries a validator it could match, §13.1.5) or the file is
+ * empty. A range starting at or past the end, or a suffix of zero bytes, is
+ * `unsatisfiable`. The end is cut to the file's last byte, and to at most
+ * `MAX_RANGE_REPLY_BYTES` from the start.
+ */
+export function rangeAsked(header: unknown, ifRange: unknown, size: number): RangeAsked {
+  if (typeof header !== "string" || header.length > MAX_RANGE_HEADER_LENGTH) return WHOLE;
+  if (ifRange !== undefined) return WHOLE;
+  if (!Number.isSafeInteger(size) || size <= 0) return WHOLE;
+  // `bytes` is case-insensitive (§14.1); optional whitespace only around
+  // the whole value. Fifteen digits are past any file's size.
+  const match = /^[ \t]*bytes=(\d{0,15})-(\d{0,15})[ \t]*$/i.exec(header);
+  if (match === null) return WHOLE;
+  const first = match[1] ?? "";
+  const last = match[2] ?? "";
+  if (first === "") {
+    // A suffix: the last n bytes.
+    if (last === "") return WHOLE;
+    const length = Number(last);
+    if (length === 0) return Object.freeze({ kind: "unsatisfiable" });
+    const from = Math.max(0, size - length);
+    return Object.freeze({
+      kind: "slice",
+      slice: Object.freeze({
+        start: from,
+        end: Math.min(size - 1, from + MAX_RANGE_REPLY_BYTES - 1),
+      }),
+    });
+  }
+  const start = Number(first);
+  if (last !== "" && Number(last) < start) return WHOLE;
+  if (start >= size) return Object.freeze({ kind: "unsatisfiable" });
+  const end = Math.min(
+    last === "" ? size - 1 : Number(last),
+    size - 1,
+    start + MAX_RANGE_REPLY_BYTES - 1,
+  );
+  return Object.freeze({ kind: "slice", slice: Object.freeze({ start, end }) });
+}
 
 /** What every file reply is sent as when it may not be shown. */
 export const DOWNLOAD_TYPE = "application/octet-stream";
@@ -128,6 +217,18 @@ export interface FileReplyInput {
    * Left out: `private, no-store`, as every other file.
    */
   readonly browserCache?: "short" | "day";
+  /**
+   * T-141a (D-356): the request's `Range` and `If-Range` headers, for a
+   * route that lets a recording be played and sought. Honoured only for a
+   * `RANGE_TYPES` file shown inline; every such reply then says
+   * `Accept-Ranges: bytes`. A streamed body needs `openSlice`, which opens
+   * a stream of just those bytes.
+   */
+  readonly ranges?: {
+    readonly range: string | undefined;
+    readonly ifRange: string | undefined;
+    readonly openSlice?: (slice: ByteSlice) => Readable;
+  };
 }
 
 /** `FileReplyInput.browserCache`'s headers (S-188d). */
@@ -138,6 +239,8 @@ export const BROWSER_CACHE_CONTROL: Readonly<Record<"short" | "day", string>> = 
 
 /** A file reply: made only by `fileReply`, sent only by the server. */
 export interface FileReply {
+  /** 200; 206 for a byte range, 416 for one past the end (T-141a). */
+  readonly status: 200 | 206 | 416;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array | (() => Readable);
   /** The route's own tidying up, called once when the reply is over (see `FileReplyInput`). */
@@ -297,10 +400,51 @@ export function fileReply(input: FileReplyInput): FileReply {
   const essence = essenceOf(mediaType);
   const own = input.ownAsset === true && essence !== undefined && OWN_ASSET_TYPES.has(essence);
   const inline = asked === "inline" && (mayShowInline(mediaType) || own);
+  // T-141a: a byte range, only of audio or video shown inline.
+  const ranges: unknown = input.ranges;
+  let status: 200 | 206 | 416 = 200;
+  let length = size;
+  let rangeHeaders: Record<string, string> = {};
+  if (ranges !== undefined) {
+    if (typeof ranges !== "object" || ranges === null) {
+      throw new Error("a file's ranges are the request's Range and If-Range headers");
+    }
+    const { range, ifRange, openSlice } = ranges as NonNullable<FileReplyInput["ranges"]>;
+    if (openSlice !== undefined && typeof openSlice !== "function") {
+      throw new Error("a file's openSlice must be a function");
+    }
+    if (inline && essence !== undefined && RANGE_TYPES.has(essence)) {
+      rangeHeaders = { "accept-ranges": "bytes" };
+      const wanted = rangeAsked(range, ifRange, size);
+      if (wanted.kind === "unsatisfiable") {
+        status = 416;
+        length = 0;
+        sent = new Uint8Array(0);
+        rangeHeaders = { ...rangeHeaders, "content-range": `bytes */${String(size)}` };
+      } else if (wanted.kind === "slice") {
+        const { start, end } = wanted.slice;
+        status = 206;
+        length = end - start + 1;
+        if (sent instanceof Uint8Array) {
+          sent = sent.subarray(start, end + 1);
+        } else if (openSlice === undefined) {
+          throw new Error("a streamed file sends a range only through openSlice");
+        } else {
+          const slice = Object.freeze({ start, end });
+          sent = () => openSlice(slice);
+        }
+        rangeHeaders = {
+          ...rangeHeaders,
+          "content-range": `bytes ${String(start)}-${String(end)}/${String(size)}`,
+        };
+      }
+    }
+  }
   const headers = Object.freeze({
     "content-type": inline ? (essence ?? DOWNLOAD_TYPE) : DOWNLOAD_TYPE,
     "content-disposition": contentDisposition(inline ? "inline" : "attachment", fileName),
-    "content-length": String(size),
+    "content-length": String(length),
+    ...rangeHeaders,
     ...(inline && essence === "image/svg+xml"
       ? { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" }
       : {}),
@@ -322,6 +466,7 @@ export function fileReply(input: FileReplyInput): FileReply {
   }
   let told = false;
   const reply: FileReply = Object.freeze({
+    status,
     headers,
     body: sent,
     ...(cache === undefined ? {} : { cacheControl: BROWSER_CACHE_CONTROL[cache] }),
@@ -401,6 +546,7 @@ export function iiifImageReply(jpeg: Uint8Array): FileReply {
     "content-length": String(jpeg.byteLength),
   });
   const reply: FileReply = Object.freeze({
+    status: 200,
     headers,
     body: Buffer.from(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength),
   });
@@ -428,7 +574,7 @@ export function iiifInfoReply(info: Readonly<Record<string, unknown>>): FileRepl
     "content-type": 'application/ld+json;profile="http://iiif.io/api/image/3/context.json"',
     "content-length": String(bytes.byteLength),
   });
-  const reply: FileReply = Object.freeze({ headers, body: bytes });
+  const reply: FileReply = Object.freeze({ status: 200, headers, body: bytes });
   made.add(reply);
   iiifMade.add(reply);
   return reply;
@@ -467,7 +613,7 @@ export function oaiPmhReply(xml: string): FileReply {
     "content-type": "text/xml; charset=utf-8",
     "content-length": String(bytes.byteLength),
   });
-  const reply: FileReply = Object.freeze({ headers, body: bytes });
+  const reply: FileReply = Object.freeze({ status: 200, headers, body: bytes });
   made.add(reply);
   return reply;
 }
@@ -528,7 +674,7 @@ export function sendFileStream(
   const open = file.body;
   if (typeof open !== "function") throw new Error("sendFileStream sends streams only");
   if (method === "HEAD") {
-    response.writeHead(200, headers);
+    response.writeHead(file.status, headers);
     response.end();
     ended("done");
     return { stop: () => undefined };
@@ -600,7 +746,7 @@ export function sendFileStream(
       return;
     }
     started = true;
-    response.writeHead(200, headers);
+    response.writeHead(file.status, headers);
     const exact = new ExactLength(size);
     pipeline(opened, exact, response, (error) => {
       if (!error) {

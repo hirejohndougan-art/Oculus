@@ -146,6 +146,7 @@ import { accessionConnected, donorSites, holdsDonorPermission } from "./accessio
 import { DEED_FORM_ACTOR, isLinkToken, linkTokenHash } from "./deed-submissions.js";
 import {
   LeaseLockBusy,
+  type ContentOpener,
   type FileStore,
   type ReceivedFile,
   type StoreMarker,
@@ -382,10 +383,36 @@ export function shownScanState(
 /** Why a file is read: to download it (any type), or to show it in the browser. */
 export type FileUse = "download" | "view";
 
+/**
+ * Why a record's file is read: `FileUse`, or to play a recording in the
+ * browser (T-141a, D-356), only one of `PLAY_TYPES`.
+ */
+export type RecordFileUse = FileUse | "play";
+
+/**
+ * The recordings a browser plays itself (T-141a, D-356), by sniffed type:
+ * MP3, M4A and MP4, WebM (sniffed as `video/webm`, audio-only too), WAV
+ * and FLAC. Nothing is converted on the
+ * server; whether the codecs inside play everywhere is T-141b's check. Ogg
+ * is sniffed as `application/ogg` (audio or video can't be told from its
+ * first bytes), so it waits for T-141b's reader too.
+ */
+export const PLAY_TYPES: ReadonlySet<string> = new Set([
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+  "audio/flac",
+  "video/mp4",
+  "video/webm",
+]);
+
 export interface FileContent {
   readonly file: StoredFile;
-  /** Opens a stream of the stored copy (called only when the reply goes out). */
-  readonly open: () => Readable;
+  /**
+   * Opens a stream of the stored copy, or of one slice of it for a played
+   * recording's byte range (T-141a); called only when the reply goes out.
+   */
+  readonly open: ContentOpener;
 }
 
 /** The largest file a thumbnail is made from (100 MiB): the decoder process reads it whole. */
@@ -513,13 +540,14 @@ export interface FileOperations {
   /**
    * One file's bytes (M-003): to download, for anyone who may view the
    * asset; to view, only a JPEG, PNG, GIF or WebP (sniffed) whose header
-   * gives a size within `VIEW_LIMITS` (else `not_viewable`).
+   * gives a size within `VIEW_LIMITS` (else `not_viewable`); to play, only
+   * one of `PLAY_TYPES` (sniffed; else `not_playable`, T-141a).
    */
   fileContent(
     context: ServiceContext,
     recordId: RecordId,
     fileId: string,
-    use: FileUse,
+    use: RecordFileUse,
   ): Promise<ServiceResult<FileContent>>;
   /**
    * A thumbnail of one file (M-003): JPEG bytes fitting the size's box,
@@ -2037,12 +2065,16 @@ export function fileOperations(
     async fileContent(context, recordId, fileId, use) {
       if (store === undefined) return NO_STORE;
       // Checked as data too: a caller in plain JavaScript could send anything.
-      if (!(["download", "view"] as unknown[]).includes(use)) {
-        return refusal(["use"], "invalid_use", "A file is read to download or to view.");
+      if (!(["download", "view", "play"] as unknown[]).includes(use)) {
+        return refusal(["use"], "invalid_use", "A file is read to download, view or play.");
       }
       const found = await readable(context, "fileContent", recordId, fileId);
       if (!found.ok) return found;
       const { file, organizationId } = found.value;
+      // A recording is played only by its sniffed type (D-086, T-141a).
+      if (use === "play" && !PLAY_TYPES.has(file.mediaType)) {
+        return refusal(["fileId"], "not_playable", "This file can only be downloaded.");
+      }
       if (use === "view") {
         // Only the sniffed type decides (D-086), and the header's size must
         // be one a browser can show without a decompression bomb.
