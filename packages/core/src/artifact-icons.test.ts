@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   ARTIFACT_ICONS,
   FALLBACK_ARTIFACT_ICON,
@@ -7,10 +7,16 @@ import {
   artifactIconFor,
   artifactIconSvg,
   isArtifactIconId,
+  loadArtifactIconDrawings,
 } from "./artifact-icons.js";
-import { ARTIFACT_ICON_ALIASES, ARTIFACT_ICON_DRAWINGS } from "./artifact-icons-data.js";
+import { ARTIFACT_ICON_ALIASES } from "./artifact-icons-data.js";
+import { ARTIFACT_ICON_DRAWINGS } from "./artifact-icon-drawings.js";
 
 describe("artifact icons (T-124)", () => {
+  beforeAll(async () => {
+    await loadArtifactIconDrawings();
+  });
+
   it("has 1,100 icons with unique ids, all drawings: the first 321 and the nightly batches' 779", () => {
     expect(ARTIFACT_ICONS).toHaveLength(1100);
     expect(new Set(ARTIFACT_ICONS.map((icon) => icon.id)).size).toBe(1100);
