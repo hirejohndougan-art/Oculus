@@ -959,6 +959,53 @@ export async function readStoredRecord(
   return { ok: true, value: Object.freeze({ version: row.version, record: valid.value }) };
 }
 
+/** The most records `readStoredRecords` reads in one statement. */
+export const MAX_STORED_RECORDS_READ = 500;
+
+/**
+ * As `readStoredRecord` for up to `MAX_STORED_RECORDS_READ` IDs in one
+ * statement (S-365, for sync's pages): a map from each ID found to its
+ * validated record and version, or the refusal when its row can't be read
+ * whole. IDs it doesn't have (or another organization has) are missing.
+ */
+export async function readStoredRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+  ids: readonly RecordId[],
+): Promise<ReadonlyMap<RecordId, Validated<StoredRecord>>> {
+  if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
+  const wanted = [...new Set(ids.filter((id) => isRecordId(id)))];
+  if (wanted.length > MAX_STORED_RECORDS_READ) {
+    throw new RangeError(`At most ${String(MAX_STORED_RECORDS_READ)} records a read.`);
+  }
+  const out = new Map<RecordId, Validated<StoredRecord>>();
+  if (wanted.length === 0) return out;
+  const rows = await db.rows<RecordRow & { version: number }>(sql`
+    SELECT id::text AS id, organization_id::text AS organization_id, site_id::text AS site_id,
+           kind, template_key,
+           record_type_key, title, level, parent_id::text AS parent_id, media_type,
+           represents_id::text AS represents_id, agent_type, latitude, longitude, fields,
+           to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+           to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
+           version
+    FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND id = ANY(${wanted}::uuid[])`);
+  for (const row of rows) {
+    const id = row.id as RecordId;
+    const valid = validateRecord(recordFromRow(row));
+    if (!valid.ok) out.set(id, valid);
+    else if (valid.value.organizationId !== organizationId || valid.value.id !== id) {
+      out.set(id, refused([], "row_mismatch", "The stored record doesn't match its row."));
+    } else {
+      out.set(id, {
+        ok: true,
+        value: Object.freeze({ version: row.version, record: valid.value }),
+      });
+    }
+  }
+  return out;
+}
+
 /**
  * @internal The organization's records with these IDs, as the core values
  * their rows hold, **not validated** (`makeRecordLinkChecker` marks an

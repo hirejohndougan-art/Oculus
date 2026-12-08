@@ -420,3 +420,74 @@ export async function hasCheckoutOut(
     LIMIT 1`);
   return rows.length > 0;
 }
+
+// ---------------------------------------------------------------------------
+// Copies made (T-198c, D-362)
+
+export interface StoredCopy {
+  readonly definition: unknown;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+}
+
+interface CopyRow {
+  definition: unknown;
+  recorded_by: string;
+  recorded_at: string;
+}
+
+const COPY_COLUMNS = sql`definition, recorded_by::text AS recorded_by,
+  to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at`;
+
+function copyOf(row: CopyRow): StoredCopy {
+  return Object.freeze({
+    definition: row.definition,
+    recordedBy: row.recorded_by,
+    recordedAt: row.recorded_at,
+  });
+}
+
+/** Writes a new copies entry (core-checked); only ever added. */
+export async function insertCopy(
+  db: Queryable,
+  copy: { readonly id: string; readonly organizationId: string },
+  userId: string,
+): Promise<StoredCopy> {
+  const [row] = await db.rows<CopyRow>(sql`
+    INSERT INTO public.reading_room_copies (organization_id, id, definition, recorded_by)
+    VALUES (${copy.organizationId}::uuid, ${copy.id}::uuid, ${JSON.stringify(copy)}::jsonb,
+            ${userId}::uuid)
+    RETURNING ${COPY_COLUMNS}`);
+  if (row === undefined) throw new Error("the copies entry was not saved");
+  return copyOf(row);
+}
+
+/**
+ * Copies entries of the organization on `sites` (every site for "all"),
+ * the newest first, at most `limit`, narrowed to one researcher or record.
+ */
+export async function listCopies(
+  db: Queryable,
+  organizationId: string,
+  filter: {
+    readonly sites: "all" | readonly string[];
+    readonly researcherId?: string;
+    readonly recordId?: string;
+  },
+  limit: number,
+): Promise<readonly StoredCopy[]> {
+  if (!isId(organizationId)) return Object.freeze([]);
+  const { sites, researcherId, recordId } = filter;
+  if (sites !== "all" && (sites.length === 0 || !sites.every(isId))) return Object.freeze([]);
+  if (researcherId !== undefined && !isId(researcherId)) return Object.freeze([]);
+  if (recordId !== undefined && !isId(recordId)) return Object.freeze([]);
+  const rows = await db.rows<CopyRow>(sql`
+    SELECT ${COPY_COLUMNS} FROM public.reading_room_copies
+    WHERE organization_id = ${organizationId}::uuid
+      ${sites === "all" ? sql`` : sql`AND site_id = ANY (${sites}::uuid[])`}
+      ${researcherId === undefined ? sql`` : sql`AND researcher_id = ${researcherId}::uuid`}
+      ${recordId === undefined ? sql`` : sql`AND record_id = ${recordId}::uuid`}
+    ORDER BY recorded_at DESC, id
+    LIMIT ${limit}::integer`);
+  return Object.freeze(rows.map(copyOf));
+}

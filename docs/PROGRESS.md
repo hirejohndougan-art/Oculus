@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:47 CT — E3 — S-365 Sync reads in one statement, and a batch content route
+- Result: merged, not reviewed (branch autopilot/S-365)
+- What changed: a sync page reads its 500 records in one statement; GET /api/sync/contents?ids= gives up to 100 records' content in one request
+- Decisions: D-361 amended
+- Review: none separate (same checks as T-162c2b1)
+- Gate: typecheck, ESLint and Prettier on the changed files, the sync and lazy route tests passed; full gate not run (S-350)
+- Next: T-162c2b2 (needs creating a record under a given ID)
+
+## 2026-12-07 22:42 CT — E3 — T-162c2b1 Reading a set for sync
+- Result: merged, not reviewed (branch autopilot/T-162c2b1)
+- What changed: GET /api/sync/records (a page of a set's records: version, content hash, tombstones, unreadable ones) and GET /api/sync/records/:id (what travels), behind a sync key only; core's syncContent and syncHash (format `oculus-sync-1`); @oculus/core/sync-plan made its own entry point. T-162c2b split; T-162c2b2 (applying a copy) needs creating a record under a given ID. S-365 filed.
+- Decisions: D-361 amended
+- Review: independent review: safe; fixes made
+- Gate: typecheck, ESLint and Prettier on the changed files, the sync, sync key, sync plan and lazy route tests passed; full gate not run (S-350)
+- Next: S-365 or T-162c2b2
+
+## 2026-12-07 22:33 CT — E4 — T-147c2a to T-147c2c, S-355, S-356, S-339, T-198c
+- Result: merged, not reviewed (seven items, each merged on its own)
+- What changed: batch filing a set's units in a collection or taking them out, and batch edit's `remove` (T-147c2a); batch moves into a box or out of one (T-147c2b), then one service operation deciding and saving them under one storage lock (S-355); batch add to or take from an exhibition (T-147c2c); API keys made and revoked in the change log (S-356, was a second S-327); reading-room requests out of the person's view hide their record (S-339); copies made in the reading room (T-198c, migration 0398).
+- Decisions: D-357 (new), D-362 (new); D-350, D-352, D-353 amended
+- Review: an independent subagent for each; findings fixed (S-356's: the change log couldn't page past a key's entry; T-147c2b's: away records and back-dated moves; T-198c's: a researcher with copies moved away from them); the rest accepted in the decision entries
+- Gate: targeted tests per item, typecheck, ESLint and Prettier on the changed files; the whole-tree ESLint runs out of memory here as on CI (S-350), so `npm run gate` stopped at lint
+- Next: T-198d (keeping names only as long as the organization sets); T-192c was passed over (public search sorting and filters wait for the page builder)
+
 ## 2026-12-07 22:35 CT — E2 — T-141b Technical details read from audio and video
 - Result: merged, not reviewed (branch autopilot/T-141b)
 - What changed: a batch upload reads each recording's length, codecs, frame size, bit rate, title and recording date in the browser (mediaDetails.ts, loaded only when the batch holds audio or video) and fills new drafts' extent and format fields as T-115 does for photos; the plan says plainly when a file must be converted before a browser can play it. Admin JS budget raised 496 → 504 KB (main had reached 492 KB; the reader is a 5 KB chunk of its own).

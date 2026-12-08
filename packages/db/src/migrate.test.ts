@@ -112,6 +112,7 @@ const ALL_TABLES = [
   "public_search_documents",
   "public_submissions",
   "reading_room_checkouts",
+  "reading_room_copies",
   "record_identifiers",
   "record_sets",
   "record_shares",

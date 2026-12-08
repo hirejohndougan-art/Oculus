@@ -366,6 +366,13 @@ export const EXIT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/exits" },
 ] as const);
 
+/** The sync routes (T-162c2b1, D-361), loaded on first use: a sync key, never a session. */
+export const SYNC_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sync/records" },
+  { method: "GET", path: "/api/sync/records/:id" },
+  { method: "GET", path: "/api/sync/contents" },
+] as const);
+
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/api-keys" },
@@ -3173,6 +3180,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Object exit (T-168b1, D-354).
     ...lazyRoutes(EXIT_ROUTES, async () =>
       (await import("./exits-api.js")).exitApiRoutes({ service, log, signedIn }),
+    ),
+    // Reading a set for sync (T-162c2b1, D-361): a sync key only.
+    ...lazyRoutes(SYNC_ROUTES, async () =>
+      (await import("./sync-api.js")).syncApiRoutes({ db, service, log, limiter }),
     ),
     // Read-only API keys (T-162b1, D-350): system managers only.
     ...lazyRoutes(API_KEY_ROUTES, async () =>
