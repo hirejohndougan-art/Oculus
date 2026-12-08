@@ -692,6 +692,13 @@ export function fieldLinkTargets(fields: unknown): Set<string> | undefined {
       return true;
     }
     if (typeof value !== "object" || value === null) return true;
+    // Only plain data is walked (review): anything else, or a getter, is refused.
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return false;
+    for (const key of Object.keys(value)) {
+      const d = Object.getOwnPropertyDescriptor(value, key);
+      if (d === undefined || !("value" in d)) return false;
+    }
     const target = own(value, "recordId");
     if (typeof target === "string") found.add(target);
     for (const key of Object.keys(value)) {
