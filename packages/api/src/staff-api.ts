@@ -322,6 +322,13 @@ export const AUTHORITY_MERGE_ROUTES = Object.freeze([
   { method: "POST", path: "/api/authority-merges/:id/undo" },
 ] as const);
 
+/** The API key routes (T-162b1, D-350), loaded on first use. */
+export const API_KEY_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/api-keys" },
+  { method: "POST", path: "/api/system/api-keys" },
+  { method: "POST", path: "/api/system/api-keys/:id/revoke" },
+] as const);
+
 /**
  * Routes whose module loads on their first request (one-request mode's
  * start-up budget): each listed method and path answers with the loaded
@@ -3054,6 +3061,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),
+    // Read-only API keys (T-162b1, D-350): system managers only.
+    ...lazyRoutes(API_KEY_ROUTES, async () =>
+      (await import("./api-keys-api.js")).apiKeyApiRoutes({ service, log, signedIn }),
+    ),
     // Saved reports (T-143b, D-326).
     ...lazyRoutes(SAVED_REPORT_ROUTES, async () =>
       (await import("./saved-reports-api.js")).savedReportApiRoutes({ service, log, signedIn }),

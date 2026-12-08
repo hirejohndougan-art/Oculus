@@ -186,6 +186,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/api-keys">
+              API keys
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/time-zone">
               Time zone
             </NavLink>
