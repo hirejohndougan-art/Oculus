@@ -696,6 +696,43 @@ describe("the second review's changes", () => {
     }
   });
 
+  // T-141a: a played recording's byte range reads just those bytes.
+  it("opens one slice of a stored copy, and refuses a slice outside it before opening anything", async () => {
+    const fresh = mkdtempSync(join(tmpdir(), "oculus-store-slice-"));
+    try {
+      const own = await openFileStore({ dir: fresh });
+      const org = newOrganizationId();
+      const body = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 256));
+      const got = await own.receive(org, chunksOf(body));
+      if (!got.ok) throw new Error(got.code);
+      await own.place(got.file);
+      const opener = await own.openContent(org, got.file.sha256, body.length);
+      if (opener === undefined) throw new Error("not opened");
+      for (const [start, end] of [
+        [0, 0],
+        [10, 19],
+        [999, 999],
+        [0, 999],
+      ] as const) {
+        const read: Buffer[] = [];
+        for await (const chunk of opener({ start, end })) read.push(chunk as Buffer);
+        expect(Buffer.concat(read).equals(body.subarray(start, end + 1))).toBe(true);
+      }
+      for (const slice of [
+        { start: -1, end: 5 },
+        { start: 5, end: 4 },
+        { start: 0, end: 1000 },
+        { start: 1000, end: 1000 },
+        { start: 0.5, end: 3 },
+        { start: 0, end: Number.NaN },
+      ]) {
+        expect(() => opener(slice), JSON.stringify(slice)).toThrow(/lies within it/);
+      }
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
   it("never hangs on a FIFO renamed over a copy after its check, downloading or decoding (review 3)", async () => {
     const fresh = mkdtempSync(join(tmpdir(), "oculus-store-race-"));
     const own = await openFileStore({ dir: fresh });

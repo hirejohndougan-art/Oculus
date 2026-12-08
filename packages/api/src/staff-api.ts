@@ -70,9 +70,11 @@
  * attachment; `.../view` shows a JPEG, PNG, GIF or WebP inline (by its
  * sniffed type, never its name or claimed type; `422 not_viewable`
  * otherwise); `.../thumbnail?size=small|medium` a JPEG thumbnail made by
- * the service (`422 no_thumbnail` when none can be made). A file the asset
- * doesn't have is the same `404 not_found` as a missing record. No byte
- * ranges (fileReply sends whole files).
+ * the service (`422 no_thumbnail` when none can be made); `.../play` plays
+ * an audio or video file inline by its sniffed type (`422 not_playable`
+ * otherwise), honouring one byte range so it seeks (T-141a, D-356). A file
+ * the asset doesn't have is the same `404 not_found` as a missing record.
+ * Downloads and views are always whole files.
  * Virus scanning (S-040, D-113): each listed file carries its content's
  * `scan` (`pending`, `clean`, `infected`, `failed`, `not_scanned`). With a
  * scanner set up only clean files are read: `409 scan_pending` and `409

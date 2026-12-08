@@ -391,19 +391,19 @@ export type RecordFileUse = FileUse | "play";
 
 /**
  * The recordings a browser plays itself (T-141a, D-356), by sniffed type:
- * MP3, M4A and MP4, WebM, Ogg, WAV and FLAC. Nothing is converted on the
- * server; whether the codecs inside play everywhere is T-141b's check.
+ * MP3, M4A and MP4, WebM, WAV and FLAC. Nothing is converted on the
+ * server; whether the codecs inside play everywhere is T-141b's check. Ogg
+ * is sniffed as `application/ogg` (audio or video can't be told from its
+ * first bytes), so it waits for T-141b's reader too.
  */
 export const PLAY_TYPES: ReadonlySet<string> = new Set([
   "audio/mpeg",
   "audio/mp4",
-  "audio/ogg",
   "audio/wav",
   "audio/webm",
   "audio/flac",
   "video/mp4",
   "video/webm",
-  "video/ogg",
 ]);
 
 export interface FileContent {
