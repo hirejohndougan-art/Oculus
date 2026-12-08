@@ -85,7 +85,7 @@ export type CodePurpose =
   | "recovery_codes"
   | "admin_reset"
   | "move"
-  /** S-318 (0417): setting up from a signed-in account. */
+  /** S-318 (0422): setting up from a signed-in account. */
   | "enrol";
 
 /**

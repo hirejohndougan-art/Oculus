@@ -1,5 +1,5 @@
 // Setting up two-step sign-in from a signed-in account (S-318, D-380,
-// 0417): with Password only ticked, nobody is offered a set-up at sign-in,
+// 0422): with Password only ticked, nobody is offered a set-up at sign-in,
 // so a person with none starts one from their own full session with a
 // recent password, by an authenticator app or an emailed code as the rule
 // allows; the database takes it only from such a session, only for someone
@@ -33,9 +33,11 @@ import { readSystemSettings, writeSystemSettings } from "./permissions.js";
 import { checkWriterConnection, grantWriterRole } from "./roles.js";
 import {
   completePasswordOnlySignIn,
+  accountEnrolmentMethods,
   completeSecondStep,
   confirmAccountEnrolment,
   passwordOnlyFor,
+  resetSecondFactor,
   startAccountEmailEnrolment,
   startAccountEnrolment,
   startEnrolment,
@@ -366,6 +368,60 @@ describe("setting up from a signed-in account", () => {
     // The waiting-session set-up stays the waiting session's: a sign-in's
     // start from a full session token is no session.
     expect(await startEnrolment(db, keys, a.token)).toMatchObject({ ok: false });
+  });
+
+  it("refuses, in the database, an enrol pass for another session's set-up or by a recovery code", async () => {
+    await setRule(db, ["password", "authenticator"]);
+    const person = await member();
+    const a = await signedIn(person.userId);
+    const b = await signedIn(person.userId);
+    const start = await startAccountEnrolment(db, keys, a.token);
+    if (!start.ok) throw new Error(JSON.stringify(start));
+    const factor = (
+      await db.rows<{ id: string }>(sql`
+        SELECT id::text AS id FROM public.second_factors
+        WHERE user_id = ${person.userId}::uuid AND state = 'pending'`)
+    )[0]?.id;
+    for (const [session, method, extra] of [
+      [b.sessionId, "totp", sql`1, ${Buffer.alloc(32, 7)}, NULL`],
+      [a.sessionId, "recovery", sql`NULL, NULL, ${"AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"}`],
+    ] as const) {
+      await expect(
+        writer.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, step, reveal, recovery_code,
+             created_at, created_xact)
+          VALUES (${randomUUID()}::uuid, ${person.userId}::uuid, ${factor ?? ""}::uuid,
+                  ${session}::uuid, 'enrol', ${method}, ${extra}, clock_timestamp(),
+                  pg_current_xact_id())`),
+      ).rejects.toMatchObject({ constraint: "second_step_passes_factor" });
+    }
+  });
+
+  it("isn't offered while a reset's enrolment link is outstanding", async () => {
+    await setRule(db, ["password", "authenticator"]);
+    const person = await member();
+    expect(await accountEnrolmentMethods(db, person.userId, false)).toEqual(["authenticator"]);
+    // A system manager signed in with the password alone resets them.
+    const adminSession = await signedIn(admin);
+    const reset = await resetSecondFactor(
+      db,
+      keys,
+      adminSession.token,
+      person.userId,
+      { source: source() },
+      () => Promise.resolve(),
+    );
+    expect(reset).toMatchObject({ ok: true });
+    expect(
+      await db.rows(sql`SELECT public.second_step_token_required(${person.userId}::uuid) AS r`),
+    ).toEqual([{ r: true }]);
+    expect(await accountEnrolmentMethods(db, person.userId, false)).toEqual([]);
+    // And a start without the link is refused.
+    const s = await signedIn(person.userId);
+    expect(await startAccountEnrolment(db, keys, s.token)).toMatchObject({
+      code: "enrolment_token_required",
+    });
   });
 
   it("needs a session at all", async () => {

@@ -2558,7 +2558,7 @@ export async function confirmAuthenticatorMove(
 }
 
 // ---------------------------------------------------------------------------
-// Setting up from a signed-in account (S-318, D-380, 0417)
+// Setting up from a signed-in account (S-318, D-380, 0422)
 
 /** What `startAccountEnrolment` and `startAccountEmailEnrolment` take. */
 export interface AccountEnrolmentOptions extends SessionCallOptions {
@@ -2572,7 +2572,8 @@ export interface AccountEnrolmentOptions extends SessionCallOptions {
 
 /**
  * The methods the signed-in person may set up from their account now
- * (S-318): none while they have a set-up in use, else the code methods the
+ * (S-318): none while they have a set-up in use or a reset's enrolment link
+ * is outstanding, else the code methods the
  * rule allows with mail as it is (core's `allowedSecondStepMethods`).
  */
 export async function accountEnrolmentMethods(
@@ -2584,6 +2585,9 @@ export async function accountEnrolmentMethods(
     SELECT count(*)::int AS n FROM public.second_factors
     WHERE user_id = ${userId}::uuid AND state = 'active'`);
   if ((rows[0]?.n ?? 0) > 0) return Object.freeze([]);
+  // After a system manager's reset the enrolment link sent to the person is
+  // the way back (at sign-in), so nothing is offered here (the review).
+  if (await tokenRequired(db, userId)) return Object.freeze([]);
   const stored = await readSystemSettings(db);
   const rule = stored.ok ? secondStepMethodsOf(stored.value.settings) : "either";
   return allowedSecondStepMethods(rule, mailAvailable);
@@ -2595,7 +2599,7 @@ export async function accountEnrolmentMethods(
  * the last 10 minutes (`reauthentication_required`), no set-up in use
  * (`already_enrolled`), the method allowed by the rule, the starts in this
  * session, and the enrolment link after a reset. The database checks the
- * session, the set-up in use and the link again (0417, 0268).
+ * session, the set-up in use and the link again (0422, 0268).
  */
 async function accountEnrolmentStart(
   db: Database,
@@ -2709,7 +2713,7 @@ export async function startAccountEnrolment(
           UPDATE public.second_factors SET state = 'revoked'
           WHERE user_id = ${userId}::uuid AND state = 'pending'`);
         // The database checks the session is this person's own, live, and
-        // its password from the last 10 minutes (0417).
+        // its password from the last 10 minutes (0422).
         await tx.execute(sql`
           INSERT INTO public.second_factors
             (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation,
