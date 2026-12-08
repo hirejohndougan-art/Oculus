@@ -240,7 +240,7 @@ export async function showingsOfSite(
 }
 
 // ---------------------------------------------------------------------------
-// Digital assets hidden from the public (T-132a, D-391; migration 0421),
+// Digital assets hidden from the public (T-132a, D-391; migration 0425),
 // kept here beside the other per-record public-visibility table so the
 // one-request start-up loads no extra module. A row in `hidden_assets`
 // means the asset's files are never served publicly (`public_record_files`
@@ -248,12 +248,12 @@ export async function showingsOfSite(
 // change is logged in `hidden_asset_events`. Nothing here decides who may
 // hide or show an asset: the service does.
 
-/** The writer's grants on 0421's tables (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0425's tables (D-067 allow-list, roles.ts). */
 export const HIDDEN_ASSET_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
-    // Hidden by INSERT, shown again by DELETE; never changed (0421's trigger).
+    // Hidden by INSERT, shown again by DELETE; never changed (0425's trigger).
     hidden_assets: Object.freeze(["INSERT", "DELETE"]),
-    // The change log: insert only (0421's guard).
+    // The change log: insert only (0425's guard).
     hidden_asset_events: Object.freeze(["INSERT"]),
   });
 

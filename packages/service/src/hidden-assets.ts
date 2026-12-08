@@ -1,6 +1,6 @@
 /**
  * Hiding a digital asset's files from the public (T-132a, D-391; storage:
- * migration 0421). A hidden asset may still be published: its title and
+ * migration 0425). A hidden asset may still be published: its title and
  * description show, but its files are never served publicly (no download,
  * IIIF, card, thumbnail, sitemap, OAI-PMH or public API file), exactly as an
  * unpublished asset's files. The public pages' placeholder ("Available to
