@@ -22,6 +22,7 @@ export type {
   ReadRecord,
   RecordScreen,
   FindingAidFile,
+  FindingAidPrint,
   VersionSummary,
   VersionList,
   ReviewQueue,
@@ -63,6 +64,8 @@ export {
   leaseGenerations,
 } from "./file-store.js";
 export type {
+  ContentOpener,
+  ContentSlice,
   CopyStamp,
   PlaceCheck,
   TrashEntry,
@@ -74,7 +77,12 @@ export type {
   ReceiveResult,
   StoreMarker,
 } from "./file-store.js";
-export { MAX_THUMBNAIL_SOURCE_BYTES, THUMBNAIL_RETRY_MS, VIEW_HEADER_BYTES } from "./files.js";
+export {
+  MAX_THUMBNAIL_SOURCE_BYTES,
+  PLAY_TYPES,
+  THUMBNAIL_RETRY_MS,
+  VIEW_HEADER_BYTES,
+} from "./files.js";
 export { scanStalled, shownScanState } from "./files.js";
 export {
   CLAMD_DEFAULT_STREAM_MAX_BYTES,
@@ -132,6 +140,7 @@ export {
 export type {
   FileContent,
   FileUse,
+  RecordFileUse,
   AttachCheck,
   AttachOptions,
   AttachedFile,
@@ -179,7 +188,12 @@ export type {
   DonorContactView,
   SavedAccession,
 } from "./accessions.js";
-export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export type {
+  ContainerBatchResult,
+  RecordStorage,
+  StorageOperations,
+  StorageView,
+} from "./storage.js";
 export { MAX_ROLE_HOLDINGS } from "./custom-roles.js";
 export type {
   CustomRoleOperations,
@@ -303,7 +317,8 @@ export type { NameGroup, NameGroups, NameOperations } from "./free-text-names.js
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 // Loaded when a deed is made, not at start-up (S-188e).
-export { blankDeedPdf, signedDeedPdf, reportPdf } from "./deed-pdf-load.js";
+export { blankDeedPdf, signedDeedPdf, reportPdf, findingAidPdf } from "./deed-pdf-load.js";
+export type { FindingAidAudience, FindingAidPdf, FindingAidPdfInput } from "./finding-aid-pdf.js";
 export type { ReportPdf, ReportPdfInput } from "./report-pdf.js";
 export type { SignedDeedSource } from "./signed-deed-pdf.js";
 export type { DeedPdf, DeedPdfOptions, DeedPdfValues } from "./deed-pdf.js";

@@ -498,6 +498,152 @@ describe("viewing inline", () => {
   });
 });
 
+describe("playing a recording (T-141a, D-356)", () => {
+  /** An invented MP3: an ID3 tag, then counted bytes, so a slice can be checked. */
+  const MP3 = Buffer.concat([
+    Buffer.from("ID3\x04\x00\x00\x00\x00\x00\x00", "latin1"),
+    Buffer.from(Array.from({ length: 4086 }, (_, i) => i % 251)),
+  ]);
+  /** An invented MP4 (an `ftyp` box with the `isom` brand) and an invented WebM. */
+  const MP4 = Buffer.concat([
+    Buffer.from([0, 0, 0, 0x18]),
+    Buffer.from("ftypisom\x00\x00\x02\x00isomiso2", "latin1"),
+    Buffer.alloc(2000, 7),
+  ]);
+  const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(1000, 3)]);
+  let asset: string;
+  const played: Record<string, string> = {};
+
+  beforeAll(async () => {
+    asset = await makeAs(w, w.a, w.a1, assetDraft("An invented oral history"));
+    played.mp3 = await add(asset, MP3, "interview.mp3");
+    played.mp4 = await add(asset, MP4, "film.mp4");
+    played.webm = await add(asset, WEBM, "film.webm");
+  });
+
+  it("plays sniffed audio and video inline, whole, saying it takes ranges", async () => {
+    for (const [kind, type, bytes] of [
+      ["mp3", "audio/mpeg", MP3],
+      ["mp4", "video/mp4", MP4],
+      ["webm", "video/webm", WEBM],
+    ] as const) {
+      const r = await send(fileUrl(asset, played[kind] ?? "", "play"), { as: "reader" });
+      expect(r.status, kind).toBe(200);
+      expect(r.headers["content-type"]).toBe(type);
+      expect(r.headers["content-disposition"]).toMatch(/^inline; /);
+      expect(r.headers["accept-ranges"]).toBe("bytes");
+      expect(r.headers["x-content-type-options"]).toBe("nosniff");
+      expect(r.headers["content-security-policy"]).toMatch(/default-src 'none'.*sandbox/);
+      expect(r.body.equals(bytes)).toBe(true);
+    }
+  });
+
+  it("sends one byte range as a 206 with exactly those bytes, from the stored copy", async () => {
+    const url = fileUrl(asset, played.mp3 ?? "", "play");
+    for (const [range, start, end] of [
+      ["bytes=0-0", 0, 0],
+      ["bytes=100-199", 100, 199],
+      ["bytes=4000-", 4000, MP3.length - 1],
+      ["bytes=-96", MP3.length - 96, MP3.length - 1],
+      ["bytes=4090-999999999", 4090, MP3.length - 1],
+      ["BYTES=10-20", 10, 20],
+    ] as const) {
+      const r = await send(url, { as: "reader", headers: { range } });
+      expect(r.status, range).toBe(206);
+      expect(r.headers["content-range"]).toBe(
+        `bytes ${String(start)}-${String(end)}/${String(MP3.length)}`,
+      );
+      expect(r.headers["content-length"]).toBe(String(end - start + 1));
+      expect(r.body.equals(MP3.subarray(start, end + 1)), range).toBe(true);
+      expect(r.headers["content-type"]).toBe("audio/mpeg");
+      expect(r.headers["content-security-policy"]).toMatch(/sandbox/);
+    }
+  });
+
+  it("answers a range past the end with 416 and nothing of the file", async () => {
+    const url = fileUrl(asset, played.mp3 ?? "", "play");
+    for (const range of [`bytes=${String(MP3.length)}-`, "bytes=999999999-", "bytes=-0"]) {
+      const r = await send(url, { as: "reader", headers: { range } });
+      expect(r.status, range).toBe(416);
+      expect(r.headers["content-range"]).toBe(`bytes */${String(MP3.length)}`);
+      expect(r.body.length).toBe(0);
+    }
+  });
+
+  it("sends the whole file for several ranges, malformed ranges and an If-Range", async () => {
+    const url = fileUrl(asset, played.mp3 ?? "", "play");
+    for (const headers of [
+      { range: "bytes=0-1,5-9" },
+      { range: "bytes=0-1, 0-1, 0-1, 0-1" },
+      { range: "bytes=20-10" },
+      { range: "bytes=-" },
+      { range: "bytes=1.5-2" },
+      { range: "items=0-10" },
+      { range: "bytes=0-10 x" },
+      { range: `bytes=0-${"9".repeat(200)}` },
+      { range: "bytes=99999999999999999999-" },
+      { range: "bytes=0-10", "if-range": '"abc"' },
+    ]) {
+      const r = await send(url, { as: "reader", headers });
+      expect(r.status, JSON.stringify(headers)).toBe(200);
+      expect(r.headers["content-range"]).toBeUndefined();
+      expect(r.body.equals(MP3)).toBe(true);
+    }
+  });
+
+  it("never plays anything but audio or video, whatever its name says, and never ranges a download", async () => {
+    for (const kind of ["jpeg", ...Object.keys(ACTIVE)]) {
+      const r = await send(fileUrl(ids.a1 ?? "", fileIds[kind] ?? "", "play"), {
+        as: "reader",
+        headers: { range: "bytes=0-3" },
+      });
+      expect(r.status, kind).toBe(422);
+      expect(r.text).toBe('{"error":"not_playable"}');
+    }
+    // A download and a view are always the whole file.
+    for (const what of ["content"]) {
+      const r = await send(fileUrl(asset, played.mp3 ?? "", what), {
+        as: "reader",
+        headers: { range: "bytes=0-3" },
+      });
+      expect(r.status).toBe(200);
+      expect(r.headers["content-disposition"]).toMatch(/^attachment; /);
+      expect(r.headers["accept-ranges"]).toBeUndefined();
+      expect(r.body.equals(MP3)).toBe(true);
+    }
+    const view = await send(fileUrl(ids.a1 ?? "", fileIds.jpeg ?? "", "view"), {
+      as: "reader",
+      headers: { range: "bytes=0-3" },
+    });
+    expect(view.status).toBe(200);
+    expect(view.headers["accept-ranges"]).toBeUndefined();
+    expect(view.body.length).toBe(JPEG.length);
+  });
+
+  it("follows the view permission, with the same refusal as a missing file", async () => {
+    const url = fileUrl(asset, played.mp3 ?? "", "play");
+    const hidden = await send(url, { as: "stranger", headers: { range: "bytes=0-3" } });
+    const missing = await send(fileUrl(newRecordId(), newRecordId(), "play"), {
+      as: "stranger",
+    });
+    expect(hidden.status).toBe(404);
+    expect(shape(hidden)).toEqual(shape(missing));
+    expect((await send(url, { headers: { range: "bytes=0-3" } })).status).toBe(401);
+  });
+
+  it("answers HEAD with a range's headers and no body", async () => {
+    const r = await send(fileUrl(asset, played.mp3 ?? "", "play"), {
+      as: "reader",
+      method: "HEAD",
+      headers: { range: "bytes=10-19" },
+    });
+    expect(r.status).toBe(206);
+    expect(r.headers["content-range"]).toBe(`bytes 10-19/${String(MP3.length)}`);
+    expect(r.headers["content-length"]).toBe("10");
+    expect(r.body.length).toBe(0);
+  });
+});
+
 describe("thumbnails", () => {
   it("makes JPEG thumbnails of JPEG, PNG, GIF and WebP that fit the size asked", async () => {
     for (const [kind, size, box] of [

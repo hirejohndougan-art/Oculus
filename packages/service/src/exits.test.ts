@@ -512,3 +512,307 @@ describe("object exits (T-168b1)", () => {
     expect(row?.intake_id).toBeNull();
   });
 });
+
+describe("an exit's moves in storage (T-168b2)", () => {
+  async function shelves(w: World) {
+    const c = at(w.org, w.cataloger);
+    const shelf = ok(
+      await service.saveStorageLocation(
+        c,
+        null,
+        { kind: "storage", name: "Invented shelf", level: 0 },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    const studio = ok(
+      await service.saveStorageLocation(
+        c,
+        null,
+        { kind: "external", name: "Invented bindery", agentId: w.curator },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    for (const recordId of [w.ledger, w.lantern]) {
+      ok(
+        await service.recordMove(c, {
+          recordId,
+          locationId: shelf.id,
+          movedOn: "2026-10-01",
+          reason: "placement",
+        }),
+      );
+    }
+    // Someone with both Donor relations and cataloging on site one.
+    const both = await folks.member(w.org, `both-${w.org.slice(0, 8)}`);
+    for (const role of ["donor_relations", "cataloger"]) {
+      await grant(service, folks.root, w.org, { userId: both, role, siteId: w.s1 });
+    }
+    return { shelf, studio, both };
+  }
+  const history = async (w: World, recordId: RecordId) =>
+    ok(await service.recordStorage(at(w.org, w.cataloger), recordId)).history;
+
+  it("writes a temporary move due back on the return day, and links it from the exit, in one save", async () => {
+    await ready();
+    const w = await world();
+    const { studio, both } = await shelves(w);
+    const d = at(w.org, both, w.s1);
+    const planned = ok(
+      await service.saveExit(d, null, omit(exit(w, { status: "planned" }), "exitedOn"), {
+        expectedVersion: 0,
+      }),
+    );
+    const move = { recordId: w.ledger, locationId: studio.id };
+    expect(
+      codes(await service.recordExitMove(d, planned.exit.id, move, { expectedVersion: 1 })),
+    ).toEqual(["not_done"]);
+    const id = ok(await service.saveExit(d, planned.exit.id, exit(w), { expectedVersion: 1 })).exit
+      .id;
+    // Who may: Donor relations alone can't move a record; a cataloger alone doesn't see the exit.
+    expect(
+      codes(await service.recordExitMove(at(w.org, w.donors1), id, move, { expectedVersion: 2 })),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(await service.recordExitMove(at(w.org, w.cataloger), id, move, { expectedVersion: 2 })),
+    ).toEqual(["unknown_exit"]);
+    // A stale version writes nothing.
+    expect(codes(await service.recordExitMove(d, id, move, { expectedVersion: 1 }))).toEqual([
+      "version_conflict",
+    ]);
+    expect(await history(w, w.ledger)).toHaveLength(1);
+    const done = ok(await service.recordExitMove(d, id, move, { expectedVersion: 2 }));
+    expect(done.move).toMatchObject({
+      recordId: w.ledger,
+      locationId: studio.id,
+      movedOn: "2026-11-02",
+      reason: "conservation",
+      expectedReturnOn: "2026-12-01",
+      note: "Left on an object exit",
+    });
+    expect(done.exit.version).toBe(3);
+    expect(done.exit.exit.moves).toEqual([{ recordId: w.ledger, moveId: done.move.id }]);
+    expect((await history(w, w.ledger)).map((m) => m.id)).toContain(done.move.id);
+    // Once only, for its own catalogued objects, with known keys.
+    expect(codes(await service.recordExitMove(d, id, move, { expectedVersion: 3 }))).toEqual([
+      "already_moved",
+    ]);
+    expect(
+      codes(
+        await service.recordExitMove(
+          d,
+          id,
+          { recordId: w.lantern, locationId: studio.id },
+          { expectedVersion: 3 },
+        ),
+      ),
+    ).toEqual(["not_an_object"]);
+    expect(
+      codes(
+        await service.recordExitMove(
+          d,
+          id,
+          { ...move, reason: "departure" },
+          { expectedVersion: 3 },
+        ),
+      ),
+    ).toEqual(["invalid_request"]);
+    // Saving the exit keeps its links; they can't be changed or dropped, nor
+    // the exit undone or the moved object taken off it.
+    const asShown = omit(done.exit.exit, "id", "organizationId");
+    const resaved = ok(
+      await service.saveExit(
+        d,
+        id,
+        { ...asShown, notes: "Invented: crated." },
+        {
+          expectedVersion: 3,
+        },
+      ),
+    );
+    expect(resaved.exit.moves).toEqual(done.exit.exit.moves);
+    const left = omit(asShown, "moves");
+    const kept = ok(await service.saveExit(d, id, left, { expectedVersion: 4 }));
+    expect(kept.exit.moves).toEqual(done.exit.exit.moves);
+    const send = (extra: Record<string, unknown>) =>
+      service.saveExit(d, id, { ...left, ...extra }, { expectedVersion: 5 });
+    expect(codes(await send({ moves: [] }))).toEqual(["not_allowed"]);
+    expect(codes(await send({ moves: [{ recordId: w.ledger, moveId: newRecordId() }] }))).toEqual([
+      "not_allowed",
+    ]);
+    expect(codes(await send({ status: "cancelled" }))).toContain("moved");
+    // What the move was made from stays: for a while, and not leaving later.
+    expect(
+      codes(
+        await service.saveExit(
+          d,
+          id,
+          {
+            ...omit(left, "returnBy"),
+            reason: "sale",
+            authorisedBy: { name: "Invented Director" },
+          },
+          { expectedVersion: 5 },
+        ),
+      ),
+    ).toEqual(["moved"]);
+    expect(codes(await send({ exitedOn: "2026-11-05" }))).toEqual(["moved"]);
+    expect(codes(await send({ objects: [{ description: "A tin lantern, dented" }] }))).toContain(
+      "not_an_object",
+    );
+    // A new exit can't bring links of its own.
+    expect(
+      codes(
+        await service.saveExit(
+          d,
+          null,
+          exit(w, { number: "X-9", moves: [{ recordId: w.ledger, moveId: done.move.id }] }),
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["not_allowed"]);
+  });
+
+  it("sends an object leaving for good out as a departure, which storage then checks", async () => {
+    await ready();
+    const w = await world();
+    const { shelf, studio, both } = await shelves(w);
+    const d = at(w.org, both, w.s1);
+    const id = ok(
+      await service.saveExit(
+        d,
+        null,
+        exit(w, {
+          reason: "transfer",
+          returnBy: undefined,
+          authorisedBy: { name: "Invented Director" },
+        }),
+        { expectedVersion: 0 },
+      ),
+    ).exit.id;
+    // A departure goes outside: core's storage rules decide.
+    expect(
+      (
+        await service.recordExitMove(
+          d,
+          id,
+          { recordId: w.ledger, locationId: shelf.id },
+          { expectedVersion: 1 },
+        )
+      ).ok,
+    ).toBe(false);
+    expect(await history(w, w.ledger)).toHaveLength(1);
+    const gone = ok(
+      await service.recordExitMove(
+        d,
+        id,
+        { recordId: w.ledger, locationId: studio.id, movedOn: "2026-11-03", note: "Invented van" },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(gone.move).toMatchObject({
+      reason: "departure",
+      movedOn: "2026-11-03",
+      note: "Invented van",
+    });
+    expect("expectedReturnOn" in gone.move).toBe(false);
+    // An exit's departure is explained: it isn't listed as a loan's.
+    const unexplained = ok(await service.unexplainedLoanMoves(at(w.org, w.cataloger)));
+    expect(unexplained.departures.map((m) => m.id)).not.toContain(gone.move.id);
+    // Not before the exit.
+    const early = await service.saveExit(
+      d,
+      null,
+      exit(w, {
+        number: "X-2",
+        objects: [{ description: "Invented lantern", recordId: w.lantern }],
+      }),
+      { expectedVersion: 0 },
+    );
+    expect(
+      codes(
+        await service.recordExitMove(
+          d,
+          ok(early).exit.id,
+          { recordId: w.lantern, locationId: studio.id, movedOn: "2026-11-01" },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["before_exit"]);
+  });
+
+  it("hides a move of a record the reader can't see, and keeps it when they save", async () => {
+    await ready();
+    const w = await world();
+    const { both } = await shelves(w);
+    const root = at(w.org, folks.root);
+    const far = ok(
+      await service.saveStorageLocation(
+        root,
+        null,
+        { kind: "storage", name: "Invented far shelf", level: 0 },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    const outside = ok(
+      await service.saveStorageLocation(
+        root,
+        null,
+        { kind: "external", name: "Invented far bindery", agentId: w.curator },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    ok(
+      await service.recordMove(root, {
+        recordId: w.onTwo,
+        locationId: far.id,
+        movedOn: "2026-10-01",
+        reason: "placement",
+      }),
+    );
+    const id = ok(
+      await service.saveExit(
+        root,
+        null,
+        exit(w, {
+          objects: [
+            { description: "Invented far object", recordId: w.onTwo },
+            { description: "Invented ledger", recordId: w.ledger },
+          ],
+        }),
+        { expectedVersion: 0 },
+      ),
+    ).exit.id;
+    const farMove = ok(
+      await service.recordExitMove(
+        root,
+        id,
+        { recordId: w.onTwo, locationId: outside.id },
+        { expectedVersion: 1 },
+      ),
+    ).move;
+    const d = at(w.org, both, w.s1);
+    // They can't move it either: it answers as not one of the exit's objects.
+    expect(
+      codes(
+        await service.recordExitMove(
+          d,
+          id,
+          { recordId: w.onTwo, locationId: outside.id },
+          { expectedVersion: 2 },
+        ),
+      ),
+    ).toEqual(["not_an_object"]);
+    const seen = ok(await service.readExit(d, id));
+    expect(seen.exit.moves).toEqual([]);
+    expect(JSON.stringify(seen)).not.toContain(farMove.id);
+    expect(JSON.stringify(ok(await service.exitHistory(d, id)))).not.toContain(farMove.id);
+    ok(
+      await service.saveExit(d, id, omit(seen.exit, "id", "organizationId"), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(ok(await service.readExit(root, id)).exit.moves).toEqual([
+      { recordId: w.onTwo, moveId: farMove.id },
+    ]);
+  });
+});

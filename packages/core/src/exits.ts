@@ -26,7 +26,13 @@
  * temporary exit came back (`returnedOn`); `cancelled` (with notes) when it
  * didn't happen.
  *
- * The move each catalogued object makes in storage is T-168b2's.
+ * **Moves** (T-168b2, D-354 amended). Once an exit is `done`, each
+ * catalogued object may get its move in storage: a `departure` for an exit
+ * for good, or a temporary move with the exit's reason, due back on its
+ * `returnBy` (`exitMove` plans it). `moves` links each such move to the
+ * exit, one per object; only an exit that happened (`done` or `returned`)
+ * has any, and every one names one of its objects' records. Only the
+ * service writes them, in the same save as the move.
  *
  * STAFF ONLY: recipients and notes are donor data (behind `donors.view`),
  * never public.
@@ -44,11 +50,21 @@ import {
   type IntakeObject,
   type IntakeParty,
 } from "./intakes.js";
-import { type Validated } from "./issues.js";
+import { issue, type Validated } from "./issues.js";
 import { isOrganizationId, isSiteId, type OrganizationId, type SiteId } from "./organizations.js";
 import { IssueList, type JsonValue } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
-import { MAX_STORAGE_NOTE_LENGTH, guarded, isIsoDay, readTop, unknownKeys } from "./storage.js";
+import {
+  MAX_STORAGE_NOTE_LENGTH,
+  guarded,
+  isIsoDay,
+  isMoveId,
+  readTop,
+  unknownKeys,
+  type MoveId,
+  type MoveReason,
+  type StorageMove,
+} from "./storage.js";
 
 declare const exitIdBrand: unique symbol;
 export type ExitId = string & { readonly [exitIdBrand]: true };
@@ -69,6 +85,12 @@ export type ExitMethod = (typeof EXIT_METHODS)[number];
 
 export type ExitParty = IntakeParty;
 export type ExitObject = IntakeObject;
+
+/** The move one catalogued object made when it left (T-168b2). */
+export interface ExitMove {
+  readonly recordId: RecordId;
+  readonly moveId: MoveId;
+}
 
 export interface ObjectExit {
   readonly id: ExitId;
@@ -91,6 +113,8 @@ export interface ObjectExit {
   /** The day a temporary exit came back. */
   readonly returnedOn?: string;
   readonly notes?: string;
+  /** The move each catalogued object made when it left; written by the service only. */
+  readonly moves?: readonly ExitMove[];
 }
 
 export const MAX_EXIT_OBJECTS = 500;
@@ -113,14 +137,15 @@ const KEYS = [
   "returnBy",
   "returnedOn",
   "notes",
+  "moves",
 ] as const;
 
 const LIMITS = {
   maxDepth: 3,
-  maxValues: 60 + 5 * MAX_EXIT_OBJECTS,
+  maxValues: 60 + 8 * MAX_EXIT_OBJECTS,
   maxStringLength: MAX_STORAGE_NOTE_LENGTH,
   maxKeyLength: 64,
-  maxTotalChars: 20_000 + (2 * 200 + MAX_STORAGE_NOTE_LENGTH + 100) * MAX_EXIT_OBJECTS,
+  maxTotalChars: 20_000 + (2 * 200 + MAX_STORAGE_NOTE_LENGTH + 200) * MAX_EXIT_OBJECTS,
 } as const;
 
 export function newExitId(): ExitId {
@@ -241,9 +266,142 @@ export function validateExit(input: unknown): Validated<ObjectExit> {
       issues.add(["notes"], "required", "Say why it was cancelled.");
     }
     checkNote(d.notes, ["notes"], "The notes", issues);
+    checkMoves(d.moves, d.objects, left, issues);
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: Object.freeze(view.copy) as unknown as ObjectExit };
   }, "The exit could not be read as plain data.");
+}
+
+/** `moves`: one per catalogued object at most, each naming one, only once it left. */
+function checkMoves(
+  moves: JsonValue | undefined,
+  objects: JsonValue | undefined,
+  left: boolean,
+  issues: IssueList,
+): void {
+  if (moves === undefined) return;
+  if (!Array.isArray(moves)) {
+    issues.add(["moves"], "invalid_moves", "moves is a list of { recordId, moveId }.");
+    return;
+  }
+  const list = moves as readonly JsonValue[];
+  if (list.length > 0 && !left) {
+    issues.add(
+      ["moves"],
+      "moved",
+      "Objects of this exit were moved in storage, so it stays as having happened. Record their return in storage instead.",
+    );
+  }
+  const asObject = (v: JsonValue | undefined): Readonly<Record<string, JsonValue>> | undefined =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+      ? (v as Readonly<Record<string, JsonValue>>)
+      : undefined;
+  const named = new Set<string>();
+  if (Array.isArray(objects)) {
+    for (const o of objects as readonly JsonValue[]) {
+      const id = asObject(o)?.recordId;
+      if (isRecordId(id)) named.add(id);
+    }
+  }
+  const records = new Set<string>();
+  const ids = new Set<string>();
+  list.forEach((value, i) => {
+    const at = ["moves", i];
+    const m = asObject(value);
+    if (m === undefined) {
+      issues.add(at, "invalid_move", "Each move is { recordId, moveId }.");
+      return;
+    }
+    for (const key of Object.keys(m)) {
+      if (key !== "recordId" && key !== "moveId") {
+        issues.add([...at, key], "unknown_property", "Not a property of an exit's move.");
+      }
+    }
+    const recordId = m.recordId;
+    const moveId = m.moveId;
+    if (!isRecordId(recordId)) {
+      issues.add([...at, "recordId"], "invalid_id", "The record is a record ID.");
+    } else if (!named.has(recordId)) {
+      issues.add(
+        [...at, "recordId"],
+        "not_an_object",
+        "A move was recorded for this object; it stays on the exit.",
+      );
+    } else if (records.has(recordId)) {
+      issues.add([...at, "recordId"], "duplicate", "An object has one move out.");
+    } else records.add(recordId);
+    if (!isMoveId(moveId)) {
+      issues.add([...at, "moveId"], "invalid_id", "The move is a move ID.");
+    } else if (ids.has(moveId)) {
+      issues.add([...at, "moveId"], "duplicate", "A move is linked once.");
+    } else ids.add(moveId);
+  });
+}
+
+/** The storage move reason for an exit's reason: `departure` for good, else the same temporary reason. */
+export function exitMoveReason(reason: ExitReason): MoveReason {
+  return isTemporaryExit(reason) ? (reason as MoveReason) : "departure";
+}
+
+/**
+ * The move one catalogued object of a `done` exit makes (T-168b2), before
+ * it has an ID: to `locationId`, on the day it left (or `movedOn`), as
+ * `exitMoveReason` says, due back on `returnBy` for a temporary exit. The
+ * storage log (core's `withMove`) still decides whether it may be made.
+ */
+export function exitMove(
+  exit: ObjectExit,
+  recordId: unknown,
+  locationId: unknown,
+  options: { readonly movedOn?: unknown; readonly note?: unknown } = {},
+): Validated<Omit<StorageMove, "id" | "recordedAt">> {
+  const refuse = (path: string[], code: string, message: string): Validated<never> => ({
+    ok: false,
+    issues: [issue(path, code, message)],
+  });
+  if (exit.status !== "done") {
+    return refuse(["exitId"], "not_done", "Only an exit that happened moves its objects.");
+  }
+  if (!isRecordId(recordId) || !exit.objects.some((o) => o.recordId === recordId)) {
+    return refuse(["recordId"], "not_an_object", "This record isn't one of the exit's objects.");
+  }
+  if ((exit.moves ?? []).some((m) => m.recordId === recordId)) {
+    return refuse(["recordId"], "already_moved", "This object's move out is already recorded.");
+  }
+  const reason = exitMoveReason(exit.reason);
+  const movedOn = options.movedOn === undefined ? exit.exitedOn : options.movedOn;
+  if (!isIsoDay(movedOn)) {
+    return refuse(["movedOn"], "invalid_day", "The day it moved is a day (YYYY-MM-DD).");
+  }
+  if (exit.exitedOn !== undefined && movedOn < exit.exitedOn) {
+    return refuse(["movedOn"], "before_exit", "It can't move out before the exit.");
+  }
+  if (reason !== "departure" && exit.returnBy !== undefined && movedOn > exit.returnBy) {
+    return refuse(
+      ["movedOn"],
+      "after_return_day",
+      "It moves out after the exit's return day: change the exit's return day first.",
+    );
+  }
+  // Moves are read with `records.view`, exits only with `donors.view`: the
+  // default note names no exit (review of T-168b2).
+  const note = options.note === undefined ? "Left on an object exit" : options.note;
+  return {
+    ok: true,
+    value: Object.freeze({
+      organizationId: exit.organizationId,
+      recordId: recordId,
+      // Checked by createStorageMove and withMove, as the note is.
+      locationId: locationId as StorageMove["locationId"],
+      movedOn,
+      reason,
+      ...(reason !== "departure" && exit.returnBy !== undefined
+        ? { expectedReturnOn: exit.returnBy }
+        : {}),
+      // A note that isn't a line is refused by createStorageMove.
+      note: note as string,
+    }),
+  };
 }
 
 /** The records an exit names: its recipient's and authoriser's records and its catalogued objects. */

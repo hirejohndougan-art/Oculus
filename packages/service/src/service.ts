@@ -131,6 +131,7 @@ import {
   type EadExportField,
   type EadExportUnit,
   type EadVersion,
+  type FindingAid,
   type CatalogRecord,
   type Issue,
   type JsonValue,
@@ -680,6 +681,18 @@ export interface FindingAidFile {
   readonly notices: readonly Issue[];
 }
 
+/** A finding aid as a staff PDF (T-152c). */
+export interface FindingAidPrint {
+  readonly pdf: Uint8Array;
+  /** A download name: the top unit's ID, `….pdf`. */
+  readonly fileName: string;
+  /** Units the container list draws, and units the finding aid holds below its top. */
+  readonly units: number;
+  readonly unitsInAll: number;
+  /** As `exportFindingAid`'s. */
+  readonly notices: readonly Issue[];
+}
+
 /** A MARC export (T-135a): the file's bytes, ready to send. */
 export interface MarcFile {
   readonly bytes: Uint8Array;
@@ -928,6 +941,16 @@ export interface RecordService
     recordId: RecordId,
     options?: { readonly version?: unknown },
   ): Promise<ServiceResult<FindingAidFile>>;
+  /**
+   * The same finding aid as `exportFindingAid` reads it, as a printable PDF
+   * for staff (T-152c, D-358): staff-only parts drawn and marked "Staff
+   * only", box and folder numbers in the container list. Drawn after the
+   * read's transaction ends. Refused as `exportFindingAid` is.
+   */
+  printFindingAid(
+    context: ServiceContext,
+    recordId: RecordId,
+  ): Promise<ServiceResult<FindingAidPrint>>;
   /**
    * A MARC 21 record (T-135a, D-291) of an archival unit alone, the
    * collection-level description, for someone who may view it, read as
@@ -5342,6 +5365,85 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       );
     },
 
+    async printFindingAid(context, recordId) {
+      const read = await run(
+        "printFindingAid",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<
+          ServiceResult<{ findingAid: FindingAid; madeAt: string; notices: readonly Issue[] }>
+        > => {
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          try {
+            const found = await staffFindingAid(tx, who, recordId, false);
+            if (!found.ok) return found;
+            const time = now();
+            if (!time.ok) return time;
+            const stored = await readEadSettings(tx, who.organizationId);
+            return {
+              ok: true,
+              value: {
+                findingAid: withEadSettings(
+                  found.value.made.findingAid,
+                  stored?.settings ?? {},
+                  time.value,
+                ),
+                madeAt: time.value,
+                notices: [...found.value.notices, ...found.value.made.notices],
+              },
+            };
+          } catch (error) {
+            if (sqlState(error) === "57014") return exportTimeout();
+            throw error;
+          }
+        },
+      );
+      if (!read.ok) return read;
+      // Drawn outside the transaction, so no connection waits on it (D-358 bounds it).
+      let made: Awaited<ReturnType<typeof import("./deed-pdf-load.js").findingAidPdf>>;
+      try {
+        const { findingAidPdf } = await import("./deed-pdf-load.js");
+        made = await findingAidPdf({
+          findingAid: read.value.findingAid,
+          audience: "staff",
+          madeAt: new Date(read.value.madeAt),
+        });
+      } catch (error) {
+        // Logged, and answered cleanly, as an error inside a transaction is (review of T-152c).
+        try {
+          onError?.(error, "printFindingAid");
+        } catch {
+          // The log's own failure changes nothing.
+        }
+        return cleanError(error);
+      }
+      if (made.pdf.byteLength > MAX_EAD_EXPORT_BYTES) {
+        return refusal(
+          ["recordId"],
+          "too_large",
+          "This finding aid is too big for one file; print a unit lower down.",
+        );
+      }
+      return {
+        ok: true,
+        value: Object.freeze({
+          pdf: made.pdf,
+          fileName: `${String(recordId)}-finding-aid.pdf`,
+          units: made.units,
+          unitsInAll: made.unitsInAll,
+          notices: read.value.notices,
+        }),
+      };
+    },
+
     async exportMarc(context, recordId, exportOptions) {
       return run("exportMarc", context, async (tx, who): Promise<ServiceResult<MarcFile>> => {
         if (!isRecordId(recordId)) {
@@ -6145,7 +6247,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Object exit (T-168b1, D-354).
     ...onDemand<ExitOperations>(
       async () => (await import("./exits.js")).exitOperations(run),
-      ["listExits", "readExit", "saveExit", "exitHistory", "recordExits"],
+      ["listExits", "readExit", "saveExit", "exitHistory", "recordExits", "recordExitMove"],
     ),
     // Read-only API keys (T-162b1, D-350).
     ...onDemand<ApiKeyOperations>(
