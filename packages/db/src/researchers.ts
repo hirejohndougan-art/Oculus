@@ -270,7 +270,7 @@ export async function listResearcherEvents(
 }
 
 // ---------------------------------------------------------------------------
-// Requests and checkouts (T-198b, D-352; migration 0368)
+// Requests and checkouts (T-198b, D-352; migration 0381)
 
 export type StoredCheckoutStatus = "requested" | "out" | "returned" | "cancelled";
 
