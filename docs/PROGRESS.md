@@ -2,6 +2,23 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:50 CT — O7 — S-399 Public forms, blocks and Site Design follow-ups (from S-177's review)
+- Result: merged, not reviewed (branch autopilot/S-399); (6) and (7) split to S-413.
+- What changed: migration 0434 `spent_form_seals` (append-only; the service spends a site form's nonce or the deed form's key in the transaction that stores what it carried, so one-request mode and simultaneous posts can't replay a seal); the deed form's seal has a nonce (forms opened before it ask for a reload once); `nested_form` for a form in a global block (on save; stored ones not drawn); map tile templates: placeholders in the path, a page-nameable origin (checked on save and by the map pages, lenient when stored settings are read); og:image in direct mode with the original's type and size; `PUT /api/sites/:id/theme` removed; gate pages via `pageBodyWith`.
+- Decisions: D-400. Migration 0434 used; D-408 unused (released).
+- Review: independent subagent: no replay path; fixed stored map templates making the System settings unreadable, and a stored global block's form drawn beside the page's own.
+- Gate: targeted: typecheck; site submissions, deed submissions, site and deed form, gate, themes (service, API), map tiles, second-factor email, global blocks, zoom, migrate and fingerprint tests over PostgreSQL; ESLint and Prettier on changed files; build; budgets (admin 528 of 540 KB; one-request start-up 330 of 330). Full gate on GitHub.
+- Note: 0434 sorts after 0429 to 0433 (other batches today): migrate no long-lived database from main until those are on main or released.
+- Next: S-398, then S-413.
+
+## 2026-12-08 12:47 CT — O10 — T-134 Collection assessments
+- Result: merged, not reviewed (branch autopilot/T-134)
+- What changed: assessments of a collection, record or container: who and when, condition (T-018's scale) and notes, housing needs, processing with a percentage, research value, priority, linear feet and items, a valuation; never changed, the newest current. Migration 0432 `collection_assessments`; `@oculus/core/assessments`; db and service on demand; `/api/records/:id/assessments`, `/api/storage/locations/:id/assessments`, `/api/assessments/report` (JSON or CSV), loaded on first use. The valuation only for people who may edit the target (Q-16), never in the "appraised" event an assessment adds. Admin: the Assessments panel on record and container pages, the Assessment report on Reports.
+- Decisions: D-405. Migration 0432 used.
+- Review: independent subagent: no high or medium findings; fixed linear feet such as 0.29 refused, and the report probing every record of a site.
+- Gate: targeted: typecheck; assessments API (9), collection events, lazy routes, migrate, migrate-upgrade and catalog fingerprint tests over PostgreSQL; admin assessments test; ESLint and Prettier on changed files; build and budgets (admin 530 of 540 KB; one-request start-up 330 of 330). The full gate runs on GitHub (S-345). Note: `i18n:check` already fails on main for Person.tsx and Collections.tsx (not this branch's files).
+- Next: photos on an assessment and containers in a report, when wanted.
+
 ## 2026-12-08 12:40 CT — O9 — T-132b Hidden assets in the admin, the Claude connection and the audit trail
 - Result: merged, not reviewed (branch autopilot/T-132b)
 - What changed: the asset screen's "Hide from the public" tick; `update_record`'s `hidden`, a risky call (asked first; connector full access only); the audit trail's `hidden_asset` lines; the trail's `rc` cursor (rights choices) accepted, which it refused before.

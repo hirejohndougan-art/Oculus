@@ -184,6 +184,8 @@ describe("the gate", () => {
     expect(page.statusCode).toBe(403);
     expect(page.body).toContain("This site needs a password");
     expect(page.body).not.toContain("lantern");
+    // The edit bar's marker is taken out, never sent as it is (S-399).
+    expect(page.body).not.toContain("oculus-editor-bar");
     expect(page.headers["content-security-policy"]).toBeDefined();
     const other = await get("/no-such-path", { accept: HTML });
     // The same page but for its hidden return path.
@@ -322,6 +324,7 @@ describe("the gate", () => {
     expect([data.statusCode, data.json()]).toEqual([403, { error: "site_restricted" }]);
     const page = await get("/anything", { accept: HTML });
     expect([page.statusCode, page.body.includes("This site is restricted")]).toEqual([403, true]);
+    expect(page.body).not.toContain("oculus-editor-bar");
     const tried = await unlock(SITE_PASSWORD);
     expect(tried.statusCode).toBe(403);
     expect(tried.body).toContain("This site is restricted");

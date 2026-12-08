@@ -14,6 +14,7 @@ import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";
+import { t } from "../i18n";
 import { useReauthenticated } from "./Reauth";
 import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoles } from "./shared";
 import { when, type Grant, type PersonDetail } from "./types";
@@ -653,8 +654,11 @@ export function Person() {
                 .map((g) => (
                   <div key={g.id}>
                     <Note tone="amber">
-                      {g.requestedByName} asked {when(g.requestedAt)} to make them a system manager.
-                      It waits for another system manager to confirm it, until {when(g.expiresAt)}.
+                      {t("people.grant.waiting", {
+                        name: g.requestedByName,
+                        asked: when(g.requestedAt),
+                        until: when(g.expiresAt),
+                      })}
                     </Note>
                     <div className={styles.actions}>
                       {g.requestedBy === me.userId ? null : (
@@ -665,7 +669,7 @@ export function Person() {
                             setOpen("make-manager");
                           }}
                         >
-                          Confirm…
+                          {t("people.grant.confirm")}
                         </Button>
                       )}
                       <Button
@@ -674,14 +678,14 @@ export function Person() {
                           setOpen(`cancel-grant:${g.id}`);
                         }}
                       >
-                        Cancel the request…
+                        {t("people.grant.cancel")}
                       </Button>
                     </div>
                     {open === `cancel-grant:${g.id}` ? (
                       <Confirm
                         id={`cancel-grant-${g.id}`}
-                        title="Cancel this request?"
-                        confirmLabel="Cancel the request"
+                        title={t("people.grant.cancel_title")}
+                        confirmLabel={t("people.grant.cancel_label")}
                         isDisabled={busy}
                         onCancel={() => {
                           setOpen(undefined);
@@ -695,7 +699,7 @@ export function Person() {
                             await queries.invalidateQueries({
                               queryKey: ["system-manager-requests"],
                             });
-                            return "The request is cancelled. Nothing changed.";
+                            return t("people.grant.cancelled");
                           })
                         }
                       />
@@ -721,7 +725,7 @@ export function Person() {
                     setOpen("ask-manager");
                   }}
                 >
-                  Ask to make a system manager…
+                  {t("people.grant.ask")}
                 </Button>
               )
             ) : (
@@ -739,8 +743,8 @@ export function Person() {
           {open === "ask-manager" ? (
             <Confirm
               id="ask-manager"
-              title="Ask another system manager to confirm?"
-              confirmLabel="Ask"
+              title={t("people.grant.ask_title")}
+              confirmLabel={t("people.grant.ask_label")}
               isDisabled={busy}
               onCancel={() => {
                 setOpen(undefined);
@@ -749,14 +753,11 @@ export function Person() {
                 void act(async () => {
                   await api(`${path}/system-manager-request`, { body: { confirm: true } });
                   await queries.invalidateQueries({ queryKey: ["system-manager-requests"] });
-                  return "Asked. Another system manager confirms it from this page within seven days, and every system manager is told by email.";
+                  return t("people.grant.asked");
                 })
               }
             >
-              <p>
-                They would manage every organization, person and setting on this server. While there
-                is more than one system manager, one asks and another confirms.
-              </p>
+              <p>{t("people.grant.ask_body")}</p>
             </Confirm>
           ) : null}
           {open === "make-manager" ? (
@@ -914,9 +915,9 @@ function describe(error: unknown): string {
     case "second_manager_required":
       return "Another system manager must confirm disabling a system manager.";
     case "ask_another_system_manager":
-      return "While there is another system manager, one asks to make someone a system manager and another confirms it.";
+      return t("people.grant.needs_second");
     case "no_second_system_manager":
-      return "You are the only system manager, so you make them one yourself, with your code.";
+      return t("people.grant.only_one");
     case "cannot_remove":
       return "The first account is always a system manager.";
     case "already_granted":

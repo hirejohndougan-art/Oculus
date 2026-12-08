@@ -23,6 +23,7 @@
       "@oculus/core/marc": ["../core/src/marc.ts"],
       "@oculus/core/researchers": ["../core/src/researchers.ts"],
       "@oculus/core/deaccessions": ["../core/src/deaccessions.ts"],
+      "@oculus/core/assessments": ["../core/src/assessments.ts"],
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],
       "@oculus/core/spreadsheet-import": ["../core/src/spreadsheet-import.ts"],
       "@oculus/core/wizard-drafts": ["../core/src/wizard-drafts.ts"],

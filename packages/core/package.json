@@ -20,6 +20,10 @@
       "types": "./dist/marc.d.ts",
       "import": "./dist/marc.js"
     },
+    "./assessments": {
+      "types": "./dist/assessments.d.ts",
+      "import": "./dist/assessments.js"
+    },
     "./deaccessions": {
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"

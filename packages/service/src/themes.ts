@@ -48,6 +48,7 @@ import {
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePages,
+  formsInGlobals,
   grantPermissions,
   validateTheme,
   validateThemeAdjustments,
@@ -701,6 +702,14 @@ export function themeOperations(run: Runner): ThemeOperations {
       return {
         ok: false,
         issues: result.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
+      };
+    }
+    // A form in a global block is refused when saved, never when read (S-399).
+    const nested = formsInGlobals(result.value);
+    if (nested.length > 0) {
+      return {
+        ok: false,
+        issues: nested.map((i) => issue(["pages", ...i.path], i.code, i.message)),
       };
     }
     const missing = new Set(await recordsNotInOrganization(tx, org, pageRecordIds(result.value)));
