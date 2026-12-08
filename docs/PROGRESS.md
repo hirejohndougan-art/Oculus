@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:17 CT — O2 — T-132a Hidden assets: storage, the public boundary, service and staff API
+- Result: partial: T-132 split into T-132a (merged, branch autopilot/T-132), T-132b (admin switch, connector, change log) and T-132c (the public placeholder); S-192 waits for T-132c.
+- What changed: migration 0425 (`hidden_assets`, `hidden_asset_events`, `public_record_files` without a hidden asset's files); db helpers beside the site showings (no new start-up module); service operations loaded on demand; staff API routes; the search marker counts hidden assets.
+- Decisions: D-391 (migration 0425 reserved on main; 0413 and 0421 released)
+- Review: independent subagent: no leak found; fixed the migration's number (main reached 0422) and the search marker.
+- Gate: targeted: typecheck, Prettier and ESLint on changed files; catalog fingerprints regenerated; migrate, roles, public files, site showings tests with PostgreSQL. The full gate runs on GitHub (S-345).
+- Next: T-132b, T-132c (any builder).
+
 ## 2026-12-08 04:13 CT — O4 — T-179 The wizard framework
 - Result: merged, not reviewed (branch autopilot/T-179)
 - What changed: core `wizard-drafts.ts`; migration 0416 `wizard_drafts` (owner-only, per site, versioned); service and `/api/wizard-drafts` (lazy routes); the admin's `Wizard` screen, `stepsFromTemplate`, Unfinished wizards (`/sites/:id/wizards`, a Wizards item in the sidebar), and the full form taking a wizard's answers.
