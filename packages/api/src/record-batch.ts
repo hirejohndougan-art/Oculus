@@ -865,6 +865,8 @@ export interface BatchBoxPreviewRow {
   readonly applies: boolean;
   /** Whether the person may edit it (a move takes the edit permission for its home site). */
   readonly editable: boolean;
+  /** Out on loan, on exhibition, at a conservator …: never moved by a batch. */
+  readonly away: boolean;
   /** Where it is now ("Archive room › Shelf A › Box 12"), or null when it has never been placed. */
   readonly now: string | null;
 }
@@ -896,7 +898,7 @@ async function readBoxPlaces(
   action: BatchBoxAction,
   containerId: unknown,
   to: unknown,
-): Promise<ServiceResult<{ readonly box: string; readonly to?: string }>> {
+): Promise<ServiceResult<BoxPlaces>> {
   const storage = await service.readStorage(context);
   if (!storage.ok) return storage;
   const byId = new Map(storage.value.locations.map((l) => [l.location.id as string, l.location]));
@@ -904,12 +906,43 @@ async function readBoxPlaces(
   if (box?.container !== true) {
     return refusal(["containerId"], "unknown_container", "There is no such box or container.");
   }
-  if (action === "into") return { ok: true, value: { box: box.id } };
+  // The box and every place inside it (folders in a box): a record there is in the box already.
+  const within = new Set<string>([box.id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const location of byId.values()) {
+      if (
+        location.parentId !== undefined &&
+        within.has(location.parentId) &&
+        !within.has(location.id)
+      ) {
+        within.add(location.id);
+        grew = true;
+      }
+    }
+  }
+  if (action === "into") return { ok: true, value: { box: box.id, within } };
   const place = typeof to === "string" ? byId.get(to) : undefined;
   if (place === undefined || place.id === box.id) {
     return refusal(["to"], "unknown_location", "Choose the place the records go to.");
   }
-  return { ok: true, value: { box: box.id, to: place.id } };
+  return { ok: true, value: { box: box.id, within, to: place.id } };
+}
+
+interface BoxPlaces {
+  readonly box: string;
+  /** The box and every place inside it. */
+  readonly within: ReadonlySet<string>;
+  readonly to?: string;
+}
+
+interface WhereNow {
+  readonly locationId: string;
+  readonly label: string;
+  /** Out on loan, at a conservator, on exhibition …: never rehoused from a batch. */
+  readonly away: boolean;
+  /** The day it got there: a batch move may not be dated before it. */
+  readonly since: string;
 }
 
 /** Where the record is now, as the person may read it: its location ID and path, or null. */
@@ -917,18 +950,24 @@ async function whereNow(
   service: RecordService,
   context: ServiceContext,
   id: RecordId,
-): Promise<ServiceResult<{ readonly locationId: string; readonly label: string } | null>> {
+): Promise<ServiceResult<WhereNow | null>> {
   const read = await service.recordStorage(context, id);
   if (!read.ok) return read;
   const at = read.value.whereabouts;
   return {
     ok: true,
-    value: at === null ? null : { locationId: at.current.id, label: at.currentLabel },
+    value:
+      at === null
+        ? null
+        : { locationId: at.current.id, label: at.currentLabel, away: at.away, since: at.since },
   };
 }
 
-const boxApplies = (action: BatchBoxAction, box: string, now: string | undefined): boolean =>
-  action === "into" ? now !== box : now === box;
+/** Whether the move changes the record: not in the box or inside it (into), in the box itself (out). */
+const boxApplies = (action: BatchBoxAction, places: BoxPlaces, now: WhereNow | null): boolean =>
+  action === "into"
+    ? now === null || !places.within.has(now.locationId)
+    : now?.locationId === places.box;
 
 /**
  * A page of the set's records the person may see, with where each is and
@@ -970,7 +1009,8 @@ export async function previewBatchBox(
       Object.freeze({
         id: listed.id,
         title: read.value.record.title,
-        applies: at.ok && boxApplies(action.value, places.value.box, now?.locationId),
+        applies: at.ok && now?.away !== true && boxApplies(action.value, places.value, now),
+        away: now?.away === true,
         editable: at.ok && read.value.can.edit,
         now: now?.label ?? null,
       }),
@@ -1051,13 +1091,41 @@ export async function applyBatchBox(
       continue;
     }
     const read = await service.readRecord(context, id);
-    const at = read.ok ? await whereNow(service, context, id) : read;
-    if (!at.ok) {
+    if (!read.ok) {
       results.push(notInSet(id) as BatchBoxResult);
       continue;
     }
-    if (!boxApplies(action.value, places.value.box, at.value?.locationId)) {
+    const at = await whereNow(service, context, id);
+    if (!at.ok) {
+      results.push({ id, outcome: "refused", issues: at.issues });
+      continue;
+    }
+    if (!boxApplies(action.value, places.value, at.value)) {
       results.push({ id, outcome: "unchanged" });
+      continue;
+    }
+    if (at.value?.away === true) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [
+          issue(["id"], "away", "This record is away (on loan, on show …): move it on its own."),
+        ],
+      });
+      continue;
+    }
+    if (at.value !== null && movedOn < at.value.since) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [
+          issue(
+            ["movedOn"],
+            "before_last_move",
+            "This record moved after that day: give a later day.",
+          ),
+        ],
+      });
       continue;
     }
     const moved = await service.recordMove(context, {

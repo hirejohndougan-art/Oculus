@@ -121,13 +121,14 @@ async function place(name: string, extra: Record<string, unknown> = {}, org = w.
 const box = (name: string, parentId: string) =>
   place(name, { level: 2, parentId, container: true, containerType: "Box", indicator: name });
 
-async function moveTo(recordId: string, locationId: string) {
+async function moveTo(recordId: string, locationId: string, extra: Record<string, unknown> = {}) {
   ok(
     await w.service.recordMove(root(), {
       recordId,
       locationId,
       movedOn: "2026-11-01",
       reason: "placement",
+      ...extra,
     }),
   );
 }
@@ -306,5 +307,53 @@ describe("batch moving into a box (T-147c2b)", () => {
     });
     expect((applied.json.results as Result[])[0]?.outcome).toBe("refused");
     expect(await whereIs(one)).toBeUndefined();
+  });
+
+  it("leaves records inside the box, away or moved later alone (review)", async () => {
+    const room = await place("Invented Review Room");
+    const b = await box("Box 25", room);
+    const folder = await place("Folder 1", {
+      level: 3,
+      parentId: b,
+      container: true,
+      containerType: "Folder",
+      indicator: "1",
+    });
+    const lab = await place("Invented Conservation Lab");
+    const inFolder = (await makeObject(w, w.a, w.a1, "Invented lantern in a folder")).id;
+    const away = (await makeObject(w, w.a, w.a1, "Invented lantern at the lab")).id;
+    const later = (await makeObject(w, w.a, w.a1, "Invented lantern moved later")).id;
+    await moveTo(inFolder, folder);
+    await moveTo(away, room);
+    await moveTo(away, lab, {
+      movedOn: "2026-11-02",
+      reason: "conservation",
+      expectedReturnOn: "2027-01-01",
+    });
+    await moveTo(later, room, { movedOn: "2026-11-20" });
+    const setId = await makeSet("cataloger", [inFolder, away, later]);
+    const preview = await call(`/api/sets/${setId}/batch-box/preview`, "cataloger", {
+      action: "into",
+      containerId: b,
+    });
+    const rows = preview.json.rows as (Row & { away: boolean })[];
+    expect(rows.map((r) => r.applies)).toEqual([false, false, true]);
+    expect(rows.map((r) => r.away)).toEqual([false, true, false]);
+    const applied = await call(`/api/sets/${setId}/batch-box/apply`, "cataloger", {
+      action: "into",
+      containerId: b,
+      movedOn: "2026-11-10",
+      records: [inFolder, away, later],
+    });
+    const results = applied.json.results as Result[];
+    expect(results.map((r) => r.outcome)).toEqual(["unchanged", "refused", "refused"]);
+    expect(results.map((r) => r.issues?.[0]?.code)).toEqual([
+      undefined,
+      "away",
+      "before_last_move",
+    ]);
+    expect(await whereIs(inFolder)).toBe(folder);
+    expect(await whereIs(away)).toBe(lab);
+    expect(await whereIs(later)).toBe(room);
   });
 });
