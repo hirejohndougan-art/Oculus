@@ -38,11 +38,26 @@ export interface CleanupRunnerOptions {
   readonly firstAfterMs?: number;
   /** The cleanup itself (tests); default `runCleanup`. */
   readonly clean?: typeof runCleanup;
+  /**
+   * The reading room's forgetting pass (T-198d, D-364): visits and finished
+   * checkouts past each organization's period become counts without names.
+   * Default: the real one when `clean` is the default too (a test giving
+   * its own cleanup gives this too, or none runs). Loaded on first use, so
+   * one-request start-up loads no module more (D-273).
+   */
+  readonly forget?: (db: Queryable) => Promise<unknown>;
+}
+
+async function forgetReadingRoomNames(db: Queryable): Promise<unknown> {
+  const { forgetOldReadingRoomNames } = await import("@oculus/db/researchers");
+  return forgetOldReadingRoomNames(db);
 }
 
 export function startCleanup(options: CleanupRunnerOptions): CleanupRunner {
   const { db, log } = options;
   const clean = options.clean ?? runCleanup;
+  const forget =
+    options.forget ?? (options.clean === undefined ? forgetReadingRoomNames : undefined);
   const intervalMs = options.intervalMs ?? CLEANUP_EVERY_MS;
   const firstAfterMs = options.firstAfterMs ?? CLEANUP_FIRST_AFTER_MS;
   // A zero or odd interval would run it back to back against the database.
@@ -76,6 +91,12 @@ export function startCleanup(options: CleanupRunnerOptions): CleanupRunner {
       if (total > 0) record({ event: "cleanup", code: String(total) });
     } catch (error) {
       record({ event: "service_error", operation: "cleanup", ...redactedError(error) });
+    }
+    if (forget === undefined) return;
+    try {
+      await forget(db);
+    } catch (error) {
+      record({ event: "service_error", operation: "reading_room_forget", ...redactedError(error) });
     }
   };
   /** Starts a run unless one is going; either way, the run going now. */

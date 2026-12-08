@@ -1769,7 +1769,7 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     sequences: "18016999256a4670b25a2e9caf92dc056066578260e517c86bf2f412b1b1c89a",
   },
   "0398_reading_room_retention.sql": {
-    file: "e7187c4e9999657f04f543c64769053ca56fee0acc0b3a2716e80462ae559ec8",
+    file: "a8a4b3ab2b69c443f16325a12614928111d043abd79dd4b81f4bceb2779ea34d",
     tables: "9d4f5a222e3e2fe0dcafed6a91cc186a11e3f1f8907fcf45d455430d33be0e27",
     columns: "04dcae787d63aac81ac50ad7efdae86947a2702076e74a642c2e41092b46a2c1",
     constraints: "2787c4e55c97dcaec794f22a3f9e9623c1068cbadbd6403edb1e6eb18e0a95a2",

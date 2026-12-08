@@ -11,7 +11,7 @@
 -- key: a count outlives a record deleted later (it then reads as "a record
 -- deleted since").
 --
--- The cleanup (sessions.ts `runCleanup`) turns visits and finished
+-- The hourly cleanup (api cleanup-runner.ts) turns visits and finished
 -- checkouts (returned or cancelled) older than the period into counts and
 -- deletes them, in batches. For that the writer may now delete a checkout,
 -- but the guard below lets it delete only a finished one past its

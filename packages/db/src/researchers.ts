@@ -469,7 +469,7 @@ export async function forgetOldReadingRoomNames(
   organizationId?: string,
 ): Promise<{ readonly visits: number; readonly checkouts: number }> {
   if (organizationId !== undefined && !isId(organizationId)) return { visits: 0, checkouts: 0 };
-  const one = organizationId === undefined ? null : organizationId;
+  const one = organizationId ?? null;
   const visits = await db.rows<{ n: number }>(sql`
     WITH due AS (
       SELECT v.organization_id, v.id FROM public.researcher_visits v
