@@ -57,6 +57,16 @@ export const MAX_PUBLIC_FINDING_AID_UNITS = 1_000;
 /** The most units a staff finding aid holds. */
 export const MAX_STAFF_FINDING_AID_UNITS = 2_000;
 
+/**
+ * The most filed items (objects, D-373) a public finding aid writes besides
+ * its units (S-379): each is one public read, so past this the rest are left
+ * out with a note, never the whole export refused. Units are always kept.
+ */
+export const MAX_PUBLIC_FINDING_AID_ITEMS = 300;
+
+/** The most filed items a staff finding aid writes (S-379); the rest are left out with a note. */
+export const MAX_STAFF_FINDING_AID_ITEMS = 500;
+
 const NOT_AVAILABLE: readonly Issue[] = Object.freeze([
   Object.freeze({ path: [], code: "not_available", message: "No such public finding aid." }),
 ]);
@@ -78,6 +88,8 @@ export interface PublicFindingAidOptions {
   readonly clock?: () => number;
   /** The top unit alone, for a collection-level MARC record (T-135a). */
   readonly topOnly?: boolean;
+  /** The most filed items written (`MAX_PUBLIC_FINDING_AID_ITEMS` by default, S-379; lower in tests). */
+  readonly maxItems?: number;
 }
 
 /** How long one public finding aid may take to read, in all (T-059b review). */
@@ -127,6 +139,13 @@ export async function readPublicFindingAid(
       issues: [{ path: [], code: "invalid_options", message: "Give { baseUrl, timeLimitMs? }." }],
     };
   }
+  const maxItems = Math.max(
+    0,
+    Math.min(
+      MAX_PUBLIC_FINDING_AID_ITEMS,
+      Math.floor(options.maxItems ?? MAX_PUBLIC_FINDING_AID_ITEMS),
+    ),
+  );
   const listed = await listPublicFindingAidUnits(
     options.staffDb,
     organizationId,
@@ -134,6 +153,7 @@ export async function readPublicFindingAid(
     rootId,
     timeLimitMs,
     options.topOnly === true ? 0 : 64,
+    maxItems,
   );
   if (listed === null) return { ok: false, issues: NOT_AVAILABLE };
   return db.transaction(async (tx) => {
@@ -240,9 +260,35 @@ export async function readPublicFindingAid(
       });
     }
     const made = findingAidFromUnits(rootId, units, { audience: "public", fileId: rootId });
-    return made.ok
-      ? { ok: true, value: { ...made.value, settings: listed.settings ?? {} } }
-      : { ok: false, issues: NOT_AVAILABLE };
+    if (!made.ok) return { ok: false, issues: NOT_AVAILABLE };
+    const notices =
+      listed.itemsLeftOut === true
+        ? [
+            ...made.value.notices,
+            {
+              path: [],
+              code: "items_left_out",
+              message: `Only the first ${String(maxItems)} filed items are listed; the rest were left out.`,
+            },
+          ]
+        : made.value.notices;
+    // What was left out is said in the file itself, too (S-379).
+    const findingAid = listed.itemsLeftOut
+      ? {
+          ...made.value.findingAid,
+          header: {
+            ...made.value.findingAid.header,
+            notes: [
+              ...made.value.findingAid.header.notes,
+              `Only the first ${String(maxItems)} filed items are listed; the rest were left out.`,
+            ],
+          },
+        }
+      : made.value.findingAid;
+    return {
+      ok: true,
+      value: { ...made.value, findingAid, notices, settings: listed.settings ?? {} },
+    };
   });
 }
 
@@ -331,15 +377,26 @@ async function listPublicFindingAidUnits(
   timeLimitMs: number,
   /** How deep below the top unit to walk: 0 for the top unit alone (T-135a's MARC record). */
   maxDepth: number,
-): Promise<{ tooMany?: boolean; units?: UnitRow[]; settings?: EadSettings } | null> {
+  maxItems: number,
+): Promise<{
+  tooMany?: boolean;
+  units?: UnitRow[];
+  itemsLeftOut?: boolean;
+  settings?: EadSettings;
+} | null> {
   return staffDb.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
-    const rows = await tx.rows<{ id: string; parent_id: string | null; level: string }>(sql`
-      -- Units, and the items (objects) filed in them as item-level
-      -- components (S-373d, D-373); an object holds nothing.
+    const rows = await tx.rows<{
+      id: string;
+      parent_id: string | null;
+      level: string;
+      depth: number;
+    }>(sql`
+      -- Units only: an object (an item filed in a unit, D-373) holds
+      -- nothing, so the walk goes on only through units; items are read below.
       WITH RECURSIVE tree(id, parent_id, level, depth) AS (
         SELECT r.id, NULL::uuid, r.level, 0
         FROM public.records r
@@ -347,25 +404,53 @@ async function listPublicFindingAidUnits(
           AND r.kind = 'archival_unit' AND r.site_id = ${siteId}::uuid
           AND public.record_public_on_site(r, ${siteId}::uuid)
         UNION ALL
-        SELECT c.id, c.parent_id, coalesce(c.level, 'item'), tree.depth + 1
+        SELECT c.id, c.parent_id, c.level, tree.depth + 1
         FROM tree
         JOIN public.records c
           ON c.organization_id = ${organizationId}::uuid AND c.parent_id = tree.id
-        WHERE c.kind IN ('archival_unit', 'object') AND c.site_id = ${siteId}::uuid
+        WHERE c.kind = 'archival_unit' AND c.site_id = ${siteId}::uuid
           AND public.record_public_on_site(c, ${siteId}::uuid)
           AND tree.depth < ${maxDepth}::int
       )
       -- At most one unit more than the limit is walked at all.
       , limited AS (SELECT * FROM tree LIMIT ${MAX_PUBLIC_FINDING_AID_UNITS + 1})
-      SELECT id::text, parent_id::text, level FROM limited ORDER BY depth, id`);
+      SELECT id::text, parent_id::text, level, depth FROM limited ORDER BY depth, id`);
     if (rows.length === 0) return null;
     if (rows.length > MAX_PUBLIC_FINDING_AID_UNITS) return { tooMany: true };
+    // Items filed in those units (S-379): the first `MAX_PUBLIC_FINDING_AID_ITEMS`
+    // in order, one more read to tell whether any were left out. A top-only
+    // read (the MARC record) takes none.
+    const unitIds = rows.map((r) => r.id);
+    const itemRows =
+      maxDepth === 0
+        ? []
+        : await tx.rows<{ id: string; parent_id: string }>(sql`
+            SELECT c.id::text AS id, c.parent_id::text AS parent_id
+            FROM public.records c
+            WHERE c.organization_id = ${organizationId}::uuid
+              AND c.parent_id = ANY(${unitIds}::uuid[])
+              AND c.kind = 'object' AND c.site_id = ${siteId}::uuid
+              AND public.record_public_on_site(c, ${siteId}::uuid)
+            ORDER BY c.parent_id, c.id
+            LIMIT ${maxItems + 1}::int`);
+    const itemsLeftOut = itemRows.length > maxItems;
+    const depthOf = new Map(rows.map((r) => [r.id, r.depth]));
+    const items = itemRows.slice(0, maxItems).map((r) => ({
+      id: r.id,
+      parent_id: r.parent_id,
+      level: "item",
+      depth: (depthOf.get(r.parent_id) ?? 0) + 1,
+    }));
+    const all = [...rows, ...items].sort(
+      (a, b) => a.depth - b.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
     // The organization's EAD settings (S-071b): the header's codes and name,
     // which every export carries; read here because the public reader has
     // no privilege on the organization's row.
     const stored = await readEadSettings(tx, organizationId);
     return {
-      units: rows.map((r) => ({ id: r.id, parentId: r.parent_id, level: r.level })),
+      units: all.map((r) => ({ id: r.id, parentId: r.parent_id, level: r.level })),
+      itemsLeftOut,
       settings: stored?.settings ?? {},
     };
   });
@@ -401,7 +486,7 @@ export async function findingAidUnitIds(
       SELECT c.id, c.parent_id, c.site_id, tree.depth + 1
       FROM tree JOIN public.records c
         ON c.organization_id = ${organizationId}::uuid AND c.parent_id = tree.id
-      WHERE c.kind IN ('archival_unit', 'object') AND c.site_id IS NOT DISTINCT FROM tree.site_id
+      WHERE c.kind = 'archival_unit' AND c.site_id IS NOT DISTINCT FROM tree.site_id
         AND tree.depth < 64
     )
     SELECT id::text, parent_id::text, depth FROM tree ORDER BY depth, id LIMIT ${max}`);
@@ -412,6 +497,41 @@ export async function findingAidUnitIds(
       ...(r.parent_id === null ? {} : { parentId: r.parent_id as RecordId }),
       depth: r.depth,
     }));
+}
+
+/**
+ * The items (objects, D-373) filed directly in `units`, on the same site as
+ * their unit, at most `MAX_STAFF_FINDING_AID_ITEMS` (S-379): `leftOut` when
+ * there were more. Nothing is checked for the person here; the service
+ * checks each item. Run inside the caller's transaction.
+ */
+export async function findingAidItemIds(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  units: readonly FindingAidUnitRow[],
+  limit: number = MAX_STAFF_FINDING_AID_ITEMS,
+): Promise<{ readonly items: readonly FindingAidUnitRow[]; readonly leftOut: boolean }> {
+  if (!isOrganizationId(organizationId) || units.length === 0) return { items: [], leftOut: false };
+  const max = Math.max(1, Math.min(MAX_STAFF_FINDING_AID_ITEMS, Math.floor(limit)));
+  const ids = units.map((u) => u.id);
+  const rows = await tx.rows<{ id: string; parent_id: string }>(sql`
+    SELECT c.id::text AS id, c.parent_id::text AS parent_id
+    FROM public.records c
+    JOIN public.records p ON p.organization_id = c.organization_id AND p.id = c.parent_id
+    WHERE c.organization_id = ${organizationId}::uuid AND c.parent_id = ANY(${ids}::uuid[])
+      AND c.kind = 'object' AND c.site_id IS NOT DISTINCT FROM p.site_id
+    ORDER BY c.parent_id, c.id
+    LIMIT ${max + 1}::int`);
+  const depthOf = new Map(units.map((u) => [u.id as string, u.depth]));
+  const items = rows
+    .slice(0, max)
+    .filter((r) => isRecordId(r.id) && isRecordId(r.parent_id))
+    .map((r) => ({
+      id: r.id as RecordId,
+      parentId: r.parent_id as RecordId,
+      depth: (depthOf.get(r.parent_id) ?? 0) + 1,
+    }));
+  return { items, leftOut: rows.length > max };
 }
 
 // ---------------------------------------------------------------------------

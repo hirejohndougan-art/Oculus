@@ -24,6 +24,7 @@ Once the build is finished, bug, security and efficiency checks are done togethe
 - **Results** go in [SHARED-HOSTING.md](SHARED-HOSTING.md): the baseline, each fix's before-and-after numbers, and what the hosted site showed.
 
 ## Waiting for review
+- [ ] S-315, S-379, S-396 (part) · batch S5 (Sonnet builder, Opus review). Look at: `siteAbilities.edit` against what updateRecord requires; the finding-aid item caps; the restricted top-level query's cost · autopilot/J1-S5 · not risky · 2026-12-08 12:45 CT
 - [ ] T-139a1 · Other languages, groundwork: `@oculus/core/i18n` (ICU MessageFormat subset on `Intl`, `translate`, `catalogProblems`, language choice and right to left), the English catalog, the admin's `t()`, and the untranslated-words count (`scripts/i18n-literals.mjs`, `i18n-literals.json`, part of the gate), D-387 · autopilot/T-139a · not risky by itself (input: `Accept-Language`, not yet wired to a request) · O4, 2026-12-08 · independent check: no hole; fixed: Windows paths, more literal forms, date-only values, own value names, tags, right-to-left list; open: S-397
 - [ ] T-138g · People and places: the "Add a person" wizard (draft agent through `POST /api/records`, duplicate check through the Authorities search) and public `/people` and `/places` (Browse with a kind filter: `listShownOnSite`/`countShownOnSite` `kinds`), D-386 · autopilot/T-138g · risky (public pages; staff-only details of people) · O4, 2026-12-08 · independent check: safe; fixed: the name step answered by the surname; open: S-396 (cost on very large sites)
 

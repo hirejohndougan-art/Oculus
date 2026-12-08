@@ -10,6 +10,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: targeted: typecheck; account-enrol (db), sign-in password (api), SetUpFromAccount and MoveToAuthenticator (admin) tests; ESLint and Prettier on changed files; build; budgets (330 of 330 modules, admin 527 of 540 KB). Note: `npm run i18n:check` fails on main before this merge for packages/admin/src/people/Person.tsx (96 of 88, from S-290), not from O6's files.
 - Next: none for O6.
 
+## 2026-12-08 12:45 CT — batch S5 (Sonnet, Opus review) — S-315, S-379, S-396 (part); S-394 not built
+- Result: merged, not reviewed (branch autopilot/J1-S5).
+- What changed: Collections screen follow-ups (S-315); finding aids cap filed items with a note (S-379); people and places pages under a time limit (S-396, part). S-394 left for an Opus run.
+- Review: Opus read the collections query change; typecheck after merging main (the builder's last edits were checked package by package only).
+- Gate: typecheck; 89 tests in the changed areas; budgets (start-up 330 of 330). Full gate on GitHub.
+- Usage: about 183,000 tokens (Sonnet).
+
 ## 2026-12-08 12:24 CT — O6 — S-368, S-369 Sync: a copy's field links stay within the set; a deletion that arrives is agreed
 - Result: merged, not reviewed (branch autopilot/S-368)
 - What changed: `PUT /api/sync/records/:id` refuses a copy whose fields link to records outside the key's set unless the record here already links to them (`outside_set`); a deletion that arrives takes the record out of the key's set here (a kept draft at once, a published one after its withdrawal) and answers DELETED_HASH, so the puller agrees and the plan lists it as left
@@ -2006,7 +2013,6 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Next: the next not-started task
 
 
-
 ## 2026-11-30 17:47 CT — F4 — S-101a and S-096b (built; Stage 2b)
 - Result: built, not reviewed (two tasks, for the merge trains)
 - What changed: S-101a (integrate-S-101a): tests only, 8 added, for S-081's review: each streaming route hands its deadline and release to the reply, a staff download's count is freed when the service throws or the request is cut off, bursts on an accession's files and a site's logo, and the server's catch before a reply is taken over. S-096b (autopilot/S-096b a3862064, on integrate-S-096a): the record read carries the mark of an unconfirmed imported staff-only unit (or a unit under one) for people who may edit or publish it; the edit screen says so and Publish asks before it sends the confirmation.
@@ -2141,7 +2147,6 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: n/a (Stage 2b: the trains merge, review later)
 - Gate: not run; see the line for the tests run
 - Next: the next not-started task
-
 
 
 ## 2026-11-30 17:28 CT — W19 — T-084a Site Design: the screen, and its Themes and Theme settings tabs (review stopped by Stage 2b)
