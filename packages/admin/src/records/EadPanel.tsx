@@ -11,6 +11,11 @@ export function eadUrl(recordId: string, version: "ead2002" | "ead3"): string {
   return `/api/records/${encodeURIComponent(recordId)}/ead?version=${version}`;
 }
 
+/** The staff finding aid PDF's address (T-152c). */
+export function findingAidPdfUrl(recordId: string): string {
+  return `/api/records/${encodeURIComponent(recordId)}/finding-aid.pdf`;
+}
+
 /** The staff MARC export's address for a format (T-135a): this unit alone, as a collection-level record. */
 export function marcUrl(recordId: string, format: "marcxml" | "mrc"): string {
   return `/api/records/${encodeURIComponent(recordId)}/marc?format=${format}`;
@@ -33,6 +38,10 @@ export function EadPanel(props: { recordId: string }) {
         {" · "}
         <a className={styles.downloadLink} href={eadUrl(props.recordId, "ead3")} download>
           Download EAD3
+        </a>
+        {" · "}
+        <a className={styles.downloadLink} href={findingAidPdfUrl(props.recordId)} download>
+          Download a printable PDF
         </a>
       </p>
       <p className={styles.meta}>

@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 21:57 CT — E3 — T-168b2, T-152a to T-152c
+- Result: merged, not reviewed (batch autopilot/E3-batch5)
+- What changed: T-168b2: an object exit's catalogued objects get their storage move (departure, or a temporary move due back), linked from the exit in one save. T-152a to T-152c: a printable finding aid PDF, public at /records/:id/finding-aid.pdf (published parts only, cached by a running server) and for staff at /api/records/:id/finding-aid.pdf (staff-only parts marked), linked from the EAD panel; T-152d (the public page's link) waits for the page builder; S-353 filed.
+- Decisions: D-354 amended; D-358
+- Review: independent reviews of T-168b2, T-152a/b and T-152c; every finding fixed or written down in the decisions
+- Gate: full `npm run gate` couldn't pass here: its ESLint step runs out of memory on the whole tree (S-350, same on main's CI). Ran instead: typecheck (all workspaces), ESLint and Prettier on every changed file, and the tests for what changed (core exits, service exits, loans, storage, intakes, finding-aid-pdf, report-pdf, api ead, public OpenAPI, lazy routes, admin records: all passed). Baseline unchanged.
+- Next: E3 continues with the next ready task in its sections.
+
 ## 2026-12-07 20:27 CT — J1 chat — S-349 Settings button straight to settings
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: the cog opens System settings directly (a site's manager: that site's settings); each site's own settings from System settings › Sites

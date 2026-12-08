@@ -11,6 +11,10 @@
  *   again. A stale version is `412`.
  * - `GET /api/exits/:id/history`: `{ versions }`, oldest first.
  * - `GET /api/records/:id/exits`: `{ exits }` naming the record.
+ * - `POST /api/exits/:id/moves` `{ move: { recordId, locationId, movedOn?,
+ *   note? } }` with `If-Match`: one catalogued object's move out of a done
+ *   exit, and the exit's link to it (T-168b2). `201` `{ move, exit }`, the
+ *   exit's new `ETag`.
  */
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
@@ -111,6 +115,25 @@ export function exitApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return { versions: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/exits/:id/moves",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["move"], reply);
+        if (extra) return extra;
+        const result = await service.recordExitMove(context, idOf(request), body.move, {
+          expectedVersion,
+        });
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(201).header("etag", tag(result.value.exit.version));
+        return result.value;
       }),
     },
     {
