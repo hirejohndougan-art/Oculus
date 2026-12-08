@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:36 CT — O2 — S-226, S-228 Leftovers of a killed or cut-off backup
+- Result: merged, not reviewed (branch autopilot/S-228, with autopilot/S-226)
+- What changed: a new backup or restore workspace removes a killed run's day-old private folder (own names only, never links, own account); a backup that can't stamp its heartbeat for 7 minutes from its claim, or finds its run closed, aborts and is recorded `heartbeat_lost`; each run writes its file's name on its row before making it and later runs adopt a killed run's finished file by that name; the Backups tab explains `heartbeat_lost`.
+- Decisions: D-381
+- Review: independent subagent, twice: S-226 safe; fixed adoption by time (could take another install's file in a shared `~/oculus-backups` and delete it later) and the give-up clock starting after the clean-up. Filed S-392 (two installs sharing one backup folder).
+- Gate: targeted: typecheck, Prettier and ESLint on changed files, backup connection, scheduled backups (db, api) and backup download tests with PostgreSQL. The full gate runs on GitHub (S-345).
+- Next: S-227 (O2).
+
 ## 2026-12-08 03:50 CT — batch S3 (Sonnet, Opus review) — S-243, S-268 (part), T-192c (part), S-127 (not built)
 - Result: merged, not reviewed (branch autopilot/J1-S3).
 - What changed: the icon drawings load only for the icon route and the home banner (S-243); saxes loads on the first XML read (S-268, part); public search sorts by number, measurement and duration fields (T-192c, part). S-127 left: fonts and shaping it needs are out of reach (see its entry).
