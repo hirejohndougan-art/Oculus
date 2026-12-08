@@ -233,7 +233,8 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
   const mapSlot = Object.getOwnPropertyDescriptor(input, "mapTiles");
   if (mapSlot !== undefined) {
     const value: unknown = "value" in mapSlot ? mapSlot.value : undefined;
-    mapTiles = value === null ? null : checkMapTiles(value, ["mapTiles"], issues);
+    // Read leniently (S-399): the origin rule is checked when saved.
+    mapTiles = value === null ? null : checkMapTiles(value, ["mapTiles"], issues, false);
   }
   // The two-step rule (T-104a): one of a closed list of words, or (S-309)
   // a list of allowed methods, never empty.

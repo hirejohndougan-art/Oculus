@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0433_person_language.sql";
+export const CATALOG_DETAIL_MIGRATION = "0434_spent_form_seals.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -168,6 +168,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "99aff17166f1eff0",
     site_visitor_unlocks: "4b81f17fdda49d15",
     sites: "e7cd749820df0b8d",
+    spent_form_seals: "ab72996e8f988b44",
     storage_container_profiles: "da3189f848f91de3",
     storage_levels: "cfbea7888a517767",
     storage_locations: "7235fea075ee997d",
@@ -352,6 +353,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "0fdb31d7a899c033",
     site_visitor_unlocks: "b148147140c96eaa",
     sites: "14e18096417ca7c1",
+    spent_form_seals: "1c7e510299dc0bcf",
     storage_container_profiles: "840b9082a268e798",
     storage_levels: "74e4c8dd5c8dfbc2",
     storage_locations: "17885f990dd57d88",
@@ -536,6 +538,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "afee0d5554eeaf91",
     site_visitor_unlocks: "442be5443fcd19f0",
     sites: "0bdc18d6eda6ca07",
+    spent_form_seals: "d0c339c3622ae727",
     storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
     storage_locations: "9f64debbc7917fcd",
@@ -718,6 +721,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "1ab2c0e94d50f33a",
     site_visitor_unlocks: "9768e6a048f2eacf",
     sites: "866b33086a7fb71c",
+    spent_form_seals: "a0e938010268a6a6",
     storage_container_profiles: "19be3922b95e2298",
     storage_levels: "45f1a40b79127397",
     storage_locations: "c1060c55f7459e4f",
@@ -977,6 +981,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes_next_version: "f3f00199f5e417c3",
     site_visitor_unlocks_check_new: "fedf62876be96cf0",
     site_visitor_unlocks_fixed: "6a4bbc4dd0ad0bda",
+    spent_form_seals_kept: "72d4c6b93c87350a",
     storage_moves_guard: "19bf1f2c6472293c",
     storage_versioned_guard: "e0e8eb5274b328fa",
     stored_content_kept: "411a5693064ab2a6",
@@ -1135,6 +1140,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_themes: "4e7f20f6f694d9a7",
     site_visitor_unlocks: "35dc792e7209bb84",
     sites: "e0c63a73d7d6ad84",
+    spent_form_seals: "3e4e637c576a23c7",
     storage_container_profiles: "c59ec715704b3232",
     storage_levels: "6e17969e8a6789e3",
     storage_locations: "715ee10f81f8ef6e",

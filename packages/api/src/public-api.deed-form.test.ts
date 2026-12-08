@@ -388,25 +388,42 @@ describe("sending the form", () => {
   });
 
   it("takes at most five forms an hour from one address", async () => {
-    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    // Each form its own opening: a seal signs one form (S-399, D-400).
+    const seals: string[] = [];
+    for (let i = 0; i < 8; i++)
+      seals.push(sealOf((await page(`/deed-of-gift/${templateId}`)).body));
     now += 20_000;
     const codes: number[] = [];
     for (let i = 0; i < 6; i++) {
-      codes.push((await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.9")).statusCode);
+      codes.push(
+        (await post(`/deed-of-gift/${templateId}`, good(seals[i] ?? ""), "203.0.113.9")).statusCode,
+      );
     }
     expect(codes).toEqual([200, 200, 200, 200, 200, 429]);
-    const last = await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.9");
+    const last = await post(`/deed-of-gift/${templateId}`, good(seals[6] ?? ""), "203.0.113.9");
     expect(last.body).toContain("Too many forms have been sent from here");
     // Another address is still taken.
-    expect((await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.10")).statusCode).toBe(
+    expect(
+      (await post(`/deed-of-gift/${templateId}`, good(seals[7] ?? ""), "203.0.113.10")).statusCode,
+    ).toBe(200);
+  });
+
+  it("signs one form per seal: the same post again is refused, storing nothing (S-399)", async () => {
+    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    now += 20_000;
+    expect((await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.30")).statusCode).toBe(
       200,
     );
+    const again = await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.31");
+    expect(again.statusCode).toBe(422);
+    expect(again.body).toContain("This form has been signed and sent already.");
   });
 });
 
 describe("the donor's emailed copy (T-067f4b)", () => {
   it("is queued after a form with an address is taken, with the fixed PDF, and not without one", async () => {
     const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    const second = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
     now += 20_000;
     copies.length = 0;
     const taken = await post(
@@ -431,7 +448,7 @@ describe("the donor's emailed copy (T-067f4b)", () => {
     // The mail message accepts it as it is.
     expect(renderDeedCopy(copy).attachments).toHaveLength(1);
     // No address given: nothing queued.
-    const none = await post(`/deed-of-gift/${templateId}`, good(seal), "198.51.100.41");
+    const none = await post(`/deed-of-gift/${templateId}`, good(second), "198.51.100.41");
     expect(none.statusCode).toBe(200);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(copies).toHaveLength(1);
