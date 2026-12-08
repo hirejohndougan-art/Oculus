@@ -65,6 +65,8 @@ import {
   PATH_SITE_HEADER,
   STATIC_MARK_HEADER,
   CARD_COPY_HEADER,
+  cardCopiesDir,
+  clearCardCopies,
   VERSIONED_CACHE_CONTROL,
   pathSiteMark,
   staticMarkOf,
@@ -341,6 +343,30 @@ export async function requestBodyFile(
  * (S-186a, D-254, `staticMarkOf`).
  */
 export async function answerWithServer(
+  app: FastifyInstance,
+  paths: PathSites | undefined,
+  route: PathRoute,
+  method: string,
+  request: CgiRequest,
+  spooled?: SpooledBody,
+  answerDir?: string,
+  /** The settings (`OCULUS_WEB_DIR`, S-258); default this process's. */
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<CgiAnswer> {
+  try {
+    return await answerRouted(app, paths, route, method, request, spooled, answerDir);
+  } finally {
+    // S-258 (D-390): any change takes the web server's card copies away
+    // once Oculus has finished it (its transaction committed), whatever
+    // happens to the PHP front meanwhile; index.php also does, around it.
+    if (method !== "GET" && method !== "HEAD") {
+      const web = cardCopiesDir(env);
+      if (web !== undefined) clearCardCopies(web);
+    }
+  }
+}
+
+async function answerRouted(
   app: FastifyInstance,
   paths: PathSites | undefined,
   route: PathRoute,

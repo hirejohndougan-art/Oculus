@@ -208,7 +208,10 @@ Public cards' pictures (S-258, D-390) are kept the same way, in
 and only when `OCULUS_WEB_DIR` is set (Oculus must reach the folder to take
 them away). Every change made through Oculus (any request but a GET or HEAD:
 saving, publishing, withdrawing, a site's settings) takes every card's copy
-away at once, and so does a file found infected by the virus scan, so a
+away at once (index.php around the request, and Oculus itself once the
+change is done), and so do a file found infected by the virus scan,
+`npm run holds` and `npm run files:purge`; cron deletes card copies older
+than an hour whatever happened, so a
 withdrawn picture is never served from a copy. After restoring a backup or
 changing the database by hand, delete `public_html/oculus-cache`.
 `OCULUS_CARD_COPIES='off'` stops card copies alone.

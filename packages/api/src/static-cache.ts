@@ -28,7 +28,15 @@
  * whose answer is the same for every visitor.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { lstatSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 /** The header the front sets on an answer the web server may keep a copy of. */
@@ -160,13 +168,83 @@ export function clearCardCopies(webDir: string): number {
       if (lstatSync(site).isSymbolicLink()) continue;
       const info = lstatSync(card);
       if (info.isSymbolicLink() || !info.isDirectory()) continue;
-      renameSync(card, join(root, `.old-${randomBytes(8).toString("hex")}`));
+      const away = join(root, `.old-${randomBytes(8).toString("hex")}`);
+      renameSync(card, away);
       cleared++;
+      // Out of the public folder too (rm never follows a link).
+      rmSync(away, { recursive: true, force: true });
     } catch {
       // None there, or gone already.
     }
   }
   return cleared;
+}
+
+/** `clearCardCopies` where Oculus reaches the web folder (S-258): for commands run on the server. */
+export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | undefined>>): void {
+  const web = cardCopiesDir(env);
+  if (web !== undefined) clearCardCopies(web);
+}
+
+/** A card copy older than this is deleted by the cron run (S-258's backstop). */
+export const CARD_COPY_MAX_AGE_MS = 60 * 60 * 1000;
+
+/**
+ * The cron run's backstop (S-258): deletes card copies older than
+ * `maxAgeMs` (a change made some way Oculus didn't see still ends within
+ * the hour), and folders renamed away by a clear. Only plain files and
+ * folders under `oculus-cache/<name>/card/<record>/`; never follows a link.
+ * Returns how many copies it deleted.
+ */
+export function removeOldCardCopies(
+  webDir: string,
+  maxAgeMs: number = CARD_COPY_MAX_AGE_MS,
+  now: number = Date.now(),
+): number {
+  const root = join(webDir, "oculus-cache");
+  let removed = 0;
+  const list = (dir: string): string[] => {
+    try {
+      return readdirSync(dir);
+    } catch {
+      return [];
+    }
+  };
+  const realDir = (path: string): boolean => {
+    try {
+      const info = lstatSync(path);
+      return info.isDirectory() && !info.isSymbolicLink();
+    } catch {
+      return false;
+    }
+  };
+  if (!realDir(root)) return 0;
+  for (const name of list(root)) {
+    if (/^\.old-[0-9a-f]{16}$/.test(name)) {
+      rmSync(join(root, name), { recursive: true, force: true });
+      continue;
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || !realDir(join(root, name))) continue;
+    const card = join(root, name, "card");
+    if (!realDir(card)) continue;
+    for (const record of list(card)) {
+      const folder = join(card, record);
+      if (!realDir(folder)) continue;
+      for (const file of list(folder)) {
+        const path = join(folder, file);
+        try {
+          const info = lstatSync(path);
+          if (info.isFile() && now - info.mtimeMs > maxAgeMs) {
+            unlinkSync(path);
+            removed++;
+          }
+        } catch {
+          // Gone already.
+        }
+      }
+    }
+  }
+  return removed;
 }
 
 /**

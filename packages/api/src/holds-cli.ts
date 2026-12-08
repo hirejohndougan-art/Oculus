@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import { openDatabase } from "@oculus/db";
 import { applyAccessHolds, type AccessHoldsReport } from "@oculus/service";
 import { writerConnectionRefusal } from "./admin-cli.js";
+import { clearCardCopiesFromEnv } from "./static-cache.js";
 
 const DATABASE_URL_VARIABLE = "OCULUS_DATABASE_URL";
 
@@ -128,5 +129,7 @@ if (
       console.error(line);
     },
   });
+  // S-258: what this changed may take files off the public sites.
+  clearCardCopiesFromEnv(process.env);
   process.exitCode = code;
 }

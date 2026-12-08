@@ -1,9 +1,25 @@
 // Which answers the web server may keep a copy of (S-186a, D-254).
 import { describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assetVersion, cardCopiesDir, clearCardCopies, staticMarkOf } from "./static-cache.js";
+import {
+  assetVersion,
+  cardCopiesDir,
+  clearCardCopies,
+  removeOldCardCopies,
+  staticMarkOf,
+} from "./static-cache.js";
 
 const CSS = Buffer.from("body{color:red}");
 const V = assetVersion(CSS);
@@ -124,12 +140,39 @@ describe("public cards' copies (S-258)", () => {
       expect(clearCardCopies(web)).toBe(2);
       const gen = readFileSync(join(root, ".cards-gen"), "utf8");
       expect(gen).toMatch(/^[0-9a-f]{16}$/);
-      const names = readdirSync(root).sort();
-      expect(names.filter((n) => n.startsWith(".old-"))).toHaveLength(2);
+      // Renamed away, then deleted: nothing left in the public folder.
+      expect(readdirSync(root).filter((n) => n.startsWith(".old-"))).toEqual([]);
       expect(readdirSync(join(root, "archives"))).toEqual(["site"]);
       expect(readdirSync(join(elsewhere))).toEqual(["card"]);
       clearCardCopies(web);
       expect(readFileSync(join(root, ".cards-gen"), "utf8")).not.toBe(gen);
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+
+  it("deletes copies older than an hour in the cron run, and leftovers of a clear", () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-s258-"));
+    try {
+      const root = join(web, "oculus-cache");
+      const folder = join(root, "archives", "card", R);
+      mkdirSync(folder, { recursive: true });
+      const old = join(folder, `${F}.jpg`);
+      const fresh = join(folder, "fresh.jpg");
+      writeFileSync(old, "x");
+      writeFileSync(fresh, "x");
+      const hourAgo = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+      utimesSync(old, hourAgo, hourAgo);
+      mkdirSync(join(root, ".old-0123456789abcdef", R), { recursive: true });
+      const outside = join(web, "outside.jpg");
+      writeFileSync(outside, "x");
+      utimesSync(outside, hourAgo, hourAgo);
+      symlinkSync(outside, join(folder, "linked.jpg"));
+      expect(removeOldCardCopies(web)).toBe(1);
+      expect(existsSync(old)).toBe(false);
+      expect(existsSync(fresh)).toBe(true);
+      expect(existsSync(outside)).toBe(true);
+      expect(existsSync(join(root, ".old-0123456789abcdef"))).toBe(false);
     } finally {
       rmSync(web, { recursive: true, force: true });
     }
