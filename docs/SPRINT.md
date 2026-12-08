@@ -215,6 +215,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-338 | E1 (2026-12-07) | the admin bundle over its budget on main (filed) |
 | migration 0368, D-352, S-339 to S-340 | E4 (2026-12-07) | T-198b (0368: reading-room requests and checkouts; D-352: what a request and a checkout are, who sees them, and the reading room as a storage place); S-339 to S-340 follow-ups or questions for John |
 | migration 0369 (0362, 0364 and 0368 released: main moved past or others reserved each) | E1 (2026-12-07) | S-303 (0369: the renewal reminders sent, by whom and when) |
 | S-335 | J1 chat (2026-12-07) | The home page banner of falling icons (John, 2026-12-07 16:34 CT) |

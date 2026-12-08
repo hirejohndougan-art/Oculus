@@ -2,6 +2,12 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:10 CT — E1 — S-303 Renewal reminders recorded
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: migration 0369 (`membership_reminders`, insert only), `GET /api/membership-reminders`, `recently_reminded` within 7 days, the due list's last-reminded day
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints, build and targeted tests (192 in 18 files) passed with main merged; budgets: start-up 329 of 330, but the admin bundle is 482 KB of 480 on main itself (S-303 adds nothing to it): filed S-338, budget not raised
+- Next: S-338
+
 ## 2026-12-07 18:20 CT — E4 — S-299, S-291 OAI-PMH set in every header and a set's deleted headers; removals without deadlock
 - Result: done (merged, not reviewed in Stage 3; both risky)
 - What changed: S-299: migration 0364 stores each OAI datestamp row's set (and the set it last left), worked out by the background pass; every shown header names its set once the collection is checked to be a set now; a set's list gives a deleted header to a record that left it, so incremental harvests of a set see it go. S-291: confirming a removal locks every active system manager's row in ID order first. Also fixed main's memberships test, which failed when a random ID held "35".
