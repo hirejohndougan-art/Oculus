@@ -21,6 +21,7 @@ import {
   DB_REQUEST_FILE,
   cancelDbUpdateRequest,
   dbUpdateProgressFrom,
+  dbUpdateRequestFrom,
   deliverOwnerPassword,
   handoffPaths,
   ownerEnvText,
@@ -175,6 +176,53 @@ describe("the owner's settings", () => {
     // A value with a quote isn't carried; the site's secrets aren't either.
     expect(values.OCULUS_HOST_MANAGED_SCHEMA).toBeUndefined();
     expect(values.OCULUS_SECRET_KEY).toBeUndefined();
+    expect(values.OCULUS_UPDATE_SKIP_BACKUP).toBeUndefined();
+  });
+
+  it("say no backup first only with the host's own confirmed (S-365)", async () => {
+    const base = {
+      ownerUrl: ownerUrlFrom(WRITER_URL, "oculus_owner", PASSWORD),
+      writerRole: "oculus_writer",
+      siteEnv: {},
+      commit: COMMIT,
+    };
+    expect(
+      parseEnvFile(ownerEnvText({ ...base, hostBackupConfirmed: true, skipBackup: true }))
+        .OCULUS_UPDATE_SKIP_BACKUP,
+    ).toBe("yes");
+    expect(
+      parseEnvFile(ownerEnvText({ ...base, hostBackupConfirmed: false, skipBackup: true }))
+        .OCULUS_UPDATE_SKIP_BACKUP,
+    ).toBeUndefined();
+    const dir = mkdtempSync(join(tmpdir(), "oculus-skip-"));
+    const statusFile = join(dir, "oculus-update-status.json");
+    const by = "0b0e0c4a-1111-4222-8333-444455556666";
+    await expect(
+      writeDbUpdateRequest(statusFile, {
+        by,
+        commit: COMMIT,
+        hostBackupConfirmed: false,
+        skipBackup: true,
+      }),
+    ).rejects.toThrow();
+    await writeDbUpdateRequest(statusFile, {
+      by,
+      commit: COMMIT,
+      hostBackupConfirmed: true,
+      skipBackup: true,
+    });
+    const written = JSON.parse(readFileSync(handoffPaths(statusFile).request, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(dbUpdateRequestFrom(written)).toMatchObject({ skipBackup: true });
+    // A request from before S-365 (no skipBackup) still reads, as a backup first.
+    const older = { ...written };
+    delete older.skipBackup;
+    expect(dbUpdateRequestFrom(older)).toMatchObject({ skipBackup: false });
+    expect(dbUpdateRequestFrom({ ...written, hostBackupConfirmed: false })).toBeNull();
+    expect(dbUpdateRequestFrom({ ...written, skipBackup: "yes" })).toBeNull();
+    expect(dbUpdateRequestFrom({ ...written, other: 1 })).toBeNull();
   });
 });
 

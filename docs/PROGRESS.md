@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 23:35 CT — J1 chat — S-365 Updates tab redesign and the backup question
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: the Updates tab as designed with John (card, What's new dialog, progress steps once installing); Install asks whether to back up first; a cleaner settings gear
+- Decisions: none new (D-271's host-backup rule kept: no backup with database changes only with the host's own confirmed)
+- Review: self-review only
+- Gate: typecheck, ESLint, Prettier and 438 targeted tests (27 files, with a throwaway database) passed after the merge; budgets: one-request modules 331 of 330 already over on main before this change
+- Next: design the finished and failed looks; Stage 3 review
+
 ## 2026-12-07 22:57 CT — E1 — S-351, T-198d (batch-E1-6)
 - Result: merged, not reviewed
 - What changed: played recordings counted apart from downloads and slow readers logged as such (S-351); reading-room names kept for the organization's period, then counts, and statistics without names (T-198d, migration 0400).

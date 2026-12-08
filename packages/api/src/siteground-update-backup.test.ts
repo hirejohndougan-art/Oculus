@@ -171,3 +171,83 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh --migrate backs up first
     expect(existsSync(join(home, "migrated"))).toBe(false);
   });
 });
+
+describe.skipIf(!has("git") || !has("bash"))(
+  "Install's backup first, for an update with no database changes (S-365)",
+  () => {
+    beforeEach(() => {
+      home = mkdtempSync(join(tmpdir(), "oculus-update-backup-"));
+      const origin = join(home, "origin");
+      mkdirSync(origin);
+      git(origin, "init", "-q", "-b", "main");
+      commit(
+        origin,
+        {
+          "deploy/siteground/index.php": "<?php // Oculus\n",
+          "packages/api/dist/with-env.js": WITH_ENV,
+          "packages/db/dist/backup-cli.js": BACKUP_CLI,
+        },
+        "one",
+      );
+      git(home, "clone", "-q", origin, join(home, "oculus-src"));
+      git(home, "clone", "-q", origin, join(home, "oculus-b"));
+      symlinkSync(join(home, "oculus-src"), join(home, "oculus-app"));
+      commit(origin, { "notes.txt": "two\n" }, "two");
+      writeFileSync(join(home, "site.env"), "OCULUS_DATABASE_URL_LABEL=the-writer\n");
+    });
+
+    afterEach(() => {
+      rmSync(home, { recursive: true, force: true });
+    });
+
+    const ask = (backup: boolean) => {
+      writeFileSync(
+        join(home, "oculus-update-request"),
+        `2026-12-07T22:50:00Z\n${backup ? "backup\n" : ""}`,
+      );
+    };
+    const progress = () =>
+      JSON.parse(readFileSync(join(home, "oculus-update-db-progress.json"), "utf8")) as {
+        state: string;
+        kind: string;
+        backup: string;
+        steps: { step: string }[];
+      };
+
+    it("backs up as the site's own database user, then switches", () => {
+      ask(true);
+      const r = runUpdate([], { FAKE_BACKUP: "ok", OCULUS_ENV_FILE: join(home, "site.env") });
+      expect(r.stdout).toContain("the database is backed up in");
+      expect(r.status).toBe(0);
+      const files = backups();
+      expect(files).toHaveLength(1);
+      expect(readFileSync(join(home, "oculus-backups", files[0] ?? ""), "utf8")).toBe(
+        "backup of the-writer",
+      );
+      expect(running()).toBe(join(home, "oculus-b"));
+      const p = progress();
+      expect(p.state).toBe("updated");
+      expect(p.kind).toBe("code");
+      expect(p.backup).toContain("oculus-backups/before-");
+      expect(p.steps.map((s) => s.step)).toContain("backing_up");
+    });
+
+    it("changes nothing when the backup can't be made", () => {
+      ask(true);
+      const r = runUpdate([], { OCULUS_ENV_FILE: join(home, "site.env") });
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain("couldn't back up the database");
+      expect(running()).toBe(join(home, "oculus-src"));
+      expect(progress()).toMatchObject({ state: "failed", step: "backing_up" });
+    });
+
+    it("makes none when Install said not to", () => {
+      ask(false);
+      const r = runUpdate([], { FAKE_BACKUP: "ok", OCULUS_ENV_FILE: join(home, "site.env") });
+      expect(r.status).toBe(0);
+      expect(backups()).toEqual([]);
+      expect(running()).toBe(join(home, "oculus-b"));
+      expect(progress().steps.map((s) => s.step)).not.toContain("backing_up");
+    });
+  },
+);
