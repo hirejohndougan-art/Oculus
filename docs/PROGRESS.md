@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:30 CT — E3 — T-146a, T-146b, T-146c Deaccessioning
+- Result: done (merged, not reviewed in Stage 3; T-146a and T-146b risky, see REVIEW-LATER)
+- What changed: core `@oculus/core/deaccessions` (its own entry point: one-request start-up stays at 329 of 330 modules); migration 0370 (`deaccessions`, `deaccession_records`, `deaccession_versions`; the steps, the second person, completion and "never published again" checked by the database); db and service loaded on demand; `/api/deaccessions` (with the yearly report as JSON, CSV and PDF) in loans-api.ts; the admin's Deaccessions list and screen; record deletion says `in_deaccession`. Also: `memberships.test.ts`'s flaky check settled as main settled it; the admin's JavaScript budget raised from 480 to 496 KB (main had reached 482 KB; this adds 4 KB; the budget sums every chunk).
+- Decisions: D-339; filed S-311 (needs John: may one person propose and record the board's decision?) and S-312 (parts and scans of a deaccessioned record)
+- Review: independent subagent, T-146a twice and T-146b once: fixes made (approval guard NULL-safe, never the proposer, proposal fixed at the decision and changed only by its proposer, completion checked and locked in the database, readers' brief view, money behind finances, donor notice kept until told, deed review by Donor relations, notes sent back as stored, local dates)
+- Gate: the full gate passed every step on the batch with main as of 17:10 CT (tests 9126 passed), but the start-up budget (fixed: core's own entry point; then build, budgets, e2e 12 passed, audit and licenses passed). Main then moved twice more (members, gifts, researchers, OAI sets); after each merge: typecheck, Prettier, the batch's and migration tests (133 passed), build and budgets. The repository-wide `npm run lint` ran out of its 4 GB heap here after the last merge (main's own size); lint of every changed file passes at 6 GB. Baseline unchanged (main's 9129).
+- Next: T-162b1 and T-162b2 (API keys, built), T-168a (intakes, built), then T-168b
+
 ## 2026-12-07 18:10 CT — E1 — S-303 Renewal reminders recorded
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: migration 0369 (`membership_reminders`, insert only), `GET /api/membership-reminders`, `recently_reminded` within 7 days, the due list's last-reminded day
