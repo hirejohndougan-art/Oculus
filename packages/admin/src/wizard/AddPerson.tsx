@@ -306,7 +306,10 @@ export function AddPerson(props: { readonly siteId: string }) {
       }}
       answerText={(step, a) => {
         if (step.key === KIND_STEP.key) return TYPE_LABELS[a.agentType] ?? a.agentType;
-        if (step.key === NAME_STEP.key) return composeName(a.agentType, a.parts);
+        // The name step is answered once the surname (or the one name) is given.
+        if (step.key === NAME_STEP.key) {
+          return a.parts.name.trim() === "" ? "" : composeName(a.agentType, a.parts);
+        }
         const field = fieldOf(step);
         return field === undefined ? "" : valueText(storedValueOf(field, a.fields[field.key]));
       }}

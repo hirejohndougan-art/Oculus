@@ -2636,13 +2636,6 @@ export const BROWSE_PAGE_SIZE = 24;
 export const MAX_BROWSE_PAGE = Math.floor(MAX_SHOWN_OFFSET / BROWSE_PAGE_SIZE) + 1;
 
 /**
- * The site's browse page (T-080d1; cards and numbered pages, S-193, John
- * 2026-12-04): every record the site shows, most recently changed first,
- * as picture cards like the home page's (each with its main photo, when it
- * has one) and page numbers at the bottom. Every title is the record's
- * public title, escaped.
- */
-/**
  * The listing pages: Browse (every record the site shows), and the people
  * and places pages (T-138g, D-386): the published people, families and
  * organizations, and the published places, each linking to its own page
@@ -2685,6 +2678,13 @@ export const LISTINGS: readonly Listing[] = Object.freeze([
   },
 ]);
 
+/**
+ * The site's browse page (T-080d1; cards and numbered pages, S-193, John
+ * 2026-12-04): every record the site shows, most recently changed first,
+ * as picture cards like the home page's (each with its main photo, when it
+ * has one) and page numbers at the bottom. Every title is the record's
+ * public title, escaped.
+ */
 export function browsePage(
   look: Look,
   cards: readonly HomeCard[],
