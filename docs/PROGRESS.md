@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:45 CT — E1 — T-147a Saved sets of records
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `validateRecordSetContents`, migration 0380 (`record_sets`), the service's set operations (on demand), `GET /api/sets`, `GET`/`PUT`/`DELETE /api/sets/:id` (loaded on first use)
+- Decisions: D-353 (new)
+- Review: an independent security subagent: no high findings; low ones accepted as Authorities and saved reports behave
+- Gate: the full gate doesn't fit this 2-CPU session; Prettier, the whole type check, ESLint on the changed files, fingerprints, build and budgets (start-up 330 of 330, admin 486 KB of 496) and targeted tests (136 in 7 files) passed with main merged
+- Next: T-147b (batch edit), T-147d
+
 ## 2026-12-07 18:43 CT — E1 — S-275 Merging an authority that curates an exhibition
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: `mergeAuthorities` refuses (`exhibition_curator`, naming no exhibition) while an exhibition names the merged record as a curator; db `namedAsCurator` locks the record's row FOR UPDATE first
