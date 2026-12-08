@@ -434,18 +434,41 @@ function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | strin
   return html`<div class="site-blocks">${blocks.map(blockHtml)}</div>`;
 }
 
+/** The records tried below collections for their pictures, per Collections block (S-398). */
+export const MAX_BELOW_PICTURE_TRIES = 12;
+
+/**
+ * The stored header and footer checked by core once per stored document
+ * (S-398: the notice, the item tabs and the drawn header and footer each
+ * checked it, three times a request).
+ */
+const checkedHeaderFooters = new WeakMap<object, ReturnType<typeof validateSiteHeaderFooter>>();
+function checkedHeaderFooter(
+  stored: PublicSiteLook,
+): ReturnType<typeof validateSiteHeaderFooter> | undefined {
+  const document: unknown = stored.headerFooter;
+  if (document === null || document === undefined) return undefined;
+  if (typeof document !== "object") return validateSiteHeaderFooter(document);
+  let checked = checkedHeaderFooters.get(document);
+  if (checked === undefined) {
+    checked = validateSiteHeaderFooter(document);
+    checkedHeaderFooters.set(document, checked);
+  }
+  return checked;
+}
+
 /** The notice's text while it runs at `now`; none when core refuses the document. */
 function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
-  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
-  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  const checked = checkedHeaderFooter(stored);
+  if (checked === undefined) return undefined;
   if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
   return checked.value.notice?.text;
 }
 
 /** The item page's tab labels as the site renamed them (S-213); none when core refuses the document. */
 function itemTabsOf(stored: PublicSiteLook): ItemTabLabels | undefined {
-  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
-  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  const checked = checkedHeaderFooter(stored);
+  if (checked === undefined) return undefined;
   return checked.ok ? checked.value.itemTabs : undefined;
 }
 
@@ -463,8 +486,8 @@ function legalOf(stored: PublicSiteLook): readonly DrawnLink[] {
 
 /** The site's stored header and footer as drawn; none when core refuses them. */
 function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
-  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
-  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  const checked = checkedHeaderFooter(stored);
+  if (checked === undefined) return undefined;
   if (!checked.ok) return undefined;
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
@@ -4137,6 +4160,10 @@ export function publicPages(options: PublicPageOptions): {
     listDb: Database,
   ): Promise<CollectionCard[]> => {
     const cards: CollectionCard[] = [];
+    // A picture from below a collection costs a card's reads per record
+    // tried: at most `MAX_BELOW_PICTURE_TRIES` for the whole block (S-398:
+    // 60 collections each trying three was over two thousand reads a visit).
+    let belowTries = 0;
     for (const id of await listTopCollectionCandidates(listDb, site.organizationId, site.siteId)) {
       const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
         baseUrl: `${site.origin}/records/`,
@@ -4153,13 +4180,15 @@ export function publicPages(options: PublicPageOptions): {
           fileId: own.fileId,
           ...(own.pictureOf === undefined ? {} : { pictureOf: own.pictureOf }),
         };
-      } else {
+      } else if (belowTries < MAX_BELOW_PICTURE_TRIES) {
         for (const below of await listCollectionPictureCandidates(
           listDb,
           site.organizationId,
           site.siteId,
           id,
         )) {
+          if (belowTries >= MAX_BELOW_PICTURE_TRIES) break;
+          belowTries += 1;
           const entry = await entryOf(site, below);
           if (entry === undefined) continue;
           const card = await cardOf(site, entry);
@@ -4336,13 +4365,23 @@ export function publicPages(options: PublicPageOptions): {
     site: PublicSite,
     recordId: string,
     scanLimitBytes: number | undefined,
+    /**
+     * The record was just read as public through the public reader (a
+     * card's entry, `entryOf`): its output isn't read again (S-398).
+     */
+    readAlready = false,
   ): Promise<readonly PublicFile[]> => {
     if (!isRecordId(recordId)) return [];
-    const output = await readPublicRecord(options.db, site.organizationId, site.siteId, recordId, {
-      baseUrl: `${site.origin}/records/`,
-      ...timeLimit,
-    });
-    if (!output.ok) return [];
+    if (!readAlready) {
+      const output = await readPublicRecord(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        recordId,
+        { baseUrl: `${site.origin}/records/`, ...timeLimit },
+      );
+      if (!output.ok) return [];
+    }
     const listed = await readPublicRecordFiles(
       options.db,
       site.organizationId,
@@ -4371,7 +4410,8 @@ export function publicPages(options: PublicPageOptions): {
     const files = options.files;
     if (files === undefined) return { ...entry };
     try {
-      const own = (await publicImages(site, entry.id, files.scanLimitBytes))[0];
+      // The entry was read through the public reader just now (entryOf).
+      const own = (await publicImages(site, entry.id, files.scanLimitBytes, true))[0];
       if (own !== undefined) return { ...entry, fileId: own.id };
       const listDb = options.listDb;
       if (listDb === undefined || !isRecordId(entry.id)) return { ...entry };
@@ -4414,12 +4454,14 @@ export function publicPages(options: PublicPageOptions): {
       const listDb = options.listDb;
       if (listDb !== undefined) {
         try {
-          const ids = await listRandomShownOnSite(
-            listDb,
-            site.organizationId,
-            site.siteId,
-            HOME_RANDOM_COUNT,
-          );
+          // ORDER BY random() walks every stamp of the site: bounded like
+          // Browse's filtered reads (S-398), a slow one leaving the section out.
+          const ids = await listDb.transaction(async (tx) => {
+            await tx.execute(
+              sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+            );
+            return listRandomShownOnSite(tx, site.organizationId, site.siteId, HOME_RANDOM_COUNT);
+          });
           for (const id of ids) {
             const entry = await entryOf(site, id);
             if (entry !== undefined) random.push(await cardOf(site, entry));
@@ -5530,6 +5572,21 @@ export function publicPages(options: PublicPageOptions): {
             filters: state.filters,
             ...(state.part === undefined ? {} : { part: state.part }),
           };
+          // S-214: the organization's sortable public fields (keys and labels
+          // only), an optional read, cached with the page's other reads.
+          const sortFields = await optional("sort-fields", () =>
+            sortableFieldsOf(listDb, site.organizationId, site.siteId),
+          );
+          // A field sort this site doesn't offer is an address no page of
+          // ours makes: refused before the search runs (S-398), not after.
+          const asked = sortOptionsOf(state.sort).fieldSort;
+          if (
+            asked !== undefined &&
+            sortFields !== undefined &&
+            !sortFields.some((f) => f.key === asked.field)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
           if (!slots.take()) throw new Refusal(503, "busy");
           const entries: ResultEntry[] = [];
           let more: boolean;
@@ -5630,20 +5687,6 @@ export function publicPages(options: PublicPageOptions): {
             }
           } finally {
             slots.give();
-          }
-          // S-214: the organization's sortable public fields (keys and labels
-          // only), an optional read, cached with the page's other reads.
-          const sortFields = await optional("sort-fields", () =>
-            sortableFieldsOf(listDb, site.organizationId, site.siteId),
-          );
-          // A field sort this site doesn't offer is an address no page of ours makes.
-          const asked = sortOptionsOf(state.sort).fieldSort;
-          if (
-            asked !== undefined &&
-            sortFields !== undefined &&
-            !sortFields.some((f) => f.key === asked.field)
-          ) {
-            throw new Refusal(404, "not_found");
           }
           return searchResultsPage(draw, state, view, {
             state,
