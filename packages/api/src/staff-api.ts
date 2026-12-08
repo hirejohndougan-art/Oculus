@@ -333,6 +333,16 @@ export const AUTHORITY_MERGE_ROUTES = Object.freeze([
   { method: "POST", path: "/api/authority-merges/:id/undo" },
 ] as const);
 
+/** The intake routes (T-168a, D-351), loaded on first use. */
+export const INTAKE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/intakes" },
+  { method: "POST", path: "/api/intakes" },
+  { method: "GET", path: "/api/intakes/:id" },
+  { method: "PUT", path: "/api/intakes/:id" },
+  { method: "GET", path: "/api/intakes/:id/history" },
+  { method: "GET", path: "/api/records/:id/intakes" },
+] as const);
+
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/api-keys" },
@@ -3072,6 +3082,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),
+    // Intake, or object entry (T-168a, D-351).
+    ...lazyRoutes(INTAKE_ROUTES, async () =>
+      (await import("./intakes-api.js")).intakeApiRoutes({ service, log, signedIn }),
+    ),
     // Read-only API keys (T-162b1, D-350): system managers only.
     ...lazyRoutes(API_KEY_ROUTES, async () =>
       (await import("./api-keys-api.js")).apiKeyApiRoutes({ service, log, signedIn }),

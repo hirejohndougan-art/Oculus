@@ -198,6 +198,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import type { ApiKeyOperations } from "./api-keys.js";
 import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
+import type { IntakeOperations } from "./intakes.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
@@ -862,6 +863,7 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    IntakeOperations,
     ApiKeyOperations,
     DeaccessionOperations,
     MembershipOperations,
@@ -6059,6 +6061,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...submissionOperations(run, clock),
     ...loanOperations(run),
     // Physical exhibitions (T-154a, D-316).
+    // Intake, or object entry (T-168a, D-351).
+    ...onDemand<IntakeOperations>(
+      async () => (await import("./intakes.js")).intakeOperations(run),
+      ["listIntakes", "readIntake", "saveIntake", "intakeHistory", "recordIntakes"],
+    ),
     // Read-only API keys (T-162b1, D-350).
     ...onDemand<ApiKeyOperations>(
       async () => (await import("./api-keys.js")).apiKeyOperations(run),

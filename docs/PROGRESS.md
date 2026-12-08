@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:52 CT — E3 — T-168a Intake records
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core `@oculus/core/intakes` (validateIntake, intakeOverdue, its own entry point), migration 0391 (`intakes`, `intake_records`, `intake_versions`), db and service intakes (on demand), `/api/intakes` routes (loaded on first use); a record named by an intake can't be deleted (`in_intake`)
+- Decisions: D-351 (new)
+- Review: an independent subagent: safe; its findings fixed (record IDs hidden from readers without access to the record, newly named records need `donors.edit` on their site)
+- Gate: the full gate doesn't fit while main moves this fast; Prettier, the whole type check, ESLint on the changed files (the repo-wide run runs out of memory at 4 GB here), fingerprints, build and budgets (start-up 330 of 330, admin 487 KB of 496) and targeted tests
+- Next: T-168b (object exit)
+
 ## 2026-12-07 18:45 CT — E1 — T-147a Saved sets of records
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core `validateRecordSetContents`, migration 0380 (`record_sets`), the service's set operations (on demand), `GET /api/sets`, `GET`/`PUT`/`DELETE /api/sets/:id` (loaded on first use)

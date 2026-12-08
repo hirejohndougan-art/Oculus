@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0390_record_sets.sql";
+export const CATALOG_DETAIL_MIGRATION = "0391_intakes.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -70,6 +70,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_counters: "c6b54745a7d254bf",
     identifier_holdings: "1ee070fd63f36a55",
     identifier_types: "41f9ecd86b7cd970",
+    intake_records: "1bde6bcf38369a2a",
+    intake_versions: "1d78d3ebcd35ac3e",
+    intakes: "720078210a649a7e",
     invitations: "894509c385e7b727",
     loan_records: "8ded01cbbcdf0281",
     loan_versions: "3718afd854f11b5c",
@@ -237,6 +240,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_counters: "c7d94f62f8defa53",
     identifier_holdings: "c350fce2f426e4f7",
     identifier_types: "b985f9f5312f88ee",
+    intake_records: "44e09892ec00c891",
+    intake_versions: "e554474a79bd3124",
+    intakes: "85ee1d77f6fa3dce",
     invitations: "8584ea16a182c86a",
     loan_records: "780284f567a6abe4",
     loan_versions: "850e81b688f97679",
@@ -403,6 +409,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_counters: "ad6eeaf25d36e063",
     identifier_holdings: "5d6ea079f10eed6b",
     identifier_types: "653794795947311b",
+    intake_records: "0378e317a4b95e12",
+    intake_versions: "e63fd7e7c887c3f1",
+    intakes: "577e4ac944b92215",
     invitations: "f70524b07d3b46b6",
     loan_records: "4396768fcf60253f",
     loan_versions: "ae400be1ffb63698",
@@ -567,6 +576,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_counters: "a9931e17688805e3",
     identifier_holdings: "f57a643102c108da",
     identifier_types: "d25241b1a7f61a20",
+    intake_records: "60603edf5b75c545",
+    intake_versions: "ca7866b71b24b25a",
+    intakes: "59c5aa760c9b0e66",
     invitations: "6cb530dd75c0e7b7",
     loan_records: "b81ca6dddbeb1bfc",
     loan_versions: "dd8ebb2006a1d258",
@@ -728,6 +740,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_type_locks: "4a77f9b91126f134",
     identifier_types_adopt_holdings: "eae56ea78ee35953",
     identifier_types_lock: "d107410c8c6f8753",
+    intakes_after: "3990f9c36b015448",
+    intakes_guard: "31078ed50131e3b6",
     invitations_check_new: "0abf6a587e5d669c",
     invitations_settle_once: "3c05499c55a6b4e2",
     loans_after: "5d58c584076ddb68",
@@ -962,6 +976,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     identifier_counters: "88ce1fe8ba3659b1",
     identifier_holdings: "d61c8ed47d00d22f",
     identifier_types: "769a4f425bf2115d",
+    intakes: "dec0b5a812ebc174",
     invitations: "e4cc4ca8578c72f7",
     loans: "63657de961271778",
     membership_levels: "4b1154737903de1a",

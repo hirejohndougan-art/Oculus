@@ -291,6 +291,8 @@ describe("storage stays staff-only", () => {
       // T-142c, T-142e, D-338): added here when E2 found main failing.
       "gifts.ts",
       "index.ts",
+      // Intakes are staff-only too (T-168a, D-351).
+      "intakes.ts",
       "loans.ts",
       "memberships.ts",
       "researchers.ts",
