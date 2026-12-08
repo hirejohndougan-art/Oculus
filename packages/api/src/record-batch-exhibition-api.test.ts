@@ -107,7 +107,7 @@ async function makeSet(as: string, recordIds: string[]): Promise<string> {
 }
 
 let numbers = 0;
-async function makeExhibition(objects: string[], org = w.a) {
+async function makeExhibition(objects: string[], org = w.a, status = "planned") {
   numbers += 1;
   const saved = ok(
     await w.service.saveExhibition(
@@ -117,7 +117,8 @@ async function makeExhibition(objects: string[], org = w.a) {
         number: `EX-B${String(numbers)}`,
         title: "Invented harbor days",
         type: "temporary",
-        status: "planned",
+        status,
+        ...(status === "planned" ? {} : { opensOn: "2026-01-10", closesOn: "2026-03-01" }),
         curatorIds: [],
         objects: objects.map((recordId) => ({ recordId, case: "Case 1" })),
       },
@@ -264,5 +265,28 @@ describe("batch adding to an exhibition (T-147c2c)", () => {
     });
     expect(noCsrf.status).toBe(403);
     expect(await shownIn(open.id)).toEqual([]);
+  });
+
+  it("takes nothing off an installed exhibition and adds nothing to a past one (review)", async () => {
+    const one = (await makeObject(w, w.a, w.a1, "Invented flag")).id;
+    const installed = await makeExhibition([one], w.a, "installed");
+    const closed = await makeExhibition([], w.a, "closed");
+    const setId = await makeSet("cataloger", [one]);
+    const take = await call(`/api/sets/${setId}/batch-exhibition/apply`, "cataloger", {
+      action: "take",
+      exhibitionId: installed.id,
+      expectedVersion: installed.version,
+      records: [one],
+    });
+    expect(codes(take)).toEqual(["exhibition_installed"]);
+    expect(await shownIn(installed.id)).toEqual([one]);
+    const add = await call(`/api/sets/${setId}/batch-exhibition/apply`, "cataloger", {
+      action: "add",
+      exhibitionId: closed.id,
+      expectedVersion: closed.version,
+      records: [one],
+    });
+    expect(codes(add)).toEqual(["exhibition_over"]);
+    expect(await shownIn(closed.id)).toEqual([]);
   });
 });

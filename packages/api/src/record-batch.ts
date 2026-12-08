@@ -1215,8 +1215,27 @@ export async function applyBatchShow(
       "This exhibition was saved since the preview: preview it again.",
     );
   }
-  const inSet = new Set(set.value.records.map((r) => r.id));
   const exhibition = shown.value.exhibition;
+  // Objects taken off an installed exhibition would never get closing's move back.
+  if (action.value === "take" && exhibition.status === "installed") {
+    return refusal(
+      ["exhibitionId"],
+      "exhibition_installed",
+      "This exhibition is installed: close it, or take objects off one at a time after moving them back.",
+    );
+  }
+  // A past or cancelled show's list is its history: not changed in bulk.
+  if (
+    action.value === "add" &&
+    (exhibition.status === "closed" || exhibition.status === "cancelled")
+  ) {
+    return refusal(
+      ["exhibitionId"],
+      "exhibition_over",
+      "This exhibition is closed or cancelled: add objects to it one at a time if they were shown.",
+    );
+  }
+  const inSet = new Set(set.value.records.map((r) => r.id));
   const onShow = new Set<string>(exhibition.objects.map((o) => o.recordId));
   const results: BatchShowResult[] = [];
   const changing = new Set<string>();
