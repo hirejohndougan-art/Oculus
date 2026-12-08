@@ -13,7 +13,8 @@
  *   Each record is its own save: one refused leaves the others saved.
  * - **Undo** restores each saved record's version from before the batch
  *   (`restoreVersion`, or `proposeRecordRestore` where review holds it), at
- *   the version the batch made, and takes back each proposal it made
+ *   the version the batch made (a proposal, with its `changeId`, where review
+ *   holds the record), and takes back each proposal it made
  *   (`withdrawRecordChange`). The steps are those apply answered; each is an
  *   ordinary restore or withdrawal, checked as one, so a restore that would
  *   change a public field's value asks for `confirmMadePublic` (D-065) as
@@ -27,6 +28,7 @@
 import { isRecordId, issue, type Issue, type JsonValue, type RecordId } from "@oculus/core";
 import {
   MAX_BATCH_EDITS,
+  MAX_BATCH_PREVIEW,
   MAX_BATCH_RECORDS,
   applyBatchEdits,
   validateBatchEdits,
@@ -68,7 +70,8 @@ export type BatchUndoStep =
   | { readonly id: RecordId; readonly changeId: string };
 
 export type BatchUndoResult =
-  | { readonly id: string; readonly outcome: "restored" | "proposed" | "withdrawn" }
+  | { readonly id: string; readonly outcome: "restored" | "withdrawn" }
+  | { readonly id: string; readonly outcome: "proposed"; readonly changeId: string }
   | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
 
 interface Refusal {
@@ -160,7 +163,7 @@ export async function previewBatchEdit(
   if (!set.ok) return set;
   const all = set.value.records;
   const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_RECORDS);
+  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
   const rows: BatchPreviewRow[] = [];
   for (const listed of page) {
     const row = await previewOne(service, context, listed.id as RecordId, edits.value);
@@ -428,6 +431,6 @@ async function undoOne(
   }
   const proposed = await service.proposeRecordRestore(context, id, step.from, options);
   return proposed.ok
-    ? { id, outcome: "proposed" }
+    ? { id, outcome: "proposed", changeId: proposed.value.id }
     : { id, outcome: "refused", issues: proposed.issues };
 }

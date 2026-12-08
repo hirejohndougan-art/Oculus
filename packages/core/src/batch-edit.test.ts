@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MAX_BATCH_EDITS, applyBatchEdits, validateBatchEdits } from "./batch-edit.js";
+import {
+  MAX_BATCH_EDITS,
+  MAX_REPLACED_CHARS,
+  applyBatchEdits,
+  validateBatchEdits,
+} from "./batch-edit.js";
 
 function edits(input: unknown) {
   const r = validateBatchEdits(input);
@@ -143,5 +148,25 @@ describe("applyBatchEdits (T-147b)", () => {
       edits([{ field: "dims", op: "add", value: { w: 2, h: 1 } }]),
     );
     expect(out.changes).toEqual([]);
+  });
+
+  it("refuses a replace that would blow the field's text up, building none of it (review)", () => {
+    const big = "a".repeat(1_000);
+    const out = applyBatchEdits(
+      { note: big, parts: [big, big] },
+      edits([
+        { field: "note", op: "replace", find: "a", value: "b".repeat(1_000) },
+        { field: "parts", op: "replace", find: "a", value: "b".repeat(200) },
+      ]),
+    );
+    expect(out.changes).toEqual([]);
+    expect(out.notices.map((n) => n.code)).toEqual(["too_long", "too_long"]);
+    const fits = applyBatchEdits(
+      { note: "a".repeat(100) },
+      edits([
+        { field: "note", op: "replace", find: "a", value: "b".repeat(MAX_REPLACED_CHARS / 100) },
+      ]),
+    );
+    expect((fits.fields.note as string).length).toBe(MAX_REPLACED_CHARS);
   });
 });

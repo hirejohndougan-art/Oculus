@@ -89,7 +89,8 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
     },
     ...(
       [
-        ["preview", "check", previewBatchEdit],
+        // A preview reads and dry-runs up to ten records: the write bucket, not "check".
+        ["preview", "write", previewBatchEdit],
         ["apply", "write", applyBatchEdit],
         ["undo", "write", undoBatchEdit],
       ] as const

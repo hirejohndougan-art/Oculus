@@ -12,7 +12,9 @@
  *   isn't added again); an empty field becomes a list of it; a field holding
  *   one value that isn't a list is left alone and reported (`not_a_list`);
  * - `replace`: every `find` in the field's text (its own text, or the text
- *   values of its list) becomes `value`, exactly as typed, case and all.
+ *   values of its list) becomes `value`, exactly as typed, case and all;
+ *   refused for a record (`too_long`) when the field's text would pass
+ *   `MAX_REPLACED_CHARS`.
  *
  * Whether the result fits the record's template is the save's question: the
  * preview shows the change, and a save the checks refuse changes nothing.
@@ -24,6 +26,13 @@ import { IssueList, readPlainData, type JsonValue } from "./plain-data.js";
 export const MAX_BATCH_EDITS = 10;
 /** The most records one call previews or saves (a shared host's request). */
 export const MAX_BATCH_RECORDS = 25;
+/** The most records one preview shows (each read and dry-run saved). */
+export const MAX_BATCH_PREVIEW = 10;
+/**
+ * The most text a field may hold after `replace` (every text value in it
+ * added together): a short find and a long replacement can't blow a field up.
+ */
+export const MAX_REPLACED_CHARS = 200_000;
 /** The longest text `replace` looks for. */
 export const MAX_BATCH_FIND = 1_000;
 
@@ -219,6 +228,26 @@ export function applyBatchEdits(
         }
         break;
       case "replace": {
+        const texts =
+          typeof before === "string"
+            ? [before]
+            : Array.isArray(before)
+              ? (before as readonly JsonValue[]).filter((v): v is string => typeof v === "string")
+              : [];
+        // The length the field's text would have, worked out before any of it is built.
+        let total = 0;
+        for (const t of texts) {
+          total +=
+            t.length + (t.split(edit.find).length - 1) * (edit.value.length - edit.find.length);
+        }
+        if (total > MAX_REPLACED_CHARS) {
+          notices.push({
+            path: [edit.field],
+            code: "too_long",
+            message: "Replacing here would make this field's text too long: nothing was replaced.",
+          });
+          break;
+        }
         const swap = (v: JsonValue): JsonValue =>
           typeof v === "string" ? v.split(edit.find).join(edit.value) : v;
         if (typeof before === "string") after = swap(before);
