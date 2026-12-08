@@ -17,14 +17,22 @@
  * STAFF ONLY in effect: a key acts as a system manager, within its set.
  */
 import { isRecordId, issue, type OrganizationId, type RecordId } from "@oculus/core";
-import { readStoredRecord, type Queryable } from "@oculus/db";
+import { readStoredRecords, type Queryable } from "@oculus/db";
 import { readRecordSet } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
-/** The most records one page of a set's list holds. */
+/** The most records one page of a set's list holds (one read, S-365). */
 export const SYNC_PAGE = 500;
+/** The most records one content request gives. */
+export const SYNC_CONTENT_BATCH = 100;
+
+export interface SyncContentBatch {
+  readonly records: readonly SyncRecordContent[];
+  readonly deleted: readonly RecordId[];
+  readonly unreadable: readonly RecordId[];
+}
 
 export interface SyncListEntry {
   readonly id: RecordId;
@@ -61,6 +69,15 @@ export interface SyncOperations {
     setId: unknown,
     options?: { readonly after?: unknown },
   ): Promise<ServiceResult<SyncListPage>>;
+  /**
+   * Up to SYNC_CONTENT_BATCH records of the key's set as they travel, in one
+   * read (S-365); tombstones and unreadable ones listed apart.
+   */
+  syncRecordContents(
+    context: unknown,
+    setId: unknown,
+    recordIds: unknown,
+  ): Promise<ServiceResult<SyncContentBatch>>;
   /** One record of the key's set as it travels; a tombstone answers `deleted_record`. */
   syncRecordContent(
     context: unknown,
@@ -97,38 +114,97 @@ export function syncOperations(run: Runner): SyncOperations {
     return { ok: true, ids: [...new Set(ids)].sort() };
   }
 
-  async function entryOf(
+  type Found = { entry: SyncListEntry; content?: Readonly<Record<string, unknown>> } | undefined;
+
+  /** Each ID's entry (and content), read in one statement (S-365); undefined when unreadable. */
+  async function entriesOf(
     tx: Queryable,
     org: OrganizationId,
-    id: RecordId,
-  ): Promise<{ entry: SyncListEntry; content?: Readonly<Record<string, unknown>> } | undefined> {
-    const stored = await readStoredRecord(tx, org, id);
-    if (stored === undefined) {
-      return {
-        entry: Object.freeze({
-          id,
-          version: 1,
-          hash: (await core()).TOMBSTONE_HASH,
-          deleted: true,
-        }),
-      };
+    ids: readonly RecordId[],
+  ): Promise<Map<RecordId, Found>> {
+    const stored = await readStoredRecords(tx, org, ids);
+    const { syncContent, syncHash, TOMBSTONE_HASH } = await core();
+    const out = new Map<RecordId, Found>();
+    for (const id of ids) {
+      const one = stored.get(id);
+      if (one === undefined) {
+        out.set(id, {
+          entry: Object.freeze({ id, version: 1, hash: TOMBSTONE_HASH, deleted: true }),
+        });
+      } else if (!one.ok) {
+        // A record that can't be read whole isn't offered (it would travel broken).
+        out.set(id, undefined);
+      } else {
+        const content = syncContent(one.value.record);
+        out.set(id, {
+          entry: Object.freeze({
+            id,
+            version: one.value.version,
+            hash: syncHash(content),
+            deleted: false,
+          }),
+          content,
+        });
+      }
     }
-    // A record that can't be read whole isn't offered (it would travel broken).
-    if (!stored.ok) return undefined;
-    const { syncContent, syncHash } = await core();
-    const content = syncContent(stored.value.record);
-    return {
-      entry: Object.freeze({
-        id,
-        version: stored.value.version,
-        hash: syncHash(content),
-        deleted: false,
-      }),
-      content,
-    };
+    return out;
   }
 
   return {
+    syncRecordContents(context, setId, recordIds) {
+      return run("syncRecordContents", context, async (tx, who) => {
+        const set = await setOf(tx, who, setId);
+        if (!set.ok) return set;
+        if (
+          !Array.isArray(recordIds) ||
+          recordIds.length === 0 ||
+          recordIds.length > SYNC_CONTENT_BATCH
+        ) {
+          return refusal(
+            ["recordIds"],
+            "invalid_ids",
+            `Ask for 1 to ${String(SYNC_CONTENT_BATCH)} record IDs.`,
+          );
+        }
+        const inSet = new Set<string>(set.ids);
+        const wanted: RecordId[] = [];
+        for (const id of recordIds as unknown[]) {
+          // One not in the set answers as one that isn't there, nothing more.
+          if (!isRecordId(id) || !inSet.has(id)) {
+            return refusal(["recordIds"], "unknown_record", "There is no such record in the set.");
+          }
+          if (!wanted.includes(id)) wanted.push(id);
+        }
+        const found = await entriesOf(tx, who.organizationId, wanted);
+        const records: SyncRecordContent[] = [];
+        const deleted: RecordId[] = [];
+        const unreadable: RecordId[] = [];
+        for (const id of wanted) {
+          const one = found.get(id);
+          if (one === undefined) unreadable.push(id);
+          else if (one.content === undefined) deleted.push(id);
+          else {
+            records.push(
+              Object.freeze({
+                id,
+                version: one.entry.version,
+                hash: one.entry.hash,
+                content: one.content,
+              }),
+            );
+          }
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            records: Object.freeze(records),
+            deleted: Object.freeze(deleted),
+            unreadable: Object.freeze(unreadable),
+          }),
+        };
+      });
+    },
+
     syncSetRecords(context, setId, options = {}) {
       return run("syncSetRecords", context, async (tx, who) => {
         const set = await setOf(tx, who, setId);
@@ -141,10 +217,11 @@ export function syncOperations(run: Runner): SyncOperations {
         const page = rest.slice(0, SYNC_PAGE);
         const records: SyncListEntry[] = [];
         const unreadable: RecordId[] = [];
+        const found = await entriesOf(tx, who.organizationId, page);
         for (const id of page) {
-          const found = await entryOf(tx, who.organizationId, id);
-          if (found === undefined) unreadable.push(id);
-          else records.push(found.entry);
+          const one = found.get(id);
+          if (one === undefined) unreadable.push(id);
+          else records.push(one.entry);
         }
         return {
           ok: true,
@@ -165,7 +242,7 @@ export function syncOperations(run: Runner): SyncOperations {
         if (!isRecordId(recordId) || !set.ids.includes(recordId)) {
           return refusal(["recordId"], "unknown_record", "There is no such record in the set.");
         }
-        const found = await entryOf(tx, who.organizationId, recordId);
+        const found = (await entriesOf(tx, who.organizationId, [recordId])).get(recordId);
         if (found === undefined) {
           return refusal(["recordId"], "unreadable_record", "This record can't be read whole now.");
         }

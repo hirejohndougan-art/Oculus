@@ -6266,7 +6266,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Reading a set for sync (T-162c2b1, D-361).
     ...onDemand<SyncOperations>(
       async () => (await import("./sync.js")).syncOperations(run),
-      ["syncSetRecords", "syncRecordContent"],
+      ["syncSetRecords", "syncRecordContent", "syncRecordContents"],
     ),
     // Deaccessioning (T-146a, D-339).
     ...onDemand<DeaccessionOperations>(

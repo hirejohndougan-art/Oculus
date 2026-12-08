@@ -369,6 +369,7 @@ export const EXIT_ROUTES = Object.freeze([
 export const SYNC_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sync/records" },
   { method: "GET", path: "/api/sync/records/:id" },
+  { method: "GET", path: "/api/sync/contents" },
 ] as const);
 
 /** The API key routes (T-162b1, D-350), loaded on first use. */

@@ -12,6 +12,8 @@
  * - `GET /api/sync/records?after=<id>`: `{ records, next }`, one page of
  *   the set's records in ID order: ID, version, content hash, deleted.
  * - `GET /api/sync/records/:id`: `{ id, version, hash, content }`.
+ * - `GET /api/sync/contents?ids=<id>,<id>…` (up to 100, S-365): `{ records,
+ *   deleted, unreadable }` in one read.
  */
 import { createHash } from "node:crypto";
 import type { OrganizationId } from "@oculus/core";
@@ -67,6 +69,24 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
   }
 
   return [
+    {
+      method: "GET",
+      path: "/api/sync/contents",
+      handler: async (request, reply) => {
+        const { context, setId } = await keyed(request);
+        const raw = request.query.ids;
+        const ids = typeof raw === "string" ? raw.split(",") : [];
+        const result = await service.syncRecordContents(context, setId, ids);
+        if (!result.ok) {
+          denied(result);
+          if (result.issues.some((i) => i.code === "unknown_record")) {
+            throw new Refusal(404, "not_found");
+          }
+          return refused(result, reply, log);
+        }
+        return result.value;
+      },
+    },
     {
       method: "GET",
       path: "/api/sync/records",

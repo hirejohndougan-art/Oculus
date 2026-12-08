@@ -102,6 +102,28 @@ describe("GET /api/sync/records (T-162c2b1)", () => {
     expect(syncHash(syncContent(record.content))).toBe(record.hash);
   });
 
+  it("gives up to 100 records' content in one request", async () => {
+    const res = await get(`/api/sync/contents?ids=${inSet.join(",")},${gone}`, secret);
+    expect(res.statusCode).toBe(200);
+    const body = res.json<{
+      records: { id: string; hash: string; content: Record<string, unknown> }[];
+      deleted: string[];
+      unreadable: string[];
+    }>();
+    expect(body.records.map((r) => r.id)).toEqual(inSet);
+    for (const r of body.records) expect(r.hash).toBe(syncHash(r.content));
+    expect(body.deleted).toEqual([gone]);
+    expect(body.unreadable).toEqual([]);
+    // One outside the set: nothing at all.
+    expect(
+      (await get(`/api/sync/contents?ids=${inSet[0] ?? ""},${outside}`, secret)).statusCode,
+    ).toBe(404);
+    const many = Array.from({ length: 101 }, () => inSet[0] ?? "").join(",");
+    expect((await get(`/api/sync/contents?ids=${many}`, secret)).statusCode).toBe(422);
+    expect((await get("/api/sync/contents", secret)).statusCode).toBe(422);
+    expect((await get(`/api/sync/contents?ids=${inSet[0] ?? ""}`)).statusCode).toBe(401);
+  });
+
   it("answers nothing outside the set, and nothing without a live key", async () => {
     expect((await get(`/api/sync/records/${outside}`, secret)).statusCode).toBe(404);
     expect((await get(`/api/sync/records/${gone}`, secret)).statusCode).toBe(422);

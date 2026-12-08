@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:47 CT — E3 — S-365 Sync reads in one statement, and a batch content route
+- Result: merged, not reviewed (branch autopilot/S-365)
+- What changed: a sync page reads its 500 records in one statement; GET /api/sync/contents?ids= gives up to 100 records' content in one request
+- Decisions: D-361 amended
+- Review: none separate (same checks as T-162c2b1)
+- Gate: typecheck, ESLint and Prettier on the changed files, the sync and lazy route tests passed; full gate not run (S-350)
+- Next: T-162c2b2 (needs creating a record under a given ID)
+
 ## 2026-12-07 22:42 CT — E3 — T-162c2b1 Reading a set for sync
 - Result: merged, not reviewed (branch autopilot/T-162c2b1)
 - What changed: GET /api/sync/records (a page of a set's records: version, content hash, tombstones, unreadable ones) and GET /api/sync/records/:id (what travels), behind a sync key only; core's syncContent and syncHash (format `oculus-sync-1`); @oculus/core/sync-plan made its own entry point. T-162c2b split; T-162c2b2 (applying a copy) needs creating a record under a given ID. S-365 filed.
