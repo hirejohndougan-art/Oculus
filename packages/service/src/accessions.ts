@@ -143,6 +143,20 @@ export interface AccessionOperations {
   listDonors(context: unknown): Promise<ServiceResult<DonorList>>;
   readAccession(context: unknown, id: unknown): Promise<ServiceResult<AccessionView>>;
   createAccession(context: unknown, input: unknown): Promise<ServiceResult<SavedAccession>>;
+  /**
+   * "Accession this" (T-168d): a new accession from an open intake and the
+   * intake marked `accessioned` naming it, in one transaction. `input` is
+   * the accession as for `createAccession`; left out, its source is the
+   * intake's owner (when a record) and its records the intake's catalogued
+   * objects. Donor relations of the intake's site (`donors.edit`), at the
+   * intake's `intakeVersion`.
+   */
+  accessionIntake(
+    context: unknown,
+    intakeId: unknown,
+    input: unknown,
+    options: { readonly intakeVersion: unknown },
+  ): Promise<ServiceResult<SavedAccession & { readonly intakeVersion: number }>>;
   updateAccession(
     context: unknown,
     id: unknown,
@@ -833,6 +847,121 @@ export function accessionOperations(run: Runner, listTimeoutMs = 5_000): Accessi
               "version_conflict",
               "The contact details were changed since you opened them. Read them again.",
             );
+      });
+    },
+
+    accessionIntake(context, intakeId, input, options) {
+      return run("accessionIntake", context, async (tx, who) => {
+        const org = who.organizationId;
+        const may = await allowed(tx, who, "donors.edit");
+        if (!may.ok) return may;
+        const version = own(options, "intakeVersion");
+        if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
+          return refusal(
+            ["options", "intakeVersion"],
+            "invalid_version",
+            "Give the intake's version you saw as intakeVersion.",
+          );
+        }
+        // Loaded here only: one-request start-up loads no module more (D-273).
+        const { intakeNumberKey, validateIntake } = await import("@oculus/core/intakes");
+        const { readIntake, updateIntake } = await import("@oculus/db/on-demand");
+        const UNKNOWN_INTAKE = (): Refusal =>
+          refusal(["intakeId"], "unknown_intake", "There is no such intake here.");
+        if (typeof intakeId !== "string" || !isRecordId(intakeId)) return UNKNOWN_INTAKE();
+        const stored = await readIntake(tx, org, intakeId);
+        const valid = stored === undefined ? undefined : validateIntake(stored.definition);
+        if (stored === undefined || valid?.ok !== true) return UNKNOWN_INTAKE();
+        const intake = valid.value;
+        const viewSites = donorSites(may.access, "donors.view");
+        if (viewSites !== "all" && !viewSites.has(intake.siteId)) return UNKNOWN_INTAKE();
+        const editSites = donorSites(may.access, "donors.edit");
+        if (editSites !== "all" && !editSites.has(intake.siteId)) return NOT_PERMITTED();
+        if (stored.version !== version) {
+          return refusal(
+            ["options", "intakeVersion"],
+            "version_conflict",
+            "The intake was changed since you opened it. Read it again.",
+          );
+        }
+        if (intake.status !== "open") {
+          return refusal(
+            ["intakeId"],
+            "intake_not_open",
+            "Only an open intake is accessioned (it was returned, accessioned, kept or closed already).",
+          );
+        }
+        if (typeof input !== "object" || input === null || Array.isArray(input)) {
+          return refusal(["accession"], "not_an_object", "The accession is an object.");
+        }
+        // What the intake already says, where the accession leaves it out.
+        const given = input as Record<string, unknown>;
+        const owner = intake.owner;
+        let sourceAgent: unknown = own(given, "sourceAgent");
+        if (sourceAgent === undefined && owner?.recordId !== undefined) {
+          const [row] = await tx.rows<{ title: string }>(sql`
+            SELECT title FROM public.records
+            WHERE organization_id = ${org}::uuid AND id = ${owner.recordId}::uuid`);
+          sourceAgent = { recordId: owner.recordId, label: owner.name ?? row?.title ?? "" };
+        }
+        let records: unknown = own(given, "records");
+        if (records === undefined) {
+          records = intake.objects.flatMap((o) =>
+            o.recordId === undefined ? [] : [{ recordId: o.recordId, label: o.description }],
+          );
+        }
+        const accessionId = newAccessionId();
+        const candidate = candidateOf(
+          {
+            ...given,
+            ...(sourceAgent === undefined ? {} : { sourceAgent }),
+            records,
+          },
+          accessionId,
+          org,
+        );
+        if (!candidate.ok) return candidate;
+        // As createAccession: before anything is read, no publish check runs meanwhile (D-114).
+        await lockAccessionHolds(tx, org, "exclusive");
+        const named = namedIds(candidate.value);
+        const naming = await mayName(tx, org, may.access, named);
+        if (naming) return naming;
+        const checked = await checkAccession(tx, org, candidate.value);
+        if (!checked.ok) return checked;
+        const saved = await saveAndReply(tx, org, checked.value, may.access, (key) =>
+          insertAccession(tx, checked.value, key, may.userId),
+        );
+        if (!saved.ok) return saved;
+        const accessioned = validateIntake({
+          ...intake,
+          status: "accessioned",
+          accessionId,
+        });
+        if (!accessioned.ok) {
+          return {
+            ok: false,
+            issues: accessioned.issues.map((i) => issue(["intake", ...i.path], i.code, i.message)),
+          };
+        }
+        const marked = await updateIntake(
+          tx,
+          accessioned.value,
+          intakeNumberKey(accessioned.value.number),
+          may.userId,
+          version,
+        );
+        // A refusal rolls the accession back with it (the runner).
+        if (!marked.ok) {
+          return refusal(
+            ["options", "intakeVersion"],
+            marked.code === "version_conflict" ? "version_conflict" : "retry",
+            "The intake was changed at the same moment. Read it again.",
+          );
+        }
+        return {
+          ok: true,
+          value: Object.freeze({ ...saved.value, intakeVersion: marked.value.version }),
+        };
       });
     },
   };

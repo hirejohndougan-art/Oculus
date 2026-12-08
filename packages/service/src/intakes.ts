@@ -401,8 +401,25 @@ export function intakeOperations(run: Runner): IntakeOperations {
             );
           }
         }
+        // The accession it became is the service's (T-168d, "Accession
+        // this"): sent back as stored, or left out, and kept while the intake
+        // stays accessioned.
+        const sentAccession = Object.hasOwn(named, "accessionId") ? named.accessionId : undefined;
+        if (sentAccession !== undefined && sentAccession !== before?.accessionId) {
+          return refusal(
+            ["intake", "accessionId"],
+            "not_allowed",
+            "Leave accessionId as it is: Accession this sets it.",
+          );
+        }
+        const withoutAccession = Object.fromEntries(
+          Object.entries(named).filter(([k]) => k !== "accessionId"),
+        );
+        const keepsAccession =
+          before?.accessionId !== undefined && withoutAccession.status === "accessioned";
         const candidate = validateIntake({
-          ...named,
+          ...withoutAccession,
+          ...(keepsAccession ? { accessionId: before?.accessionId } : {}),
           id: isNew ? newIntakeId() : intakeId,
           organizationId: org,
         });
