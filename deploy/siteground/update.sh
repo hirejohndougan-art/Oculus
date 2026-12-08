@@ -179,14 +179,15 @@ download_into() {
 }
 
 # The newest published build of main before the tip, for a person's run whose
-# own build never came (S-347): a commit after CUR with the same number of
+# own build never came (S-347): a commit on main itself (first parent: builds
+# are published only for those) after CUR with the same number of
 # database changes as NEW (so the database needs the same), tried newest
 # first, at most 20 back. On success NEXT holds that commit and NEW names it;
 # otherwise NEXT and NEW are as they were.
 older_build() {
   local tip="$NEW" want c now_migs
   want="$(git -C "$NEXT" diff --name-only --diff-filter=A "$CUR" "$tip" -- packages/db/migrations | wc -l)"
-  for c in $(git -C "$NEXT" rev-list --max-count=21 "$CUR..$tip" 2>/dev/null | tail -n +2); do
+  for c in $(git -C "$NEXT" rev-list --first-parent --max-count=21 "$CUR..$tip" 2>/dev/null | tail -n +2); do
     now_migs="$(git -C "$NEXT" diff --name-only --diff-filter=A "$CUR" "$c" -- packages/db/migrations | wc -l)"
     [ "$now_migs" -eq "$want" ] || break
     git -C "$NEXT" checkout -q --force --detach "$c" >>"$LOG" 2>&1 || break
