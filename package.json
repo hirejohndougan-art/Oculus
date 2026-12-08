@@ -25,6 +25,7 @@
     "db:restore": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/backup-cli.js restore",
     "restore": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/full-restore-cli.js",
     "db:fingerprints": "node scripts/fingerprints.mjs",
+    "i18n:check": "node scripts/i18n-literals.mjs",
     "reseal-secrets": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/reseal-secrets-cli.js",
     "db:cleanup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/cleanup-cli.js",
     "db:require-two-step": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/require-two-step-cli.js",

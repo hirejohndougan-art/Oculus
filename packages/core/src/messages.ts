@@ -52,14 +52,14 @@ function parse(source: string): readonly Part[] {
     const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*/.exec(source.slice(i));
     if (m === null) throw new Unreadable();
     i += m[0].length;
-    return m[1] as string;
+    return m[1] ?? "";
   }
 
   function word(): string {
     const m = /^\s*(=?[A-Za-z0-9_]+)\s*/.exec(source.slice(i));
     if (m === null) throw new Unreadable();
     i += m[0].length;
-    return m[1] as string;
+    return m[1] ?? "";
   }
 
   function parts(inPlural: boolean, depth: number): Part[] {
@@ -71,7 +71,7 @@ function parse(source: string): readonly Part[] {
       text = "";
     };
     while (i < source.length) {
-      const c = source[i] as string;
+      const c = source[i] ?? "";
       if (c === "'") {
         // '' is an apostrophe; '{…}' quotes braces (and # in a plural).
         if (source[i + 1] === "'") {
@@ -276,7 +276,7 @@ export function formatMessage(
 ): string {
   const parts = parsedOf(source);
   if (parts === null) return fallback;
-  let tag = language;
+  let tag: string;
   try {
     // An unknown or malformed tag falls back to English formats.
     tag = Intl.getCanonicalLocales(language)[0] ?? "en";
