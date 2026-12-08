@@ -222,8 +222,10 @@ fi
 # This run answers any "Check for updates now" waiting. Asked for in the
 # admin, it is a person's run (S-328): no waiting for a published build, and
 # its progress goes to the tab (S-330).
-ASKED_IN_ADMIN=""
+ASKED_IN_ADMIN="" CODE_BACKUP="" SKIP_BACKUP=""
 [ -f "$REQUEST_FILE" ] && ASKED_IN_ADMIN=yes
+# Install asked to back up first (S-365): a second line, "backup".
+[ -n "$ASKED_IN_ADMIN" ] && grep -qx backup "$REQUEST_FILE" 2>/dev/null && CODE_BACKUP=yes
 rm -f "$REQUEST_FILE"
 RESULT="" CUR="" NEW="" MIGRATIONS=0
 # From the admin (T-126): the owner's settings, in memory only.
@@ -373,6 +375,10 @@ if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ] && [ -f "$DB_REQUEST_FILE" ]
       case "$OWNER_ENV" in
         *"OCULUS_UPDATE_HOST_BACKUP_CONFIRMED='yes'"*) HOST_BACKUP_CONFIRMED=yes ;;
       esac
+      # Install's "don't back up" (S-365): only with the host's own backup.
+      case "$OWNER_ENV" in
+        *"OCULUS_UPDATE_SKIP_BACKUP='yes'"*) [ -n "$HOST_BACKUP_CONFIRMED" ] && SKIP_BACKUP=yes ;;
+      esac
       say "update: the owner's password arrived from the admin; installing ${NEW:0:8}."
     elif [ "$RECEIVED" -eq 0 ] && [ -n "$OWNER_ENV" ]; then
       log "update: the password arrived with a request for another commit; nothing installed. Ask again in the admin."
@@ -485,6 +491,10 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
   # they made one with their host.
   BACKUP_DIR="${OCULUS_BACKUP_DIR:-$HOME/oculus-backups}"
   BACKUP_FILE="$BACKUP_DIR/before-${NEW:0:8}-$(date -u '+%Y%m%dT%H%M%SZ').oculus-backup"
+  if [ -n "$SKIP_BACKUP" ]; then
+    # The person chose no backup at Install, confirming their host's (S-365).
+    say "update: no backup by Oculus first, as asked in the admin (you confirmed your host's own backup)."
+  else
   STEP=backing_up
   db_progress backing_up
   if (umask 077 && mkdir -p "$BACKUP_DIR") && chmod 700 "$BACKUP_DIR" &&
@@ -503,6 +513,7 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
     say "update: Oculus couldn't back up the database (details in $LOG), so the database changes didn't run and the site stays on ${CUR:0:8}. Make a backup with your host (SiteGround: Site Tools > Security > Backups > Create), then ask again in the admin and tick that you made one, or run this again with --host-backup-confirmed added at the end; or install PostgreSQL client tools as new as the database and set PG_BIN in the owner's settings file."
     exit 1
   fi
+  fi
   say "update: running ${NEW:0:8}'s database changes as the owner."
   STEP=migrating
   db_progress migrating
@@ -518,6 +529,29 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
   db_progress migrating granting
   if ! owner_run "$NODE" "$NEXT/packages/db/dist/grant-cli.js" "$WRITER" 2>&1 | tee -a "$LOG"; then
     say "update: granting the writer failed (above); the site stays on ${CUR:0:8}."
+    exit 1
+  fi
+elif [ -n "$PROGRESS_CODE" ] && [ -n "$CODE_BACKUP" ]; then
+  # Install, for an update with no database changes, asked to back up
+  # first (S-365): as the site's own database user, as the scheduled
+  # backups are (T-130), into the same private folder. Without one, nothing
+  # changes.
+  BACKUP_DIR="${OCULUS_BACKUP_DIR:-$HOME/oculus-backups}"
+  BACKUP_FILE="$BACKUP_DIR/before-${NEW:0:8}-$(date -u '+%Y%m%dT%H%M%SZ').oculus-backup"
+  STEP=backing_up
+  db_progress backing_up
+  if [ -r "$ENV_FILE" ] && (umask 077 && mkdir -p "$BACKUP_DIR") && chmod 700 "$BACKUP_DIR" &&
+    "$NODE" "$NEXT/packages/api/dist/with-env.js" "$ENV_FILE" -- \
+      "$NODE" "$NEXT/packages/db/dist/backup-cli.js" backup "$BACKUP_FILE" >>"$LOG" 2>&1 &&
+    [ -s "$BACKUP_FILE" ]; then
+    if [[ "$BACKUP_FILE" =~ ^[A-Za-z0-9._/~-]+$ ]] && [[ "$BACKUP_FILE" != *..* ]]; then
+      BACKUP_SHOWN="$BACKUP_FILE"
+    else
+      BACKUP_SHOWN="$(basename "$BACKUP_FILE")"
+    fi
+    say "update: the database is backed up in $BACKUP_FILE."
+  else
+    say "update: Oculus couldn't back up the database (details in $LOG), so nothing changed and the site stays on ${CUR:0:8}. Install again without the backup, or look at System settings > Backups."
     exit 1
   fi
 fi

@@ -1,0 +1,289 @@
+/**
+ * The Updates tab's top (S-365, designed with John on 2026-12-07, the
+ * "Oculus Updates page mockup" canvas): one card saying a new version is
+ * ready, with Install update and See what's new. See what's new opens the
+ * whole list of what the update brings in a dialog that scrolls inside
+ * itself. Install first asks whether to back up the database beforehand
+ * (yes by default; for an update with database changes, no only with the
+ * host's own backup confirmed); then the update goes ahead as before, and
+ * its progress shows below the card only once it has started.
+ */
+import { useState } from "react";
+import {
+  Button as AriaButton,
+  Dialog,
+  DialogTrigger,
+  Heading,
+  Modal,
+  ModalOverlay,
+} from "react-aria-components";
+import { when } from "../people/types";
+import styles from "./UpdatesCard.module.css";
+import type { GitVersions } from "./Updates";
+
+/** What the person chose at Install. */
+export interface BackupChoice {
+  /** Oculus backs up the database first. */
+  readonly backup: boolean;
+  /** Without one: they confirmed their host's own (needed for database changes). */
+  readonly hostBackupConfirmed: boolean;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
+}
+
+/** "A new version is ready", with Install update and See what's new. */
+export function NewVersionCard(props: {
+  readonly commit: string;
+  readonly versions: GitVersions | null;
+  readonly migrations: number;
+  readonly checkedAt: string | null;
+  /** An install is under way (or asked for): the button says so and waits. */
+  readonly installing: boolean;
+  readonly onInstall: (choice: BackupChoice) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const v = props.versions;
+  const count = v === null ? null : v.changes.length + v.more;
+  const parts = [
+    count === null || count === 0
+      ? null
+      : plural(count, "improvement or fix", "improvements and fixes"),
+    props.migrations === 0
+      ? "no database changes"
+      : `includes ${plural(props.migrations, "database change", "database changes")}`,
+    props.checkedAt === null ? null : `checked ${when(props.checkedAt)}`,
+  ].filter((p): p is string => p !== null);
+  return (
+    <section className={styles.card} aria-labelledby="new-version-title">
+      <div className={styles.head}>
+        <span className={styles.icon} aria-hidden="true">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 3v12" />
+            <path d="M7 10l5 5 5-5" />
+            <path d="M4 21h16" />
+          </svg>
+        </span>
+        <div>
+          <h3 id="new-version-title" className={styles.title}>
+            A new version is ready
+          </h3>
+          <p className={styles.summary}>
+            {v === null ? (
+              <>
+                Commit <code>{props.commit.slice(0, 8)}</code> ·{" "}
+              </>
+            ) : (
+              <>
+                Version {v.latest.version} (commit <code>{v.latest.commit.slice(0, 8)}</code>)
+                ·{" "}
+              </>
+            )}
+            {parts.join(" · ")}
+          </p>
+        </div>
+      </div>
+      <div className={styles.actions}>
+        <AriaButton
+          className={styles.install}
+          isDisabled={props.installing}
+          onPress={() => {
+            setAsking(true);
+          }}
+        >
+          {props.installing ? "Installing…" : "Install update"}
+        </AriaButton>
+        {v === null || v.changes.length === 0 ? null : <WhatsNew versions={v} />}
+      </div>
+      <p className={styles.note}>
+        {props.migrations === 0
+          ? "Install asks whether to back up the database first, then installs. The site stays up while it works."
+          : "Install asks whether to back up the database first, then for the database owner's password. The site stays up while it works."}
+      </p>
+      <BackupQuestion
+        isOpen={asking}
+        migrations={props.migrations}
+        onCancel={() => {
+          setAsking(false);
+        }}
+        onContinue={(choice) => {
+          setAsking(false);
+          props.onInstall(choice);
+        }}
+      />
+    </section>
+  );
+}
+
+/** See what's new: every change the update brings, in a dialog that scrolls inside. */
+function WhatsNew(props: { readonly versions: GitVersions }) {
+  const v = props.versions;
+  const count = v.changes.length + v.more;
+  return (
+    <DialogTrigger>
+      <AriaButton className={styles.secondary}>See what&apos;s new</AriaButton>
+      <ModalOverlay className={styles.overlay} isDismissable>
+        <Modal className={styles.modal}>
+          <Dialog className={styles.dialog}>
+            {({ close }) => (
+              <>
+                <div className={styles.dialogHead}>
+                  <Heading slot="title" className={styles.dialogTitle}>
+                    What this update brings
+                  </Heading>
+                  <AriaButton className={styles.close} aria-label="Close" onPress={close}>
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </AriaButton>
+                </div>
+                <p className={styles.note}>
+                  Version {v.latest.version} (commit <code>{v.latest.commit.slice(0, 8)}</code>) ·{" "}
+                  {plural(count, "improvement or fix", "improvements and fixes")}
+                  {v.databaseChanges === 0
+                    ? " · no database changes"
+                    : ` · ${plural(v.databaseChanges, "database change", "database changes")}`}
+                </p>
+                {/* Scrolls inside the dialog, however long (John, 2026-12-07). */}
+                <div className={styles.scroll} tabIndex={0} aria-label="The changes">
+                  <ul className={styles.changes}>
+                    {v.changes.map((c) => (
+                      <li key={c.id}>
+                        {c.title} <span className={styles.id}>({c.id})</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {v.more > 0 ? (
+                    <p className={styles.note}>And {String(v.more)} more, too many to list here.</p>
+                  ) : null}
+                </div>
+                <div className={styles.footer}>
+                  <AriaButton className={styles.secondary} onPress={close}>
+                    Close
+                  </AriaButton>
+                </div>
+              </>
+            )}
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
+    </DialogTrigger>
+  );
+}
+
+/** Asked at Install (John, 2026-12-07): back up the database first? */
+function BackupQuestion(props: {
+  readonly isOpen: boolean;
+  readonly migrations: number;
+  readonly onCancel: () => void;
+  readonly onContinue: (choice: BackupChoice) => void;
+}) {
+  const [answer, setAnswer] = useState<"yes" | "no">("yes");
+  const [hostBackup, setHostBackup] = useState(false);
+  const needsHost = props.migrations > 0 && answer === "no";
+  return (
+    <ModalOverlay
+      className={styles.overlay}
+      isDismissable
+      isOpen={props.isOpen}
+      onOpenChange={(open) => {
+        if (!open) props.onCancel();
+      }}
+    >
+      <Modal className={styles.modal}>
+        <Dialog className={styles.dialog}>
+          <Heading slot="title" className={styles.dialogTitle}>
+            Back up the database first?
+          </Heading>
+          <fieldset className={styles.choice}>
+            <legend className="visually-hidden">Back up the database first?</legend>
+            <label className={styles.radio} data-selected={answer === "yes" ? "" : undefined}>
+              <input
+                type="radio"
+                name="backup-first"
+                value="yes"
+                checked={answer === "yes"}
+                onChange={() => {
+                  setAnswer("yes");
+                }}
+              />
+              <span>
+                <strong>Yes, back up first</strong> (recommended). Oculus saves a copy of the
+                database in the server&apos;s backups folder before anything changes; if the backup
+                can&apos;t be made, nothing changes.
+              </span>
+            </label>
+            <label className={styles.radio} data-selected={answer === "no" ? "" : undefined}>
+              <input
+                type="radio"
+                name="backup-first"
+                value="no"
+                checked={answer === "no"}
+                onChange={() => {
+                  setAnswer("no");
+                }}
+              />
+              <span>
+                <strong>No, install without a backup.</strong>{" "}
+                {props.migrations > 0
+                  ? "This update changes the database, so only if you made a backup with your host just now."
+                  : "This update doesn't change the database."}
+              </span>
+            </label>
+          </fieldset>
+          {needsHost ? (
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={hostBackup}
+                onChange={(event) => {
+                  setHostBackup(event.target.checked);
+                }}
+              />
+              <span>
+                I made a backup with my host just now (SiteGround: Site Tools › Security › Backups ›
+                Create).
+              </span>
+            </label>
+          ) : null}
+          <div className={styles.footer}>
+            <AriaButton className={styles.secondary} onPress={props.onCancel}>
+              Cancel
+            </AriaButton>
+            <AriaButton
+              className={styles.install}
+              isDisabled={needsHost && !hostBackup}
+              onPress={() => {
+                props.onContinue({
+                  backup: answer === "yes",
+                  hostBackupConfirmed: answer === "no" && hostBackup,
+                });
+              }}
+            >
+              Continue
+            </AriaButton>
+          </div>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
