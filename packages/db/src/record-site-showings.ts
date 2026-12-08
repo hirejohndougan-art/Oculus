@@ -257,7 +257,7 @@ export const HIDDEN_ASSET_TABLE_PRIVILEGES: Readonly<Record<string, readonly str
     hidden_asset_events: Object.freeze(["INSERT"]),
   });
 
-/** The constraint 0421 raises for a record that isn't a digital asset. */
+/** The constraint 0425 raises for a record that isn't a digital asset. */
 export const HIDDEN_ASSET_NOT_ASSET = "hidden_assets_digital_asset";
 
 function ids(organizationId: OrganizationId, recordId: RecordId): void {
