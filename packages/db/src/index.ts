@@ -930,7 +930,10 @@ export {
   MAX_PUBLIC_FINDING_AID_UNITS,
   MAX_STAFF_FINDING_AID_UNITS,
   PUBLIC_FINDING_AID_DEADLINE_MS,
+  findingAidItemIds,
   findingAidUnitIds,
+  MAX_PUBLIC_FINDING_AID_ITEMS,
+  MAX_STAFF_FINDING_AID_ITEMS,
   readPublicFindingAid,
 } from "./finding-aids.js";
 export { MAX_PUBLIC_EAC_RELATIONS, readPublicAgent } from "./finding-aids.js";

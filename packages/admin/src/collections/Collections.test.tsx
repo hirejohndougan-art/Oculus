@@ -188,6 +188,28 @@ describe("Collections list", () => {
   });
 });
 
+describe("Who sees Move (S-315)", () => {
+  const ability = (createKinds: string[], edit: boolean): Record<string, Reply> => ({
+    "GET /api/working-site": [200, { createKinds, edit, review: false, design: false, view: true }],
+  });
+
+  it("shows Move from the edit permission, and Add a part from the create one", async () => {
+    server(ability([], true));
+    renderAt(`/sites/${SITE_1}/collections/${FONDS}`);
+    await screen.findByRole("heading", { level: 1, name: FONDS_ROW.title });
+    expect(await screen.findByRole("button", { name: "Move" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add a part" })).toBeNull();
+  });
+
+  it("hides Move from people who may create but not edit", async () => {
+    server(ability(["archival_unit"], false));
+    renderAt(`/sites/${SITE_1}/collections/${FONDS}`);
+    await screen.findByRole("heading", { level: 1, name: FONDS_ROW.title });
+    expect(await screen.findByRole("button", { name: "Add a part" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
+  });
+});
+
 describe("A unit and its tree", () => {
   it("shows the unit and a tree of its parts that opens by keyboard", async () => {
     const sent = server();

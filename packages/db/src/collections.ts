@@ -34,6 +34,11 @@ import { sql } from "./sql.js";
 export const MAX_COLLECTION_PAGE = 50;
 /** The most units counted below one listed unit; past it the count reads "2,000 or more". */
 export const MAX_COUNTED_BELOW = 2000;
+/**
+ * A unit with more parts than this is put in title order, not identifier
+ * order (S-315): the identifier is read for every part before a page is cut.
+ */
+export const MAX_IDENTIFIER_SORTED_PARTS = 5000;
 /** The furthest a page may start. */
 export const MAX_COLLECTION_OFFSET = 100_000;
 
@@ -49,6 +54,11 @@ export interface CollectionUnitRow {
   readonly identifier: string | null;
   readonly siteId: SiteId | null;
   readonly parentId: RecordId | null;
+  /**
+   * Listed at the top level though filed in a unit on a site the person
+   * doesn't see (S-315): the screen says its parent isn't shown.
+   */
+  readonly parentHidden?: true;
   readonly state: WorkflowState;
   readonly version: number;
   /**
@@ -71,6 +81,8 @@ export interface CollectionUnitPage {
   readonly units: readonly CollectionUnitRow[];
   /** Present when there are more: the offset of the next page. */
   readonly next?: number;
+  /** `"title"` when a unit's parts were put in title order, not identifier order (S-315). */
+  readonly sortedBy?: "title";
 }
 
 export interface CollectionUnitQuery {
@@ -108,6 +120,8 @@ interface UnitSqlRow {
   units: number | null;
   items: number | null;
   capped: boolean | null;
+  parent_hidden: boolean;
+  many: boolean;
 }
 
 function unitRow(row: UnitSqlRow, deep: boolean): CollectionUnitRow {
@@ -127,6 +141,7 @@ function unitRow(row: UnitSqlRow, deep: boolean): CollectionUnitRow {
     identifier: row.identifier,
     siteId: row.site_id,
     parentId: row.parent_id,
+    ...(row.parent_hidden ? { parentHidden: true as const } : {}),
     state: row.workflow_state,
     version: row.version,
     parts: row.parts,
@@ -187,21 +202,49 @@ export async function readCollectionUnits(
   const byTitle = top || everywhere;
   // Written out, not a parameter, so the planner takes `records_top_units`
   // (migration 0360) for the top level and `records_parent` for a unit's parts.
+  // On a restricted list the top level also takes units filed in a unit the
+  // person doesn't see (S-315); for everyone else it stays the one index probe.
   const where = top
-    ? sql`AND r.parent_id IS NULL`
+    ? all
+      ? sql`AND r.parent_id IS NULL`
+      : sql`AND (r.parent_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM public.records hp
+          WHERE hp.organization_id = r.organization_id AND hp.id = r.parent_id
+            AND hp.site_id = ANY(${siteList}::uuid[])))`
     : parentId === null
       ? sql`AND TRUE`
       : sql`AND r.parent_id = ${parentId}::uuid`;
   // Top level and "any" by title; a unit's parts by identifier, then title.
-  const order = byTitle
-    ? sql`lower(title), title, id`
-    : sql`identifier IS NULL, lower(identifier), lower(title), title, id`;
+  // A unit with very many parts is put in title order (S-315).
+  let many = false;
+  if (parentId !== null) {
+    const probe = await db.rows<{ n: number }>(sql`
+      SELECT count(*)::integer AS n FROM (
+        SELECT 1 FROM public.records c
+        WHERE c.organization_id = ${organizationId}::uuid AND c.parent_id = ${parentId}::uuid
+          AND c.kind = 'archival_unit'
+          AND (${all}::boolean OR c.site_id = ANY(${siteList}::uuid[]))
+        LIMIT ${MAX_IDENTIFIER_SORTED_PARTS + 1}::integer) AS probe`);
+    many = (probe[0]?.n ?? 0) > MAX_IDENTIFIER_SORTED_PARTS;
+  }
+  const order =
+    byTitle || many
+      ? sql`lower(title), title, id`
+      : sql`identifier IS NULL, lower(identifier), lower(title), title, id`;
+  // On the big path the identifier is read after the page is cut, not before.
+  const identifierSql = many
+    ? sql`NULL::text`
+    : sql`(SELECT i.value FROM public.record_identifiers i
+              WHERE i.organization_id = r.organization_id AND i.record_id = r.id AND i.is_primary
+              ORDER BY i.position LIMIT 1)`;
   const rows = await db.rows<UnitSqlRow>(sql`
     WITH matched AS (
       SELECT r.id, r.title, r.level, r.site_id, r.parent_id, r.workflow_state, r.version,
-             (SELECT i.value FROM public.record_identifiers i
-              WHERE i.organization_id = r.organization_id AND i.record_id = r.id AND i.is_primary
-              ORDER BY i.position LIMIT 1) AS identifier
+             ${identifierSql} AS identifier,
+             (r.parent_id IS NOT NULL AND ${top && !all}::boolean AND NOT EXISTS (
+               SELECT 1 FROM public.records hp
+               WHERE hp.organization_id = r.organization_id AND hp.id = r.parent_id
+                 AND hp.site_id = ANY(${siteList}::uuid[]))) AS parent_hidden
       FROM public.records r
       WHERE r.organization_id = ${organizationId}::uuid
         AND r.kind = 'archival_unit'
@@ -221,7 +264,13 @@ export async function readCollectionUnits(
       OFFSET ${offset}::integer
       LIMIT ${limit + 1}::integer
     )
-    SELECT p.id::text AS id, p.title, p.level, p.identifier, p.site_id::text AS site_id,
+    SELECT p.id::text AS id, p.title, p.level,
+           CASE WHEN ${many}::boolean THEN
+             (SELECT i.value FROM public.record_identifiers i
+              WHERE i.organization_id = ${organizationId}::uuid AND i.record_id = p.id AND i.is_primary
+              ORDER BY i.position LIMIT 1)
+           ELSE p.identifier END AS identifier,
+           p.parent_hidden, ${many}::boolean AS many, p.site_id::text AS site_id,
            p.parent_id::text AS parent_id, p.workflow_state, p.version,
            (SELECT count(*)::integer FROM (
               SELECT 1 FROM public.records c
@@ -262,6 +311,7 @@ export async function readCollectionUnits(
   return Object.freeze({
     units: Object.freeze(units),
     ...(more && offset + limit <= MAX_COLLECTION_OFFSET ? { next: offset + limit } : {}),
+    ...(many ? { sortedBy: "title" as const } : {}),
   });
 }
 
