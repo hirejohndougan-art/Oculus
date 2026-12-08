@@ -16,13 +16,7 @@
  *
  * STAFF ONLY in effect: a key acts as a system manager, within its set.
  */
-import {
-  isRecordId,
-  issue,
-  type CatalogRecord,
-  type OrganizationId,
-  type RecordId,
-} from "@oculus/core";
+import { isRecordId, issue, type OrganizationId, type RecordId } from "@oculus/core";
 import { readStoredRecord, type Queryable } from "@oculus/db";
 import { readRecordSet } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
