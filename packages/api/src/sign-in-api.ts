@@ -117,7 +117,7 @@ import {
   type ResetRequestOptions,
   type SecretKeyring,
 } from "@oculus/db";
-import type { RecordService } from "@oculus/service";
+import type { FileStore, RecordService } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import { publicOriginKey } from "./public-sites.js";
@@ -173,6 +173,15 @@ export interface SignInApiOptions {
    * (the mailer's `deliverPasswordChanged`, D-085). Not awaited; optional.
    */
   readonly deliverPasswordChanged?: PasswordChangedDelivery;
+  /**
+   * The sign-in screens' pictures from the collection (T-124k, D-409): the
+   * file store, and the public sites' scanner limit. Absent, no picture is
+   * listed and the screens show the falling icons.
+   */
+  readonly signInPictures?: {
+    readonly files: FileStore;
+    readonly scanLimitBytes?: number;
+  };
   /**
    * Tells the account its two-step sign-in moved to an authenticator app
    * (T-104d, D-220; the mailer's `deliverTwoStepChanged`), never with a
@@ -1111,6 +1120,41 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
             .catch(() => undefined);
         }
         return { recoveryCodes: done.recoveryCodes, method: done.method, ended: done.ended };
+      },
+    },
+    // The sign-in screens' pictures from the collection (T-124k, D-409):
+    // for anyone, since the screens are seen before signing in; only what
+    // the public may see of each chosen asset (sign-in-pictures.ts).
+    {
+      method: "GET",
+      path: "/api/sign-in-pictures",
+      handler: async () => {
+        const pictureOptions = options.signInPictures;
+        if (pictureOptions === undefined) return { pictures: [] };
+        try {
+          const { shownSignInPictures } = await import("./sign-in-pictures.js");
+          return { pictures: await shownSignInPictures(db, pictureOptions) };
+        } catch (error) {
+          // The screens then show the falling icons.
+          log({ event: "sign_in_error", operation: "signInPictures", ...redactedError(error) });
+          return { pictures: [] };
+        }
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/sign-in-pictures/:recordId/:fileId",
+      handler: async (request) => {
+        const pictureOptions = options.signInPictures;
+        if (pictureOptions === undefined) throw new Refusal(404, "not_found");
+        const { signInPictureReply } = await import("./sign-in-pictures.js");
+        const reply = await signInPictureReply(db, pictureOptions, {
+          recordId: request.params.recordId ?? "",
+          fileId: request.params.fileId ?? "",
+        });
+        if (reply === "busy") throw new Refusal(503, "busy");
+        if (reply === undefined) throw new Refusal(404, "not_found");
+        return reply;
       },
     },
     {

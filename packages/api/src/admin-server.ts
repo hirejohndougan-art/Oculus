@@ -1307,6 +1307,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       publicOrigins: publicOriginsBySite(publicSites),
       ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
       ...(options.desktop === true ? { desktop: true } : {}),
+      // The sign-in screens' pictures from the collection (T-124k, D-409).
+      signInPictures: {
+        files,
+        ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
+      },
       ...options.signIn,
     }),
     ...(publicDb === undefined || publicSites.length === 0

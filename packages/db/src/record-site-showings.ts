@@ -311,3 +311,185 @@ export async function writeAssetHidden(
             ${hidden ? "hidden" : "shown"}, ${actor}::uuid)`);
   return true;
 }
+
+// ---------------------------------------------------------------------------
+// An organization's own pictures on the sign-in screens (T-124k, D-409;
+// migration 0437), kept here beside the other per-record visibility tables
+// so the one-request start-up loads no extra module. A row names a digital
+// asset and its credit line; the picture is read through the public reader's
+// rules when shown. Nothing here decides who may choose one: the service
+// does (system managers).
+
+/** The writer's grants on 0437's tables (D-067 allow-list, roles.ts). */
+export const SIGN_IN_PICTURE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Chosen by INSERT, its credit line changed by UPDATE, taken away by DELETE.
+    sign_in_pictures: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0437's guard).
+    sign_in_picture_events: Object.freeze(["INSERT"]),
+  });
+
+/** The most sign-in pictures one organization keeps (0437's check). */
+export const MAX_SIGN_IN_PICTURES = 12;
+/** The most a sign-in screen lists, across organizations. */
+export const MAX_SIGN_IN_PICTURES_SHOWN = 24;
+/** The longest credit line (0437's check). */
+export const SIGN_IN_CREDIT_MAX = 200;
+/** The constraints 0437 raises: not an asset, and the limit. */
+export const SIGN_IN_PICTURE_NOT_ASSET = "sign_in_pictures_digital_asset";
+export const SIGN_IN_PICTURE_LIMIT = "sign_in_pictures_limit";
+
+/** One organization's sign-in picture as its system managers see it. */
+export interface StoredSignInPicture {
+  readonly recordId: RecordId;
+  readonly credit: string;
+  readonly chosenAt: string;
+  /** The asset's title now. */
+  readonly title: string;
+}
+
+/** An organization's sign-in pictures, oldest choice first. */
+export async function listSignInPictures(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly StoredSignInPicture[]> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  const rows = await db.rows<{
+    record_id: string;
+    credit: string;
+    chosen_at: string;
+    title: string;
+  }>(sql`
+    SELECT p.record_id::text AS record_id, p.credit, r.title,
+           to_char(p.chosen_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS chosen_at
+    FROM public.sign_in_pictures p
+    JOIN public.records r ON r.organization_id = p.organization_id AND r.id = p.record_id
+    WHERE p.organization_id = ${organizationId}::uuid
+    ORDER BY p.chosen_at, p.record_id
+    LIMIT ${MAX_SIGN_IN_PICTURES}`);
+  return Object.freeze(
+    rows.flatMap((row) =>
+      isRecordId(row.record_id)
+        ? [
+            Object.freeze({
+              recordId: row.record_id,
+              credit: row.credit,
+              chosenAt: row.chosen_at,
+              title: row.title,
+            }),
+          ]
+        : [],
+    ),
+  );
+}
+
+/**
+ * Every organization's chosen pictures that may show (published digital
+ * assets on a site, not hidden from the public), oldest choice first, for
+ * the sign-in screens: candidates only; the caller reads each through the
+ * public reader's rules before showing anything of it.
+ */
+export async function signInPictureCandidates(db: Queryable): Promise<
+  readonly {
+    readonly organizationId: OrganizationId;
+    readonly recordId: RecordId;
+    readonly siteId: SiteId;
+    readonly credit: string;
+  }[]
+> {
+  const rows = await db.rows<{
+    organization_id: string;
+    record_id: string;
+    site_id: string;
+    credit: string;
+  }>(sql`
+    SELECT p.organization_id::text AS organization_id, p.record_id::text AS record_id,
+           r.site_id::text AS site_id, p.credit
+    FROM public.sign_in_pictures p
+    JOIN public.records r ON r.organization_id = p.organization_id AND r.id = p.record_id
+    WHERE r.kind = 'digital_asset' AND r.workflow_state = 'published' AND r.site_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM public.hidden_assets h
+                      WHERE h.organization_id = p.organization_id AND h.record_id = p.record_id)
+    ORDER BY p.chosen_at, p.organization_id, p.record_id
+    LIMIT ${MAX_SIGN_IN_PICTURES_SHOWN}`);
+  return Object.freeze(
+    rows.flatMap((row) =>
+      isOrganizationId(row.organization_id) && isRecordId(row.record_id) && isSiteId(row.site_id)
+        ? [
+            Object.freeze({
+              organizationId: row.organization_id,
+              recordId: row.record_id,
+              siteId: row.site_id,
+              credit: row.credit,
+            }),
+          ]
+        : [],
+    ),
+  );
+}
+
+/**
+ * Chooses an asset as a sign-in picture with its credit line, or changes
+ * the credit line of one already chosen, and logs it; returns what was
+ * done. Run in the caller's transaction, after its permission check and the
+ * record's lock.
+ */
+export async function writeSignInPicture(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  actor: UserId,
+  credit: string,
+): Promise<"chosen" | "credit_changed" | "unchanged"> {
+  ids(organizationId, recordId);
+  if (!isUserId(actor)) throw new TypeError("not an ID");
+  const [before] = await tx.rows<{ credit: string }>(sql`
+    SELECT credit FROM public.sign_in_pictures
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+    FOR UPDATE`);
+  let action: "chosen" | "credit_changed";
+  if (before === undefined) {
+    await tx.execute(sql`
+      INSERT INTO public.sign_in_pictures (organization_id, record_id, credit, chosen_by)
+      VALUES (${organizationId}::uuid, ${recordId}::uuid, ${credit}, ${actor}::uuid)`);
+    action = "chosen";
+  } else {
+    if (before.credit === credit) return "unchanged";
+    await tx.execute(sql`
+      UPDATE public.sign_in_pictures SET credit = ${credit}
+      WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+    action = "credit_changed";
+  }
+  await signInPictureEvent(tx, organizationId, recordId, actor, action);
+  return action;
+}
+
+/** Takes an asset off the sign-in screens and logs it; false when it wasn't on them. */
+export async function deleteSignInPicture(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  actor: UserId,
+): Promise<boolean> {
+  ids(organizationId, recordId);
+  if (!isUserId(actor)) throw new TypeError("not an ID");
+  const removed = await tx.execute(sql`
+    DELETE FROM public.sign_in_pictures
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  if (removed === 0) return false;
+  await signInPictureEvent(tx, organizationId, recordId, actor, "removed");
+  return true;
+}
+
+async function signInPictureEvent(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  actor: UserId,
+  action: "chosen" | "credit_changed" | "removed",
+): Promise<void> {
+  await tx.execute(sql`
+    INSERT INTO public.sign_in_picture_events (organization_id, id, record_id, action, actor_id)
+    VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid, ${action},
+            ${actor}::uuid)`);
+}

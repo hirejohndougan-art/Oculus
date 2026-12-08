@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:46 CT — O9 — T-124k1 Sign-in pictures chosen from the collection (T-124k split)
+- Result: partial: T-124k split into T-124k1 (merged, branch autopilot/T-124k) and T-124k2 (the admin's screens).
+- What changed: migration 0437 (`sign_in_pictures` and its log); system managers choose published digital assets with a credit line; `GET /api/sign-in-pictures` and each picture answered to anyone, only what the public may see (open site, public output, not hidden, clean image).
+- Decisions: D-409. S-420 (audit trail lines) and S-421 (cost on a shared host) filed. Reserved 0436 to 0437, D-409, S-420 to S-421 (0431 released).
+- Review: independent subagent: fixed pictures of password or closed sites being served, the migrate test's table list, the stream count, time limits, the organization ID in addresses.
+- Gate: targeted: typecheck; sign-in pictures and migrate tests; ESLint and Prettier on changed files; build; budgets.
+- Next: T-124k2.
+
+## 2026-12-08 13:20 CT — O7 — S-398 Shared-host cost on the public pages (part; rest S-412)
+- Result: merged, not reviewed (branch autopilot/S-398); split: S-412 for (1)'s rate limit first, (3), (5), (6), (9), (10).
+- What changed: the locked-site gate skips the access read for files the same for every site; the Collections block tries at most 12 records below collections for pictures; cards and frames don't re-read a record's output for its images; an unoffered field sort is 404 before the search (the sort fields read early only when one is asked); the home page's random pick under the statement time limit; the header and footer validated once per stored document.
+- Decisions: none (S-412 filed). S-413 used for S-399's split.
+- Review: independent subagent: safe; three nits fixed.
+- Gate: targeted: typecheck; all public-page and public API tests (39 files) over PostgreSQL; ESLint and Prettier on changed files; build and budgets. Full gate on GitHub. (i18n check: Person.tsx and Collections.tsx over their allowance on main, not from this run.)
+- Next: S-412, S-413.
+
 ## 2026-12-08 14:20 CT — J1 chat — batches S7 and S8 (Sonnet builders, Opus review)
 - Result: merged, not reviewed (autopilot/J1-S7, autopilot/J1-S8)
 - What changed: S8: T-145d move an item or box by scanning; T-166 QR codes on labels (part); T-124i choosing icons; S-392 a backup folder's owner marker (`folder_shared`). S7: T-124j icons in the existing wizards; T-180, T-184, T-187 partly built.

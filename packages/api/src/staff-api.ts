@@ -4087,6 +4087,38 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // The sign-in screens' pictures from the collection (T-124k, D-409):
+    // system managers list, choose (with a credit line) and take them away.
+    {
+      method: "GET",
+      path: "/api/organization/sign-in-pictures",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listSignInPictures(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/sign-in-picture",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["credit"], reply);
+        if (extra) return extra;
+        const result = await service.setSignInPicture(context, recordId(request), {
+          credit: body.credit,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/records/:id/sign-in-picture",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.removeSignInPicture(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // A digital asset's files hidden from the public (T-132a, D-391): the
     // service decides who may hide or show; an asset out of sight is 404.
     {

@@ -38,6 +38,7 @@ import { SITE_RIGHTS_CHOICE_TABLE_PRIVILEGES } from "./site-rights-choices.js";
 import {
   HIDDEN_ASSET_TABLE_PRIVILEGES,
   RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
+  SIGN_IN_PICTURE_TABLE_PRIVILEGES,
 } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
@@ -265,6 +266,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Assets hidden from the public (T-132a, D-391): hidden by INSERT, shown
   // by DELETE; the log insert only.
   ...HIDDEN_ASSET_TABLE_PRIVILEGES,
+  // Sign-in pictures (T-124k, D-409): chosen, credit changed, taken away;
+  // the log insert only.
+  ...SIGN_IN_PICTURE_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
   // Site passwords (T-019d1, D-128): a row per site, changed in place
