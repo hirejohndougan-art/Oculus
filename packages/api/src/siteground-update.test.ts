@@ -139,4 +139,20 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     commit(join(home, "origin"), "five");
     expect(runUpdate().stdout).not.toContain("always-running");
   });
+
+  it("clears an earlier failed install's notice once a newer version runs (S-348)", () => {
+    const progress = join(home, "oculus-update-db-progress.json");
+    const failed =
+      '{"version":1,"at":"2026-12-07T22:45:00Z","state":"failed","commit":"ba16ea4b","step":"building","backup":"","startedAt":"2026-12-07T22:40:00Z","kind":"code","steps":[]}\n';
+    writeFileSync(progress, failed);
+    commit(join(home, "origin"), "six");
+    expect(runUpdate().stdout).toContain("now running");
+    expect(existsSync(progress)).toBe(false);
+    // Anything but a failure (a run in progress from the Updates tab) is left alone.
+    const working = failed.replace('"state":"failed"', '"state":"updated"');
+    writeFileSync(progress, working);
+    commit(join(home, "origin"), "seven");
+    expect(runUpdate().stdout).toContain("now running");
+    expect(readFileSync(progress, "utf8")).toBe(working);
+  });
 });
