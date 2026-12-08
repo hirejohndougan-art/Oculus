@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 01:20 CT — J1 chat — S-370 The Collections block
+- Result: merged, not reviewed (branch autopilot/S-370)
+- What changed: a page block `collections` `{ heading? }` (core, the page editor's Collections choice, the public pages): the site's published top-level collections and fonds as cards by title, each with its picture (its own, else the first picture among up to 3 published records filed in it, else the archive-box icon), its description shortened to 220 characters and a View collection link. Guide updated.
+- Decisions: none
+- Review: own check only (listed in REVIEW-LATER).
+- Gate: full gate on the branch (lint run by hand with more memory after the gate's ESLint ran out at 4 GB): 9,458 tests passed. After merging main again: typecheck and the S-370 tests.
+- Next: once installed, the DHS Archives' Our Collections page gets the block in place of its text list (John asked, 2026-12-08 00:10 CT).
+
 ## 2026-12-08 01:08 CT — E2 — T-162c2b2 Applying a copied version
 - Result: merged, not reviewed (branch autopilot/T-162c2b2)
 - What changed: `PUT /api/sync/records/:id` behind a sync key applies one copy: the ordinary checked save at the planned version, create-only under the other install's ID (on its parent's site, else the site most of the set is on) and added to the key's set, and a deletion that arrives a withdrawal of a published record; the change log names the other install.
