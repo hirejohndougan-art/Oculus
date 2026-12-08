@@ -36,7 +36,8 @@ export function LanguageScreen(props: { readonly reload?: () => void }) {
       });
       await queries.invalidateQueries({ queryKey: ME_KEY });
       setSaved(true);
-      (props.reload ?? (() => window.location.reload()))();
+      if (props.reload === undefined) window.location.reload();
+      else props.reload();
     } catch (error) {
       setProblem(errorText(error));
     } finally {
