@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 19:28 CT — E3 — T-168b1 Object exit records
+- Result: done (merged, not reviewed in Stage 3; risky). T-168b split at the claim: T-168b2 (the storage move) remains.
+- What changed: core `@oculus/core/exits` (its own entry point), migration 0392 (`exits`, `exit_records`, `exit_versions`), db and service exits (on demand), `/api/exits` routes (loaded on first use), `in_exit` on record deletion; service `hidden-links.ts`: intakes and exits keep links a reader can't see when they save, and refuse dropping, swapping or testing them; intake history now hides what the view hides
+- Decisions: D-354 (new); S-342, S-343 filed
+- Review: an independent subagent found two medium issues (hidden links dropped or swapped on save, shared with intakes) and three low; fixed and re-checked closed; the leftover low one (a refusal says a hidden link exists) is S-343
+- Gate: the full gate doesn't fit this session; Prettier, the whole type check, ESLint on the changed files, fingerprints, build and budgets (start-up 330 of 330, admin 487 KB of 496) and targeted tests (core, exits, intakes, migrate, lazy routes); a full api+db vitest run timed out at 10 minutes here
+- Next: T-168b2, T-168c
+
 ## 2026-12-07 19:47 CT — J1 chat — S-344 Several pictures in one viewer
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: an item with several pictures shows one at a time with Previous, Next and small pictures to choose from
