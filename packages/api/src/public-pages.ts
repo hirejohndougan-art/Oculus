@@ -5055,10 +5055,17 @@ export function publicPages(options: PublicPageOptions): {
     }
     const client = `client:${clientKey(request.ip)}`;
     const whole = `site:${site.siteId}`;
-    if (
-      !formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) ||
-      !formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
-    ) {
+    // One-request mode (S-177): counted in the database, as the deed form's
+    // limits are (each try counts there), since this process's own counts
+    // start empty on every request; otherwise counted here once taken.
+    const shared = options.sharedCounts;
+    const allowed =
+      shared === undefined
+        ? formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) &&
+          formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
+        : (await shared.take("siteForm", client, FORM_LIMITS.perAddressPerHour, 3_600_000)) &&
+          (await shared.take("siteForm", whole, FORM_LIMITS.perSitePerDay, 86_400_000));
+    if (!allowed) {
       return again(
         {
           "": [
@@ -5098,8 +5105,10 @@ export function publicPages(options: PublicPageOptions): {
     }
     // Spent and counted only once taken.
     seal.spend(token, now);
-    formCounts.count(client);
-    formCounts.count(whole);
+    if (shared === undefined) {
+      formCounts.count(client);
+      formCounts.count(whole);
+    }
     return formSentPage(look, page);
   };
 
