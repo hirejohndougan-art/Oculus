@@ -464,7 +464,7 @@ describe("a run that can't beat, and a file never recorded (S-228)", () => {
       ...db,
       rows: (q) => {
         // The adoption's query hangs long enough for the run to be closed.
-        if (q.text.includes('byte_count IS NULL')) offset = HEARTBEAT_GIVE_UP_MS;
+        if (q.text.includes("byte_count IS NULL")) offset = HEARTBEAT_GIVE_UP_MS;
         return db.rows(q);
       },
       execute: (q) =>
