@@ -33,7 +33,7 @@ import type { SystemEventKind } from "./system-events.js";
 /** The writer's grants for this module's table (D-067): the change log is insert-only. */
 export const PEOPLE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   people_events: Object.freeze(["INSERT"]),
-  // API keys (T-162b1, D-350): made, and revoked once (0371's guard).
+  // API keys (T-162b1, D-350): made, and revoked once (0382's guard).
   api_keys: Object.freeze(["INSERT", "UPDATE"]),
 });
 
@@ -1909,7 +1909,7 @@ export async function listOpenRemovals(q: Queryable): Promise<readonly OpenRemov
 }
 
 // ---------------------------------------------------------------------------
-// API keys (T-162b1, D-350; migration 0371). Here, beside the people's
+// API keys (T-162b1, D-350; migration 0382). Here, beside the people's
 // credentials, so one-request mode loads no module more (D-273).
 
 /** An API key as staff see it: never its secret or hash. */

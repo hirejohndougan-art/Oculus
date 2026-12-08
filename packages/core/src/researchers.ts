@@ -35,6 +35,8 @@ declare const researcherIdBrand: unique symbol;
 export type ResearcherId = string & { readonly [researcherIdBrand]: true };
 declare const visitIdBrand: unique symbol;
 export type ResearcherVisitId = string & { readonly [visitIdBrand]: true };
+declare const checkoutIdBrand: unique symbol;
+export type CheckoutId = string & { readonly [checkoutIdBrand]: true };
 
 export const MAX_RESEARCHER_LINE = 200;
 export const MAX_RESEARCHER_TEXT = 2000;
@@ -250,4 +252,83 @@ export function validateResearcherVisit(input: unknown, today: string): Validate
     if (issues.count > 0) return { ok: false, issues: issues.items };
     return { ok: true, value: Object.freeze(view.copy) as unknown as ResearcherVisit };
   }, "The visit could not be read as plain data.");
+}
+
+// ---------------------------------------------------------------------------
+// Requests and checkouts (T-198b, D-352)
+
+/** Where a request stands; the database moves it on and stamps each time. */
+export const CHECKOUT_STATUSES = ["requested", "out", "returned", "cancelled"] as const;
+export type CheckoutStatus = (typeof CHECKOUT_STATUSES)[number];
+
+/** The most checkouts one list gives. */
+export const MAX_CHECKOUTS_LISTED = 1000;
+
+export const CHECKOUT_INPUT_KEYS = ["recordId", "note"] as const;
+const CHECKOUT_KEYS = [
+  "id",
+  "organizationId",
+  "researcherId",
+  "siteId",
+  "requestedOn",
+  ...CHECKOUT_INPUT_KEYS,
+] as const;
+
+/**
+ * Something a researcher asked to see (T-198b, D-352): a box, folder or
+ * item (`recordId`, a record of the catalog), asked for on `requestedOn` in
+ * the reading room of `siteId` (the researcher's). Never changed once made:
+ * what happens to it (checked out, returned, cancelled) is its status,
+ * kept beside it. STAFF ONLY.
+ */
+export interface Checkout {
+  readonly id: CheckoutId;
+  readonly organizationId: OrganizationId;
+  readonly researcherId: ResearcherId;
+  readonly siteId: string;
+  readonly recordId: string;
+  readonly requestedOn: string;
+  readonly note?: string;
+}
+
+export function newCheckoutId(): CheckoutId {
+  return randomUUID() as CheckoutId;
+}
+
+/** Checks one request whole (D-352). `today` is the organization's day, `YYYY-MM-DD`. */
+export function validateCheckout(input: unknown, today: string): Validated<Checkout> {
+  return guarded(() => {
+    const issues = new IssueList();
+    const view = readTop(input, "A request must be a plain object.", LIMITS, issues);
+    if (view === undefined) return { ok: false, issues: issues.items };
+    const d = view.data;
+    unknownKeys(d, CHECKOUT_KEYS, "a request", issues);
+    if (!isRecordId(d.id)) {
+      issues.add(["id"], "invalid_id", "The request ID must be a lowercase version 4 UUID.");
+    }
+    if (!isOrganizationId(d.organizationId)) {
+      issues.add(
+        ["organizationId"],
+        "invalid_organization",
+        "organizationId is an organization ID.",
+      );
+    }
+    if (!isResearcherId(d.researcherId)) {
+      issues.add(["researcherId"], "invalid_id", "researcherId is the researcher who asked.");
+    }
+    if (!isRecordId(d.siteId)) {
+      issues.add(["siteId"], "invalid_site", "siteId is the reading room's site.");
+    }
+    if (!isRecordId(d.recordId)) {
+      issues.add(["recordId"], "invalid_record", "recordId is the box, folder or item asked for.");
+    }
+    if (!isIsoDay(d.requestedOn)) {
+      issues.add(["requestedOn"], "invalid_date", "The day asked is written YYYY-MM-DD.");
+    } else if (isIsoDay(today) && d.requestedOn > today) {
+      issues.add(["requestedOn"], "future_date", "A request is recorded once it is made.");
+    }
+    checkLine(d.note, "note", "note", issues, MAX_RESEARCHER_TEXT);
+    if (issues.count > 0) return { ok: false, issues: issues.items };
+    return { ok: true, value: Object.freeze(view.copy) as unknown as Checkout };
+  }, "The request could not be read as plain data.");
 }

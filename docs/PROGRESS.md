@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:45 CT — E4 — T-198b Reading-room requests and checkouts
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: staff enter a researcher's request for a box, folder or item; it is checked out, back in, or cancelled, in steps the database enforces (migration 0381), one researcher at a time per record; a record's reading-room status for its page (the name only for researcher staff); the closing-time list; a researcher with something out isn't deleted, and one with open requests isn't moved to another reading room; record deletion keeps a requested record. Routes: `/api/checkouts`, `/api/researchers/:id/requests`, `/api/checkouts/:id/out|in|cancel`, `/api/records/:id/reading-room`.
+- Decisions: D-352; S-339 filed
+- Review: independent subagent: a check-out slipping past a deletion's check, a moved researcher's name left with the old site: fixed
+- Gate: not run in full (no time left for its hour); with main merged: typecheck, format, build, budgets (329 of 330), e2e (13 passed) and the changed areas' tests (146) passed; lint on the changed files passed (the whole-repository lint ran out of memory at its 4 GB limit on this machine, once, as main stands: worth a look)
+- Next: T-198c and T-198e (deps T-198b, now merged); S-339
+
 ## 2026-12-07 18:30 CT — E3 — T-146a, T-146b, T-146c Deaccessioning
 - Result: done (merged, not reviewed in Stage 3; T-146a and T-146b risky, see REVIEW-LATER)
 - What changed: core `@oculus/core/deaccessions` (its own entry point: one-request start-up stays at 329 of 330 modules); migration 0370 (`deaccessions`, `deaccession_records`, `deaccession_versions`; the steps, the second person, completion and "never published again" checked by the database); db and service loaded on demand; `/api/deaccessions` (with the yearly report as JSON, CSV and PDF) in loans-api.ts; the admin's Deaccessions list and screen; record deletion says `in_deaccession`. Also: `memberships.test.ts`'s flaky check settled as main settled it; the admin's JavaScript budget raised from 480 to 496 KB (main had reached 482 KB; this adds 4 KB; the budget sums every chunk).

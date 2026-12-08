@@ -32,7 +32,15 @@ export interface StoredResearcherVisit {
 }
 
 export type ResearcherEventKind =
-  "created" | "changed" | "deleted" | "visit_added" | "visit_removed";
+  | "created"
+  | "changed"
+  | "deleted"
+  | "visit_added"
+  | "visit_removed"
+  | "requested"
+  | "checked_out"
+  | "returned"
+  | "request_cancelled";
 
 export interface StoredResearcherEvent {
   readonly kind: ResearcherEventKind;
@@ -259,4 +267,156 @@ export async function listResearcherEvents(
   return Object.freeze(
     rows.map((r) => Object.freeze({ kind: r.kind, siteId: r.site_id, actor: r.actor, at: r.at })),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Requests and checkouts (T-198b, D-352; migration 0381)
+
+export type StoredCheckoutStatus = "requested" | "out" | "returned" | "cancelled";
+
+export interface StoredCheckout {
+  readonly definition: unknown;
+  readonly status: StoredCheckoutStatus;
+  readonly outAt: string | null;
+  readonly returnedAt: string | null;
+  readonly cancelledAt: string | null;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+}
+
+interface CheckoutRow {
+  definition: unknown;
+  status: StoredCheckoutStatus;
+  out_at: string | null;
+  returned_at: string | null;
+  cancelled_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_by: string;
+  updated_at: string;
+}
+
+const CHECKOUT_COLUMNS = sql`definition, status,
+  to_char(out_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS out_at,
+  to_char(returned_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS returned_at,
+  to_char(cancelled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS cancelled_at,
+  created_by::text AS created_by, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+  updated_by::text AS updated_by, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at`;
+
+function checkoutOf(row: CheckoutRow): StoredCheckout {
+  return Object.freeze({
+    definition: row.definition,
+    status: row.status,
+    outAt: row.out_at,
+    returnedAt: row.returned_at,
+    cancelledAt: row.cancelled_at,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  });
+}
+
+/** Writes a new request (core-checked); it starts as requested. */
+export async function insertCheckout(
+  db: Queryable,
+  checkout: { readonly id: string; readonly organizationId: string },
+  userId: string,
+): Promise<StoredCheckout> {
+  const [row] = await db.rows<CheckoutRow>(sql`
+    INSERT INTO public.reading_room_checkouts (organization_id, id, definition, created_by, updated_by)
+    VALUES (${checkout.organizationId}::uuid, ${checkout.id}::uuid,
+            ${JSON.stringify(checkout)}::jsonb, ${userId}::uuid, ${userId}::uuid)
+    RETURNING ${CHECKOUT_COLUMNS}`);
+  if (row === undefined) throw new Error("the request was not saved");
+  return checkoutOf(row);
+}
+
+/** One checkout, or undefined (another organization's too); `lock` takes it FOR UPDATE. */
+export async function readCheckout(
+  db: Queryable,
+  organizationId: string,
+  checkoutId: string,
+  lock = false,
+): Promise<StoredCheckout | undefined> {
+  if (!isId(organizationId) || !isId(checkoutId)) return undefined;
+  const [row] = await db.rows<CheckoutRow>(sql`
+    SELECT ${CHECKOUT_COLUMNS} FROM public.reading_room_checkouts
+    WHERE organization_id = ${organizationId}::uuid AND id = ${checkoutId}::uuid
+    ${lock ? sql`FOR UPDATE` : sql``}`);
+  return row === undefined ? undefined : checkoutOf(row);
+}
+
+/**
+ * Moves a checkout on from `from` to `to` (the database allows only
+ * requested → out or cancelled, and out → returned, and stamps the time).
+ * Undefined when it wasn't at `from` (moved on meanwhile, or gone). A
+ * record already out to someone throws the unique index's violation
+ * (`reading_room_checkouts_one_out`), which the service answers.
+ */
+export async function moveCheckout(
+  db: Queryable,
+  organizationId: string,
+  checkoutId: string,
+  from: StoredCheckoutStatus,
+  to: StoredCheckoutStatus,
+  userId: string,
+): Promise<StoredCheckout | undefined> {
+  if (!isId(organizationId) || !isId(checkoutId)) return undefined;
+  const [row] = await db.rows<CheckoutRow>(sql`
+    UPDATE public.reading_room_checkouts SET status = ${to}, updated_by = ${userId}::uuid
+    WHERE organization_id = ${organizationId}::uuid AND id = ${checkoutId}::uuid
+      AND status = ${from}
+    RETURNING ${CHECKOUT_COLUMNS}`);
+  return row === undefined ? undefined : checkoutOf(row);
+}
+
+/**
+ * Checkouts of the organization on `sites` (every site for "all"), the
+ * newest first, at most `limit`; `statuses` narrows them ("out" alone is
+ * what wasn't returned).
+ */
+export async function listCheckouts(
+  db: Queryable,
+  organizationId: string,
+  filter: {
+    readonly sites: "all" | readonly string[];
+    readonly statuses?: readonly StoredCheckoutStatus[];
+    readonly researcherId?: string;
+    readonly recordId?: string;
+  },
+  limit: number,
+): Promise<readonly StoredCheckout[]> {
+  if (!isId(organizationId)) return Object.freeze([]);
+  const { sites, statuses, researcherId, recordId } = filter;
+  if (sites !== "all" && (sites.length === 0 || !sites.every(isId))) return Object.freeze([]);
+  if (researcherId !== undefined && !isId(researcherId)) return Object.freeze([]);
+  if (recordId !== undefined && !isId(recordId)) return Object.freeze([]);
+  const rows = await db.rows<CheckoutRow>(sql`
+    SELECT ${CHECKOUT_COLUMNS} FROM public.reading_room_checkouts
+    WHERE organization_id = ${organizationId}::uuid
+      ${sites === "all" ? sql`` : sql`AND site_id = ANY (${sites}::uuid[])`}
+      ${statuses === undefined ? sql`` : sql`AND status = ANY (${[...statuses]}::text[])`}
+      ${researcherId === undefined ? sql`` : sql`AND researcher_id = ${researcherId}::uuid`}
+      ${recordId === undefined ? sql`` : sql`AND record_id = ${recordId}::uuid`}
+    ORDER BY created_at DESC, id
+    LIMIT ${limit}::integer`);
+  return Object.freeze(rows.map(checkoutOf));
+}
+
+/** Whether the researcher has something out now (they aren't deleted while they do). */
+export async function hasCheckoutOut(
+  db: Queryable,
+  organizationId: string,
+  researcherId: string,
+): Promise<boolean> {
+  if (!isId(organizationId) || !isId(researcherId)) return false;
+  const rows = await db.rows<{ one: number }>(sql`
+    SELECT 1 AS one FROM public.reading_room_checkouts
+    WHERE organization_id = ${organizationId}::uuid AND researcher_id = ${researcherId}::uuid
+      AND status = 'out'
+    LIMIT 1`);
+  return rows.length > 0;
 }

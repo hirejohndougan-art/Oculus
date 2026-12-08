@@ -1,4 +1,4 @@
--- Read-only API keys for others' projects (T-162b1, D-350). Built as 0353; numbered 0371 at the merge (main moved past each earlier number first).
+-- Read-only API keys for others' projects (T-162b1, D-350). Built as 0353; numbered 0382 at the merge (main moved past each earlier number first).
 --
 -- A key is made by a system manager for one organization, shown once, and
 -- kept here only as the SHA-256 of its secret (the secret is 32 random
