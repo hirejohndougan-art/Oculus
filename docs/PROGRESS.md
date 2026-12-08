@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:10 CT — O1 — S-318 Set up two-step sign-in from a signed-in account
+- Result: merged, not reviewed (branch autopilot/S-318)
+- What changed: with Password only ticked, someone with no set-up finds "Set up two-step sign-in" in the account menu: an authenticator app or an emailed code as the rule allows, from a full session with the password entered in the last 10 minutes, 10 recovery codes, other sessions ended, the two-step-changed notice sent. Migration 0422 adds the `enrol` pass and code purpose the database checks. Guides updated.
+- Decisions: D-380; S-390 filed (accept a reset's link on this path). Migrations 0417 to 0418 released, 0422 to 0423 reserved instead (main reached 0419).
+- Review: independent subagent: no hole; fixed the number, the upgrade test, the reset-link dead end, added database tests; accepted the 10-minute window as a move has (D-380).
+- Gate: targeted: typecheck; second-factor, sessions, migrate-upgrade, fingerprints, sign-in API, admin screens and frame tests; build and budgets (admin 510 of 516 KB); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-290 (O1).
+
 ## 2026-12-08 10:00 CT — O5 — S-177 Stage 3 review of the public pages and Site Design
 - Result: merged, not reviewed (branch autopilot/S-177)
 - What changed: all 60 never-reviewed lines (T-080, T-084, T-085 to T-088, S-108) reviewed by area with five independent subagents and ticked in REVIEW-LATER.md. Fixed: site forms, the deed form and the edit bar never worked in one-request mode (per-process keys; now `sealKeyFor` from OCULUS_SECRET_KEY) and site form counts are kept in the database there; an item page listed a held scan's files and picture; blocks inside global blocks and popups got no data or another block's; site media is cached a day by version; the default home page no longer reads its cards twice; the staff events list keeps upcoming events past 500. Filed S-398 (shared-host cost) and S-399 (risky follow-ups).
