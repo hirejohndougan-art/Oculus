@@ -96,6 +96,17 @@ export interface DeaccessionView {
     readonly published: boolean;
   }[];
   readonly titles?: Readonly<Record<string, string>>;
+  /** Parts filed under its records and scans of them that it doesn't name (S-312). */
+  readonly parts?: readonly {
+    readonly recordId: string;
+    readonly underId: string;
+    readonly via: "part" | "scan";
+    readonly workflowState: string;
+    readonly open: boolean;
+    readonly title: string;
+  }[];
+  readonly partsNotShown?: number;
+  readonly partsOpen?: boolean;
 }
 
 export const DEACCESSIONS_KEY = ["deaccessions"] as const;

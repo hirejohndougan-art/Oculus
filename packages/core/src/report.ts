@@ -43,8 +43,33 @@ export interface ReportSort {
   readonly direction: "asc" | "desc";
 }
 
+/**
+ * The columns of an events report (T-159b3): each row is one collection
+ * management event of a record of the type, with the record's own columns
+ * beside it.
+ */
+export const REPORT_EVENT_COLUMNS = [
+  "event_type",
+  "event_on",
+  "event_by",
+  "event_outcome",
+] as const;
+
+/** The event columns as fields: the type's label, the day (a date), who, the outcome. */
+export const REPORT_EVENT_FIELDS: readonly ReportField[] = Object.freeze([
+  Object.freeze({ key: "event_type", label: "Event", kind: "text" as const }),
+  Object.freeze({ key: "event_on", label: "Event day", kind: "date" as const }),
+  Object.freeze({ key: "event_by", label: "Event by", kind: "text" as const }),
+  Object.freeze({ key: "event_outcome", label: "Outcome", kind: "text" as const }),
+]);
+
 export interface ReportDefinition {
-  /** The record type the report lists. */
+  /**
+   * What each row is: a record (the default), or one collection management
+   * event of a record (T-159b3), which adds `REPORT_EVENT_COLUMNS`.
+   */
+  readonly source?: "events";
+  /** The record type the report lists (for events: whose events). */
   readonly recordType: string;
   /** Up to `MAX_REPORT_COLUMNS` columns: built-in columns or field keys. */
   readonly columns: readonly string[];
@@ -120,9 +145,15 @@ export function validateReportDefinition(input: unknown): Validated<ReportDefini
     return { ok: false, issues: [issue([], "invalid_report", "A report is an object.")] };
   }
   for (const key of Object.keys(input)) {
-    if (!["recordType", "columns", "filters", "state", "sort", "groupBy"].includes(key)) {
+    if (!["source", "recordType", "columns", "filters", "state", "sort", "groupBy"].includes(key)) {
       issues.push(issue([key], "unknown_key", "Not part of a report."));
     }
+  }
+  const source = input.source;
+  if (source !== undefined && source !== "events") {
+    issues.push(
+      issue(["source"], "invalid_source", 'The source is left out (records) or "events".'),
+    );
   }
   const recordType = input.recordType;
   if (typeof recordType !== "string" || !KEY.test(recordType)) {
@@ -221,6 +252,7 @@ export function validateReportDefinition(input: unknown): Validated<ReportDefini
   return {
     ok: true,
     value: Object.freeze({
+      ...(source === "events" ? { source: "events" as const } : {}),
       recordType: recordType as string,
       columns: Object.freeze([...(columns as string[])]),
       filters: Object.freeze(filters),
@@ -243,7 +275,11 @@ export function unknownReportColumns(
   definition: ReportDefinition,
   fields: readonly ReportField[],
 ): string[] {
-  const known = new Set<string>([...REPORT_BUILT_IN_COLUMNS, ...fields.map((f) => f.key)]);
+  const known = new Set<string>([
+    ...REPORT_BUILT_IN_COLUMNS,
+    ...fields.map((f) => f.key),
+    ...(definition.source === "events" ? REPORT_EVENT_COLUMNS : []),
+  ]);
   const used = [
     ...definition.columns,
     ...definition.filters.map((f) => f.column),
@@ -417,9 +453,16 @@ function sortKey(
  */
 export function runReport(
   definition: ReportDefinition,
-  fields: readonly ReportField[],
+  templateFields: readonly ReportField[],
   records: readonly ReportRecord[],
 ): Validated<ReportResult> {
+  // An events report's own columns (T-159b3) come before a template field
+  // of the same key: each row's `fields` carry them (the caller's).
+  const eventKeys = new Set<string>(REPORT_EVENT_COLUMNS);
+  const fields =
+    definition.source === "events"
+      ? [...templateFields.filter((f) => !eventKeys.has(f.key)), ...REPORT_EVENT_FIELDS]
+      : templateFields;
   const unknown = unknownReportColumns(definition, fields);
   if (unknown.length > 0) {
     return {

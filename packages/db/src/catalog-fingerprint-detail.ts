@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0395_sync_keys.sql";
+export const CATALOG_DETAIL_MIGRATION = "0397_deaccession_parts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -723,6 +723,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     custom_roles_version_step: "a3d5a5f264e4e04e",
     deaccessions_after: "986a66d98704a1a2",
     deaccessions_guard: "41df006f65140d62",
+    deaccessions_parts_withdrawn: "b9cdf9209c9b9e98",
     deed_form_files_check: "37f9bf76b691256b",
     deed_form_links_check: "94ae7fa54ab9c5b5",
     deed_submissions_keep_signed: "7d7ac6d0ec357e05",
@@ -838,6 +839,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_no_truncate: "370d40641747f0ea",
     records_not_deaccessioned: "872b81dfcb47492c",
     records_not_deleted: "443dcb8e0a3dc8f6",
+    records_not_under_deaccessioned: "2cfcc587860a35fd",
     records_require_version: "fd11353fa8cde6c6",
     records_version_step: "7c0d3e99b96b7cd6",
     relationship_types_guard: "f922287527656139",
@@ -970,7 +972,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     condition_checks: "159d5c73c4061135",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",
-    deaccessions: "0de5d21cb3067fd1",
+    deaccessions: "2dc57ccbd14582b1",
     deed_form_file_events: "361b436a7102d07d",
     deed_form_files: "6e91898fc4655046",
     deed_form_links: "eb5057d6c81e2ce1",
@@ -1020,7 +1022,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions: "84609de9eba7caa0",
     record_types: "6fee160adc8ddf97",
     record_versions: "97dbc29141d7d182",
-    records: "bb62eb634738e816",
+    records: "f9ad8cd40a5cf9cc",
     relationship_types: "46fd7c02f7852222",
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",
