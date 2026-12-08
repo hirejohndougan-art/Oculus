@@ -84,6 +84,7 @@ import {
   newSessionToken,
   newTotpSecret,
   normalizeRecoveryCode,
+  passwordOnlyAllowed,
   normalizeTotpCode,
   otpauthUri,
   throttleAttempt,
@@ -357,7 +358,19 @@ const NOT_MOVED_FROM_AUTHENTICATOR: SecondStepRefusal = Object.freeze({
 });
 
 /** The pass for no second step, on a desktop install (T-105a, 0265). */
-const DESKTOP_PASS: PassMaterial = Object.freeze({ method: "desktop", factorId: null });
+const DESKTOP_PASS: NoCodePass = Object.freeze({ method: "desktop", factorId: null });
+
+/** The pass for the password alone, while the sign-in rule allows it (S-309, 0363). */
+const PASSWORD_PASS: NoCodePass = Object.freeze({ method: "password", factorId: null });
+
+/** A pass with no code: the desktop's, or the password alone's. */
+type NoCodePass = Extract<PassMaterial, { readonly factorId: null }>;
+
+const PASSWORD_RESET_REFUSED = Object.freeze({
+  code: "not_permitted",
+  message:
+    "You sign in with your password only, so you can't reset someone's authenticator app or a system manager's two-step sign-in. A system manager with two-step sign-in set up must do this.",
+});
 
 const SENDS_WAIT_MESSAGE = "Too many codes sent. Wait a little before asking for another.";
 
@@ -1313,7 +1326,8 @@ export async function completeDesktopSignIn(
     const pending = await readPendingSession(db, token, call);
     if (!pending.ok) return pending;
     const { sessionId, userId } = pending.session;
-    if (!(await desktopWithoutCode(db, await liveFactor(db, userId)))) return CODE_REQUIRED;
+    const factor = await liveFactor(db, userId);
+    if (factor?.state === "active" || !(await desktopInstall(db))) return CODE_REQUIRED;
     const proof = passedSecondStep(sessionId, userId, DESKTOP_PASS);
     const done = await promoteSession(
       db,
@@ -1323,6 +1337,56 @@ export async function completeDesktopSignIn(
       call,
     );
     // The database refused the pass (the mark went, or a set-up came into use).
+    if (!done.ok && done.code === "invalid_code") return CODE_REQUIRED;
+    if (done.ok) await markSignedIn(db, userId, source);
+    return done;
+  } catch (error) {
+    return failureFor(error, call);
+  }
+}
+
+/**
+ * Completes a sign-in **with the password alone** (S-309, D-342; John,
+ * 2026-12-07: "just the password should be an option in sign in rules"):
+ * for the person whose session `token` is waiting for its second step,
+ * while the System settings' sign-in rule allows the password alone and
+ * the person has no two-step set-up in use. The session becomes full with a
+ * new token, as after a code. Refused as `code_required` when the rule
+ * doesn't allow it, or the person set up a second step (then their code is
+ * asked for); the database checks the stored rule and the set-up again in
+ * the transaction that makes the session full (0363). Promotion's own
+ * refusals (`choose_organization` and the rest) as `completeSecondStep`.
+ */
+export async function completePasswordOnlySignIn(
+  db: Database,
+  token: unknown,
+  input: { readonly source: string; readonly organizationId?: OrganizationId },
+  options: SessionCallOptions = {},
+): Promise<
+  IssuedSession<FullSession> | NoSession | PromotionRefusal | SecondStepRefusal | SessionFailure
+> {
+  const call = safeOptions(options);
+  if (!hasOnly(input, ["source", "organizationId"])) return INVALID_REQUEST;
+  const source = sourceOf(input);
+  const organizationId = own(input, "organizationId");
+  if (source === undefined || (organizationId !== undefined && !isOrganizationId(organizationId))) {
+    return INVALID_REQUEST;
+  }
+  try {
+    const pending = await readPendingSession(db, token, call);
+    if (!pending.ok) return pending;
+    const { sessionId, userId } = pending.session;
+    const factor = await liveFactor(db, userId);
+    if (factor?.state === "active" || !(await passwordOnlyRule(db))) return CODE_REQUIRED;
+    const proof = passedSecondStep(sessionId, userId, PASSWORD_PASS);
+    const done = await promoteSession(
+      db,
+      token,
+      proof,
+      organizationId === undefined ? {} : { organizationId },
+      call,
+    );
+    // The database refused the pass (the rule changed, or a set-up came into use).
     if (!done.ok && done.code === "invalid_code") return CODE_REQUIRED;
     if (done.ok) await markSignedIn(db, userId, source);
     return done;
@@ -1902,7 +1966,7 @@ class RollBack extends Error {
 async function withPass<T>(
   db: Database,
   who: Who,
-  checked: ({ readonly pass: PassMaterial } & Counted) | { readonly pass: typeof DESKTOP_PASS },
+  checked: ({ readonly pass: PassMaterial } & Counted) | { readonly pass: NoCodePass },
   pass: {
     readonly sessionId: SessionId;
     readonly purpose: "reauth" | "recovery_codes" | "admin_reset" | "move" | "system_manager";
@@ -1951,9 +2015,73 @@ export async function desktopInstall(db: Queryable): Promise<boolean> {
   return rows[0]?.marked === true;
 }
 
-/** Whether a code may be left out here: a desktop install, and no set-up in use. */
-async function desktopWithoutCode(db: Queryable, factor: FactorRow | undefined): Promise<boolean> {
-  return factor?.state !== "active" && (await desktopInstall(db));
+/**
+ * Whether the stored sign-in rule allows the password alone (S-309, D-342).
+ * Stored settings core no longer accepts never do: a broken settings row
+ * must not let the password alone in. The database reads the rule again
+ * when the pass is written (0363).
+ */
+async function passwordOnlyRule(q: Queryable): Promise<boolean> {
+  const stored = await readSystemSettings(q);
+  return stored.ok && passwordOnlyAllowed(secondStepMethodsOf(stored.value.settings));
+}
+
+/**
+ * The pass that stands for a left-out code here, or `undefined` when a code
+ * is needed: none for someone with a set-up in use; on a desktop install
+ * the desktop's (T-105a); else, while the sign-in rule allows it, the
+ * password alone's (S-309).
+ */
+async function noCodePass(
+  db: Queryable,
+  factor: FactorRow | undefined,
+  desktopAllowed = true,
+): Promise<NoCodePass | undefined> {
+  if (factor?.state === "active") return undefined;
+  if (desktopAllowed && (await desktopInstall(db))) return DESKTOP_PASS;
+  return (await passwordOnlyRule(db)) ? PASSWORD_PASS : undefined;
+}
+
+/**
+ * Whether the caller says it serves a server install, not the desktop
+ * launcher (`serverInstall: true`): then a desktop mark found here never
+ * stands for a code (T-105b's routes: only the launcher skips it), and only
+ * the password alone's rule can (S-309).
+ */
+function desktopAllowedBy(options: unknown): boolean {
+  return own(options, "serverInstall") !== true;
+}
+
+/**
+ * Whether a reset by the password alone is refused for `targetUserId`
+ * (S-309, 0363): they have an authenticator (a move's, not yet confirmed,
+ * isn't one in use) or are a system manager.
+ */
+async function passwordMayNotReset(q: Queryable, targetUserId: UserId): Promise<boolean> {
+  const rows = await q.rows(sql`
+    SELECT 1 FROM public.users v
+    WHERE v.id = ${targetUserId}::uuid AND v.system_admin
+    UNION ALL
+    SELECT 1 FROM public.second_factors t
+    WHERE t.user_id = ${targetUserId}::uuid AND t.kind = 'totp' AND t.state <> 'revoked'
+      AND NOT (t.state = 'pending' AND t.replaces IS NOT NULL)`);
+  return rows.length > 0;
+}
+
+/**
+ * Whether `userId` signs in, and re-enters the password, with the password
+ * alone just now (S-309, D-342): no two-step set-up in use, and a desktop
+ * install (only when `desktopAllowed`: the launcher's server) or a sign-in
+ * rule that allows it. For the admin's frame (`GET /api/me`), which then
+ * asks only for the password; the database decides again at each pass.
+ */
+export async function passwordOnlyFor(
+  db: Queryable,
+  userId: UserId,
+  desktopAllowed = false,
+): Promise<boolean> {
+  if (!isUserId(userId)) return false;
+  return (await noCodePass(db, await liveFactor(db, userId), desktopAllowed)) !== undefined;
 }
 
 /**
@@ -1995,24 +2123,35 @@ export async function reauthenticate(
   keys: SecretKeyring,
   token: unknown,
   input: ReauthenticationInput,
-  options: SessionCallOptions = {},
+  options: SessionCallOptions & {
+    /** A server install's caller: a desktop mark never stands for a code (S-309). */
+    readonly serverInstall?: boolean;
+  } = {},
 ): Promise<
   IssuedSession<FullSession> | NoSession | SignInFailure | SecondStepRefusal | SessionFailure
 > {
   assertSecretKeyring(keys);
-  const call = safeOptions(options);
+  const call = safeOptions(options, ["serverInstall"]);
+  const desktopAllowed = desktopAllowedBy(options);
   const hash = tokenHash(token);
   if (hash === undefined) return NO_SESSION;
   if (!hasOnly(input, ["password", "source", "code", "recoveryCode"])) return NO_SESSION;
   const code = codeInput(input);
   const source = sourceOf(input);
-  // No code at all: the desktop's password-only re-entry (T-105a), checked below.
+  // No code at all: the desktop's password-only re-entry (T-105a), or the
+  // password alone's while the sign-in rule allows it (S-309), checked below.
   const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
   if ((code === undefined && !noCode) || source === undefined) return INVALID_REQUEST;
   const newToken = newSessionToken();
   try {
-    // Off the desktop, no code is a malformed request, as before T-105a.
-    if (noCode && !(await desktopInstall(db))) return INVALID_REQUEST;
+    // Neither, no code is a malformed request, as before T-105a.
+    if (
+      noCode &&
+      !(desktopAllowed && (await desktopInstall(db))) &&
+      !(await passwordOnlyRule(db))
+    ) {
+      return INVALID_REQUEST;
+    }
     const current = await resolveSession(db, token, call);
     if (!current.ok) return current;
     const { userId, sessionId, organizationId } = current.session;
@@ -2033,11 +2172,12 @@ export async function reauthenticate(
     const verified = out.verified;
     if (checkedPassword.userId !== userId || verified === undefined) return NO_SESSION;
     const factor = await liveFactor(db, userId);
-    let checked: Checked | { readonly ok: true; readonly pass: typeof DESKTOP_PASS };
+    let checked: Checked | { readonly ok: true; readonly pass: NoCodePass };
     const who: Who = { userId, sessionId, source };
     if (code === undefined) {
-      if (!(await desktopWithoutCode(db, factor))) return CODE_REQUIRED;
-      checked = { ok: true, pass: DESKTOP_PASS };
+      const pass = await noCodePass(db, factor, desktopAllowed);
+      if (pass === undefined) return CODE_REQUIRED;
+      checked = { ok: true, pass };
     } else {
       if (factor?.state !== "active") return ENROLMENT_REQUIRED;
       checked = await checkCode(db, keys, who, factor, code, "reauth");
@@ -2501,12 +2641,16 @@ export async function resetSecondFactor(
   targetUserId: unknown,
   input: { readonly code?: string; readonly recoveryCode?: string; readonly source: string },
   deliver: EnrolmentDelivery,
-  options: SessionCallOptions & { readonly memberOf?: string } = {},
+  options: SessionCallOptions & {
+    readonly memberOf?: string;
+    /** A server install's caller: a desktop mark never stands for a code (S-309). */
+    readonly serverInstall?: boolean;
+  } = {},
 ): Promise<
   Validated<{ readonly reset: boolean; readonly ended: number; readonly delivered: boolean }>
 > {
   assertSecretKeyring(keys);
-  const call = safeOptions(options, ["memberOf"]);
+  const call = safeOptions(options, ["memberOf", "serverInstall"]);
   const memberOf = memberOfOption(options);
   if (typeof deliver !== "function") throw new TypeError("deliver is a function.");
   if (!isUserId(targetUserId)) return refused("invalid_request", "That isn't a user ID.");
@@ -2515,7 +2659,8 @@ export async function resetSecondFactor(
   }
   const code = codeInput(input);
   const source = sourceOf(input);
-  // No code at all: a system manager without a set-up on a desktop install (T-105a).
+  // No code at all: a system manager without a set-up on a desktop install
+  // (T-105a), or while the sign-in rule allows the password alone (S-309).
   const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
   if ((code === undefined && !noCode) || source === undefined) {
     return refused(INVALID_REQUEST.code, INVALID_REQUEST.message);
@@ -2552,12 +2697,16 @@ export async function resetSecondFactor(
     }
     const factor = await liveFactor(db, admin.user_id);
     const who: Who = { userId: admin.user_id, sessionId: admin.id, source };
-    let checked: Checked | { readonly ok: true; readonly pass: typeof DESKTOP_PASS };
+    let checked: Checked | { readonly ok: true; readonly pass: NoCodePass };
     if (code === undefined) {
-      if (!(await desktopWithoutCode(db, factor))) {
-        return refused(CODE_REQUIRED.code, CODE_REQUIRED.message);
+      const pass = await noCodePass(db, factor, desktopAllowedBy(options));
+      if (pass === undefined) return refused(CODE_REQUIRED.code, CODE_REQUIRED.message);
+      // S-309 (0363): the password alone resets neither someone's
+      // authenticator nor a system manager; the database refuses it too.
+      if (pass.method === "password" && (await passwordMayNotReset(db, targetUserId))) {
+        return refused(PASSWORD_RESET_REFUSED.code, PASSWORD_RESET_REFUSED.message);
       }
-      checked = { ok: true, pass: DESKTOP_PASS };
+      checked = { ok: true, pass };
     } else {
       if (factor?.state !== "active") {
         return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);

@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:01 CT — S1 — S-309 Sign-in rules: password only, an emailed code, or an authenticator app
+- Result: done (merged, not reviewed in Stage 3; risky)
+- What changed: core's `secondStepMethods` takes a list of `password`, `email`, `authenticator` (old words still read, never allowing the password alone); migration 0363 (built as 0337, then 0347 and 0357 as main moved) adds a `password` pass the database takes only while the stored rule allows it, read under a share lock in the promoting transaction, for people with no active factor; the sign-in, re-entry, people and System settings routes; Settings › Sign-in rules checkboxes with the plain warning; sign-in screens, re-entry form and person page; admin and staff guides. Merge 36d6bb1a.
+- Decisions: D-342 (amends D-052 and D-215)
+- Review: independent subagent security review: no bypass found; fixed its findings (a false "moving to an app" notice under a rule with no authenticator, 0268's factor guard now also refuses a password reset of an authenticator, `/api/me`'s passwordOnly ignores the desktop mark, the person page says before confirming what a password-only reset can't do, D-342's text on the 10-minute window). Filed S-317 (end password-only sessions when the rule narrows) and S-318 (set up a code from a signed-in account).
+- Gate: PASS on autopilot/S-309 before the last merge of main (tests_passing 9128; floor then 9013, main's now 9129, unchanged); after merging main (docs and 0360 only) typecheck and 459 targeted tests passed
+- Next: S-317, S-318
+
 ## 2026-12-07 17:52 CT — E1 — T-155d1, T-155d2, T-155e
 - Result: done (merged, not reviewed in Stage 3; T-155d1 and T-155e risky)
 - What changed: the `group` field kind (core templates, values, checks, public output, EAD; admin record form and template editor); screens per role (core `screens` and `screenFor`, the record read's `screen`, `GET /api/working-site`'s `roles`, the record form's "Show all fields", the template editor's "Screens for roles")
