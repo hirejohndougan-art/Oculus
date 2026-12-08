@@ -213,6 +213,7 @@ import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
+import type { FileTextOperations } from "./file-texts.js";
 import type { ResearcherOperations } from "./researchers.js";
 import type { AuthorityOperations } from "./authorities.js";
 import type { CollectionOperations } from "./collections.js";
@@ -912,6 +913,7 @@ export interface RecordService
     RecordSetOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
+    FileTextOperations,
     ResearcherOperations,
     EadImportOperations,
     CustomRoleOperations,
@@ -6383,6 +6385,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordingTrackOperations>(
       async () => (await import("./recording-tracks.js")).recordingTrackOperations(run),
       ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
+    ),
+    // The text on a file's pages (T-117a, D-384).
+    ...onDemand<FileTextOperations>(
+      async () => (await import("./file-texts.js")).fileTextOperations(run),
+      ["fileTexts", "fileText", "saveFileText"],
     ),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...onDemand<ResearcherOperations>(
