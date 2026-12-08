@@ -250,7 +250,7 @@ import {
   type PublicPageHooks,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES } from "./iiif.js";
-import { dateWords, typeWords } from "./public-words.js";
+import { dateWords, loadPublicWords, pageDirection, pt, typeWords } from "./public-words.js";
 import {
   FONT_FILE_NAMES,
   fontFaces,
@@ -397,6 +397,8 @@ export interface Look {
   readonly itemTabs?: ItemTabLabels;
   /** Whether the footer ends with "Powered by Oculus" (T-108, D-218); shown unless `false`. */
   readonly poweredBy?: boolean;
+  /** The language the page's own words show in (T-139a3); English when left out. */
+  readonly language?: string;
 }
 
 /** A header, footer or page block ready to draw: its links already those that may be shown. */
@@ -1048,7 +1050,10 @@ export function layout(
   // The home page's title is the site's name: name it once (S-173).
   const pageTitle = page.title === look.siteName ? page.title : `${page.title} · ${look.siteName}`;
   return html`<!doctype html>
-    <html lang="${page.lang ?? "en"}">
+    <html
+      lang="${page.lang ?? look.language ?? "en"}"
+      dir="${pageDirection(page.lang ?? look.language)}"
+    >
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -1058,7 +1063,7 @@ export function layout(
         ${ICON_LINKS}
       </head>
       <body class="header-${look.header.style}">
-        <a class="skip" href="#main">${page.skip ?? "Skip to the main content"}</a>
+        <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
         <!--oculus-editor-bar-->
         ${
           look.notice === undefined
@@ -1450,9 +1455,9 @@ export function sitePage(
         // A search box (T-085a): to the site's own search page, no script.
         const id = `page-search-${String(index + 1)}`;
         return html`<form class="page-search" action="/search" method="get" role="search">
-            <label for="${id}">${block.label ?? "Search the collection"}</label>
+            <label for="${id}">${block.label ?? pt(look.language, "public.search.label")}</label>
             <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
-            <button type="submit">Search</button>
+            <button type="submit">${pt(look.language, "public.search.submit")}</button>
           </form>
           ${advancedPanel({}, undefined, {})}`;
       }
@@ -1592,7 +1597,7 @@ export function sitePage(
         return html`<section class="page-tree">
           <h2><a href="/records/${unit.recordId}">${unit.title}</a></h2>
           ${treeHtml(unit.contents.parts)}
-          ${unit.contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}
+          ${unit.contents.cut ? html`<p class="muted">${pt(look.language, "public.part.cut")}</p>` : ""}
         </section>`;
       }
       case "form":
@@ -1620,7 +1625,7 @@ export function sitePage(
           <form method="post" action="${POPUP_CLOSE_PATH}">
             <input type="hidden" name="popup" value="${page.popup.globalId}" />
             <input type="hidden" name="return" value="${page.address}" />
-            <button type="submit">Close</button>
+            <button type="submit">${pt(look.language, "public.close")}</button>
           </form>
         </dialog>`;
   // A page with a map may load images from the tile provider (T-086b1).
@@ -1865,13 +1870,15 @@ export function eventTime(event: SiteEvent, timeZone: string): string {
     : `${first} to ${dayIn(end, zone)}, ${timeIn(end, zone)} ${name}`;
 }
 
-function pager(base: string, page: number, more: boolean): SafeHtml | string {
+function pager(look: Look, base: string, page: number, more: boolean): SafeHtml | string {
   if (page <= 1 && !more) return "";
-  return html`<nav class="pager" aria-label="Pages">
-    ${page > 1 ? html`<a href="${base}?page=${page - 1}" rel="prev">Newer</a>` : ""}
+  return html`<nav class="pager" aria-label="${pt(look.language, "public.pager.label")}">
+    ${page > 1 ? html`<a href="${base}?page=${page - 1}" rel="prev">${pt(look.language, "public.pager.newer")}</a>` : ""}
     ${
       more && page < MAX_NEWS_PAGES
-        ? html`<a href="${base}?page=${page + 1}" rel="next">Older</a>`
+        ? html`<a href="${base}?page=${page + 1}" rel="next"
+            >${pt(look.language, "public.pager.older")}</a
+          >`
         : ""
     }
   </nav>`;
@@ -1893,16 +1900,16 @@ export function newsListPage(
   return pageReply(
     200,
     layout(look, {
-      title: "News",
-      main: html`<h1>News</h1>
+      title: pt(look.language, "public.news.title"),
+      main: html`<h1>${pt(look.language, "public.news.title")}</h1>
         ${
           list.posts.length === 0
-            ? html`<p>There is no news yet.</p>`
+            ? html`<p>${pt(look.language, "public.news.none")}</p>`
             : html`<ul class="news-list">
                 ${items}
               </ul>`
         }
-        ${pager("/news", list.page, list.more)}`,
+        ${pager(look, "/news", list.page, list.more)}`,
     }),
   );
 }
@@ -1917,7 +1924,7 @@ export function newsPostPage(look: Look, post: NewsPost): PageReply {
         <h1>${post.title}</h1>
         <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
         ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
-        <p><a href="/news">All news</a></p>
+        <p><a href="/news">${pt(look.language, "public.news.all")}</a></p>
       </article>`,
     }),
   );
@@ -1947,16 +1954,16 @@ export function eventsListPage(
   return pageReply(
     200,
     layout(look, {
-      title: "Events",
-      main: html`<h1>Events</h1>
+      title: pt(look.language, "public.events.title"),
+      main: html`<h1>${pt(look.language, "public.events.title")}</h1>
         ${
           list.events.length === 0
-            ? html`<p>There are no events coming up.</p>`
+            ? html`<p>${pt(look.language, "public.events.none")}</p>`
             : html`<ul class="news-list">
                 ${items}
               </ul>`
         }
-        ${pager("/events", list.page, list.more)}`,
+        ${pager(look, "/events", list.page, list.more)}`,
     }),
   );
 }
@@ -1972,7 +1979,7 @@ export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageR
         <p><time datetime="${event.startsAt}">${eventTime(event, timeZone)}</time></p>
         ${event.place === undefined ? "" : html`<p>${event.place}</p>`}
         ${event.paragraphs.map((p) => html`<p>${p}</p>`)}
-        <p><a href="/events">All events</a></p>
+        <p><a href="/events">${pt(look.language, "public.events.all")}</a></p>
       </article>`,
     }),
   );
@@ -2029,7 +2036,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
   const lead =
     look.search?.description !== undefined && look.search.description !== ""
       ? look.search.description
-      : `Photographs, documents, maps, objects and more from the collections of ${look.siteName}.`;
+      : pt(look.language, "public.home.lead", { site: look.siteName });
   const types = home.facets?.types ?? [];
   const tries = (home.facets?.subjects ?? []).slice(0, 4);
   const hero = html`<section class="home-hero" aria-labelledby="home-title">
@@ -2037,36 +2044,36 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
     <p class="home-lead">${lead}</p>
     <form class="home-search" action="/search" method="get" role="search">
       <div class="home-search-q">
-        <label for="home-q">Search the collection</label>
+        <label for="home-q">${pt(look.language, "public.search.label")}</label>
         <input
           id="home-q"
           name="q"
           type="search"
           maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
-          placeholder="Names, places, subjects, ID numbers"
+          placeholder="${pt(look.language, "public.search.placeholder")}"
         />
       </div>
       ${
         types.length === 0
           ? ""
           : html`<div class="home-search-type">
-              <label for="home-type">Type</label>
+              <label for="home-type">${pt(look.language, "public.search.type")}</label>
               <select id="home-type" name="type">
-                <option value="">All types</option>
+                <option value="">${pt(look.language, "public.search.all_types")}</option>
                 ${types.map(
                   (t) => html`<option value="${t.value}">${facetLabel("type", t.value)}</option>`,
                 )}
               </select>
             </div>`
       }
-      <button type="submit">Search</button>
+      <button type="submit">${pt(look.language, "public.search.submit")}</button>
     </form>
     ${advancedPanel({}, home.facets, {}, false, home.facets?.decades)}
     ${
       tries.length === 0
         ? ""
         : html`<p class="home-tries">
-            <span>Try:</span>
+            <span>${pt(look.language, "public.home.try")}</span>
             ${tries.map(
               (t) =>
                 html`<a href="${searchHref("", { subject: t.value })}"
@@ -2081,8 +2088,8 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       ? ""
       : html`<section class="home-section" aria-labelledby="home-types">
           <div class="home-section-head">
-            <h2 id="home-types">Browse the collection</h2>
-            <a href="/browse">Browse everything</a>
+            <h2 id="home-types">${pt(look.language, "public.home.browse_collection")}</h2>
+            <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           <ul class="home-tiles">
             ${types.map(
@@ -2097,7 +2104,7 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
                       height="48"
                     /><span class="home-tile-name">${facetLabel("type", t.value)}</span
                     ><span class="muted"
-                      >${String(t.count)} ${t.count === 1 ? "record" : "records"}</span
+                      >${pt(look.language, "public.home.records", { count: t.count })}</span
                     ></a
                   >
                 </li>`,
@@ -2107,15 +2114,16 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
   const recent =
     home.recent.length === 0
       ? html`<section class="home-section panel">
-          <h2>The collection</h2>
+          <h2>${pt(look.language, "public.home.collection")}</h2>
           <p>
-            Records appear here as they are published. <a href="/search">Search the collection</a>
+            ${pt(look.language, "public.home.empty")}
+            <a href="/search">${pt(look.language, "public.search.label")}</a>
           </p>
         </section>`
       : html`<section class="home-section" aria-labelledby="home-recent">
           <div class="home-section-head">
-            <h2 id="home-recent">Recent additions</h2>
-            <a href="/browse">Browse everything</a>
+            <h2 id="home-recent">${pt(look.language, "public.home.recent")}</h2>
+            <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           ${homeCards(home.recent, look.search)}
         </section>`;
@@ -2124,8 +2132,8 @@ export function defaultHomePage(look: Look, home: HomeContent = { recent: [] }):
       ? ""
       : html`<section class="home-section" aria-labelledby="home-random">
           <div class="home-section-head">
-            <h2 id="home-random">From the collection</h2>
-            <a href="/browse">Browse everything</a>
+            <h2 id="home-random">${pt(look.language, "public.home.random")}</h2>
+            <a href="/browse">${pt(look.language, "public.home.browse_everything")}</a>
           </div>
           ${homeCards(home.random, look.search)}
         </section>`;
@@ -2222,13 +2230,13 @@ export function notFoundPage(look: Look): PageReply {
   return pageReply(
     404,
     layout(look, {
-      title: "Page not found",
-      main: html`<h1>Page not found</h1>
+      title: pt(look.language, "public.not_found.title"),
+      main: html`<h1>${pt(look.language, "public.not_found.title")}</h1>
         <div class="panel">
+          <p>${pt(look.language, "public.not_found.text")}</p>
           <p>
-            There is nothing at this address. It may have been mistyped, or the page may have moved.
+            <a href="/">${pt(look.language, "public.go_home", { site: look.siteName })}</a>
           </p>
-          <p><a href="/">Go to the home page of ${look.siteName}</a></p>
         </div>`,
     }),
   );
@@ -2309,11 +2317,11 @@ function contentsHtml(look: Look, recordId: string, contents: UnitContents): Saf
   const body =
     contents.kind === "tree"
       ? html`${treeHtml(contents.parts)}
-        ${contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}`
+        ${contents.cut ? html`<p class="muted">${pt(look.language, "public.part.cut")}</p>` : ""}`
       : html`<ul class="${listClass}">
             ${contents.parts.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
           </ul>
-          ${contents.parts.length === 0 ? html`<p class="muted">No more parts.</p>` : ""}
+          ${contents.parts.length === 0 ? html`<p class="muted">${pt(look.language, "public.part.none_more")}</p>` : ""}
           ${
             contents.previous || contents.next
               ? html`<nav aria-label="Pages of the contents" class="pager">
@@ -3049,13 +3057,19 @@ export function searchPage(
       ${
         more && page < MAX_SEARCH_PAGE
           ? html`<p>
-              <a href="${searchHref(query, filters, page + 1)}" rel="next">More results</a>
+              <a href="${searchHref(query, filters, page + 1)}" rel="next"
+                >${pt(look.language, "public.search.more")}</a
+              >
             </p>`
           : ""
       }
       ${
         page > 1
-          ? html`<p><a href="${searchHref(query, filters)}">Back to the first results</a></p>`
+          ? html`<p>
+              <a href="${searchHref(query, filters)}"
+                >${pt(look.language, "public.search.back_to_first")}</a
+              >
+            </p>`
           : ""
       }
       ${facets === undefined || page > 1 ? "" : facetPanel(query, filters, facets)}`;
@@ -3068,7 +3082,7 @@ export function searchPage(
       title,
       main: html`<h1>Search</h1>
         ${form} ${results}
-        <p><a href="/browse">Browse every record</a></p>`,
+        <p><a href="/browse">${pt(look.language, "public.search.browse_every")}</a></p>`,
     }),
     { script: true },
   );
@@ -3327,7 +3341,7 @@ export function passwordPage(
       : 60;
     const minutes = Math.ceil(seconds / 60);
     error = html`<p class="error" id="password-error">
-      Too many tries. Wait ${minutes} ${minutes === 1 ? "minute" : "minutes"}, then try again.
+      ${pt(look.language, "public.password.throttled", { minutes })}
     </p>`;
   }
   const invalid =
@@ -3335,17 +3349,14 @@ export function passwordPage(
   return pageReply(
     403,
     layout(look, {
-      title: `${state.kind === "ask" ? "" : "Error: "}This site needs a password`,
-      main: html`<h1>This site needs a password</h1>
+      title: `${state.kind === "ask" ? "" : pt(look.language, "public.password.error_prefix")}${pt(look.language, "public.password.title")}`,
+      main: html`<h1>${pt(look.language, "public.password.title")}</h1>
         <div class="panel">
-          <p>
-            ${look.siteName} shares this site with a small group of people. Enter the password you
-            were given.
-          </p>
+          <p>${pt(look.language, "public.password.lead", { site: look.siteName })}</p>
           ${error}
           <form method="post" action="/site/unlock">
             <input type="hidden" name="return" value="${returnTo}" />
-            <label for="site-password">Password</label>
+            <label for="site-password">${pt(look.language, "public.password.label")}</label>
             <input
               type="password"
               id="site-password"
@@ -3354,9 +3365,9 @@ export function passwordPage(
               maxlength="1024"
               required${invalid}
             />
-            <button type="submit">Open the site</button>
+            <button type="submit">${pt(look.language, "public.password.open")}</button>
           </form>
-          <p class="muted">Don't have it? Ask ${look.siteName} for it.</p>
+          <p class="muted">${pt(look.language, "public.password.ask", { site: look.siteName })}</p>
         </div>`,
     }),
   );
@@ -3372,13 +3383,10 @@ export function restrictedPage(look: Look): PageReply {
   return pageReply(
     403,
     layout(look, {
-      title: "This site is restricted",
-      main: html`<h1>This site is restricted</h1>
+      title: pt(look.language, "public.restricted.title"),
+      main: html`<h1>${pt(look.language, "public.restricted.title")}</h1>
         <div class="panel">
-          <p>
-            ${look.siteName} has limited who can see this site. If you think you should be able to,
-            ask ${look.siteName}.
-          </p>
+          <p>${pt(look.language, "public.restricted.text", { site: look.siteName })}</p>
         </div>`,
     }),
   );
@@ -3774,6 +3782,8 @@ export function publicPages(options: PublicPageOptions): {
 
   /** The site's look; `undefined` when it can't be read now (no slot free, a fault). */
   const read = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
+    // The words the pages show (T-139a3), loaded when the first page is made.
+    await loadPublicWords();
     if (lookCacheMs > 0) {
       const kept = looks.get(site.siteId);
       if (kept !== undefined && performance.now() - kept.at < lookCacheMs) return kept.look;
@@ -5153,14 +5163,11 @@ export function publicPages(options: PublicPageOptions): {
     return pageReply(
       403,
       layout(look, {
-        title: "This link has run out",
-        main: html`<h1>This link has run out</h1>
+        title: pt(look.language, "public.link_expired.title"),
+        main: html`<h1>${pt(look.language, "public.link_expired.title")}</h1>
           <div class="panel">
-            <p>
-              Links that open the site for editing work once, for a few minutes. Open the site again
-              from its Design in the admin.
-            </p>
-            <p><a href="/">Go to the home page of ${look.siteName}</a></p>
+            <p>${pt(look.language, "public.link_expired.text")}</p>
+            <p><a href="/">${pt(look.language, "public.go_home", { site: look.siteName })}</a></p>
           </div>`,
       }),
     );

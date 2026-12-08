@@ -69,6 +69,8 @@ export default defineConfig({
     hookTimeout: 120_000,
     // `*.test.tsx` are the admin's screen tests (D-073); each says
     // `// @vitest-environment jsdom` at the top.
+    // The public pages' words (T-139a3), loaded as the server loads them.
+    setupFiles: ["./packages/api/src/vitest-public-words.fixtures.ts"],
     include: [
       "packages/*/src/**/*.test.ts",
       "packages/*/src/**/*.test.tsx",

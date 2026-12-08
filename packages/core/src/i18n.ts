@@ -22,3 +22,4 @@ export {
   visitorLanguage,
 } from "./languages.js";
 export { EN } from "./catalogs/en.js";
+export { loadCatalog, TRANSLATED_LANGUAGES } from "./catalogs/load.js";
