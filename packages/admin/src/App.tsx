@@ -115,6 +115,7 @@ import { ResetRequest } from "./screens/ResetRequest";
 import { SetUp } from "./screens/SetUp";
 import { TwoStep } from "./screens/TwoStep";
 import { SignIn } from "./screens/SignIn";
+import { LanguageScreen } from "./frame/Language";
 
 /**
  * What to do when the server says the session has ended (`401
@@ -299,6 +300,8 @@ export const ROUTES: RouteObject[] = [
           { path: "audit", element: <Audit /> },
           // The person's own two-step sign-in: moving to an authenticator (T-104d).
           { path: "two-step", element: <TwoStep /> },
+          // A person's own language in the admin (T-139a4, D-406).
+          { path: "language", element: <LanguageScreen /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).
           { path: "connect-claude", element: <ConnectClaude /> },
           { path: "connect-claude/:requestId", element: <ConnectClaude /> },

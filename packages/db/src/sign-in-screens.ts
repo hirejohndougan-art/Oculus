@@ -173,6 +173,8 @@ export interface SignedInPerson {
    * person sees it after signing in even if the email was lost.
    */
   readonly secondStepAlerts: { readonly recent: number; readonly lastAt: string | null };
+  /** Their own language in the admin (T-139a4, D-406), or null to follow the browser. */
+  readonly language: string | null;
 }
 
 /**
@@ -190,8 +192,9 @@ export async function readSignedInPerson(
     email: string;
     alerts: number;
     last_alert: string | null;
+    language: string | null;
   }>(sql`
-    SELECT u.display_name, u.email,
+    SELECT u.display_name, u.email, u.language,
            (SELECT count(*)::int FROM public.second_step_alerts a
             WHERE a.user_id = u.id
               AND a.created_at > clock_timestamp() - interval '30 days') AS alerts,
@@ -208,5 +211,24 @@ export async function readSignedInPerson(
         displayName: row.display_name,
         email: row.email,
         secondStepAlerts: Object.freeze({ recent: row.alerts, lastAt: row.last_alert }),
+        language: row.language,
       });
+}
+
+/**
+ * Keeps a person's own language in the admin (T-139a4, D-406): a tag the
+ * caller has checked is one Oculus has a catalog for, or null to follow the
+ * browser. False when the account is missing or disabled.
+ */
+export async function savePersonLanguage(
+  db: Queryable,
+  userId: UserId,
+  language: string | null,
+): Promise<boolean> {
+  if (!isUserId(userId)) return false;
+  const rows = await db.rows<{ id: string }>(sql`
+    UPDATE public.users SET language = ${language}::text
+    WHERE id = ${userId}::uuid AND disabled_at IS NULL
+    RETURNING id::text AS id`);
+  return rows.length === 1;
 }

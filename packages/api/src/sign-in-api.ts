@@ -62,6 +62,7 @@ import {
   csrfTokenFor,
   isOrganizationId,
   isSiteId,
+  issue,
   throttleNetworkKey,
   throttleSourceKey,
   type Issue,
@@ -93,6 +94,7 @@ import {
   reauthenticate,
   readPendingSession,
   readSignedInPerson,
+  savePersonLanguage,
   removeSitePassword,
   requestPasswordReset,
   resolveSession,
@@ -1304,6 +1306,51 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       },
     },
     {
+      // A person's own language in the admin (T-139a4, D-406): one Oculus
+      // has a catalog for, or null to follow the browser. Only their own.
+      method: "PUT",
+      path: "/api/me/language",
+      handler: async (request, reply) => {
+        const { session } = await fullSessionOf(request, true);
+        const body = request.body;
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          Array.isArray(body) ||
+          Object.keys(body).length !== 1 ||
+          !Object.hasOwn(body, "language")
+        ) {
+          throw new Refusal(400, "bad_body");
+        }
+        const asked = (body as { language?: unknown }).language;
+        let language: string | null = null;
+        if (asked !== null) {
+          // Loaded only here: one-request start-up's budget (D-387).
+          const { CATALOG_LANGUAGES, languageTag } = await import("@oculus/core/i18n");
+          const tag = languageTag(asked);
+          if (tag === undefined || tag !== asked || !CATALOG_LANGUAGES.includes(tag)) {
+            reply.status(422);
+            return {
+              error: "invalid",
+              issues: [
+                issue(
+                  ["language"],
+                  "unknown_language",
+                  `The language is one of: ${CATALOG_LANGUAGES.join(", ")}, or null to follow the browser.`,
+                ),
+              ],
+            };
+          }
+          language = tag;
+        }
+        const saved = await redacted("savePersonLanguage", () =>
+          savePersonLanguage(db, session.userId, language),
+        );
+        if (!saved) throw new Refusal(401, "unauthenticated");
+        return { language };
+      },
+    },
+    {
       method: "GET",
       path: "/api/me",
       handler: async (request) => {
@@ -1346,6 +1393,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           ...sessionView(session, token),
           displayName: person.displayName,
           email: person.email,
+          // Their own language in the admin, or null to follow the browser (T-139a4, D-406).
+          language: person.language,
           // D-077's wrong-code alerts of the last 30 days (D-085): a trace on
           // screen even when the email was lost.
           secondStepAlerts: {

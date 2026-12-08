@@ -32,6 +32,14 @@ export const EN: MessageCatalog = Object.freeze({
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",
+  // A person's own language in the admin (T-139a4).
+  "language.title": "Your language",
+  "language.lead":
+    "The language Oculus's screens use for you. Words not yet translated show in English.",
+  "language.follow_browser": "Follow my browser",
+  "language.save": "Save the language",
+  "language.saved": "Saved. The screens now use it.",
+  "language.menu": "Language",
   // Setting up two-step sign-in from the account after a reset (S-390).
   "two_step.set_up_link_label": "Set-up code from the email",
   "two_step.set_up_link_help":
