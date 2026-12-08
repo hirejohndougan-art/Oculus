@@ -115,6 +115,31 @@ describe("check my setup (T-189)", () => {
     expect(sent[0]?.email).toBe(rows[0]?.email);
   });
 
+  it("sends at most three an hour per person, counted in the database", async () => {
+    // One was sent above.
+    expect((await call("POST", "/api/system/setup/test-email", "root")).status).toBe(202);
+    expect((await call("POST", "/api/system/setup/test-email", "root")).status).toBe(202);
+    const fourth = await call("POST", "/api/system/setup/test-email", "root");
+    expect(fourth.status).toBe(429);
+    expect(sent).toHaveLength(3);
+  });
+
+  it("needs the CSRF token", async () => {
+    const token = tokens.root ?? "";
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/system/setup/test-email",
+      headers: {
+        origin: SAME_ORIGIN.origin,
+        [SITE_HEADER]: w.a1,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        "content-type": "application/json",
+      },
+      payload: "{}",
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
   it("refuses the test message without a real mail sender", async () => {
     const r = await call("POST", "/api/system/setup/test-email", "root", noMail);
     expect(r.status).toBe(409);

@@ -56,7 +56,7 @@ describe("lazy routes", () => {
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
-      [SETUP_ROUTES, setupApiRoutes({}, shared)],
+      [SETUP_ROUTES, setupApiRoutes({}, { ...shared, db: {} as never })],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));

@@ -3269,6 +3269,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // "Check my setup" (T-189, D-407).
     ...lazyRoutes(SETUP_ROUTES, async () =>
       (await import("./setup-api.js")).setupApiRoutes(options.setup ?? {}, {
+        db,
         service,
         log,
         signedIn,

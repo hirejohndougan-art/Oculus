@@ -175,10 +175,9 @@ export function laneOf(kind: MailKind): MailLane {
     kind === "deed_copy" ||
     kind === "update_rolled_back" ||
     kind === "update_job_stopped" ||
-    kind === "system_manager_notice" ||
-    kind === "setup_test"
+    kind === "system_manager_notice"
     ? "notice"
-    : kind === "membership_reminder"
+    : kind === "membership_reminder" || kind === "setup_test"
       ? "bulk"
       : "link";
 }
