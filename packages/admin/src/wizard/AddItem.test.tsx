@@ -70,6 +70,8 @@ describe("Catalog an item (T-180)", () => {
     renderAt(`/sites/${SITE_1}/wizards/add-item`);
     await screen.findByRole("heading", { name: "What is it?" });
     expect(screen.getByText("Step 1 of 6")).toBeTruthy();
+    // T-124j: the wizard's icon group sits in the header of every step.
+    expect(screen.getByTestId("empty-picture")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await screen.findByRole("heading", { name: "What is it called? (required)" });
     await user.type(screen.getByRole("textbox", { name: /^Title/ }), "Invented view");

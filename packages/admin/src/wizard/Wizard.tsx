@@ -18,7 +18,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 import { WizardDraftKeeper, readWizardDraft } from "./drafts";
+import { wizardEntry } from "./registry";
 import {
   REVIEW_STEP,
   markNotSure,
@@ -276,6 +278,7 @@ export function Wizard<A>(props: WizardProps<A>) {
     );
   }
 
+  const icons = wizardEntry(props.wizard)?.icons ?? [];
   const fullFormButton = (
     <Button
       variant="link"
@@ -291,6 +294,7 @@ export function Wizard<A>(props: WizardProps<A>) {
     <div>
       <div className={styles.header}>
         <div>
+          {icons.length === 0 ? null : <EmptyPicture icons={icons} />}
           <TextLink href={`/sites/${siteId}/wizards`}>← Unfinished wizards</TextLink>
           <h1 className={styles.pageTitle}>{props.title}</h1>
           <p className={styles.lead}>{props.lead}</p>
