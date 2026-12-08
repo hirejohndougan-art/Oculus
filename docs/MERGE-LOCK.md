@@ -1,2 +1,1 @@
-
-FREE
+LOCKED: O3 · autopilot/T-117 · 2026-12-08 04:30 CT
