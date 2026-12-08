@@ -8,7 +8,6 @@
  */
 import { RapidEntry } from "../records/RapidEntry";
 import { lazy, Suspense, type ReactNode } from "react";
-import { t } from "../i18n";
 import { useOutletContext, useParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";

@@ -28,7 +28,6 @@ import { ExhibitionNav } from "../exhibitions/Exhibitions";
 import { DeaccessionNav } from "../deaccessions/Deaccessions";
 import { StorageNav } from "../storage/StorageNav";
 import type { Me, SiteChoice } from "../types";
-import { t } from "../i18n";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
