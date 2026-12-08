@@ -347,6 +347,32 @@ describe("taking a signed form (T-067b)", () => {
   });
 });
 
+describe("a deed form's seal, spent with the form it carried (S-399, D-400)", () => {
+  it("signs one form per seal: the same post again, from any process or at once, signs nothing", async () => {
+    await ready();
+    const w = await world();
+    const formKey = createHash("sha256").update(randomBytes(16)).digest("hex");
+    const input = { siteId: w.site, templateId: w.templateId, answers: answers(), formKey };
+    ok(await service.submitDeedForm(form(w), input));
+    expect(codes(await createService(s.writer).submitDeedForm(form(w), input))).toEqual([
+      "form_spent",
+    ]);
+    const again = createHash("sha256").update(randomBytes(16)).digest("hex");
+    const results = await Promise.all(
+      [0, 1, 2].map(() =>
+        createService(s.writer).submitDeedForm(form(w), { ...input, formKey: again }),
+      ),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok).flatMap((r) => codes(r))).toEqual([
+      "form_spent",
+      "form_spent",
+    ]);
+    const signed = ok(await service.listDeedSubmissions(as_(w, w.donors)));
+    expect(signed).toHaveLength(2);
+  });
+});
+
 describe("the form a site offers (T-067c1, T-067c2b)", () => {
   it("lists the languages it is offered in: the family's approved members only, on this site only", async () => {
     await ready();

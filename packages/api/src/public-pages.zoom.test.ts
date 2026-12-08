@@ -27,19 +27,25 @@ function serviceOf(width: number, height: number): PublicImageService {
   };
 }
 
-function pageOf(image: PublicImageService | undefined, count = 1) {
-  return itemPage(look, {
-    id: `http://127.0.0.1/records/${RECORD}`,
-    recordId: RECORD,
-    dublinCore: { title: ["An invented <harbour> photograph"] },
-    files: Array.from({ length: count }, () => ({
-      id: FILE,
-      url: `http://127.0.0.1/records/${RECORD}/files/${FILE}`,
-      size: 1234,
-      mediaType: "image/jpeg",
-      ...(image === undefined ? {} : { image }),
-    })),
-  });
+function pageOf(image: PublicImageService | undefined, count = 1, mediaType = "image/jpeg") {
+  return itemPage(
+    look,
+    {
+      id: `http://127.0.0.1/records/${RECORD}`,
+      recordId: RECORD,
+      dublinCore: { title: ["An invented <harbour> photograph"] },
+      files: Array.from({ length: count }, () => ({
+        id: FILE,
+        url: `http://127.0.0.1/records/${RECORD}/files/${FILE}`,
+        size: 1234,
+        mediaType,
+        ...(image === undefined ? {} : { image }),
+      })),
+    },
+    undefined,
+    undefined,
+    "http://127.0.0.1",
+  );
 }
 
 describe("the item page's pictures (T-058d)", () => {
@@ -66,6 +72,26 @@ describe("the item page's pictures (T-058d)", () => {
     expect(page.body).toContain(`src="http://127.0.0.1/records/${RECORD}/files/${FILE}"`);
     expect(page.body).not.toContain("/full/650,350/");
     expect(page.body).toContain('data-direct="1"');
+  });
+
+  it("shares the original with its own type and size where it is shown directly (S-399)", () => {
+    const meta = (body: string) =>
+      [...body.matchAll(/<meta property="(og:image[^"]*)" content="([^"]*)"/g)].map(
+        (m) => `${m[1] ?? ""}=${m[2] ?? ""}`,
+      );
+    expect(meta(pageOf({ ...serviceOf(1300, 700), direct: true }, 1, "image/png").body)).toEqual([
+      `og:image=http://127.0.0.1/records/${RECORD}/files/${FILE}`,
+      "og:image:type=image/png",
+      "og:image:width=1300",
+      "og:image:height=700",
+      "og:image:alt=An invented &lt;harbour&gt; photograph",
+    ]);
+    expect(meta(pageOf(serviceOf(1300, 700)).body).slice(0, 4)).toEqual([
+      `og:image=http://127.0.0.1${SERVICE}/full/650,350/0/default.jpg`,
+      "og:image:type=image/jpeg",
+      "og:image:width=650",
+      "og:image:height=350",
+    ]);
   });
 
   it("never shows more than the page width, and only a size the service lists", () => {

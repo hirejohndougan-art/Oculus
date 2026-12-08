@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:50 CT — O7 — S-399 Public forms, blocks and Site Design follow-ups (from S-177's review)
+- Result: merged, not reviewed (branch autopilot/S-399); (6) and (7) split to S-413.
+- What changed: migration 0434 `spent_form_seals` (append-only; the service spends a site form's nonce or the deed form's key in the transaction that stores what it carried, so one-request mode and simultaneous posts can't replay a seal); the deed form's seal has a nonce (forms opened before it ask for a reload once); `nested_form` for a form in a global block (on save; stored ones not drawn); map tile templates: placeholders in the path, a page-nameable origin (checked on save and by the map pages, lenient when stored settings are read); og:image in direct mode with the original's type and size; `PUT /api/sites/:id/theme` removed; gate pages via `pageBodyWith`.
+- Decisions: D-400. Migration 0434 used; D-408 unused (released).
+- Review: independent subagent: no replay path; fixed stored map templates making the System settings unreadable, and a stored global block's form drawn beside the page's own.
+- Gate: targeted: typecheck; site submissions, deed submissions, site and deed form, gate, themes (service, API), map tiles, second-factor email, global blocks, zoom, migrate and fingerprint tests over PostgreSQL; ESLint and Prettier on changed files; build; budgets (admin 528 of 540 KB; one-request start-up 330 of 330). Full gate on GitHub.
+- Note: 0434 sorts after 0429 to 0433 (other batches today): migrate no long-lived database from main until those are on main or released.
+- Next: S-398, then S-413.
+
 ## 2026-12-08 12:47 CT — O10 — T-134 Collection assessments
 - Result: merged, not reviewed (branch autopilot/T-134)
 - What changed: assessments of a collection, record or container: who and when, condition (T-018's scale) and notes, housing needs, processing with a percentage, research value, priority, linear feet and items, a valuation; never changed, the newest current. Migration 0432 `collection_assessments`; `@oculus/core/assessments`; db and service on demand; `/api/records/:id/assessments`, `/api/storage/locations/:id/assessments`, `/api/assessments/report` (JSON or CSV), loaded on first use. The valuation only for people who may edit the target (Q-16), never in the "appraised" event an assessment adds. Admin: the Assessments panel on record and container pages, the Assessment report on Reports.

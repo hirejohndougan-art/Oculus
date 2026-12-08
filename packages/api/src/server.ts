@@ -977,7 +977,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           return reply.code(503).send({ error: "unavailable" });
         }
         pageReplies.set(request, answer.page);
-        return reply.code(answer.page.status).send(answer.page.body);
+        // Never the edit bar (S-399): the marker taken out, not sent as it is.
+        return reply.code(answer.page.status).send(pageBodyWith(answer.page));
       }
       return reply.code(answer.status).send({ error: answer.json.error });
     });
