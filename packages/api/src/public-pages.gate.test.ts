@@ -193,6 +193,11 @@ describe("the gate", () => {
     expect(strip(other.body)).toBe(strip(page.body));
     // The stylesheet still loads for the page.
     expect((await get("/site.css")).statusCode).toBe(200);
+    // So do the scripts and icons the same for every site, with no access read (S-398).
+    expect((await get("/site/zoom.js")).statusCode).toBe(200);
+    expect((await get("/site/artifact-icons/archive-box.svg")).statusCode).toBe(200);
+    // A site's own data stays closed.
+    expect((await get("/site/media/x")).statusCode).toBe(403);
     // The admin host is untouched.
     expect(
       (await app.inject({ method: "GET", url: "/", headers: { host: "localhost" } })).statusCode,
@@ -204,7 +209,8 @@ describe("the gate", () => {
     // and media, the fonts, browse and search, the sitemap, the edit bar
     // and the forms came from branches built beside the gate (T-084d3 and
     // T-084d4's notes ask for this check at their merge). None is exempt:
-    // only the stylesheet, the logo and the unlock post are served.
+    // only the stylesheet, the logo, the unlock post and the files the same
+    // for every site (fonts, scripts, artifact icons: S-398) are served.
     await setPassword(SITE_PASSWORD);
     await setAccess("password");
     const locked = await get(`/records/${published}`);
@@ -224,7 +230,6 @@ describe("the gate", () => {
       `/records/${published}/files/${id}`,
       `/site/images/${published}/${id}`,
       `/site/media/${id}`,
-      "/site/fonts/roboto-latin-400-normal.woff2",
       "/site/editor",
     ]) {
       const data = await get(path);

@@ -60,6 +60,15 @@ const FIXED_STATIC_PATH =
 
 const VERSION_QUERY = /^v=([0-9a-f]{16})$/;
 
+/**
+ * Whether `path` is one of the fixed files the same for every site and
+ * visitor (the versioned scripts and stylesheet, fonts, artifact icons, the
+ * Oculus icon): nothing of a site's own (S-398, for the locked-site gate).
+ */
+export function isSharedStaticPath(path: string): boolean {
+  return VERSIONED_STATIC_PATHS.has(path) || FIXED_STATIC_PATH.test(path);
+}
+
 export type StaticMark = "versioned" | "fixed" | "card";
 
 /**

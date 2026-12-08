@@ -276,7 +276,7 @@ import {
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 import type { DeedCopyMailInput } from "./mail-messages.js";
-import { assetVersion } from "./static-cache.js";
+import { assetVersion, isSharedStaticPath } from "./static-cache.js";
 import { searchAndItemCss } from "./public-search-css.js";
 import {
   aboutPanel,
@@ -4337,7 +4337,10 @@ export function publicPages(options: PublicPageOptions): {
             (request.path === "/site.css" ||
               request.path === "/site/logo" ||
               // The Oculus icon (T-109): the same for every site, so the locked page's tab has it.
-              Object.hasOwn(PUBLIC_ICON_FILES, request.path.slice(1)))
+              Object.hasOwn(PUBLIC_ICON_FILES, request.path.slice(1)) ||
+              // Scripts, fonts and artifact icons, the same for every site and
+              // visitor (S-398): no access read for them on every request.
+              isSharedStaticPath(request.path))
           ) {
             return undefined;
           }
