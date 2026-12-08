@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0404_recording_track_events.sql";
+export const CATALOG_DETAIL_MIGRATION = "0416_wizard_drafts.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -187,6 +187,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "2b7687622e92b241",
     volunteer_hours_versions: "045591517c99ad8e",
     volunteers: "fe70c599ddcf223b",
+    wizard_drafts: "c011ffb2d5ffe9fb",
   },
   columns: {
     accession_deed_events: "7a648bd2e78b9a01",
@@ -365,6 +366,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "4cf7578a3a628fc2",
     volunteer_hours_versions: "6e9ec06154be2bd2",
     volunteers: "c8378823c25759df",
+    wizard_drafts: "8c2ea46d274216bc",
   },
   constraints: {
     accession_deed_events: "c1e4df85d90211d2",
@@ -541,6 +543,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "16c3e63310657fb2",
     volunteer_hours_versions: "286b1a208a65b996",
     volunteers: "12aa063bf7020b41",
+    wizard_drafts: "e102f8598f22764e",
   },
   indexes: {
     accession_deed_events: "83ad1a51069c27cd",
@@ -717,6 +720,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "9ada68a414cdd102",
     volunteer_hours_versions: "281795932b082f7a",
     volunteers: "1f3d890671571d8d",
+    wizard_drafts: "5a6315df27dc680e",
   },
   views: {
     stored_content_events: "bf558e942419dfdc",
@@ -982,6 +986,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours_after: "c1564e87f7623ce7",
     volunteer_hours_guard: "538680d58320cc78",
     volunteers_guard: "6c1ec00f2d0b18c0",
+    wizard_drafts_guard: "33f89efb11a28732",
     workflow_move_allowed: "0bfa417a971e40c0",
   },
   triggers: {
@@ -1113,6 +1118,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     users: "0b27e0c0079eb933",
     volunteer_hours: "cc875f0f6279beb8",
     volunteers: "f78ff21bccc922e1",
+    wizard_drafts: "204065b11069d389",
   },
   types: {},
   sequences: {

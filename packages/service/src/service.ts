@@ -210,6 +210,7 @@ import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
+import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { ResearcherOperations } from "./researchers.js";
@@ -909,6 +910,7 @@ export interface RecordService
     GiftOperations,
     VolunteerOperations,
     RecordSetOperations,
+    WizardDraftOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     ResearcherOperations,
@@ -6349,6 +6351,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordSetOperations>(
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
+    ),
+    // Unfinished wizards (T-179, D-385).
+    ...onDemand<WizardDraftOperations>(
+      async () => (await import("./wizard-drafts.js")).wizardDraftOperations(run),
+      ["listWizardDrafts", "readWizardDraft", "saveWizardDraft", "deleteWizardDraft"],
     ),
     // Volunteers and their hours (T-142e, D-338).
     ...onDemand<VolunteerOperations>(
