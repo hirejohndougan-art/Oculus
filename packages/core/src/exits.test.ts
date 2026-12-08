@@ -93,7 +93,7 @@ describe("validateExit (T-168b1)", () => {
   });
 
   it("a disposal needs no recipient; anything else does", () => {
-    const { recipient: _, ...noRecipient } = base;
+    const noRecipient = Object.fromEntries(Object.entries(base).filter(([k]) => k !== "recipient"));
     expect(codes(noRecipient)).toContain("required");
     expect(codes({ ...noRecipient, reason: "disposal" })).toEqual([]);
   });
@@ -141,6 +141,6 @@ describe("validateExit (T-168b1)", () => {
     } as unknown as ObjectExit;
     expect(exitOverdue(away, "2026-12-21")).toBe(true);
     expect(exitOverdue(away, "2026-12-20")).toBe(false);
-    expect(exitOverdue({ ...away, status: "returned" } as ObjectExit, "2027-01-01")).toBe(false);
+    expect(exitOverdue({ ...away, status: "returned" }, "2027-01-01")).toBe(false);
   });
 });

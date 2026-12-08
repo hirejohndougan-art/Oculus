@@ -108,7 +108,12 @@ export async function keepHiddenLinks(
         );
       };
       let k = fits(place) ? place : -1;
-      if (k < 0) k = objects.findIndex((_, j) => fits(j));
+      if (k < 0) {
+        // Elsewhere only when exactly one entry fits (rows that read alike
+        // could get the ID on the wrong one: refused instead).
+        const fitting = objects.map((_, j) => j).filter(fits);
+        if (fitting.length === 1) k = fitting[0] ?? -1;
+      }
       if (k < 0) {
         return refusal(
           [root, "objects"],

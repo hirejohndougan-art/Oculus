@@ -219,7 +219,9 @@ export function exitOperations(run: Runner): ExitOperations {
       const intake = linked === undefined ? undefined : validateIntake(linked.definition);
       hideIntake = !(intake?.ok === true && may(access, "donors.view", intake.value.siteId));
     }
-    const { intakeId: _intakeId, ...rest } = raw;
+    const rest = Object.fromEntries(
+      Object.entries(raw).filter(([key]) => key !== "intakeId"),
+    ) as unknown as ObjectExit;
     const exit: ObjectExit = Object.freeze({
       ...(hideIntake ? rest : raw),
       ...(recipient === undefined ? {} : { recipient }),

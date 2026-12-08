@@ -198,7 +198,13 @@ const at = (organizationId: OrganizationId, userId: UserId, siteId?: SiteId) => 
 });
 
 const exit = (w: World, extra: Record<string, unknown> = {}) =>
-  Object.fromEntries(Object.entries(exitBase(w, extra)).filter(([, v]) => v !== undefined));
+  Object.fromEntries(
+    Object.entries(exitBase(w, extra) as Record<string, unknown>).filter(
+      ([, v]) => v !== undefined,
+    ),
+  );
+const omit = (o: object, ...keys: string[]): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 const exitBase = (w: World, extra: Record<string, unknown>) => ({
   siteId: w.s1,
   number: "X-2026-1",
@@ -370,7 +376,7 @@ describe("object exits (T-168b1)", () => {
     expect(JSON.stringify(history)).not.toContain(w.onTwo);
     expect(JSON.stringify(history)).not.toContain(farIntake);
     // Sending back what they were shown keeps the intake they can't see.
-    const { id: _id, organizationId: _org, ...asShown } = seen.exit;
+    const asShown = omit(seen.exit, "id", "organizationId");
     ok(
       await service.saveExit(
         d,
@@ -432,17 +438,21 @@ describe("object exits (T-168b1)", () => {
     const d = at(w.org, w.donors1, w.s1);
     const seen = ok(await service.readExit(d, made.exit.id)).exit;
     expect(seen.recipient).toEqual({ name: "Invented Far" });
-    const { id: _id, organizationId: _org, ...asShown } = seen;
+    const asShown = omit(seen, "id", "organizationId");
     ok(await service.saveExit(d, made.exit.id, asShown, { expectedVersion: 1 }));
     expect(ok(await service.readExit(root, made.exit.id)).exit.recipient?.recordId).toBe(farAgent);
-    const { recipient: _r, ...noRecipient } = asShown;
+    const noRecipient = omit(asShown, "recipient");
     expect(
       codes(await service.saveExit(d, made.exit.id, noRecipient, { expectedVersion: 2 })),
     ).toEqual(["not_permitted"]);
     // A cataloger-only record named as authoriser by a manager can't be made
     // the recipient by someone without donors.edit on its site.
     const viewer = await folks.member(w.org, `viewer-${made.exit.id.slice(0, 6)}`);
-    await grant(service, folks.root, w.org, { userId: viewer, role: "donor_relations", siteId: w.s1 });
+    await grant(service, folks.root, w.org, {
+      userId: viewer,
+      role: "donor_relations",
+      siteId: w.s1,
+    });
     await grant(service, folks.root, w.org, { userId: viewer, role: "read_only", siteId: w.s2 });
     const second = ok(
       await service.saveExit(
@@ -459,7 +469,7 @@ describe("object exits (T-168b1)", () => {
     const v = at(w.org, viewer, w.s1);
     const shown = ok(await service.readExit(v, second.exit.id)).exit;
     expect(shown.authorisedBy?.recordId).toBe(farAgent);
-    const { id: _i2, organizationId: _o2, ...again } = shown;
+    const again = omit(shown, "id", "organizationId");
     expect(
       codes(
         await service.saveExit(
