@@ -2812,6 +2812,7 @@ const FACET_HEADINGS: Readonly<Record<keyof PublicSearchFilters, string>> = Obje
   image: "Picture",
   from: "From",
   to: "To",
+  ranges: "Range",
 });
 
 function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchFacets): SafeHtml {
@@ -5477,6 +5478,22 @@ export function publicPages(options: PublicPageOptions): {
           if (state.q.length > MAX_PUBLIC_SEARCH_QUERY) {
             if (format === "csv") throw new Refusal(404, "not_found");
             return searchResultsPage(draw, state, view, undefined, { tooLong: true });
+          }
+          // T-192c: a range on a field this site doesn't offer, or in the wrong unit, likewise.
+          const offeredFields = await optional("sort-fields", () =>
+            sortableFieldsOf(listDb, site.organizationId, site.siteId),
+          );
+          if (offeredFields !== undefined) {
+            for (const [field, range] of Object.entries(state.filters.ranges ?? {})) {
+              const offered = offeredFields.find((f) => f.key === field);
+              const unit =
+                offered?.kind === "duration"
+                  ? "duration"
+                  : offered?.kind === undefined
+                    ? "date"
+                    : "number";
+              if (offered === undefined || unit !== range.unit) throw new Refusal(404, "not_found");
+            }
           }
           const words = searchWordsOf(state);
           const narrowing = {
