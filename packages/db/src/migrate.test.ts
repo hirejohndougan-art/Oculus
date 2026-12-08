@@ -42,6 +42,7 @@ const ALL_TABLES = [
   "backup_links",
   "backup_runs",
   "backup_settings",
+  "collection_assessments",
   "collection_events",
   "condition_checks",
   "connector_clients",

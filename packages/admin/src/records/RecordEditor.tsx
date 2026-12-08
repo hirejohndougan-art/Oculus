@@ -28,6 +28,7 @@
  * the record's ID.
  */
 import { RecordEvents } from "../events/RecordEvents";
+import { TargetAssessments } from "../assessments/Assessments";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
@@ -1365,6 +1366,17 @@ function Editor(props: EditorProps) {
           <RecordEvents
             key={`events-${reply.record.id}`}
             recordId={reply.record.id}
+            canAdd={can.edit}
+            userId={props.userId}
+          />
+        ) : null}
+
+        {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+          <TargetAssessments
+            key={`assessments-${reply.record.id}`}
+            target={{ recordId: reply.record.id }}
             canAdd={can.edit}
             userId={props.userId}
           />
