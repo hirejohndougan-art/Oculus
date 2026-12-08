@@ -2574,9 +2574,10 @@ export interface AccountEnrolmentOptions extends SessionCallOptions {
 
 /**
  * The methods the signed-in person may set up from their account now
- * (S-318): none while they have a set-up in use or a reset's enrolment link
- * is outstanding, else the code methods the
- * rule allows with mail as it is (core's `allowedSecondStepMethods`).
+ * (S-318): none while they have a set-up in use, else the code methods the
+ * rule allows with mail as it is (core's `allowedSecondStepMethods`). After
+ * a system manager's reset they are offered too, with the set-up code from
+ * the link sent to the person (S-390: `accountEnrolmentLinkRequired`).
  */
 export async function accountEnrolmentMethods(
   db: Queryable,
@@ -2587,12 +2588,23 @@ export async function accountEnrolmentMethods(
     SELECT count(*)::int AS n FROM public.second_factors
     WHERE user_id = ${userId}::uuid AND state = 'active'`);
   if ((rows[0]?.n ?? 0) > 0) return Object.freeze([]);
-  // After a system manager's reset the enrolment link sent to the person is
-  // the way back (at sign-in), so nothing is offered here (the review).
-  if (await tokenRequired(db, userId)) return Object.freeze([]);
   const stored = await readSystemSettings(db);
   const rule = stored.ok ? secondStepMethodsOf(stored.value.settings) : "either";
   return allowedSecondStepMethods(rule, mailAvailable);
+}
+
+/**
+ * Whether a set-up from the signed-in person's account needs the set-up
+ * code from a system manager's reset (S-390, D-380): their newest reset
+ * link is outstanding. The
+ * code itself is checked when the set-up starts, here and in the database
+ * (0268, 0422); this read only says to ask for it.
+ */
+export async function accountEnrolmentLinkRequired(
+  db: Queryable,
+  userId: UserId,
+): Promise<boolean> {
+  return tokenRequired(db, userId);
 }
 
 /**
