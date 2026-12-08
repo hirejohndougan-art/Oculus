@@ -332,4 +332,90 @@ export const EN: MessageCatalog = Object.freeze({
   "wizard.team.nothing_listed": "nothing listed",
   "wizard.team.site": "Site",
   "wizard.team.back_to_people": "Back to people",
+  "auth.skip": "Skip to main content",
+  "auth.tagline": "Collections and archive",
+  "auth.email": "Email",
+  "auth.password": "Password",
+  "auth.signin.title": "Sign in",
+  "auth.signin.intro":
+    "Sign in to catalog, arrange and publish the collection. You'll need your password, and your sign-in code if you use one.",
+  "auth.signin.submit": "Sign in",
+  "auth.signin.busy": "Signing in…",
+  "auth.signin.forgot": "Forgot your password?",
+  "auth.signin.volunteers":
+    "Volunteers sign in with the account an administrator made for them. Roles decide what each person can see and change.",
+  "auth.signin.type_both": "Type your email address and your password.",
+  "auth.signin.wrong_password":
+    "That email address and password don't match an account that can sign in here.",
+  "auth.reset.title": "Choose a new password",
+  "auth.reset.intro":
+    "Type the email address you sign in with, and Oculus will send a link to choose a new password. You'll still need your sign-in code to sign in.",
+  "auth.reset.type_email": "Type the email address you sign in with.",
+  "auth.reset.sent":
+    "If that address belongs to an account that can sign in, a link to choose a new password is on its way to it. The link works once, for 30 minutes. If nothing arrives, ask your administrator.",
+  "auth.reset.send": "Send the link",
+  "auth.reset.sending": "Sending…",
+  "auth.back_to_sign_in": "Back to sign in",
+  "auth.complete.dead_title": "This link can't be used",
+  "auth.complete.dead_intro":
+    "Reset links work once, for 30 minutes, and a newer link replaces an older one.",
+  "auth.complete.dead_note": "This reset link can't be used. Ask for a new one.",
+  "auth.complete.ask_new": "Ask for a new link",
+  "auth.complete.done_title": "Your password is changed",
+  "auth.complete.done_intro": "Every session that was signed in with the old password has ended.",
+  "auth.complete.done_note": "Your new password is saved. Sign in with it and your sign-in code.",
+  "auth.complete.type_new": "Type a new password.",
+  "auth.complete.mismatch": "The two passwords aren't the same. Type them again.",
+  "auth.complete.weak": "Choose a longer password that isn't a common one.",
+  "auth.complete.intro":
+    "Choose a password you don't use anywhere else. A short sentence of four or more words is easy to remember and hard to guess.",
+  "auth.complete.new_password": "New password",
+  "auth.complete.password_help": "At least 8 characters; 15 or more is better.",
+  "auth.complete.again": "Type it again",
+  "auth.complete.saving": "Saving…",
+  "auth.complete.save": "Save the new password",
+  "auth.code.wrong": "That code isn't right, or was used already. Try the next code.",
+  "auth.code.again":
+    "That code has run out while you chose. Type the new code from your app; your choice of organization is kept.",
+  "auth.code.email_sent":
+    "We sent a 6-digit code to {to}. It works for 10 minutes. Nobody from your organization will ever ask you for it.",
+  "auth.code.type_recovery": "Type one of your recovery codes.",
+  "auth.code.type_code": "Type the 6-digit code.",
+  "auth.code.choose_org_first": "Choose the organization to work in.",
+  "auth.code.app_unavailable":
+    "Codes from your app can't be checked just now. Use one of your recovery codes instead.",
+  "auth.code.two_step_needed": "Two-step sign-in is needed here. Sign in again.",
+  "auth.code.too_many": "Too many wrong codes. Sign in again.",
+  "auth.code.took_too_long": "Your sign-in took too long and has ended. Sign in again.",
+  "auth.code.not_cancelled": "Your sign-in wasn't cancelled: {problem}",
+  "auth.code.title_org": "Choose an organization",
+  "auth.code.title_desktop": "Signing you in",
+  "auth.code.title_code": "Enter your code",
+  "auth.code.intro_org":
+    "You work for more than one organization. Oculus keeps their records apart, so choose the one to work in now; you can switch later.",
+  "auth.code.intro_password_only":
+    "Your organization's sign-in rules let you sign in with your password only.",
+  "auth.code.intro_desktop":
+    "On this computer, two-step sign-in is optional, and you haven't set it up.",
+  "auth.code.intro_recovery":
+    "Type one of the recovery codes you saved when you set up two-step sign-in. Each code works once.",
+  "auth.code.intro_email":
+    "We're sending a code to {to}. If mail isn't working, use one of your recovery codes, or ask a system manager to reset your two-step sign-in.",
+  "auth.code.your_email": "your email address",
+  "auth.code.intro_app":
+    "Open your authenticator app and type the 6-digit code it shows for Oculus. This second step keeps your account safe even if someone learns your password.",
+  "auth.code.move_to_app":
+    "Your organization now uses authenticator apps for two-step sign-in. After this code, you'll set up an app on your phone; this is the last emailed code you need.",
+  "auth.code.recovery_label": "Recovery code",
+  "auth.code.recovery_help": "24 letters and digits; dashes and spaces don't matter.",
+  "auth.code.email_code_label": "6-digit code from the email",
+  "auth.code.code_label": "6-digit code",
+  "auth.code.try_again": "Try again",
+  "auth.code.checking": "Checking…",
+  "auth.code.continue": "Continue",
+  "auth.code.use_emailed": "Use the emailed code",
+  "auth.code.use_app": "Use the code from my app",
+  "auth.code.use_recovery": "Use a recovery code instead",
+  "auth.code.send_new": "Send a new code",
+  "auth.code.cancel": "Cancel and sign in again",
 });

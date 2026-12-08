@@ -10,10 +10,11 @@ import { endSession } from "../session";
 import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { Button, Field, Note, TextLink } from "../components/ui";
+import { EN } from "@oculus/core/i18n";
 import type { PendingState, SignInNotice } from "../types";
+import { t } from "../i18n";
 
-export const WRONG_PASSWORD =
-  "That email address and password don't match an account that can sign in here.";
+export const WRONG_PASSWORD = EN["auth.signin.wrong_password"] ?? "";
 
 export function SignIn() {
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ export function SignIn() {
     event.preventDefault();
     if (busy) return;
     if (email.trim() === "" || password === "") {
-      setProblem("Type your email address and your password.");
+      setProblem(t("auth.signin.type_both"));
       return;
     }
     setBusy(true);
@@ -52,7 +53,7 @@ export function SignIn() {
     } catch (error) {
       setProblem(
         error instanceof ApiError && error.code === "invalid_credentials"
-          ? WRONG_PASSWORD
+          ? t("auth.signin.wrong_password")
           : problemText(error),
       );
     } finally {
@@ -61,14 +62,11 @@ export function SignIn() {
   }
 
   return (
-    <AuthLayout
-      title="Sign in"
-      intro="Sign in to catalog, arrange and publish the collection. You'll need your password, and your sign-in code if you use one."
-    >
+    <AuthLayout title={t("auth.signin.title")} intro={t("auth.signin.intro")}>
       {notice === undefined ? null : <Note tone="blue">{notice}</Note>}
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         <Field
-          label="Email"
+          label={t("auth.email")}
           name="email"
           type="email"
           autoComplete="username"
@@ -79,7 +77,7 @@ export function SignIn() {
           autoFocus
         />
         <Field
-          label="Password"
+          label={t("auth.password")}
           name="password"
           type="password"
           autoComplete="current-password"
@@ -93,16 +91,13 @@ export function SignIn() {
           </Note>
         )}
         <Button type="submit" isDisabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
+          {busy ? t("auth.signin.busy") : t("auth.signin.submit")}
         </Button>
         <div className={authStyles.row}>
-          <TextLink href="/forgot">Forgot your password?</TextLink>
+          <TextLink href="/forgot">{t("auth.signin.forgot")}</TextLink>
         </div>
       </form>
-      <Note tone="blue">
-        Volunteers sign in with the account an administrator made for them. Roles decide what each
-        person can see and change.
-      </Note>
+      <Note tone="blue">{t("auth.signin.volunteers")}</Note>
     </AuthLayout>
   );
 }

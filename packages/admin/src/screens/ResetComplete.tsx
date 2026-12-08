@@ -9,6 +9,7 @@ import { useState, type SubmitEvent } from "react";
 import { ApiError, api, problemText } from "../api";
 import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { Button, Field, Note, TextLink } from "../components/ui";
+import { t } from "../i18n";
 
 /** Reads the token from the fragment once and removes it from the address bar. */
 function takeToken(): string {
@@ -34,11 +35,11 @@ export function ResetComplete() {
     setFieldError(undefined);
     setProblem(undefined);
     if (password === "") {
-      setFieldError("Type a new password.");
+      setFieldError(t("auth.complete.type_new"));
       return;
     }
     if (password !== again) {
-      setProblem("The two passwords aren't the same. Type them again.");
+      setProblem(t("auth.complete.mismatch"));
       return;
     }
     setBusy(true);
@@ -53,11 +54,7 @@ export function ResetComplete() {
       } else if (error instanceof ApiError && error.code === "invalid_password") {
         const issues = Array.isArray(error.body.issues) ? error.body.issues : [];
         const first = issues[0] as { message?: unknown } | undefined;
-        setFieldError(
-          typeof first?.message === "string"
-            ? first.message
-            : "Choose a longer password that isn't a common one.",
-        );
+        setFieldError(typeof first?.message === "string" ? first.message : t("auth.complete.weak"));
       } else {
         setProblem(problemText(error));
       }
@@ -68,16 +65,13 @@ export function ResetComplete() {
 
   if (state === "dead") {
     return (
-      <AuthLayout
-        title="This link can't be used"
-        intro="Reset links work once, for 30 minutes, and a newer link replaces an older one."
-      >
+      <AuthLayout title={t("auth.complete.dead_title")} intro={t("auth.complete.dead_intro")}>
         <Note tone="amber" alert>
-          This reset link can't be used. Ask for a new one.
+          {t("auth.complete.dead_note")}
         </Note>
         <div className={authStyles.row}>
-          <TextLink href="/forgot">Ask for a new link</TextLink>
-          <TextLink href="/sign-in">Back to sign in</TextLink>
+          <TextLink href="/forgot">{t("auth.complete.ask_new")}</TextLink>
+          <TextLink href="/sign-in">{t("auth.back_to_sign_in")}</TextLink>
         </div>
       </AuthLayout>
     );
@@ -85,32 +79,26 @@ export function ResetComplete() {
 
   if (state === "done") {
     return (
-      <AuthLayout
-        title="Your password is changed"
-        intro="Every session that was signed in with the old password has ended."
-      >
+      <AuthLayout title={t("auth.complete.done_title")} intro={t("auth.complete.done_intro")}>
         <Note tone="green" alert>
-          Your new password is saved. Sign in with it and your sign-in code.
+          {t("auth.complete.done_note")}
         </Note>
         <div className={authStyles.row}>
-          <TextLink href="/sign-in">Sign in</TextLink>
+          <TextLink href="/sign-in">{t("auth.signin.submit")}</TextLink>
         </div>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout
-      title="Choose a new password"
-      intro="Choose a password you don't use anywhere else. A short sentence of four or more words is easy to remember and hard to guess."
-    >
+    <AuthLayout title={t("auth.reset.title")} intro={t("auth.complete.intro")}>
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         <Field
-          label="New password"
+          label={t("auth.complete.new_password")}
           name="password"
           type="password"
           autoComplete="new-password"
-          help="At least 8 characters; 15 or more is better."
+          help={t("auth.complete.password_help")}
           value={password}
           onChange={setPassword}
           error={fieldError}
@@ -118,7 +106,7 @@ export function ResetComplete() {
           autoFocus
         />
         <Field
-          label="Type it again"
+          label={t("auth.complete.again")}
           name="again"
           type="password"
           autoComplete="new-password"
@@ -132,7 +120,7 @@ export function ResetComplete() {
           </Note>
         )}
         <Button type="submit" isDisabled={busy}>
-          {busy ? "Saving…" : "Save the new password"}
+          {busy ? t("auth.complete.saving") : t("auth.complete.save")}
         </Button>
       </form>
     </AuthLayout>
