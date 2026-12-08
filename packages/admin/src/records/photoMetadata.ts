@@ -468,8 +468,7 @@ export function detailsText(d: PhotoDetails): string {
     parts.push(`keywords ${d.keywords.slice(0, 6).join(", ")}${d.keywords.length > 6 ? "…" : ""}`);
   if (d.creators.length > 0) parts.push(`creator ${d.creators.join(", ")}`);
   if (d.media !== undefined) parts.push(technicalText(d.media));
-  const said = parts.length === 0 ? "" : `From the file: ${parts.join(" · ")}.`;
-  return d.media !== undefined && !d.media.playable ? `${said} ${NEEDS_CONVERTING}` : said;
+  return parts.length === 0 ? "" : `From the file: ${parts.join(" · ")}.`;
 }
 
 /** "45 s", "12 min 34 s", "1 h 2 min 3 s" (T-141b). */

@@ -26,6 +26,7 @@ import { failureText } from "./FilesPanel";
 import { scanMediaType } from "./ItemFiles";
 import { KIND_LABELS, recordPath } from "./model";
 import {
+  NEEDS_CONVERTING,
   detailsText,
   fieldsFromDetails,
   hasDetails,
@@ -670,6 +671,10 @@ export function BatchUpload(props: { readonly siteId: string }) {
                         r.details !== undefined &&
                         hasDetails(r.details) ? (
                           <> {detailsText(r.details)}</>
+                        ) : null}
+                        {/* T-141b: said of every planned recording a browser can't play. */}
+                        {r.status === "planned" && r.details?.media?.playable === false ? (
+                          <> {NEEDS_CONVERTING}</>
                         ) : null}
                         {path === undefined ? null : (
                           <>

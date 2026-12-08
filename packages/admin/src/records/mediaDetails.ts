@@ -655,7 +655,14 @@ export async function parseMediaDetails(
     // A broken file gives what was read before the break.
   }
   if (found.container === undefined) return undefined;
-  const kind = found.kind ?? (found.videoCodec === undefined ? "audio" : "video");
+  // Nothing read of the tracks: the container says (an M4A is sound, an MP4 film).
+  const kind =
+    found.kind ??
+    (found.videoCodec !== undefined
+      ? "video"
+      : found.audioCodec !== undefined || found.container === "M4A"
+        ? "audio"
+        : "video");
   const duration =
     found.duration !== undefined &&
     Number.isFinite(found.duration) &&
@@ -663,11 +670,11 @@ export async function parseMediaDetails(
     found.duration < 1e7
       ? found.duration
       : undefined;
+  // A codec not read (an index past its cap) is no reason to ask for a conversion.
   const playable =
     PLAYABLE_CONTAINERS.has(found.container) &&
-    (kind === "audio"
-      ? found.videoCodec === undefined
-      : PLAYABLE_VIDEO.has(found.videoCodec ?? "")) &&
+    (found.videoCodec === undefined ||
+      (kind === "video" && PLAYABLE_VIDEO.has(found.videoCodec))) &&
     (found.audioCodec === undefined || PLAYABLE_AUDIO.has(found.audioCodec));
   return Object.freeze({
     kind,
