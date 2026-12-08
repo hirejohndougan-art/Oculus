@@ -418,6 +418,49 @@ describe("the MCP endpoint", () => {
     );
   });
 
+  it("asks first before update_record hides an asset, and refuses it below full access (T-132b)", async () => {
+    const recordId = "00000000-0000-4000-8000-000000000000";
+    const full = await connect("cataloger", "full");
+    const listed = await mcp(full.access, "tools/list");
+    const update = (
+      listed.json.result as {
+        tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[];
+      }
+    ).tools.find((t) => t.name === "update_record");
+    expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
+      expect.arrayContaining(["hidden", "confirm"]),
+    );
+    const first = await mcp(full.access, "tools/call", {
+      name: "update_record",
+      arguments: { recordId, hidden: true },
+    });
+    const text = (first.json.result as { content: { text: string }[] }).content[0]?.text ?? "";
+    expect(JSON.parse(text)).toMatchObject({
+      notDone: true,
+      wouldRun: "update_record",
+      with: { recordId, hidden: true },
+    });
+    // Confirmed, it runs as the person: an asset they can't see is unknown.
+    const confirmed = await mcp(full.access, "tools/call", {
+      name: "update_record",
+      arguments: { recordId, hidden: true, confirm: true },
+    });
+    expect(confirmed.json.result).toMatchObject({ isError: true });
+    expect((confirmed.json.result as { content: { text: string }[] }).content[0]?.text).toContain(
+      "unknown_record",
+    );
+    // At build access, hiding is out of reach even when "confirmed".
+    const build = await connect("cataloger", "build");
+    const refused = await mcp(build.access, "tools/call", {
+      name: "update_record",
+      arguments: { recordId, hidden: false, confirm: true },
+    });
+    expect(refused.json.result).toMatchObject({ isError: true });
+    expect((refused.json.result as { content: { text: string }[] }).content[0]?.text).toContain(
+      "full access",
+    );
+  });
+
   it("answers a notification with 202 and an unknown method with an error", async () => {
     const t = await connect("cataloger", "read");
     const note = await machine(

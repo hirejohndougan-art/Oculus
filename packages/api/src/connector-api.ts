@@ -78,7 +78,9 @@ import type { SecretKeyring } from "@oculus/db";
 import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
 import {
   ASSISTANT_TOOLS,
+  callKind,
   type AssistantTool,
+  type ToolKind,
   type ToolOutcome,
   type ToolSetting,
 } from "./assistant-tools.js";
@@ -170,9 +172,14 @@ export function redirectAllowed(uri: unknown): uri is string {
 
 /** A tool the connector offers at `access`: never an upload, risky ones only at `full`. */
 export function toolAllowed(tool: AssistantTool, access: ConnectorAccess): boolean {
-  if (tool.kind === "upload") return false;
-  if (tool.kind === "read") return true;
-  if (tool.kind === "change") return access !== "read";
+  return kindAllowed(tool.kind, access);
+}
+
+/** Whether a call of `kind` may run at `access` (a call's own kind: `callKind`, T-132b). */
+function kindAllowed(kind: ToolKind, access: ConnectorAccess): boolean {
+  if (kind === "upload") return false;
+  if (kind === "read") return true;
+  if (kind === "change") return access !== "read";
   return access === "full";
 }
 
@@ -280,12 +287,14 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       .map((t) => {
         const schema = t.input_schema as { properties?: Record<string, unknown> };
         const risky = t.kind === "risky";
+        // A tool whose call can turn risky (update_record's hidden, T-132b) takes confirm too.
+        const confirmable = risky || (t.kindOf !== undefined && access === "full");
         return {
           name: t.name,
           description: risky
             ? `${t.description} Ask the person first: called without confirm it only says what it would do; call again with confirm: true once they agree.`
             : t.description,
-          inputSchema: risky
+          inputSchema: confirmable
             ? {
                 ...t.input_schema,
                 properties: {
@@ -345,7 +354,21 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     }
     const confirmed = input.confirm === true;
     delete input.confirm;
-    if (tool.kind === "risky" && !confirmed) {
+    const kind = callKind(tool, input);
+    if (!kindAllowed(kind, who.access)) {
+      await service.logAssistantAction(context, {
+        conversationId: null,
+        tool: tool.name,
+        summary: tool.summary(input),
+        confirmed: null,
+        outcome: "not_permitted",
+      });
+      return answer(
+        `This connection was allowed ${who.access} access, which doesn't include this change to what the public sees. The person can connect again with full access.`,
+        true,
+      );
+    }
+    if (kind === "risky" && !confirmed) {
       await service.logAssistantAction(context, {
         conversationId: null,
         tool: tool.name,
@@ -373,7 +396,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       conversationId: null,
       tool: tool.name,
       summary: tool.summary(input),
-      confirmed: tool.kind === "risky" ? true : null,
+      confirmed: kind === "risky" ? true : null,
       outcome: outcome.ok ? "ok" : outcome.code,
     });
     return answer(resultText(outcome), !outcome.ok);

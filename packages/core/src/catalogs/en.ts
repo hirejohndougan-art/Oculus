@@ -32,6 +32,22 @@ export const EN: MessageCatalog = Object.freeze({
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",
+  // A digital asset hidden from the public (T-132b, D-403).
+  "hidden.title": "Hide from the public",
+  "hidden.help":
+    "A hidden asset can stay published: its title and description show, but its files are never shown or downloaded on the public sites. Visitors see “Available to view in person” in their place.",
+  "hidden.switch": "Hide from the public",
+  "hidden.since": "Hidden since {when}",
+  "hidden.publisher_only": "Only someone who may publish it can show it to the public again.",
+  "hidden.done.hidden":
+    "Hidden from the public. Its files no longer show or download on the public sites.",
+  "hidden.done.shown": "Shown to the public again, as a published asset's files are.",
+  "hidden.unreadable": "Whether it is hidden couldn't be loaded. {problem}",
+  "hidden.problem.not_permitted": "You don't have permission to do this.",
+  "hidden.problem.not_an_asset": "Only a digital asset's files are hidden from the public.",
+  // The audit trail's lines for it (T-132b).
+  "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
+  "audit.hidden_asset.shown": "Showed the files of {record} to the public again",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
