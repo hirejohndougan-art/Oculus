@@ -5,7 +5,7 @@ import {
   STARTER_LINK_TERMS,
   fittingStarterLinks,
   withStarterLinkFields,
-} from "./starter-links.js";
+} from "./presets.js";
 import { validateTemplate, type FieldDefinition, type FieldTemplate } from "./templates.js";
 import { newOrganizationId } from "./organizations.js";
 
@@ -91,6 +91,11 @@ describe("the starter link fields", () => {
       "place_link",
       "related_items",
     ]);
+  });
+
+  it("skips the keys it is told to (values still held under them)", () => {
+    const after = withStarterLinkFields(template(OLD), new Set(["related_items"]));
+    expect(after.added).toEqual(["creator_agent", "place_link"]);
   });
 
   it("adds nothing the second time", () => {

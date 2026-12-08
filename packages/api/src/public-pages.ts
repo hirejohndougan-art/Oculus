@@ -158,7 +158,9 @@ import {
   readPublicSiteLook,
   isDatabaseTimeout,
   listRandomShownOnSite,
+  listCollectionPictureCandidates,
   listScanCandidates,
+  listTopCollectionCandidates,
   listShownOnSite,
   countShownOnSite,
   MAX_SHOWN_OFFSET,
@@ -630,13 +632,13 @@ export function sitemapText(
 const PAGE_DESCRIPTION_LENGTH = 300;
 
 /** A value as one line of a description: spaces collapsed, cut at a word within the limit. */
-export function descriptionText(value: string): string {
+export function descriptionText(value: string, length: number = PAGE_DESCRIPTION_LENGTH): string {
   const line = value.replace(/\s+/g, " ").trim();
   const points = Array.from(line);
-  if (points.length <= PAGE_DESCRIPTION_LENGTH) return line;
-  const cut = points.slice(0, PAGE_DESCRIPTION_LENGTH - 1).join("");
+  if (points.length <= length) return line;
+  const cut = points.slice(0, length - 1).join("");
   const space = cut.lastIndexOf(" ");
-  return `${(space > PAGE_DESCRIPTION_LENGTH / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  return `${(space > length / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 /** The look a site draws with: its checked theme and adjustments, or the default. */
@@ -781,13 +783,18 @@ export function siteCss(look: Look): string {
     `.page-numbers{margin:${unit(2)} 0 ${unit(1)}}.page-numbers ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:${unit(0.5)}}`,
     `.page-numbers a,.page-numbers span{display:inline-block;min-width:2.5rem;box-sizing:border-box;text-align:center;padding:${unit(0.4)} ${unit(0.75)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.surface)}}`,
     `.page-numbers a{color:${color(c.link)};text-decoration:none;font-weight:600}.page-numbers a:hover{border-color:${color(c.link)}}.page-numbers .pn-here{background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)};font-weight:700}.page-numbers .pn-off{color:${color(c.muted)}}.page-numbers .pn-gap{border-color:transparent;background:transparent}`,
+    `.collection-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))}`,
+    `.collection-card{display:flex;flex-direction:column;overflow:hidden;background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.collection-card-picture{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)}}.collection-card-empty{display:flex;align-items:center;justify-content:center;background:${color(c.page)};border-bottom:1px solid ${color(c.border)}}.collection-card-empty img{width:30%;max-width:5rem;height:auto;opacity:0.85}`,
+    `.collection-card-body{display:flex;flex-direction:column;flex:1;gap:${unit(0.5)};padding:${unit(1)}}.collection-card-body p{margin:0}.collection-card-title{margin:0;font-size:1.15rem}.collection-card-body .collection-card-view{margin-top:auto;padding-top:${unit(0.5)}}`,
+    `.collection-card-view a{display:inline-block;padding:${unit(0.4)} ${unit(0.9)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.link)};border-radius:${px(look.shape.corner, 0, 12)};font-weight:700;text-decoration:none}.collection-card-view a:hover{background:${color(c.link)};color:${color(c.surface)}}`,
     `.home-card-type{font-size:0.8rem;text-transform:uppercase;letter-spacing:0.04em;color:${color(c.muted)}}`,
     // The collection blocks (T-085a).
     `.page-feature{margin:${unit(1.25)} 0}.page-feature img{display:block;max-width:100%;height:auto}.page-feature figcaption{margin-top:${unit(0.5)}}`,
     `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
     `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
     // The theme blocks (T-086a).
-    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map{margin:${unit(1.25)} 0}`,
+    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map,.page-collections{margin:${unit(1.25)} 0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
     `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
@@ -1114,6 +1121,68 @@ export interface PageCollections {
   readonly frames?: ReadonlyMap<string, PageFrame>;
   /** The maps' places and tile provider (T-086b1): read only when the page has a map. */
   readonly map?: PageMap;
+  /** The site's top-level collections, for a Collections block (S-370): read only when the page has one. */
+  readonly collectionCards?: readonly CollectionCard[];
+}
+
+/**
+ * One collection's card (S-370): read through the public reader, with its
+ * description shortened and, when it has one, a picture (its own, or the
+ * first of a few records filed in it that has one).
+ */
+export interface CollectionCard {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  /** The picture's file, and the record it belongs to when that isn't the collection. */
+  readonly fileId?: string;
+  readonly pictureOf?: string;
+}
+
+/** How long a collection card's description runs before it is shortened (S-370). */
+export const COLLECTION_CARD_DESCRIPTION_LENGTH = 220;
+
+/**
+ * The Collections block (S-370): the site's collections as cards, each with
+ * its picture (or the archive icon), its title linking to it, its
+ * description shortened, and a View link. Nothing when the site has none.
+ */
+export function collectionCardsHtml(
+  heading: string | undefined,
+  cards: readonly CollectionCard[] | undefined,
+): SafeHtml | "" {
+  if (cards === undefined || cards.length === 0) return "";
+  return html`<section class="page-collections">
+    ${heading === undefined ? "" : html`<h2>${heading}</h2>`}
+    <ul class="collection-cards">
+      ${cards.map(
+        (c) =>
+          html`<li class="collection-card">
+            ${
+              c.fileId === undefined
+                ? html`<span
+                    class="collection-card-picture collection-card-empty"
+                    aria-hidden="true"
+                    ><img src="/site/artifact-icons/archive-box.svg" alt="" width="64" height="64"
+                  /></span>`
+                : html`<img
+                    class="collection-card-picture"
+                    src="/site/images/${c.pictureOf ?? c.id}/${c.fileId}?size=card"
+                    alt=""
+                    loading="lazy"
+                  />`
+            }
+            <div class="collection-card-body">
+              <h3 class="collection-card-title"><a href="/records/${c.id}">${c.title}</a></h3>
+              ${c.description === undefined ? "" : html`<p>${c.description}</p>`}
+              <p class="collection-card-view">
+                <a href="/records/${c.id}" aria-label="View ${c.title}">View collection</a>
+              </p>
+            </div>
+          </li>`,
+      )}
+    </ul>
+  </section>`;
 }
 
 /** What a page's map blocks show (T-086b1, D-179). */
@@ -1417,6 +1486,8 @@ export function sitePage(
       }
       case "decades":
         return decadesBlockHtml(block.heading ?? "Browse by decade", collections.decades);
+      case "collections":
+        return collectionCardsHtml(block.heading, collections.collectionCards);
       case "filmstrip": {
         // The chosen records public here that have an image, in a row.
         const shown = block.frames.flatMap((f) => {
@@ -3820,6 +3891,7 @@ export function publicPages(options: PublicPageOptions): {
     );
     const wantsFacets = page.blocks.some((b) => b.type === "facets");
     const wantsDecades = page.blocks.some((b) => b.type === "decades");
+    const wantsCollectionCards = page.blocks.some((b) => b.type === "collections");
     // The maps' places public here (at most 50 in all).
     const placeIds = [
       ...new Set(
@@ -3848,6 +3920,7 @@ export function publicPages(options: PublicPageOptions): {
       recentCount === 0 &&
       !wantsFacets &&
       !wantsDecades &&
+      !wantsCollectionCards &&
       unitBlocks.length === 0 &&
       frameIds.length === 0 &&
       placeIds.length === 0
@@ -3858,6 +3931,7 @@ export function publicPages(options: PublicPageOptions): {
     const recent: HomeCard[] = [];
     let facets: SearchFacets | undefined;
     let decades: readonly FacetCount[] | undefined;
+    let collectionCards: CollectionCard[] | undefined;
     const units = new Map<number, PageUnit>();
     const frames = new Map<string, PageFrame>();
     let map: PageMap | undefined;
@@ -3923,6 +3997,9 @@ export function publicPages(options: PublicPageOptions): {
       if (wantsDecades && listDb !== undefined) {
         decades = await decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit);
       }
+      if (wantsCollectionCards && listDb !== undefined) {
+        collectionCards = await collectionCardsOf(site, listDb);
+      }
       if (placeIds.length > 0) {
         const places = new Map<string, BrowseEntry>();
         for (const id of placeIds) {
@@ -3968,7 +4045,64 @@ export function publicPages(options: PublicPageOptions): {
       ...(map === undefined ? {} : { map }),
       ...(facets === undefined ? {} : { facets }),
       ...(decades === undefined ? {} : { decades }),
+      ...(collectionCards === undefined ? {} : { collectionCards }),
     };
+  };
+
+  /**
+   * The site's collections for a Collections block (S-370): the published
+   * top-level collections and fonds (candidates from the staff connection,
+   * each read again through the public reader and left out when it isn't
+   * public), each with its description and a picture: its own, else the
+   * first of a few published records filed in it that has one.
+   */
+  const collectionCardsOf = async (
+    site: PublicSite,
+    listDb: Database,
+  ): Promise<CollectionCard[]> => {
+    const cards: CollectionCard[] = [];
+    for (const id of await listTopCollectionCandidates(listDb, site.organizationId, site.siteId)) {
+      const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+        baseUrl: `${site.origin}/records/`,
+        ...timeLimit,
+      });
+      if (!result.ok) continue;
+      const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+      const title = dc.title?.[0] ?? "Untitled";
+      const text = dc.description?.[0];
+      let picture: { fileId?: string; pictureOf?: string } = {};
+      const own = await cardOf(site, { id, title });
+      if (own.fileId !== undefined) {
+        picture = {
+          fileId: own.fileId,
+          ...(own.pictureOf === undefined ? {} : { pictureOf: own.pictureOf }),
+        };
+      } else {
+        for (const below of await listCollectionPictureCandidates(
+          listDb,
+          site.organizationId,
+          site.siteId,
+          id,
+        )) {
+          const entry = await entryOf(site, below);
+          if (entry === undefined) continue;
+          const card = await cardOf(site, entry);
+          if (card.fileId !== undefined) {
+            picture = { fileId: card.fileId, pictureOf: card.pictureOf ?? below };
+            break;
+          }
+        }
+      }
+      cards.push({
+        id,
+        title,
+        ...(text === undefined || text.trim() === ""
+          ? {}
+          : { description: descriptionText(text, COLLECTION_CARD_DESCRIPTION_LENGTH) }),
+        ...picture,
+      });
+    }
+    return cards;
   };
 
   const failed = (operation: string, error: unknown): Refusal => {

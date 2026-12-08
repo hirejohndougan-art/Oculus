@@ -1346,7 +1346,7 @@ export {
   STARTER_LINK_TERMS,
   withStarterLinkFields,
   fittingStarterLinks,
-} from "./starter-links.js";
+} from "./presets.js";
 
 export {
   OMEKA_DETAIL_FIELDS,

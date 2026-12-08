@@ -230,8 +230,12 @@ import {
 } from "./site-public-access.js";
 import { submissionOperations, type SubmissionOperations } from "./site-submissions.js";
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
-import { omekaDetailOperations, type OmekaDetailOperations } from "./omeka-details.js";
-import { starterLinkOperations, type StarterLinkOperations } from "./starter-links.js";
+import {
+  omekaDetailOperations,
+  starterLinkOperations,
+  type OmekaDetailOperations,
+  type StarterLinkOperations,
+} from "./omeka-details.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";

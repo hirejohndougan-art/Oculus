@@ -981,6 +981,130 @@ describe("item grids, finding-aid trees and browse facets on the public host (T-
   });
 });
 
+describe("the Collections block on the public host (S-370)", () => {
+  it("draws the site's published top-level collections as cards, nothing unpublished or filed below", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-coll",
+        organizationId: w.a,
+        label: "Collection",
+        appliesTo: ["archival_unit"],
+        fields: [field("rights", "rights"), field("summary", "long_text")],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-coll",
+        {
+          entries: [
+            { field: "rights", term: "rights" },
+            { field: "summary", term: "description" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    const unit = (title: string, level: string, summary: string, parentId?: string) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "archival_unit",
+        level,
+        ...(parentId === undefined ? {} : { parentId }),
+        title,
+        templateKey: "t-coll",
+        fields: { rights: { uri: INC }, summary },
+      });
+    const long = `An invented garden club's <slides> and minutes. ${"More words about it. ".repeat(20)}`;
+    const club = await unit("An invented <garden> club collection", "collection", long);
+    await publishAs(w, w.a, club);
+    const family = await unit(
+      "An invented family fonds",
+      "fonds",
+      "Letters of an invented family.",
+    );
+    await publishAs(w, w.a, family);
+    const series = await unit("An invented series below", "series", "Not a top level.", family);
+    await publishAs(w, w.a, series);
+    const draft = await unit("An invented draft collection", "collection", "Not published.");
+    // A photograph filed in the club collection, its picture on a scan: the club's card shows it.
+    const photo = await unit("An invented photograph of the club", "item", "A photo.", club);
+    await publishAs(w, w.a, photo);
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const scan = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/png",
+      represents: photo,
+      title: "An invented scan",
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const sent = await app.inject({
+      method: "POST",
+      url: `/api/records/${scan}/files`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/octet-stream",
+        "if-match": '"v1"',
+        [FILE_NAME_HEADER]: encodeURIComponent("club.png"),
+      },
+      payload: pngOf(40, 30, new Uint8Array([7])),
+    });
+    expect([200, 201], sent.body).toContain(sent.statusCode);
+    const scanFile = sent.json<{ file: { id: string } }>().file.id;
+    await publishAs(w, w.a, scan);
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Our collections",
+            address: "/our-collections",
+            blocks: [{ type: "collections", heading: "Our <collections>" }],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/our-collections", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    const section = body.slice(body.indexOf('<section class="page-collections">'));
+    expect(section).toContain("<h2>Our &lt;collections&gt;</h2>");
+    // A card each (with the fonds an earlier test published), by title,
+    // each linking to the collection's page twice (title and View).
+    expect((section.match(/<li class="collection-card">/g) ?? []).length).toBe(3);
+    expect(section.split(`href="/records/${club}"`).length - 1).toBe(2);
+    expect(section.indexOf(family)).toBeGreaterThan(section.indexOf(club));
+    expect(section).toContain(
+      `<a href="/records/${club}">An invented &lt;garden&gt; club collection</a>`,
+    );
+    expect(section).toContain(
+      `<a href="/records/${family}" aria-label="View An invented family fonds">View collection</a>`,
+    );
+    // The description, escaped and shortened.
+    expect(section).toContain("An invented garden club&#39;s &lt;slides&gt; and minutes.");
+    expect(section).toContain("…</p>");
+    expect(section).toContain("<p>Letters of an invented family.</p>");
+    // The club's picture comes from what is filed in it; the family has none: the archive box icon.
+    const clubCard = section.slice(0, section.indexOf(`href="/records/${club}"`));
+    expect(clubCard.slice(clubCard.lastIndexOf('<li class="collection-card">'))).toContain(
+      `src="/site/images/${scan}/${scanFile}?size=card"`,
+    );
+    const familyCard = section.slice(0, section.indexOf(`href="/records/${family}"`));
+    expect(familyCard.slice(familyCard.lastIndexOf('<li class="collection-card">'))).toContain(
+      'src="/site/artifact-icons/archive-box.svg"',
+    );
+    // Nothing unpublished, and nothing filed below a collection.
+    for (const id of [series, draft, photo]) expect(body).not.toContain(id);
+    expect(body).not.toContain("draft collection");
+  });
+});
+
 describe("theme blocks on the public host (T-086a)", () => {
   it("draw a decade bar, a film strip, a departure board and a postcard from public output only", async () => {
     const token = (await fullSession(w.db, w.root, w.a)).token;

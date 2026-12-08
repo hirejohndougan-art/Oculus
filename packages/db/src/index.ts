@@ -866,7 +866,15 @@ export {
 } from "./site-passwords.js";
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export { readPublicRecordFiles, readSharedScanFiles } from "./public-files.js";
-export { MAX_ITEM_SCANS, listScanCandidates, representedCandidate } from "./public-scans.js";
+export {
+  MAX_COLLECTION_PICTURE_TRIES,
+  MAX_ITEM_SCANS,
+  MAX_SITE_COLLECTIONS,
+  listCollectionPictureCandidates,
+  listScanCandidates,
+  listTopCollectionCandidates,
+  representedCandidate,
+} from "./public-scans.js";
 export type { PublicFile, SharedScanHome } from "./public-files.js";
 export {
   MAX_PENDING_LIST,
