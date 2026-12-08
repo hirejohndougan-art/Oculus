@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 23:21 CT — E1 — T-168d (batch-E1-8)
+- Result: merged, not reviewed
+- What changed: "Accession this", an intake into an accession in one step.
+- Decisions: D-351 amended
+- Review: independent security review, findings fixed
+- Gate: not the whole gate; typecheck, Prettier, ESLint on the changed files, and the accessions, intakes, exits and lazy-route tests passed
+- Next: nothing ready in E1's sections (the screens wait for room in the admin bundle, 502 of 504 KB)
+
 ## 2026-12-07 23:15 CT — E2 — T-141c Captions, transcripts and chapters (WebVTT)
 - Result: merged, not reviewed (branch autopilot/T-141c)
 - What changed: core `@oculus/core/webvtt` (WebVTT or SubRip read, checked, written out again in one plain form); migration 0401 `recording_tracks`; db and service modules loaded on demand; staff routes to list, add, replace, remove and fetch a recording's tracks, the last as `text/vtt` with every file reply's headers.

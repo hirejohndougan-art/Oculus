@@ -11,6 +11,9 @@
  *   again. A stale version is `412`.
  * - `GET /api/intakes/:id/history`: `{ versions }`, oldest first.
  * - `GET /api/records/:id/intakes`: `{ intakes }` naming the record.
+ * - `POST /api/intakes/:id/accession` `{ accession, intakeVersion }`:
+ *   "Accession this" (T-168d): a new accession from an open intake, and
+ *   the intake marked accessioned, in one step. `201`, the accession.
  */
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
@@ -111,6 +114,24 @@ export function intakeApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return { versions: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/intakes/:id/accession",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["accession", "intakeVersion"], reply);
+        if (extra) return extra;
+        const result = await service.accessionIntake(context, idOf(request), body.accession ?? {}, {
+          intakeVersion: body.intakeVersion,
+        });
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return result.value;
       }),
     },
     {
