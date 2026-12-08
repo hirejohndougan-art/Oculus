@@ -237,9 +237,9 @@ describe.skipIf(!has("git") || !has("bash") || !has("curl") || !has("sha256sum")
         });
         let stdout = "";
         child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
-        child.on("close", (status) =>
-          resolve({ status, stdout } as unknown as ReturnType<typeof runUpdate>),
-        );
+        child.on("close", (status) => {
+          resolve({ status, stdout } as unknown as ReturnType<typeof runUpdate>);
+        });
       });
       await new Promise((r) => setTimeout(r, 2500));
       publish(next);
