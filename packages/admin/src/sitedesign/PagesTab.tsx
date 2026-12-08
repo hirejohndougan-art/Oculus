@@ -128,6 +128,7 @@ export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "tree", label: "Finding-aid tree" },
   { id: "featured", label: "Featured item" },
   { id: "recent", label: "Recent additions" },
+  { id: "collections", label: "Collections" },
 ];
 
 /** The theme blocks (T-086): pages only, never headers and footers. */
@@ -168,6 +169,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   tree: "Finding-aid tree",
   featured: "Featured item",
   recent: "Recent additions",
+  collections: "Collections",
   decades: "Decade bar",
   filmstrip: "Film strip",
   departures: "Departure board",
@@ -260,6 +262,7 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
         caption: textOf(block.caption),
       };
     case "decades":
+    case "collections":
       return { ...row, text: textOf(block.heading) };
     case "departures":
       return { ...row, text: textOf(block.heading), count: String(block.count) };
@@ -339,6 +342,8 @@ export function blockOf(row: BlockRow): PageBlock {
       };
     case "decades":
       return { type: "decades", ...optional("heading", row.text) };
+    case "collections":
+      return { type: "collections", ...optional("heading", row.text) };
     case "departures":
       return { type: "departures", ...optional("heading", row.text), count: countOf(row.count) };
     case "filmstrip":
@@ -1328,6 +1333,23 @@ export function BlockFields(props: {
             onChange({ ...block, text });
           }}
         />
+      );
+    case "collections":
+      return (
+        <>
+          <TextInput
+            label="Heading (optional)"
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          <p className={records.meta}>
+            The site&apos;s published collections and fonds as cards, each with a picture, its
+            description and a View link.
+          </p>
+        </>
       );
     case "facets":
     case "recent":
