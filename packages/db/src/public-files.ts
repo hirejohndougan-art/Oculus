@@ -186,7 +186,7 @@ export async function readSharedScanFiles(
 
 /**
  * The published digital asset hidden from the public that stands for
- * `recordId` on the site (T-132c, D-404; `public_hidden_asset_for`, 0431):
+ * `recordId` on the site (T-132c, D-404; `public_hidden_asset_for`, 0436):
  * the record itself when it is one, else the first such asset representing
  * it; `undefined` when there is none (or an ID is malformed). Its files are
  * never served (D-391); the public pages draw "Available to view in person"
