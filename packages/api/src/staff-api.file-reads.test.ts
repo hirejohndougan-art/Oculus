@@ -848,6 +848,21 @@ describe("a recording's track changes in the change log (S-361)", () => {
       ["replaced", "English (edited)"],
       ["added", "English"],
     ]);
+    // Page by page, one line at a time, the same lines in the same order.
+    const paged: string[] = [];
+    let after: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const one = await readAuditTrail(
+        w.db,
+        w.a,
+        { records: [w.a1], people: [] },
+        { recordId: asset, limit: 1, ...(after === undefined ? {} : { after }) },
+      );
+      for (const e of one.entries) if (e.type === "track") paged.push(`${e.kind}:${e.label}`);
+      if (one.next === null) break;
+      after = one.next;
+    }
+    expect(paged).toEqual(tracks.map((e) => `${e.kind}:${e.label}`));
     const first = tracks[4];
     expect(first?.actor).toBe(`user:${w.cataloger}`);
     expect(first?.recordId).toBe(asset);

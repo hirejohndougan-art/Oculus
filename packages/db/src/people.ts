@@ -1015,7 +1015,7 @@ export interface AuditPage {
  * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g|o|y><key>`, as `next` gives it (`c`: a deed
  * scan, S-095b1; `k`: a custom role's change, T-041g2; `g`: a deed change, S-095b2, and a site's
  * public access, T-080f4; `o`: a held file change proposed or decided, S-112; `y`: an API key
- * made or revoked, S-356).
+ * made or revoked, S-356; `t`: a recording's track change, its log's number in 20 digits, S-361).
  */
 const AUDIT_CURSOR =
   /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:y[0-9a-f-]{36}:[mr])|(?:t\d{20}))$/;

@@ -264,7 +264,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
         subtitles: "subtitles",
         descriptions: "descriptions",
         chapters: "chapters",
-      }[entry.trackKind] ?? "a track";
+      }[entry.trackKind] ?? "track";
     const which = `the ${kind} “${entry.label}”${entry.language === "" ? "" : ` (${entry.language})`}`;
     const verb =
       entry.kind === "added" ? "Added" : entry.kind === "replaced" ? "Changed" : "Removed";
