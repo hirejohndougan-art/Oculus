@@ -415,8 +415,17 @@ export function intakeOperations(run: Runner): IntakeOperations {
         const withoutAccession = Object.fromEntries(
           Object.entries(named).filter(([k]) => k !== "accessionId"),
         );
-        const keepsAccession =
-          before?.accessionId !== undefined && withoutAccession.status === "accessioned";
+        // Once an accession was made from it, it stays accessioned (review
+        // of T-168d): reopening it would let a second accession be made of
+        // the same objects. A mistake is put right on the accession.
+        if (before?.accessionId !== undefined && withoutAccession.status !== "accessioned") {
+          return refusal(
+            ["intake", "status"],
+            "accessioned",
+            "An accession was made from this intake: it stays accessioned.",
+          );
+        }
+        const keepsAccession = before?.accessionId !== undefined;
         const candidate = validateIntake({
           ...withoutAccession,
           ...(keepsAccession ? { accessionId: before?.accessionId } : {}),

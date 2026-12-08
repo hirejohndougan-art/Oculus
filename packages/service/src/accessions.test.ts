@@ -372,7 +372,9 @@ describe("accessions through the service (T-018c)", () => {
         ),
       ),
     ).toEqual(["intake_not_open"]);
-    const { id: _i, organizationId: _o, ...rest } = after.intake;
+    const rest = Object.fromEntries(
+      Object.entries(after.intake).filter(([k]) => k !== "id" && k !== "organizationId"),
+    );
     expect(
       codes(
         await service.saveIntake(
@@ -397,6 +399,17 @@ describe("accessions through the service (T-018c)", () => {
       ),
     );
     expect(kept.intake.accessionId).toBe(made.accession.id);
+    // Nor reopened, which would let a second accession be made.
+    expect(
+      codes(
+        await service.saveIntake(
+          { ...d, siteId: w.site },
+          intake.intake.id,
+          { ...rest, status: "open" },
+          { expectedVersion: 3 },
+        ),
+      ),
+    ).toEqual(["accessioned"]);
   });
 
   it("answers another organization's accession like a missing one", async () => {

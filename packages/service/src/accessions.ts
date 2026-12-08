@@ -954,8 +954,10 @@ export function accessionOperations(run: Runner, listTimeoutMs = 5_000): Accessi
         if (!marked.ok) {
           return refusal(
             ["options", "intakeVersion"],
-            marked.code === "version_conflict" ? "version_conflict" : "retry",
-            "The intake was changed at the same moment. Read it again.",
+            marked.code === "version_conflict" ? "version_conflict" : marked.code,
+            marked.code === "version_conflict"
+              ? "The intake was changed at the same moment. Read it again."
+              : "The database refused the intake's change.",
           );
         }
         return {
