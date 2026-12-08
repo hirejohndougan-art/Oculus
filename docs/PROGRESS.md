@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 19:47 CT — J1 chat — S-344 Several pictures in one viewer
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: an item with several pictures shows one at a time with Previous, Next and small pictures to choose from
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier, ESLint and 441 targeted tests (40 files, with a throwaway database) passed; a screenshot checked
+- Next: none
+
 ## 2026-12-07 19:20 CT — E1 — T-147c1 Batch publish or withdraw a set
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: `POST /api/sets/:id/batch-state/preview` and `/apply` (loaded with the set routes), each record through the ordinary publish or withdraw after an explicit confirmation; T-147c split into c1 and c2; no migration
