@@ -310,7 +310,7 @@ describe("a run that can't beat, and a file never recorded (S-228)", () => {
     const failing: Database = {
       ...db,
       execute: (q) =>
-        /heartbeat_at = clock_timestamp/.test(q.text)
+        q.text.includes("heartbeat_at = clock_timestamp")
           ? Promise.reject(new Error("connection lost"))
           : db.execute(q),
     };
@@ -340,7 +340,7 @@ describe("a run that can't beat, and a file never recorded (S-228)", () => {
     const flaky: Database = {
       ...db,
       execute: (q) => {
-        if (!/heartbeat_at = clock_timestamp/.test(q.text)) return db.execute(q);
+        if (!q.text.includes("heartbeat_at = clock_timestamp")) return db.execute(q);
         beats++;
         return Promise.reject(new Error("connection lost"));
       },

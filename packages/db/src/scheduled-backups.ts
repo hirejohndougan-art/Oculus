@@ -569,11 +569,13 @@ export async function finishBackupRun(
 
 /** The time in a backup file's name (to the second, UTC), or undefined. */
 export function backupFileTime(name: string): Date | undefined {
-  const m = /^oculus-(?:database|full)-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-/.exec(
-    name,
-  );
+  const m =
+    /^oculus-(?:database|full)-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z-/.exec(
+      name,
+    );
   if (m === null || !isBackupFileName(name)) return undefined;
-  const when = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`);
+  const [, y = "", mo = "", d = "", h = "", mi = "", se = ""] = m;
+  const when = new Date(`${y}-${mo}-${d}T${h}:${mi}:${se}Z`);
   return Number.isNaN(when.getTime()) ? undefined : when;
 }
 

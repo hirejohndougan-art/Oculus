@@ -325,7 +325,7 @@ export async function runDueBackup(
   };
   if (signal.aborted) stop.abort();
   else signal.addEventListener("abort", onOuter, { once: true });
-  let lost = false;
+  const heart = { lost: false };
   const clock = options.clock ?? Date.now;
   try {
     await removeLeftovers(place.dir);
@@ -336,8 +336,8 @@ export async function runDueBackup(
     // anyway stops at once (S-228).
     let lastBeat = clock();
     const giveUp = (): void => {
-      if (lost) return;
-      lost = true;
+      if (heart.lost) return;
+      heart.lost = true;
       stop.abort();
     };
     const beat = setInterval(() => {
@@ -364,7 +364,7 @@ export async function runDueBackup(
     }
   } catch (error) {
     signal.removeEventListener("abort", onOuter);
-    if (lost) {
+    if (heart.lost) {
       await finishBackupRun(db, run.id, {
         outcome: "interrupted",
         errorCode: "heartbeat_lost",
