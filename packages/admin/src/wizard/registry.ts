@@ -25,6 +25,8 @@ function entry(key: string, label: string, segment: string): WizardEntry {
 export const WIZARDS: readonly WizardEntry[] = Object.freeze([
   // T-138g: a person, family or organization records can name.
   entry("add-person", "Add a person", "add-person"),
+  // T-180: the everyday cataloguing wizard.
+  entry("add-item", "Catalog an item", "add-item"),
 ]);
 
 export function wizardEntry(key: string): WizardEntry | undefined {
