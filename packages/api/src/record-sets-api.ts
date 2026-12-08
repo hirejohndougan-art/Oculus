@@ -117,7 +117,8 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
     })),
     ...(
       [
-        ["preview", "read", previewBatchState],
+        // A preview reads the set and up to ten records: the write bucket, as batch edits.
+        ["preview", "write", previewBatchState],
         ["apply", "write", applyBatchState],
       ] as const
     ).map(([step, bucket, work]): OculusRoute => ({

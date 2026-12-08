@@ -507,7 +507,7 @@ export async function previewBatchState(
   if (!set.ok) return set;
   const all = set.value.records;
   const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_RECORDS);
+  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
   const rows: BatchStatePreviewRow[] = [];
   for (const listed of page) {
     const read = await service.readRecord(context, listed.id as RecordId);

@@ -443,5 +443,34 @@ describe("batch publish or withdraw of a set (T-147c1)", () => {
       { site: w.b1 },
     );
     expect(foreign.status).toBe(404);
+    const noCsrf = await call(
+      "POST",
+      `/api/sets/${setId}/batch-state/apply`,
+      "manager",
+      { action: "publish", records: [{ id: one.id, version: one.version }], confirm: true },
+      { csrf: false },
+    );
+    expect(noCsrf.status).toBe(403);
+  });
+
+  it("leaves the approval step's rules to publish: a draft is refused while the step is on", async () => {
+    const one = await makeObject(w, w.a, w.a1, "Invented lantern under review");
+    const setId = await makeSet("manager", [one.id]);
+    ok(await w.service.changeApprovalStep(root(), true));
+    try {
+      const applied = await call("POST", `/api/sets/${setId}/batch-state/apply`, "manager", {
+        action: "publish",
+        records: [{ id: one.id, version: one.version }],
+        confirm: true,
+      });
+      expect((applied.json.results as Result[])[0]?.issues?.map((i) => i.code)).toEqual([
+        "review_required",
+      ]);
+      expect(ok(await w.service.readRecord(root(), one.id as RecordId)).state).not.toBe(
+        "published",
+      );
+    } finally {
+      ok(await w.service.changeApprovalStep(root(), false));
+    }
   });
 });
