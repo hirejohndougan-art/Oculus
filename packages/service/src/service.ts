@@ -195,6 +195,7 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
+import type { DeaccessionOperations } from "./deaccessions.js";
 import type { ExhibitionOperations } from "./exhibitions.js";
 import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
@@ -860,6 +861,7 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     ExhibitionOperations,
+    DeaccessionOperations,
     MembershipOperations,
     GiftOperations,
     VolunteerOperations,
@@ -6043,6 +6045,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...submissionOperations(run, clock),
     ...loanOperations(run),
     // Physical exhibitions (T-154a, D-316).
+    // Deaccessioning (T-146a, D-339).
+    ...onDemand<DeaccessionOperations>(
+      async () => (await import("./deaccessions.js")).deaccessionOperations(run),
+      [
+        "listDeaccessions",
+        "readDeaccession",
+        "saveDeaccession",
+        "deaccessionHistory",
+        "deaccessionReport",
+        "recordDeaccessions",
+      ],
+    ),
     ...onDemand<ExhibitionOperations>(
       async () => (await import("./exhibitions.js")).exhibitionOperations(run),
       [

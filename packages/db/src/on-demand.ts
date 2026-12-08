@@ -41,6 +41,24 @@ export {
   updateExhibition,
 } from "./exhibitions.js";
 export {
+  MAX_DEACCESSIONS,
+  MAX_DEACCESSION_VERSIONS,
+  countDeaccessions,
+  deaccessionChecks,
+  deaccessionsOfRecord,
+  insertDeaccession,
+  readDeaccession,
+  readDeaccessionHistory,
+  readDeaccessions,
+  updateDeaccession,
+} from "./deaccessions.js";
+export type {
+  DeaccessionCheckRow,
+  DeaccessionSaveOutcome,
+  StoredDeaccession,
+  StoredDeaccessionVersion,
+} from "./deaccessions.js";
+export {
   MAX_COLLECTION_OFFSET,
   MAX_COLLECTION_PAGE,
   MAX_COUNTED_BELOW,
