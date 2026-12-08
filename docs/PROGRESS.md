@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 01:58 CT — K1 — S-371b Record-link fields on the starter item template
+- Result: merged, not reviewed (branch autopilot/S-371b)
+- What changed: the starter `item` template gains `creator_agent` (to persons, families, organizations), `place_link` (to places) and `related_items` (to other items), public and repeatable, shown publicly only while the linked record is published (D-045's existing rule). New installs have them; an existing organization adds them with `plan_link_fields` then `add_link_fields` (asked first) or `GET`/`POST /api/templates/item/starter-links`: only adds, never changes a field or record. S-376 filed (an admin button).
+- Decisions: D-371
+- Review: independent subagent: no leak, loss or permission hole; fixed keys still held by records being planned for adding, non-item templates accepted, and a refused mapping save not saying the fields were added.
+- Gate: targeted (full lint runs out of memory on this runner; GitHub Actions gates main): typecheck, Prettier, ESLint on changed files, build and budgets (330 of 330 start-up modules), presets, starter links, first setup, tools, assistant and Omeka details tests.
+- Next: S-371c (containers through the connector).
+
 ## 2026-12-08 01:47 CT — K1 — S-371a, S-371d Agent and place templates from presets, through the connector
 - Result: merged, not reviewed (branch autopilot/S-371a)
 - What changed: a `place-authority` preset (places as records: other names, staff-only address, description, parent place; mapped to Dublin Core and citing EAD geogname) beside `isaar-cpf-agent`, offered in the admin's Templates screen; connector tools `list_presets` and `install_preset` (asked first); the connector's help for `create_record`, `update_record` and `check_record` names agentType, coordinates and the `{ recordId, label }` link shape, with examples. S-375 filed (EAD geogname for linked places).
