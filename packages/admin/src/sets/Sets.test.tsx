@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+// Saved sets (T-147d, D-353): the list and a new set, a set's page (names
+// as text, its owner's changes sent whole with the working site, the hidden
+// records never dropped), a batch edit previewed, applied to the ticked
+// records and undone, and a batch publish only after its confirmation.
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { A1, TEMPLATES_REPLY, TYPES_REPLY } from "../records/records.fixtures";
+import { shownValue } from "./BatchPanels";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const SET = "44444444-4444-4444-8444-444444444444";
+const R1 = "11111111-1111-4111-8111-111111111111";
+const R2 = "22222222-2222-4222-8222-222222222222";
+const XSS = "<img src=x onerror=alert(1)>";
+
+const VIEW = {
+  id: SET,
+  name: `Lanterns ${XSS}`,
+  shared: false,
+  mine: true,
+  size: 2,
+  version: 3,
+  updatedAt: "2026-12-07T10:00:00.000Z",
+  query: "lantern",
+  records: [
+    { id: R1, kind: "object", title: `Invented lantern ${XSS}` },
+    { id: R2, kind: "object", title: "Invented ledger" },
+  ],
+  hidden: 0,
+};
+
+function server(routes: Record<string, Reply> = {}) {
+  return fakeServer({
+    "GET /api/me": [200, me([A1])],
+    "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+    "GET /api/record-types": [200, TYPES_REPLY],
+    "GET /api/templates": [200, TEMPLATES_REPLY],
+    "GET /api/sets": [200, { sets: [VIEW] }],
+    [`GET /api/sets/${SET}`]: [200, { set: VIEW }],
+    ...routes,
+  });
+}
+
+describe("Sets", () => {
+  it("lists the sets with names as text, and makes a new one with the working site", async () => {
+    const sent = server();
+    const user = userEvent.setup();
+    const { container } = renderAt(`/sites/${SITE_1}/sets`);
+    const link = await screen.findByRole("link", { name: VIEW.name });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/sets/${SET}`);
+    expect(container.querySelector("img")).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Ledgers");
+    await user.click(screen.getByRole("button", { name: "Make the set" }));
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.path).toMatch(/^\/api\/sets\/[0-9a-f-]{36}$/);
+    expect(put?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(put?.body).toEqual({
+      name: "Ledgers",
+      shared: false,
+      contents: { recordIds: [] },
+      expectedVersion: 0,
+    });
+  });
+
+  it("saves its owner's changes whole: a record taken out, the search kept", async () => {
+    const sent = server({
+      [`PUT /api/sets/${SET}`]: [200, { set: { ...VIEW, version: 4 } }],
+    });
+    const user = userEvent.setup();
+    const { container } = renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    await user.click(await screen.findByRole("button", { name: "Take Invented ledger out" }));
+    await user.click(screen.getByRole("button", { name: "Save the set" }));
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.body).toEqual({
+      name: VIEW.name,
+      shared: false,
+      contents: { query: "lantern", recordIds: [R1] },
+      expectedVersion: 3,
+    });
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("doesn't let a save drop records the reader can't see here", async () => {
+    server({ [`GET /api/sets/${SET}`]: [200, { set: { ...VIEW, hidden: 2 } }] });
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    expect(await screen.findByText(/also holds 2 records you can't see here/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save the set" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Take .* out/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save a copy for yourself" })).toBeTruthy();
+  });
+
+  it("previews a batch edit, saves the ticked records at their versions, and undoes them", async () => {
+    const sent = server({
+      [`POST /api/sets/${SET}/batch-edit/preview`]: [
+        200,
+        {
+          rows: [
+            {
+              id: R1,
+              title: `Invented lantern ${XSS}`,
+              version: 5,
+              editable: true,
+              changes: [{ field: "note", before: "old", after: "new" }],
+              issues: [],
+            },
+            {
+              id: R2,
+              title: "Invented ledger",
+              version: 2,
+              editable: false,
+              changes: [{ field: "note", before: null, after: "new" }],
+              issues: [],
+            },
+          ],
+          total: 2,
+        },
+      ],
+      [`POST /api/sets/${SET}/batch-edit/apply`]: [
+        200,
+        { results: [{ id: R1, outcome: "saved", from: 5, to: 6 }] },
+      ],
+      [`POST /api/sets/${SET}/batch-edit/undo`]: [
+        200,
+        { results: [{ id: R1, outcome: "restored" }] },
+      ],
+    });
+    const user = userEvent.setup();
+    const { container } = renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    const panel = (
+      await screen.findByRole("heading", { name: "Change a field across the set" })
+    ).closest("section");
+    if (panel === null) throw new Error("no panel");
+    await user.click(within(panel).getByRole("button", { name: /Field$/ }));
+    await user.click(await screen.findByRole("option", { name: "Note (note)" }));
+    await user.type(within(panel).getByRole("textbox", { name: "Value" }), "new");
+    await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
+    await user.click(
+      await within(panel).findByRole("button", { name: "Save the 1 ticked record" }),
+    );
+    const preview = sent.find((s) => s.path.endsWith("/batch-edit/preview"));
+    expect(preview?.body).toEqual({ edits: [{ field: "note", op: "set", value: "new" }] });
+    const apply = sent.find((s) => s.path.endsWith("/batch-edit/apply"));
+    expect(apply?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(apply?.body).toEqual({
+      edits: [{ field: "note", op: "set", value: "new" }],
+      records: [{ id: R1, version: 5 }],
+    });
+    expect(await within(panel).findByText(/: Saved/)).toBeTruthy();
+    await user.click(within(panel).getByRole("button", { name: "Undo this batch (1 record)" }));
+    const undo = sent.find((s) => s.path.endsWith("/batch-edit/undo"));
+    expect(undo?.body).toEqual({ steps: [{ id: R1, from: 5, to: 6 }] });
+    expect(await within(panel).findByText(/: Put back/)).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("publishes the ticked records only after the confirmation", async () => {
+    const sent = server({
+      [`POST /api/sets/${SET}/batch-state/preview`]: [
+        200,
+        {
+          rows: [
+            {
+              id: R1,
+              title: "Invented lantern",
+              version: 5,
+              state: "draft",
+              applies: true,
+              permitted: true,
+            },
+            {
+              id: R2,
+              title: "Invented ledger",
+              version: 2,
+              state: "published",
+              applies: false,
+              permitted: true,
+            },
+          ],
+          total: 2,
+        },
+      ],
+      [`POST /api/sets/${SET}/batch-state/apply`]: [
+        200,
+        { results: [{ id: R1, outcome: "published", from: 5, to: 6 }] },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    const panel = (
+      await screen.findByRole("heading", { name: "Publish or withdraw the set" })
+    ).closest("section");
+    if (panel === null) throw new Error("no panel");
+    await user.click(within(panel).getByRole("button", { name: "Preview" }));
+    await user.click(
+      await within(panel).findByRole("button", { name: "Publish the 1 ticked record" }),
+    );
+    expect(sent.some((s) => s.path.endsWith("/batch-state/apply"))).toBe(false);
+    await user.click(within(panel).getByRole("button", { name: "Yes, publish them" }));
+    const apply = sent.find((s) => s.path.endsWith("/batch-state/apply"));
+    expect(apply?.body).toEqual({
+      action: "publish",
+      records: [{ id: R1, version: 5 }],
+      confirm: true,
+    });
+    expect(await within(panel).findByText(/: Published/)).toBeTruthy();
+  });
+});
+
+describe("shownValue", () => {
+  it("shows text as written and anything else as JSON", () => {
+    expect(shownValue("a <b>")).toBe("a <b>");
+    expect(shownValue(null)).toBe("(empty)");
+    expect(shownValue({ uri: "x" })).toBe('{"uri":"x"}');
+  });
+});
