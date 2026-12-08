@@ -161,6 +161,17 @@ export interface ContainerBatchResult {
 /** The most records one container batch move takes (a shared host's request). */
 export const MAX_CONTAINER_BATCH = 25;
 
+/** A label sheet made by `storageLabels` (T-133d). */
+export interface StorageLabelSheet {
+  readonly pdf: Uint8Array;
+  readonly pages: number;
+  readonly labels: number;
+  /** Labels printed without a barcode: text too long for the label, or not ASCII. */
+  readonly withoutBarcode: number;
+}
+
+const LABEL_KEYS = ["stock", "start", "locationIds", "recordIds"];
+
 /** Where a record is, and how it got there. */
 export interface RecordStorage {
   readonly whereabouts: Whereabouts | null;
@@ -221,6 +232,16 @@ export interface StorageOperations {
    * with a draft for its extent field. Only records the person may see count.
    */
   calculateExtent(context: unknown, recordId: unknown): Promise<ServiceResult<ExtentFound>>;
+  /**
+   * Label sheets as a PDF (T-133d, D-383): `{ stock, start, locationIds?,
+   * recordIds? }`. A location's label is its name, its place and profile,
+   * and its barcode; a record's is its ID number (the barcode too), its
+   * title and where it belongs. Locations take `records.view` from a
+   * whole-catalog grant on any site, as reading storage does; every record
+   * must be one whose home site's whole catalog the person may view (one
+   * they can't see answers like a missing one). At most MAX_LABELS labels.
+   */
+  storageLabels(context: unknown, input: unknown): Promise<ServiceResult<StorageLabelSheet>>;
   /**
    * Box and folder text into containers (T-133e2, T-133e3): for a record
    * and everything filed under it, read each one's storage-location text
@@ -1117,6 +1138,150 @@ export function storageOperations(run: Runner): StorageOperations {
         if (!log.ok) return log;
         return { ok: true, value: calculateExtent(log.log, seen) };
       });
+    },
+
+    async storageLabels(context, input) {
+      // The labels are read in the transaction; the PDF is drawn after it ends.
+      const read = await run("storageLabels", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        if (!hasOnly(input, LABEL_KEYS)) {
+          return refusal(
+            ["labels"],
+            "invalid_request",
+            `Labels are given as ${LABEL_KEYS.join(", ")}.`,
+          );
+        }
+        const sheets = await import("./label-pdf.js");
+        const stock = sheets.labelStock(own(input, "stock"));
+        if (stock === undefined) {
+          return refusal(
+            ["stock"],
+            "unknown_stock",
+            `Choose a label stock: ${sheets.LABEL_STOCKS.map((x) => x.key).join(", ")}.`,
+          );
+        }
+        const start = own(input, "start") ?? 1;
+        const perSheet = stock.columns * stock.rows;
+        if (
+          typeof start !== "number" ||
+          !Number.isSafeInteger(start) ||
+          start < 1 ||
+          start > perSheet
+        ) {
+          return refusal(
+            ["start"],
+            "invalid_start",
+            `Start at a label from 1 to ${String(perSheet)}.`,
+          );
+        }
+        const listOf = (key: string): unknown[] | undefined => {
+          const value = own(input, key) ?? [];
+          return Array.isArray(value) ? value : undefined;
+        };
+        const locationIds = listOf("locationIds");
+        const recordIds = listOf("recordIds");
+        if (locationIds === undefined || recordIds === undefined) {
+          return refusal(["labels"], "invalid_request", "locationIds and recordIds are lists.");
+        }
+        const total = locationIds.length + recordIds.length;
+        if (total === 0) return refusal(["labels"], "no_labels", "Choose something to label.");
+        if (total > sheets.MAX_LABELS) {
+          return refusal(
+            ["labels"],
+            "too_many_labels",
+            `At most ${String(sheets.MAX_LABELS)} labels at once.`,
+          );
+        }
+        const stored = await readStorage(tx, who.organizationId);
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok) return UNREADABLE();
+        const labels: { heading: string; lines: string[]; barcode: string | null }[] = [];
+        for (const locationId of locationIds) {
+          const location = isLocationId(locationId)
+            ? storageLocation(index.value, locationId)
+            : undefined;
+          const path = location === undefined ? undefined : locationLabel(index.value, location.id);
+          // Outside places (a conservator, a borrower) are people's addresses, not shelves to label.
+          if (location === undefined || path === undefined || location.kind === "external") {
+            return UNKNOWN_LOCATION();
+          }
+          const parent =
+            location.parentId === undefined
+              ? undefined
+              : locationLabel(index.value, location.parentId);
+          const profile =
+            location.profileId === undefined
+              ? undefined
+              : containerProfile(index.value, location.profileId);
+          labels.push({
+            heading: location.name,
+            lines: [parent ?? "", profile?.name ?? ""],
+            barcode: location.barcode ?? null,
+          });
+        }
+        if (recordIds.length > 0) {
+          if (!recordIds.every(isRecordId)) {
+            return UNKNOWN_RECORD();
+          }
+          const rows = await tx.rows<{
+            id: string;
+            site_id: string | null;
+            title: string | null;
+            identifier: string | null;
+          }>(sql`
+            SELECT r.id::text AS id, r.site_id::text AS site_id, r.title,
+                   (SELECT i.value FROM public.record_identifiers i
+                    WHERE i.organization_id = r.organization_id AND i.record_id = r.id
+                      AND i.is_primary
+                    ORDER BY i.position LIMIT 1) AS identifier
+            FROM public.records r
+            WHERE r.organization_id = ${who.organizationId}::uuid
+              AND r.id = ANY(${recordIds as string[]}::uuid[])`);
+          const byId = new Map(rows.map((row) => [row.id, row]));
+          const log = logOf(who.organizationId, stored);
+          if (!log.ok) return log;
+          for (const recordId of recordIds as RecordId[]) {
+            const row = byId.get(recordId);
+            const visible =
+              row !== undefined &&
+              (may.access.systemManager ||
+                (row.site_id !== null &&
+                  holdsForWholeCatalog(may.access, "records.view", row.site_id as SiteId)));
+            if (!visible) {
+              return UNKNOWN_RECORD();
+            }
+            const where = whereabouts(log.log, recordId);
+            const place =
+              where.ok && where.value !== null
+                ? [where.value.normalLabel ?? where.value.currentLabel, where.value.position]
+                    .filter((x): x is string => x !== null && x !== "")
+                    .join(" · ")
+                : "";
+            const title = row.title ?? "";
+            const number = row.identifier ?? "";
+            labels.push({
+              heading: number !== "" ? number : title,
+              lines: [number !== "" ? title : "", place],
+              barcode: number !== "" ? number : null,
+            });
+          }
+        }
+        return { ok: true, value: { stock, start, labels } };
+      });
+      if (!read.ok) return read;
+      const sheets = await import("./label-pdf.js");
+      const sheet = await sheets.labelSheetPdf({
+        ...read.value,
+        title: "Labels",
+        madeAt: new Date(),
+      });
+      return { ok: true, value: Object.freeze(sheet) };
     },
 
     linkContainerText(context, input) {
