@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:42 CT — E3 — T-162c2b1 Reading a set for sync
+- Result: merged, not reviewed (branch autopilot/T-162c2b1)
+- What changed: GET /api/sync/records (a page of a set's records: version, content hash, tombstones, unreadable ones) and GET /api/sync/records/:id (what travels), behind a sync key only; core's syncContent and syncHash (format `oculus-sync-1`); @oculus/core/sync-plan made its own entry point. T-162c2b split; T-162c2b2 (applying a copy) needs creating a record under a given ID. S-365 filed.
+- Decisions: D-361 amended
+- Review: independent review: safe; fixes made
+- Gate: typecheck, ESLint and Prettier on the changed files, the sync, sync key, sync plan and lazy route tests passed; full gate not run (S-350)
+- Next: S-365 or T-162c2b2
+
 ## 2026-12-07 22:33 CT — E4 — T-147c2a to T-147c2c, S-355, S-356, S-339, T-198c
 - Result: merged, not reviewed (seven items, each merged on its own)
 - What changed: batch filing a set's units in a collection or taking them out, and batch edit's `remove` (T-147c2a); batch moves into a box or out of one (T-147c2b), then one service operation deciding and saving them under one storage lock (S-355); batch add to or take from an exhibition (T-147c2c); API keys made and revoked in the change log (S-356, was a second S-327); reading-room requests out of the person's view hide their record (S-339); copies made in the reading room (T-198c, migration 0398).
