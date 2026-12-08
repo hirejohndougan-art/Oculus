@@ -111,6 +111,43 @@ describe("authority look-ups", () => {
     expect(JSON.stringify(sent?.headers)).not.toContain(token);
   });
 
+  it("VIAF and GNIS go to their one fixed host with the words only (S-250)", async () => {
+    asked.length = 0;
+    next = (url) =>
+      Promise.resolve(
+        url.hostname === "viaf.org"
+          ? reply(
+              200,
+              JSON.stringify({ result: [{ term: "Twain, Mark, 1835-1910", viafid: "50566653" }] }),
+            )
+          : reply(
+              200,
+              JSON.stringify({
+                results: [{ attributes: { gaz_id: 1331468, gaz_name: "Dickinson Bayou" } }],
+              }),
+              "application/json;charset=utf-8",
+            ),
+      );
+    const v = await lookup("?source=viaf&q=Twain");
+    expect(v.json).toEqual({
+      source: "viaf",
+      results: [{ label: "Twain, Mark, 1835-1910", uri: "http://viaf.org/viaf/50566653" }],
+    });
+    const g = await lookup("?source=gnis&q=Dickinson%20Bayou");
+    expect(g.json).toEqual({
+      source: "gnis",
+      results: [
+        {
+          label: "Dickinson Bayou",
+          uri: "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1331468",
+        },
+      ],
+    });
+    expect(asked.map((a) => a.url.host)).toEqual(["viaf.org", "carto.nationalmap.gov"]);
+    expect(asked[0]?.url.searchParams.get("query")).toBe("Twain");
+    for (const a of asked) expect(Object.keys(a.headers).sort()).toEqual(["accept", "user-agent"]);
+  });
+
   it("lists the sources and says whether look-ups are on", async () => {
     const on = await app.inject({
       method: "GET",
@@ -125,6 +162,8 @@ describe("authority look-ups", () => {
       "lcsh",
       "lcgft",
       "wikidata",
+      "viaf",
+      "gnis",
     ]);
     const offList = await off.inject({
       method: "GET",
@@ -149,7 +188,7 @@ describe("authority look-ups", () => {
     asked.length = 0;
     expect((await lookup("?source=lcnaf&q=Smith", app, "")).status).toBe(401);
     for (const q of [
-      "?source=viaf&q=x",
+      "?source=geonames&q=x",
       "?source=__proto__&q=x",
       "?q=x",
       "?source=lcnaf",

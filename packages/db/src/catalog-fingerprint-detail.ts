@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0419_items_in_collections.sql";
+export const CATALOG_DETAIL_MIGRATION = "0422_set_up_from_account.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -187,6 +187,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "2b7687622e92b241",
     volunteer_hours_versions: "045591517c99ad8e",
     volunteers: "fe70c599ddcf223b",
+    wizard_drafts: "c011ffb2d5ffe9fb",
   },
   columns: {
     accession_deed_events: "7a648bd2e78b9a01",
@@ -365,6 +366,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "4cf7578a3a628fc2",
     volunteer_hours_versions: "6e9ec06154be2bd2",
     volunteers: "c8378823c25759df",
+    wizard_drafts: "8c2ea46d274216bc",
   },
   constraints: {
     accession_deed_events: "c1e4df85d90211d2",
@@ -483,9 +485,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_alert_notices: "d1a31dafe5d6cf4e",
     second_step_alerts: "818d4d2318069531",
     second_step_code_checks: "272f094d5d2a5cbe",
-    second_step_email_codes: "2e86bc413785de35",
+    second_step_email_codes: "44a752af1e88c713",
     second_step_enrolment_tokens: "e63362ab186cc97d",
-    second_step_passes: "728ea234e1418a90",
+    second_step_passes: "cbb16499cf588628",
     second_step_recovery_codes: "caf39b25aca8028e",
     second_step_throttles: "07bd41fba64fb406",
     session_site_unlocks: "fa1d3370e441e49e",
@@ -541,6 +543,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "16c3e63310657fb2",
     volunteer_hours_versions: "286b1a208a65b996",
     volunteers: "12aa063bf7020b41",
+    wizard_drafts: "022d12348c800516",
   },
   indexes: {
     accession_deed_events: "83ad1a51069c27cd",
@@ -717,6 +720,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours: "9ada68a414cdd102",
     volunteer_hours_versions: "281795932b082f7a",
     volunteers: "1f3d890671571d8d",
+    wizard_drafts: "5a6315df27dc680e",
   },
   views: {
     stored_content_events: "bf558e942419dfdc",
@@ -884,13 +888,13 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_factor_key_losses_check_change: "87c37d426139fc4c",
     second_factor_key_losses_check_new: "c02cc463e1bd2fd0",
     second_factors_check_change: "32b7e25264e610f9",
-    second_factors_check_new: "4bf785be6bb1e196",
+    second_factors_check_new: "a40f4c20942a4d9a",
     second_factors_reset_ends_sessions: "3c1f1187776b9175",
     second_step_alert_notices_check_new: "124ba0da43390360",
     second_step_alert_notices_no_change: "634ce082c2b581df",
-    second_step_email_code_here: "c5407e9165f85b8f",
+    second_step_email_code_here: "b9285dc2f8125561",
     second_step_email_codes_check_change: "4803f785cfcb2705",
-    second_step_email_codes_check_new: "9e083777bc1bc574",
+    second_step_email_codes_check_new: "44bba8a6633a3efb",
     second_step_email_codes_keep: "bd29b2ac6e1a20ed",
     second_step_email_codes_supersede: "95ac1002b78efaf0",
     second_step_enrolment_tokens_check_change: "8a404cff00176c95",
@@ -899,7 +903,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_next_order: "8c345d2d48455fea",
     second_step_pass_here: "fac7d5dc948a10df",
     second_step_passes_append_only: "b4f648a83897e440",
-    second_step_passes_check_new: "f5acac1d3ce9dd45",
+    second_step_passes_check_new: "0839adf2469d3c07",
     second_step_passes_check_reset_manager: "e755f0af13185791",
     second_step_recovery_codes_check_change: "8b1c1dc6217545cc",
     second_step_recovery_codes_check_new: "b185ae58abd580dd",
@@ -986,6 +990,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     volunteer_hours_after: "c1564e87f7623ce7",
     volunteer_hours_guard: "538680d58320cc78",
     volunteers_guard: "6c1ec00f2d0b18c0",
+    wizard_drafts_guard: "33f89efb11a28732",
     workflow_move_allowed: "0bfa417a971e40c0",
   },
   triggers: {
@@ -1117,6 +1122,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     users: "0b27e0c0079eb933",
     volunteer_hours: "cc875f0f6279beb8",
     volunteers: "f78ff21bccc922e1",
+    wizard_drafts: "204065b11069d389",
   },
   types: {},
   sequences: {

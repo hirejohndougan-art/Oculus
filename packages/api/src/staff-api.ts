@@ -321,6 +321,14 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
+/** Unfinished wizards' routes (T-179), their module loaded on first use. */
+export const WIZARD_DRAFT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/wizard-drafts" },
+  { method: "GET", path: "/api/wizard-drafts/:id" },
+  { method: "PUT", path: "/api/wizard-drafts/:id" },
+  { method: "DELETE", path: "/api/wizard-drafts/:id" },
+] as const);
+
 /** Saved sets' routes (T-147a), their module loaded on first use. */
 export const RECORD_SET_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sets" },
@@ -3233,6 +3241,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Saved sets of records (T-147a, D-353).
     ...lazyRoutes(RECORD_SET_ROUTES, async () =>
       (await import("./record-sets-api.js")).recordSetApiRoutes({ service, log, signedIn }),
+    ),
+    // Unfinished wizards (T-179, D-385).
+    ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
+      (await import("./wizard-drafts-api.js")).wizardDraftApiRoutes({ service, log, signedIn }),
     ),
     // Merging authorities, and undoing a merge (T-138d1, D-315).
     ...lazyRoutes(AUTHORITY_MERGE_ROUTES, async () =>

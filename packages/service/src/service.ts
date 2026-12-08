@@ -211,6 +211,7 @@ import type { MembershipOperations } from "./memberships.js";
 import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
+import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { ResearcherOperations } from "./researchers.js";
@@ -910,6 +911,7 @@ export interface RecordService
     GiftOperations,
     VolunteerOperations,
     RecordSetOperations,
+    WizardDraftOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     ResearcherOperations,
@@ -4061,7 +4063,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       // Below a unit left out, nothing is placed (findingAidFromUnits).
       if (row.parentId !== undefined && !seen.has(row.parentId)) continue;
       const stored = await readStoredRecord(tx, who.organizationId, row.id);
-      if (stored?.ok !== true || stored.value.record.kind !== "archival_unit") {
+      // Units, and the items (objects) filed in them below the top, written
+      // as item-level components (S-373d, D-373).
+      const storedKind = stored?.ok === true ? stored.value.record.kind : undefined;
+      if (
+        stored?.ok !== true ||
+        !(storedKind === "archival_unit" || (storedKind === "object" && row.id !== recordId))
+      ) {
         notices.push(
           issue(
             [],
@@ -4071,7 +4079,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         );
         continue;
       }
-      const record = stored.value.record;
+      // A unit, or an item filed below the top (checked just above).
+      const record = stored.value.record as Extract<
+        CatalogRecord,
+        { kind: "archival_unit" | "object" }
+      >;
       if (row.id !== recordId) {
         const target = await allowed.checker.target({
           kind: record.kind,
@@ -4153,7 +4165,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         ...(row.id === recordId || record.parentId === undefined
           ? {}
           : { parentId: record.parentId }),
-        level: record.level,
+        level: record.kind === "archival_unit" ? record.level : "item",
         title: record.title,
         fields,
         ...(storageLog.ok &&
@@ -6363,6 +6375,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordSetOperations>(
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
+    ),
+    // Unfinished wizards (T-179, D-385).
+    ...onDemand<WizardDraftOperations>(
+      async () => (await import("./wizard-drafts.js")).wizardDraftOperations(run),
+      ["listWizardDrafts", "readWizardDraft", "saveWizardDraft", "deleteWizardDraft"],
     ),
     // Volunteers and their hours (T-142e, D-338).
     ...onDemand<VolunteerOperations>(

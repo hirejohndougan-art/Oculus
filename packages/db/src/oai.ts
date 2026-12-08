@@ -520,6 +520,11 @@ export async function listShownOnSite(
      * shown on its item's page, not as an entry of its own (browse, home).
      */
     readonly skipScans?: boolean;
+    /**
+     * Only records of these kinds (T-138g: the people and places pages,
+     * `agent` or `place`). Candidates still, as ever.
+     */
+    readonly kinds?: readonly ("agent" | "place")[];
   },
 ): Promise<ShownRecord[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
@@ -529,6 +534,7 @@ export async function listShownOnSite(
   const offset = options.offset ?? 0;
   if (!Number.isInteger(offset) || offset < 0 || offset > MAX_SHOWN_OFFSET) bad();
   if (offset > 0 && before !== undefined) bad();
+  const kinds = kindsFilter(options.kinds);
   const rows = await db.rows<{ id: string; stamp: string }>(sql`
     SELECT d.record_id::text AS id,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
@@ -545,6 +551,7 @@ export async function listShownOnSite(
                 AND p.workflow_state = 'published' AND p.site_id = d.site_id)`
           : sql``
       }
+      ${kinds}
       ${
         before === undefined
           ? sql``
@@ -553,6 +560,16 @@ export async function listShownOnSite(
     ORDER BY d.stamp DESC, d.record_id DESC
     LIMIT ${limit} OFFSET ${offset}`);
   return rows.map((row) => Object.freeze({ id: row.id, stamp: row.stamp }));
+}
+
+/** The kinds filter of `listShownOnSite` and `countShownOnSite` (T-138g). */
+function kindsFilter(kinds: readonly string[] | undefined) {
+  if (kinds === undefined) return sql``;
+  if (kinds.length === 0 || kinds.some((k) => k !== "agent" && k !== "place")) bad();
+  return sql`AND EXISTS (
+    SELECT 1 FROM public.records k
+    WHERE k.organization_id = d.organization_id AND k.id = d.record_id
+      AND k.kind = ANY(${[...kinds]}::text[]))`;
 }
 
 /** The furthest `listShownOnSite` skips (S-193): 10,000 records in. */
@@ -568,9 +585,13 @@ export async function countShownOnSite(
   db: Queryable,
   organizationId: string,
   siteId: string,
-  options: { readonly skipScans?: boolean } = {},
+  options: {
+    readonly skipScans?: boolean;
+    readonly kinds?: readonly ("agent" | "place")[];
+  } = {},
 ): Promise<number> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const kinds = kindsFilter(options.kinds);
   const rows = await db.rows<{ n: string }>(sql`
     SELECT count(*)::text AS n FROM (
       SELECT 1 FROM public.oai_datestamps d
@@ -586,6 +607,7 @@ export async function countShownOnSite(
                   AND p.workflow_state = 'published' AND p.site_id = d.site_id)`
             : sql``
         }
+        ${kinds}
       LIMIT ${MAX_SHOWN_OFFSET + 1}) t`);
   return Number(rows[0]?.n ?? "0");
 }

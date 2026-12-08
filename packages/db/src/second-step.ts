@@ -79,7 +79,14 @@ export type PassMaterial =
  * What an emailed code may be asked for (0264), and `move` (T-104d, 0268):
  * confirming a move from emailed codes to an authenticator app.
  */
-export type CodePurpose = "sign_in" | "reauth" | "recovery_codes" | "admin_reset" | "move";
+export type CodePurpose =
+  | "sign_in"
+  | "reauth"
+  | "recovery_codes"
+  | "admin_reset"
+  | "move"
+  /** S-318 (0422): setting up from a signed-in account. */
+  | "enrol";
 
 /**
  * Why a pass is written: a code's purposes. A `move` has two passes: the

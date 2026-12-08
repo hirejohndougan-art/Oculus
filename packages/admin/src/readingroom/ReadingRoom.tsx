@@ -1,0 +1,647 @@
+/**
+ * The Researchers and Checkouts screens (T-198e, D-344, D-352): the reading
+ * room's register of researchers, their visits, the boxes, folders and items
+ * they ask for, and the closing-time list of what hasn't come back.
+ *
+ * Researchers are private data about real people. Nothing is decided here:
+ * every list and change is the ordinary `/api/researchers` and
+ * `/api/checkouts` call, which the server allows only to those with
+ * researcher permissions on the reading room's site; a refusal is shown as
+ * "you may not see researchers". Nothing is kept in the browser beyond the
+ * query cache in memory, and no ID number is ever asked for.
+ */
+import { useState } from "react";
+import { NavLink, useNavigate, useParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api, problemText } from "../api";
+import { dayText } from "../accessions/model";
+import { Button, Note, TextLink } from "../components/ui";
+import frame from "../frame/Frame.module.css";
+import { useMe } from "../frame/useMe";
+import { NavIcon } from "../icons/NavIcon";
+import { useRecordTitles } from "../loans/queries";
+import { Choice, ConfirmPanel, TextInput } from "../records/controls";
+import { recordPath } from "../records/model";
+import styles from "../records/Records.module.css";
+
+export const NOT_PERMITTED =
+  "You may not see researchers here: it needs the researcher permission.";
+
+interface Researcher {
+  readonly id: string;
+  readonly siteId: string;
+  readonly name: string;
+  readonly email?: string;
+  readonly phone?: string;
+  readonly affiliation?: string;
+  readonly topic?: string;
+  readonly rulesAgreedOn?: string;
+  readonly rulesAgreedBy?: string;
+  readonly idChecked?: boolean;
+  readonly idCheckNote?: string;
+  readonly note?: string;
+}
+interface ResearcherView {
+  readonly researcher: Researcher;
+  readonly version: number;
+}
+interface Visit {
+  readonly visit: { readonly id: string; readonly on: string; readonly note?: string };
+}
+export interface CheckoutRow {
+  readonly checkout: {
+    readonly id: string;
+    readonly researcherId: string;
+    readonly siteId: string;
+    readonly recordId: string | null;
+    readonly requestedOn: string;
+    readonly note?: string;
+  };
+  readonly recordHidden: boolean;
+  readonly status: "requested" | "out" | "returned" | "cancelled";
+  readonly outAt: string | null;
+  readonly returnedAt: string | null;
+  readonly researcherName?: string;
+}
+
+const enc = encodeURIComponent;
+const RESEARCHERS = ["researchers"] as const;
+const checkoutsKey = (query: string) => ["checkouts", query] as const;
+
+function failure(error: unknown) {
+  return (
+    <Note tone="amber" alert>
+      {error instanceof ApiError && error.status === 403 ? NOT_PERMITTED : problemText(error)}
+    </Note>
+  );
+}
+
+function Heading(props: { readonly title: string; readonly lead: string }) {
+  return (
+    <div className={styles.header}>
+      <div>
+        <h1 className={frame.pageTitle}>{props.title}</h1>
+        <p className={frame.lead}>{props.lead}</p>
+      </div>
+    </div>
+  );
+}
+
+function Tabs() {
+  return (
+    <nav aria-label="Reading room screens" className={styles.actions}>
+      <NavLink className={frame.navLink} to="/researchers" end>
+        Researchers
+      </NavLink>
+      <NavLink className={frame.navLink} to="/checkouts" end>
+        Checkouts
+      </NavLink>
+    </nav>
+  );
+}
+
+/** The sidebar's Reading room links, shown only when the server lists researchers for this person. */
+export function ReadingRoomNav() {
+  const list = useQuery({
+    queryKey: RESEARCHERS,
+    queryFn: () => api<{ researchers: ResearcherView[] }>("/api/researchers"),
+  });
+  if (list.data === undefined) return null;
+  return (
+    <div className={frame.navGroup}>
+      <span className={frame.selectorLabel}>Reading room</span>
+      <ul className={frame.navList} aria-label="Reading room">
+        <li>
+          <NavLink className={frame.navLink} to="/researchers">
+            <NavIcon id="magnifier" />
+            Researchers
+          </NavLink>
+        </li>
+        <li>
+          <NavLink className={frame.navLink} to="/checkouts">
+            <NavIcon id="archive-box" />
+            Checkouts
+          </NavLink>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+const TODAY = () => new Date().toISOString().slice(0, 10);
+
+interface Draft {
+  siteId: string;
+  name: string;
+  email: string;
+  phone: string;
+  affiliation: string;
+  topic: string;
+  rulesAgreedOn: string;
+  rulesAgreedBy: string;
+  idChecked: boolean;
+  note: string;
+}
+
+const draftOf = (r: Researcher | undefined, siteId: string): Draft => ({
+  siteId: r?.siteId ?? siteId,
+  name: r?.name ?? "",
+  email: r?.email ?? "",
+  phone: r?.phone ?? "",
+  affiliation: r?.affiliation ?? "",
+  topic: r?.topic ?? "",
+  rulesAgreedOn: r?.rulesAgreedOn ?? "",
+  rulesAgreedBy: r?.rulesAgreedBy ?? "",
+  idChecked: r?.idChecked ?? false,
+  note: r?.note ?? "",
+});
+
+/** The researcher as the server takes it: only what is filled in. */
+export function researcherBody(d: Draft): Record<string, unknown> {
+  const out: Record<string, unknown> = { siteId: d.siteId, name: d.name.trim() };
+  for (const key of ["email", "phone", "affiliation", "topic", "note"] as const) {
+    if (d[key].trim() !== "") out[key] = d[key].trim();
+  }
+  if (d.rulesAgreedOn.trim() !== "") {
+    out.rulesAgreedOn = d.rulesAgreedOn.trim();
+    if (d.rulesAgreedBy !== "") out.rulesAgreedBy = d.rulesAgreedBy;
+  }
+  if (d.idChecked) out.idChecked = true;
+  return out;
+}
+
+function ResearcherForm(props: {
+  readonly stored?: ResearcherView;
+  readonly onSaved: (view: ResearcherView) => void;
+}) {
+  const me = useMe();
+  const sites = me.data?.sites ?? [];
+  const [draft, setDraft] = useState<Draft>(() =>
+    draftOf(props.stored?.researcher, sites[0]?.siteId ?? ""),
+  );
+  const set = (change: Partial<Draft>) => {
+    setDraft((d) => ({ ...d, ...change }));
+  };
+  const save = useMutation({
+    mutationFn: () =>
+      props.stored === undefined
+        ? api<ResearcherView>("/api/researchers", { body: { researcher: researcherBody(draft) } })
+        : api<ResearcherView>(`/api/researchers/${enc(props.stored.researcher.id)}`, {
+            method: "PUT",
+            body: { researcher: researcherBody(draft) },
+            ifMatch: props.stored.version,
+          }),
+    onSuccess: props.onSaved,
+  });
+  const text = (key: keyof Draft, label: string, help?: string, max = 200) => (
+    <TextInput
+      label={label}
+      value={String(draft[key])}
+      maxLength={max}
+      help={help}
+      onChange={(v) => {
+        set({ [key]: v });
+      }}
+    />
+  );
+  return (
+    <form
+      className={styles.panel}
+      aria-label="Researcher"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate();
+      }}
+    >
+      {save.error === null ? null : failure(save.error)}
+      {props.stored === undefined ? (
+        <Choice
+          label="Reading room"
+          value={draft.siteId}
+          options={sites.map((s) => ({ id: s.siteId, label: s.siteName }))}
+          onChange={(siteId) => {
+            set({ siteId });
+          }}
+          isRequired
+        />
+      ) : null}
+      {text("name", "Name")}
+      {text("email", "Email")}
+      {text("phone", "Phone")}
+      {text("affiliation", "Affiliation")}
+      {text("topic", "Topic of research")}
+      {text("rulesAgreedOn", "Reading room rules agreed on", "A day, such as 2026-12-08.")}
+      <Choice
+        label="Rules agreed by"
+        value={draft.rulesAgreedBy}
+        options={[
+          { id: "", label: "Not recorded" },
+          { id: "signed", label: "Signed" },
+          { id: "ticked", label: "Ticked on a form" },
+        ]}
+        onChange={(rulesAgreedBy) => {
+          set({ rulesAgreedBy });
+        }}
+      />
+      <label className={styles.meta}>
+        <input
+          type="checkbox"
+          checked={draft.idChecked}
+          onChange={(event) => {
+            set({ idChecked: event.target.checked });
+          }}
+        />{" "}
+        Photo ID was checked (never write its number down here)
+      </label>
+      {text("note", "Note", undefined, 2000)}
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary" isDisabled={save.isPending || draft.name === ""}>
+          {props.stored === undefined ? "Add researcher" : "Save researcher"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function Researchers() {
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const list = useQuery({
+    queryKey: RESEARCHERS,
+    queryFn: () => api<{ researchers: ResearcherView[]; more: boolean }>("/api/researchers"),
+  });
+  const all = list.data?.researchers ?? [];
+  return (
+    <>
+      <Heading
+        title="Researchers"
+        lead="People who visit the reading room. Private: only staff with the researcher permission see this list, and it is never public."
+      />
+      <Tabs />
+      {list.error === null ? null : failure(list.error)}
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          expanded={adding}
+          onPress={() => {
+            setAdding((on) => !on);
+          }}
+        >
+          Add a researcher
+        </Button>
+      </div>
+      {adding ? (
+        <ResearcherForm
+          onSaved={(view) => {
+            void queries.invalidateQueries({ queryKey: RESEARCHERS });
+            void navigate(`/researchers/${view.researcher.id}`);
+          }}
+        />
+      ) : null}
+      {list.data === undefined ? null : all.length === 0 ? (
+        <p className={styles.meta}>No researchers yet.</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Affiliation</th>
+                <th scope="col">Topic</th>
+                <th scope="col">Rules agreed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {all.map(({ researcher: r }) => (
+                <tr key={r.id}>
+                  <td>
+                    <TextLink href={`/researchers/${r.id}`}>{r.name}</TextLink>
+                  </td>
+                  <td>{r.affiliation ?? ""}</td>
+                  <td>{r.topic ?? ""}</td>
+                  <td>{r.rulesAgreedOn === undefined ? "No" : dayText(r.rulesAgreedOn)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {list.data?.more === true ? (
+        <Note tone="blue">Only the first researchers are listed.</Note>
+      ) : null}
+    </>
+  );
+}
+
+export function ResearcherScreen() {
+  const id = useParams().researcherId ?? "";
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [recordId, setRecordId] = useState("");
+  const [note, setNote] = useState("");
+  const [day, setDay] = useState(TODAY);
+  const detail = useQuery({
+    queryKey: ["researcher", id],
+    queryFn: () =>
+      api<{ researcher: ResearcherView; visits: Visit[] }>(`/api/researchers/${enc(id)}`),
+  });
+  const mine = useQuery({
+    queryKey: checkoutsKey(`researcher=${id}`),
+    queryFn: () => api<{ checkouts: CheckoutRow[] }>(`/api/checkouts?researcherId=${enc(id)}`),
+  });
+  const refresh = () =>
+    Promise.all([
+      queries.invalidateQueries({ queryKey: ["researcher", id] }),
+      queries.invalidateQueries({ queryKey: ["checkouts"] }),
+      queries.invalidateQueries({ queryKey: RESEARCHERS }),
+    ]);
+  const visit = useMutation({
+    mutationFn: () =>
+      api(`/api/researchers/${enc(id)}/visits`, {
+        body: { visit: { siteId: detail.data?.researcher.researcher.siteId, on: day } },
+      }),
+    onSuccess: refresh,
+  });
+  const request = useMutation({
+    mutationFn: () =>
+      api(`/api/researchers/${enc(id)}/requests`, {
+        body: {
+          request: {
+            recordId: recordId.trim(),
+            ...(note.trim() === "" ? {} : { note: note.trim() }),
+          },
+        },
+      }),
+    onSuccess: async () => {
+      setRecordId("");
+      setNote("");
+      await refresh();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api(`/api/researchers/${enc(id)}`, { method: "DELETE" }),
+    onSuccess: async () => {
+      await queries.invalidateQueries({ queryKey: RESEARCHERS });
+      await navigate("/researchers");
+    },
+  });
+  const view = detail.data?.researcher;
+  return (
+    <>
+      <Heading
+        title={view?.researcher.name ?? "Researcher"}
+        lead="A researcher of the reading room."
+      />
+      <Tabs />
+      {detail.error === null ? null : failure(detail.error)}
+      {view === undefined ? null : (
+        <>
+          <ResearcherForm
+            key={view.version}
+            stored={view}
+            onSaved={() => {
+              void refresh();
+            }}
+          />
+          <section className={styles.panel} aria-labelledby="visits-title">
+            <h2 id="visits-title" className={styles.sectionTitle}>
+              Visits
+            </h2>
+            {visit.error === null ? null : failure(visit.error)}
+            <div className={styles.actions}>
+              <TextInput label="Day of the visit" value={day} maxLength={10} onChange={setDay} />
+              <Button
+                variant="secondary"
+                isDisabled={visit.isPending}
+                onPress={() => {
+                  visit.mutate();
+                }}
+              >
+                Record a visit
+              </Button>
+            </div>
+            {(detail.data?.visits ?? []).length === 0 ? (
+              <p className={styles.meta}>No visits recorded.</p>
+            ) : (
+              <ul>
+                {(detail.data?.visits ?? []).map((v) => (
+                  <li key={v.visit.id}>{dayText(v.visit.on)}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className={styles.panel} aria-labelledby="asked-title">
+            <h2 id="asked-title" className={styles.sectionTitle}>
+              Requests and checkouts
+            </h2>
+            {request.error === null ? null : failure(request.error)}
+            <div className={styles.actions}>
+              <Button
+                variant="secondary"
+                expanded={asking}
+                onPress={() => {
+                  setAsking((on) => !on);
+                }}
+              >
+                Enter a request
+              </Button>
+            </div>
+            {asking ? (
+              <form
+                aria-label="Request"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  request.mutate();
+                }}
+              >
+                <TextInput
+                  label="Record ID of the box, folder or item"
+                  help="Copy it from the record's page."
+                  value={recordId}
+                  maxLength={64}
+                  onChange={setRecordId}
+                />
+                <TextInput label="Note" value={note} maxLength={2000} onChange={setNote} />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  isDisabled={request.isPending || recordId.trim() === ""}
+                >
+                  Add the request
+                </Button>
+              </form>
+            ) : null}
+            <CheckoutTable rows={mine.data?.checkouts ?? []} hideResearcher />
+          </section>
+          <section className={styles.panel}>
+            <h2 className={styles.sectionTitle}>Delete this researcher</h2>
+            <p className={styles.meta}>
+              On the researcher&apos;s request: the researcher and their visits are removed. This
+              can&apos;t be undone.
+            </p>
+            {remove.error === null ? null : failure(remove.error)}
+            <DeleteResearcher
+              onConfirm={() => {
+                remove.mutate();
+              }}
+              busy={remove.isPending}
+            />
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+
+function DeleteResearcher(props: { readonly onConfirm: () => void; readonly busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="secondary"
+        onPress={() => {
+          setOpen(true);
+        }}
+      >
+        Delete this researcher
+      </Button>
+      <ConfirmPanel
+        isOpen={open}
+        title="Delete this researcher?"
+        confirmLabel="Delete"
+        danger
+        busy={props.busy}
+        onConfirm={props.onConfirm}
+        onCancel={() => {
+          setOpen(false);
+        }}
+      >
+        Their record and visits are removed for good.
+      </ConfirmPanel>
+    </>
+  );
+}
+
+const STATUS_LABELS: Readonly<Record<string, string>> = {
+  requested: "Requested",
+  out: "Out",
+  returned: "Returned",
+  cancelled: "Cancelled",
+};
+
+function CheckoutTable(props: {
+  readonly rows: readonly CheckoutRow[];
+  readonly hideResearcher?: boolean;
+}) {
+  const queries = useQueryClient();
+  const titles = useRecordTitles(
+    props.rows.flatMap((r) => (r.checkout.recordId === null ? [] : [r.checkout.recordId])),
+  );
+  const step = useMutation({
+    mutationFn: (what: { readonly id: string; readonly verb: "out" | "in" | "cancel" }) =>
+      api(`/api/checkouts/${enc(what.id)}/${what.verb}`, { body: {} }),
+    onSuccess: () => queries.invalidateQueries({ queryKey: ["checkouts"] }),
+  });
+  if (props.rows.length === 0) return <p className={styles.meta}>Nothing here.</p>;
+  return (
+    <>
+      {step.error === null ? null : failure(step.error)}
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              {props.hideResearcher === true ? null : <th scope="col">Researcher</th>}
+              <th scope="col">Asked for</th>
+              <th scope="col">Where it stands</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.rows.map((row) => {
+              const c = row.checkout;
+              const href = c.recordId === null ? undefined : recordPath(c.siteId, c.recordId);
+              const title = c.recordId === null ? undefined : titles.get(c.recordId);
+              const act = (verb: "out" | "in" | "cancel", label: string) => (
+                <Button
+                  variant="secondary"
+                  isDisabled={step.isPending}
+                  aria-label={`${label}: ${title ?? "this request"}`}
+                  onPress={() => {
+                    step.mutate({ id: c.id, verb });
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+              return (
+                <tr key={c.id}>
+                  {props.hideResearcher === true ? null : (
+                    <td>
+                      <TextLink href={`/researchers/${c.researcherId}`}>
+                        {row.researcherName ?? "Researcher"}
+                      </TextLink>
+                    </td>
+                  )}
+                  <td>
+                    {row.recordHidden || href === undefined ? (
+                      "A record you can't open"
+                    ) : (
+                      <TextLink href={href}>{title ?? c.recordId ?? ""}</TextLink>
+                    )}
+                    <div className={styles.meta}>{`Asked ${dayText(c.requestedOn)}`}</div>
+                  </td>
+                  <td>
+                    {STATUS_LABELS[row.status] ?? row.status}
+                    {row.outAt === null ? null : (
+                      <div className={styles.meta}>{`Out ${dayText(row.outAt.slice(0, 10))}`}</div>
+                    )}
+                  </td>
+                  <td>
+                    <div className={styles.actions}>
+                      {row.status === "requested" ? act("out", "Check out") : null}
+                      {row.status === "out" ? act("in", "Check in") : null}
+                      {row.status === "requested" ? act("cancel", "Cancel") : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+export function Checkouts() {
+  const [status, setStatus] = useState("out");
+  const query = status === "" ? "" : `?status=${enc(status)}`;
+  const list = useQuery({
+    queryKey: checkoutsKey(query),
+    queryFn: () => api<{ checkouts: CheckoutRow[]; more: boolean }>(`/api/checkouts${query}`),
+  });
+  return (
+    <>
+      <Heading
+        title="Checkouts"
+        lead="What researchers asked for and what is out in the reading room. At closing time, “Out now” is what hasn't come back."
+      />
+      <Tabs />
+      {list.error === null ? null : failure(list.error)}
+      <Choice
+        label="Show"
+        value={status}
+        options={[
+          { id: "out", label: "Out now (closing-time list)" },
+          { id: "requested", label: "Requested, not yet out" },
+          { id: "returned", label: "Returned" },
+          { id: "", label: "Everything" },
+        ]}
+        onChange={setStatus}
+      />
+      {list.data === undefined ? null : <CheckoutTable rows={list.data.checkouts} />}
+    </>
+  );
+}

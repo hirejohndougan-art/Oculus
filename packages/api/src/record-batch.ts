@@ -650,7 +650,7 @@ export interface BatchFilePreviewRow {
   readonly editable: boolean;
   /** For `file`: it is filed in another unit now, and filing moves it out of that one. */
   readonly movesFrom: boolean;
-  /** Why it can't be filed (`not_a_unit`), and what the save's checks would say. */
+  /** Why it can't be filed (`not_a_unit`: not a unit or an item), and what the save's checks would say. */
   readonly issues: readonly Issue[];
 }
 
@@ -666,7 +666,11 @@ function readFileAction(value: unknown): ServiceResult<BatchFileAction> {
 }
 
 const NOT_A_UNIT = (): Issue =>
-  issue(["kind"], "not_a_unit", "Only archival units are filed in collections.");
+  issue(
+    ["kind"],
+    "not_a_unit",
+    "Only archival units and items (objects) are filed in collections.",
+  );
 
 /**
  * The collection named, when the person may see it and it is an archival
@@ -691,7 +695,10 @@ function filedDraft(
   action: BatchFileAction,
   collectionId: RecordId,
 ): { readonly draft?: object; readonly applies: boolean; readonly issue?: Issue } {
-  if (record.kind !== "archival_unit") return { applies: false, issue: NOT_A_UNIT() };
+  // Archival units, and items (objects) since S-373 (D-373).
+  if (record.kind !== "archival_unit" && record.kind !== "object") {
+    return { applies: false, issue: NOT_A_UNIT() };
+  }
   if (action === "file") {
     if (record.parentId === collectionId) return { applies: false };
     return { applies: true, draft: { ...record, parentId: collectionId } };
@@ -858,6 +865,115 @@ async function fileOne(
   const proposed = await service.proposeRecordChange(context, id, planned.draft, options);
   if (!proposed.ok) return { id, outcome: "refused", issues: proposed.issues };
   return { id, outcome: "proposed", changeId: proposed.value.id };
+}
+
+/** The most records the connector files in one call (S-373c), as a batch apply. */
+export const MAX_FILED_PER_CALL = 25;
+
+/**
+ * Files up to 25 records (items or archival units) in a collection, or takes
+ * them out of it, for the Claude connector (S-373c, D-373): each record read
+ * as the person may see it and saved through the ordinary update of its
+ * `parentId` at the version just read (the same `fileOne` as batch filing,
+ * so every rule of the save and the approval step apply), or with `check`
+ * only tried (`checkRecord`), nothing saved. No set is needed: the records
+ * are named. A record the person can't see answers `unknown_record`, as any
+ * missing one; a collection they can't see answers `unknown_collection`.
+ */
+export async function fileInCollection(
+  service: RecordService,
+  context: ServiceContext,
+  input: unknown,
+): Promise<ServiceResult<readonly (BatchApplyResult | BatchCheckResult)[]>> {
+  if (!isObject(input)) {
+    return refusal(
+      [],
+      "invalid_batch",
+      "Give { action, collectionId, recordIds, check?, reason? }.",
+    );
+  }
+  const extra = unknownKeys(input, ["action", "collectionId", "recordIds", "check", "reason"]);
+  if (extra) return extra;
+  const action = readFileAction(input.action ?? "file");
+  if (!action.ok) return action;
+  const reason = readReason(input.reason);
+  if (!reason.ok) return reason;
+  const ids = input.recordIds;
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.length > MAX_FILED_PER_CALL ||
+    !ids.every((id) => isRecordId(id)) ||
+    new Set(ids).size !== ids.length
+  ) {
+    return refusal(
+      ["recordIds"],
+      "invalid_records",
+      `recordIds is 1 to ${String(MAX_FILED_PER_CALL)} different record IDs.`,
+    );
+  }
+  if (input.check !== undefined && typeof input.check !== "boolean") {
+    return refusal(["check"], "invalid_check", "check is true or false.");
+  }
+  const collection = await readCollection(service, context, input.collectionId);
+  if (!collection.ok) return collection;
+  const head = action.value === "file" ? "Filed in a collection" : "Taken out of a collection";
+  const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const results: (BatchApplyResult | BatchCheckResult)[] = [];
+  for (const id of ids) {
+    const read = await service.readRecord(context, id);
+    if (!read.ok) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [
+          issue(["recordIds"], "unknown_record", "The organization has no record with this ID."),
+        ],
+      });
+      continue;
+    }
+    if (input.check !== true) {
+      results.push(
+        await fileOne(
+          service,
+          context,
+          id,
+          read.value.version,
+          action.value,
+          collection.value,
+          why,
+        ),
+      );
+      continue;
+    }
+    const planned = filedDraft(read.value.record, action.value, collection.value);
+    if (planned.issue !== undefined) {
+      results.push({ id, outcome: "refused", issues: [planned.issue] });
+    } else if (planned.draft === undefined) {
+      results.push({ id, outcome: "unchanged" });
+    } else if (!read.value.can.edit) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [issue(["id"], "not_permitted", "You may not edit this record.")],
+      });
+    } else {
+      const check = await service.checkRecord(context, planned.draft, { recordId: id });
+      const found = check.ok ? check.value.issues : check.issues;
+      results.push(
+        found.length === 0
+          ? { id, outcome: "would_save" }
+          : { id, outcome: "refused", issues: found },
+      );
+    }
+  }
+  return { ok: true, value: Object.freeze(results) };
+}
+
+/** A record `fileInCollection` only tried (`check`): it would be saved. */
+export interface BatchCheckResult {
+  readonly id: string;
+  readonly outcome: "would_save";
 }
 
 // ---------------------------------------------------------------------------

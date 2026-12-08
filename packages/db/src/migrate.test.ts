@@ -201,6 +201,7 @@ const ALL_TABLES = [
   "volunteer_hours",
   "volunteer_hours_versions",
   "volunteers",
+  "wizard_drafts",
 ];
 
 const FIRST = readFileSync(join(defaultMigrationsDir(), "0001_migrations_table.sql"));

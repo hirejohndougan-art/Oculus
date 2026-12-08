@@ -2,6 +2,46 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:17 CT — O4 — T-138g Public pages and an "Add a person" wizard
+- Result: merged, not reviewed (branch autopilot/T-138g)
+- What changed: admin `wizard/AddPerson.tsx` (the first wizard on T-179; on the Wizards screen and Authorities); public `/people` and `/places` (the browse page with a kind filter in `listShownOnSite` and `countShownOnSite`); tests that a person's staff-only address and phone never reach a public page.
+- Decisions: D-386
+- Review: independent subagent: safe; fixed the name step and a doc comment; filed S-396 (cost on very large sites).
+- Gate: targeted: typecheck; admin wizard and authorities tests; public pages, browse and paging tests (PostgreSQL); fingerprints; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-139a (O4).
+
+## 2026-12-08 04:20 CT — batches S2 and S4 (Sonnet, Opus review)
+- Result: merged, not reviewed (branches autopilot/J1-S2, autopilot/J1-S4).
+- What changed: S2: choose existing files on an item (T-120); a record type's own icon (T-124i, part); the Researchers and Checkouts screens (T-198e, part); intake and object exit with printable receipts (T-168c, part); T-124k not built (needs an Opus run). S4: VIAF and GNIS look-ups (S-250, not yet tried against the live services); the CSV reader and dry-run check in core (T-116, part); the digital preservation report (T-144a, facts not yet independently checked).
+- Decisions: D-378 (S2 needed none).
+- Review: Opus read both diffs; fixes: the admin budget raised to 540 KB with its reason (S2's screens); T-116's limits type (S4's typecheck was not clean as reported).
+- Gate: typecheck; 424 tests (S2) and 37 (S4) in the changed areas; budgets: admin 519 KB of 540. One-request start-up is 331 of 330 on main since T-179 (O4), before these merges: O4 to fix.
+- Usage: about 263,000 (S2) and 218,000 (S4) tokens, Sonnet.
+
+## 2026-12-08 04:13 CT — O4 — T-179 The wizard framework
+- Result: merged, not reviewed (branch autopilot/T-179)
+- What changed: core `wizard-drafts.ts`; migration 0416 `wizard_drafts` (owner-only, per site, versioned); service and `/api/wizard-drafts` (lazy routes); the admin's `Wizard` screen, `stepsFromTemplate`, Unfinished wizards (`/sites/:id/wizards`, a Wizards item in the sidebar), and the full form taking a wizard's answers.
+- Decisions: D-385
+- Review: independent subagent: safe; fixed hidden drafts that couldn't be cleared, the size check in bytes, NUL and lone surrogates, answers left in history state.
+- Gate: targeted: typecheck; core, service (PostgreSQL), api lazy routes, db migrate and fingerprints, admin wizard and record editor tests; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-138g, then T-139a (O4).
+
+## 2026-12-08 04:10 CT — O1 — S-318 Set up two-step sign-in from a signed-in account
+- Result: merged, not reviewed (branch autopilot/S-318)
+- What changed: with Password only ticked, someone with no set-up finds "Set up two-step sign-in" in the account menu: an authenticator app or an emailed code as the rule allows, from a full session with the password entered in the last 10 minutes, 10 recovery codes, other sessions ended, the two-step-changed notice sent. Migration 0422 adds the `enrol` pass and code purpose the database checks. Guides updated.
+- Decisions: D-380; S-390 filed (accept a reset's link on this path). Migrations 0417 to 0418 released, 0422 to 0423 reserved instead (main reached 0419).
+- Review: independent subagent: no hole; fixed the number, the upgrade test, the reset-link dead end, added database tests; accepted the 10-minute window as a move has (D-380).
+- Gate: targeted: typecheck; second-factor, sessions, migrate-upgrade, fingerprints, sign-in API, admin screens and frame tests; build and budgets (admin 510 of 516 KB); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-290 (O1).
+
+## 2026-12-08 05:00 CT — K2 — S-373b to S-373d Items in collections: filing, counts, public pages, the connector, EAD and OAI-PMH
+- Result: merged, not reviewed (branch autopilot/S-373b); S-373 done.
+- What changed: batch filing and the record form take items; the Collections screen counts filed items; a published collection's public page lists its published items; the connector's `file_in_collection` (up to 25, file or take, check); public and staff EAD write filed items as item-level components; OAI-PMH sets include them (tests).
+- Decisions: D-373 (extended)
+- Review: independent subagent: safe. Filed S-379 (large exports now count items toward the caps) and S-380 (needs John: taking an item out of a held collection).
+- Gate: targeted: 28 test files with PostgreSQL (EAD, OAI-PMH, public pages, batch filing, connector tools, collections, admin), typecheck, Prettier, ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: the claude.ai chat files the DHS items (project doc `claude/omeka-collections-plan.md`); S-379 after measuring.
+
 ## 2026-12-08 10:00 CT — O5 — S-177 Stage 3 review of the public pages and Site Design
 - Result: merged, not reviewed (branch autopilot/S-177)
 - What changed: all 60 never-reviewed lines (T-080, T-084, T-085 to T-088, S-108) reviewed by area with five independent subagents and ticked in REVIEW-LATER.md. Fixed: site forms, the deed form and the edit bar never worked in one-request mode (per-process keys; now `sealKeyFor` from OCULUS_SECRET_KEY) and site form counts are kept in the database there; an item page listed a held scan's files and picture; blocks inside global blocks and popups got no data or another block's; site media is cached a day by version; the default home page no longer reads its cards twice; the staff events list keeps upcoming events past 500. Filed S-398 (shared-host cost) and S-399 (risky follow-ups).

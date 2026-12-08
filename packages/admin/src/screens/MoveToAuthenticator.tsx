@@ -34,6 +34,7 @@ import { announceSignedOut } from "../idle/channel";
 import { Reauth } from "../people/Reauth";
 import { endSession } from "../session";
 import { WRONG_CODE } from "./Code";
+import { SetUpFromAccount } from "./SetUpFromAccount";
 import { groupedKey, sendProblem } from "./SetUp";
 import styles from "./SetUp.module.css";
 
@@ -363,9 +364,16 @@ function Page(props: {
 }
 
 /** The `/two-step` screen in the frame: the move when offered, else what applies. */
-export function TwoStepScreen(props: { readonly move: "required" | "offered" | null | undefined }) {
+export function TwoStepScreen(props: {
+  readonly move: "required" | "offered" | null | undefined;
+  /** S-318: the methods someone with no set-up may set up here. */
+  readonly setUp?: readonly ("authenticator" | "email")[];
+}) {
   if (props.move === "offered" || props.move === "required") {
     return <MoveToAuthenticator required={false} />;
+  }
+  if (props.setUp !== undefined && props.setUp.length > 0) {
+    return <SetUpFromAccount methods={props.setUp} />;
   }
   return (
     <section className={authStyles.form} aria-labelledby="two-step-title">

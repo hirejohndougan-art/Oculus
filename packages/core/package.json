@@ -24,6 +24,10 @@
       "types": "./dist/deaccessions.d.ts",
       "import": "./dist/deaccessions.js"
     },
+    "./spreadsheet-import": {
+      "types": "./dist/spreadsheet-import.d.ts",
+      "import": "./dist/spreadsheet-import.js"
+    },
     "./batch-edit": {
       "types": "./dist/batch-edit.d.ts",
       "import": "./dist/batch-edit.js"
