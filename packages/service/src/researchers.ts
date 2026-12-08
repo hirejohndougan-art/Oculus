@@ -93,7 +93,13 @@ export interface ResearcherVisitView {
 
 /** A request or checkout as staff see it (T-198b, D-352). */
 export interface CheckoutView {
-  readonly checkout: Checkout;
+  /**
+   * What was asked for. `recordId` is null when the person may not view
+   * that record now (moved to another site since, or never theirs to see:
+   * S-339); `recordHidden` says so.
+   */
+  readonly checkout: Omit<Checkout, "recordId"> & { readonly recordId: string | null };
+  readonly recordHidden: boolean;
   readonly status: CheckoutStatus;
   readonly outAt: string | null;
   readonly returnedAt: string | null;
@@ -353,12 +359,48 @@ export function researcherOperations(run: Runner): ResearcherOperations {
     return place.siteId !== null && holdsForWholeCatalog(access, "records.view", place.siteId);
   }
 
-  /** A checkout as staff see it, with its researcher's name when given. */
-  function checkoutView(stored: StoredCheckout, researcherName?: string): CheckoutView | undefined {
+  /**
+   * Which of `recordIds` the person may view (their home site's whole
+   * catalog), read in one query (S-339).
+   */
+  async function viewableRecords(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    recordIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    const ids = [...new Set(recordIds.filter((id) => isRecordId(id)))];
+    if (ids.length === 0) return new Set();
+    const rows = await tx.rows<{ id: string; site_id: string | null }>(sql`
+      SELECT id::text AS id, site_id::text AS site_id FROM public.records
+      WHERE organization_id = ${org}::uuid AND id = ANY (${ids}::uuid[])`);
+    return new Set(
+      rows
+        .filter(
+          (r) =>
+            access.systemManager ||
+            (r.site_id !== null &&
+              holdsForWholeCatalog(access, "records.view", r.site_id as never)),
+        )
+        .map((r) => r.id),
+    );
+  }
+
+  /**
+   * A checkout as staff see it, with its researcher's name when given; the
+   * record's ID only when the person may view it (`visible`, S-339).
+   */
+  function checkoutView(
+    stored: StoredCheckout,
+    visible: ReadonlySet<string>,
+    researcherName?: string,
+  ): CheckoutView | undefined {
     const valid = validateCheckout(stored.definition, "9999-12-31");
     if (!valid.ok) return undefined;
+    const hidden = !visible.has(valid.value.recordId);
     return Object.freeze({
-      checkout: valid.value,
+      checkout: hidden ? Object.freeze({ ...valid.value, recordId: null }) : valid.value,
+      recordHidden: hidden,
       status: stored.status,
       outAt: stored.outAt,
       returnedAt: stored.returnedAt,
@@ -419,6 +461,19 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         if (!reaches(researcherSites(a.access, "researchers.edit"), def.siteId)) {
           return NOT_PERMITTED();
         }
+        // Handing out a record the person may not view now (moved to another
+        // site since it was asked for) is refused as an unknown record;
+        // checking one in or cancelling it is still theirs to do (S-339).
+        const recordId = (stored.definition as { recordId?: unknown }).recordId;
+        const visible = await viewableRecords(
+          tx,
+          org,
+          a.access,
+          typeof recordId === "string" ? [recordId] : [],
+        );
+        if (to === "out" && (typeof recordId !== "string" || !visible.has(recordId))) {
+          return UNKNOWN_RECORD();
+        }
         if (stored.status !== from) {
           return refusal(
             ["checkoutId"],
@@ -447,7 +502,7 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         if (moved === undefined) return UNKNOWN_CHECKOUT();
         const researcherId = String(def.researcherId);
         await log(tx, org, researcherId, def.siteId, kind, a.userId);
-        const shown = checkoutView(moved, await nameOf(tx, org, researcherId, new Map()));
+        const shown = checkoutView(moved, visible, await nameOf(tx, org, researcherId, new Map()));
         if (shown === undefined) throw new Error("A saved request doesn't read back.");
         return { ok: true, value: shown };
       });
@@ -497,10 +552,18 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         );
         const names = new Map<string, string | undefined>();
         const views: CheckoutView[] = [];
-        for (const row of rows.slice(0, MAX_CHECKOUTS_LISTED)) {
+        const listed = rows.slice(0, MAX_CHECKOUTS_LISTED);
+        const visible = await viewableRecords(
+          tx,
+          org,
+          a.access,
+          listed.map((r) => String((r.definition as { recordId?: unknown }).recordId)),
+        );
+        for (const row of listed) {
           const rid = (row.definition as { researcherId?: unknown }).researcherId;
           const shown = checkoutView(
             row,
+            visible,
             typeof rid === "string" ? await nameOf(tx, org, rid, names) : undefined,
           );
           if (shown !== undefined) views.push(shown);
@@ -552,7 +615,12 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         const stored = await insertCheckout(tx, checked.value, a.userId);
         await log(tx, org, id, found.stored.siteId, "requested", a.userId);
         const name = validateResearcher(found.stored.definition);
-        const shown = checkoutView(stored, name.ok ? name.value.name : undefined);
+        // The record was just checked as one the person may view.
+        const shown = checkoutView(
+          stored,
+          new Set([checked.value.recordId]),
+          name.ok ? name.value.name : undefined,
+        );
         if (shown === undefined) throw new Error("A saved request doesn't read back.");
         return { ok: true, value: shown };
       });
