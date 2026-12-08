@@ -249,6 +249,7 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { backupsApiRoutes, type BackupsApiOptions } from "./backups-api.js";
 import {
   collectionEventApiRoutes,
+  recordingTrackApiRoutes,
   deaccessionApiRoutes,
   exhibitionApiRoutes,
   loanApiRoutes,
@@ -3104,6 +3105,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...loanApiRoutes({ service, log, signedIn }),
     // Collection management events (T-159a, D-331).
     ...collectionEventApiRoutes({ service, log, signedIn }),
+    // A recording's captions, subtitles, descriptions and chapters (T-141c, D-363).
+    ...recordingTrackApiRoutes({ service, log, signedIn }),
     // Physical exhibitions (T-154b, D-316).
     ...exhibitionApiRoutes({ service, log, signedIn }),
     ...deaccessionApiRoutes({ service, log, signedIn }),

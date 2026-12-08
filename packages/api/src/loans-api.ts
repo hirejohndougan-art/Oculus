@@ -37,7 +37,7 @@
  */
 import { issue, reportCsv } from "@oculus/core";
 import { reportPdf, type RecordService } from "@oculus/service";
-import { fileReply } from "./file-replies.js";
+import { fileReply, vttReply } from "./file-replies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -654,6 +654,110 @@ export function collectionEventApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.status(201);
         return result.value;
+      }),
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+/**
+ * A recording's captions, subtitles, descriptions and chapters over HTTP
+ * (T-141c, D-363; service: recording-tracks.ts), mounted by
+ * `staffApiRoutes` behind the same session, CSRF, origin, size, type and
+ * per-session rules as every staff route (D-079). The service decides who
+ * may do what: reading needs the record's view, changing its edit; a record
+ * out of sight, a missing one and a file it doesn't have answer alike.
+ *
+ * - `GET /api/records/:id/files/:fileId/tracks`: `{ tracks }`, without text.
+ * - `POST /api/records/:id/files/:fileId/tracks` `{ track: { kind,
+ *   language, label, vtt } }`: a new track (`vtt` is WebVTT or SubRip,
+ *   checked and written out again). `201` and the track.
+ * - `PUT /api/records/:id/files/:fileId/tracks/:trackId` `{ track }`: that
+ *   track replaced.
+ * - `DELETE /api/records/:id/files/:fileId/tracks/:trackId`: removed (`204`).
+ * - `GET /api/records/:id/files/:fileId/tracks/:trackId/vtt`: the track as
+ *   `text/vtt`, for a `<track>` (`vttReply`).
+ */
+export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const ids = (request: OculusRequest) =>
+    [request.params.id ?? "", request.params.fileId ?? ""] as const;
+  const trackBody = (request: OculusRequest, reply: OculusReply): unknown => {
+    const body = objectBody(request);
+    const extra = onlyKeys(body, ["track"], reply);
+    if (extra) return { refused: extra };
+    const track = body.track;
+    if (typeof track !== "object" || track === null || Array.isArray(track)) {
+      throw new Refusal(400, "bad_body");
+    }
+    return { track };
+  };
+  const base = "/api/records/:id/files/:fileId/tracks";
+  return [
+    {
+      method: "GET",
+      path: base,
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordingTracks(context, ...ids(request));
+        return result.ok ? { tracks: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: base,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const got = trackBody(request, reply) as { refused?: unknown; track?: unknown };
+        if (got.refused !== undefined) return got.refused;
+        const result = await service.saveRecordingTrack(
+          context,
+          ...ids(request),
+          undefined,
+          got.track,
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { track: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: `${base}/:trackId`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const got = trackBody(request, reply) as { refused?: unknown; track?: unknown };
+        if (got.refused !== undefined) return got.refused;
+        const result = await service.saveRecordingTrack(
+          context,
+          ...ids(request),
+          request.params.trackId ?? "",
+          got.track,
+        );
+        return result.ok ? { track: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "DELETE",
+      path: `${base}/:trackId`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.removeRecordingTrack(
+          context,
+          ...ids(request),
+          request.params.trackId ?? "",
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(204);
+        return undefined;
+      }),
+    },
+    {
+      method: "GET",
+      path: `${base}/:trackId/vtt`,
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.recordingTrack(
+          context,
+          ...ids(request),
+          request.params.trackId ?? "",
+        );
+        return result.ok ? vttReply(result.value.vtt) : refused(result, reply, log);
       }),
     },
   ];

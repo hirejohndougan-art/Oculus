@@ -24,8 +24,11 @@ import { issue, type Issue } from "./issues.js";
 export const TRACK_KINDS = ["captions", "subtitles", "descriptions", "chapters"] as const;
 export type TrackKind = (typeof TRACK_KINDS)[number];
 
-/** The most characters of WebVTT (or SubRip) read: 1 MiB. */
-export const MAX_WEBVTT_LENGTH = 1024 * 1024;
+/**
+ * The most characters of WebVTT (or SubRip) read: 512 Ki, inside the API's
+ * 1 MiB body (an hour's captions are well under 100 KB).
+ */
+export const MAX_WEBVTT_LENGTH = 512 * 1024;
 /** The most cues one track holds. */
 export const MAX_CUES = 10_000;
 /** The most characters one cue's text holds. */
@@ -203,7 +206,7 @@ function safeCodePoint(n: number): string {
 export function readWebVtt(input: unknown): WebVttResult {
   if (typeof input !== "string") return fail("invalid_vtt", "Captions are given as text.");
   if (input.length > MAX_WEBVTT_LENGTH) {
-    return fail("vtt_too_long", "Captions are at most 1 MiB of text.");
+    return fail("vtt_too_long", "Captions are at most 512 KiB of text.");
   }
   const lines = input.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/);
   const webvtt = /^WEBVTT(?:[ \t].*)?$/.test(lines[0] ?? "");
