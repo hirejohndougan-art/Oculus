@@ -426,7 +426,7 @@ export function syncContent(record: object): Readonly<Record<string, unknown>> {
   return JSON.parse(JSON.stringify(out)) as Readonly<Record<string, unknown>>;
 }
 
-/** JSON with every object's keys in code-point order, so equal content has equal text. */
+/** JSON with every object's keys in UTF-16 code-unit order (as RFC 8785), so equal content has equal text. */
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
   if (typeof value === "object" && value !== null) {
@@ -440,9 +440,18 @@ export function canonicalJson(value: unknown): string {
   return text ?? "null";
 }
 
-/** The content hash D-359 compares: SHA-256 of the canonical JSON of what travels. */
+/** The hash's format: a change to what travels or how it is written changes this. */
+export const SYNC_FORMAT = "oculus-sync-1";
+
+/**
+ * The content hash D-359 compares: SHA-256 of the format line and the
+ * canonical JSON of what travels, so installs of different formats never
+ * take each other's hashes as equal.
+ */
 export function syncHash(content: unknown): string {
-  return createHash("sha256").update(canonicalJson(content), "utf8").digest("hex");
+  return createHash("sha256")
+    .update(`${SYNC_FORMAT}\n${canonicalJson(content)}`, "utf8")
+    .digest("hex");
 }
 
 /** The hash a tombstone carries (its `deleted` flag is what the plan reads). */

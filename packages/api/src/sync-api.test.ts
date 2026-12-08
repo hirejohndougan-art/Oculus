@@ -81,6 +81,10 @@ describe("GET /api/sync/records (T-162c2b1)", () => {
       next: string | null;
     }>();
     expect(body.next).toBeNull();
+    expect(res.json<{ format: string; unreadable: string[] }>()).toMatchObject({
+      format: "oculus-sync-1",
+      unreadable: [],
+    });
     expect(body.records.map((r) => r.id)).toEqual([...inSet, gone].sort());
     const tomb = body.records.find((r) => r.id === gone);
     expect(tomb?.deleted).toBe(true);
@@ -100,7 +104,15 @@ describe("GET /api/sync/records (T-162c2b1)", () => {
 
   it("answers nothing outside the set, and nothing without a live key", async () => {
     expect((await get(`/api/sync/records/${outside}`, secret)).statusCode).toBe(404);
-    expect((await get(`/api/sync/records/${gone}`, secret)).statusCode).toBeGreaterThanOrEqual(400);
+    expect((await get(`/api/sync/records/${gone}`, secret)).statusCode).toBe(422);
+    const badAfter = await get("/api/sync/records?after=nope", secret);
+    expect(badAfter.statusCode).toBe(422);
+    expect(badAfter.body).not.toContain("invented");
+    const late = await get(
+      `/api/sync/records?after=${"f".repeat(8)}-ffff-4fff-bfff-${"f".repeat(12)}`,
+      secret,
+    );
+    expect(late.json<{ records: unknown[] }>().records).toEqual([]);
     expect((await get("/api/sync/records")).statusCode).toBe(401);
     expect((await get("/api/sync/records", "os_" + "A".repeat(43))).statusCode).toBe(401);
     expect((await get("/api/sync/records", "nonsense")).statusCode).toBe(401);

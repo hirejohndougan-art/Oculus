@@ -34,7 +34,14 @@ export interface SyncListEntry {
 }
 
 export interface SyncListPage {
+  /** The hash's format (core's SYNC_FORMAT): a puller of another format stops. */
+  readonly format: string;
   readonly records: readonly SyncListEntry[];
+  /**
+   * IDs of this page that can't be read whole here now: not offered, and not
+   * to be taken as having left the set (review of T-162c2b1).
+   */
+  readonly unreadable: readonly RecordId[];
   /** The last ID of this page, to ask for the next; null on the last page. */
   readonly next: string | null;
 }
@@ -133,14 +140,18 @@ export function syncOperations(run: Runner): SyncOperations {
         const rest = after === undefined ? set.ids : set.ids.filter((id) => id > after);
         const page = rest.slice(0, SYNC_PAGE);
         const records: SyncListEntry[] = [];
+        const unreadable: RecordId[] = [];
         for (const id of page) {
           const found = await entryOf(tx, who.organizationId, id);
-          if (found !== undefined) records.push(found.entry);
+          if (found === undefined) unreadable.push(id);
+          else records.push(found.entry);
         }
         return {
           ok: true,
           value: Object.freeze({
+            format: (await core()).SYNC_FORMAT,
             records: Object.freeze(records),
+            unreadable: Object.freeze(unreadable),
             next: rest.length > SYNC_PAGE ? (page[page.length - 1] ?? null) : null,
           }),
         };
