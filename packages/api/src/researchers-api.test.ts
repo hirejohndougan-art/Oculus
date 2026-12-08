@@ -390,6 +390,17 @@ describe("requests and checkouts (T-198b, D-352)", () => {
       const list = await call("GET", "/api/checkouts", who);
       expect(list.body).not.toContain("Noor");
     }
+    // Not moved to another reading room while the request is open (review):
+    // "both" manages A1 and A2 (made in the T-198a tests above).
+    const moved = await call(
+      "PUT",
+      `/api/researchers/${id}`,
+      "both",
+      { researcher: ada({ name: "Noor Invented", siteId: w.a2 }) },
+      made.etag,
+    );
+    expect(moved.status).toBe(422);
+    expect(moved.body).toContain("open_requests");
     // Still requested: nobody else moved it.
     const mine = await call("GET", `/api/checkouts?researcherId=${id}`, "manager");
     expect((mine.json.checkouts as { status: string }[]).map((c) => c.status)).toEqual([

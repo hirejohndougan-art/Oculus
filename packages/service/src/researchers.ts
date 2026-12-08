@@ -102,7 +102,11 @@ export interface CheckoutView {
   readonly createdAt: string;
   readonly updatedBy: string;
   readonly updatedAt: string;
-  /** The researcher's name (everyone who sees a checkout may see its researcher). */
+  /**
+   * The researcher's name: everyone who sees a checkout may see its
+   * researcher, since a researcher with open requests isn't moved to
+   * another reading room (D-352).
+   */
   readonly researcherName?: string;
 }
 
@@ -395,6 +399,17 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         const a = await accessFor(tx, who);
         if (!a.ok) return a;
         if (!isResearcherId(checkoutId)) return UNKNOWN_CHECKOUT();
+        // The researcher's row first (FOR SHARE), as deleting them takes it
+        // FOR UPDATE before checking nothing is out: a check-out can't slip
+        // in between and be deleted with them (review of T-198b).
+        const peek = await readCheckout(tx, org, checkoutId);
+        const owner = (peek?.definition as { researcherId?: unknown } | undefined)?.researcherId;
+        if (peek === undefined || typeof owner !== "string" || !isResearcherId(owner)) {
+          return UNKNOWN_CHECKOUT();
+        }
+        await tx.rows(sql`
+          SELECT 1 FROM public.researchers
+          WHERE organization_id = ${org}::uuid AND id = ${owner}::uuid FOR SHARE`);
         const stored = await readCheckout(tx, org, checkoutId, true);
         const def = stored?.definition as { siteId?: unknown; researcherId?: unknown } | undefined;
         if (stored === undefined || typeof def?.siteId !== "string") return UNKNOWN_CHECKOUT();
@@ -725,6 +740,26 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         }
         if (found.stored.version !== expected) return VERSION_CONFLICT();
         const id = (found.stored.definition as { id: string }).id;
+        // Not to another reading room while requests are open there (T-198b
+        // review): they belong to this site's staff, who would go on seeing
+        // the name, and the new site's couldn't check them in.
+        if (
+          siteId !== found.stored.siteId &&
+          (
+            await listCheckouts(
+              tx,
+              org,
+              { sites: "all", statuses: ["requested", "out"], researcherId: id },
+              1,
+            )
+          ).length > 0
+        ) {
+          return refusal(
+            ["siteId"],
+            "open_requests",
+            "This researcher has requests that are open or out here. Check them in or cancel them before moving them to another reading room.",
+          );
+        }
         const checked = validateResearcher({ id, organizationId: org, ...fields });
         if (!checked.ok) return { ok: false, issues: checked.issues };
         const stored = await updateResearcher(tx, checked.value, expected, a.userId);
