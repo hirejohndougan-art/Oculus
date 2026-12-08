@@ -14,7 +14,12 @@
  * - `replace`: every `find` in the field's text (its own text, or the text
  *   values of its list) becomes `value`, exactly as typed, case and all;
  *   refused for a record (`too_long`) when the field's text would pass
- *   `MAX_REPLACED_CHARS`.
+ *   `MAX_REPLACED_CHARS`;
+ * - `remove` (T-147c2a): every value in the field's list that is `value`
+ *   is taken out, and a field holding `value` alone is emptied. A value
+ *   naming a `recordId` (a link) matches any value linking that record, and
+ *   one naming a `uri` (a term) any value with that URI, whatever their
+ *   labels say; any other value matches only exactly.
  *
  * Whether the result fits the record's template is the save's question: the
  * preview shows the change, and a save the checks refuse changes nothing.
@@ -36,12 +41,13 @@ export const MAX_REPLACED_CHARS = 200_000;
 /** The longest text `replace` looks for. */
 export const MAX_BATCH_FIND = 1_000;
 
-export type BatchEditOperation = "set" | "clear" | "add" | "replace";
+export type BatchEditOperation = "set" | "clear" | "add" | "replace" | "remove";
 
 export type BatchFieldEdit =
   | { readonly field: string; readonly op: "set"; readonly value: JsonValue }
   | { readonly field: string; readonly op: "clear" }
   | { readonly field: string; readonly op: "add"; readonly value: JsonValue }
+  | { readonly field: string; readonly op: "remove"; readonly value: JsonValue }
   | {
       readonly field: string;
       readonly op: "replace";
@@ -67,7 +73,7 @@ export interface BatchRecordOutcome {
 }
 
 const FIELD_KEY = /^[a-z][a-z0-9_]{0,63}$/;
-const OPS: ReadonlySet<string> = new Set(["set", "clear", "add", "replace"]);
+const OPS: ReadonlySet<string> = new Set(["set", "clear", "add", "replace", "remove"]);
 /** A value an edit sets or adds: the limits of one record's field, made smaller. */
 const VALUE_LIMITS = {
   maxDepth: 8,
@@ -119,7 +125,7 @@ export function validateBatchEdits(input: unknown): Validated<readonly BatchFiel
     }
     seen.add(field);
     if (typeof op !== "string" || !OPS.has(op)) {
-      issues.add([i, "op"], "invalid_op", "The op is set, clear, add or replace.");
+      issues.add([i, "op"], "invalid_op", "The op is set, clear, add, replace or remove.");
       return;
     }
     const has = (key: string): boolean => Object.prototype.hasOwnProperty.call(raw, key);
@@ -158,7 +164,7 @@ export function validateBatchEdits(input: unknown): Validated<readonly BatchFiel
       return;
     }
     if (!has("value")) {
-      issues.add([i, "value"], "value_required", "Setting or adding a value needs the value.");
+      issues.add([i, "value"], "value_required", "Setting, adding or removing a value needs it.");
       return;
     }
     const value = readPlainData(raw.value, [i, "value"], VALUE_LIMITS, issues);
@@ -167,7 +173,13 @@ export function validateBatchEdits(input: unknown): Validated<readonly BatchFiel
       issues.add([i, "value"], "empty_value", "To empty a field, clear it.");
       return;
     }
-    edits.push(op === "set" ? { field, op, value } : { field, op: "add", value });
+    edits.push(
+      op === "set"
+        ? { field, op, value }
+        : op === "remove"
+          ? { field, op: "remove", value }
+          : { field, op: "add", value },
+    );
   });
   if (issues.count > 0) return { ok: false, issues: issues.items };
   return { ok: true, value: Object.freeze(edits) };
@@ -192,6 +204,25 @@ function same(a: JsonValue, b: JsonValue): boolean {
     );
   }
   return false;
+}
+
+/**
+ * Whether `value` (a field's value, or one of its list) is what a `remove`
+ * of `wanted` takes out: the same linked record, the same term URI, or
+ * exactly the same value.
+ */
+function removes(wanted: JsonValue, value: JsonValue): boolean {
+  if (isObject(wanted) && isObject(value)) {
+    const own = (o: object, key: string): unknown =>
+      Object.prototype.hasOwnProperty.call(o, key)
+        ? (o as Readonly<Record<string, unknown>>)[key]
+        : undefined;
+    const recordId = own(wanted, "recordId");
+    if (typeof recordId === "string") return own(value, "recordId") === recordId;
+    const uri = own(wanted, "uri");
+    if (typeof uri === "string" && uri !== "") return own(value, "uri") === uri;
+  }
+  return same(wanted, value);
 }
 
 /**
@@ -226,6 +257,13 @@ export function applyBatchEdits(
         } else if (!(before as readonly JsonValue[]).some((v) => same(v, edit.value))) {
           after = [...(before as readonly JsonValue[]), edit.value];
         }
+        break;
+      case "remove":
+        if (before === undefined) break;
+        if (Array.isArray(before)) {
+          const kept = (before as readonly JsonValue[]).filter((v) => !removes(edit.value, v));
+          if (kept.length !== before.length) after = kept;
+        } else if (removes(edit.value, before)) after = undefined;
         break;
       case "replace": {
         const texts =

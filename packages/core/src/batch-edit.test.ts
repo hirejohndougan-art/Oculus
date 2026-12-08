@@ -169,3 +169,77 @@ describe("applyBatchEdits (T-147b)", () => {
     expect(fits.notices).toEqual([]);
   });
 });
+
+describe("remove (T-147c2a)", () => {
+  const station = {
+    label: "Railroad stations",
+    uri: "http://id.loc.gov/authorities/subjects/sh85111042",
+  };
+  const fields = Object.freeze({
+    subjects: ["Oil", station, { label: "Depot Park", vocabulary: "local" }],
+    place: [{ label: "Dickinson, Texas", recordId: "11111111-1111-4111-8111-111111111111" }],
+    medium: "Oil",
+  });
+
+  it("is taken as an edit, with a value", () => {
+    expect(edits([{ field: "subjects", op: "remove", value: "Oil" }])).toEqual([
+      { field: "subjects", op: "remove", value: "Oil" },
+    ]);
+    expect(codes([{ field: "subjects", op: "remove" }])).toEqual(["value_required"]);
+    expect(codes([{ field: "subjects", op: "remove", value: "" }])).toEqual(["empty_value"]);
+    expect(codes([{ field: "subjects", op: "remove", value: "x", find: "x" }])).toEqual([
+      "invalid_edit",
+    ]);
+  });
+
+  it("takes a value out of a list, and empties a field holding it alone", () => {
+    const out = applyBatchEdits(
+      fields,
+      edits([
+        { field: "subjects", op: "remove", value: "Oil" },
+        { field: "medium", op: "remove", value: "Oil" },
+      ]),
+    );
+    expect(out.fields.subjects).toEqual([station, { label: "Depot Park", vocabulary: "local" }]);
+    expect(out.fields).not.toHaveProperty("medium");
+    expect(out.changes.map((c) => c.field)).toEqual(["subjects", "medium"]);
+    expect(fields.subjects).toHaveLength(3);
+  });
+
+  it("matches a term by its URI and a link by its record, whatever the label", () => {
+    const out = applyBatchEdits(
+      fields,
+      edits([
+        { field: "subjects", op: "remove", value: { label: "Stations", uri: station.uri } },
+        {
+          field: "place",
+          op: "remove",
+          value: { recordId: "11111111-1111-4111-8111-111111111111" },
+        },
+      ]),
+    );
+    expect(out.fields.subjects).toEqual(["Oil", { label: "Depot Park", vocabulary: "local" }]);
+    expect(out.fields).not.toHaveProperty("place");
+  });
+
+  it("matches a value with no URI or link only exactly, and changes nothing when absent", () => {
+    const out = applyBatchEdits(
+      fields,
+      edits([
+        { field: "subjects", op: "remove", value: { label: "Depot Park" } },
+        { field: "notes", op: "remove", value: "x" },
+        { field: "medium", op: "remove", value: "oil" },
+      ]),
+    );
+    expect(out.changes).toEqual([]);
+    expect(out.fields).toBe(fields);
+  });
+
+  it("refuses a value carrying __proto__, so nothing matches through an inherited property", () => {
+    expect(
+      codes([
+        { field: "subjects", op: "remove", value: JSON.parse('{"__proto__": {"uri": "u"}}') },
+      ]),
+    ).not.toEqual([]);
+  });
+});
