@@ -7,7 +7,8 @@
  * Ctrl-C or the command's forced exit (both `process.exit`) still clean up.
  * Only SIGKILL of this process skips it; then the tools' watchdog still ends
  * the tools, and the private directory (0700, in the temporary directory) is
- * all that can remain.
+ * all that can remain, and the next backup or restore removes it once it is a
+ * day old (S-226, removeStaleWorkspaces).
  */
 import { rmSync } from "node:fs";
 

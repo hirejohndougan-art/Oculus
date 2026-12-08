@@ -13,7 +13,7 @@
  * from it into an error message, a command line or the tools' environment.
  */
 import { readFileSync } from "node:fs";
-import { mkdtemp, open, rm } from "node:fs/promises";
+import { lstat, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { trackPath } from "./backup-cleanup.js";
 import { join } from "node:path";
 import type { ConnectionSettings } from "./client.js";
@@ -309,12 +309,56 @@ export interface Workspace {
   remove(): Promise<void>;
 }
 
+/** mkdtemp's six random characters after Oculus's own prefix, nothing else. */
+const WORKSPACE_NAME = /^oculus-backup-[A-Za-z0-9]{6}$/;
+/** A workspace older than this was left by a process the host killed (S-226). */
+export const STALE_WORKSPACE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Removes private workspaces a killed backup or restore left behind (S-226):
+ * SIGKILL skips the exit handler, so the 0700 directory with the password
+ * file stays in the temporary folder. Only Oculus's own names, only real
+ * directories (never a link), only ones this account owns, and only ones
+ * last changed more than a day ago, so a run still going is never touched.
+ * Best effort: a failure to read or remove is never the backup's failure.
+ * Returns the names removed.
+ */
+export async function removeStaleWorkspaces(
+  tempDir: string,
+  now: number = Date.now(),
+): Promise<string[]> {
+  let names: string[];
+  try {
+    names = await readdir(tempDir);
+  } catch {
+    return [];
+  }
+  const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
+  const removed: string[] = [];
+  for (const name of names) {
+    if (!WORKSPACE_NAME.test(name)) continue;
+    const path = join(tempDir, name);
+    try {
+      const info = await lstat(path);
+      if (!info.isDirectory() || info.isSymbolicLink()) continue;
+      if (uid !== undefined && info.uid !== uid) continue;
+      if (now - info.mtimeMs <= STALE_WORKSPACE_MS) continue;
+      await rm(path, { recursive: true, force: true });
+      removed.push(name);
+    } catch {
+      // Gone already, or not ours to remove.
+    }
+  }
+  return removed;
+}
+
 export async function workspace(
   connection: ResolvedConnection,
   env: Record<string, string | undefined>,
   applicationName: string,
   tempDir: string,
 ): Promise<Workspace> {
+  await removeStaleWorkspaces(tempDir);
   const dir = await mkdtemp(join(tempDir, "oculus-backup-"));
   const untrack = trackPath(dir);
   const remove = async (): Promise<void> => {
