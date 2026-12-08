@@ -36,7 +36,7 @@ export const EN: MessageCatalog = Object.freeze({
   "two_step.set_up_link_label": "Set-up code from the email",
   "two_step.set_up_link_help":
     "A system manager reset your two-step sign-in. The email they sent has a one-time set-up code.",
-  "two_step.set_up_link_missing": "Type the set-up code from the email your administrator sent.",
+  "two_step.set_up_link_missing": "Type the set-up code from the email a system manager sent.",
   "two_step.set_up_link_wrong":
     "That set-up code isn't right or has expired. Use the code from the newest email, or ask a system manager to reset your two-step sign-in again.",
   // Errors every screen can show.

@@ -137,7 +137,7 @@ describe("setting up two-step sign-in from the account", () => {
     renderAt("/two-step");
     const field = await screen.findByLabelText(/Set-up code from the email/);
     await userEvent.click(screen.getByRole("button", { name: "Start setting up" }));
-    expect(await screen.findByText(/Type the set-up code from the email/)).toBeTruthy();
+    expect(await screen.findByText(/Type the set-up code from the email a system manager sent/)).toBeTruthy();
     expect(sent.some((s) => s.path === "/api/two-step/set-up")).toBe(false);
     await userEvent.type(field, "a wrong code");
     await userEvent.click(screen.getByRole("button", { name: "Start setting up" }));
