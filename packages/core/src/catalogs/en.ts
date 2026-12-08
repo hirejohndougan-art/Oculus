@@ -230,6 +230,34 @@ export const EN: MessageCatalog = Object.freeze({
   "two_step.set_up_link_missing": "Type the set-up code from the email a system manager sent.",
   "two_step.set_up_link_wrong":
     "That set-up code isn't right or has expired. Use the code from the newest email, or ask a system manager to reset your two-step sign-in again.",
+  // Moving an item or a box by scanning (T-145d).
+  "scan_move.title": "Move by scanning",
+  "scan_move.help":
+    "Scan a box's barcode or an item's ID number, then the barcode of the place it goes, then confirm. Nothing moves until you confirm.",
+  "scan_move.form": "Scan",
+  "scan_move.scan_what": "Scan the box or item to move",
+  "scan_move.scan_where": "Scan the barcode of where it goes",
+  "scan_move.next": "Next",
+  "scan_move.chosen": "Moving: {what}",
+  "scan_move.destination": "To: {to}",
+  "scan_move.confirm": "Move {what} to {to}",
+  "scan_move.choices": "Matching records",
+  "scan_move.done": "Moved so far",
+  "scan_move.moved": "Moved {what} to {to}.",
+  "scan_move.nothing_found":
+    "No box has the barcode {code}, and no record on this site matches it.",
+  "scan_move.no_such_place": "No container has the barcode {code}.",
+  // Labels with a QR code (T-166).
+  "labels.qr": "Add a QR code to the item labels",
+  "labels.qr_help":
+    'It opens the item\'s own public page (the address never changes, and the page answers "not found" while the item is unpublished). Items on a site with no public address print without one.',
+  // Icons for a public site's browse categories (T-124i).
+  "category_icons.title": "Icons for browse categories",
+  "category_icons.help":
+    "The public home page shows one of these icons beside each kind of record. Where you choose none, the icon follows the kind's name.",
+  "category_icons.default": "No icon chosen: the name decides.",
+  "category_icons.change": "Change the icon for {name}",
+  "category_icons.picker": "Icon for {name}",
   // Making a system manager when a second one must confirm (S-290).
   "people.grant.waiting":
     "{name} asked {asked} to make them a system manager. It waits for another system manager to confirm it, until {until}.",
@@ -256,4 +284,52 @@ export const EN: MessageCatalog = Object.freeze({
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
   "problem.unknown": "Something went wrong. Try again.",
+  // The Catalog an item, Lend an item and Add a team member wizards (T-180, T-184, T-187).
+  "wizard.add_item.title": "Catalog an item",
+  "wizard.add_item.no_rights": "Your role on this site doesn't include making item records.",
+  "wizard.add_item.no_template":
+    "There is no template for items yet. A system manager can add one under Settings, Templates.",
+  "wizard.back_to_wizards": "← Wizards",
+  "wizard.add_item.lead":
+    "A photograph, document, object, book or recording. One question at a time; you can stop and pick it up later. Add the scan or photograph from the record once it is saved.",
+  "wizard.add_item.what_kind": "What kind of item?",
+  "wizard.add_item.title_label": "Title",
+  "wizard.add_loan.title": "Lend an item",
+  "wizard.add_loan.no_rights": "Your role on this site doesn't include lending items.",
+  "wizard.add_loan.lead":
+    "A loan out: who borrows, why, when, which items, the value and the terms. It is saved as a request; the condition check, the agreement and the return are on the loan's own page.",
+  "wizard.add_loan.chosen": "Chosen:",
+  "wizard.add_loan.find_borrower": "Find the borrower in the catalog",
+  "wizard.add_loan.purpose": "Purpose",
+  "wizard.add_loan.goes_out": "Goes out on",
+  "wizard.add_loan.due_back": "Due back on",
+  "wizard.add_loan.items_aria": "Items on this loan",
+  "wizard.add_loan.remove": "Remove",
+  "wizard.add_loan.find_item": "Find an item to add",
+  "wizard.add_loan.value": "Value",
+  "wizard.add_loan.value_help": "Numbers only, like 2500.00",
+  "wizard.add_loan.currency": "Currency",
+  "wizard.add_loan.currency_help": "Three letters, like USD",
+  "wizard.add_loan.insurance": "Insurance",
+  "wizard.add_loan.insurance_help": "Who insures it, the policy and the cover.",
+  "wizard.add_loan.conditions": "Conditions",
+  "wizard.add_loan.authorised_by": "Authorised by",
+  "wizard.add_loan.authorised_help": "Who approved the loan, if it has been approved.",
+  "wizard.add_loan.number": "Loan number",
+  "wizard.team.title": "Add a team member",
+  "wizard.team.no_rights":
+    "Only system managers and site managers can add people. Ask one of them.",
+  "wizard.team.save_again": "Thanks. Now choose Save again.",
+  "wizard.team.lead":
+    "Who they are, what they will do and where. You can stop and pick it up later. Saving asks you to enter your password again.",
+  "wizard.team.new_or_existing": "Is this someone new or someone already here?",
+  "wizard.team.email": "Their email address",
+  "wizard.team.who": "Who?",
+  "wizard.team.job": "Their job",
+  "wizard.team.can": "They will be able to: {list}.",
+  "wizard.team.cannot": "They will not be able to: {list}.",
+  "wizard.team.nothing_yet": "nothing yet",
+  "wizard.team.nothing_listed": "nothing listed",
+  "wizard.team.site": "Site",
+  "wizard.team.back_to_people": "Back to people",
 });

@@ -8,8 +8,7 @@
  */
 import { RapidEntry } from "../records/RapidEntry";
 import { lazy, Suspense, type ReactNode } from "react";
-import { t } from "../i18n";
-import { useOutletContext, useParams } from "react-router";
+import { useOutletContext, useParams, useSearchParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";
 import { BatchUpload } from "../records/BatchUpload";
@@ -20,6 +19,9 @@ import { DataCleaning } from "../authorities/DataCleaning";
 import { LinkNames } from "../authorities/LinkNames";
 import { UnfinishedWizards } from "../wizard/UnfinishedWizards";
 import { AddPerson } from "../wizard/AddPerson";
+import { AddItem } from "../wizard/AddItem";
+import { AddLoan } from "../wizard/AddLoan";
+import { AddTeamMember } from "../wizard/AddTeamMember";
 import { Reports } from "../reports/Reports";
 import { SetList, SetScreen } from "../sets/Sets";
 import { QuickCapture } from "../records/QuickCapture";
@@ -31,6 +33,7 @@ import { isId } from "../shares/model";
 import { SharedItemScreen, SharedWithSite } from "../shares/SharedWithSite";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
+import { t } from "../i18n";
 import styles from "./Frame.module.css";
 
 function SiteGuard(props: {
@@ -233,6 +236,24 @@ export function SiteQuickCapture() {
   );
 }
 
+const MoveByScanning = lazy(() => import("../storage/MoveByScanning"));
+
+/** `/sites/:siteId/move-by-scanning`: move an item or box by scanning (T-145d). */
+export function SiteMoveByScanning() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <>
+          <h1 className={styles.pageTitle}>{t("scan_move.title")}</h1>
+          <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+            <MoveByScanning key={site.siteId} siteId={site.siteId} />
+          </Suspense>
+        </>
+      )}
+    />
+  );
+}
+
 /** `/sites/:siteId/data-cleaning`: LC terms with no URI and link labels that differ (T-138e1). */
 export function SiteDataCleaning() {
   return (
@@ -269,6 +290,41 @@ export function SiteWizards() {
 /** `/sites/:siteId/wizards/add-person`: the "Add a person" wizard (T-138g). */
 export function SiteAddPerson() {
   return <SiteGuard render={(site) => <AddPerson key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/wizards/add-item`: the "Catalog an item" wizard (T-180). */
+export function SiteAddItem() {
+  return <SiteGuard render={(site) => <AddItem key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/wizards/add-loan`: the "Lend an item" wizard (T-184). */
+export function SiteAddLoan() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-team-member`: the "Add a team member" wizard (T-187). */
+export function SiteAddTeamMember() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <AddTeamMember
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
+      )}
+    />
+  );
 }
 
 /** `/sites/:siteId/authorities/:recordId`: one authority and the records that use it. */

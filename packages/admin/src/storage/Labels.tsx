@@ -9,6 +9,7 @@ import { apiFile, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
+import { t } from "../i18n";
 
 /** The stocks the server offers (label-pdf.ts's LABEL_STOCKS), with labels a sheet. */
 export const LABEL_STOCKS: readonly {
@@ -38,6 +39,7 @@ export function LabelPrinter(props: {
   const [start, setStart] = useState("1");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [qr, setQr] = useState(false);
   const count = props.locationIds.length + props.recordIds.length;
   const perSheet = LABEL_STOCKS.find((s) => s.id === stock)?.perSheet ?? 30;
 
@@ -66,6 +68,7 @@ export function LabelPrinter(props: {
             start: first,
             locationIds: props.locationIds,
             recordIds: props.recordIds,
+            ...(qr && props.recordIds.length > 0 ? { qr: true } : {}),
           },
         },
       });
@@ -104,6 +107,22 @@ export function LabelPrinter(props: {
         maxLength={2}
         help={`1 is the top left, counting across then down (1 to ${String(perSheet)}), so a part-used sheet can be finished.`}
       />
+      {props.recordIds.length === 0 ? null : (
+        <p>
+          <label>
+            <input
+              type="checkbox"
+              checked={qr}
+              onChange={(e) => {
+                setQr(e.currentTarget.checked);
+              }}
+            />{" "}
+            {t("labels.qr")}
+          </label>
+          <br />
+          <span className={styles.meta}>{t("labels.qr_help")}</span>
+        </p>
+      )}
       <div className={styles.actions}>
         <Button variant="primary" onPress={() => void print()} isDisabled={busy || count === 0}>
           {count === 1 ? "Download the label (PDF)" : `Download ${String(count)} labels (PDF)`}

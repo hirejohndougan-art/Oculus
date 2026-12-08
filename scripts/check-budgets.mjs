@@ -35,7 +35,11 @@ export const BUDGETS = {
   // batch S2 adds the reading room, intake and exit, existing-scan and icon
   // picker screens (about 12 KB), and the builders running today add more
   // screens; the admin stays a cached browser download, never host work.
-  adminJsGzipBytes: 540 * 1024,
+  // Raised to 570 KB (J1 review, 2026-12-08 14:00 CT): round 2's screens
+  // (scan moves, category icons, the catalog, loan and team wizards, import,
+  // reading room) and the English catalog's words reached 542 KB; Spanish
+  // (T-139b) adds its own catalog next. Every new screen is a lazy chunk.
+  adminJsGzipBytes: 570 * 1024,
   adminCssGzipBytes: 12 * 1024,
   // 2026-12-07: the artifact icons' drawings, all 1,100 (103 KB, D-294).
   adminIconsGzipBytes: 112 * 1024,

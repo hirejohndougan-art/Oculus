@@ -95,7 +95,7 @@
  * - `GET /api/sites/:id/search`: the site's search and sharing settings
  *   (T-088c1, D-169), `{ settings: { indexing, description }, version }`
  *   (the defaults and version 0 before any), with `ETag: "v<version>"`.
- * - `PUT /api/sites/:id/search` `{ indexing, description }` (with
+ * - `PUT /api/sites/:id/search` `{ indexing, description, categoryIcons? }` (with
  *   `If-None-Match: *` the first time, else `If-Match: "v<version>"`):
  *   saves them, live at once (not part of the design draft).
  *
@@ -535,7 +535,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["indexing", "description"], reply);
+        const extra = onlyKeys(body, ["indexing", "description", "categoryIcons"], reply);
         if (extra) return extra;
         const result = await service.saveSiteSearch(context, request.params.id ?? "", body, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),

@@ -81,6 +81,7 @@ beforeAll(async () => {
       db: w.db,
       service,
       log: () => undefined,
+      toolSetting: { publicOrigin: () => "https://archive.example.org" },
       rateLimits: { write: 10_000, read: 10_000 },
     }),
   });
@@ -347,6 +348,22 @@ describe("storage over the staff API (T-133b)", () => {
     // An attachment, sent as bytes to save (file-replies.ts), named as a PDF.
     expect(String(sheet.headers["content-disposition"])).toContain("attachment");
     expect(String(sheet.headers["content-disposition"])).toContain("labels.pdf");
+    // A QR code on item labels (T-166): the same labels, a larger sheet, nothing else changes.
+    const withQr = await send("/api/storage/labels", {
+      as: "reader",
+      method: "POST",
+      body: { labels: { ...labels, recordIds: [at("letters")], qr: true } },
+    });
+    expect(withQr.status).toBe(200);
+    expect(Number(withQr.headers["content-length"])).toBeGreaterThan(
+      Number(sheet.headers["content-length"]),
+    );
+    const badQr = await send("/api/storage/labels", {
+      as: "reader",
+      method: "POST",
+      body: { labels: { ...labels, qr: "yes" } },
+    });
+    expect(badQr.status).toBe(422);
     // The far site's clock is out of the reader's sight: like a missing record.
     const far = await send("/api/storage/labels", {
       as: "reader",

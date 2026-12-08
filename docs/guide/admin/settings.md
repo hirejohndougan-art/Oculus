@@ -141,7 +141,7 @@ The background job makes the backups a system manager sets up in System settings
 | Setting | What it is |
 |---|---|
 | `OCULUS_BACKUP_DATABASE_URL` | The table owner's connection, used only by the backup's own tools (pg_dump reads every table and sequence, which the writer role can't). Unset: `OCULUS_UPDATE_MIGRATE_DATABASE_URL` is used if set; with neither, backups don't run and the tab says so. Never the writer's URL. |
-| `OCULUS_BACKUP_DIR` | Where backups are kept; default `~/oculus-backups` (the folder `update.sh` uses). An absolute path, outside `public_html` and every web folder, outside the files folder and Oculus's own folder, private to the account (made `0700`; refused if others can read it, or if it is a link). |
+| `OCULUS_BACKUP_DIR` | Where backups are kept; default `~/oculus-backups` (the folder `update.sh` uses). An absolute path, outside `public_html` and every web folder, outside the files folder and Oculus's own folder, private to the account (made `0700`; refused if others can read it, or if it is a link). Give each install on an account (the live site, a staging copy) its own folder: the first install to use a folder marks it with a small `.oculus-backup-owner` file, and any other install that points at it is refused (`folder_shared`), because its clean-up would delete the other's backups. |
 
 Backups need `pg_dump` as new as the database server (D-271). A full backup also needs free space for every stored file: the tab works out the size before it runs.
 

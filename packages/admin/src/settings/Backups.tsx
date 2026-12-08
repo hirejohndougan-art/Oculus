@@ -117,6 +117,8 @@ export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
   folder_not_owned: "The backup folder belongs to another account on the server.",
   folder_open:
     "Others on the server can read or change the backup folder. Make it private (chmod 700).",
+  folder_shared:
+    "Another Oculus install on this account already uses this backup folder, and two installs sharing one would delete each other's backups. Give each install its own folder with OCULUS_BACKUP_DIR (a staging copy needs its own).",
   folder_unusable: "The backup folder can't be made or read.",
   not_enough_space: "There wasn't enough free space on the disk for the backup.",
   failed: "The backup failed.",

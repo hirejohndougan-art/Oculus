@@ -440,6 +440,26 @@ describe("the layout", () => {
     ).not.toContain("<script");
   });
 
+  it("shows the icon the site chose for a browse category, else the guess from the name (T-124i)", () => {
+    const facets = {
+      types: [
+        { value: "image", count: 12 },
+        { value: "letter", count: 2 },
+      ],
+      subjects: [],
+      decades: [],
+    };
+    const plain = lookOf(stored({ siteName: "DHS Archives" }), false);
+    const chosen = {
+      ...plain,
+      search: { ...plain.search, categoryIcons: { image: "archive-box" } },
+    } as typeof plain;
+    const body = defaultHomePage(chosen, { recent: [], facets }).body;
+    expect(body).toContain("/site/artifact-icons/archive-box.svg");
+    const guessed = defaultHomePage(plain, { recent: [], facets }).body;
+    expect(guessed).not.toContain("/site/artifact-icons/archive-box.svg");
+  });
+
   it("lays the home page out like the mockup from what is public: hero, types, picture cards, decades (T-113)", () => {
     const look = lookOf(stored({ siteName: "DHS Archives" }), false);
     const page = defaultHomePage(look, {

@@ -30,8 +30,16 @@
  * every run fails with `no_tools` or `tools_too_old`, which the Problems
  * list and the tab show with the host's own backups as the way out.
  */
-import { randomBytes } from "node:crypto";
-import { lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  closeSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeSync,
+} from "node:fs";
 import { lstat, readdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -43,6 +51,7 @@ import {
   FullBackupError,
   backupFileName,
   backupsBeyond,
+  failedBackupFileNames,
   beatBackupRun,
   claimBackupRun,
   finishBackupRun,
@@ -80,6 +89,7 @@ export type BackupFolderProblem =
   | "folder_not_folder"
   | "folder_not_owned"
   | "folder_open"
+  | "folder_shared"
   | "folder_unusable";
 
 export interface BackupPlace {
@@ -171,10 +181,80 @@ export function backupPlace(
     if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) {
       return { problem: "folder_open", dir };
     }
-    return { dir: realpathSync(dir) };
+    const kept = realpathSync(dir);
+    // Two installs on one account must not share a folder: one's clean-up
+    // would delete the other's files (S-392). The folder is marked with the
+    // first install to use it; the Backups tab only reads the mark.
+    const id = backupOwnerId(env);
+    if (id !== "" && ownerOf(kept, id, options.make !== false) === "other") {
+      return { problem: "folder_shared", dir };
+    }
+    return { dir: kept };
   } catch {
     return { problem: "folder_unusable", dir };
   }
+}
+
+/** The file in the backup folder that names the install the folder belongs to (S-392). */
+export const OWNER_MARKER = ".oculus-backup-owner";
+
+/**
+ * Who this install is for its backup folder (S-392): a short hash of the
+ * database the backups are made from (host, port, name; never the user or
+ * password), so a staging copy on another database is not taken for the
+ * live site. Empty when no connection is set (no backup runs then).
+ */
+export function backupOwnerId(env: Readonly<Record<string, string | undefined>>): string {
+  const url = backupConnectionFromEnv(env);
+  if (url === undefined) return "";
+  let key: string;
+  try {
+    const u = new URL(url);
+    key = `${u.hostname.toLowerCase()}:${u.port === "" ? "5432" : u.port}${u.pathname}`;
+  } catch {
+    return "";
+  }
+  return createHash("sha256").update(key).digest("hex").slice(0, 16);
+}
+
+/**
+ * Whether the folder's marker names another install ("other"), this one
+ * ("mine") or nobody yet. With `claim`, a folder with no marker is marked
+ * as this install's. A marker that can't be read as one counts as none.
+ */
+function ownerOf(dir: string, id: string, claim: boolean): "mine" | "other" | "none" {
+  const path = join(dir, OWNER_MARKER);
+  let rewrite = false;
+  try {
+    const stat = lstatSync(path);
+    // A link or a folder in its place is never written through.
+    if (!stat.isFile()) return "none";
+    rewrite = true;
+    if (stat.size <= 512) {
+      const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+      const named = (parsed as { install?: unknown } | null)?.install;
+      if (typeof named === "string" && /^[0-9a-f]{16}$/.test(named)) {
+        return named === id ? "mine" : "other";
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !(error instanceof SyntaxError)) {
+      return "none";
+    }
+  }
+  if (claim) {
+    try {
+      const fd = openSync(path, rewrite ? "w" : "wx", 0o600);
+      try {
+        writeSync(fd, `${JSON.stringify({ install: id })}\n`);
+      } finally {
+        closeSync(fd);
+      }
+    } catch {
+      // Another install claimed it first, or the folder can't be written: the next check says.
+    }
+  }
+  return "none";
 }
 
 /** The configuration as the Backups tab shows it. */
@@ -359,6 +439,7 @@ export async function runDueBackup(
     try {
       await removeLeftovers(place.dir);
       await adoptUnrecorded(db, place.dir, report);
+      await removeFailedFiles(db, place.dir, report);
       // The file's name goes on the run first, so a file a killed process
       // put in place is adopted by exactly this run (S-228).
       if (!(await planBackupFile(db, run.id, name))) giveUp();
@@ -440,6 +521,42 @@ export async function adoptUnrecorded(
     }
   }
   return adopted;
+}
+
+/**
+ * Removes the file of a run recorded as failed that had named it (S-392):
+ * a file put in place just before the failure belongs to no run and is
+ * never adopted, so it would sit in the folder and the disk quota. Only the
+ * name the failed run planned, a plain file (never a link) directly in the
+ * folder, not changed in the last minute. Returns how many were removed.
+ */
+export async function removeFailedFiles(
+  db: Database,
+  dir: string,
+  report: (code: string) => void,
+  now = Date.now(),
+): Promise<number> {
+  let runs: Awaited<ReturnType<typeof failedBackupFileNames>>;
+  try {
+    runs = await failedBackupFileNames(db);
+  } catch {
+    report("cleanup_failed");
+    return 0;
+  }
+  let removed = 0;
+  for (const run of runs) {
+    const path = await keptBackupPath(dir, run.fileName);
+    if (path === undefined) continue;
+    try {
+      const stat = await lstat(path);
+      if (!stat.isFile() || now - stat.mtimeMs < 60_000) continue;
+      await unlink(path);
+      removed++;
+    } catch {
+      report("cleanup_failed");
+    }
+  }
+  return removed;
 }
 
 /** Temporary files a backup leaves only when its process is killed: `.oculus-….partial` or `.database`. */
