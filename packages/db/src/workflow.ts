@@ -890,7 +890,8 @@ export async function effectiveEntries(
  * The records whose public output can depend on the record (S-020): every
  * record below it (units filed under it, at any depth) and every digital
  * asset representing it or one of those, with whether each is published
- * now. Read without locks, in the caller's transaction; the record itself
+ * now. Items (objects) filed in a unit are not listed: they inherit nothing
+ * from it (D-373). Read without locks, in the caller's transaction; the record itself
  * is not listed.
  */
 export async function recordDependents(
@@ -905,7 +906,7 @@ export async function recordDependents(
       UNION
       SELECT r.id FROM public.records r
       JOIN down ON r.organization_id = ${organizationId}::uuid
-               AND (r.parent_id = down.id OR r.represents_id = down.id)
+               AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
     )
     SELECT r.id::text AS id, r.workflow_state = 'published' AS published
     FROM public.records r
@@ -933,7 +934,7 @@ export async function hasPublishedDependent(
       UNION
       SELECT r.id, r.workflow_state = 'published' FROM public.records r
       JOIN down ON r.organization_id = ${organizationId}::uuid
-               AND (r.parent_id = down.id OR r.represents_id = down.id)
+               AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
     )
     SELECT EXISTS (SELECT 1 FROM down WHERE published AND id <> ${recordId}::uuid) AS found`);
   return rows[0]?.found === true;

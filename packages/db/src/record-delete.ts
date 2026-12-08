@@ -210,7 +210,7 @@ export async function deleteRecord(
         issue(
           ["recordId"],
           "has_children",
-          `${String(uses?.children)} archival unit(s) are filed under this one. Move or delete them first.`,
+          `${String(uses?.children)} archival unit(s) or item(s) are filed under this one. Move or delete them first.`,
         ),
       );
     }

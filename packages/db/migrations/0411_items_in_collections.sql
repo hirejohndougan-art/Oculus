@@ -39,31 +39,39 @@ DECLARE
   parent_kind text;
   parent_level text;
 BEGIN
+  -- The organization's arrangement lock first (0006, D-065), so filing an
+  -- item and a level change of its unit can't pass each other's checks; a
+  -- second statement under Read Committed then sees what committed.
   IF NEW.kind = 'object' AND NEW.parent_id IS NOT NULL
-     AND (TG_OP = 'INSERT' OR NEW.parent_id IS DISTINCT FROM OLD.parent_id) THEN
+     AND (TG_OP = 'INSERT' OR NEW.parent_id IS DISTINCT FROM OLD.parent_id
+          OR NEW.kind IS DISTINCT FROM OLD.kind) THEN
+    PERFORM public.arrangement_lock(NEW.organization_id);
     SELECT kind, level INTO parent_kind, parent_level FROM public.records
     WHERE organization_id = NEW.organization_id AND id = NEW.parent_id
-    FOR KEY SHARE;
+    FOR SHARE;
     IF parent_kind IS DISTINCT FROM 'archival_unit' OR parent_level = 'item' THEN
       RAISE EXCEPTION 'An item can be filed only in an archival unit that isn''t an item.'
         USING ERRCODE = 'integrity_constraint_violation',
               CONSTRAINT = 'records_item_collection';
     END IF;
   END IF;
-  IF TG_OP = 'UPDATE' AND NEW.kind = 'archival_unit' AND NEW.level = 'item'
-     AND OLD.level IS DISTINCT FROM 'item'
-     AND EXISTS (SELECT 1 FROM public.records r
-                 WHERE r.organization_id = NEW.organization_id AND r.parent_id = NEW.id
-                   AND r.kind = 'object') THEN
-    RAISE EXCEPTION 'Items are filed in this unit, so it can''t become an item.'
-      USING ERRCODE = 'integrity_constraint_violation',
-            CONSTRAINT = 'records_item_collection';
+  IF TG_OP = 'UPDATE'
+     AND (NEW.kind IS DISTINCT FROM 'archival_unit' OR NEW.level = 'item')
+     AND (OLD.kind IS DISTINCT FROM NEW.kind OR OLD.level IS DISTINCT FROM NEW.level) THEN
+    PERFORM public.arrangement_lock(NEW.organization_id);
+    IF EXISTS (SELECT 1 FROM public.records r
+               WHERE r.organization_id = NEW.organization_id AND r.parent_id = NEW.id
+                 AND r.kind = 'object') THEN
+      RAISE EXCEPTION 'Items are filed in this unit, so it can''t become an item.'
+        USING ERRCODE = 'integrity_constraint_violation',
+              CONSTRAINT = 'records_item_collection';
+    END IF;
   END IF;
   RETURN NEW;
 END
 $$;
 
 CREATE TRIGGER records_item_collection_guard
-  BEFORE INSERT OR UPDATE OF parent_id, level ON public.records
+  BEFORE INSERT OR UPDATE OF parent_id, level, kind ON public.records
   FOR EACH ROW EXECUTE FUNCTION public.records_item_collection_guard();
 ALTER TABLE public.records ENABLE ALWAYS TRIGGER records_item_collection_guard;

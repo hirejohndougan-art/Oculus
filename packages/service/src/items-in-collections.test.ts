@@ -24,6 +24,7 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  recordDependents,
   sql,
   type Database,
   type Queryable,
@@ -423,5 +424,19 @@ describe("an item filed in one collection (S-373a)", () => {
     ok(await file(w, w.cataloger, w.object, w.seriesB));
     expect((await service.readRecord(at(w, scoped), w.object)).ok).toBe(false);
     expect((await service.readRecord(at(w, scoped), picture)).ok).toBe(false);
+  });
+
+  it("doesn't count filed items as records that inherit from their collection", async () => {
+    await ready();
+    const w = await world();
+    ok(await file(w, w.cataloger, w.object, w.collection));
+    const picture = await scan(w, w.object);
+    const below = await recordDependents(s.owner, w.org, w.collection);
+    expect(below.map((d) => d.id)).not.toContain(w.object);
+    expect(below.map((d) => d.id)).not.toContain(picture);
+    // The item's own scans still depend on the item.
+    expect((await recordDependents(s.owner, w.org, w.object)).map((d) => d.id)).toEqual([
+      picture,
+    ]);
   });
 });
