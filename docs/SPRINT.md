@@ -216,9 +216,10 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| migration 0394, D-357, S-355 to S-356 | E4 (2026-12-07) | T-147c2 (0394 if needed; D-357: batch add to or take from a collection, box, subject or exhibit); S-355 to S-356 follow-ups or questions for John |
-| D-358 | E3 (2026-12-07) | T-152a to T-152c (D-358: the printable finding aid) |
-| S-353 to S-354 | E3 (2026-12-07) | T-168b2 (D-354 amended, no new decision, no migration); S-353 to S-354 follow-ups or questions for John |
+| D-357, S-355 (used; migration 0394 released, unused), S-356 to S-357 | E4 (2026-12-07) | T-147c2 (0394 if needed; D-357: batch add to or take from a collection, box, subject or exhibit); S-355 to S-357 follow-ups or questions for John (S-355 filed; S-356 to S-357 for S-355 and T-147c2c) |
+| D-359 | E3 (2026-12-07) | T-162c1 (D-359: the sync plan, if D-346 needs more than an amendment) |
+| D-358 | E3 (2026-12-07; used, merged) | T-152a to T-152c (D-358: the printable finding aid) |
+| S-353 (S-354 released, unused) | E3 (2026-12-07; used, merged) | T-168b2 (D-354 amended, no new decision, no migration); S-353 filed by T-152b |
 | D-356, S-351 to S-352 | E2 (2026-12-07) | T-141a (D-356: byte ranges for recordings, and the play read); S-351 to S-352 follow-ups or questions for John |
 | migration 0393 | E1 (2026-12-07) | S-312 (0393: a deaccessioned record's parts and scans; D-339 amended, no new decision) |
 | S-350 | U2 (2026-12-07; filed) | CI's gate on main fails: ESLint out of memory (found by S-345) |

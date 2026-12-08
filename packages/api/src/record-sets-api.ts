@@ -19,16 +19,28 @@
  * `POST /api/sets/:id/batch-file/preview` `{ action: "file" | "take", collectionId, after? }`
  * and `POST /api/sets/:id/batch-file/apply` `{ action, collectionId, records, reason? }`;
  * undone with `…/batch-edit/undo` (each step is an ordinary restore).
+ * Batch moving into a box or out of one (T-147c2b):
+ * `POST /api/sets/:id/batch-box/preview` `{ action: "into" | "out", containerId, after? }`
+ * and `POST /api/sets/:id/batch-box/apply`
+ * `{ action, containerId, to?, movedOn, position?, records: [id], reason? }`.
+ * Batch adding to or taking from an exhibition (T-147c2c):
+ * `POST /api/sets/:id/batch-exhibition/preview` `{ action: "add" | "take", exhibitionId, after? }`
+ * (with the exhibition's `version`) and `POST /api/sets/:id/batch-exhibition/apply`
+ * `{ action, exhibitionId, expectedVersion, records: [id] }` (one save of the exhibition).
  *
  * STAFF ONLY. Every value in a reply is data.
  */
 import type { RecordService } from "@oculus/service";
 import {
+  applyBatchBox,
   applyBatchEdit,
   applyBatchFile,
+  applyBatchShow,
   applyBatchState,
+  previewBatchBox,
   previewBatchEdit,
   previewBatchFile,
+  previewBatchShow,
   previewBatchState,
   undoBatchEdit,
 } from "./record-batch.js";
@@ -148,6 +160,41 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
     ).map(([step, bucket, work]): OculusRoute => ({
       method: "POST",
       path: `/api/sets/:id/batch-file/${step}`,
+      handler: signedIn(bucket, true, async (request, reply, { context }) => {
+        const result = await work(service, context, request.params.id ?? "", objectBody(request));
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    })),
+    ...(
+      [
+        // A preview reads the set, the storage and up to ten records' whereabouts.
+        ["preview", "write", previewBatchBox],
+        ["apply", "write", applyBatchBox],
+      ] as const
+    ).map(([step, bucket, work]): OculusRoute => ({
+      method: "POST",
+      path: `/api/sets/:id/batch-box/${step}`,
+      handler: signedIn(bucket, true, async (request, reply, { context }) => {
+        const result = await work(service, context, request.params.id ?? "", objectBody(request));
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    })),
+    ...(
+      [
+        ["preview", "write", previewBatchShow],
+        ["apply", "write", applyBatchShow],
+      ] as const
+    ).map(([step, bucket, work]): OculusRoute => ({
+      method: "POST",
+      path: `/api/sets/:id/batch-exhibition/${step}`,
       handler: signedIn(bucket, true, async (request, reply, { context }) => {
         const result = await work(service, context, request.params.id ?? "", objectBody(request));
         if (!result.ok) {

@@ -4,6 +4,7 @@
 // whole tree they may view, staff-only values marked audience="internal".
 // Every record is invented.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,6 +25,11 @@ import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
+import {
+  FINDING_AID_PDF_CACHE_BYTES,
+  FINDING_AID_PDF_CACHE_ENTRIES,
+  FindingAidPdfCache,
+} from "./public-api.js";
 import {
   actorOf,
   field,
@@ -786,4 +792,139 @@ describe("containers in EAD (T-133e1, D-290)", () => {
     // The public file never gets them: its export path passes no containers, and core
     // refuses any (ead-export.test.ts). The public route is braked by now in this file.
   }, 60_000);
+});
+
+describe("GET /records/:id/finding-aid.pdf (T-152b)", () => {
+  function textOf(pdf: Buffer): string {
+    const raw = pdf.toString("latin1");
+    const out: string[] = [];
+    for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+      const body = Buffer.from(m[1] ?? "", "latin1");
+      let text: string;
+      try {
+        text = inflateSync(body).toString("latin1");
+      } catch {
+        text = body.toString("latin1");
+      }
+      for (const h of text.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+        out.push(new TextDecoder("windows-1252").decode(Buffer.from(h[1] ?? "", "hex")));
+      }
+    }
+    return out.join("\n");
+  }
+
+  it("gives the published unit and the published units below it as a PDF, public values only", async () => {
+    const reply = await get("127.0.0.1", `/records/${id("fonds")}/finding-aid.pdf`);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-disposition"]).toContain("attachment");
+    expect(reply.headers["content-disposition"]).toContain("finding-aid.pdf");
+    expect(reply.headers["x-content-type-options"]).toBe("nosniff");
+    expect(reply.rawPayload.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const text = textOf(reply.rawPayload);
+    for (const name of ["fonds", "series", "file"]) expect(text).toContain(`Invented ${name}`);
+    expect(text).toContain("Container list");
+    expect(text).not.toContain("draftfile");
+    expect(text).not.toContain("Invented hidden");
+    expect(text).not.toContain("STAFF");
+    expect(text).not.toContain("Staff only");
+    // Asked again, the same bytes (kept until the collection changes).
+    const again = await get("127.0.0.1", `/records/${id("fonds")}/finding-aid.pdf`);
+    expect(again.rawPayload.equals(reply.rawPayload)).toBe(true);
+  });
+
+  it("answers a draft, an unknown record, a query or the admin host as the unknown path's 404", async () => {
+    const unknown = await get("127.0.0.1", "/no-such-path");
+    for (const url of [
+      `/records/${id("draftfonds")}/finding-aid.pdf`,
+      `/records/${id("draftfile")}/finding-aid.pdf`,
+      `/records/${newRecordId()}/finding-aid.pdf`,
+      "/records/not-an-id/finding-aid.pdf",
+      `/records/${id("fonds")}/finding-aid.pdf?version=staff`,
+    ]) {
+      const reply = await get("127.0.0.1", url);
+      expect([url, reply.statusCode, reply.body]).toEqual([url, 404, unknown.body]);
+    }
+    const admin = await get("localhost", `/records/${id("fonds")}/finding-aid.pdf`);
+    expect(admin.statusCode).toBe(404);
+  });
+
+  it("shares the EAD download's brake", async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      codes.push(
+        (await get("127.0.0.1", `/records/${id("file")}/finding-aid.pdf`, undefined, "10.9.9.10"))
+          .statusCode,
+      );
+    }
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429]);
+  }, 60_000);
+});
+
+describe("FindingAidPdfCache (T-152b)", () => {
+  it("keeps at most its entries and bytes, the least recently used dropped first", () => {
+    const cache = new FindingAidPdfCache();
+    for (let i = 0; i < FINDING_AID_PDF_CACHE_ENTRIES; i += 1) {
+      cache.set(`k${String(i)}`, new Uint8Array(10));
+    }
+    expect(cache.get("k0")).toBeDefined();
+    cache.set("one more", new Uint8Array(10));
+    expect(cache.size).toBe(FINDING_AID_PDF_CACHE_ENTRIES);
+    expect(cache.get("k0")).toBeDefined();
+    expect(cache.get("k1")).toBeUndefined();
+    cache.set("big", new Uint8Array(FINDING_AID_PDF_CACHE_BYTES + 1));
+    expect(cache.get("big")).toBeUndefined();
+    cache.set("half", new Uint8Array(FINDING_AID_PDF_CACHE_BYTES - 5));
+    expect(cache.get("half")).toBeDefined();
+    expect(cache.size).toBe(1);
+  });
+});
+
+describe("GET /api/records/:id/finding-aid.pdf for staff (T-152c)", () => {
+  // Its own session: staff exports are braked per session.
+  let token = "";
+  beforeAll(async () => {
+    token = (await fullSession(w.db, w.cataloger, w.a)).token;
+  });
+  function textOf(pdf: Buffer): string {
+    const raw = pdf.toString("latin1");
+    const out: string[] = [];
+    for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+      const body = Buffer.from(m[1] ?? "", "latin1");
+      let text: string;
+      try {
+        text = inflateSync(body).toString("latin1");
+      } catch {
+        text = body.toString("latin1");
+      }
+      for (const h of text.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+        out.push(new TextDecoder("windows-1252").decode(Buffer.from(h[1] ?? "", "hex")));
+      }
+    }
+    return out.join("\n");
+  }
+
+  it("gives the whole tree with staff-only parts marked", async () => {
+    const reply = await get("localhost", `/api/records/${id("fonds")}/finding-aid.pdf`, token);
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers["content-disposition"]).toContain("attachment");
+    expect(reply.rawPayload.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    const text = textOf(reply.rawPayload);
+    expect(text).toContain("For staff:");
+    for (const name of ["fonds", "series", "file", "draftfile", "hidden"]) {
+      expect(text).toContain(`Invented ${name}`);
+    }
+    expect(text).toContain("STAFF appraisal of fonds.");
+    expect(text).toContain("Staff only");
+  });
+
+  it("refuses someone who can't view the unit, and the signed out", async () => {
+    for (const who of [tokens.other, tokens.stranger]) {
+      const reply = await get("localhost", `/api/records/${id("fonds")}/finding-aid.pdf`, who);
+      expect(reply.statusCode).toBeGreaterThanOrEqual(403);
+      expect(reply.rawPayload.subarray(0, 5).toString("latin1")).not.toBe("%PDF-");
+      expect(reply.body).not.toContain("Invented");
+    }
+    const signedOut = await get("localhost", `/api/records/${id("fonds")}/finding-aid.pdf`);
+    expect(signedOut.statusCode).toBe(401);
+  });
 });

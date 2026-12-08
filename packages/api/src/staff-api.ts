@@ -332,6 +332,10 @@ export const RECORD_SET_ROUTES = Object.freeze([
   { method: "POST", path: "/api/sets/:id/batch-state/apply" },
   { method: "POST", path: "/api/sets/:id/batch-file/preview" },
   { method: "POST", path: "/api/sets/:id/batch-file/apply" },
+  { method: "POST", path: "/api/sets/:id/batch-box/preview" },
+  { method: "POST", path: "/api/sets/:id/batch-box/apply" },
+  { method: "POST", path: "/api/sets/:id/batch-exhibition/preview" },
+  { method: "POST", path: "/api/sets/:id/batch-exhibition/apply" },
 ] as const);
 
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
@@ -357,6 +361,7 @@ export const EXIT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/exits/:id" },
   { method: "PUT", path: "/api/exits/:id" },
   { method: "GET", path: "/api/exits/:id/history" },
+  { method: "POST", path: "/api/exits/:id/moves" },
   { method: "GET", path: "/api/records/:id/exits" },
 ] as const);
 
@@ -2768,6 +2773,31 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           body: bytes,
           size: bytes.byteLength,
           mediaType: "application/xml",
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
+      }),
+    },
+    {
+      // The same finding aid as a printable PDF for staff (T-152c, D-358):
+      // staff-only parts marked "Staff only", box and folder numbers drawn.
+      // Shares the EAD export's brake and its count of exports running.
+      method: "GET",
+      path: "/api/records/:id/finding-aid.pdf",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.printFindingAid>>;
+        try {
+          result = await service.printFindingAid(context, recordId(request));
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        return fileReply({
+          body: result.value.pdf,
+          size: result.value.pdf.byteLength,
+          mediaType: "application/pdf",
           fileName: result.value.fileName,
           disposition: "attachment",
         });
