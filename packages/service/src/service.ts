@@ -5878,18 +5878,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             // may view; who it names only when on a site the report reads.
             const byId = new Map(read.value.records.map((r) => [r.recordId as string, r]));
             const { readReportEvents } = await import("@oculus/db/on-demand");
-            const found = await readReportEvents(
-              tx,
-              org,
-              [...byId.keys()],
-              sites as "all" | readonly string[],
-              MAX_REPORT_ROWS,
-            );
+            const found = await readReportEvents(tx, org, [...byId.keys()], sites, MAX_REPORT_ROWS);
             eventsCut = found.more;
             rows = found.events.flatMap((e): ReportRecord[] => {
               const record = byId.get(e.recordId);
-              const ev = e.definition as Record<string, unknown>;
-              if (record === undefined || typeof ev !== "object" || ev === null) return [];
+              const raw: unknown = e.definition;
+              if (record === undefined || typeof raw !== "object" || raw === null) return [];
+              const ev = raw as Record<string, unknown>;
               const text = (v: unknown) => (typeof v === "string" ? v : "");
               const type = text(ev.type);
               return [
