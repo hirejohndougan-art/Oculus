@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 03:40 CT — O1 — S-317 End password-only sessions when the rule narrows
+- Result: merged, not reviewed (branch autopilot/S-317)
+- What changed: migration 0412: saving a sign-in rule that no longer lets someone in with the password alone ends, in the same transaction, every session whose sign-in or latest re-entry was by the password alone for those people (writer role included); a switch copy of such a session is refused once the rule narrows. Sign-in rules screen and admin guide say so; trigger lists in two tests updated.
+- Decisions: D-379
+- Review: independent subagent: safe; fixed the decision's deadlock note and a test assertion; accepted the rare deadlock and the "set up a code elsewhere" gap (D-379).
+- Gate: targeted: typecheck; second-factor, sessions, permissions, sign-in API (password, move), fingerprints tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-318, then S-290 (O1).
+
 ## 2026-12-08 03:36 CT — O2 — S-226, S-228 Leftovers of a killed or cut-off backup
 - Result: merged, not reviewed (branch autopilot/S-228, with autopilot/S-226)
 - What changed: a new backup or restore workspace removes a killed run's day-old private folder (own names only, never links, own account); a backup that can't stamp its heartbeat for 7 minutes from its claim, or finds its run closed, aborts and is recorded `heartbeat_lost`; each run writes its file's name on its row before making it and later runs adopt a killed run's finished file by that name; the Backups tab explains `heartbeat_lost`.
