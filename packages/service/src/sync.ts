@@ -256,7 +256,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "unknown_record", "There is no such record in the set.");
         }
-        const name = typeof from === "string" ? from.slice(0, MAX_FROM) : "another install";
+        const name = cleanName(from);
         const reason = `Copied from ${name} (sync)`;
         if (create === true) {
           if (content === null) {
@@ -279,6 +279,8 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           if (set.ids.length >= MAX_SET_RECORDS) {
             return refusal(["copy"], "set_full", "The key's set holds as many records as it may.");
           }
+          const reach = outsideReach(content, set.ids, undefined);
+          if (reach !== undefined) return reach;
           const site = await siteFor(tx, org, content, set.ids);
           if (site === undefined) {
             return refusal(
@@ -289,6 +291,8 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           }
           const draft: Record<string, unknown> = { ...content };
           delete draft.id;
+          // The site doesn't travel (D-361): the one chosen here, never the peer's.
+          delete draft.siteId;
           const saved = await writers.create(
             tx,
             { organizationId: org, actor: who.actor, siteId: site },
@@ -300,7 +304,8 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
           // It joins the key's set, so the next run finds it agreed.
           const definition = {
             ...(set.set.definition as Record<string, unknown>),
-            recordIds: [...set.ids, recordId],
+            // Appended to the owner's list as it is, keeping its order.
+            recordIds: [...storedIds(set.set.definition), recordId],
           };
           await updateRecordSet(tx, org, set.set.id, {
             sharedSiteId: set.set.sharedSiteId as SiteId | null,
@@ -365,12 +370,13 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
             }),
           };
         }
-        const draft: Record<string, unknown> = {
-          ...content,
-          id: recordId,
-          // It stays on its site here: the site doesn't travel (D-361).
-          ...(place.siteId === null ? {} : { siteId: place.siteId }),
-        };
+        const reach = outsideReach(content, set.ids, place);
+        if (reach !== undefined) return reach;
+        const draft: Record<string, unknown> = { ...content, id: recordId };
+        // It stays on its site here: the site doesn't travel (D-361; review:
+        // a peer naming a site could move a record with none onto it).
+        delete draft.siteId;
+        if (place.siteId !== null) draft.siteId = place.siteId;
         const saved = await writers.update(
           tx,
           { organizationId: org, actor: who.actor, siteId: place.siteId },
@@ -535,4 +541,55 @@ async function siteFor(
     WHERE organization_id = ${org}::uuid AND id = ANY(${[...ids]}::uuid[]) AND site_id IS NOT NULL
     GROUP BY site_id ORDER BY count(*) DESC, min(id::text) LIMIT 1`);
   return row === undefined ? undefined : (row.site_id as SiteId);
+}
+
+/** The other install's name for the change log: no control characters, at most MAX_FROM code points. */
+function cleanName(from: unknown): string {
+  if (typeof from !== "string") return "another install";
+  const kept = Array.from(from)
+    .filter((ch) => {
+      const c = ch.codePointAt(0) ?? 0;
+      return c >= 32 && c !== 127 && !(c >= 0x80 && c <= 0x9f);
+    })
+    .slice(0, MAX_FROM)
+    .join("")
+    .trim();
+  return kept === "" ? "another install" : kept;
+}
+
+/** The set's stored record IDs in the owner's order (valid IDs only). */
+function storedIds(definition: unknown): RecordId[] {
+  const raw =
+    typeof definition === "object" && definition !== null
+      ? (definition as { recordIds?: unknown }).recordIds
+      : undefined;
+  return Array.isArray(raw) ? raw.filter((id): id is RecordId => isRecordId(id)) : [];
+}
+
+/**
+ * A copy may place its record only among the set's records (review of
+ * T-162c2b2): its parent and what it represents are records of the set, or
+ * what the record here already has. Links in fields are left to D-365's
+ * follow-up (S-368).
+ */
+function outsideReach(
+  content: object,
+  ids: readonly RecordId[],
+  here: { readonly parentId: string | null; readonly represents: string | null } | undefined,
+): ServiceRefusal | undefined {
+  for (const [key, current] of [
+    ["parentId", here?.parentId ?? null],
+    ["represents", here?.represents ?? null],
+  ] as const) {
+    const value = own(content, key);
+    if (value === undefined || value === null || value === current) continue;
+    if (!isRecordId(value) || !ids.includes(value)) {
+      return refusal(
+        ["copy", "content", key],
+        "outside_set",
+        "A copy places its record only among the records of the key's set.",
+      );
+    }
+  }
+  return undefined;
 }

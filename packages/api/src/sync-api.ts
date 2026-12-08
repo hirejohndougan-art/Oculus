@@ -59,7 +59,9 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
       createHash("sha256").update(secret, "utf8").digest("hex"),
     );
     if (key === undefined) throw new Refusal(401, "unauthenticated");
-    if (!limiter.take(`sync:${key.id}`, "read")) throw new Refusal(429, "rate_limited");
+    // A write (T-162c2b2) is a full checked save: the write bucket.
+    const bucket = request.method === "GET" ? "read" : "write";
+    if (!limiter.take(`sync:${key.id}`, bucket)) throw new Refusal(429, "rate_limited");
     return {
       context: {
         organizationId: key.organizationId as OrganizationId,
@@ -104,6 +106,8 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
           const codes = new Set(result.issues.map((i) => i.code));
           if (codes.has("unknown_record")) throw new Refusal(404, "not_found");
           if (codes.has("record_exists")) throw new Refusal(409, "record_exists");
+          // A deleted record's ID is never used again here (D-063).
+          if (codes.has("id_used_before")) throw new Refusal(409, "id_used_before");
           if (codes.has("version_conflict")) throw new Refusal(409, "version_conflict");
           return refused(result, reply, log);
         }
@@ -112,7 +116,7 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
         // withdrawal, at the version the plan saw (undone by publishing again).
         const withdrawn = await service.withdraw(context, id as RecordId, {
           expectedVersion: result.value.version,
-          reason: `Withdrawn: deleted on ${name.slice(0, 100)} (sync)`,
+          reason: `Withdrawn: deleted on ${cleanKeyName(name)} (sync)`,
         });
         if (!withdrawn.ok) {
           denied(withdrawn);
@@ -172,4 +176,17 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
       },
     },
   ];
+}
+
+/** A key's name for the change log: no control characters, at most 100 code points. */
+function cleanKeyName(name: string): string {
+  const kept = Array.from(name)
+    .filter((ch) => {
+      const c = ch.codePointAt(0) ?? 0;
+      return c >= 32 && c !== 127 && !(c >= 0x80 && c <= 0x9f);
+    })
+    .slice(0, 100)
+    .join("")
+    .trim();
+  return kept === "" ? "another install" : kept;
 }

@@ -301,6 +301,65 @@ describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => 
     expect((await content(b)).version).toBe(draft.version);
   });
 
+  it("never lets a copy move its record's site, or place it outside the set (review)", async () => {
+    const here = await content(b);
+    const moved = await put(b, {
+      content: { ...here.content, siteId: w.a2, title: "An invented copied jug, moved" },
+      version: here.version,
+    });
+    expect(moved.statusCode, moved.body).toBe(200);
+    const read = ok(await w.service.readRecord(root() as never, b as never));
+    expect(JSON.stringify(read)).toContain(w.a1);
+    expect(JSON.stringify(read)).not.toContain(w.a2);
+    const now = await content(b);
+    // A parent or represented record outside the set is refused.
+    for (const field of ["parentId", "represents"]) {
+      const out = await put(b, {
+        content: { ...now.content, [field]: outside },
+        version: now.version,
+      });
+      expect(out.statusCode, field).toBe(422);
+      expect(out.body).toContain("outside_set");
+    }
+    const fresh = newRecordId();
+    const under = await put(fresh, {
+      create: true,
+      content: { ...now.content, id: fresh, parentId: outside },
+    });
+    expect(under.statusCode).toBe(422);
+    expect(under.body).toContain("outside_set");
+  });
+
+  it("keeps the owner's order of the set when a record is added, and refuses a deleted record's ID", async () => {
+    const before = ok(await w.service.readRecordSet(root(), set));
+    const order = JSON.stringify(before);
+    const fresh = newRecordId();
+    const template = (await content(b)).content;
+    expect(
+      (await put(fresh, { create: true, content: { ...template, id: fresh } })).statusCode,
+    ).toBe(200);
+    const after = JSON.stringify(ok(await w.service.readRecordSet(root(), set)));
+    const ids = (text: string) =>
+      [
+        ...text.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g),
+      ].map((m) => m[0]);
+    const was = ids(order).filter((id) => [a, b, published].includes(id));
+    expect(ids(after).filter((id) => [a, b, published, fresh].includes(id))).toEqual([
+      ...was,
+      fresh,
+    ]);
+    // A record deleted here keeps its ID: never made again.
+    const doomed = ok(
+      await w.service.createRecord(root() as never, objectDraft("An invented doomed cup")),
+    );
+    ok(await w.service.deleteRecord(root() as never, doomed.record.id, { expectedVersion: 1 }));
+    const reused = await put(doomed.record.id, {
+      create: true,
+      content: { ...template, id: doomed.record.id },
+    });
+    expect(reused.statusCode).toBe(409);
+  });
+
   it("is only for a program with a live key: no key, a session, or a browser's Origin get nothing", async () => {
     const here = await content(b);
     const copy = { content: here.content, version: here.version };
