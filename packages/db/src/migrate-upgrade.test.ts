@@ -181,6 +181,10 @@ const COVERED = [
   // custom_roles' permission check with the researcher permissions (T-198a);
   // the rows are untouched.
   "0354_researcher_permissions.sql",
+  // 0363 (S-309, S1) rewrites second_step_passes' method check with
+  // `password` and its no-factor check for it: the test below keeps the
+  // seed's passes through it.
+  "0363_sign_in_rules.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1799,6 +1803,80 @@ describe("upgrading a database that holds data", () => {
       await q.execute(
         sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
       );
+    });
+  });
+
+  it("keeps passed second steps through 0363, and takes a password pass only without a factor", async () => {
+    const { db, url } = await migratedTo("0363");
+    const admin = randomUUID();
+    const factor = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, confirmed_at, confirmed_xact)
+        VALUES (${factor}::uuid, ${admin}::uuid, 'totp', 'active', ${Buffer.alloc(60, 1)},
+                ${Buffer.alloc(32, 2)}, 3, 300, 5, gen_random_uuid(), clock_timestamp(),
+                clock_timestamp(), pg_current_xact_id())`);
+      for (const [method, factorId, step] of [
+        ["totp", factor, 5],
+        ["desktop", null, null],
+      ] as const) {
+        await q.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, step, created_at, created_xact)
+          VALUES (gen_random_uuid(), ${admin}::uuid, ${factorId}::uuid, gen_random_uuid(),
+                  'sign_in', ${method}, ${step}::bigint, clock_timestamp(), pg_current_xact_id())`);
+      }
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(p) AS row FROM public.second_step_passes p ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0363_sign_in_rules.sql");
+    expect(await rows()).toEqual(before);
+    // No rule stored: the password alone isn't allowed.
+    expect(await db.rows(sql`SELECT public.sign_in_password_only_allowed() AS allowed`)).toEqual([
+      { allowed: false },
+    ]);
+    // A password pass has no factor (the shape alone, with the guard off
+    // inside this transaction only).
+    await db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      await q.execute(sql`SAVEPOINT shape`);
+      await expect(
+        q.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, created_at, created_xact)
+          VALUES (gen_random_uuid(), ${admin}::uuid, ${factor}::uuid, gen_random_uuid(),
+                  'sign_in', 'password', clock_timestamp(), pg_current_xact_id())`),
+      ).rejects.toMatchObject({ code: "23514" });
+      await q.execute(sql`ROLLBACK TO SAVEPOINT shape`);
+      expect(
+        await q.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, created_at, created_xact)
+          VALUES (gen_random_uuid(), ${admin}::uuid, NULL, gen_random_uuid(),
+                  'sign_in', 'password', clock_timestamp(), pg_current_xact_id())`),
+      ).toBe(1);
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
     });
   });
 
