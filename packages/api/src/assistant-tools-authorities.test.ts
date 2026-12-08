@@ -272,7 +272,7 @@ describe("plan_link_fields and add_link_fields (S-371b)", () => {
           plain("location", "text", "staff"),
           plain("staff_notes", "long_text", "staff"),
         ],
-      } as never),
+      }),
     );
     ok(
       await w.service.saveDublinCoreMapping(

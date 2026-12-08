@@ -5,7 +5,7 @@ import {
   STARTER_LINK_TERMS,
   fittingStarterLinks,
   withStarterLinkFields,
-} from "./starter-links.js";
+} from "./presets.js";
 import { validateTemplate, type FieldDefinition, type FieldTemplate } from "./templates.js";
 import { newOrganizationId } from "./organizations.js";
 

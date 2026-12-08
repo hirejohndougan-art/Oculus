@@ -361,13 +361,13 @@ export {
   OMEKA_MOVE_REASON,
   moveOmekaDetails,
 } from "./omeka-details.js";
-export { STARTER_LINKS_DEFAULT_TEMPLATE, addStarterLinks } from "./starter-links.js";
+export { STARTER_LINKS_DEFAULT_TEMPLATE, addStarterLinks } from "./omeka-details.js";
 export type {
   StarterLinkOperations,
   StarterLinksAdded,
   StarterLinksPlan,
   StarterLinksService,
-} from "./starter-links.js";
+} from "./omeka-details.js";
 export type {
   OmekaDetailOperations,
   OmekaDetailsMoved,
