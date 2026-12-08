@@ -132,6 +132,8 @@ export {
   MAX_SORT_FIELDS,
   MAX_SORT_CHOICES,
   isSortFieldKey,
+  isFieldRanges,
+  MAX_RANGE_FIELDS,
   sortableFieldsOf,
   publicSearchDocument,
   searchShownOnSite,
@@ -154,6 +156,8 @@ export type {
   SearchPart,
   SearchSort,
   FieldSort,
+  FieldRange,
+  RangeUnit,
   SortableField,
   SearchCondition,
   SearchQuery,
@@ -515,6 +519,7 @@ export {
   pendingSignInState,
   organizationChoices,
   readSignedInPerson,
+  savePersonLanguage,
   MAX_ORGANIZATION_CHOICES,
 } from "./sign-in-screens.js";
 export type { PendingSignInState, OrganizationChoice, SignedInPerson } from "./sign-in-screens.js";
@@ -999,11 +1004,13 @@ export {
   SUBMISSION_STATUSES,
   countRecentSubmissions,
   insertSubmission,
+  isSealKey,
   isSubmissionStatus,
   listSubmissions,
   lockSiteSubmissions,
   readSubmission,
   setSubmissionStatus,
+  spendFormSeal,
 } from "./public-submissions.js";
 export type { StoredSubmission, SubmissionCursor, SubmissionStatus } from "./public-submissions.js";
 export type { StoredSitePages } from "./site-pages.js";

@@ -220,6 +220,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   volunteer_hours: ["INSERT", "UPDATE"],
   // Collection management events (T-159a, D-331): only ever added.
   collection_events: ["INSERT"],
+  // Collection assessments (T-134, D-405): only ever added.
+  collection_assessments: ["INSERT"],
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],

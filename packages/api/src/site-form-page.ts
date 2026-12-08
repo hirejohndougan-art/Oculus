@@ -13,9 +13,12 @@
  *   key (HMAC-SHA-256) over the site, the page, the time the page was drawn
  *   and a random nonce. A post is taken only with an unbroken seal for that
  *   page, drawn at least `FORM_LIMITS.minFillSeconds` and at most
- *   `FORM_LIMITS.maxFillHours` before, and never twice (each seal works for
- *   one submission; the nonces are kept until they would have run out). A
- *   restart forgets the key: forms drawn before it ask to be sent again.
+ *   `FORM_LIMITS.maxFillHours` before, and never twice: the service spends
+ *   the seal's nonce in the database with the submission it carried (S-399,
+ *   D-400), so a second post, from this process or another (one-request
+ *   mode), stores nothing; this process also remembers the nonces it spent,
+ *   to answer a repeat without asking. The key comes from OCULUS_SECRET_KEY
+ *   (D-389).
  * - **Limits** (D-150's kind, with no outside service): the honeypot must be
  *   empty; at most `perAddressPerHour` submissions from a client address
  *   (an IPv6 /64) and `perSitePerDay` from anywhere for a site, counted
@@ -88,6 +91,11 @@ export class SubmissionSeal {
     this.#forget(now);
     if (this.#spent.has(nonce)) return "spent";
     return "ok";
+  }
+
+  /** The nonce in a seal's token (what the service spends, D-400), if it is one. */
+  static nonceOf(token: string): string | undefined {
+    return TOKEN.exec(token)?.[2];
   }
 
   /**

@@ -2,6 +2,39 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:40 CT — batch S6 (Sonnet, Opus review) — T-192c, T-116 (more), T-198e, T-168c
+- Result: merged, not reviewed (branch autopilot/J1-S6).
+- What changed: range filters on public search (T-192c); spreadsheet import saves drafts, with its admin screen (T-116, part); copies-made and statistics screens and a record picker (T-198e); intake–exit links, record pickers and the move out (T-168c).
+- Decisions: D-394.
+- Review: Opus; main's untranslated-words check fixed first (S-290's and S-315's words into the catalog); a merge fix (Frame.tsx imported t twice).
+- Gate: typecheck; 88 tests in the changed areas; i18n check clean; budgets: admin 539 KB of 540, start-up 330 of 330.
+- Usage: about 334,000 tokens (Sonnet).
+
+## 2026-12-08 12:57 CT — O10 — T-139a4a A person's own language in the admin (T-139a4 split)
+- Result: partial: T-139a4a merged, not reviewed (branch autopilot/T-139a4); T-139a4b (a public site's languages and the visitor's choice) filed, waiting for a second catalog (T-139b).
+- What changed: migration 0433 `users.language` (a tag or NULL to follow the browser); `PUT /api/me/language` (the signed-in person's own, a catalog language or null; CSRF, origin, limits, 8 KiB body) and `language` in `GET /api/me`; the admin sets `lang` and `dir` from the person's choice, else the browser's best catalog language, else English; "Language" in the account menu opens `/language`.
+- Decisions: D-406. Migration 0433 used; T-139a4b reserves its own numbers.
+- Review: independent subagent: nothing serious; fixed the route's body limit and the catalog fingerprints. `migrate-upgrade.test.ts`'s scrypt test compared whole users rows, so it now leaves the added column out of the stored-values comparison and checks it is NULL (the test was wrong for any new column).
+- Gate: targeted: typecheck; sign-in language, migrate, migrate-upgrade, catalog fingerprint tests over PostgreSQL; admin Language and i18n tests; ESLint and Prettier on changed files; build and budgets (admin 532 of 540 KB; one-request start-up 330 of 330: the language check loads `@oculus/core/i18n` with `import()`). Full gate on GitHub.
+- Next: T-139a4b once T-139b brings a second catalog.
+
+## 2026-12-08 12:50 CT — O7 — S-399 Public forms, blocks and Site Design follow-ups (from S-177's review)
+- Result: merged, not reviewed (branch autopilot/S-399); (6) and (7) split to S-413.
+- What changed: migration 0434 `spent_form_seals` (append-only; the service spends a site form's nonce or the deed form's key in the transaction that stores what it carried, so one-request mode and simultaneous posts can't replay a seal); the deed form's seal has a nonce (forms opened before it ask for a reload once); `nested_form` for a form in a global block (on save; stored ones not drawn); map tile templates: placeholders in the path, a page-nameable origin (checked on save and by the map pages, lenient when stored settings are read); og:image in direct mode with the original's type and size; `PUT /api/sites/:id/theme` removed; gate pages via `pageBodyWith`.
+- Decisions: D-400. Migration 0434 used; D-408 unused (released).
+- Review: independent subagent: no replay path; fixed stored map templates making the System settings unreadable, and a stored global block's form drawn beside the page's own.
+- Gate: targeted: typecheck; site submissions, deed submissions, site and deed form, gate, themes (service, API), map tiles, second-factor email, global blocks, zoom, migrate and fingerprint tests over PostgreSQL; ESLint and Prettier on changed files; build; budgets (admin 528 of 540 KB; one-request start-up 330 of 330). Full gate on GitHub.
+- Note: 0434 sorts after 0429 to 0433 (other batches today): migrate no long-lived database from main until those are on main or released.
+- Next: S-398, then S-413.
+
+## 2026-12-08 12:47 CT — O10 — T-134 Collection assessments
+- Result: merged, not reviewed (branch autopilot/T-134)
+- What changed: assessments of a collection, record or container: who and when, condition (T-018's scale) and notes, housing needs, processing with a percentage, research value, priority, linear feet and items, a valuation; never changed, the newest current. Migration 0432 `collection_assessments`; `@oculus/core/assessments`; db and service on demand; `/api/records/:id/assessments`, `/api/storage/locations/:id/assessments`, `/api/assessments/report` (JSON or CSV), loaded on first use. The valuation only for people who may edit the target (Q-16), never in the "appraised" event an assessment adds. Admin: the Assessments panel on record and container pages, the Assessment report on Reports.
+- Decisions: D-405. Migration 0432 used.
+- Review: independent subagent: no high or medium findings; fixed linear feet such as 0.29 refused, and the report probing every record of a site.
+- Gate: targeted: typecheck; assessments API (9), collection events, lazy routes, migrate, migrate-upgrade and catalog fingerprint tests over PostgreSQL; admin assessments test; ESLint and Prettier on changed files; build and budgets (admin 530 of 540 KB; one-request start-up 330 of 330). The full gate runs on GitHub (S-345). Note: `i18n:check` already fails on main for Person.tsx and Collections.tsx (not this branch's files).
+- Next: photos on an assessment and containers in a report, when wanted.
+
 ## 2026-12-08 12:40 CT — O9 — T-132b Hidden assets in the admin, the Claude connection and the audit trail
 - Result: merged, not reviewed (branch autopilot/T-132b)
 - What changed: the asset screen's "Hide from the public" tick; `update_record`'s `hidden`, a risky call (asked first; connector full access only); the audit trail's `hidden_asset` lines; the trail's `rc` cursor (rights choices) accepted, which it refused before.

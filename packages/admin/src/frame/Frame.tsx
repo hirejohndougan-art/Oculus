@@ -45,6 +45,7 @@ import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
 import { NavIcon } from "../icons/NavIcon";
 import { rememberConnectReturn } from "../assistant/Connections";
+import { applyAdminLanguage, chooseAdminLanguage, t } from "../i18n";
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -69,6 +70,15 @@ export function Frame() {
   const { siteId } = useParams();
   const me = useMe();
   const signedIn = me.data;
+  // The page's language and direction from the person's own choice, else
+  // their browser's (T-139a4, D-406); `t()` reads the page's `lang`.
+  const ownLanguage = signedIn?.language;
+  useEffect(() => {
+    if (signedIn === undefined) return;
+    applyAdminLanguage(
+      chooseAdminLanguage(ownLanguage, typeof navigator === "undefined" ? [] : navigator.languages),
+    );
+  }, [signedIn, ownLanguage]);
   const here = signedIn?.sites.find(
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
   );
@@ -409,6 +419,14 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
+            {abilities.data?.createKinds.includes("object") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-spreadsheet`}>
+                  <NavIcon id="archive-box" />
+                  {t("sheet.nav")}
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.design === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
@@ -503,6 +521,7 @@ export function Frame() {
                   if (key === "sign-out-others") void signOutOthers();
                   if (key === "two-step") void navigate("/two-step");
                   if (key === "claude-connections") void navigate("/claude-connections");
+                  if (key === "language") void navigate("/language");
                 }}
               >
                 <MenuItem id="who" className={styles.menuInfo} isDisabled textValue={person.email}>
@@ -523,6 +542,9 @@ export function Frame() {
                 ) : null}
                 <MenuItem id="claude-connections" className={styles.menuItem}>
                   Claude connections
+                </MenuItem>
+                <MenuItem id="language" className={styles.menuItem}>
+                  {t("language.menu")}
                 </MenuItem>
                 <MenuItem id="sign-out" className={styles.menuItem}>
                   Sign out

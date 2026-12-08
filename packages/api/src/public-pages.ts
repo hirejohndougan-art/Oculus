@@ -972,6 +972,8 @@ const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
 /** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
 export interface SharedImage {
   readonly url: string;
+  /** Its media type: a rendering's JPEG, or the original's own type (S-399). */
+  readonly type: string;
   readonly width: number;
   readonly height: number;
   readonly alt: string;
@@ -1023,7 +1025,7 @@ export function layout(
       page.share?.image === undefined
         ? ""
         : html`<meta property="og:image" content="${page.share.image.url}" />
-            <meta property="og:image:type" content="image/jpeg" />
+            <meta property="og:image:type" content="${page.share.image.type}" />
             <meta property="og:image:width" content="${page.share.image.width}" />
             <meta property="og:image:height" content="${page.share.image.height}" />
             <meta property="og:image:alt" content="${page.share.image.alt}" />`
@@ -1371,7 +1373,11 @@ function globalBlocksOf(found: PublicSitePage): (id: string) => readonly PageBlo
       const global = stored === undefined ? undefined : validateGlobalBlock(stored);
       checked.set(
         id,
-        global?.ok === true && global.value.id === id ? global.value.blocks : undefined,
+        global?.ok === true && global.value.id === id
+          ? // A form is never drawn from a global block (S-399): its seal
+            // and its post belong to the page that holds it.
+            global.value.blocks.filter((b) => b.type !== "form")
+          : undefined,
       );
     }
     return checked.get(id) ?? [];
@@ -2543,16 +2549,25 @@ function sharedImageOf(
   const shown = shownPictures(view);
   const first = shown[0];
   if (!first?.image.service.startsWith("/")) return undefined;
+  const alt = pictureAlt(title, 0, shown.length);
+  // The original itself where pictures are shown directly (S-185), with its
+  // own type and size (S-399), not a rendering's.
+  if (first.image.direct === true) {
+    return {
+      url: first.file.url,
+      type: first.file.mediaType,
+      width: first.image.width,
+      height: first.image.height,
+      alt,
+    };
+  }
   const size = pictureSize(first.image);
   return {
-    // The original itself where pictures are shown directly (S-185).
-    url:
-      first.image.direct === true
-        ? first.file.url
-        : `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
+    url: `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
+    type: "image/jpeg",
     width: size.width,
     height: size.height,
-    alt: pictureAlt(title, 0, shown.length),
+    alt,
   };
 }
 
@@ -2827,6 +2842,7 @@ const FACET_HEADINGS: Readonly<Record<keyof PublicSearchFilters, string>> = Obje
   image: "Picture",
   from: "From",
   to: "To",
+  ranges: "Range",
 });
 
 function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchFacets): SafeHtml {
@@ -5149,8 +5165,14 @@ export function publicPages(options: PublicPageOptions): {
       site.siteId,
       page.id,
       answersFromPost(fields),
+      SubmissionSeal.nonceOf(token),
     );
     if (!result.ok) {
+      // Spent in the database by another post of this seal (S-399, D-400).
+      if (result.issues.some((i) => i.code === "seal_spent")) {
+        seal.spend(token, now);
+        return formSentPage(look, page, true);
+      }
       if (result.issues.some((i) => i.code === "too_many_submissions")) {
         return again(
           {
@@ -5172,7 +5194,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       return again(problems);
     }
-    // Spent and counted only once taken.
+    // Spent (here too, to answer a repeat without asking) and counted once taken.
     seal.spend(token, now);
     if (shared === undefined) {
       formCounts.count(client);
@@ -5516,6 +5538,22 @@ export function publicPages(options: PublicPageOptions): {
           if (state.q.length > MAX_PUBLIC_SEARCH_QUERY) {
             if (format === "csv") throw new Refusal(404, "not_found");
             return searchResultsPage(draw, state, view, undefined, { tooLong: true });
+          }
+          // T-192c: a range on a field this site doesn't offer, or in the wrong unit, likewise.
+          const offeredFields = await optional("sort-fields", () =>
+            sortableFieldsOf(listDb, site.organizationId, site.siteId),
+          );
+          if (offeredFields !== undefined) {
+            for (const [field, range] of Object.entries(state.filters.ranges ?? {})) {
+              const offered = offeredFields.find((f) => f.key === field);
+              const unit =
+                offered?.kind === "duration"
+                  ? "duration"
+                  : offered?.kind === undefined
+                    ? "date"
+                    : "number";
+              if (offered === undefined || unit !== range.unit) throw new Refusal(404, "not_found");
+            }
           }
           const words = searchWordsOf(state);
           const narrowing = {

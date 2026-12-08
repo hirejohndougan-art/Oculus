@@ -28,6 +28,7 @@
  */
 import {
   capAccess,
+  checkMapTiles,
   DEFAULT_SYSTEM_SETTINGS,
   CUSTOM_ROLE_PERMISSIONS,
   isBuiltInRole,
@@ -41,6 +42,7 @@ import {
   validateSystemSettings,
   type Access,
   type BuiltInRole,
+  type Issue,
   type OrganizationId,
   type RecordId,
   type RoleGrant,
@@ -996,6 +998,13 @@ export async function writeSystemSettings(
 ): Promise<Validated<StoredSystemSettings>> {
   const valid = validateSystemSettings(input);
   if (!valid.ok) return valid;
+  // The map provider's origin rule (S-399), on what is saved only.
+  const tiles = valid.value.mapTiles;
+  if (tiles !== undefined && tiles !== null) {
+    const issues: Issue[] = [];
+    checkMapTiles(tiles, ["mapTiles"], issues);
+    if (issues.length > 0) return { ok: false, issues };
+  }
   const current = await readSystemSettings(db, { lock: true });
   if (current.ok && current.value.version !== expectedVersion) {
     return refused(

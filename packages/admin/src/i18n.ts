@@ -5,7 +5,16 @@
  * falling back to English and then to the key. The result is plain text:
  * React escapes it as any other.
  */
-import { EN, translate, type MessageCatalog, type MessageValues } from "@oculus/core/i18n";
+import {
+  CATALOG_LANGUAGES,
+  EN,
+  acceptedLanguages,
+  bestLanguage,
+  directionOf,
+  translate,
+  type MessageCatalog,
+  type MessageValues,
+} from "@oculus/core/i18n";
 
 /** The catalogs the admin carries, by language. Spanish joins with T-139b. */
 const CATALOGS: Readonly<Record<string, MessageCatalog>> = { en: EN };
@@ -21,4 +30,30 @@ export function t(key: string, values?: MessageValues): string {
   const own = (tag: string) => (Object.hasOwn(CATALOGS, tag) ? CATALOGS[tag] : undefined);
   const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? EN;
   return translate(key, language, catalog, EN, values);
+}
+
+/** The languages a person may choose for the admin (those with a catalog). */
+export const ADMIN_LANGUAGES: readonly string[] = CATALOG_LANGUAGES;
+
+/**
+ * The admin's language for a person (T-139a4, D-406): their own choice
+ * when Oculus has a catalog for it, else their browser's best one it has,
+ * else English.
+ */
+export function chooseAdminLanguage(
+  own: string | null | undefined,
+  browser: readonly string[],
+): string {
+  if (typeof own === "string" && CATALOG_LANGUAGES.includes(own)) return own;
+  const asked = acceptedLanguages(browser.join(","));
+  return bestLanguage(asked, CATALOG_LANGUAGES) ?? "en";
+}
+
+/** Sets the page's `lang` and `dir` (which `t()` and the layouts follow). */
+export function applyAdminLanguage(language: string): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (root.lang !== language) root.lang = language;
+  const dir = directionOf(language);
+  if (root.dir !== dir) root.dir = dir;
 }

@@ -50,6 +50,7 @@ import {
   SiteWizards,
   SiteAddPerson,
   SiteEadImport,
+  SiteSpreadsheetImport,
   SiteRecord,
   SiteRapidEntry,
   SiteReview,
@@ -78,6 +79,7 @@ import { BoxesScreen } from "./storage/Boxes";
 import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { MovementList, MovementReceipt, MovementScreen } from "./movements/Movements";
 import { Checkouts, ResearcherScreen, Researchers } from "./readingroom/ReadingRoom";
+import { ReadingRoomLazy } from "./readingroom/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -116,6 +118,7 @@ import { ResetRequest } from "./screens/ResetRequest";
 import { SetUp } from "./screens/SetUp";
 import { TwoStep } from "./screens/TwoStep";
 import { SignIn } from "./screens/SignIn";
+import { LanguageScreen } from "./frame/Language";
 
 /**
  * What to do when the server says the session has ended (`401
@@ -215,6 +218,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
+          { path: "sites/:siteId/import-spreadsheet", element: <SiteSpreadsheetImport /> },
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
           { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },
@@ -268,6 +272,9 @@ export const ROUTES: RouteObject[] = [
           { path: "researchers", element: <Researchers /> },
           { path: "researchers/:researcherId", element: <ResearcherScreen /> },
           { path: "checkouts", element: <Checkouts /> },
+          // Copies made and statistics: their own chunk (T-198e).
+          { path: "copies", element: <ReadingRoomLazy screen="copies" /> },
+          { path: "reading-room/statistics", element: <ReadingRoomLazy screen="statistics" /> },
           // Intake and object exit, with printable receipts (T-168c).
           { path: "intakes", element: <MovementList kind="intake" /> },
           { path: "intakes/new", element: <MovementScreen kind="intake" isNew /> },
@@ -301,6 +308,8 @@ export const ROUTES: RouteObject[] = [
           { path: "audit", element: <Audit /> },
           // The person's own two-step sign-in: moving to an authenticator (T-104d).
           { path: "two-step", element: <TwoStep /> },
+          // A person's own language in the admin (T-139a4, D-406).
+          { path: "language", element: <LanguageScreen /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).
           { path: "connect-claude", element: <ConnectClaude /> },
           { path: "connect-claude/:requestId", element: <ConnectClaude /> },

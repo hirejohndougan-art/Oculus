@@ -213,3 +213,12 @@ export {
   revokeSyncKey,
 } from "./sync-keys.js";
 export type { ActiveSyncKey, SyncKeyRow } from "./sync-keys.js";
+// Collection assessments (T-134, D-405).
+export {
+  MAX_REPORT_TARGETS,
+  MAX_TARGET_ASSESSMENTS,
+  insertAssessment,
+  isContainer,
+  readAssessments,
+  readSiteCurrentAssessments,
+} from "./assessments.js";

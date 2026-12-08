@@ -8,6 +8,7 @@
  */
 import { RapidEntry } from "../records/RapidEntry";
 import { lazy, Suspense, type ReactNode } from "react";
+import { t } from "../i18n";
 import { useOutletContext, useParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 import { EadImport } from "../records/EadImport";
@@ -111,6 +112,21 @@ export function SiteNewRecord() {
 /** `/sites/:siteId/import-ead`: import a finding aid (T-059c4). */
 export function SiteEadImport() {
   return <SiteGuard render={(site) => <EadImport key={site.siteId} siteId={site.siteId} />} />;
+}
+
+const SpreadsheetImport = lazy(() => import("../sheets/SpreadsheetImport"));
+
+/** `/sites/:siteId/import-spreadsheet`: make drafts from a CSV file (T-116), its own chunk. */
+export function SiteSpreadsheetImport() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+          <SpreadsheetImport key={site.siteId} siteId={site.siteId} />
+        </Suspense>
+      )}
+    />
+  );
 }
 
 /** `/sites/:siteId/batch-upload`: add many files at once (T-114). */
