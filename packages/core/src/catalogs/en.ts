@@ -121,6 +121,19 @@ export const EN: MessageCatalog = Object.freeze({
   "readingroom.stats.researchers": "Researchers",
   "readingroom.stats.none": "Nothing in these months.",
   "readingroom.stats.hidden": "A record you can't open",
+  // Intake and object exit: linking and moving out (T-168c).
+  "movements.party_record": "{label}: a person, family or organization record",
+  "movements.object_record": "Record of object {number}",
+  "movements.intake": "The intake this exit returns",
+  "movements.intake.none": "None",
+  "movements.moveout.heading": "Move the objects out in storage",
+  "movements.moveout.lead":
+    "Each catalogued object of an exit that has happened gets its move out in the storage log, as a loan's objects do: choose where it went.",
+  "movements.moveout.where": "Where object {number} went",
+  "movements.moveout.record": "Record the move out",
+  "movements.moveout.done": "Object {number}: its move out is recorded.",
+  "movements.moveout.none": "None of this exit's objects is linked to a record yet.",
+  "movements.moveout.saved": "The move out was recorded.",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
