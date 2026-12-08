@@ -415,3 +415,5 @@ Once the build is finished, bug, security and efficiency checks are done togethe
 - [ ] T-146b · Deaccessions over HTTP and in the admin (list, screen, routes in loans-api.ts) · autopilot/T-146c · risky (routes) · E3 · independent review, fixes made
 - [ ] T-146c · The deaccession report per year (JSON, CSV, PDF) · autopilot/T-146c · not risky · E3
 - [ ] T-198b · Reading-room requests and checkouts: migration 0381, steps enforced by the database, one researcher at a time, record's reading-room status, closing-time list · autopilot/T-198b (f9f006e9) · risky (private data about real people, migration, concurrency) · E4 · independent review: two findings fixed; S-339 filed
+- [ ] T-162b1 · Read-only API keys: migration 0382 (hash only, revoke once), system managers make and revoke them (recent sign-in), the public record, file and IIIF routes count a valid key's requests per key (`X-Oculus-Api-Key`, new request header) · autopilot/T-162b2 · risky (a credential; public routes) · E3 · independent review: safe, fixes made; left: S-327 (audit trail)
+- [ ] T-162b2 · System settings › API keys screen · autopilot/T-162b2 · not risky · E3
