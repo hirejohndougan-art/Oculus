@@ -50,7 +50,9 @@ describe("seal keys from the secret key", () => {
   it("let the deed form's seal drawn in one process be checked in the next", () => {
     const form = { siteId: SITE, templateId: PAGE, version: 3 };
     const token = new FormSeal(sealKeyFor(process(), "deed form")).seal(form, T0);
-    expect(new FormSeal(sealKeyFor(process(), "deed form")).check(token, form, T0 + 60_000)).toBe("ok");
+    expect(new FormSeal(sealKeyFor(process(), "deed form")).check(token, form, T0 + 60_000)).toBe(
+      "ok",
+    );
     expect(new FormSeal(randomBytes(32)).check(token, form, T0 + 60_000)).toBe("broken");
   });
 
