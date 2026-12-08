@@ -47,7 +47,7 @@ import {
 import type { OrganizationId } from "./organizations.js";
 
 /** The most a spreadsheet may hold (D-378). */
-export const SHEET_LIMITS = Object.freeze({
+export const SHEET_LIMITS: SheetLimits = Object.freeze({
   /** Characters of text (a CSV is read as text). */
   maxChars: 5_000_000,
   maxRows: 5000,
@@ -69,7 +69,12 @@ export interface SheetTable {
   readonly formulaLike: readonly { readonly row: number; readonly column: string }[];
 }
 
-export type SheetLimits = typeof SHEET_LIMITS;
+export interface SheetLimits {
+  readonly maxChars: number;
+  readonly maxRows: number;
+  readonly maxColumns: number;
+  readonly maxCellChars: number;
+}
 
 const FORMULA = /^(?:[=@]|[+-][A-Za-z(@$])/;
 // Control characters except tab, line feed and carriage return; and the
