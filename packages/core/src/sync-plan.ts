@@ -61,9 +61,20 @@ export interface SyncCopy {
   readonly action: "copy" | "delete";
   /** The version copied from, on the side it comes from. */
   readonly fromVersion: number;
-  /** The version it replaces on the other side; absent when that side has none yet. */
+  /** The version it replaces on the other side; absent for a create. */
   readonly overVersion?: number;
-  /** The hash agreed once it is applied. */
+  /**
+   * True when the other side doesn't list the record: the copy may only
+   * **create** it. A record of that ID already there (outside the set, or
+   * named by a peer that shouldn't) is refused, never overwritten (review
+   * of T-162c1).
+   */
+  readonly create: boolean;
+  /**
+   * The hash to agree once it is applied: the applier records it only when
+   * its own hash of what it now holds equals it, and holds the record as a
+   * conflict otherwise, so two installs never copy back and forth.
+   */
   readonly hash: string;
 }
 
@@ -77,7 +88,8 @@ export interface SyncConflict {
 
 export interface SyncSkip {
   readonly id: RecordId;
-  readonly reason: "not_pulled" | "not_pushed";
+  /** Against the direction, or excluded by the caller (a copy that keeps failing). */
+  readonly reason: "not_pulled" | "not_pushed" | "excluded";
 }
 
 export interface SyncPlan {
@@ -88,7 +100,12 @@ export interface SyncPlan {
   readonly conflicts: readonly SyncConflict[];
   /** Records now the same on both sides without a copy: their new agreed hash. */
   readonly settled: readonly SyncAgreed[];
-  /** Records gone from one side's list (left the set there): no longer synced. */
+  /**
+   * Records agreed once and gone from one side's list (left the set there):
+   * nothing is copied or deleted. The caller **keeps their agreed entry**,
+   * so they are listed here on every run and never come back as new
+   * records; once a record is back in both lists it syncs again.
+   */
   readonly left: readonly RecordId[];
   readonly skipped: readonly SyncSkip[];
   /** More copies wait than this plan's batch held. */
@@ -101,7 +118,12 @@ export interface SyncPlanInput {
   readonly agreed: readonly unknown[];
   readonly direction?: unknown;
   readonly batch?: unknown;
+  /** IDs to leave out of this run's copies (ones that keep failing), so the rest progress. */
+  readonly exclude?: readonly unknown[];
 }
+
+/** The most issues one refusal lists. */
+const MAX_ISSUES = 100;
 
 const HASH = /^[0-9a-f]{64}$/;
 
@@ -231,7 +253,8 @@ export function planSync(input: SyncPlanInput): Validated<SyncPlan> {
     if (!plain(input)) {
       return { ok: false, issues: [issue([], "not_an_object", "The sync input is an object.")] };
     }
-    const direction = own(input, "direction") ?? "both";
+    const directionIn = own(input, "direction");
+    const direction = directionIn === undefined ? "both" : directionIn;
     if (!(SYNC_DIRECTIONS as readonly unknown[]).includes(direction)) {
       issues.push(
         issue(
@@ -241,7 +264,8 @@ export function planSync(input: SyncPlanInput): Validated<SyncPlan> {
         ),
       );
     }
-    const batchIn = own(input, "batch") ?? DEFAULT_SYNC_BATCH;
+    const batchGiven = own(input, "batch");
+    const batchIn = batchGiven === undefined ? DEFAULT_SYNC_BATCH : batchGiven;
     if (
       typeof batchIn !== "number" ||
       !Number.isSafeInteger(batchIn) ||
@@ -259,7 +283,18 @@ export function planSync(input: SyncPlanInput): Validated<SyncPlan> {
     const local = readEntries(own(input, "local"), "local", issues);
     const remote = readEntries(own(input, "remote"), "remote", issues);
     const agreed = readAgreed(own(input, "agreed"), issues);
-    if (issues.length > 0) return { ok: false, issues };
+    const excludeGiven = own(input, "exclude");
+    const excludeIn = excludeGiven === undefined ? [] : excludeGiven;
+    const exclude = new Set<string>();
+    if (!Array.isArray(excludeIn) || excludeIn.length > MAX_SYNC_RECORDS) {
+      issues.push(issue(["exclude"], "not_a_list", "exclude is a list of record IDs."));
+    } else {
+      (excludeIn as unknown[]).forEach((id, i) => {
+        if (isRecordId(id)) exclude.add(id);
+        else issues.push(issue(["exclude", i], "invalid_id", "Each is a record ID."));
+      });
+    }
+    if (issues.length > 0) return { ok: false, issues: issues.slice(0, MAX_ISSUES) };
     const batch = batchIn as number;
     const mayPull = direction !== "push";
     const mayPush = direction !== "pull";
@@ -278,9 +313,14 @@ export function planSync(input: SyncPlanInput): Validated<SyncPlan> {
         action: from.deleted ? "delete" : "copy",
         fromVersion: from.version,
         ...(over === undefined ? {} : { overVersion: over.version }),
+        create: over === undefined,
         hash: stateOf(from),
       });
     const send = (to: SyncCopy[], from: SyncEntry, over: SyncEntry | undefined): void => {
+      if (exclude.has(from.id)) {
+        skipped.push({ id: from.id, reason: "excluded" });
+        return;
+      }
       if (pull.length + push.length >= batch) {
         waiting += 1;
         return;

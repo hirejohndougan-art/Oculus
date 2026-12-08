@@ -30,9 +30,11 @@ describe("planSync", () => {
         { id: c, hash: h(20) },
       ],
     });
-    expect(p.push).toEqual([{ id: a, action: "copy", fromVersion: 3, overVersion: 7, hash: h(2) }]);
+    expect(p.push).toEqual([
+      { id: a, action: "copy", fromVersion: 3, overVersion: 7, create: false, hash: h(2) },
+    ]);
     expect(p.pull).toEqual([
-      { id: b, action: "copy", fromVersion: 2, overVersion: 1, hash: h(11) },
+      { id: b, action: "copy", fromVersion: 2, overVersion: 1, create: false, hash: h(11) },
     ]);
     expect(p.conflicts).toEqual([]);
     expect(p.settled).toEqual([]);
@@ -76,11 +78,18 @@ describe("planSync", () => {
     });
     expect(p.push).toEqual([
       ...[
-        { id: a, action: "copy", fromVersion: 1, hash: h(1) },
-        { id: b, action: "delete", fromVersion: 5, overVersion: 4, hash: DELETED_HASH },
+        { id: a, action: "copy", fromVersion: 1, create: true, hash: h(1) },
+        {
+          id: b,
+          action: "delete",
+          fromVersion: 5,
+          overVersion: 4,
+          create: false,
+          hash: DELETED_HASH,
+        },
       ].sort((x, y) => (x.id < y.id ? -1 : 1)),
     ]);
-    expect(p.pull).toEqual([{ id: c, action: "copy", fromVersion: 1, hash: h(3) }]);
+    expect(p.pull).toEqual([{ id: c, action: "copy", fromVersion: 1, create: true, hash: h(3) }]);
     // d is gone from the remote list: it left the set there, nothing deleted.
     expect(p.left).toEqual([d]);
     // f is a tombstone the remote never had: nothing to do.
@@ -111,6 +120,10 @@ describe("planSync", () => {
       return r.ok ? [] : r.issues.map((i) => i.code);
     };
     expect(codes(null)).toEqual(["not_an_object"]);
+    expect(codes({ local: [], remote: [], agreed: [], exclude: ["x"] })).toEqual(["invalid_id"]);
+    const wide = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`k${String(i)}`, 1]));
+    const r = planSync({ local: [{ ...e(a, 1, h(1)), ...wide }], remote: [], agreed: [] });
+    expect(!r.ok && r.issues.length).toBe(100);
     expect(codes({ local: "x", remote: [], agreed: [] })).toEqual(["not_a_list"]);
     expect(codes({ local: [e(a, 1, h(1)), e(a, 2, h(2))], remote: [], agreed: [] })).toEqual([
       "duplicate",
@@ -140,5 +153,82 @@ describe("planSync", () => {
       },
     );
     expect(codes({ local: [trap], remote: [], agreed: [] })).toEqual(["unreadable"]);
+  });
+
+  it("never lets an edit and a deletion overwrite each other, and carries deletions both ways", () => {
+    const [a, b, c, d, f] = [
+      newRecordId(),
+      newRecordId(),
+      newRecordId(),
+      newRecordId(),
+      newRecordId(),
+    ];
+    const p = plan({
+      local: [
+        e(a, 2, h(2)),
+        e(b, 2, h(1), true),
+        e(c, 1, h(1)),
+        e(d, 3, h(1), true),
+        e(f, 1, h(9), true),
+      ],
+      remote: [
+        e(a, 2, h(1), true),
+        e(b, 2, h(3)),
+        e(c, 2, h(1), true),
+        e(d, 4, h(1), true),
+        e(f, 2, h(7)),
+      ],
+      agreed: [
+        { id: a, hash: h(1) },
+        { id: b, hash: h(1) },
+        { id: c, hash: h(1) },
+        { id: d, hash: h(1) },
+        { id: f, hash: DELETED_HASH },
+      ],
+    });
+    // Edit here, deleted there (and the reverse): conflicts.
+    expect(p.conflicts.map((x) => x.id).sort()).toEqual([a, b].sort());
+    // Deleted there, unchanged here: the deletion is pulled.
+    expect(p.pull.find((x) => x.id === c)?.action).toBe("delete");
+    // Deleted on both: settled as deleted.
+    expect(p.settled).toEqual([{ id: d, hash: DELETED_HASH }]);
+    // Restored there over an agreed deletion: pulled as a copy over the tombstone.
+    expect(p.pull.find((x) => x.id === f)).toMatchObject({ action: "copy", create: false });
+  });
+
+  it("keeps a record that left the set out of every later run while its agreed entry is kept", () => {
+    const a = newRecordId();
+    const run = () => plan({ local: [e(a, 3, h(2))], remote: [], agreed: [{ id: a, hash: h(1) }] });
+    for (let i = 0; i < 2; i += 1) {
+      const p = run();
+      expect(p.left).toEqual([a]);
+      expect([...p.push, ...p.pull]).toEqual([]);
+    }
+    // Left on the side that still lists a tombstone of it: nothing either.
+    const tomb = plan({
+      local: [],
+      remote: [e(a, 3, h(1), true)],
+      agreed: [{ id: a, hash: h(1) }],
+    });
+    expect(tomb.left).toEqual([a]);
+    expect(tomb.pull).toEqual([]);
+  });
+
+  it("leaves excluded records for later, and fills the batch from both ways", () => {
+    const ids = Array.from({ length: 6 }, () => newRecordId()).sort();
+    const [a, b, c, d, f, g] = ids as [RecordId, RecordId, RecordId, RecordId, RecordId, RecordId];
+    const p = plan({
+      local: [e(a, 1, h(1)), e(b, 1, h(2)), e(c, 1, h(3))],
+      remote: [e(d, 1, h(4)), e(f, 1, h(5)), e(g, 1, h(6))],
+      agreed: [],
+      batch: 4,
+      exclude: [a],
+    });
+    expect(p.skipped).toEqual([{ id: a, reason: "excluded" }]);
+    expect(p.push.map((x) => x.id)).toEqual([b, c]);
+    expect(p.pull.map((x) => x.id)).toEqual([d, f]);
+    expect(p.more).toBe(true);
+    const exact = plan({ local: [e(a, 1, h(1)), e(b, 1, h(2))], remote: [], agreed: [], batch: 2 });
+    expect(exact.more).toBe(false);
   });
 });
