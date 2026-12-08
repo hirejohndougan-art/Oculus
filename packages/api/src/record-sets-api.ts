@@ -12,11 +12,20 @@
  * `POST /api/sets/:id/batch-edit/apply` `{ edits, records: [{ id, version }], reason? }`
  * (each saved through the ordinary save, or proposed where review holds it),
  * `POST /api/sets/:id/batch-edit/undo` `{ steps, reason?, confirmMadePublic? }`.
+ * Batch publish or withdraw (T-147c1): `POST /api/sets/:id/batch-state/preview`
+ * `{ action, after? }` and `POST /api/sets/:id/batch-state/apply`
+ * `{ action, records: [{ id, version }], confirm: true, reason? }`.
  *
  * STAFF ONLY. Every value in a reply is data.
  */
 import type { RecordService } from "@oculus/service";
-import { applyBatchEdit, previewBatchEdit, undoBatchEdit } from "./record-batch.js";
+import {
+  applyBatchEdit,
+  applyBatchState,
+  previewBatchEdit,
+  previewBatchState,
+  undoBatchEdit,
+} from "./record-batch.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -97,6 +106,23 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
     ).map(([step, bucket, work]): OculusRoute => ({
       method: "POST",
       path: `/api/sets/:id/batch-edit/${step}`,
+      handler: signedIn(bucket, true, async (request, reply, { context }) => {
+        const result = await work(service, context, request.params.id ?? "", objectBody(request));
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    })),
+    ...(
+      [
+        ["preview", "read", previewBatchState],
+        ["apply", "write", applyBatchState],
+      ] as const
+    ).map(([step, bucket, work]): OculusRoute => ({
+      method: "POST",
+      path: `/api/sets/:id/batch-state/${step}`,
       handler: signedIn(bucket, true, async (request, reply, { context }) => {
         const result = await work(service, context, request.params.id ?? "", objectBody(request));
         if (!result.ok) {
