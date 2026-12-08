@@ -121,6 +121,44 @@ describe("update_record's hidden (T-132b)", () => {
       code: "invalid_request",
     });
     expect(await run({ recordId: asset })).toMatchObject({ ok: false, code: "invalid_request" });
+    // A draft without the version it was read at is refused before anything is saved.
+    expect(await run({ recordId: asset, draft: {}, hidden: true })).toMatchObject({
+      ok: false,
+      code: "invalid_request",
+      issues: [{ path: ["expectedVersion"] }],
+    });
+  });
+
+  it("says when the draft was saved but hiding was refused", async () => {
+    const mine = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "text/plain",
+      title: "An invented letter to show",
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    ok(
+      await w.service.setAssetHidden({ organizationId: w.a, actor: actorOf(w.root) }, mine, {
+        hidden: true,
+      }),
+    );
+    const read = ok(
+      await w.service.readRecord({ organizationId: w.a, actor: actorOf(w.root) }, mine as never),
+    );
+    const out = await run(
+      {
+        recordId: mine,
+        expectedVersion: read.version,
+        draft: { ...read.record, title: "An invented letter, renamed" },
+        hidden: false,
+      },
+      w.cataloger,
+    );
+    expect(out).toMatchObject({
+      ok: false,
+      code: "partly_refused",
+      issues: [{ code: "partly_refused" }, { code: "not_permitted" }],
+    });
   });
 
   it("refuses a record that isn't an asset", async () => {

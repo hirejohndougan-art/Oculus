@@ -449,8 +449,20 @@ describe("the MCP endpoint", () => {
     expect((confirmed.json.result as { content: { text: string }[] }).content[0]?.text).toContain(
       "unknown_record",
     );
-    // At build access, hiding is out of reach even when "confirmed".
+    expect(
+      (listed.json.result as { tools: { name: string; annotations: unknown }[] }).tools.find(
+        (t) => t.name === "update_record",
+      )?.annotations,
+    ).toMatchObject({ destructiveHint: true });
+    // At build access, hiding is out of reach even when "confirmed", and not offered.
     const build = await connect("cataloger", "build");
+    const offered = (
+      (await mcp(build.access, "tools/list")).json.result as {
+        tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[];
+      }
+    ).tools.find((t) => t.name === "update_record");
+    expect(Object.keys(offered?.inputSchema.properties ?? {})).not.toContain("hidden");
+    expect(Object.keys(offered?.inputSchema.properties ?? {})).not.toContain("confirm");
     const refused = await mcp(build.access, "tools/call", {
       name: "update_record",
       arguments: { recordId, hidden: false, confirm: true },

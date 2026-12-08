@@ -45,6 +45,8 @@ export const EN: MessageCatalog = Object.freeze({
   "hidden.unreadable": "Whether it is hidden couldn't be loaded. {problem}",
   "hidden.problem.not_permitted": "You don't have permission to do this.",
   "hidden.problem.not_an_asset": "Only a digital asset's files are hidden from the public.",
+  "hidden.call.hide": "hide its files from the public",
+  "hidden.call.show": "show its files to the public again",
   // The audit trail's lines for it (T-132b).
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",

@@ -9,6 +9,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeQueryClient } from "../App";
 import { SITE_1, fakeServer } from "../testing.fixtures";
+import { describeCall } from "../assistant/ClaudePanel";
 import { HiddenAssetPanel } from "./HiddenAssetPanel";
 
 const ASSET = "00000000-0000-4000-8000-0000000000a5";
@@ -96,5 +97,19 @@ describe("HiddenAssetPanel", () => {
     await waitFor(() => {
       expect(container.innerHTML).toBe("");
     });
+  });
+});
+
+describe("Claude's proposal to hide or show an asset (T-132b)", () => {
+  it("says which way it goes", () => {
+    const call = (hidden: boolean) =>
+      describeCall({
+        toolUseId: "x",
+        tool: "update_record",
+        kind: "risky",
+        input: { recordId: ASSET, hidden },
+      });
+    expect(call(true)).toContain("hide its files from the public");
+    expect(call(false)).toContain("show its files to the public again");
   });
 });

@@ -287,28 +287,39 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       .map((t) => {
         const schema = t.input_schema as { properties?: Record<string, unknown> };
         const risky = t.kind === "risky";
-        // A tool whose call can turn risky (update_record's hidden, T-132b) takes confirm too.
-        const confirmable = risky || (t.kindOf !== undefined && access === "full");
+        // A tool whose call can turn risky (update_record's hidden, T-132b)
+        // takes confirm at full access; below it, those inputs aren't offered.
+        const turnsRisky = t.kindOf !== undefined && access === "full";
+        const confirmable = risky || turnsRisky;
+        const properties = Object.fromEntries(
+          Object.entries(schema.properties ?? {}).filter(
+            ([key]) => access === "full" || !(t.riskyInputs ?? []).includes(key),
+          ),
+        );
         return {
           name: t.name,
           description: risky
             ? `${t.description} Ask the person first: called without confirm it only says what it would do; call again with confirm: true once they agree.`
-            : t.description,
-          inputSchema: confirmable
-            ? {
-                ...t.input_schema,
-                properties: {
-                  ...(schema.properties ?? {}),
+            : turnsRisky
+              ? `${t.description} A call that changes what the public sees (${(t.riskyInputs ?? []).join(", ")}) only says what it would do without confirm; call again with confirm: true once the person agrees.`
+              : t.riskyInputs === undefined
+                ? t.description
+                : `${t.description} This connection can't give ${t.riskyInputs.join(", ")}.`,
+          inputSchema: {
+            ...t.input_schema,
+            properties: confirmable
+              ? {
+                  ...properties,
                   confirm: {
                     type: "boolean",
                     description: "true once the person has agreed to this change.",
                   },
-                },
-              }
-            : t.input_schema,
+                }
+              : properties,
+          },
           annotations: {
             readOnlyHint: t.kind === "read",
-            destructiveHint: risky,
+            destructiveHint: confirmable,
           },
         };
       });

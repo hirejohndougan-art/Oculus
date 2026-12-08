@@ -50,6 +50,8 @@ export interface AssistantTool {
    * it is asked first). Never less than `kind`; read through `callKind`.
    */
   kindOf?(input: Readonly<Record<string, unknown>>): ToolKind;
+  /** The inputs that make a call riskier (`kindOf`), left out where such calls can't run. */
+  readonly riskyInputs?: readonly string[];
   /** What the action log keeps of an input: no values. */
   summary(input: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   /**
@@ -471,6 +473,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     kind: "change",
     // Hiding or showing an asset's files changes public output (T-132b, D-403).
     kindOf: (input) => (input.hidden === undefined ? "change" : "risky"),
+    riskyInputs: ["hidden"],
     summary: (input) => ({
       recordId: str(input, "recordId"),
       ...draftShape(input.draft),
@@ -484,6 +487,19 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           code: "invalid_request",
           issues: [
             { path: ["hidden"], code: "invalid_request", message: "hidden is true or false." },
+          ],
+        };
+      }
+      if (input.draft !== undefined && typeof input.expectedVersion !== "number") {
+        return {
+          ok: false,
+          code: "invalid_request",
+          issues: [
+            {
+              path: ["expectedVersion"],
+              code: "invalid_request",
+              message: "A draft needs the expectedVersion read with the record.",
+            },
           ],
         };
       }
@@ -515,7 +531,18 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         // The draft was saved before hiding was refused: say both.
         return saved === undefined
           ? refused
-          : { ok: true, value: { ...saved, hiddenRefused: refused } };
+          : {
+              ok: false,
+              code: "partly_refused",
+              issues: [
+                {
+                  path: ["hidden"],
+                  code: "partly_refused",
+                  message: `The draft was saved (version ${String(saved.version)}), but hiding or showing its files was refused (${refused.ok ? "" : refused.code}).`,
+                },
+                ...(refused.ok ? [] : refused.issues),
+              ].slice(0, 20),
+            };
       }
       return {
         ok: true,
