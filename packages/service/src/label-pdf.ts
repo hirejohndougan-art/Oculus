@@ -131,7 +131,8 @@ function clean(text: string): string {
 /** `text` cut with "…" to fit `width` at `size`. */
 function fitted(face: Face, text: string, size: number, width: number): string {
   if (widthOf(face, text, size) <= width) return text;
-  const chars = [...text];
+  // Cut between whole characters as people read them (graphemes), never inside one.
+  const chars = Array.from(new Intl.Segmenter().segment(text), (x) => x.segment);
   let low = 0;
   let high = chars.length;
   while (low < high) {

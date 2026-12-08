@@ -1242,11 +1242,11 @@ export function storageOperations(run: Runner): StorageOperations {
                     ORDER BY i.position LIMIT 1) AS identifier
             FROM public.records r
             WHERE r.organization_id = ${who.organizationId}::uuid
-              AND r.id = ANY(${recordIds as string[]}::uuid[])`);
+              AND r.id = ANY(${recordIds}::uuid[])`);
           const byId = new Map(rows.map((row) => [row.id, row]));
           const log = logOf(who.organizationId, stored);
           if (!log.ok) return log;
-          for (const recordId of recordIds as RecordId[]) {
+          for (const recordId of recordIds) {
             const row = byId.get(recordId);
             const visible =
               row !== undefined &&

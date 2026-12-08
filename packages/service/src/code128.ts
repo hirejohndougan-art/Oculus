@@ -47,12 +47,12 @@ export const START_C = 105;
 export function code128Pattern(value: number): readonly number[] {
   const pattern = PATTERNS[value];
   if (pattern === undefined) throw new RangeError(`No Code 128 symbol value ${String(value)}.`);
-  return [...pattern].map(Number);
+  return Array.from(pattern, Number);
 }
 
 /** The stop character's widths, in modules. */
 export function code128Stop(): readonly number[] {
-  return [...STOP_PATTERN].map(Number);
+  return Array.from(STOP_PATTERN, Number);
 }
 
 /** The check character for a start value and the data values after it (GS1 5.4.7.5.1). */

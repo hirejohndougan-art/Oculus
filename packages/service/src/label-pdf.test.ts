@@ -104,7 +104,10 @@ describe("label sheets (T-133d)", () => {
       labelSheetPdf({
         stock,
         start: 1,
-        labels: Array.from({ length: MAX_LABELS + 1 }, () => labels[0]!),
+        labels: Array.from(
+          { length: MAX_LABELS + 1 },
+          () => labels[0] ?? { heading: "", lines: [], barcode: null },
+        ),
         title: "x",
         madeAt,
       }),
