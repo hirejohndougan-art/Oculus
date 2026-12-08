@@ -9,6 +9,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent subagent: safe; three nits fixed.
 - Gate: targeted: typecheck; all public-page and public API tests (39 files) over PostgreSQL; ESLint and Prettier on changed files; build and budgets. Full gate on GitHub. (i18n check: Person.tsx and Collections.tsx over their allowance on main, not from this run.)
 - Next: S-412, S-413.
+
 ## 2026-12-08 13:40 CT — batch S6 (Sonnet, Opus review) — T-192c, T-116 (more), T-198e, T-168c
 - Result: merged, not reviewed (branch autopilot/J1-S6).
 - What changed: range filters on public search (T-192c); spreadsheet import saves drafts, with its admin screen (T-116, part); copies-made and statistics screens and a record picker (T-198e); intake–exit links, record pickers and the move out (T-168c).
