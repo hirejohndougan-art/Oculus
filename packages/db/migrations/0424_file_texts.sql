@@ -1,4 +1,4 @@
--- The text on a file's pages (T-117a, D-384; core: file-texts.ts). Numbered
+-- The text on a file's pages (T-117a, D-384; service: file-texts.ts). Numbered
 -- 0424 (reserved as 0414, then 0420): main reached 0422 first.
 --
 -- STAFF ONLY: the public reader (D-080) has no privilege here. `public`
