@@ -804,7 +804,9 @@ describe("merging authorities (T-138d1, D-315)", () => {
       });
     const refused = await ask();
     expect(codes(refused)).toEqual(["exhibition_curator"]);
-    expect(JSON.stringify(refused)).not.toContain("Invented harbor days");
+    for (const told of ["Invented harbor days", "EX-S275", made.exhibition.id]) {
+      expect(JSON.stringify(refused)).not.toContain(told);
+    }
     // All or nothing: the record linking to it is as it was.
     expect((await read(w.o2)).version).toBe(o2.version);
     // Once the exhibition names the kept record instead, the merge goes ahead.

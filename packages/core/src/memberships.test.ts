@@ -64,7 +64,8 @@ describe("membership levels", () => {
     if (!checked.ok) throw new Error("invalid");
     const shown = levelWithoutDues(checked.value);
     expect(shown).toEqual({ organizationId: org, key: "family", label: "Family" });
-    expect(JSON.stringify(shown)).not.toContain("35");
+    // The random organization ID may hold "35"; the rest may not.
+    expect(JSON.stringify({ ...shown, organizationId: "" })).not.toContain("35");
     const plain: MembershipLevel = { organizationId: org, key: "x", label: "X" };
     expect(levelWithoutDues(plain)).toBe(plain);
   });
