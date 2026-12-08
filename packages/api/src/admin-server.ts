@@ -84,6 +84,7 @@ import {
   hostWriterCreateFrom,
   loadSecretKeyring,
   RESTORE_UNFINISHED_MESSAGE,
+  sealKeyFor,
   readHostChecks,
   restoreUnfinished,
   saveHostChecks,
@@ -114,6 +115,8 @@ import {
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
 import { EditorPasses } from "./editor-bar.js";
+import { FormSeal } from "./deed-form-page.js";
+import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
@@ -601,7 +604,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // The edit bar (T-087a, D-166): this process's passes, only with public sites.
   const editorPasses =
     publicSites.length > 0 && adminOrigin !== undefined && adminOrigin !== ""
-      ? { passes: new EditorPasses(), adminOrigin: new URL(adminOrigin).origin }
+      ? {
+          // S-177: signed with a key from OCULUS_SECRET_KEY, so a pass made by
+          // one request opens in the next (one-request mode: another process).
+          passes: new EditorPasses({ key: sealKeyFor(keys, "editor pass") }),
+          adminOrigin: new URL(adminOrigin).origin,
+        }
       : undefined;
   // One count of the public pool's connections for every public route (D-100, D-105).
   const publicSlots = new ReadSlots(PUBLIC_POOL_SIZE);
@@ -1022,7 +1030,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             ? {}
             : { shownRecords: (origin: string) => publicSubjects.shownFor(origin) }),
           // Forms on the sites' pages (T-088h2, D-173), taken through the service.
+          // The forms' seals (S-177): keyed from OCULUS_SECRET_KEY, so the
+          // request that draws a form and the one that takes it agree even
+          // when each is its own process (one-request mode).
+          formSeal: new FormSeal(sealKeyFor(keys, "deed form")),
           forms: {
+            seal: new SubmissionSeal(sealKeyFor(keys, "site form")),
             submit: (context, siteId, pageId, answers) =>
               service.receivePublicSubmission(context, siteId, pageId, answers),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),

@@ -18,7 +18,10 @@
  *   salt `oculus/OCULUS_SECRET_KEY/v1`, info `totp secret encryption` for
  *   the 32-byte AES key and info `key id` for an 8-byte public fingerprint.
  *   Other uses of the variable later get their own info string, so no two
- *   uses share a key.
+ *   uses share a key: info `public seals` gives the root of the keys that
+ *   sign the public forms' seals and the edit bar's passes (S-177,
+ *   `sealKeyFor`), so every process of one install signs alike (one-request
+ *   mode starts a process per request).
  * - **A sealed secret** is `0x01 ‖ key id (8) ‖ nonce (12) ‖ tag (16) ‖
  *   ciphertext`, with a random 96-bit nonce per seal (NIST SP 800-38D) and
  *   the factor's ID and its user's ID as additional data, so a sealed
@@ -74,6 +77,8 @@ export interface SecretKeyring {
 interface DerivedKey {
   readonly id: Buffer;
   readonly key: Buffer;
+  /** The root of the signing keys for seals and passes (`sealKeyFor`); never the AES key. */
+  readonly seals: Buffer;
 }
 
 interface KeyMaterial {
@@ -103,7 +108,8 @@ function decodeKeyText(text: string): Buffer | undefined {
 function derive(bytes: Buffer): DerivedKey {
   const key = Buffer.from(hkdfSync("sha256", bytes, SALT, "totp secret encryption", 32));
   const id = Buffer.from(hkdfSync("sha256", bytes, SALT, "key id", KEY_ID_BYTES));
-  return { id, key };
+  const seals = Buffer.from(hkdfSync("sha256", bytes, SALT, "public seals", 32));
+  return { id, key, seals };
 }
 
 function keyFromText(text: string, previous: boolean): DerivedKey {
@@ -181,6 +187,22 @@ function material(keyring: unknown): KeyMaterial {
 /** Throws unless `keyring` came from `loadSecretKeyring`. */
 export function assertSecretKeyring(keyring: unknown): asserts keyring is SecretKeyring {
   material(keyring);
+}
+
+/** The labels `sealKeyFor` gives keys for; each its own key. */
+export type SealKeyLabel = "site form" | "deed form" | "editor pass";
+
+/**
+ * A 32-byte HMAC key for `label`, the same in every process started with the
+ * same `OCULUS_SECRET_KEY` (S-177): the public forms' seals and the edit
+ * bar's passes are drawn by one request and checked by the next, which in
+ * one-request mode is another process. Derived with HKDF-SHA-256 from the
+ * current key's `public seals` root, so it is never the AES key and no two
+ * labels share a key. Rotating the secret key breaks seals drawn before.
+ */
+export function sealKeyFor(keyring: SecretKeyring, label: SealKeyLabel): Buffer {
+  const { current } = material(keyring);
+  return Buffer.from(hkdfSync("sha256", current.seals, Buffer.alloc(0), `oculus ${label}`, 32));
 }
 
 /** Seals `plaintext` under the current key, bound to `context` (additional data). */
