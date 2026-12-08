@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 05:20 CT — O1 — S-290 Making a system manager needs a second one; every system manager is told
+- Result: merged, not reviewed (branch autopilot/S-290)
+- What changed: while there are two or more system managers, one asks (Person page, "Ask to make a system manager…") and a different one of a week's standing confirms by making them one with their own code; the only system manager still makes a second alone. Migration 0426 holds it for every writer. Every active system manager is emailed when one is made, asked to be made, or asked to be demoted or disabled. Also fixed S-318's notice wording (it said the account moved to an app).
+- Decisions: D-388. Migrations 0423 released, 0426 used (main reached 0425); S-391, D-380's spare and 0417 to 0418 unused.
+- Review: independent subagent: no way to make one alone with two; fixed lapsed requests blocking a person and notices lost in one-request mode; accepted the rest (D-388).
+- Gate: targeted: typecheck; system managers, removals, grants, migrate, migrate-upgrade, fingerprints, roles, second-factor, mail, sign-in, people (db, service, api, admin) tests; ESLint and Prettier on changed files; admin bundle 525 of 540 KB. Note: one-request start-up is 331 of 330 modules on main already, before this merge (not from O1's changes); the full gate on GitHub will flag it.
+- Next: S-390 (accept a reset's link when setting up from the account).
+
 ## 2026-12-08 04:17 CT — O4 — T-138g Public pages and an "Add a person" wizard
 - Result: merged, not reviewed (branch autopilot/T-138g)
 - What changed: admin `wizard/AddPerson.tsx` (the first wizard on T-179; on the Wizards screen and Authorities); public `/people` and `/places` (the browse page with a kind filter in `listShownOnSite` and `countShownOnSite`); tests that a person's staff-only address and phone never reach a public page.
