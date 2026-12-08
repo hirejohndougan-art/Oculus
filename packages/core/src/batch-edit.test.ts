@@ -238,7 +238,11 @@ describe("remove (T-147c2a)", () => {
   it("refuses a value carrying __proto__, so nothing matches through an inherited property", () => {
     expect(
       codes([
-        { field: "subjects", op: "remove", value: JSON.parse('{"__proto__": {"uri": "u"}}') },
+        {
+          field: "subjects",
+          op: "remove",
+          value: JSON.parse('{"__proto__": {"uri": "u"}}') as unknown,
+        },
       ]),
     ).not.toEqual([]);
   });

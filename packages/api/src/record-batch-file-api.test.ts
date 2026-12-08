@@ -165,7 +165,7 @@ describe("batch filing in a collection (T-147c2a)", () => {
     const history = ok(await w.service.listVersions(root(), loose as RecordId));
     expect(JSON.stringify(history)).toContain("Batch filing of the set");
 
-    const saved = results[0] as Result;
+    const saved: Result = results[0] ?? { id: "", outcome: "none" };
     const undone = await call(`/api/sets/${setId}/batch-edit/undo`, "cataloger", {
       steps: [{ id: saved.id, from: saved.from, to: saved.to }],
     });

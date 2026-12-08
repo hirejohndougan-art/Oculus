@@ -686,7 +686,8 @@ function filedDraft(
     return { applies: true, draft: { ...record, parentId: collectionId } };
   }
   if (record.parentId !== collectionId) return { applies: false };
-  const { parentId: _left, ...rest } = record;
+  const rest: Record<string, unknown> = { ...record };
+  delete rest.parentId;
   return { applies: true, draft: rest };
 }
 
