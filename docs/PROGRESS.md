@@ -9,6 +9,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent subagent: safe; three nits fixed.
 - Gate: targeted: typecheck; all public-page and public API tests (39 files) over PostgreSQL; ESLint and Prettier on changed files; build and budgets. Full gate on GitHub. (i18n check: Person.tsx and Collections.tsx over their allowance on main, not from this run.)
 - Next: S-412, S-413.
+
 ## 2026-12-08 13:12 CT — O8 — T-117b, T-117e Reading page images' text, and searching it
 - Result: merged, not reviewed (branch autopilot/T-117b-e, both tasks on one branch: they share the migration)
 - What changed: migration 0435 (notes on files wanting their text, by a trigger on stored_files; a site's OCR languages; page words for staff search; `public_page_texts` for the public reader); api ocr.ts (the `tesseract` command, no shell, its own small environment, killed past 120 s) and ocr-pass.ts (the background job, 4 files a pass, JPEG, PNG and WebP, clean or unscanned files only, loaded with import() when it runs); "Read the text" and site languages over the staff API; the host check's OCR line ("This server can't read text from scans" where there is no command, kept off the Problems list); staff search by page words; published page text in the public search index and as "Text of this page" on the item page, marked "Read by machine; may contain mistakes".
