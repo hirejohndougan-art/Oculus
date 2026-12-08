@@ -26,6 +26,7 @@
  * says another run is needed. Conflicts, settled and left records are all
  * listed (they cost nothing to apply).
  */
+import { createHash } from "node:crypto";
 import { issue, type Issue, type Validated } from "./issues.js";
 import { isRecordId, type RecordId } from "./record-id.js";
 
@@ -400,3 +401,49 @@ export function planSync(input: SyncPlanInput): Validated<SyncPlan> {
     };
   }
 }
+
+// ---------------------------------------------------------------------------
+// What travels, and its hash (T-162c2b1, D-359).
+
+/** A record's own keys that stay on each install: where it is kept and when. */
+const LOCAL_KEYS: ReadonlySet<string> = new Set([
+  "organizationId",
+  "siteId",
+  "createdAt",
+  "updatedAt",
+]);
+
+/**
+ * What of a record travels to the other install: the record without this
+ * install's organization, site and times. A copy of plain data, never the
+ * caller's own objects.
+ */
+export function syncContent(record: object): Readonly<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (!LOCAL_KEYS.has(key)) out[key] = value;
+  }
+  return JSON.parse(JSON.stringify(out)) as Readonly<Record<string, unknown>>;
+}
+
+/** JSON with every object's keys in code-point order, so equal content has equal text. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  }
+  // undefined for a function or symbol, which plain data never holds.
+  const text = JSON.stringify(value) as string | undefined;
+  return text ?? "null";
+}
+
+/** The content hash D-359 compares: SHA-256 of the canonical JSON of what travels. */
+export function syncHash(content: unknown): string {
+  return createHash("sha256").update(canonicalJson(content), "utf8").digest("hex");
+}
+
+/** The hash a tombstone carries (its `deleted` flag is what the plan reads). */
+export const TOMBSTONE_HASH = createHash("sha256").update("deleted", "utf8").digest("hex");

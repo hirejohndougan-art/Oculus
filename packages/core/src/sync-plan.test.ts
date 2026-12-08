@@ -3,7 +3,16 @@
 // Every ID and hash here is invented.
 import { describe, expect, it } from "vitest";
 import { newRecordId, type RecordId } from "./record-id.js";
-import { DELETED_HASH, MAX_SYNC_BATCH, planSync, type SyncPlan } from "./sync-plan.js";
+import {
+  DELETED_HASH,
+  MAX_SYNC_BATCH,
+  TOMBSTONE_HASH,
+  canonicalJson,
+  planSync,
+  syncContent,
+  syncHash,
+  type SyncPlan,
+} from "./sync-plan.js";
 
 const h = (n: number): string => n.toString(16).padStart(64, "0");
 const e = (id: RecordId, version: number, hash: string, deleted = false) => ({
@@ -230,5 +239,41 @@ describe("planSync", () => {
     expect(p.more).toBe(true);
     const exact = plan({ local: [e(a, 1, h(1)), e(b, 1, h(2))], remote: [], agreed: [], batch: 2 });
     expect(exact.more).toBe(false);
+  });
+});
+
+describe("what travels and its hash (T-162c2b1)", () => {
+  it("leaves out the install's own keys and hashes the same content alike, whatever the key order", () => {
+    const record = {
+      id: newRecordId(),
+      organizationId: newRecordId(),
+      siteId: newRecordId(),
+      kind: "object",
+      title: "Invented lantern",
+      templateKey: "t-any",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+      fields: { b: 1, a: [{ y: 2, x: 1 }] },
+    };
+    const content = syncContent(record);
+    expect(Object.keys(content).sort()).toEqual(["fields", "id", "kind", "templateKey", "title"]);
+    const reordered = {
+      fields: { a: [{ x: 1, y: 2 }], b: 1 },
+      title: "Invented lantern",
+      templateKey: "t-any",
+      kind: "object",
+      id: record.id,
+    };
+    expect(syncHash(content)).toBe(syncHash(reordered));
+    expect(syncHash(content)).toMatch(/^[0-9a-f]{64}$/);
+    expect(syncHash({ ...reordered, title: "Another" })).not.toBe(syncHash(content));
+    // Another install's organization, site and times don't change it.
+    expect(syncHash(syncContent({ ...record, siteId: newRecordId(), updatedAt: "x" }))).toBe(
+      syncHash(content),
+    );
+    expect(canonicalJson({ b: [1, { d: null, c: "é" }], a: undefined })).toBe(
+      '{"b":[1,{"c":"é","d":null}]}',
+    );
+    expect(TOMBSTONE_HASH).toMatch(/^[0-9a-f]{64}$/);
   });
 });
