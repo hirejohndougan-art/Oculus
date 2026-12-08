@@ -690,7 +690,7 @@ describe("a recording's tracks (T-141c, D-363)", () => {
     expect(vtt.headers["content-security-policy"]).toMatch(/default-src 'none'.*sandbox/);
     expect(vtt.headers["cross-origin-resource-policy"]).toBe("same-origin");
     expect(vtt.text).toBe(
-      "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nWhere were you alert(1)born?\n\n00:00:04.000 --> 00:00:06.500\nIn Dickinson &amp; Hitchcock.\n",
+      "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nWhere were you &lt;script&gt;alert(1)&lt;/script&gt;born?\n\n00:00:04.000 --> 00:00:06.500\nIn Dickinson &amp; Hitchcock.\n",
     );
   });
 

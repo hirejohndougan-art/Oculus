@@ -26,7 +26,7 @@ import {
   type RecordId,
 } from "@oculus/core";
 import { validateTrack } from "@oculus/core/webvtt";
-import { readRecordPlace, storedFileById, type Queryable } from "@oculus/db";
+import { readRecordPlace, sql, storedFileById, type Queryable } from "@oculus/db";
 import {
   deleteFileTrack,
   insertFileTrack,
@@ -114,6 +114,13 @@ export function recordingTrackOperations(run: Runner): RecordingTrackOperations 
     if (!access.ok) return access;
     if (!isRecordId(recordId) || typeof fileId !== "string" || !isRecordId(fileId)) {
       return UNKNOWN_FILE();
+    }
+    // A change holds the record's row (FOR SHARE) until COMMIT, so it can't
+    // move to another site between this check and the write (review).
+    if (want === "records.edit") {
+      await tx.execute(sql`
+        SELECT 1 FROM public.records
+        WHERE organization_id = ${org}::uuid AND id = ${recordId}::uuid FOR SHARE`);
     }
     const place = await readRecordPlace(tx, org, recordId);
     const may = (permission: "records.view" | "records.edit"): boolean =>

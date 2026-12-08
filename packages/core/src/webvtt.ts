@@ -14,8 +14,9 @@
  *
  * Cue text keeps WebVTT's own markup (`<i>`, `<b>`, `<u>`, `<c>`, `<v>`,
  * `<lang>`, `<ruby>`, `<rt>` and inner timestamps), which a browser draws
- * as text and styling, never as HTML; any other tag is taken out, and `&`
- * and `<` that don't start markup are written as `&amp;` and `&lt;`.
+ * as text and styling, never as HTML; SubRip's `<font>` is dropped; any
+ * other `<…>` is kept as words (`<laughs>`), and `&`, `<` and `>` that don't
+ * make markup are written as `&amp;`, `&lt;` and `&gt;`.
  * `cueText` gives the plain words, for a transcript and for chapter titles.
  */
 import { issue, type Issue } from "./issues.js";
@@ -118,6 +119,10 @@ function cleanLine(line: string): string {
 }
 
 const TAG_NAMES = new Set(["c", "i", "b", "u", "ruby", "rt", "v", "lang"]);
+/** SubRip's own colour tags, dropped with no trace (their words kept). */
+const DROPPED_TAGS = new Set(["font"]);
+/** The longest `<…>` read as markup: a tag, four classes and an annotation. */
+const MAX_TAG_LENGTH = 240;
 
 /**
  * Cue text with only WebVTT's own markup: known tags kept (their classes
@@ -130,7 +135,10 @@ export function cleanCueText(text: string): string {
   while (at < text.length) {
     const ch = text[at] ?? "";
     if (ch === "<") {
-      const close = text.indexOf(">", at);
+      // Looked for within a tag's longest possible length only, so a line
+      // of many `<` costs a bounded amount each (review: quadratic time).
+      const found = text.slice(at, at + MAX_TAG_LENGTH).indexOf(">");
+      const close = found < 0 ? -1 : at + found;
       const inside = close < 0 ? "" : text.slice(at + 1, close);
       // Only `<` before a letter, `/` or a digit can start WebVTT markup.
       if (close < 0 || inside.includes("<") || !/^[/a-z0-9]/.test(inside)) {
@@ -143,15 +151,25 @@ export function cleanCueText(text: string): string {
         inside,
       );
       if (time) out += `<${inside}>`;
-      else if (tag !== null && TAG_NAMES.has(tag[2] ?? "")) {
+      else if (
+        tag !== null &&
+        TAG_NAMES.has(tag[2] ?? "") &&
+        // Only a voice or a language takes words after its name.
+        (tag[4] === undefined || tag[2] === "v" || tag[2] === "lang")
+      ) {
         const [, slash, name, classes, annotation] = tag;
         const note =
           slash === "" && (name === "v" || name === "lang") && annotation !== undefined
             ? ` ${annotation.trim().replace(/[\t ]+/g, " ")}`
             : "";
         out += `<${slash ?? ""}${name ?? ""}${slash === "" ? (classes ?? "") : ""}${note}>`;
+      } else if (tag === null || !DROPPED_TAGS.has(tag[2] ?? "")) {
+        // Anything else (`<laughs>`, `<script>`, `a<b and c>d`) is words:
+        // kept, written as text (review).
+        out += "&lt;";
+        at++;
+        continue;
       }
-      // Any other tag is dropped, its text kept.
       at = close + 1;
       continue;
     }
@@ -213,7 +231,7 @@ export function readWebVtt(input: unknown): WebVttResult {
   const cues: Cue[] = [];
   let at = webvtt ? 1 : 0;
   // WebVTT: header lines up to the first blank line.
-  if (webvtt) while (at < lines.length && (lines[at] ?? "") !== "") at++;
+  if (webvtt) while (at < lines.length && (lines[at] ?? "").trim() !== "") at++;
   while (at < lines.length) {
     // Skip blank lines between blocks.
     while (at < lines.length && (lines[at] ?? "").trim() === "") at++;
@@ -242,6 +260,12 @@ export function readWebVtt(input: unknown): WebVttResult {
     if (end <= start) {
       return fail("invalid_cue_time", `Cue ${String(line)} ends before it starts.`);
     }
+    if (block.slice(timingAt + 1).some((l) => l.length > MAX_CUE_TEXT)) {
+      return fail(
+        "cue_too_long",
+        `Cue ${String(line)} is longer than ${String(MAX_CUE_TEXT)} characters.`,
+      );
+    }
     const id =
       timingAt === 1
         ? cleanLine(block[0] ?? "")
@@ -264,7 +288,15 @@ export function readWebVtt(input: unknown): WebVttResult {
       return fail("too_many_cues", `A track holds at most ${String(MAX_CUES)} cues.`);
     }
     // SubRip numbers its cues: that number isn't an identifier worth keeping.
-    const keptId = id === undefined || id === "" || (!webvtt && /^\d+$/.test(id)) ? undefined : id;
+    // Nor one a parser could take for a block of its own (review: a SubRip
+    // block named STYLE), nor a header-looking one.
+    const keptId =
+      id === undefined ||
+      id === "" ||
+      (!webvtt && /^\d+$/.test(id)) ||
+      /^(NOTE|STYLE|REGION|WEBVTT)\b/i.test(id)
+        ? undefined
+        : id;
     cues.push(
       Object.freeze({
         start,
@@ -360,7 +392,9 @@ export function validateTrack(
   if (issues.length > 0 || !read.ok) return { ok: false, issues };
   const cues =
     kind === "chapters"
-      ? read.cues.map((c) => Object.freeze({ ...c, text: cleanCueText(cueText(c.text)) }))
+      ? read.cues.map((c) =>
+          Object.freeze({ ...c, text: cleanCueText(cleanLine(cueText(c.text))) }),
+        )
       : read.cues;
   return {
     ok: true,

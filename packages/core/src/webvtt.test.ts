@@ -106,11 +106,20 @@ describe("reading WebVTT", () => {
 
 describe("cue text is only WebVTT's own markup", () => {
   it("drops HTML and script, escapes stray characters, keeps the words", () => {
-    expect(cleanCueText('<script>alert("x")</script>')).toBe('alert("x")');
-    expect(cleanCueText('<img src=x onerror="alert(1)">hi')).toBe("hi");
-    expect(cleanCueText("<a href='javascript:alert(1)'>link</a>")).toBe("link");
+    expect(cleanCueText('<script>alert("x")</script>')).toBe(
+      '&lt;script&gt;alert("x")&lt;/script&gt;',
+    );
+    expect(cleanCueText('<img src=x onerror="alert(1)">hi')).toBe(
+      '&lt;img src=x onerror="alert(1)"&gt;hi',
+    );
+    expect(cleanCueText("<a href='javascript:alert(1)'>link</a>")).toBe(
+      "&lt;a href='javascript:alert(1)'&gt;link&lt;/a&gt;",
+    );
+    // Words in brackets are kept (review).
+    expect(cleanCueText("<laughs> yes")).toBe("&lt;laughs&gt; yes");
+    expect(cleanCueText("if a<b and c>d")).toBe("if a&lt;b and c&gt;d");
     expect(cleanCueText("a < b && c > d")).toBe("a &lt; b &amp;&amp; c &gt; d");
-    expect(cleanCueText("<i onclick=x>t</i>")).toBe("<i>t</i>");
+    expect(cleanCueText("<i onclick=x>t</i>")).toBe("&lt;i onclick=x&gt;t</i>");
     expect(cleanCueText("<c.one.two>x</c> <00:00:01.500>y")).toBe(
       "<c.one.two>x</c> <00:00:01.500>y",
     );
@@ -136,6 +145,47 @@ describe("cue text is only WebVTT's own markup", () => {
       "In 1921 & after that AB",
     );
     expect(cueText("&#0;&#xD800;")).toBe("\uFFFD\uFFFD");
+  });
+});
+
+describe("review fixes (T-141c)", () => {
+  it("reads a line of many < in linear time, and refuses an over-long line before cleaning it", () => {
+    const line = "<".repeat(MAX_CUE_TEXT);
+    const started = Date.now();
+    const read = readWebVtt(`WEBVTT\n\n00:00.000 --> 00:01.000\n${line}\n`);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(read.ok).toBe(false); // escaped, it is longer than a cue may be
+    const huge = readWebVtt(`WEBVTT\n\n00:00.000 --> 00:01.000\n${"<".repeat(500_000)}\n`);
+    expect(!huge.ok && huge.issues[0]?.code).toBe("cue_too_long");
+  });
+
+  it("never keeps an identifier that reads as a STYLE, REGION or NOTE block", () => {
+    const srt =
+      "STYLE\n00:00:00,000 --> 00:00:01,000\n{} ::cue { background:url(https://example.invalid/x) }\n";
+    const read = readWebVtt(srt);
+    if (!read.ok) throw new Error("refused");
+    expect(read.cues[0]?.id).toBeUndefined();
+    expect(writeWebVtt(read.cues)).toBe(
+      "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n{} ::cue { background:url(https://example.invalid/x) }\n",
+    );
+    for (const id of ["WEBVTT", "style", "Note to self", "region 2"]) {
+      const r = readWebVtt(`WEBVTT\n\n${id}\n00:00.000 --> 00:01.000\nx\n`);
+      expect(r.ok && r.cues[0]?.id, id).toBeUndefined();
+    }
+  });
+
+  it("ends the header at a line of spaces, so the first cue isn't lost", () => {
+    const read = readWebVtt("WEBVTT\n \n00:00.000 --> 00:01.000\nfirst\n");
+    expect(read.ok && read.cues.map((c) => c.text)).toEqual(["first"]);
+  });
+
+  it("keeps control characters out of chapter titles made from entities", () => {
+    const track = validateTrack({
+      kind: "chapters",
+      label: "Chapters",
+      vtt: "WEBVTT\n\n00:00.000 --> 00:01.000\nA&#127;B&#x85;C&#xFEFF;D\n",
+    });
+    expect(track.ok && track.value.vtt).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nABC D\n");
   });
 });
 
