@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 23:05 CT — E1 — S-342, S-343 (batch-E1-7)
+- Result: merged, not reviewed
+- What changed: an exit marks the intake it returns returned in the same save (S-342); hidden-link refusals weighed and kept (S-343, docs only).
+- Decisions: D-354 amended
+- Review: n/a
+- Gate: not the whole gate; typecheck, Prettier, ESLint on the changed files, and the exits and intakes tests passed
+- Next: T-168d
+
 ## 2026-12-07 23:35 CT — J1 chat — S-365 Updates tab redesign and the backup question
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: the Updates tab as designed with John (card, What's new dialog, progress steps once installing); Install asks whether to back up first; a cleaner settings gear
