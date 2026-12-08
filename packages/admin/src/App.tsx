@@ -116,6 +116,7 @@ import { SetUp } from "./screens/SetUp";
 import { TwoStep } from "./screens/TwoStep";
 import { SignIn } from "./screens/SignIn";
 import { LanguageScreen } from "./frame/Language";
+import { SystemSetup } from "./settings/SystemSetup";
 
 /**
  * What to do when the server says the session has ended (`401
@@ -345,6 +346,8 @@ export const ROUTES: RouteObject[] = [
               { path: "problems", element: <SystemProblems /> },
               // What this host lets Oculus do (T-111c).
               { path: "health", element: <SystemHealth /> },
+              // "Check my setup" (T-189, D-407).
+              { path: "setup", element: <SystemSetup /> },
               { path: "maps", element: <MapSettings /> },
               // Read-only API keys (T-162b2, D-350).
               { path: "api-keys", element: <ApiKeys /> },

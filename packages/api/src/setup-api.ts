@@ -43,7 +43,8 @@ interface Shared {
 
 export function setupApiRoutes(options: SetupApiOptions, shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
-  const mail = options.mailAvailable === true && options.deliverTest !== undefined;
+  const deliver = options.mailAvailable === true ? options.deliverTest : undefined;
+  const mail = deliver !== undefined;
   return [
     {
       method: "GET",
@@ -69,10 +70,8 @@ export function setupApiRoutes(options: SetupApiOptions, shared: Shared): Oculus
         if (extra) return extra;
         const facts = await service.systemSetupFacts(context);
         if (!facts.ok) return refused(facts, reply, log);
-        if (!mail || options.deliverTest === undefined) {
-          throw new Refusal(409, "mail_not_set_up");
-        }
-        await options.deliverTest({ email: facts.value.email, at: new Date().toISOString() });
+        if (deliver === undefined) throw new Refusal(409, "mail_not_set_up");
+        await deliver({ email: facts.value.email, at: new Date().toISOString() });
         reply.status(202);
         return { queued: true };
       }),

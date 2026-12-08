@@ -148,6 +148,80 @@ export const EN: MessageCatalog = Object.freeze({
   // A unit with very many parts (S-315).
   "collections.sorted_by_title":
     "This unit has very many parts, so they are in title order, not identifier order.",
+  // "Check my setup" (T-189, D-407).
+  "setup.title": "Check my setup",
+  "setup.menu": "Check my setup",
+  "setup.step": "Step {step, number} of {steps, number}",
+  "setup.welcome_title": "Welcome to Oculus",
+  "setup.welcome_lead":
+    "This checks that Oculus is set up well on this server, one thing at a time, and says plainly what to change. Server settings stay in the server’s settings: nothing secret is typed here.",
+  "setup.start": "Start",
+  "setup.next": "Next",
+  "setup.back": "Back",
+  "setup.passed": "Passed",
+  "setup.warning": "Warning",
+  "setup.failed": "Failed",
+  "setup.fix": "Fix: {fix}",
+  "setup.org_title": "Your organization",
+  "setup.org_name": "Name: {name}",
+  "setup.org_time_zone": "Time zone: {zone}",
+  "setup.org_time_zone_unset": "No time zone is chosen yet, so days are counted in UTC.",
+  "setup.org_time_zone_fix": "Choose it under System settings › Time zone.",
+  "setup.org_more":
+    "The organization’s address and contact email come with the next part of this check.",
+  "setup.server_title": "What is set on the server",
+  "setup.server_lead":
+    "Each thing Oculus needs from this server, checked now. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
+  "setup.checking": "Checking…",
+  "setup.secret_key": "The secret key",
+  "setup.secret_key_ok":
+    "OCULUS_SECRET_KEY is set. Keep a copy somewhere safe away from the server, such as a password manager: without it, backups of sealed settings can’t be read.",
+  "setup.secret_key_missing":
+    "OCULUS_SECRET_KEY isn’t set in the server’s settings. Set it as the install guide says, keep a copy somewhere safe, and restart Oculus.",
+  "setup.old_key": "An old secret key",
+  "setup.old_key_set":
+    "OCULUS_SECRET_KEY_PREVIOUS is still set. Run npm run reseal-secrets on the server, then remove it.",
+  "setup.public_reader": "The public reader",
+  "setup.public_reader_ok":
+    "The public sites read the database through their own read-only connection.",
+  "setup.public_reader_missing":
+    "OCULUS_PUBLIC_DATABASE_URL isn’t set, so the public sites can’t be shown. Make the reader with grant-cli --reader, set the address, and restart Oculus.",
+  "setup.email": "Email",
+  "setup.email_ok": "Mail is set up. Send yourself a test message to be sure it arrives.",
+  "setup.email_missing":
+    "Mail isn’t set up, so sign-in codes, invitations and resets can’t be emailed. Set the OCULUS_SMTP_ settings (or an email service) and OCULUS_MAIL_FROM, and restart Oculus.",
+  "setup.email_send": "Send me a test message",
+  "setup.email_sent": "Sent. Check your inbox (and spam folder) in a minute.",
+  "setup.host_checks": "What this host lets Oculus do",
+  "setup.backups_reminder":
+    "Backups: the host check above says when the last one ran. Schedule them under System settings › Backups, and try restoring one now and then.",
+  "setup.sites_title": "Public addresses",
+  "setup.sites_lead": "Every site needs a public address, or visitors can’t see its pages.",
+  "setup.site_ok": "{site}: {address}",
+  "setup.site_missing": "{site} has no public address yet.",
+  "setup.site_fix":
+    "Give it one under System settings › Sites, or in the server’s settings (OCULUS_PUBLIC_SITES, or OCULUS_PATH_SITES on shared hosting).",
+  "setup.no_sites": "There are no sites yet.",
+  "setup.sign_in_title": "Sign-in rules",
+  "setup.sign_in_lead":
+    "Choose whether everyone or only managers use two-step sign-in, and how long an unused session lasts.",
+  "setup.sign_in_link": "Open the sign-in rules",
+  "setup.managers_title": "A second system manager",
+  "setup.managers_ok":
+    "{count, plural, one {# system manager} other {# system managers}}: if one leaves, another can still manage Oculus.",
+  "setup.managers_one":
+    "You are the only system manager. Make a second one, so the organization isn’t locked out if one person leaves.",
+  "setup.managers_link": "Open People",
+  "setup.updates_title": "Updates",
+  "setup.updates_lead":
+    "How new versions of Oculus arrive on this server, and whether they install by themselves.",
+  "setup.updates_link": "Open Updates",
+  "setup.finish_title": "Done checking",
+  "setup.finish_ok": "Everything checked passed.",
+  "setup.finish_problems":
+    "{count, plural, one {# thing needs} other {# things need}} attention: see the steps marked Failed or Warning.",
+  "setup.first_site": "Set up your first site",
+  "setup.again": "Check again",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
