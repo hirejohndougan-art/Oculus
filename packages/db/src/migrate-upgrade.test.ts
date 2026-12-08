@@ -185,6 +185,9 @@ const COVERED = [
   // `password` and its no-factor check for it: the test below keeps the
   // seed's passes through it.
   "0363_sign_in_rules.sql",
+  // 0364 (S-299, E4; built as 0345) adds the set columns to oai_datestamps,
+  // empty for every stored row: a test of its own below.
+  "0364_oai_set_of_each_record.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -803,6 +806,40 @@ describe("upgrading a database that holds data", () => {
         JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
         WHERE n.nspname = 'public' AND NOT c.convalidated`),
     ).toEqual([]);
+  });
+
+  it("keeps stored OAI datestamps through 0364, in no set until the next pass", async () => {
+    const { db, url } = await migratedTo("0364");
+    const org = randomUUID();
+    const site = randomUUID();
+    const record = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.oai_datestamps (organization_id, site_id, record_id, stamp, fingerprint, deleted)
+        VALUES (${org}::uuid, ${site}::uuid, ${record}::uuid, '2026-12-01T10:00:00.123Z',
+                ${"a".repeat(64)}, true)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(d) AS row FROM public.oai_datestamps d WHERE organization_id = ${org}::uuid`);
+    const before = await rows();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0364_oai_set_of_each_record.sql");
+    expect(await rows()).toEqual(
+      before.map((r) => ({
+        row: { ...r.row, collection_id: null, former_collection_id: null },
+      })),
+    );
+    await expect(
+      db.execute(sql`UPDATE public.oai_datestamps SET collection_id = '00000000-0000-0000-0000-000000000000'::uuid
+                     WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
   });
 
   it("keeps deed templates through 0204, each a family of one in its current version's language", async () => {

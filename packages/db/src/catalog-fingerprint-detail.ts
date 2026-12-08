@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0364_membership_reminders.sql";
+export const CATALOG_DETAIL_MIGRATION = "0368_membership_reminders.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -236,7 +236,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "26d79d227d8f444e",
     membership_versions: "b45bd1248a027ecd",
     memberships: "5d95f58b28c6e68b",
-    oai_datestamps: "14bc638e26dd16b1",
+    oai_datestamps: "bd62c7b38b633bc8",
     oculus_migrations: "bffa7cb922c44de4",
     organization_members: "6ecbbc28f3011b29",
     organizations: "7e63b8e467d927c5",
@@ -396,7 +396,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "836a67151b97b7c9",
     membership_versions: "651032518cdc3e19",
     memberships: "dad609953353ea47",
-    oai_datestamps: "a5a1928129fba5c0",
+    oai_datestamps: "361d8d3bd1eca2ef",
     oculus_migrations: "9effc43660157764",
     organization_members: "59cca6617814c879",
     organizations: "3a3671de563b6bcb",
@@ -554,7 +554,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "de7e5ea6a2d0189a",
     membership_versions: "74d84737bd34faea",
     memberships: "5f4fa1835178fb05",
-    oai_datestamps: "738042e7da08374b",
+    oai_datestamps: "b575771f1d7903c4",
     oculus_migrations: "610ebcfb11ecfc43",
     organization_members: "895e04eabdb75fcd",
     organizations: "92caa7a3b4c67063",

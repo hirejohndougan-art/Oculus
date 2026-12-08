@@ -422,7 +422,7 @@ export async function mailingListRows(
 }
 
 // ---------------------------------------------------------------------------
-// Reminders sent (S-303, `0364_membership_reminders.sql`)
+// Reminders sent (S-303, `0368_membership_reminders.sql`)
 
 /** Records a batch of reminders sent by `userId` (insert only; the note isn't kept). */
 export async function insertReminderBatch(

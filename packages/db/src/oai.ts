@@ -76,8 +76,17 @@ export interface OaiCandidate {
   readonly id: string;
   /** `YYYY-MM-DDTHH:MM:SS.mmmZ`. */
   readonly stamp: string;
-  /** The record has stopped being shown on the site (S-041): a deleted header. */
+  /**
+   * The record has stopped being shown on the site (S-041), or, in a set's
+   * list, has left that set (S-299): a deleted header.
+   */
   readonly deleted?: boolean;
+  /**
+   * In the whole list, the set a shown record was in when the pass last ran
+   * (S-299, D-345): the collection's record ID. The routes name it in the
+   * header only once the collection is checked to be a set now.
+   */
+  readonly collection?: string;
 }
 
 export interface OaiListOptions {
@@ -88,12 +97,14 @@ export interface OaiListOptions {
   /** Datestamps before this instant (exclusive; the caller widens `until`). */
   readonly before?: string;
   /**
-   * Only the records of this collection's set (S-281, D-336): the top-level
-   * archival unit itself and every record below it (parts through
-   * `parent_id`, scans through `represents_id`), each reached through
-   * records the site shows, at most `MAX_OAI_SET_DEPTH`
-   * steps down. Records that stopped being shown aren't listed in a set.
-   * Nothing when the ID isn't a set's top on the site.
+   * Only the records of this collection's set (S-281, D-336, as amended by
+   * D-345): the rows the background pass last placed in it (the top-level
+   * archival unit itself and every record below it, parts through
+   * `parent_id` and scans through `represents_id`, each reached through
+   * records the site showed, at most `MAX_OAI_SET_DEPTH` steps down), and,
+   * marked `deleted`, those that stopped being shown while in it or were
+   * moved out of it since (S-299). The routes check that the ID is a set's
+   * top on the site before asking.
    */
   readonly collection?: string;
   readonly limit: number;
@@ -155,9 +166,19 @@ async function listIn(
   siteId: string,
   { after, from, before, collection, limit }: OaiListOptions,
 ): Promise<OaiCandidate[]> {
-  const rows = await tx.rows<{ id: string; stamp: string; deleted: boolean }>(sql`
-    ${collection === undefined ? sql`` : setMembers(organizationId, siteId, collection)}
-    SELECT d.record_id::text AS id, d.deleted,
+  const rows = await tx.rows<{
+    id: string;
+    stamp: string;
+    deleted: boolean;
+    collection: string | null;
+  }>(sql`
+    SELECT d.record_id::text AS id,
+           ${
+             collection === undefined
+               ? sql`d.deleted`
+               : sql`(d.deleted OR d.collection_id IS DISTINCT FROM ${collection}::uuid)`
+           } AS deleted,
+           CASE WHEN d.deleted THEN NULL ELSE d.collection_id::text END AS collection,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
     FROM public.oai_datestamps d
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
@@ -168,11 +189,23 @@ async function listIn(
           ? sql``
           : sql`AND (d.stamp, d.record_id) > (${after.stamp}::timestamptz, ${after.id}::uuid)`
       }
-      ${collection === undefined ? sql`` : sql`AND d.record_id IN (SELECT id FROM members)`}
+      ${
+        collection === undefined
+          ? sql``
+          : sql`AND (d.collection_id = ${collection}::uuid
+                     OR d.former_collection_id = ${collection}::uuid)`
+      }
     ORDER BY d.stamp, d.record_id
     LIMIT ${limit}`);
   return rows.map((row) =>
-    Object.freeze({ id: row.id, stamp: row.stamp, ...(row.deleted ? { deleted: true } : {}) }),
+    Object.freeze({
+      id: row.id,
+      stamp: row.stamp,
+      ...(row.deleted ? { deleted: true } : {}),
+      ...(collection === undefined && !row.deleted && row.collection !== null
+        ? { collection: row.collection }
+        : {}),
+    }),
   );
 }
 
@@ -191,34 +224,6 @@ function parentNotShown(siteId: string) {
       SELECT 1 FROM public.oai_datestamps ps
       WHERE ps.organization_id = r.organization_id AND ps.site_id = ${siteId}::uuid
         AND ps.record_id = r.parent_id AND NOT ps.deleted))`;
-}
-
-/**
- * `WITH RECURSIVE members(id)`: a collection's set on the site (S-281,
- * D-336). It starts from the collection only while the site shows it as a
- * set's top (`parentNotShown`), and goes down only through records the site
- * shows now (rows not deleted), so a part under a unit the site doesn't show
- * isn't in the set (it is a set's top itself), and a withdrawn record, which
- * staff may since have filed anywhere, never names a set (review of S-281):
- * the set says no more of where a record sits than the site's own pages do.
- */
-function setMembers(organizationId: string, siteId: string, collection: string) {
-  return sql`WITH RECURSIVE members(id, deleted, depth) AS (
-      SELECT c.record_id, false, 0
-      FROM public.oai_datestamps c
-      JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.record_id
-      WHERE c.organization_id = ${organizationId}::uuid AND c.site_id = ${siteId}::uuid
-        AND c.record_id = ${collection}::uuid AND NOT c.deleted
-        AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}
-      UNION ALL
-      SELECT r.id, s.deleted, m.depth + 1
-      FROM members m
-      JOIN public.records r ON r.organization_id = ${organizationId}::uuid
-        AND (r.parent_id = m.id OR r.represents_id = m.id)
-      JOIN public.oai_datestamps s ON s.organization_id = r.organization_id
-        AND s.site_id = ${siteId}::uuid AND s.record_id = r.id AND NOT s.deleted
-      WHERE m.depth < ${MAX_OAI_SET_DEPTH}
-    )`;
 }
 
 /**
@@ -317,8 +322,68 @@ export async function writeOaiStamps(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`oai:${siteId}`}, 0))`,
     );
-    return writeIn(tx, organizationId, siteId, ids, prints, again);
+    const moved = await writeIn(tx, organizationId, siteId, ids, prints, again);
+    return moved + (await placeInSets(tx, organizationId, siteId));
   });
+}
+
+/**
+ * Works out each shown record's set again (S-299, D-345) after the stamps
+ * are written, as `setMembers` once did on every list read (D-336): from
+ * each set's top (an archival unit the site shows whose parent it doesn't
+ * show) down through parts and scans the site shows, at most
+ * `MAX_OAI_SET_DEPTH` steps; a record reached twice is placed by its
+ * nearest top (ties by ID). A shown record whose set changed gets the time
+ * now (never earlier than the site's latest datestamp), and the set it left
+ * is kept as `former_collection_id`, so that set's list gives it a deleted
+ * header. Rows marked deleted keep the set they were last shown in.
+ * Returns how many rows moved.
+ */
+async function placeInSets(tx: Queryable, organizationId: string, siteId: string): Promise<number> {
+  const [row] = await tx.rows<{ moved: string }>(sql`
+    WITH RECURSIVE now_ms(at) AS (
+      SELECT greatest(
+        date_trunc('milliseconds', clock_timestamp()),
+        (SELECT max(d.stamp) + interval '1 millisecond' FROM public.oai_datestamps d
+          WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid))
+    ),
+    members(id, top, depth) AS (
+      SELECT d.record_id, d.record_id, 0
+      FROM public.oai_datestamps d
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted AND r.kind = 'archival_unit' AND ${parentNotShown(siteId)}
+      UNION ALL
+      SELECT r.id, m.top, m.depth + 1
+      FROM members m
+      JOIN public.records r ON r.organization_id = ${organizationId}::uuid
+        AND (r.parent_id = m.id OR r.represents_id = m.id)
+      JOIN public.oai_datestamps s ON s.organization_id = r.organization_id
+        AND s.site_id = ${siteId}::uuid AND s.record_id = r.id AND NOT s.deleted
+      WHERE m.depth < ${MAX_OAI_SET_DEPTH}
+    ),
+    placed AS (
+      SELECT DISTINCT ON (id) id, top FROM members ORDER BY id, depth, top
+    ),
+    wanted AS (
+      SELECT d.record_id, p.top
+      FROM public.oai_datestamps d
+      LEFT JOIN placed p ON p.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND NOT d.deleted
+    ),
+    changed AS (
+      UPDATE public.oai_datestamps d
+      SET former_collection_id = coalesce(d.collection_id, d.former_collection_id),
+          collection_id = w.top,
+          stamp = (SELECT at FROM now_ms)
+      FROM wanted w
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND d.record_id = w.record_id AND d.collection_id IS DISTINCT FROM w.top
+      RETURNING 1
+    )
+    SELECT count(*)::text AS moved FROM changed`);
+  return Number(row?.moved ?? 0);
 }
 
 /** The most records one `writeOaiStamps` call restamps (S-105). */
@@ -366,26 +431,35 @@ async function writeIn(
   return Number(row?.moved ?? 0);
 }
 
-/** A record's stored datestamp on the site, and whether it has stopped being shown. */
+/**
+ * A record's stored datestamp on the site, whether it has stopped being
+ * shown, and (shown only) the set the pass last placed it in (S-299).
+ */
 export async function oaiStoredStamp(
   db: Database,
   organizationId: string,
   siteId: string,
   recordId: string,
   options: OaiReadOptions = {},
-): Promise<{ stamp: string; deleted: boolean } | undefined> {
+): Promise<{ stamp: string; deleted: boolean; collection?: string } | undefined> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
     return undefined;
   }
   const [row] = await bounded(db, options, (tx) =>
-    tx.rows<{ stamp: string; deleted: boolean }>(sql`
+    tx.rows<{ stamp: string; deleted: boolean; collection: string | null }>(sql`
     SELECT d.deleted,
+           CASE WHEN d.deleted THEN NULL ELSE d.collection_id::text END AS collection,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
     FROM public.oai_datestamps d
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
       AND d.record_id = ${recordId}::uuid`),
   );
-  return row === undefined ? undefined : { stamp: row.stamp, deleted: row.deleted };
+  if (row === undefined) return undefined;
+  return {
+    stamp: row.stamp,
+    deleted: row.deleted,
+    ...(row.collection === null ? {} : { collection: row.collection }),
+  };
 }
 
 /**
