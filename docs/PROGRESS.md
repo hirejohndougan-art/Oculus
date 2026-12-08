@@ -2,6 +2,29 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:10 CT — O1 — S-318 Set up two-step sign-in from a signed-in account
+- Result: merged, not reviewed (branch autopilot/S-318)
+- What changed: with Password only ticked, someone with no set-up finds "Set up two-step sign-in" in the account menu: an authenticator app or an emailed code as the rule allows, from a full session with the password entered in the last 10 minutes, 10 recovery codes, other sessions ended, the two-step-changed notice sent. Migration 0422 adds the `enrol` pass and code purpose the database checks. Guides updated.
+- Decisions: D-380; S-390 filed (accept a reset's link on this path). Migrations 0417 to 0418 released, 0422 to 0423 reserved instead (main reached 0419).
+- Review: independent subagent: no hole; fixed the number, the upgrade test, the reset-link dead end, added database tests; accepted the 10-minute window as a move has (D-380).
+- Gate: targeted: typecheck; second-factor, sessions, migrate-upgrade, fingerprints, sign-in API, admin screens and frame tests; build and budgets (admin 510 of 516 KB); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-290 (O1).
+
+## 2026-12-08 05:00 CT — K2 — S-373b to S-373d Items in collections: filing, counts, public pages, the connector, EAD and OAI-PMH
+- Result: merged, not reviewed (branch autopilot/S-373b); S-373 done.
+- What changed: batch filing and the record form take items; the Collections screen counts filed items; a published collection's public page lists its published items; the connector's `file_in_collection` (up to 25, file or take, check); public and staff EAD write filed items as item-level components; OAI-PMH sets include them (tests).
+- Decisions: D-373 (extended)
+- Review: independent subagent: safe. Filed S-379 (large exports now count items toward the caps) and S-380 (needs John: taking an item out of a held collection).
+- Gate: targeted: 28 test files with PostgreSQL (EAD, OAI-PMH, public pages, batch filing, connector tools, collections, admin), typecheck, Prettier, ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: the claude.ai chat files the DHS items (project doc `claude/omeka-collections-plan.md`); S-379 after measuring.
+
+## 2026-12-08 10:00 CT — O5 — S-177 Stage 3 review of the public pages and Site Design
+- Result: merged, not reviewed (branch autopilot/S-177)
+- What changed: all 60 never-reviewed lines (T-080, T-084, T-085 to T-088, S-108) reviewed by area with five independent subagents and ticked in REVIEW-LATER.md. Fixed: site forms, the deed form and the edit bar never worked in one-request mode (per-process keys; now `sealKeyFor` from OCULUS_SECRET_KEY) and site form counts are kept in the database there; an item page listed a held scan's files and picture; blocks inside global blocks and popups got no data or another block's; site media is cached a day by version; the default home page no longer reads its cards twice; the staff events list keeps upcoming events past 500. Filed S-398 (shared-host cost) and S-399 (risky follow-ups).
+- Decisions: D-389
+- Review: fresh independent security check of the fixes: one problem (per-process form counts now mattering in one-request mode), fixed and tested; comments corrected.
+- Gate: targeted: typecheck; seal keys, editor bar, site form page, site forms, shared scans, global blocks, site pages, popups, pages and home tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-398, S-399 (any builder).
 ## 2026-12-08 03:50 CT — O3 — T-133d Barcode and number labels (PDF); T-133 closed
 - Result: merged, not reviewed (branch autopilot/T-133d). T-133 is done: every part (a to f3) is merged.
 - What changed: a Code 128 encoder (code128.ts) with its table read from GS1 General Specifications Release 26.0, Table 5-25, and checked against Wikipedia's (all 107 patterns agree); label sheets on Avery 5160, 5163 and 5164 (label-pdf.ts, pdf-lib); `storageLabels` in the service and `POST /api/storage/labels`; "Print labels" on a container's page and on All containers, with a start position for part-used sheets.

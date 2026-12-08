@@ -1,6 +1,6 @@
 /**
  * The text on a file's pages (T-117a, D-384): the rows of
- * `0420_file_texts.sql`. Who may do what, and what a text may hold, are the
+ * `0424_file_texts.sql`. Who may do what, and what a text may hold, are the
  * service's (packages/service `file-texts.ts`). Every read and write names
  * one organization and one file of one record. Loaded on demand
  * (`@oculus/db/on-demand`, S-188's start-up budget); the writer's

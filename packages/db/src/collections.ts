@@ -59,7 +59,8 @@ export interface CollectionUnitRow {
   readonly parts: number;
   /**
    * Everything below it (on the sites given), when asked for (`deep`):
-   * `units` (fonds, series, collections, files) and `items` among the
+   * `units` (fonds, series, collections, files) and `items` (item-level
+   * units and the objects filed in them, D-373) among the
    * first `MAX_COUNTED_BELOW` + 1 walked; `capped` when there were more than
    * `MAX_COUNTED_BELOW` (the screen then says "more than 2,000").
    */
@@ -231,25 +232,27 @@ export async function readCollectionUnits(
            d.units, d.items, d.capped
     FROM page p
     LEFT JOIN LATERAL (
-      WITH RECURSIVE below(id, level, depth) AS (
-        SELECT c.id, c.level, 1
+      -- Units and the items (objects) filed in them (S-373b, D-373); an
+      -- object holds nothing, so the walk goes on only from units.
+      WITH RECURSIVE below(id, kind, level, depth) AS (
+        SELECT c.id, c.kind, c.level, 1
         FROM public.records c
         WHERE c.organization_id = ${organizationId}::uuid AND c.parent_id = p.id
-          AND c.kind = 'archival_unit'
+          AND c.kind IN ('archival_unit', 'object')
           AND (${all}::boolean OR c.site_id = ANY(${siteList}::uuid[]))
         UNION ALL
-        SELECT c.id, c.level, b.depth + 1
+        SELECT c.id, c.kind, c.level, b.depth + 1
         FROM below b
         JOIN public.records c
           ON c.organization_id = ${organizationId}::uuid AND c.parent_id = b.id
-        WHERE c.kind = 'archival_unit'
+        WHERE b.kind = 'archival_unit' AND c.kind IN ('archival_unit', 'object')
           AND (${all}::boolean OR c.site_id = ANY(${siteList}::uuid[]))
           AND b.depth < ${MAX_ARRANGEMENT_DEPTH}::integer
       ),
-      -- At most one unit more than the cap is walked at all.
-      limited AS (SELECT level FROM below LIMIT ${MAX_COUNTED_BELOW + 1}::integer)
-      SELECT (count(*) FILTER (WHERE level <> 'item'))::integer AS units,
-             (count(*) FILTER (WHERE level = 'item'))::integer AS items,
+      -- At most one record more than the cap is walked at all.
+      limited AS (SELECT kind, level FROM below LIMIT ${MAX_COUNTED_BELOW + 1}::integer)
+      SELECT (count(*) FILTER (WHERE kind = 'archival_unit' AND level <> 'item'))::integer AS units,
+             (count(*) FILTER (WHERE kind = 'object' OR level = 'item'))::integer AS items,
              count(*) > ${MAX_COUNTED_BELOW}::integer AS capped
       FROM limited
     ) d ON ${deep}::boolean

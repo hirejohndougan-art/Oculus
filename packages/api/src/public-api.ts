@@ -1983,6 +1983,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   id,
                 );
                 for (const scanId of scanIds) {
+                  // S-177: the scan's own output first, as every other path
+                  // does (publicImages, publicFile, sharedScanFiles): the
+                  // files' reader checks only that it is published on the
+                  // site, not its deed, restriction or rights, so a held
+                  // scan's files, sizes and picture would otherwise show.
+                  const scan = await readPublicRecord(
+                    options.db,
+                    site.organizationId,
+                    site.siteId,
+                    scanId,
+                    { baseUrl: `${site.origin}/records/`, ...limit },
+                  );
+                  if (!scan.ok) continue;
                   for (const f of await servedFiles(site, scanId)) {
                     let image: PublicImageService | undefined;
                     if (images < MAX_PAGE_IMAGES) {
