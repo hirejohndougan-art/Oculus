@@ -767,8 +767,8 @@ export function siteCss(look: Look): string {
     `.home-tiles,.home-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1)}}.home-tiles{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.home-cards{grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))}`,
     `.home-tiles a,.home-cards a{display:flex;flex-direction:column;gap:${unit(0.25)};height:100%;box-sizing:border-box;background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)};text-decoration:none;color:${color(c.text)}}`,
     `.home-tiles a:hover,.home-cards a:hover{border-color:${color(c.link)}}.home-tile-name,.home-card-title{color:${color(c.link)};font-weight:700;text-decoration:underline}.home-tile-icon{display:block;width:3rem;height:3rem}`,
-    `.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
-    `.home-card-picture{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
+    `.home-cards a>.home-card-empty{display:flex;align-items:center;justify-content:center;padding:0;background:${color(c.page)};border-bottom:1px solid ${color(c.border)}}.home-card-empty img{width:35%;max-width:6rem;height:auto;opacity:0.85}.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
+    `.home-card-picture{display:block;box-sizing:border-box;width:100%;max-width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
     // Search: centered, a wide box, and the advanced search (S-193).
     `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};max-width:48rem;margin:${unit(1.25)} auto}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
     `.site-search input,.page-search input{flex:1 1 26rem;min-width:0;box-sizing:border-box;font:inherit;font-size:1.1rem;padding:${unit(0.7)} ${unit(1)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
@@ -811,11 +811,11 @@ export function siteCss(look: Look): string {
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
     // The item page's images and their deep zoom (T-058d, D-163).
-    `.item-images{display:grid;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}`,
+    `.item-images{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}`,
     // Several pictures in one viewer (John, 2026-12-07).
-    `.gallery-pager{display:grid;gap:${unit(0.75)}}.gallery-steps{display:flex;align-items:center;justify-content:center;gap:${unit(1)};flex-wrap:wrap}`,
-    `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;gap:${unit(0.5)};overflow-x:auto;justify-content:center}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:4rem;max-width:8rem;object-fit:cover}`,
-    "figure.zoom{margin:0}",
+    `.gallery-pager{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(0.75)}}.gallery-steps{display:flex;align-items:center;justify-content:center;gap:${unit(1)};flex-wrap:wrap}`,
+    `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;gap:${unit(0.5)};overflow-x:auto;justify-content:safe center;min-width:0}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:4rem;max-width:8rem;object-fit:cover}`,
+    "figure.zoom{margin:0;min-width:0}",
     "figure.zoom>img{display:block;max-width:100%;height:auto}",
     `figure.zoom figcaption{margin-top:${unit(0.5)}}`,
     `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
@@ -2050,7 +2050,13 @@ function homeCards(cards: readonly HomeCard[]): SafeHtml {
           <a href="/records/${e.id}">
             ${
               e.fileId === undefined
-                ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"></span>`
+                ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"
+                    ><img
+                      src="/site/artifact-icons/${artifactIconFor(e.type === undefined ? "" : facetLabel("type", e.type))}.svg"
+                      alt=""
+                      width="64"
+                      height="64"
+                  /></span>`
                 : html`<img
                     class="home-card-picture"
                     src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"

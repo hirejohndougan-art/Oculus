@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  MAX_CHANGES,
   changesFromRoadmapDiff,
   collectVersions,
   databaseVersion,
@@ -69,10 +70,13 @@ describe("the words", () => {
       ],
       more: 0,
     });
-    const many = Array.from({ length: 45 }, (_, i) => `+- [x] T-${String(i + 1)} **Task.**`).join(
-      "\n",
-    );
+    // Up to MAX_CHANGES listed, so See what's new shows everything (S-365).
+    const many = Array.from(
+      { length: MAX_CHANGES + 5 },
+      (_, i) => `+- [x] T-${String(i + 1)} **Task.**`,
+    ).join("\n");
     expect(changesFromRoadmapDiff(many)).toMatchObject({ more: 5 });
+    expect(MAX_CHANGES).toBeGreaterThanOrEqual(200);
   });
 
   it("reads the file strictly", () => {

@@ -45,6 +45,7 @@ import {
   ifMatchVersion,
   objectBody,
   onlyKeys,
+  recentSignIn,
   refused,
   type ApiLogRecord,
   type Handler,
@@ -796,6 +797,11 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
  * - `GET /api/copies[?researcherId=…&recordId=…]`: the newest first.
  * - `POST /api/researchers/:id/copies` `{ copy: { recordId, method, madeBy,
  *   count, madeOn?, use?, feeAmount?, feeCurrency?, note? } }` (201).
+ * How long names stay, and statistics without names (T-198d, D-364):
+ * - `GET /api/reading-room/retention`: `{ years }`.
+ * - `PUT /api/reading-room/retention` `{ years }`: system managers only.
+ * - `GET /api/reading-room/statistics?siteId=…&from=YYYY-MM&to=YYYY-MM`:
+ *   visits and items out by month, the records used most, the topics.
  *
  * Every value in a reply is data: nothing here is rendered as markup.
  * Private data about real people: never cached (the server's staff replies
@@ -907,6 +913,37 @@ export function researcherApiRoutes(shared: Shared): OculusRoute[] {
         );
         if (!result.ok) return refused(result, reply, log);
         return { removed: true };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/reading-room/retention",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readingRoomRetention(context);
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/reading-room/retention",
+      handler: signedIn("write", true, async (request, reply, { context, session }) => {
+        // It may forget history at once: a recent sign-in, as other
+        // system settings that can't be undone (T-198d's review).
+        recentSignIn(session);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["years"], reply);
+        if (extra) return extra;
+        const result = await service.setReadingRoomRetention(context, body.years);
+        return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/reading-room/statistics",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const { siteId, from, to } = request.query;
+        const result = await service.readingRoomStatistics(context, { siteId, from, to });
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {

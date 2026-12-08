@@ -46,6 +46,7 @@
  */
 import type { ServerResponse } from "node:http";
 import { Readable, Transform, pipeline, type TransformCallback } from "node:stream";
+import { SlowStreamError } from "./download-limits.js";
 
 /**
  * The only types a file may be shown as in the browser (essences, lower
@@ -647,10 +648,18 @@ export function oaiPmhReply(xml: string): FileReply {
 
 /**
  * Why a streamed file reply stopped: `client` (the client went away) isn't a
- * fault, and neither is `session` (its session ended while it ran, S-094b).
+ * fault, nor is `session` (its session ended while it ran, S-094b), nor
+ * `slow` (the reader fell below the minimum rate: a paused player, S-351).
  */
 export type FileStreamEnd =
-  "done" | "client" | "session" | "storage" | "length" | "deadline" | "closing";
+  "done" | "client" | "session" | "slow" | "storage" | "length" | "deadline" | "closing";
+
+/** Why a stream's error stopped it: its session, the minimum rate, or storage. */
+function causeOf(error: unknown): FileStreamEnd {
+  if (error instanceof SessionEndedError) return "session";
+  if (error instanceof SlowStreamError) return "slow";
+  return "storage";
+}
 
 /**
  * What a route destroys a download's stream with once the session it was
@@ -761,7 +770,10 @@ export function sendFileStream(
   const opened = source;
   const size = Number(file.headers["content-length"]);
   opened.on("error", (error) => {
-    cause ??= error instanceof SessionEndedError ? "session" : "storage";
+    // Too slow is the reader's doing only while the response is full
+    // (the reader stopped reading); otherwise storage was slow (S-351).
+    const why = causeOf(error);
+    cause ??= why === "slow" && !(started && response.writableNeedDrain) ? "storage" : why;
     if (!started) failBeforeStart();
   });
   const start = (): void => {

@@ -29,6 +29,7 @@ import {
   ProgressNote,
   type DbUpdate,
 } from "./UpdatesDatabase";
+import { NewVersionCard, type BackupChoice } from "./UpdatesCard";
 
 /** One version in words (S-330): the website's and the database's. */
 export interface VersionInfo {
@@ -182,11 +183,16 @@ function GitUpdatesPanel(props: {
     props.versions.latest.commit === git.latest
       ? props.versions
       : null;
+  const queries = useQueryClient();
+  // Install on the card (S-365): the backup choice, then the install.
+  const [begin, setBegin] = useState<(BackupChoice & { readonly at: number }) | null>(null);
+  const [installProblem, setInstallProblem] = useState<string>();
+  const newer = "checkedAt" in git && git.latest !== git.running;
   const check = <CheckNow requestedAt={props.requestedAt} />;
   const intro = (
     <div>
       <h2 className={styles.panelTitle}>Updates</h2>
-      {versions === null ? (
+      {newer ? null : versions === null ? (
         <p>
           This server is running {props.running}
           {"running" in git ? (
@@ -251,13 +257,45 @@ function GitUpdatesPanel(props: {
     git.latest !== git.running &&
     git.migrations === 0 &&
     (git.state === "waiting_for_build" || git.state === "failed");
+  const dbWaiting = git.state === "held" || retry;
+  // The card (S-365): a newer version to install, here or with the owner's password.
+  const card = (codeUpdate || dbWaiting || working) && git.latest !== git.running;
+  const migrations = git.migrations;
+  async function install(choice: BackupChoice) {
+    setInstallProblem(undefined);
+    if (migrations > 0) {
+      // On to the owner's password, with the choice (UpdatesDatabase).
+      setBegin({ ...choice, at: Date.now() });
+      return;
+    }
+    try {
+      await api("/api/system/update/git-check", { body: { backup: choice.backup } });
+      await queries.invalidateQueries({ queryKey: UPDATE_KEY });
+    } catch (error) {
+      setInstallProblem(problemText(error));
+    }
+  }
   return (
     <>
       {intro}
-      {versions !== null && versions.latest.commit !== versions.running.commit ? (
-        <WhatsNew versions={versions} />
+      {card ? (
+        <NewVersionCard
+          commit={git.latest}
+          versions={versions}
+          migrations={git.migrations}
+          checkedAt={git.checkedAt}
+          installing={
+            working || (codeUpdate && props.requestedAt !== null) || (dbWaiting && begin !== null)
+          }
+          onInstall={(choice) => void install(choice)}
+        />
       ) : null}
-      <p>Last checked: {when(git.checkedAt)}.</p>
+      {installProblem === undefined ? null : (
+        <Note tone="amber" alert>
+          {installProblem}
+        </Note>
+      )}
+      {card ? null : <p>Last checked: {when(git.checkedAt)}.</p>}
       {git.stale ? (
         <Note tone="amber">
           The update job hasn&apos;t run since then. Check the host&apos;s scheduled jobs (cron).
@@ -291,6 +329,10 @@ function GitUpdatesPanel(props: {
           dbUpdate={props.dbUpdate}
           command={HELD_UPDATE_COMMAND}
           version={latestVersion}
+          begin={begin}
+          onCancel={() => {
+            setBegin(null);
+          }}
         />
       ) : working && (progress.commit === git.latest || progress.kind !== "code") ? (
         <ProgressNote progress={progress} version={latestVersion} />
@@ -301,11 +343,11 @@ function GitUpdatesPanel(props: {
           The details are in ~/oculus-update.log on the server.
         </Note>
       ) : null}
-      {git.state === "waiting_for_build" && !working ? (
+      {git.state === "waiting_for_build" && !working && props.requestedAt === null ? (
         <Note tone="blue">
-          A newer version (commit <code>{latest}</code>) is being built on GitHub. The update job
-          installs it when the build is published (usually within a few minutes), or builds it on
-          this server after half an hour. Update now to build it on this server at once.
+          GitHub is still building this version. The update job installs it by itself when the build
+          is published (usually within a few minutes), or builds it on this server after half an
+          hour. Install update builds it on this server at once.
         </Note>
       ) : null}
       {git.state === "unreachable" ? (
@@ -319,7 +361,13 @@ function GitUpdatesPanel(props: {
           is updated until a person looks. See ~/oculus-update.log on the server.
         </Note>
       ) : null}
-      {working ? null : codeUpdate ? <CheckNow requestedAt={props.requestedAt} update /> : check}
+      {working ? null : codeUpdate ? (
+        props.requestedAt === null ? null : (
+          <CheckNow requestedAt={props.requestedAt} update />
+        )
+      ) : (
+        check
+      )}
     </>
   );
 }
@@ -356,25 +404,6 @@ function VersionLines(props: { readonly versions: GitVersions }) {
         )}
       </dd>
     </dl>
-  );
-}
-
-/** What the available update brings, from the tasks finished since (S-330). */
-function WhatsNew(props: { readonly versions: GitVersions }) {
-  const v = props.versions;
-  if (v.changes.length === 0) return null;
-  return (
-    <section aria-labelledby="whats-new-title">
-      <h3 id="whats-new-title">What the update brings</h3>
-      <ul>
-        {v.changes.map((c) => (
-          <li key={c.id}>
-            {c.title} <span className={styles.muted}>({c.id})</span>
-          </li>
-        ))}
-      </ul>
-      {v.more > 0 ? <p className={styles.muted}>And {String(v.more)} more.</p> : null}
-    </section>
   );
 }
 

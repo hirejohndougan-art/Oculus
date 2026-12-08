@@ -44,7 +44,8 @@
  * - the status's `dbUpdate`: `{ request, progress }`, the request waiting
  *   for the script (`mine` when this person made it) and what the last
  *   install from the tab did (with the backup's name).
- * - `POST /api/system/update/git-database` `{ commit, hostBackupConfirmed }`
+ * - `POST /api/system/update/git-database` `{ commit, hostBackupConfirmed, skipBackup? }`
+ *   (`skipBackup`, S-365: no backup by Oculus first; only with `hostBackupConfirmed`)
  *   (fresh entry): asks for the install of the held commit; answers a
  *   one-time `ticket` that only this browser gets.
  * - `POST /api/system/update/git-database/password` `{ ticket, owner,
@@ -373,11 +374,15 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const who = await allowed(request, reply, context, false);
         if ("refusal" in who) return who.refusal;
-        const read = body(request, reply, []);
+        const read = body(request, reply, ["backup"]);
         if ("refusal" in read) return read.refusal;
+        // Install asks whether to back up first (S-365): for an update with
+        // no database changes, the job then backs up before switching.
+        const backup = read.value.backup ?? false;
+        if (typeof backup !== "boolean") throw new Refusal(400, "bad_body");
         const file = options.gitStatusFile;
         if (file === undefined) throw new Refusal(503, "update_check_off");
-        return { gitCheckRequestedAt: await requestGitUpdateCheck(file) };
+        return { gitCheckRequestedAt: await requestGitUpdateCheck(file, Date.now(), { backup }) };
       }),
     },
     {
@@ -387,14 +392,22 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         // Signed in again with the password and two-step code (T-126).
         const who = await allowed(request, reply, context, true);
         if ("refusal" in who) return who.refusal;
-        const read = body(request, reply, ["commit", "hostBackupConfirmed"]);
+        const read = body(request, reply, ["commit", "hostBackupConfirmed", "skipBackup"]);
         if ("refusal" in read) return read.refusal;
         const file = gitFile();
         const h = await handoff();
         const { commit, hostBackupConfirmed } = read.value;
-        if (typeof commit !== "string" || typeof hostBackupConfirmed !== "boolean") {
+        // Install asks whether to back up first (S-365): no backup only with
+        // the host's own, confirmed.
+        const skipBackup = read.value.skipBackup ?? false;
+        if (
+          typeof commit !== "string" ||
+          typeof hostBackupConfirmed !== "boolean" ||
+          typeof skipBackup !== "boolean"
+        ) {
           throw new Refusal(400, "bad_body");
         }
+        if (skipBackup && !hostBackupConfirmed) throw new Refusal(400, "host_backup_needed");
         const git = await readGitUpdateStatus(file);
         // Held, or an install of it failed (the person may ask again at once).
         const waiting = git.state === "held" || (git.state === "failed" && git.migrations > 0);
@@ -405,6 +418,7 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           by: who.userId,
           commit,
           hostBackupConfirmed,
+          skipBackup,
         });
         return { ticket: asked.ticket, at: asked.at, expiresAt: asked.expiresAt };
       }),

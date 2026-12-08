@@ -345,6 +345,81 @@ describe("object exits (T-168b1)", () => {
     expect(back.exit.intakeId).toBe(nearIntake);
   });
 
+  it("marks the intake it returns returned on the day it left, in the same save (S-342)", async () => {
+    await ready();
+    const w = await world();
+    const d = at(w.org, w.donors1, w.s1);
+    const intake = ok(
+      await service.saveIntake(d, null, intakeOf(w, { number: "E-2026-342" }), {
+        expectedVersion: 0,
+      }),
+    ).intake;
+    const back = (extra: Record<string, unknown> = {}) =>
+      exit(w, {
+        number: "X-2026-342",
+        reason: "return_to_owner",
+        returnBy: undefined,
+        authorisedBy: { name: "Invented Director" },
+        intakeId: intake.id,
+        ...extra,
+      });
+    // Planned: not yet.
+    const planned = ok(
+      await service.saveExit(
+        d,
+        null,
+        back({ status: "planned", exitedOn: undefined, plannedOn: "2026-11-01" }),
+        {
+          expectedVersion: 0,
+        },
+      ),
+    );
+    expect(
+      codes(
+        await service.saveExit(
+          d,
+          planned.exit.id,
+          back({ status: "planned", exitedOn: undefined, plannedOn: "2026-11-01" }),
+          {
+            expectedVersion: 1,
+            returnIntake: true,
+          },
+        ),
+      ),
+    ).toEqual(["not_done"]);
+    // Done, with the intake marked returned in the same save.
+    const done = ok(
+      await service.saveExit(d, planned.exit.id, back({ plannedOn: "2026-11-01" }), {
+        expectedVersion: 1,
+        returnIntake: true,
+      }),
+    );
+    expect(done.exit.status).toBe("done");
+    const after = ok(await service.readIntake(d, intake.id));
+    expect(after.intake.status).toBe("returned");
+    expect(after.intake.returnedOn).toBe("2026-11-02");
+    // Once returned it can't be returned again; and the whole save is
+    // refused, so the exit stays as it was.
+    const refused = await service.saveExit(
+      d,
+      planned.exit.id,
+      back({ plannedOn: "2026-11-01", notes: "Changed." }),
+      { expectedVersion: 2, returnIntake: true },
+    );
+    expect(codes(refused)).toEqual(["intake_not_open"]);
+    expect(ok(await service.readExit(d, planned.exit.id)).version).toBe(2);
+    // Not for someone who may not change the intake's site.
+    const reader = at(w.org, w.reader1, w.s1);
+    expect(
+      codes(
+        await service.saveExit(reader, planned.exit.id, back({ plannedOn: "2026-11-01" }), {
+          expectedVersion: 2,
+          returnIntake: true,
+        }),
+      ),
+    ).not.toEqual([]);
+  });
+
   it("hides a named record's and intake's ID from those who can't see them, in history too, and keeps the hidden link", async () => {
     await ready();
     const w = await world();

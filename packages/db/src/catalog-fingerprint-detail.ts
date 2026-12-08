@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0399_recording_tracks.sql";
+export const CATALOG_DETAIL_MIGRATION = "0401_recording_tracks.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -98,6 +98,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_submissions: "7f373e0397987840",
     reading_room_checkouts: "dfd0cefa3eb7a862",
     reading_room_copies: "08aabef1dff34026",
+    reading_room_retention: "02409a56d6fdabd9",
+    reading_room_tallies: "b1fe33360907704b",
     record_identifiers: "d5d562efcafb5eaa",
     record_sets: "7f6730b5adf54f10",
     record_shares: "28251a07c8771d7e",
@@ -274,6 +276,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_submissions: "aa3b9d9a6b44b7e4",
     reading_room_checkouts: "d470cac2786e9dfd",
     reading_room_copies: "273631addf6005b4",
+    reading_room_retention: "9edf9199b5c24d64",
+    reading_room_tallies: "34208af6a4bb4b33",
     record_identifiers: "b4daecbc4a616fa7",
     record_sets: "0080aa6fd367b761",
     record_shares: "f5279d2f288dc7bb",
@@ -449,6 +453,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_submissions: "011ee191c53d6d36",
     reading_room_checkouts: "eb33f1e463f47c69",
     reading_room_copies: "844b5c16b0ecde31",
+    reading_room_retention: "88f0aff1efc05b4e",
+    reading_room_tallies: "24d9fedd661b03c2",
     record_identifiers: "dfe41849ed5b4a2e",
     record_sets: "158c038739c259f4",
     record_shares: "4ea301b0558ef353",
@@ -622,6 +628,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_submissions: "dcb8a04939729cd6",
     reading_room_checkouts: "104dd6a24e39d0b7",
     reading_room_copies: "b9f106c4232510f4",
+    reading_room_retention: "20f47905e6ee665b",
+    reading_room_tallies: "a9cfa6749dc9642e",
     record_identifiers: "ae9d164f62428dce",
     record_sets: "73a1a0dd085c242c",
     record_shares: "9b6213a34d7a1375",
@@ -815,6 +823,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_site_redirect: "1d4a09c12c8538c7",
     public_site_search: "1cb8781f63f30002",
     public_submissions_step: "66726e4118221615",
+    reading_room_checkouts_forgotten: "1a71806693dcd06a",
     reading_room_checkouts_guard: "f6d3df2f6d5d2dc6",
     reading_room_copies_guard: "1925b3f6a429c94a",
     rebuild_search_documents: "0e61c3c7227c17a4",
@@ -1021,7 +1030,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     people_events: "7082afe68262818c",
     pledges: "37a90b2d96c2483e",
     public_submissions: "1f3dc680ea956a5f",
-    reading_room_checkouts: "68b51e7109fb9d59",
+    reading_room_checkouts: "cdaf949f0124f2b1",
     reading_room_copies: "52f7f650691dcf4b",
     record_identifiers: "8a59a875936dced9",
     record_sets: "18cc4060ae5f16aa",

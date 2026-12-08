@@ -1,5 +1,5 @@
 -- Captions, subtitles, descriptions and chapters for a recording (T-141c,
--- D-363; core: webvtt.ts).
+-- D-363; core: webvtt.ts). Numbered 0401 (built as 0399): main reached 0400 first.
 --
 -- STAFF ONLY for now: the public reader (D-080) has no privilege here; the
 -- public item page's player (T-141e) decides what of this is public.

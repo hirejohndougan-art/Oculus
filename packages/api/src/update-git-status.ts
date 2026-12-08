@@ -114,10 +114,14 @@ const REQUEST_SHOWN_MS = 60 * 60 * 1000;
 export async function requestGitUpdateCheck(
   statusFile: string,
   now: number = Date.now(),
+  /** Back up the database before switching (S-365): a second line, `backup`. */
+  options: { readonly backup?: boolean } = {},
 ): Promise<string> {
   const at = new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z");
   const file = gitUpdateRequestFile(statusFile);
-  await writeFile(`${file}.next`, `${at}\n`, { mode: 0o600 });
+  await writeFile(`${file}.next`, `${at}\n${options.backup === true ? "backup\n" : ""}`, {
+    mode: 0o600,
+  });
   await rename(`${file}.next`, file);
   return at;
 }
@@ -131,7 +135,8 @@ export async function readGitUpdateRequest(
     const file = gitUpdateRequestFile(statusFile);
     const info = await stat(file);
     if (!info.isFile() || info.size > 64) return null;
-    const at = (await readFile(file, "utf8")).trim();
+    // The first line; a second (`backup`, S-365) is the job's.
+    const at = ((await readFile(file, "utf8")).split("\n")[0] ?? "").trim();
     if (!ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
     return now - Date.parse(at) > REQUEST_SHOWN_MS ? null : at;
   } catch {

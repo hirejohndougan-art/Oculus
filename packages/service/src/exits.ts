@@ -55,7 +55,7 @@ import {
   validateExit,
   type ObjectExit,
 } from "@oculus/core/exits";
-import { validateIntake } from "@oculus/core/intakes";
+import { intakeNumberKey, validateIntake, type Intake } from "@oculus/core/intakes";
 import {
   insertStorageMove,
   lockStorage,
@@ -75,6 +75,7 @@ import {
   readExits,
   readIntake,
   updateExit,
+  updateIntake,
   type StoredExit,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
@@ -111,7 +112,15 @@ export interface ExitOperations {
     context: unknown,
     exitId: unknown,
     exit: unknown,
-    options: { readonly expectedVersion: unknown },
+    options: {
+      readonly expectedVersion: unknown;
+      /**
+       * S-342: also mark the intake this exit returns `returned` on the
+       * day it left, in the same save. Only for an exit saved `done` (or
+       * `returned`) naming an open intake the person may change.
+       */
+      readonly returnIntake?: unknown;
+    },
   ): Promise<ServiceResult<ExitView>>;
   exitHistory(context: unknown, exitId: unknown): Promise<ServiceResult<readonly ExitVersion[]>>;
   /** The exits naming a record the person may view, on sites where they hold `donors.view`. */
@@ -538,6 +547,58 @@ export function exitOperations(run: Runner): ExitOperations {
         }
         const refused = await checkRecords(tx, org, got.access, next, before);
         if (refused !== undefined) return refused;
+        // S-342: the intake it returns, marked returned on the day it left,
+        // in this same save (written after the exit, so a refusal of either
+        // leaves both as they were).
+        const returnIntake = options.returnIntake;
+        if (returnIntake !== undefined && typeof returnIntake !== "boolean") {
+          return refusal(["options", "returnIntake"], "invalid", "returnIntake is true or false.");
+        }
+        let intakeToReturn: { intake: Intake; version: number } | undefined;
+        if (returnIntake === true) {
+          const left = next.exitedOn;
+          if ((next.status !== "done" && next.status !== "returned") || left === undefined) {
+            return refusal(
+              ["options", "returnIntake"],
+              "not_done",
+              "Mark the intake returned when the exit is done, with the day it left.",
+            );
+          }
+          if (next.intakeId === undefined) {
+            return refusal(
+              ["options", "returnIntake"],
+              "no_intake",
+              "This exit returns no intake.",
+            );
+          }
+          const linked = await readIntake(tx, org, next.intakeId);
+          const valid = linked === undefined ? undefined : validateIntake(linked.definition);
+          if (
+            linked === undefined ||
+            valid?.ok !== true ||
+            !may(got.access, "donors.view", valid.value.siteId)
+          ) {
+            return refusal(["exit", "intakeId"], "unknown_intake", "There is no such intake here.");
+          }
+          if (!may(got.access, "donors.edit", valid.value.siteId)) {
+            return refusal(["options", "returnIntake"], "not_permitted", NOT_PERMITTED_MESSAGE);
+          }
+          if (valid.value.status !== "open") {
+            return refusal(
+              ["options", "returnIntake"],
+              "intake_not_open",
+              "The intake isn't open (it was returned, accessioned, kept or closed already).",
+            );
+          }
+          const returned = validateIntake({ ...valid.value, status: "returned", returnedOn: left });
+          if (!returned.ok) {
+            return {
+              ok: false,
+              issues: returned.issues.map((i) => issue(["intake", ...i.path], i.code, i.message)),
+            };
+          }
+          intakeToReturn = { intake: returned.value, version: linked.version };
+        }
         const key = exitNumberKey(next.number);
         const saved = isNew
           ? await insertExit(tx, next, key, got.userId)
@@ -566,6 +627,24 @@ export function exitOperations(run: Runner): ExitOperations {
               );
             default:
               return CONFLICT();
+          }
+        }
+        if (intakeToReturn !== undefined) {
+          const { intake, version } = intakeToReturn;
+          const marked = await updateIntake(
+            tx,
+            intake,
+            intakeNumberKey(intake.number),
+            got.userId,
+            version,
+          );
+          if (!marked.ok) {
+            // A refusal rolls the exit's save back with it (the runner).
+            return refusal(
+              ["exit", "intakeId"],
+              marked.code === "version_conflict" ? "retry" : "intake_not_returned",
+              "The intake was being changed at the same moment. Try again.",
+            );
           }
         }
         return {

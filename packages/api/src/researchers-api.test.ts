@@ -34,6 +34,7 @@ beforeAll(async () => {
     ["cataloger", w.cataloger, w.a],
     ["donor", w.donor, w.a],
     ["stranger", w.stranger, w.b],
+    ["root", w.root, w.a],
   ] as const) {
     tokens[name] = (await fullSession(w.db, user, org)).token;
   }
@@ -600,5 +601,143 @@ describe("requests and checkouts (T-198b, D-352)", () => {
                        SET definition = definition || '{"note":"changed"}'::jsonb
                        WHERE id = ${cid}::uuid`),
     ).rejects.toMatchObject({ constraint: "reading_room_checkouts_kept" });
+  });
+});
+
+describe("names kept only for the organization's period, statistics without names (T-198d, D-364)", () => {
+  it("forgets old visits and checkouts into counts, and counts them by month without names", async () => {
+    const made = await call("POST", "/api/researchers", "manager", {
+      researcher: ada({ name: "Ola Invented", topic: "The  Invented   DEPOT" }),
+    });
+    expect(made.status, made.body).toBe(201);
+    const id = (made.json.researcher as { id: string }).id;
+    for (const on of ["2020-03-05", "2026-11-02"]) {
+      const v = await call("POST", `/api/researchers/${id}/visits`, "manager", { visit: { on } });
+      expect(v.status, v.body).toBe(201);
+    }
+    const record = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level: "file",
+      title: "Invented box of forgotten use",
+      templateKey: "t-unit",
+      fields: {},
+    });
+    const checkoutIds: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const asked = await call("POST", `/api/researchers/${id}/requests`, "manager", {
+        request: { recordId: record },
+      });
+      const cid = (asked.json.checkout as { id: string }).id;
+      expect((await call("POST", `/api/checkouts/${cid}/out`, "manager", {})).status).toBe(200);
+      expect((await call("POST", `/api/checkouts/${cid}/in`, "manager", {})).status).toBe(200);
+      checkoutIds.push(cid);
+    }
+    // A finished checkout inside the period can't be deleted, whoever writes.
+    await expect(
+      w.db.execute(
+        sql`DELETE FROM public.reading_room_checkouts WHERE id = ${checkoutIds[1] ?? ""}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: "reading_room_checkouts_retained" });
+    // Nor from inside a session's own trigger (the depth isn't what decides).
+    const slip = checkoutIds[1] ?? "";
+    await expect(
+      w.db.transaction(async (q) => {
+        await q.execute(sql`CREATE TEMP TABLE t198d_poke (n integer) ON COMMIT DROP`);
+        await q.rows(sql`SELECT set_config('oculus_test.slip', ${slip}, true)`);
+        await q.execute(sql`CREATE FUNCTION pg_temp.t198d_drop() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            DELETE FROM public.reading_room_checkouts
+            WHERE id = current_setting('oculus_test.slip')::uuid;
+            RETURN NEW;
+          END $$`);
+        await q.execute(sql`CREATE TRIGGER t198d_poke AFTER INSERT ON pg_temp.t198d_poke
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.t198d_drop()`);
+        await q.execute(sql`INSERT INTO pg_temp.t198d_poke VALUES (1)`);
+      }),
+    ).rejects.toMatchObject({ constraint: "reading_room_checkouts_retained" });
+    // One of them went out in 2021 (as the owner, around the steps' guard).
+    await w.db.transaction(async (q) => {
+      await q.execute(
+        sql`ALTER TABLE public.reading_room_checkouts DISABLE TRIGGER reading_room_checkouts_guard`,
+      );
+      await q.execute(sql`UPDATE public.reading_room_checkouts
+        SET out_at = '2021-06-10T10:00:00Z', returned_at = '2021-06-10T15:00:00Z'
+        WHERE id = ${checkoutIds[0] ?? ""}::uuid`);
+      await q.execute(
+        sql`ALTER TABLE public.reading_room_checkouts ENABLE ALWAYS TRIGGER reading_room_checkouts_guard`,
+      );
+    });
+
+    expect((await call("GET", "/api/reading-room/retention", "manager")).json).toEqual({
+      years: 3,
+    });
+    // Only a system manager sets the period.
+    expect((await call("PUT", "/api/reading-room/retention", "manager", { years: 2 })).status).toBe(
+      403,
+    );
+    expect((await call("PUT", "/api/reading-room/retention", "root", { years: 0 })).status).toBe(
+      422,
+    );
+    const set = await call("PUT", "/api/reading-room/retention", "root", { years: 2 });
+    expect(set.status, set.body).toBe(200);
+    expect(set.json).toEqual({ years: 2 });
+
+    // The old visit and the old checkout are gone; the new ones stay.
+    const visits = await w.db.rows<{ on: string }>(sql`
+      SELECT definition ->> 'on' AS on FROM public.researcher_visits
+      WHERE researcher_id = ${id}::uuid ORDER BY 1`);
+    expect(visits.map((v) => v.on)).toEqual(["2026-11-02"]);
+    const left = await w.db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.reading_room_checkouts WHERE researcher_id = ${id}::uuid`);
+    expect(left.map((r) => r.id)).toEqual([checkoutIds[1]]);
+    // What is left of them names no one.
+    const tallies = await w.db.rows<Record<string, unknown>>(sql`
+      SELECT kind, to_char(month, 'YYYY-MM') AS month, record_id::text AS record_id, count
+      FROM public.reading_room_tallies WHERE site_id = ${w.a1}::uuid ORDER BY kind, month`);
+    expect(tallies).toEqual(
+      expect.arrayContaining([
+        { kind: "item", month: "2021-06", record_id: record, count: 1 },
+        { kind: "visit", month: "2020-03", record_id: null, count: 1 },
+      ]),
+    );
+
+    const stats = await call(
+      "GET",
+      `/api/reading-room/statistics?siteId=${w.a1}&from=2020-01&to=2026-12`,
+      "manager",
+    );
+    expect(stats.status, stats.body).toBe(200);
+    const months = stats.json.months as { month: string; visits: number; itemsOut: number }[];
+    expect(months).toHaveLength(84);
+    expect(months.find((m) => m.month === "2020-03")?.visits).toBe(1);
+    expect(months.find((m) => m.month === "2021-06")?.itemsOut).toBe(1);
+    expect(months.find((m) => m.month === "2026-11")?.visits).toBeGreaterThanOrEqual(1);
+    const used = (stats.json.records as { recordId: string; title: string; times: number }[]).find(
+      (r) => r.recordId === record,
+    );
+    expect(used).toEqual({ recordId: record, title: "Invented box of forgotten use", times: 2 });
+    expect(stats.json.topics).toEqual(
+      expect.arrayContaining([{ topic: "the invented depot", researchers: 1 }]),
+    );
+    expect(stats.body).not.toContain("Ola Invented");
+    // Not for those who may not see this reading room's researchers.
+    for (const as of ["cataloger", "otherManager", "stranger"]) {
+      const r = await call(
+        "GET",
+        `/api/reading-room/statistics?siteId=${w.a1}&from=2020-01&to=2026-12`,
+        as,
+      );
+      expect(r.status, as).not.toBe(200);
+      expect(r.body).not.toContain("invented depot");
+    }
+    expect(
+      (
+        await call(
+          "GET",
+          `/api/reading-room/statistics?siteId=${w.a1}&from=2026-12&to=2020-01`,
+          "manager",
+        )
+      ).status,
+    ).toBe(422);
   });
 });

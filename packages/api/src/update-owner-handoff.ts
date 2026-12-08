@@ -117,6 +117,11 @@ export interface DbUpdateRequest {
   readonly commit: string;
   /** They confirmed a backup made with their host (D-271), for when Oculus can't make one. */
   readonly hostBackupConfirmed: boolean;
+  /**
+   * They chose at Install not to have Oculus back up first (S-365); only with
+   * `hostBackupConfirmed`. Missing in a request written before S-365: false.
+   */
+  readonly skipBackup: boolean;
   /** SHA-256 of the ticket only their browser holds. */
   readonly ticketHash: string;
 }
@@ -124,10 +129,17 @@ export interface DbUpdateRequest {
 /** Leaves the request for the script's next run; answers the ticket (shown once). */
 export async function writeDbUpdateRequest(
   statusFile: string,
-  ask: { readonly by: string; readonly commit: string; readonly hostBackupConfirmed: boolean },
+  ask: {
+    readonly by: string;
+    readonly commit: string;
+    readonly hostBackupConfirmed: boolean;
+    readonly skipBackup?: boolean;
+  },
   now: number = Date.now(),
 ): Promise<{ readonly ticket: string; readonly at: string; readonly expiresAt: string }> {
   if (!UUID.test(ask.by) || !COMMIT.test(ask.commit)) throw new TypeError("bad request");
+  // No backup only with the host's own (S-365).
+  if (ask.skipBackup === true && !ask.hostBackupConfirmed) throw new TypeError("bad request");
   const ticket = randomBytes(32).toString("base64url");
   const request: DbUpdateRequest = {
     at: iso(now),
@@ -135,6 +147,7 @@ export async function writeDbUpdateRequest(
     by: ask.by,
     commit: ask.commit,
     hostBackupConfirmed: ask.hostBackupConfirmed,
+    skipBackup: ask.skipBackup === true,
     ticketHash: sha256(ticket),
   };
   await writeWhole(
@@ -149,8 +162,12 @@ export function dbUpdateRequestFrom(value: unknown): DbUpdateRequest | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
   const keys = ["version", "at", "expiresAt", "by", "commit", "hostBackupConfirmed", "ticketHash"];
-  if (Object.keys(v).length !== keys.length || keys.some((k) => !(k in v))) return null;
+  // `skipBackup` (S-365) may be missing from an older request.
+  const allowed = [...keys, "skipBackup"];
+  if (keys.some((k) => !(k in v)) || Object.keys(v).some((k) => !allowed.includes(k))) return null;
   const { version, at, expiresAt, by, commit, hostBackupConfirmed, ticketHash } = v;
+  const skipBackup = v.skipBackup ?? false;
+  if (typeof skipBackup !== "boolean") return null;
   if (version !== 1) return null;
   if (typeof at !== "string" || !ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
   if (typeof expiresAt !== "string" || !ISO.test(expiresAt) || Number.isNaN(Date.parse(expiresAt)))
@@ -159,7 +176,8 @@ export function dbUpdateRequestFrom(value: unknown): DbUpdateRequest | null {
   if (typeof commit !== "string" || !COMMIT.test(commit)) return null;
   if (typeof hostBackupConfirmed !== "boolean") return null;
   if (typeof ticketHash !== "string" || !HEX64.test(ticketHash)) return null;
-  return { at, expiresAt, by, commit, hostBackupConfirmed, ticketHash };
+  if (skipBackup && !hostBackupConfirmed) return null;
+  return { at, expiresAt, by, commit, hostBackupConfirmed, skipBackup, ticketHash };
 }
 
 /** The waiting request, or `null` (none, unreadable, or lapsed). */
@@ -355,6 +373,8 @@ export function ownerEnvText(options: {
   readonly writerRole: string;
   readonly siteEnv: Readonly<Record<string, string>>;
   readonly hostBackupConfirmed: boolean;
+  /** No backup by Oculus first (S-365); written only with `hostBackupConfirmed`. */
+  readonly skipBackup?: boolean;
   /** The request's commit (40 hex characters). */
   readonly commit: string;
 }): string {
@@ -370,6 +390,8 @@ export function ownerEnvText(options: {
   // Which request this is, so update.sh installs that one's commit with that one's backup choice.
   lines.push(`OCULUS_UPDATE_COMMIT='${options.commit}'`);
   if (options.hostBackupConfirmed) lines.push("OCULUS_UPDATE_HOST_BACKUP_CONFIRMED='yes'");
+  if (options.hostBackupConfirmed && options.skipBackup === true)
+    lines.push("OCULUS_UPDATE_SKIP_BACKUP='yes'");
   return `${lines.join("\n")}\n`;
 }
 
@@ -667,6 +689,7 @@ export async function receiveOwnerPassword(options: ReceiveOptions): Promise<Rec
               writerRole,
               siteEnv: options.siteEnv,
               hostBackupConfirmed: request.hostBackupConfirmed,
+              skipBackup: request.skipBackup,
               commit: request.commit,
             }),
           });

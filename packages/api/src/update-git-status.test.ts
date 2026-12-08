@@ -1,6 +1,6 @@
 // What shared hosting's update script did last (update-git-status.ts, D-229):
 // read strictly, a missing file is "never run", anything off is "unreadable".
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -99,6 +99,10 @@ describe("Check for updates now (T-129)", () => {
     expect(await readGitUpdateRequest(file, AT + 61 * 60 * 1000)).toBeNull();
     writeFileSync(gitUpdateRequestFile(file), "not a time");
     expect(await readGitUpdateRequest(file, AT)).toBeNull();
+    // Install's backup first (S-365): a second line for the job; the time still reads.
+    const backed = await requestGitUpdateCheck(file, AT, { backup: true });
+    expect(readFileSync(gitUpdateRequestFile(file), "utf8")).toBe(`${backed}\nbackup\n`);
+    expect(await readGitUpdateRequest(file, AT)).toBe(backed);
   });
 });
 

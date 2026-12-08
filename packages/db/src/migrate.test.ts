@@ -113,6 +113,8 @@ const ALL_TABLES = [
   "public_submissions",
   "reading_room_checkouts",
   "reading_room_copies",
+  "reading_room_retention",
+  "reading_room_tallies",
   "record_identifiers",
   "record_sets",
   "record_shares",

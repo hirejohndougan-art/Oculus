@@ -1,6 +1,6 @@
 /**
  * A recording's stored tracks (T-141c, D-363): the rows of
- * `0399_recording_tracks.sql`. Core checks and writes out every track
+ * `0401_recording_tracks.sql`. Core checks and writes out every track
  * (webvtt.ts: `validateTrack`); who may do what is the service's
  * (packages/service `recording-tracks.ts`). Every read and write names one
  * organization, and a file of one record. Loaded on demand
