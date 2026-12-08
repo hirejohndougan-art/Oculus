@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-350, S-375, S-376, S-263, T-124j | J1 batch (2026-12-08; Sonnet builder, Opus review) | Five quick tasks built in one run to try the lighter process (John, 2026-12-08 02:43 CT) |
 | D-373 to D-374, S-379 to S-381, migration 0411 | K2 (2026-12-08) | S-373a to S-373d (D-373: how an object belongs to one collection; D-374 if the public lists or exports need their own decision; 0411 only if the model needs a migration; S-379 to S-381 follow-ups or questions for John) |
 | D-370 to D-372, S-375, S-376 (used; S-377, S-378 and migration 0410 released, unused) | K1 (2026-12-08; merged) | S-371a to S-371d (D-370 the place preset and installing presets through the connector; D-371 the starter item template's link fields and their upgrade step; D-372 containers through the connector; S-375 to S-378 follow-ups or questions for John; 0410 only if a part needs one, released if unused) |
 | S-370 | J1 chat (2026-12-08) | A Collections block: the site's collections as cards (picture, description, View link) for the public Collections page (John, 2026-12-08 00:10 CT) |
