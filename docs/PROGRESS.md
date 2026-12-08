@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 20:27 CT — J1 chat — S-349 Settings button straight to settings
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: the cog opens System settings directly (a site's manager: that site's settings); each site's own settings from System settings › Sites
+- Decisions: none new
+- Review: none separate
+- Gate: typecheck, Prettier, ESLint and the frame and settings tests (84) passed
+- Next: none
+
 ## 2026-12-07 20:17 CT — J1 chat — S-348 Old failed-install notice
 - Result: done (merged, not reviewed in Stage 3)
 - What changed: an update by hand or cron clears an earlier failed install's notice once it switches

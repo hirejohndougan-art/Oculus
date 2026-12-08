@@ -169,6 +169,7 @@
 }
 .settingsButton {
   display: inline-flex;
+  text-decoration: none;
   align-items: center;
   justify-content: center;
   width: var(--control-height);
@@ -180,9 +181,11 @@
   color: var(--text);
   cursor: pointer;
 }
+.settingsButton:hover,
 .settingsButton[data-hovered] {
   background: var(--surface-soft);
 }
+.settingsButton:focus-visible,
 .settingsButton[data-focus-visible] {
   outline: 3px solid var(--link);
   outline-offset: 2px;

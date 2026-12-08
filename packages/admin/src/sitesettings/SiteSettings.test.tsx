@@ -46,8 +46,9 @@ describe("site settings", () => {
     });
     renderAt(`/sites/${SITE_1}`);
     // Under the settings button by the account's name (John, 2026-12-07).
-    await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
-    expect(await screen.findByRole("menuitem", { name: /^Site settings/ })).toBeTruthy();
+    expect((await screen.findByRole("link", { name: "Settings" })).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/settings`,
+    );
     cleanup();
     server({ [`GET ${PATH}`]: [404, { error: "not_found" }] });
     renderAt(`/sites/${SITE_1}/settings`);

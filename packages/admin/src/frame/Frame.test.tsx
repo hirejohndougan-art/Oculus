@@ -317,14 +317,14 @@ describe("the frame", () => {
 });
 
 describe("the settings button by the account's name (John, 2026-12-07)", () => {
-  it("opens System settings for a system manager, and is not in the sidebar", async () => {
+  it("goes straight to System settings for a system manager, and is not in the sidebar", async () => {
     fakeServer({ "GET /api/me": [200, { ...me([A1]), systemAdmin: true }] });
     const { router } = renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
     const nav = screen.getByRole("navigation", { name: "Oculus" });
     expect(within(nav).queryByRole("link", { name: /System settings/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "System settings" }));
+    // Straight to System settings, no menu (John, 2026-12-07).
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toMatch(/^\/settings(\/|$)/);
     });
@@ -334,6 +334,6 @@ describe("the settings button by the account's name (John, 2026-12-07)", () => {
     fakeServer({ "GET /api/me": [200, me([A1])] });
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
-    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
   });
 });

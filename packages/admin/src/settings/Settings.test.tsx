@@ -136,7 +136,7 @@ describe("who sees System settings", () => {
     const { router } = renderAt("/settings");
     expect(await screen.findByRole("heading", { level: 1, name: "System settings" })).toBeTruthy();
     // By the account's name, not in the sidebar (John, 2026-12-07).
-    expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/settings/sites");
     });
