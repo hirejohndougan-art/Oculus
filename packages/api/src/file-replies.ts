@@ -490,6 +490,33 @@ export function fileReply(input: FileReplyInput): FileReply {
   return reply;
 }
 
+/** The longest WebVTT a reply sends (4 MiB, the database's own limit). */
+export const MAX_VTT_REPLY = 4 * 1024 * 1024;
+
+/**
+ * A recording's track (T-141c, D-363): WebVTT that core wrote out
+ * (`writeWebVtt`: times, known settings and WebVTT's own markup only),
+ * never a stored file, sent inline as `text/vtt; charset=utf-8` so a
+ * browser's `<track>` loads it, with every file reply's headers (nosniff,
+ * the sandboxing CSP, same-origin CORP, no-store). Only text starting with
+ * the `WEBVTT` line.
+ */
+export function vttReply(vtt: string): FileReply {
+  if (typeof vtt !== "string" || !vtt.startsWith("WEBVTT\n")) {
+    throw new Error("a track reply is WebVTT");
+  }
+  const bytes = Buffer.from(vtt, "utf8");
+  if (bytes.byteLength > MAX_VTT_REPLY) throw new Error("a track reply is too long");
+  const headers = Object.freeze({
+    "content-type": "text/vtt; charset=utf-8",
+    "content-disposition": "inline",
+    "content-length": String(bytes.byteLength),
+  });
+  const reply: FileReply = Object.freeze({ status: 200, headers, body: bytes });
+  made.add(reply);
+  return reply;
+}
+
 /** How IIIF images and information may be cached (S-089b2): the viewer's browser only, five minutes. */
 export const IIIF_CACHE_CONTROL = "private, max-age=300";
 

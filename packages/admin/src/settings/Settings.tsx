@@ -25,7 +25,7 @@
  * join as their tasks build them (T-040, T-051).
  */
 import { useState, type SubmitEvent } from "react";
-import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router";
+import { Link, NavLink, Outlet, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-components";
@@ -87,30 +87,6 @@ export interface SettingsContext {
   readonly me: Me;
 }
 
-/**
- * Virus scanning off (S-040b, D-113): John (2026-11-30) chose to warn and
- * keep running, never refuse to start. Every System settings page says so
- * while no scanner is set up, except the Virus scanning tab, which says it
- * itself (review, W17). The same query and key as that tab (FILE_SCANS_KEY
- * in FileScans.tsx, which imports from here).
- */
-function ScanningOffWarning() {
-  const { pathname } = useLocation();
-  const status = useQuery({
-    queryKey: ["file-scans"],
-    queryFn: () => api<{ readonly scanning: boolean }>("/api/system/file-scans"),
-  });
-  if (status.data?.scanning !== false) return null;
-  if (pathname === "/settings/files" || pathname.startsWith("/settings/files/")) return null;
-  return (
-    <Note tone="amber">
-      Virus scanning is off: uploaded files are served without being scanned. Whoever runs Oculus
-      can turn it on by installing ClamAV and setting OCULUS_CLAMD_SOCKET (or OCULUS_CLAMD_HOST).{" "}
-      <NavLink to="/settings/files">Virus scanning</NavLink>
-    </Note>
-  );
-}
-
 /** The frame of System settings: its title, its tabs and the page under them. */
 export function SettingsLayout() {
   const { me } = useOutletContext<FrameContext>();
@@ -130,7 +106,6 @@ export function SettingsLayout() {
     <>
       <div>
         <h1 className={records.pageTitle}>System settings</h1>
-        <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
           see these. Adding or renaming a site, changing the sign-in rules, the time zone or the

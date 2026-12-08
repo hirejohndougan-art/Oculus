@@ -191,6 +191,9 @@ export function ScanPill(props: {
   /** Released, and no scanner here to scan it: said instead of "Scanning…". */
   readonly stalled?: boolean;
 }) {
+  // No virus scanner on this server (John, 2026-12-07): say nothing per file;
+  // System settings › Virus scanning is the one place that says scanning is off.
+  if (props.stalled !== true && (props.scan ?? "not_scanned") === "not_scanned") return null;
   const pill =
     props.stalled === true
       ? { label: "Waiting for a scanner", tone: styles.amber }
@@ -549,19 +552,10 @@ export function FilesPanel(props: Props) {
   const files = list.data?.files ?? [];
   const held = files.some((f) => f.hold !== undefined);
   const images = files.filter((f) => VIEWABLE.has(f.mediaType) && servable(f));
-  const unscanned = files.some((f) => f.scan === "not_scanned");
   const notYet = files.some((f) => f.scan === "not_yet_scanned");
   const tooLarge = files.some((f) => f.scan === "too_large_to_scan");
   const infected = files.filter((f) => f.scan === "infected").length;
   const scanNotes: ReactNode[] = [];
-  if (unscanned) {
-    scanNotes.push(
-      <Note key="unscanned" tone="amber">
-        These files have not been scanned for viruses: this server has no virus scanner set up. Open
-        them only if you trust where they came from.
-      </Note>,
-    );
-  }
   if (notYet) {
     scanNotes.push(
       <Note key="not-yet" tone="blue">

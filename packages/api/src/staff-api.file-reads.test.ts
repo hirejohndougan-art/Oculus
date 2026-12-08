@@ -646,6 +646,153 @@ describe("playing a recording (T-141a, D-356)", () => {
   });
 });
 
+describe("a recording's tracks (T-141c, D-363)", () => {
+  const MP3 = Buffer.concat([
+    Buffer.from("ID3\x04\x00\x00\x00\x00\x00\x00", "latin1"),
+    Buffer.alloc(2000, 5),
+  ]);
+  const SRT =
+    '1\n00:00:01,000 --> 00:00:03,000\n<font color="red">Where were</font> you <script>alert(1)</script>born?\n\n2\n00:00:04,000 --> 00:00:06,500\nIn Dickinson &amp; Hitchcock.\n';
+  let asset: string;
+  let mp3: string;
+  const base = () => fileUrl(asset, mp3, "tracks");
+  const json = (body: unknown) => ({
+    method: "POST",
+    body: Buffer.from(JSON.stringify(body)),
+    headers: { "content-type": "application/json" },
+  });
+
+  beforeAll(async () => {
+    asset = await makeAs(w, w.a, w.a1, assetDraft("An invented recorded interview"));
+    mp3 = await add(asset, MP3, "interview.mp3");
+  });
+
+  it("saves captions from SubRip, lists them, and serves them as text/vtt written out again", async () => {
+    const made = await send(base(), {
+      as: "cataloger",
+      ...json({ track: { kind: "captions", language: "en", label: "English", vtt: SRT } }),
+    });
+    expect(made.status, made.text).toBe(201);
+    const track = made.json.track as { id: string; cueCount: number; kind: string };
+    expect(track).toMatchObject({
+      kind: "captions",
+      language: "en",
+      label: "English",
+      cueCount: 2,
+    });
+    const list = await send(base(), { as: "reader" });
+    expect(list.status).toBe(200);
+    expect((list.json.tracks as unknown[]).length).toBe(1);
+    expect(JSON.stringify(list.json)).not.toContain("WEBVTT");
+    const vtt = await send(`${base()}/${track.id}/vtt`, { as: "reader" });
+    expect(vtt.status).toBe(200);
+    expect(vtt.headers["content-type"]).toBe("text/vtt; charset=utf-8");
+    expect(vtt.headers["content-disposition"]).toBe("inline");
+    expect(vtt.headers["x-content-type-options"]).toBe("nosniff");
+    expect(vtt.headers["content-security-policy"]).toMatch(/default-src 'none'.*sandbox/);
+    expect(vtt.headers["cross-origin-resource-policy"]).toBe("same-origin");
+    expect(vtt.text).toBe(
+      "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nWhere were you &lt;script&gt;alert(1)&lt;/script&gt;born?\n\n00:00:04.000 --> 00:00:06.500\nIn Dickinson &amp; Hitchcock.\n",
+    );
+  });
+
+  it("keeps one track of a kind and language, and replaces and removes them", async () => {
+    const again = await send(base(), {
+      as: "cataloger",
+      ...json({ track: { kind: "captions", language: "en", label: "Again", vtt: SRT } }),
+    });
+    expect(again.status).toBe(422);
+    expect(JSON.stringify(again.json)).toContain("track_exists");
+    const es = await send(base(), {
+      as: "cataloger",
+      ...json({ track: { kind: "subtitles", language: "es", label: "Español", vtt: SRT } }),
+    });
+    expect(es.status).toBe(201);
+    const id = (es.json.track as { id: string }).id;
+    const replaced = await send(`${base()}/${id}`, {
+      as: "cataloger",
+      ...json({
+        track: {
+          kind: "subtitles",
+          language: "es-MX",
+          label: "Español (México)",
+          vtt: "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHola\n",
+        },
+      }),
+      method: "PUT",
+    });
+    expect(replaced.status, replaced.text).toBe(200);
+    expect(replaced.json.track).toMatchObject({ id, language: "es-MX", cueCount: 1 });
+    expect((await send(`${base()}/${id}/vtt`, { as: "reader" })).text).toContain("Hola");
+    const gone = await send(`${base()}/${id}`, { as: "cataloger", method: "DELETE" });
+    expect(gone.status).toBe(204);
+    expect((await send(`${base()}/${id}/vtt`, { as: "reader" })).status).toBe(404);
+    expect((await send(`${base()}/${id}`, { as: "cataloger", method: "DELETE" })).status).toBe(404);
+  });
+
+  it("lets only people who may edit the record change tracks, and answers unseen and missing alike", async () => {
+    const body = json({ track: { kind: "captions", language: "fr", label: "Français", vtt: SRT } });
+    for (const who of ["reader", "scanner"]) {
+      const r = await send(base(), { as: who, ...body });
+      expect(r.status, who).toBe(403);
+    }
+    const hidden = [
+      await send(base(), { as: "other" }),
+      await send(base(), { as: "stranger" }),
+      await send(base(), { as: "donor" }),
+      await send(fileUrl(asset, newRecordId(), "tracks"), { as: "cataloger" }),
+      await send(fileUrl(newRecordId(), mp3, "tracks"), { as: "cataloger" }),
+      await send(fileUrl(ids.a1 ?? "", mp3, "tracks"), { as: "cataloger" }),
+      await send(fileUrl(asset, "not-an-id", "tracks"), { as: "cataloger" }),
+    ];
+    const [first] = hidden;
+    if (first === undefined) throw new Error("no replies");
+    for (const r of hidden) expect(shape(r)).toEqual(shape(first));
+    expect(first.status).toBe(404);
+    expect((await send(base(), { as: "stranger", ...body })).status).toBe(404);
+    expect((await send(base(), { ...body })).status).toBe(401);
+  });
+
+  it("takes tracks only on recordings, and refuses bad tracks", async () => {
+    const onImage = await send(fileUrl(ids.a1 ?? "", fileIds.jpeg ?? "", "tracks"), {
+      as: "cataloger",
+      ...json({ track: { kind: "captions", language: "en", label: "x", vtt: SRT } }),
+    });
+    expect(onImage.status).toBe(422);
+    expect(JSON.stringify(onImage.json)).toContain("not_a_recording");
+    for (const [track, code] of [
+      [{ kind: "captions", language: "en", label: "x", vtt: "<html>" }, "not_vtt"],
+      [{ kind: "metadata", language: "en", label: "x", vtt: SRT }, "invalid_kind"],
+      [{ kind: "captions", label: "x", vtt: SRT }, "missing_language"],
+      [{ kind: "captions", language: "en", label: "x", vtt: SRT, extra: 1 }, "unknown_key"],
+    ] as const) {
+      const r = await send(base(), { as: "cataloger", ...json({ track }) });
+      expect(r.status, code).toBe(422);
+      expect(JSON.stringify(r.json)).toContain(code);
+    }
+    const notObject = await send(base(), { as: "cataloger", ...json({ track: "WEBVTT" }) });
+    expect(notObject.status).toBe(400);
+    const extraKey = await send(base(), { as: "cataloger", ...json({ track: {}, more: 1 }) });
+    expect(extraKey.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("goes with its file: taking the file off takes its tracks", async () => {
+    const other = await add(asset, Buffer.concat([MP3, Buffer.from("x")]), "second.mp3");
+    const made = await send(fileUrl(asset, other, "tracks"), {
+      as: "cataloger",
+      ...json({ track: { kind: "chapters", label: "Chapters", vtt: SRT } }),
+    });
+    expect(made.status).toBe(201);
+    await w.db.execute(
+      sql`DELETE FROM public.stored_files WHERE organization_id = ${w.a}::uuid AND id = ${other}::uuid`,
+    );
+    const [left] = await w.db.rows<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM public.recording_tracks WHERE file_id = ${other}::uuid`,
+    );
+    expect(left?.n).toBe(0);
+  });
+});
+
 describe("players and the download limits (S-351)", () => {
   it("counts played recordings apart from downloads, each lane to its own cap", async () => {
     const to = await serveAlso(
