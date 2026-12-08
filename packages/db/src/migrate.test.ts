@@ -84,6 +84,8 @@ const ALL_TABLES = [
   "gift_designations",
   "gift_versions",
   "gifts",
+  "hidden_asset_events",
+  "hidden_assets",
   "host_checks",
   "identifier_counters",
   "identifier_holdings",

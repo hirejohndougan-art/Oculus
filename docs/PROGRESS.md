@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:17 CT — O2 — T-132a Hidden assets: storage, the public boundary, service and staff API
+- Result: partial: T-132 split into T-132a (merged, branch autopilot/T-132), T-132b (admin switch, connector, change log) and T-132c (the public placeholder); S-192 waits for T-132c.
+- What changed: migration 0425 (`hidden_assets`, `hidden_asset_events`, `public_record_files` without a hidden asset's files); db helpers beside the site showings (no new start-up module); service operations loaded on demand; staff API routes; the search marker counts hidden assets.
+- Decisions: D-391 (migration 0425 reserved on main; 0413 and 0421 released)
+- Review: independent subagent: no leak found; fixed the migration's number (main reached 0422) and the search marker.
+- Gate: targeted: typecheck, Prettier and ESLint on changed files; catalog fingerprints regenerated; migrate, roles, public files, site showings tests with PostgreSQL. The full gate runs on GitHub (S-345).
+- Next: T-132b, T-132c (any builder).
+
 ## 2026-12-08 04:04 CT — O2 — S-258 Card pictures served from copies the web server keeps
 - Result: merged, not reviewed (branch autopilot/S-258)
 - What changed: a Browse page's cards come from copies Apache serves after the first view (open sites only, the cached 480-pixel JPEG, `OCULUS_WEB_DIR` set); every change through Oculus, an infected scan and the holds and purge commands take all card copies away at once; cron removes copies over an hour old; README and update.sh updated.

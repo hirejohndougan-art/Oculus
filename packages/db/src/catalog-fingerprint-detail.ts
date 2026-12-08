@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0422_set_up_from_account.sql";
+export const CATALOG_DETAIL_MIGRATION = "0425_hidden_assets.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -69,6 +69,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "ddbcc2246a0d2036",
     gift_versions: "783379b861c9c4ed",
     gifts: "eb1a193c8949acc1",
+    hidden_asset_events: "da56eb44d58fe737",
+    hidden_assets: "6c506d41d78725a0",
     host_checks: "331055a989767c54",
     identifier_counters: "c6b54745a7d254bf",
     identifier_holdings: "1ee070fd63f36a55",
@@ -250,6 +252,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "d98a70b83194dde6",
     gift_versions: "1cdf49c8971c0637",
     gifts: "0f305f10770d9f5c",
+    hidden_asset_events: "5e2fbdfb3c7bf608",
+    hidden_assets: "8f02c1fd478a1ace",
     host_checks: "562cc0869899a79c",
     identifier_counters: "c7d94f62f8defa53",
     identifier_holdings: "c350fce2f426e4f7",
@@ -429,6 +433,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "c9d5b5ca925da40c",
     gift_versions: "9ab204a643fd3ab1",
     gifts: "a1c1fc40976e2bbc",
+    hidden_asset_events: "4d62b5f0769a820d",
+    hidden_assets: "db5b8a843eae8b5c",
     host_checks: "e31d2d6ed2ddc43a",
     identifier_counters: "ad6eeaf25d36e063",
     identifier_holdings: "5d6ea079f10eed6b",
@@ -606,6 +612,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "5c8597ce307fcc7c",
     gift_versions: "35b90f3b5051f3e4",
     gifts: "e2c65c6a1232f7a8",
+    hidden_asset_events: "6efe5d8eaae09c4a",
+    hidden_assets: "8e3da082b2e5279b",
     host_checks: "0f593a1fcdd37f40",
     identifier_counters: "a9931e17688805e3",
     identifier_holdings: "f57a643102c108da",
@@ -776,6 +784,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations_guard: "f668e23b2716f0d6",
     gifts_after: "9e5dd3084bcfc30e",
     gifts_guard: "78d2b872e2e07deb",
+    hidden_asset_events_append_only: "274251b6163e5ade",
+    hidden_asset_events_check_new: "7a75f0c32f341e11",
+    hidden_assets_check: "a4fe67e69c56143f",
     identifier_bucket_lock_key: "ec336f33a7085af8",
     identifier_holdings_take_rule: "0b7fa8f36a34ed13",
     identifier_require_read_committed: "34abea6920a3e9bf",
@@ -817,7 +828,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_map_tiles: "7bb7474cc9e65456",
     public_place_points: "e5355eed834c733a",
     public_record_contents: "69f51e22c06b1906",
-    public_record_files: "846ec516a2ff3670",
+    public_record_files: "cab6e4d5f60445e6",
     public_record_snapshot: "e8b8ad196b2f6850",
     public_records_naming: "6059e646d7a3a6cb",
     public_site_event: "68e647194e7d2fc8",
@@ -1031,6 +1042,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     former_identifiers: "221f8b70f6e3efc4",
     gift_designations: "9085ada9b1bea45f",
     gifts: "4c80e2768aecdd5f",
+    hidden_asset_events: "8dc230ff0de621aa",
+    hidden_assets: "c2910902b09e4acb",
     identifier_counters: "88ce1fe8ba3659b1",
     identifier_holdings: "d61c8ed47d00d22f",
     identifier_types: "769a4f425bf2115d",
