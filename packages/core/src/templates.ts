@@ -342,8 +342,16 @@ const FIELD_PROPS: ReadonlySet<string> = new Set([
   "sortable",
   "subfields",
 ]);
-/** The kinds a field may be marked sortable for (S-214, D-304). */
-export const SORTABLE_FIELD_KINDS: readonly FieldKind[] = Object.freeze(["date"]);
+/**
+ * The kinds a field may be marked sortable for (S-214, D-304; T-192c, D-377).
+ * Money, email and phone are staff only, so never public, so never here.
+ */
+export const SORTABLE_FIELD_KINDS: readonly FieldKind[] = Object.freeze([
+  "date",
+  "number",
+  "measurement",
+  "duration",
+]);
 /** The most fields one template may mark sortable (each is a sort choice on the public search). */
 export const MAX_SORTABLE_FIELDS = 5;
 
@@ -357,7 +365,7 @@ const KIND_ONLY: ReadonlyMap<string, readonly FieldKind[]> = new Map<string, rea
   ["max", ["number"]],
   ["recordKinds", ["record_link"]],
   ["subfields", ["group"]],
-  // S-214: the kinds whose values sort (a number kind joins when T-192 adds one).
+  // S-214, T-192c: the kinds whose values sort.
   ["sortable", SORTABLE_FIELD_KINDS],
 ]);
 

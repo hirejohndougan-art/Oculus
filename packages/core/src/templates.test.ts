@@ -931,6 +931,12 @@ describe("validateTemplate: sortable fields (S-214)", () => {
     expect(codes(withFields([field({ kind: "text", sortable: true })]))).toEqual(["not_for_kind"]);
     expect(codes(withFields([field({ kind: "date", sortable: "yes" })]))).toEqual(["required"]);
   });
+  it("accepts sortable on public number, measurement and duration fields, never on money (T-192c)", () => {
+    for (const kind of ["number", "measurement", "duration"]) {
+      expect(withFields([field({ key: "size_of", kind, sortable: true })]).ok, kind).toBe(true);
+    }
+    expect(codes(withFields([field({ kind: "money", sortable: true })]))).toContain("not_for_kind");
+  });
   it("refuses more than MAX_SORTABLE_FIELDS sortable fields", () => {
     const many = Array.from({ length: MAX_SORTABLE_FIELDS + 1 }, (_, i) =>
       field({ key: `date_${String(i)}`, kind: "date", sortable: true }),

@@ -132,6 +132,7 @@ import {
   artifactIconFor,
   artifactIconSvg,
   isArtifactIconId,
+  loadArtifactIconDrawings,
   type OrganizationId,
   ARTIFACT_ICONS,
 } from "@oculus/core";
@@ -5013,6 +5014,7 @@ export function publicPages(options: PublicPageOptions): {
       problems: Record<string, readonly string[]>,
       status: 422 | 429 = 422,
     ): Promise<PageReply> => {
+      if (page.address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
       const images = await pageImages(site, page, found);
       // The page's other blocks as a visit draws them (the site's media,
       // T-088e2; the collection and theme blocks, T-085 and T-086).
@@ -5184,11 +5186,12 @@ export function publicPages(options: PublicPageOptions): {
         // by exact id, the same for every site; the browse tiles show them.
         method: "GET",
         path: "/site/artifact-icons/:file",
-        handler: (request) => {
+        handler: async (request) => {
           siteOf(request);
           const file = request.params.file ?? "";
           const id = file.endsWith(".svg") ? file.slice(0, -4) : "";
           if (!isArtifactIconId(id)) throw new Refusal(404, "not_found");
+          await loadArtifactIconDrawings();
           const body = Buffer.from(artifactIconSvg(id, 64), "utf8");
           return fileReply({
             body,
@@ -6004,6 +6007,8 @@ export function publicPages(options: PublicPageOptions): {
       }
       // One of the site's own pages (T-084d3, D-161)?
       const address = addressOf(request.url);
+      // Only the home page draws icons (its banner): the drawings load then (S-243).
+      if (address === HOME_PAGE_ADDRESS) await loadArtifactIconDrawings();
       if (address !== undefined) {
         const found = await readPage(site, address);
         if (found === "unavailable") return undefined;
