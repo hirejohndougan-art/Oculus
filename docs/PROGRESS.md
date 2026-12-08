@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 00:35 CT — E2 — S-367 The audit trail's Load more after a sync key or footer-credit line
+- Result: merged, not reviewed (branch autopilot/S-367)
+- What changed: `AUDIT_CURSOR` accepts the keys of sync key events and site footer credits, so a page ending on one gives a cursor that works; the paging test covers both (it timed out, looping on page one, before the fix).
+- Decisions: none
+- Review: n/a
+- Gate: targeted: typecheck (db), Prettier, ESLint on both files, audit-trail-paging test.
+- Next: E2 takes the next ready task in its sections.
+
 ## 2026-12-08 00:25 CT — E2 — T-141d The player in the admin
 - Result: merged, not reviewed (branch autopilot/T-141d)
 - What changed: Play beside each recording on a record opens the browser's own player (its own chunk) with the captions as tracks, a transcript beside it that marks the line playing, seeks and can be searched, the chapters, and a link to a moment; people who may upload add and remove tracks there. The admin's CSP (and the .htaccess copy) gains `media-src 'self'`. Admin JS budget 504 → 516 KB (main had reached about 503 KB).
