@@ -394,6 +394,19 @@ describe("confirming a removal (T-150b)", () => {
     const first = await ask("four", five, "disable");
     const second = await ask("four", six, "demote");
     const codes = [spareRecoveryCode(w.root), spareRecoveryCode(w.root)];
+    // Deadlocks are retried (inTransaction), so the replies alone can't
+    // tell: the database's own count must not move.
+    const deadlocks = async (): Promise<number> => {
+      await new Promise((r) => setTimeout(r, 1_500));
+      const [row] = await w.db.transaction((q) =>
+        q.rows<{ n: string }>(sql`
+          SELECT pg_catalog.pg_stat_clear_snapshot()::text AS ignored,
+                 (SELECT deadlocks FROM pg_catalog.pg_stat_database
+                  WHERE datname = current_database())::text AS n`),
+      );
+      return Number(row?.n ?? "0");
+    };
+    const before = await deadlocks();
     const [a, b] = await Promise.all([
       send("POST", `/api/system-manager-removals/${first}/confirm`, "root", {
         recoveryCode: codes[0],
@@ -403,6 +416,7 @@ describe("confirming a removal (T-150b)", () => {
       }),
     ]);
     expect([a.status, b.status], `${a.body} ${b.body}`).toEqual([200, 200]);
+    expect(await deadlocks()).toBe(before);
     expect(await state(five)).toEqual({ admin: false, disabled: true });
     expect(await state(six)).toEqual({ admin: false, disabled: false });
   }, 60_000);
