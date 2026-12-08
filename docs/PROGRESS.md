@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:47 CT — O10 — T-134 Collection assessments
+- Result: merged, not reviewed (branch autopilot/T-134)
+- What changed: assessments of a collection, record or container: who and when, condition (T-018's scale) and notes, housing needs, processing with a percentage, research value, priority, linear feet and items, a valuation; never changed, the newest current. Migration 0432 `collection_assessments`; `@oculus/core/assessments`; db and service on demand; `/api/records/:id/assessments`, `/api/storage/locations/:id/assessments`, `/api/assessments/report` (JSON or CSV), loaded on first use. The valuation only for people who may edit the target (Q-16), never in the "appraised" event an assessment adds. Admin: the Assessments panel on record and container pages, the Assessment report on Reports.
+- Decisions: D-405. Migration 0432 used.
+- Review: independent subagent: no high or medium findings; fixed linear feet such as 0.29 refused, and the report probing every record of a site.
+- Gate: targeted: typecheck; assessments API (9), collection events, lazy routes, migrate, migrate-upgrade and catalog fingerprint tests over PostgreSQL; admin assessments test; ESLint and Prettier on changed files; build and budgets (admin 530 of 540 KB; one-request start-up 330 of 330). The full gate runs on GitHub (S-345). Note: `i18n:check` already fails on main for Person.tsx and Collections.tsx (not this branch's files).
+- Next: photos on an assessment and containers in a report, when wanted.
+
+## 2026-12-08 12:40 CT — O9 — T-132b Hidden assets in the admin, the Claude connection and the audit trail
+- Result: merged, not reviewed (branch autopilot/T-132b)
+- What changed: the asset screen's "Hide from the public" tick; `update_record`'s `hidden`, a risky call (asked first; connector full access only); the audit trail's `hidden_asset` lines; the trail's `rc` cursor (rights choices) accepted, which it refused before.
+- Decisions: D-403. No migration.
+- Review: independent subagent: no security hole; six smaller findings fixed (the proposal says hide or show, connector schema by access, partly refused logged, and others).
+- Gate: targeted: typecheck; tests in the changed areas (admin records, people and assistant; api assistant, connector, files; db audit paging); ESLint and Prettier on changed files; build; budgets (330 of 330 modules). `scripts/i18n-literals.test.mjs` fails on main already (Person.tsx 96 of 88, not this branch).
+- Next: T-132c.
+
 ## 2026-12-08 12:37 CT — O6 — S-390 Setting up two-step sign-in from the account after a reset
 - Result: merged, not reviewed (branch autopilot/S-390)
 - What changed: after a system manager's reset, the account menu offers the set-up again and the screen asks for the set-up code from the email; `POST /api/two-step/set-up` takes it as `setUpLink` (refused `set_up_link_required` without the person's own current code). The database already demanded it, so no migration
