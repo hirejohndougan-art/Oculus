@@ -99,6 +99,7 @@ import { ConnectClaude, MyConnections } from "./assistant/Connections";
 import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { OmekaDetailsScreen } from "./settings/OmekaDetails";
+import { StarterLinksScreen } from "./settings/StarterLinks";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
 import { RelationshipTypes } from "./settings/RelationshipTypes";
@@ -296,6 +297,7 @@ export const ROUTES: RouteObject[] = [
               { path: "templates/:key/dublin-core", element: <DublinCoreScreen /> },
               // The Omeka details in staff notes become public fields (S-222, S-183).
               { path: "templates/:key/omeka-details", element: <OmekaDetailsScreen /> },
+              { path: "templates/:key/starter-links", element: <StarterLinksScreen /> },
               { path: "new-template", element: <TemplateScreen isNew /> },
               // ID number types (T-047a).
               { path: "identifier-types", element: <IdentifierTypeList /> },
