@@ -53,6 +53,8 @@ import {
 
 interface Shared {
   readonly service: RecordService;
+  /** A site's public origin ("View public site"), or null; for QR codes on labels (T-166). */
+  readonly publicOrigin?: (organizationId: string, siteId: string) => string | null;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
     bucket: RateBucket,
@@ -420,7 +422,11 @@ export function storageApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(body, ["labels"], reply);
         if (extra) return extra;
-        const result = await service.storageLabels(context, body.labels);
+        const result = await service.storageLabels(
+          context,
+          body.labels,
+          shared.publicOrigin === undefined ? {} : { publicOrigin: shared.publicOrigin },
+        );
         if (!result.ok) return refused(result, reply, log);
         return fileReply({
           body: result.value.pdf,

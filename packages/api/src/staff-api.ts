@@ -3179,7 +3179,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...researcherApiRoutes({ service, log, signedIn }),
-    ...storageApiRoutes({ service, log, signedIn }),
+    ...storageApiRoutes({
+      service,
+      log,
+      signedIn,
+      ...(options.toolSetting?.publicOrigin === undefined
+        ? {}
+        : { publicOrigin: options.toolSetting.publicOrigin }),
+    }),
     ...relationshipTypeApiRoutes({ service, log, signedIn }),
     // The Authorities screen (T-138a, D-293) and the Collections screen (S-310, D-341).
     ...authorityApiRoutes({ service, log, signedIn }),

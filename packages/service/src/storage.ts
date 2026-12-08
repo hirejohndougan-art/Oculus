@@ -168,9 +168,23 @@ export interface StorageLabelSheet {
   readonly labels: number;
   /** Labels printed without a barcode: text too long for the label, or not ASCII. */
   readonly withoutBarcode: number;
+  /** Labels asked to carry a QR code that could not: no public address for the site, or too long. */
+  readonly withoutQr: number;
 }
 
-const LABEL_KEYS = ["stock", "start", "locationIds", "recordIds"];
+const LABEL_KEYS = ["stock", "start", "locationIds", "recordIds", "qr"];
+
+/** A record's public address on its site's origin, or null when the site has none. */
+export function publicRecordAddress(origin: string | null, recordId: string): string | null {
+  if (origin === null || !/^https?:\/\/[^\s/?#]+$/.test(origin.replace(/\/+$/, ""))) return null;
+  return `${origin.replace(/\/+$/, "")}/records/${recordId}`;
+}
+
+/** What the API tells the service about public addresses (T-166). */
+export interface LabelOptions {
+  /** A site's public origin, or null when it has none (the "View public site" address). */
+  readonly publicOrigin?: (organizationId: string, siteId: string) => string | null;
+}
 
 /** Where a record is, and how it got there. */
 export interface RecordStorage {
@@ -241,7 +255,11 @@ export interface StorageOperations {
    * must be one whose home site's whole catalog the person may view (one
    * they can't see answers like a missing one). At most MAX_LABELS labels.
    */
-  storageLabels(context: unknown, input: unknown): Promise<ServiceResult<StorageLabelSheet>>;
+  storageLabels(
+    context: unknown,
+    input: unknown,
+    options?: LabelOptions,
+  ): Promise<ServiceResult<StorageLabelSheet>>;
   /**
    * Box and folder text into containers (T-133e2, T-133e3): for a record
    * and everything filed under it, read each one's storage-location text
@@ -1140,7 +1158,7 @@ export function storageOperations(run: Runner): StorageOperations {
       });
     },
 
-    async storageLabels(context, input) {
+    async storageLabels(context, input, options) {
       // The labels are read in the transaction; the PDF is drawn after it ends.
       const read = await run("storageLabels", context, async (tx, who) => {
         const may = await accessOf(tx, who);
@@ -1201,7 +1219,16 @@ export function storageOperations(run: Runner): StorageOperations {
           profilesOf(stored),
         );
         if (!index.ok) return UNREADABLE();
-        const labels: { heading: string; lines: string[]; barcode: string | null }[] = [];
+        const wantsQr = own(input, "qr");
+        if (wantsQr !== undefined && typeof wantsQr !== "boolean") {
+          return refusal(["qr"], "invalid_request", "qr is true or false.");
+        }
+        const labels: {
+          heading: string;
+          lines: string[];
+          barcode: string | null;
+          qr?: string | null;
+        }[] = [];
         for (const locationId of locationIds) {
           const location = isLocationId(locationId)
             ? storageLocation(index.value, locationId)
@@ -1277,6 +1304,18 @@ export function storageOperations(run: Runner): StorageOperations {
               heading: number !== "" ? number : title,
               lines: [number !== "" ? title : "", place],
               barcode: number !== "" ? number : null,
+              // The record's own permanent public address: the page answers 404
+              // while it is unpublished, like any private record (D-133).
+              ...(wantsQr === true
+                ? {
+                    qr: publicRecordAddress(
+                      row.site_id === null
+                        ? null
+                        : (options?.publicOrigin?.(who.organizationId, row.site_id) ?? null),
+                      recordId,
+                    ),
+                  }
+                : {}),
             });
           }
         }

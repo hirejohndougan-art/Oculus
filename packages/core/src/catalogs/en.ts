@@ -74,6 +74,10 @@ export const EN: MessageCatalog = Object.freeze({
   "scan_move.nothing_found":
     "No box has the barcode {code}, and no record on this site matches it.",
   "scan_move.no_such_place": "No container has the barcode {code}.",
+  // Labels with a QR code (T-166).
+  "labels.qr": "Add a QR code to the item labels",
+  "labels.qr_help":
+    'It opens the item\'s own public page (the address never changes, and the page answers "not found" while the item is unpublished). Items on a site with no public address print without one.',
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
