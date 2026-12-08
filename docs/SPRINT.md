@@ -216,6 +216,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-350 | U2 (2026-12-07; filed) | CI's gate on main fails: ESLint out of memory (found by S-345) |
 | S-349 | J1 chat (2026-12-07) | The settings button goes straight to settings |
 | S-348 | J1 chat (2026-12-07) | An old failed install's notice stays after later updates |
 | S-346 | J1 chat (2026-12-07) | Images killed on SiteGround: implausible memory readings (no /proc) |
