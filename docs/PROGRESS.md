@@ -2,7 +2,7 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-12-08 04:55 CT — O1 — S-290 Making a system manager needs a second one; every system manager is told
+## 2026-12-08 04:39 CT — O1 — S-290 Making a system manager needs a second one; every system manager is told
 - Result: merged, not reviewed (branch autopilot/S-290)
 - What changed: while there are two or more system managers, one asks (Person page, "Ask to make a system manager…") and a different one of a week's standing confirms by making them one with their own code; the only system manager still makes a second alone. Migration 0428 holds it for every writer. Every active system manager is emailed when one is made, asked to be made, or asked to be demoted or disabled. Also fixed S-318's notice wording (it said the account moved to an app).
 - Decisions: D-388. Migrations 0423 and 0426 released, 0428 used (main reached 0425, then 0427); S-391, D-380's spare and 0417 to 0418 unused.
