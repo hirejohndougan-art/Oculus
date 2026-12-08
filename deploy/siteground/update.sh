@@ -706,7 +706,8 @@ fi
 if [ -n "$WEB" ] && [ -d "$WEB/oculus-cache" ]; then
   for site in "$WEB"/oculus-cache/*/; do
     [ -d "$site" ] || continue
-    rm -rf "${site}site/fonts" "${site}site/artifact-icons" \
+    # Public cards (S-258) too: a new version may show other files.
+    rm -rf "${site}site/fonts" "${site}site/artifact-icons" "${site}card" \
       "${site}favicon.ico" "${site}oculus-icon.svg" "${site}apple-touch-icon.png"
     [ -d "${site}v" ] && find "${site}v" -type f -mtime +30 -delete 2>/dev/null
     [ -d "${site}v" ] && find "${site}v" -mindepth 1 -type d -empty -delete 2>/dev/null

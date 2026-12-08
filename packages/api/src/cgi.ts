@@ -64,6 +64,7 @@ import { phpLimitsFrom, type PhpLimits } from "./php-limits.js";
 import {
   PATH_SITE_HEADER,
   STATIC_MARK_HEADER,
+  CARD_COPY_HEADER,
   VERSIONED_CACHE_CONTROL,
   pathSiteMark,
   staticMarkOf,
@@ -458,7 +459,9 @@ export async function answerWithServer(
   const outHeaders: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(replyHeaders)) {
     const lower = name.toLowerCase();
-    if (lower === STATIC_MARK_HEADER || lower === PATH_SITE_HEADER) continue;
+    if (lower === STATIC_MARK_HEADER || lower === PATH_SITE_HEADER || lower === CARD_COPY_HEADER) {
+      continue;
+    }
     if (mark === "versioned" && lower === "cache-control") continue;
     outHeaders[name] = value;
   }

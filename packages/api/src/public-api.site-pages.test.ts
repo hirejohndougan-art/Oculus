@@ -102,6 +102,8 @@ beforeAll(async () => {
       // look is kept (S-113, two seconds by default) has tests of its own.
       OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
       OCULUS_FILES_DIR: filesDir,
+      // S-258: Oculus reaches the web folder, so cards may be copied there.
+      OCULUS_WEB_DIR: dir,
     },
     adminFiles: loadAdminFiles(dir),
     log: () => undefined,
@@ -483,6 +485,13 @@ describe("image blocks on the public host (T-084d4)", () => {
       (await get(`/site/images/${photo}/${draftPng}?size=card`)).headers["cache-control"],
     ).toBe("no-store");
     expect(after.rawPayload.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    // S-258: only the cached card of an open site is offered to the web
+    // server (the front takes the header off); never the original.
+    expect(after.headers["x-oculus-card-copy"]).toBe("1");
+    expect(before.headers["x-oculus-card-copy"]).toBeUndefined();
+    expect(
+      (await get(`/site/images/${photo}/${png}`)).headers["x-oculus-card-copy"],
+    ).toBeUndefined();
     // The page image itself (no size) is still the original.
     expect((await get(`/site/images/${photo}/${png}`)).headers["content-type"]).toBe("image/png");
     expect(await store.wantedThumbnails(w.a, 100)).toEqual([]);

@@ -202,6 +202,17 @@ copies at each update. The folder is safe to delete at any time: the copies
 come back as they are asked for. `OCULUS_STATIC_CACHE='off'` in
 `~/oculus.env` stops new copies.
 
+Public cards' pictures (S-258, D-390) are kept the same way, in
+`oculus-cache/<site name>/card/`, once the background job has made a card's
+480-pixel picture, for sites open to everyone (never one behind a password),
+and only when `OCULUS_WEB_DIR` is set (Oculus must reach the folder to take
+them away). Every change made through Oculus (any request but a GET or HEAD:
+saving, publishing, withdrawing, a site's settings) takes every card's copy
+away at once, and so does a file found infected by the virus scan, so a
+withdrawn picture is never served from a copy. After restoring a backup or
+changing the database by hand, delete `public_html/oculus-cache`.
+`OCULUS_CARD_COPIES='off'` stops card copies alone.
+
 This works for every site with a public address, whether its name is in
 `OCULUS_PATH_SITES` or was given in Oculus (Settings › Sites): Oculus tells
 `index.php` which site each answer is for (S-233, D-310). Each site's folder

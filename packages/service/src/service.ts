@@ -646,7 +646,7 @@ export interface ServiceOptions {
    */
   readonly scanner?: FileScanner;
   /** The scan queue's concurrency and backoff (tests shorten it). */
-  readonly scanQueue?: Pick<FileScanQueueOptions, "concurrency" | "backoffMs">;
+  readonly scanQueue?: Pick<FileScanQueueOptions, "concurrency" | "backoffMs" | "onInfected">;
   /**
    * The most published records a Dublin Core mapping change lists one by
    * one; past it, the change is confirmed by its count (S-039). Default

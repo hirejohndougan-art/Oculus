@@ -3322,6 +3322,12 @@ export interface PublicPageOptions {
    * alone); `buildAdminServer` always gives it.
    */
   readonly accessDb?: Database;
+  /**
+   * S-258: the web server may keep cards' copies (`cardCopiesDir`: Oculus
+   * reaches the web folder to take them away). Only a card of a site open
+   * to everyone is marked.
+   */
+  readonly cardCopies?: boolean;
   readonly sites: readonly PublicSite[];
   /** The files folder, and the scanner's limit while scanning is on, for the logo. */
   readonly files?: {
@@ -5768,7 +5774,23 @@ export function publicPages(options: PublicPageOptions): {
           if (request.query.size === "card" && THUMBNAIL_TYPES.has(file.mediaType)) {
             const card = await cardPicture(site.organizationId, file, files.store);
             if (card !== undefined) {
+              // S-258: the web server keeps a copy only of a site open to
+              // everyone (never one behind a password or restricted).
+              let copy = false;
+              // With scanning on, only a content found clean (a later infected
+              // verdict takes the copies away, S-258's onInfected).
+              if (
+                options.cardCopies === true &&
+                (files.scanLimitBytes === undefined || file.scan?.state === "clean")
+              ) {
+                copy =
+                  options.accessDb === undefined ||
+                  (await readPublicAccess(options.accessDb, site.organizationId, site.siteId)
+                    .then((a) => a?.effective === "open")
+                    .catch(() => false));
+              }
               return fileReply({
+                webServerCopy: copy,
                 body: card,
                 size: card.byteLength,
                 mediaType: "image/jpeg",
