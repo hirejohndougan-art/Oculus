@@ -356,4 +356,15 @@ describe("batch moving into a box (T-147c2b)", () => {
     expect(await whereIs(away)).toBe(lab);
     expect(await whereIs(later)).toBe(room);
   });
+
+  it("answers a wrong container even when the person sees none of the set's records (S-355)", async () => {
+    const room = await place("Invented Empty Page Room");
+    const away = (await makeObject(w, w.a, w.a2, "Invented Site Two jar")).id;
+    const setId = await makeSet("cataloger", [away]);
+    const preview = await call(`/api/sets/${setId}/batch-box/preview`, "cataloger", {
+      action: "into",
+      containerId: room,
+    });
+    expect(codes(preview)).toEqual(["unknown_container"]);
+  });
 });

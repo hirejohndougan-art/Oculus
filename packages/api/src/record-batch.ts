@@ -44,7 +44,12 @@ import {
   type BatchFieldChange,
   type BatchFieldEdit,
 } from "@oculus/core/batch-edit";
-import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
+import type {
+  ContainerBatchResult,
+  RecordService,
+  ServiceContext,
+  ServiceResult,
+} from "@oculus/service";
 
 /** The longest reason a person may give for a batch. */
 export const MAX_BATCH_REASON = 500;
@@ -863,12 +868,14 @@ export interface BatchBoxPreviewRow {
   readonly title: string;
   /** Whether the action would move it: anywhere but the box (into), in the box itself (out). */
   readonly applies: boolean;
-  /** Whether the person may edit it (a move takes the edit permission for its home site). */
+  /** Whether the person may move it (the edit permission for its home site's whole catalog). */
   readonly editable: boolean;
   /** Out on loan, on exhibition, at a conservator …: never moved by a batch. */
   readonly away: boolean;
-  /** Where it is now ("Archive room › Shelf A › Box 12"), or null when it has never been placed. */
+  /** Where it is now ("Archive room › Shelf A › Box 12"), or null when never placed or out of sight. */
   readonly now: string | null;
+  /** Why the move would be refused (`away`, `not_permitted` …). */
+  readonly issues: readonly Issue[];
 }
 
 export interface BatchBoxPreview {
@@ -887,91 +894,23 @@ function readBoxAction(value: unknown): ServiceResult<BatchBoxAction> {
   return refusal(["action"], "invalid_action", "The action is into or out.");
 }
 
-/**
- * The container named and, for `out`, the place the records go, from the
- * organization's storage as the person may read it; anything else answers
- * `unknown_container` (or `unknown_location`).
- */
-async function readBoxPlaces(
-  service: RecordService,
-  context: ServiceContext,
-  action: BatchBoxAction,
-  containerId: unknown,
-  to: unknown,
-): Promise<ServiceResult<BoxPlaces>> {
-  const storage = await service.readStorage(context);
-  if (!storage.ok) return storage;
-  const byId = new Map(storage.value.locations.map((l) => [l.location.id as string, l.location]));
-  const box = typeof containerId === "string" ? byId.get(containerId) : undefined;
-  if (box?.container !== true) {
-    return refusal(["containerId"], "unknown_container", "There is no such box or container.");
-  }
-  // The box and every place inside it (folders in a box): a record there is in the box already.
-  const within = new Set<string>([box.id]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const location of byId.values()) {
-      if (
-        location.parentId !== undefined &&
-        within.has(location.parentId) &&
-        !within.has(location.id)
-      ) {
-        within.add(location.id);
-        grew = true;
-      }
-    }
-  }
-  if (action === "into") return { ok: true, value: { box: box.id, within } };
-  const place = typeof to === "string" ? byId.get(to) : undefined;
-  if (place === undefined || place.id === box.id) {
-    return refusal(["to"], "unknown_location", "Choose the place the records go to.");
-  }
-  return { ok: true, value: { box: box.id, within, to: place.id } };
-}
-
-interface BoxPlaces {
-  readonly box: string;
-  /** The box and every place inside it. */
-  readonly within: ReadonlySet<string>;
-  readonly to?: string;
-}
-
-interface WhereNow {
-  readonly locationId: string;
-  readonly label: string;
-  /** Out on loan, at a conservator, on exhibition …: never rehoused from a batch. */
-  readonly away: boolean;
-  /** The day it got there: a batch move may not be dated before it. */
-  readonly since: string;
-}
-
-/** Where the record is now, as the person may read it: its location ID and path, or null. */
-async function whereNow(
-  service: RecordService,
-  context: ServiceContext,
-  id: RecordId,
-): Promise<ServiceResult<WhereNow | null>> {
-  const read = await service.recordStorage(context, id);
-  if (!read.ok) return read;
-  const at = read.value.whereabouts;
+/** The service's answer for one record as a preview row's parts. */
+function boxRow(result: ContainerBatchResult | undefined) {
+  const refusedFor = (code: string) =>
+    result?.outcome === "refused" && (result.issues ?? []).some((i) => i.code === code);
   return {
-    ok: true,
-    value:
-      at === null
-        ? null
-        : { locationId: at.current.id, label: at.currentLabel, away: at.away, since: at.since },
+    applies: result?.outcome === "moved",
+    editable: result !== undefined && !refusedFor("not_permitted") && !refusedFor("unknown_record"),
+    away: result?.away === true,
+    now: result?.now ?? null,
+    issues: Object.freeze(result?.outcome === "refused" ? [...(result.issues ?? [])] : []),
   };
 }
 
-/** Whether the move changes the record: not in the box or inside it (into), in the box itself (out). */
-const boxApplies = (action: BatchBoxAction, places: BoxPlaces, now: WhereNow | null): boolean =>
-  action === "into"
-    ? now === null || !places.within.has(now.locationId)
-    : now?.locationId === places.box;
-
 /**
  * A page of the set's records the person may see, with where each is and
- * whether the move changes it. Nothing is written.
+ * whether the move would change it (the storage's own check, read once for
+ * the page). Nothing is written.
  */
 export async function previewBatchBox(
   service: RecordService,
@@ -993,29 +932,26 @@ export async function previewBatchBox(
   // The set first: someone who may not see it learns nothing of the storage.
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
-  const places = await readBoxPlaces(service, context, "into", input.containerId, undefined);
-  if (!places.ok) return places;
   const all = set.value.records;
   const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
   const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
-  const rows: BatchBoxPreviewRow[] = [];
+  const shown: { id: RecordId; title: string }[] = [];
   for (const listed of page) {
     const read = await service.readRecord(context, listed.id as RecordId);
-    if (!read.ok) continue;
-    const at = await whereNow(service, context, listed.id as RecordId);
-    // A record whose whereabouts the person may not read is shown, never moved.
-    const now = at.ok ? at.value : null;
-    rows.push(
-      Object.freeze({
-        id: listed.id,
-        title: read.value.record.title,
-        applies: at.ok && now?.away !== true && boxApplies(action.value, places.value, now),
-        away: now?.away === true,
-        editable: at.ok && read.value.can.edit,
-        now: now?.label ?? null,
-      }),
-    );
+    if (read.ok) shown.push({ id: listed.id as RecordId, title: read.value.record.title });
   }
+  // Checked even for an empty page, so a wrong container is always answered.
+  const checked = await service.containerBatchMove(context, {
+    action: action.value,
+    containerId: input.containerId,
+    recordIds: shown.map((r) => r.id),
+    check: true,
+  });
+  if (!checked.ok) return checked;
+  const byId = new Map(checked.value.map((r) => [r.recordId, r]));
+  const rows: BatchBoxPreviewRow[] = shown.map((r) =>
+    Object.freeze({ id: r.id, title: r.title, ...boxRow(byId.get(r.id)) }),
+  );
   const last = page[page.length - 1];
   const more = last !== undefined && start + page.length < all.length;
   return {
@@ -1030,11 +966,12 @@ export async function previewBatchBox(
 
 /**
  * Moves the chosen records of the set into the box (`into`), or those in
- * the box itself out of it to `to` (`out`), each through the ordinary
- * storage move (a rehousing, on `movedOn`, so the place becomes its normal
- * one and a "rehoused" event is added, D-331): the edit permission for the
- * record's home site, the organization's storage lock and the whole-history
- * check. Moves are never undone or deleted (D-115): a batch the other way
+ * the box itself out of it to `to` (`out`), in one save of the storage
+ * (`containerBatchMove`, S-355): each a rehousing on `movedOn` (the place
+ * becomes its normal one and a "rehoused" event is added, D-331), decided
+ * under the storage lock, with the edit permission for the record's home
+ * site's whole catalog. A record away, or moved after `movedOn`, is
+ * refused. Moves are never undone or deleted (D-115): a batch the other way
  * puts them back.
  */
 export async function applyBatchBox(
@@ -1078,70 +1015,40 @@ export async function applyBatchBox(
   if (!wanted.ok) return wanted;
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
-  const places = await readBoxPlaces(service, context, action.value, input.containerId, input.to);
-  if (!places.ok) return places;
   const inSet = new Set(set.value.records.map((r) => r.id));
   const head = `Batch move of the set “${set.value.name}”`;
   const note = (reason.value === undefined ? head : `${head}: ${reason.value}`).slice(0, 2000);
-  const destination = places.value.to ?? places.value.box;
-  const results: BatchBoxResult[] = [];
+  const outside = new Map<string, BatchBoxResult>();
+  const moving: RecordId[] = [];
   for (const id of wanted.value) {
-    if (!inSet.has(id)) {
-      results.push(notInSet(id) as BatchBoxResult);
-      continue;
-    }
-    const read = await service.readRecord(context, id);
-    if (!read.ok) {
-      results.push(notInSet(id) as BatchBoxResult);
-      continue;
-    }
-    const at = await whereNow(service, context, id);
-    if (!at.ok) {
-      results.push({ id, outcome: "refused", issues: at.issues });
-      continue;
-    }
-    if (!boxApplies(action.value, places.value, at.value)) {
-      results.push({ id, outcome: "unchanged" });
-      continue;
-    }
-    if (at.value?.away === true) {
-      results.push({
-        id,
-        outcome: "refused",
-        issues: [
-          issue(["id"], "away", "This record is away (on loan, on show …): move it on its own."),
-        ],
-      });
-      continue;
-    }
-    if (at.value !== null && movedOn < at.value.since) {
-      results.push({
-        id,
-        outcome: "refused",
-        issues: [
-          issue(
-            ["movedOn"],
-            "before_last_move",
-            "This record moved after that day: give a later day.",
-          ),
-        ],
-      });
-      continue;
-    }
-    const moved = await service.recordMove(context, {
-      recordId: id,
-      locationId: destination,
-      movedOn,
-      reason: "rehousing",
-      note,
-      ...(input.position === undefined ? {} : { position: input.position }),
-    });
-    results.push(
-      moved.ok
-        ? { id, outcome: "moved", moveId: moved.value.id }
-        : { id, outcome: "refused", issues: moved.issues },
-    );
+    const read = inSet.has(id) ? await service.readRecord(context, id) : undefined;
+    if (read?.ok === true) moving.push(id);
+    else outside.set(id, notInSet(id) as BatchBoxResult);
   }
+  const moved =
+    moving.length === 0
+      ? { ok: true as const, value: [] as readonly ContainerBatchResult[] }
+      : await service.containerBatchMove(context, {
+          action: action.value,
+          containerId: input.containerId,
+          ...(input.to === undefined ? {} : { to: input.to }),
+          movedOn,
+          ...(input.position === undefined ? {} : { position: input.position }),
+          note,
+          recordIds: moving,
+        });
+  if (!moved.ok) return moved;
+  const byId = new Map(moved.value.map((r) => [r.recordId, r]));
+  const results = wanted.value.map((id): BatchBoxResult => {
+    const left = outside.get(id);
+    if (left !== undefined) return left;
+    const r = byId.get(id);
+    if (r?.outcome === "moved" && r.moveId !== undefined) {
+      return { id, outcome: "moved", moveId: r.moveId };
+    }
+    if (r?.outcome === "unchanged") return { id, outcome: "unchanged" };
+    return { id, outcome: "refused", issues: r?.issues ?? [] };
+  });
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
 }
 

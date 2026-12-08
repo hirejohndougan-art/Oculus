@@ -30,6 +30,7 @@
  * STAFF ONLY: nothing here is ever public.
  */
 import {
+  type Issue,
   DEFAULT_STORAGE_LEVELS,
   awayFromNormal,
   planContainerLinks,
@@ -143,6 +144,21 @@ export interface ContainerContents {
   }[];
 }
 
+/** What a container batch move did (or would do) to one record (S-355). */
+export interface ContainerBatchResult {
+  readonly recordId: string;
+  /** `moved`: moved (or, checking, would move); `unchanged`: already where the action leaves it. */
+  readonly outcome: "moved" | "unchanged" | "refused";
+  readonly moveId?: string;
+  readonly issues?: readonly Issue[];
+  /** Where it is now, when the person may read its whereabouts (null: never placed). */
+  readonly now?: string | null;
+  readonly away?: boolean;
+}
+
+/** The most records one container batch move takes (a shared host's request). */
+export const MAX_CONTAINER_BATCH = 25;
+
 /** Where a record is, and how it got there. */
 export interface RecordStorage {
   readonly whereabouts: Whereabouts | null;
@@ -212,6 +228,24 @@ export interface StorageOperations {
    */
   linkContainerText(context: unknown, input: unknown): Promise<ServiceResult<ContainerLinkReply>>;
   recordMove(context: unknown, move: unknown): Promise<ServiceResult<StorageMove>>;
+  /**
+   * Many records into a container, or out of it, in one save under the
+   * storage lock (T-147c2b, S-355): `{ action: "into" | "out", containerId,
+   * to? (out), movedOn, position? (into), note?, recordIds, check? }`. Each
+   * record is decided under the lock from the one storage read: `into`
+   * moves it unless it is in the container or a place inside it; `out`
+   * moves it to `to` when it is in the container itself; one away
+   * (`away`), or moved after `movedOn` (`before_last_move`), is refused, as
+   * is one the person may not move (the edit permission for its home site's
+   * whole catalog). Each move is a rehousing, with a "rehoused" event.
+   * With `check: true` nothing is written and the answer says what would
+   * happen. Where the person may read a record's whereabouts the answer
+   * gives them (`now`, `away`).
+   */
+  containerBatchMove(
+    context: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<readonly ContainerBatchResult[]>>;
   recordStorage(context: unknown, recordId: unknown): Promise<ServiceResult<RecordStorage>>;
   overdueReturns(context: unknown): Promise<ServiceResult<readonly Whereabouts[]>>;
 }
@@ -1305,6 +1339,242 @@ export function storageOperations(run: Runner): StorageOperations {
           ]);
         }
         return { ok: true, value: made.value };
+      });
+    },
+
+    containerBatchMove(context, input) {
+      return run("containerBatchMove", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const keys = [
+          "action",
+          "containerId",
+          "to",
+          "movedOn",
+          "position",
+          "note",
+          "recordIds",
+          "check",
+        ];
+        if (!hasOnly(input, keys)) {
+          return refusal(
+            ["batch"],
+            "invalid_request",
+            `A batch move is given as ${keys.join(", ")}.`,
+          );
+        }
+        const action = own(input, "action");
+        const containerId = own(input, "containerId");
+        const to = own(input, "to");
+        const movedOn = own(input, "movedOn");
+        const position = own(input, "position");
+        const note = own(input, "note");
+        const recordIds = own(input, "recordIds");
+        const check = own(input, "check");
+        if (action !== "into" && action !== "out") {
+          return refusal(["action"], "invalid_action", "The action is into or out.");
+        }
+        if (check !== undefined && typeof check !== "boolean") {
+          return refusal(["check"], "invalid_request", "check is true or false.");
+        }
+        if (
+          !Array.isArray(recordIds) ||
+          (recordIds.length === 0 && check !== true) ||
+          recordIds.length > MAX_CONTAINER_BATCH ||
+          !recordIds.every((id) => isRecordId(id)) ||
+          new Set(recordIds).size !== recordIds.length
+        ) {
+          return refusal(
+            ["recordIds"],
+            "invalid_records",
+            `A batch moves 1 to ${String(MAX_CONTAINER_BATCH)} records, each named once (a check may name none).`,
+          );
+        }
+        if (action === "into" ? to !== undefined : position !== undefined) {
+          return refusal(
+            [action === "into" ? "to" : "position"],
+            "unknown_property",
+            action === "into"
+              ? "Moving into a container goes to it."
+              : "A position is given only in a container.",
+          );
+        }
+        const writing = check !== true;
+        if (writing) await lockStorage(tx, who.organizationId);
+        const now = await storageNow(tx);
+        const stored = await readStorage(tx, who.organizationId);
+        const index = indexLocations(
+          levelsOf(who.organizationId, stored),
+          stored.locations.map((l) => l.definition),
+          profilesOf(stored),
+        );
+        if (!index.ok) return UNREADABLE();
+        const log = logOf(who.organizationId, stored);
+        if (!log.ok) return log;
+        const box = isLocationId(containerId)
+          ? storageLocation(index.value, containerId)
+          : undefined;
+        if (box?.container !== true) {
+          return refusal(
+            ["containerId"],
+            "unknown_container",
+            "There is no such box or container.",
+          );
+        }
+        let destination: StorageLocation = box;
+        // A check may leave out the day and, moving out, the place: then it
+        // says only which records would move.
+        const sketch =
+          !writing && (movedOn === undefined || (action === "out" && to === undefined));
+        if (action === "out" && !(sketch && to === undefined)) {
+          const place = isLocationId(to) ? storageLocation(index.value, to) : undefined;
+          if (place === undefined || place.id === box.id) {
+            return refusal(["to"], "unknown_location", "Choose the place the records go to.");
+          }
+          destination = place;
+        }
+        // The container and every place inside it (folders in a box).
+        const within = new Set<string>([box.id]);
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const l of stored.locations) {
+            const d = l.definition as StorageLocation;
+            if (d.parentId !== undefined && within.has(d.parentId) && !within.has(d.id)) {
+              within.add(d.id);
+              grew = true;
+            }
+          }
+        }
+        const results: ContainerBatchResult[] = [];
+        const made: StorageMove[] = [];
+        for (const recordId of recordIds) {
+          const seen = await onRecord(tx, who.organizationId, may.access, recordId, "records.view");
+          if (!seen.ok) {
+            results.push({ recordId, outcome: "refused", issues: seen.issues });
+            continue;
+          }
+          const where = whereabouts(log.log, recordId);
+          if (!where.ok) return UNREADABLE();
+          const at = where.value;
+          const shown = { now: at === null ? null : at.currentLabel, away: at?.away === true };
+          const applies =
+            action === "into"
+              ? at === null || !within.has(at.current.id)
+              : at?.current.id === box.id;
+          if (!applies) {
+            results.push({ recordId, outcome: "unchanged", ...shown });
+            continue;
+          }
+          const editable = await onRecord(
+            tx,
+            who.organizationId,
+            may.access,
+            recordId,
+            "records.edit",
+          );
+          if (!editable.ok) {
+            results.push({ recordId, outcome: "refused", issues: editable.issues, ...shown });
+            continue;
+          }
+          if (at?.away === true) {
+            results.push({
+              recordId,
+              outcome: "refused",
+              issues: [
+                issue(
+                  ["recordId"],
+                  "away",
+                  "This record is away (on loan, on show …): move it on its own.",
+                ),
+              ],
+              ...shown,
+            });
+            continue;
+          }
+          if (at !== null && typeof movedOn === "string" && movedOn < at.since) {
+            results.push({
+              recordId,
+              outcome: "refused",
+              issues: [
+                issue(
+                  ["movedOn"],
+                  "before_last_move",
+                  "This record moved after that day: give a later day.",
+                ),
+              ],
+              ...shown,
+            });
+            continue;
+          }
+          if (sketch) {
+            results.push({ recordId, outcome: "moved", ...shown });
+            continue;
+          }
+          const fields: Record<string, unknown> = {
+            organizationId: who.organizationId,
+            recordId,
+            locationId: destination.id,
+            movedOn,
+            reason: "rehousing",
+          };
+          if (position !== undefined) fields.position = position;
+          if (note !== undefined) fields.note = note;
+          const move = createStorageMove(fields as never, new Date(now));
+          // The day, position or note isn't right: the same for every record.
+          if (!move.ok) return { ok: false, issues: move.issues };
+          made.push(move.value);
+          results.push({
+            recordId,
+            outcome: "moved",
+            ...(writing ? { moveId: move.value.id } : {}),
+            ...shown,
+          });
+        }
+        if (made.length > 0) {
+          // The whole log checked once with the new moves (as mergeContainers).
+          const all = indexMoves(index.value, [...stored.moves, ...made]);
+          if (!all.ok) return wholeRefusal(all.issues);
+          for (const move of made) {
+            const after = whereabouts(all.value, move.recordId);
+            if (!after.ok || after.value?.current.id !== destination.id) {
+              return refusal(
+                ["movedOn"],
+                "before_last_move",
+                "Date the move on or after each record's last move.",
+              );
+            }
+          }
+        }
+        if (!writing) return { ok: true, value: Object.freeze(results) };
+        for (const move of made) {
+          const saved = await insertStorageMove(
+            tx,
+            who.organizationId,
+            move.id,
+            move,
+            may.userId,
+            move.recordedAt,
+          );
+          if (!saved.ok) return UNKNOWN_RECORD();
+        }
+        if (made.length > 0) {
+          // A rehousing adds a "rehoused" event (T-159b2, D-331), in this transaction.
+          const label = locationLabel(index.value, destination.id);
+          const { addAutomaticEvents } = await import("./collection-events.js");
+          await addAutomaticEvents(
+            tx,
+            who.organizationId,
+            may.userId,
+            made.map((m) => ({
+              recordId: m.recordId,
+              type: "rehoused" as const,
+              on: m.movedOn,
+              outcome: `Rehoused in ${label ?? "a new place"}`,
+            })),
+          );
+        }
+        return { ok: true, value: Object.freeze(results) };
       });
     },
 

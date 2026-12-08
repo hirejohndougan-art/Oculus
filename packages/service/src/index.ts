@@ -179,7 +179,12 @@ export type {
   DonorContactView,
   SavedAccession,
 } from "./accessions.js";
-export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export type {
+  ContainerBatchResult,
+  RecordStorage,
+  StorageOperations,
+  StorageView,
+} from "./storage.js";
 export { MAX_ROLE_HOLDINGS } from "./custom-roles.js";
 export type {
   CustomRoleOperations,
