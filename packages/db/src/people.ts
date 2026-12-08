@@ -975,12 +975,13 @@ export interface AuditPage {
 }
 
 /**
- * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g|o><key>`, as `next` gives it (`c`: a deed
+ * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g|o|y><key>`, as `next` gives it (`c`: a deed
  * scan, S-095b1; `k`: a custom role's change, T-041g2; `g`: a deed change, S-095b2, and a site's
- * public access, T-080f4; `o`: a held file change proposed or decided, S-112).
+ * public access, T-080f4; `o`: a held file change proposed or decided, S-112; `y`: an API key
+ * made or revoked, S-356).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:y[0-9a-f-]{36}:[mr]))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1396,12 +1397,12 @@ export async function readAuditTrail(
              k.id::text, k.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
              jsonb_build_object('name', k.name, 'hint', k.hint)
       FROM (
-        SELECT a.created_at AS at, 'k' || a.id::text || ':m' AS key, a.created_by AS actor_id,
+        SELECT a.created_at AS at, 'y' || a.id::text || ':m' AS key, a.created_by AS actor_id,
                a.id, 'made' AS kind, a.name, a.hint
         FROM public.api_keys a
         WHERE ${wantSystem}::boolean AND a.organization_id = ${organizationId}::uuid
         UNION ALL
-        SELECT a.revoked_at, 'k' || a.id::text || ':r', a.revoked_by, a.id, 'revoked', a.name,
+        SELECT a.revoked_at, 'y' || a.id::text || ':r', a.revoked_by, a.id, 'revoked', a.name,
                a.hint
         FROM public.api_keys a
         WHERE ${wantSystem}::boolean AND a.organization_id = ${organizationId}::uuid

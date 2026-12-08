@@ -3806,6 +3806,7 @@ Builds on D-111 (shared items on the public sites), T-058e (their files), S-182 
 - **Rejected:** keys that unlock more than the public sees (staff reads belong behind a person's sign-in and the Claude connector's OAuth); storing keys reversibly or with a slow password hash (the secret is random, not chosen); per-key limits typed as numbers (a scale of the tested per-address limits can't be set to something the host can't bear).
 - **Independent review (2026-12-07):** safe; fixed: bad keys counted by address, stale reads ignored, one read at a time, no book without public routes, keys read newest first. Left: making and revoking keys writes no audit-trail event beyond the row's own `created_by` and `revoked_by` (S-327); a browser can't send the key to the any-origin IIIF routes (no CORS preflight for the header; server-to-server use is the aim).
 - **Follow-ups:** T-162b2 (the System settings screen to make, list and revoke keys), S-327.
+- **In the change log (S-356, E4, 2026-12-07):** making and revoking a key are entries of the organization's change log (`readAuditTrail`, type `api_key`: who, when, the key's name and its last four characters, never its hash), read from the key's own row (never deleted, so no second table), for the organization's system managers only (as custom role changes). Cursor form `y<id>:m` or `:r`. No index: keys are made by hand and few.
 
 ## D-329 — Quick capture: photos onto a found record or a new draft, with a few quick fields (T-145b; 2026-12-07, E3)
 

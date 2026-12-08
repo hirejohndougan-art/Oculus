@@ -270,9 +270,9 @@ describe("API keys (T-162b1)", () => {
       await w.service.auditTrail({ organizationId: w.a, actor: actorOf(w.root) }, {}),
     );
     const trail = { body: JSON.stringify(page) };
-    const mine = (page.entries as { type: string; eventId?: string; kind?: string }[])
+    const mine = page.entries
       .filter((e) => e.type === "api_key" && e.eventId === id)
-      .map((e) => [e.kind, (e as { name?: string }).name, (e as { hint?: string }).hint]);
+      .map((e) => (e.type === "api_key" ? [e.kind, e.name, e.hint] : []));
     expect(mine).toEqual([
       ["revoked", "Invented audit portal", secretMade.slice(-4)],
       ["made", "Invented audit portal", secretMade.slice(-4)],
@@ -283,6 +283,20 @@ describe("API keys (T-162b1)", () => {
       sql`SELECT key_hash FROM public.api_keys WHERE id = ${id}::uuid`,
     );
     expect(trail.body).not.toContain(row?.key_hash ?? "none");
+    // Paging past a key's entry works (review): one entry a page, from the newest.
+    const first = ok(
+      await w.service.auditTrail({ organizationId: w.a, actor: actorOf(w.root) }, { limit: 1 }),
+    );
+    expect(first.entries[0]?.type).toBe("api_key");
+    expect(first.next).not.toBeNull();
+    const second = ok(
+      await w.service.auditTrail(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        { limit: 1, after: first.next },
+      ),
+    );
+    const next = second.entries[0];
+    expect(next?.type === "api_key" ? next.kind : undefined).toBe("made");
     // Not for anyone else, and not in another organization's log.
     const cataloger = await w.service.auditTrail(
       { organizationId: w.a, actor: actorOf(w.cataloger) },
