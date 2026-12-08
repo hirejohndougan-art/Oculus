@@ -19,6 +19,7 @@ import { ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import styles from "./SiteDesign.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 
 export interface SiteRedirect {
   readonly from: string;
@@ -188,7 +189,10 @@ export function RedirectsTab(props: { readonly siteId: string }) {
       ) : list.data === undefined ? (
         <p role="status">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className={records.empty}>No redirects yet.</p>
+        <>
+          <EmptyPicture icons={["compass", "bookmark", "letter-rack"]} />
+          <p className={records.empty}>No redirects yet.</p>
+        </>
       ) : (
         <>
           <div className={records.tableWrap}>

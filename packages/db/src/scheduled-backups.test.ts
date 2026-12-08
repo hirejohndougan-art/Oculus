@@ -7,6 +7,7 @@ import { openDatabase, type Database, type Queryable, type Row } from "./client.
 import { migrate } from "./migrate.js";
 import { grantWriterRole } from "./roles.js";
 import {
+  adoptBackupFile,
   backupFileName,
   backupSettingsProblem,
   backupsBeyond,
@@ -22,6 +23,8 @@ import {
   nextScheduledAt,
   readBackupSettings,
   requestBackup,
+  planBackupFile,
+  unadoptedBackupRuns,
   writeBackupSettings,
   zonedInstant,
   type BackupSettings,
@@ -260,6 +263,62 @@ describe("claiming runs", () => {
     });
     const runs = await listBackupRuns(db);
     expect(runs.map((r) => r.outcome)).toEqual([undefined, "ok"]);
+  });
+
+  it("tells a run whose heartbeat was missed to stop, and adopts its file (S-228)", async () => {
+    await requestBackup(db, "database", ROOT);
+    const claim = await claimBackupRun(db, now);
+    if (!claim.claimed) throw new Error("unreachable");
+    expect(await beatBackupRun(db, claim.run.id)).toBe(true);
+    await owner.execute(sql`UPDATE public.backup_runs
+      SET started_at = '2026-12-07T10:00:05Z', heartbeat_at = clock_timestamp() - interval '11 minutes'`);
+    await requestBackup(db, "database", ROOT);
+    const next = await claimBackupRun(db, now);
+    expect(next).toMatchObject({ claimed: true, closedStale: 1 });
+    expect(await beatBackupRun(db, claim.run.id)).toBe(false);
+    if (!next.claimed) throw new Error("unreachable");
+    await finishBackupRun(db, next.run.id, { outcome: "failed", errorCode: "no_tools" });
+
+    await finishBackupRun(db, claim.run.id, {
+      outcome: "interrupted",
+      errorCode: "interrupted",
+    });
+    // A run names its file before making it; only an open run without one.
+    const name = backupFileName("database", now, "0000abcd");
+    expect(await planBackupFile(db, claim.run.id, name)).toBe(false);
+    expect(await unadoptedBackupRuns(db)).toEqual([]);
+    await owner.execute(sql`UPDATE public.backup_runs SET file_name = ${name}
+      WHERE id = ${claim.run.id}::uuid`);
+    // A planned name isn't shown until the file is recorded.
+    expect((await listBackupRuns(db)).find((r) => r.id === claim.run.id)?.fileName).toBeUndefined();
+    expect(await unadoptedBackupRuns(db)).toEqual([{ id: claim.run.id, fileName: name }]);
+    expect(await adoptBackupFile(db, next.run.id, 3)).toBe(false);
+    expect(await adoptBackupFile(db, claim.run.id, 42)).toBe(true);
+    expect(await adoptBackupFile(db, claim.run.id, 42)).toBe(false);
+    expect(await unadoptedBackupRuns(db)).toEqual([]);
+    const runs = await listBackupRuns(db);
+    expect(runs.find((r) => r.id === claim.run.id)).toMatchObject({
+      outcome: "ok",
+      fileName: name,
+      bytes: 42,
+    });
+    // The slow process finishing later with its own name changes nothing; another name is refused.
+    await finishBackupRun(db, claim.run.id, { outcome: "ok", fileName: name, bytes: 42 });
+    await requestBackup(db, "database", ROOT);
+    const third = await claimBackupRun(db, now);
+    if (!third.claimed) throw new Error("unreachable");
+    const planned = backupFileName("database", now, "0000abd0");
+    expect(await planBackupFile(db, third.run.id, planned)).toBe(true);
+    expect(await planBackupFile(db, third.run.id, planned)).toBe(false);
+    await finishBackupRun(db, third.run.id, {
+      outcome: "ok",
+      fileName: backupFileName("database", now, "0000abd1"),
+      bytes: 1,
+    });
+    expect((await listBackupRuns(db)).find((r) => r.id === third.run.id)?.outcome).toBeUndefined();
+    await finishBackupRun(db, third.run.id, { outcome: "ok", fileName: planned, bytes: 1 });
+    expect((await listBackupRuns(db)).find((r) => r.id === third.run.id)?.fileName).toBe(planned);
+    await expect(adoptBackupFile(db, "../x", 1)).rejects.toThrow(TypeError);
   });
 
   it("lists the backups beyond the newest kept, and marks them removed", async () => {

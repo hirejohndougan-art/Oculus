@@ -1541,6 +1541,7 @@ describe("the database backs the rules up", () => {
       "sites.definition_events_log",
       "sites.zzzz_sites_keep_identity",
       "system_settings.definition_events_log",
+      "system_settings.system_settings_end_password_only_sessions",
       "system_settings.system_settings_version_step",
     ]);
     expect(rows.every((r) => r.tgenabled === "A")).toBe(true);

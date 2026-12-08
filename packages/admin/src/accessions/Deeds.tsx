@@ -16,6 +16,7 @@ import { Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { whenText } from "../records/model";
 import styles from "../records/Records.module.css";
+import { EmptyPicture } from "../icons/EmptyPicture";
 import { DONOR_ONLY, DeedPill, useAccessionRows } from "./AccessionList";
 import { AccessionScans } from "./DeedScans";
 import { GenerateDeed, MarkThisDeed } from "./GenerateDeed";
@@ -194,7 +195,10 @@ export function DeedScreen() {
             The history couldn&apos;t be loaded. {problemText(history.error)}
           </Note>
         ) : events.length === 0 ? (
-          <p className={styles.empty}>No changes recorded.</p>
+          <>
+            <EmptyPicture icons={["deed-of-gift", "ledger", "fountain-pen"]} />
+            <p className={styles.empty}>No changes recorded.</p>
+          </>
         ) : (
           <ol>
             {events.map((e) => (

@@ -34,6 +34,7 @@ import {
 } from "./accounts.js";
 import { insertOrganization } from "./catalog.js";
 import { runCleanupCli } from "./cleanup-cli.js";
+import { deleteOldConnectorRows } from "./connector.js";
 import { openDatabase, type Database, type Queryable, type Row } from "./client.js";
 import { migrate } from "./migrate.js";
 import { readSystemSettings, writeSystemSettings } from "./permissions.js";
@@ -1963,6 +1964,47 @@ describe("the cleanup", () => {
     expect(ended).toHaveLength(5);
   });
 
+  it("says when a table's run reached the cap, and ends between batches on a stop (S-220)", async () => {
+    await ready();
+    await db.execute(sql`DELETE FROM public.connector_clients`);
+    await db.execute(sql`
+      INSERT INTO public.connector_clients (id, name, redirect_uris, created_at)
+      SELECT ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'invented ' || i,
+             ARRAY['https://example.org/cb'], now() - interval '3 days'
+      FROM generate_series(1, 5) AS i`);
+    // Two statements of two rows: the cap is reached with a full last batch.
+    const capped: { rows: number; batches: number }[] = [];
+    expect(
+      await deleteOldConnectorRows(db, {
+        batchRows: 2,
+        maxBatches: 2,
+        onCapped: (c) => capped.push(c),
+      }),
+    ).toBe(4);
+    expect(capped).toEqual([{ rows: 4, batches: 2 }]);
+    // The last row is under the batch size: finished, nothing said.
+    expect(
+      await deleteOldConnectorRows(db, { batchRows: 2, onCapped: (c) => capped.push(c) }),
+    ).toBe(1);
+    expect(capped).toHaveLength(1);
+    // A stop is asked before every statement: the requests', grants' and
+    // clients' first, then the clients' second, which is told to stop.
+    await db.execute(sql`
+      INSERT INTO public.connector_clients (id, name, redirect_uris, created_at)
+      SELECT ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'invented ' || i,
+             ARRAY['https://example.org/cb'], now() - interval '3 days'
+      FROM generate_series(1, 5) AS i`);
+    let asked = 0;
+    expect(
+      await deleteOldConnectorRows(db, {
+        batchRows: 2,
+        shouldStop: () => (asked += 1) > 3,
+      }),
+    ).toBe(2);
+    expect(await deleteOldConnectorRows(db, { shouldStop: () => true })).toBe(0);
+    expect(await deleteOldConnectorRows(db)).toBe(3);
+  });
+
   it("refuses a batch size or cap out of range before deleting anything", async () => {
     await ready();
     for (const bad of [0, -1, 1.5, 100_001, Number.NaN]) {
@@ -2013,6 +2055,8 @@ describe("guards in replica mode and the writer role", () => {
       { name: "organization_members.organization_members_end_sessions", enabled: "A" },
       { name: "sessions.sessions_check_change", enabled: "A" },
       { name: "sessions.sessions_check_new", enabled: "A" },
+      // S-317 (0412): a copy of a session let in by the password alone.
+      { name: "sessions.sessions_password_only_copy", enabled: "A" },
       { name: "sessions.zzzz_sessions_keep_identity", enabled: "A" },
       { name: "users.users_end_sessions", enabled: "A" },
       { name: "users.users_sessions_valid_after", enabled: "A" },

@@ -21,3 +21,6 @@ playwright-report/
 # start-oculus.cmd's update lock (S-034e).
 .oculus-update.lock
 .oculus-update.lock.*
+
+# ESLint cache (S-350).
+.eslintcache

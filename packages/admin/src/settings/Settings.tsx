@@ -652,7 +652,9 @@ function SignInForm(props: {
           Sign-in rules
         </h2>
         <p className={records.meta}>
-          These apply to sessions started after a change; people already signed in keep theirs.
+          These apply to sessions started after a change; people already signed in keep theirs,
+          except that a rule which no longer lets someone in with the password alone signs them out
+          at once (you too, if that is how you signed in).
         </p>
         <div className={records.grid}>
           <TextInput

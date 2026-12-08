@@ -132,6 +132,7 @@ Leave these unset and updates are installed by hand. Set them to let a system ma
 | `OCULUS_UPDATE_RESTART` | `exit` makes the server stop after an install so that your process manager starts the new version; `none` (the default) leaves restarting to you. |
 | `OCULUS_UPDATE_MIGRATE_DATABASE_URL` and `OCULUS_UPDATE_WRITER_ROLE` | Set both or neither. The table owner's connection and the writer role's name, used only when an update changes the database. Without them such an update is refused in the admin and must be installed with the command. |
 | `OCULUS_UPDATE_BACKUP` | `skip` installs without taking a backup first. Leave it unset. |
+| `OCULUS_OWNER_ROLE` | Shared hosting (`~/oculus.env`): the database owner's **user name**, never its password (S-263). The Updates tab fills it in when you install a database update; you can still change it there. Unset: you type it each time. A value that isn't a database user name is ignored. |
 
 ## Scheduled backups
 
@@ -211,7 +212,7 @@ An IPv6 address is counted by its /64, the block one connection usually has. Eve
 
 With both code methods ticked (the default), each person picks when they set up. With only emailed codes ticked, while Oculus can't send email people setting up are offered an authenticator app instead, so the rule never leaves nobody a way in; Oculus refuses that choice outright while its email isn't set up.
 
-What the database holds for password only (0363, 0403): a session becomes full with the password alone only while the stored rule says so, and for someone with a set-up only while the rule leaves out its method, read in the same transaction, so once you untick it nobody new signs in that way, even if they started before you saved. People already signed in with the password alone keep their session until it ends (30 minutes unused, 12 hours at most); they can't re-enter the password alone for a sensitive change any more. A system manager who signs in with the password alone can reset the two-step sign-in of someone on emailed codes or with none, but never someone's authenticator app or another system manager's, and can't make a system manager. Every change of the rule is in the audit trail with the other System settings changes.
+What the database holds for password only (0363, 0403): a session becomes full with the password alone only while the stored rule says so, and for someone with a set-up only while the rule leaves out its method, read in the same transaction, so once you untick it nobody new signs in that way, even if they started before you saved. **Saving a rule that no longer lets someone in with the password alone signs them out at once** (S-317, 0412): everyone whose sign-in, or latest re-entry, was by the password alone and whom the new rule would ask for a code, in the same save, you included if that is how you signed in. People signed in with a code keep their sessions. A system manager who signs in with the password alone can reset the two-step sign-in of someone on emailed codes or with none, but never someone's authenticator app or another system manager's, and can't make a system manager. Every change of the rule is in the audit trail with the other System settings changes.
 
 Recovery codes are given at set-up whichever method is chosen, and keep working.
 

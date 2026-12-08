@@ -115,6 +115,7 @@ import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
 import { EditorPasses } from "./editor-bar.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
+import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
 import { partBytesFor } from "./backups-api.js";
@@ -493,6 +494,10 @@ export interface HousekeepingTimes {
   readonly hostCheckFirstAfterMs?: number;
   /** How often it asks again; default an hour. A check is due daily and after an update. */
   readonly hostCheckEveryMs?: number;
+  /** When the update job's stopped-notice first looks (T-127b); default 30 minutes. */
+  readonly updateJobNoticeFirstAfterMs?: number;
+  /** How often it looks again; default an hour (an email goes at most once a day). */
+  readonly updateJobNoticeEveryMs?: number;
   /** When the first "is a backup due?" runs (T-130a); default 60 s. */
   readonly backupFirstAfterMs?: number;
   /** How often it asks again; default `BACKUP_CHECK_EVERY_MS` (5 minutes). */
@@ -652,6 +657,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   const gitStatusSetting = env[GIT_UPDATES_STATUS_ENV]?.trim() ?? "";
   const gitStatusFile = gitStatusSetting === "" ? undefined : gitStatusSetting;
+  const ownerRole = env.OCULUS_OWNER_ROLE?.trim() ?? "";
   // D-092: a malformed update setting stops the start, naming the variable only.
   const updates =
     options.updates === null
@@ -1107,6 +1113,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               manager: updates,
               // Shared hosting's updates by git pull (D-229).
               ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
+              // The owner's user name, never the password (S-263).
+              ...(ownerRole === "" ? {} : { ownerRole }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
               ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
             },
@@ -1339,6 +1347,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // stopped by its close, before the mailer they send through.
   let cleanup: ReturnType<typeof startCleanup> | undefined;
   let notices: AlertNoticeRunner | undefined;
+  let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -1386,7 +1395,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await automaticUpdates?.stop();
         await updateChecker?.stop();
         await service.stopFileScans();
-        await Promise.allSettled([cleanup?.stop(), notices?.stop()]);
+        await Promise.allSettled([
+          cleanup?.stop(),
+          notices?.stop(),
+          jobNotice?.then((job) => job.stop()),
+        ]);
         await ownMailer?.close();
       },
     });
@@ -1524,6 +1537,26 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         room: () => outbox.room("notice"),
         ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
       });
+      // The update job stopped (T-127b): system managers, once a day, with the fix.
+      if (gitStatusFile !== undefined) {
+        const deliverStopped = mailer.deliverUpdateJobStopped;
+        const statusFile = gitStatusFile;
+        // Loaded when needed: one-request start-up stays within its module budget.
+        jobNotice = import("./update-job-notice.js").then(({ startUpdateJobNotice }) =>
+          startUpdateJobNotice({
+            statusFile,
+            recipients: () => systemManagerEmails(options.db),
+            deliver: deliverStopped,
+            log: jobLog,
+            ...(times.updateJobNoticeFirstAfterMs === undefined
+              ? {}
+              : { firstAfterMs: times.updateJobNoticeFirstAfterMs }),
+            ...(times.updateJobNoticeEveryMs === undefined
+              ? {}
+              : { everyMs: times.updateJobNoticeEveryMs }),
+          }),
+        );
+      }
     }
   }
   app.server.once("close", () => {

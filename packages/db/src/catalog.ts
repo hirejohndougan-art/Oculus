@@ -521,7 +521,7 @@ function versionRefusal<T>(
     case "records_arrangement_loop":
       return refused(["parentId"], "loop", "An archival unit can't be filed inside itself.");
     case "records_item_collection":
-      // 0411 (S-373a, D-373): an item is filed only in a unit that isn't an item.
+      // 0419 (S-373a, D-373): an item is filed only in a unit that isn't an item.
       return refused(
         ["parentId"],
         "wrong_level",

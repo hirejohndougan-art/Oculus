@@ -60,11 +60,14 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   identifierTypes: ["identifier"],
   maxLength: ["text", "long_text"],
   recordKinds: ["record_link"],
-  sortable: ["date"],
+  sortable: ["date", "number", "measurement", "duration"],
   subfields: ["group"],
   min: ["number"],
   max: ["number"],
 };
+
+/** The kinds a field may be offered as a sort for (S-214, T-192c). */
+const SORTABLE_KINDS: ReadonlySet<string> = new Set(["date", "number", "measurement", "duration"]);
 
 type Plain = Readonly<Record<string, unknown>>;
 
@@ -325,7 +328,7 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   out.visibility = STAFF_ONLY_KINDS.has(d.kind) ? "staff" : d.visibility;
   out.inherited = d.inherited;
   // Sent only when on, and only for a public field (S-214: the server refuses it otherwise).
-  if (d.kind === "date" && d.sortable && d.visibility === "public") out.sortable = true;
+  if (SORTABLE_KINDS.has(d.kind) && d.sortable && d.visibility === "public") out.sortable = true;
   if (d.kind === "list") {
     out.options = d.options.map((o) => ({ value: o.value.trim(), label: o.label.trim() }));
   }

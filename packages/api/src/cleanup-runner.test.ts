@@ -37,7 +37,10 @@ describe("startCleanup (S-063)", () => {
     expect(clean).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(clean).toHaveBeenCalledTimes(1);
-    expect(clean).toHaveBeenCalledWith(db);
+    expect(clean).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ shouldStop: expect.any(Function) as unknown }),
+    );
     await vi.advanceTimersByTimeAsync(5000);
     expect(clean).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -104,6 +107,42 @@ describe("startCleanup (S-063)", () => {
     expect(stopped).toBe(true);
     await runner.runNow();
     expect(clean).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the batches to stop once stopped, and logs a table that reached its cap (S-220)", async () => {
+    const log: ApiLogRecord[] = [];
+    let stopNow: (() => boolean) | undefined;
+    let release: (() => void) | undefined;
+    const clean = vi.fn(
+      (_db: Queryable, batches?: { shouldStop?: () => boolean; onCapped?: (c: never) => void }) =>
+        new Promise<CleanupResult>((resolve) => {
+          stopNow = batches?.shouldStop;
+          (batches?.onCapped as ((c: { rows: number; batches: number }) => void) | undefined)?.({
+            rows: 5_000_000,
+            batches: 1_000,
+          });
+          release = () => {
+            resolve(EMPTY);
+          };
+        }),
+    );
+    const runner = startCleanup({
+      db,
+      log: (r) => {
+        log.push(r);
+      },
+      clean,
+      firstAfterMs: 60_000,
+    });
+    const run = runner.runNow();
+    expect(stopNow?.()).toBe(false);
+    const stopping = runner.stop();
+    // The run in progress is told to end between its batches, and is waited for.
+    expect(stopNow?.()).toBe(true);
+    release?.();
+    await run;
+    await stopping;
+    expect(log).toEqual([{ event: "cleanup_backlog", code: "1000" }]);
   });
 
   it("logs what it did as a count, and a failure by class and SQLSTATE only", async () => {

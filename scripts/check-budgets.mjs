@@ -16,7 +16,7 @@
 // `checkBudgets(root)` returns the problems; the command prints them.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
@@ -42,7 +42,8 @@ export const BUDGETS = {
 
 /** Packages that must be loaded only when used, never at start-up. */
 // nodemailer: only a request that sends mail needs it (S-188e, D-313).
-export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit", "nodemailer"];
+// saxes: only an EAD, EAC-CPF or MARCXML read needs it (S-268, D-377).
+export const LOAD_WHEN_USED = ["pdf-lib", "@pdf-lib/fontkit", "nodemailer", "saxes"];
 
 /** The artifact icons' drawings, a file of their own (D-294). */
 const ICON_DRAWINGS = /^artifact-icon-drawings[-.]/;
@@ -143,6 +144,15 @@ export function checkBudgets(root, budgets = BUDGETS) {
     if (graph.packages.has(name)) {
       problems.push(
         `${name} is loaded by every request in one-request mode: load it with import() where it is used (see packages/service/src/deed-pdf-load.ts).`,
+      );
+    }
+  }
+  // The artifact icons' drawings (about 0.8 MB of source) are loaded with
+  // import() by the route and page that draw an icon (S-243).
+  for (const file of graph.own) {
+    if (ICON_DRAWINGS.test(basename(file))) {
+      problems.push(
+        `${basename(file)} is loaded by every request in one-request mode: load the artifact icons' drawings with import() (loadArtifactIconDrawings in @oculus/core).`,
       );
     }
   }

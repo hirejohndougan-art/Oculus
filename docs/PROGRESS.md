@@ -2,6 +2,54 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 04:20 CT — K2 — S-373a An item (object record) can belong to one collection: the model
+- Result: merged, not reviewed (branch autopilot/S-373a)
+- What changed: an object's collection is its `parentId` (an archival unit at any level but item), checked by the writer and backed by migration 0419's check and trigger; scoped grants on a collection reach its items and their scans; filing is a move (D-074); the admin editor and the connector keep it. S-373b to S-373d (batch filing, Collections counts, public collection pages, the connector's `file_in_collection`, EAD and OAI-PMH) are built on autopilot/S-373b.
+- Decisions: D-373 (migration reserved as 0411, built as 0419: main reached 0412 first)
+- Review: independent subagent: one data-loss bug (the editor's save unfiled an item), a trigger race, kind not watched, filed items as inheritance dependents, messages; all fixed with tests.
+- Gate: targeted: core, db (61 files), service collections, permissions, workflow, record checks, upgrade and fingerprint tests with PostgreSQL; typecheck; Prettier; ESLint on changed files. The full gate runs on GitHub (S-345).
+- Next: S-373b to S-373d (K2).
+## 2026-12-08 04:10 CT — batch S1 (Sonnet, Opus review) — S-347, T-127b, S-220 (part)
+- Result: merged, not reviewed (branch autopilot/J1-S1).
+- What changed: a person's update waits for the published build, then installs the newest earlier one, building on the host last (S-347); a daily email to system managers while the update job is stopped (T-127b); cleanup stops between batches, logs a capped run, deletes connector rows in batches (S-220, parts 1, 2, 4).
+- Decisions: D-375.
+- Review: Opus read update.sh's change line by line; one fix (first-parent commits only, where builds are published).
+- Gate: typecheck; 159 tests in the changed areas (9 files, the update.sh tests included); bash -n; budgets (start-up 330 of 330). Full gate on GitHub.
+- Usage: about 175,000 tokens (Sonnet) for the batch.
+
+## 2026-12-08 03:40 CT — O1 — S-317 End password-only sessions when the rule narrows
+- Result: merged, not reviewed (branch autopilot/S-317)
+- What changed: migration 0412: saving a sign-in rule that no longer lets someone in with the password alone ends, in the same transaction, every session whose sign-in or latest re-entry was by the password alone for those people (writer role included); a switch copy of such a session is refused once the rule narrows. Sign-in rules screen and admin guide say so; trigger lists in two tests updated.
+- Decisions: D-379
+- Review: independent subagent: safe; fixed the decision's deadlock note and a test assertion; accepted the rare deadlock and the "set up a code elsewhere" gap (D-379).
+- Gate: targeted: typecheck; second-factor, sessions, permissions, sign-in API (password, move), fingerprints tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: S-318, then S-290 (O1).
+
+## 2026-12-08 03:36 CT — O2 — S-226, S-228 Leftovers of a killed or cut-off backup
+- Result: merged, not reviewed (branch autopilot/S-228, with autopilot/S-226)
+- What changed: a new backup or restore workspace removes a killed run's day-old private folder (own names only, never links, own account); a backup that can't stamp its heartbeat for 7 minutes from its claim, or finds its run closed, aborts and is recorded `heartbeat_lost`; each run writes its file's name on its row before making it and later runs adopt a killed run's finished file by that name; the Backups tab explains `heartbeat_lost`.
+- Decisions: D-381
+- Review: independent subagent, twice: S-226 safe; fixed adoption by time (could take another install's file in a shared `~/oculus-backups` and delete it later) and the give-up clock starting after the clean-up. Filed S-392 (two installs sharing one backup folder).
+- Gate: targeted: typecheck, Prettier and ESLint on changed files, backup connection, scheduled backups (db, api) and backup download tests with PostgreSQL. The full gate runs on GitHub (S-345).
+- Next: S-227 (O2).
+
+## 2026-12-08 03:50 CT — batch S3 (Sonnet, Opus review) — S-243, S-268 (part), T-192c (part), S-127 (not built)
+- Result: merged, not reviewed (branch autopilot/J1-S3).
+- What changed: the icon drawings load only for the icon route and the home banner (S-243); saxes loads on the first XML read (S-268, part); public search sorts by number, measurement and duration fields (T-192c, part). S-127 left: fonts and shaping it needs are out of reach (see its entry).
+- Decisions: D-377.
+- Review: Opus checked every home-banner path loads the drawings (live page at /, the form re-render, the default home page through the same handler).
+- Gate: typecheck; 317 tests in the changed areas (21 files); budgets (start-up 330 of 330 modules, packages fastify and pg; admin 508 KB). Full gate on GitHub.
+- Usage: about 177,000 tokens (Sonnet) for the batch.
+
+## 2026-12-08 03:05 CT — J1 batch — S-350, S-375, S-376, S-263, T-124j (part)
+- Result: merged, not reviewed (branch autopilot/J1-batch1). John chose the lighter process (2026-12-08 02:43 CT): five quick tasks in one run, built by Sonnet, reviewed by Opus before merging, targeted checks here and the full gate on GitHub.
+- What changed: lint sized to the machine (S-350); public places in the EAD export (S-375); the starter link fields screen (S-376); the owner's user name pre-filled on the Updates tab from OCULUS_OWNER_ROLE (S-263); empty-screen icons on deed history, redirects and submissions (T-124j; the wizard headers wait for the wizards).
+- Decisions: none.
+- Review: Opus read the whole diff; one fix (the ESLint cache opt-in: with type-aware rules a cached run misses changes in other files).
+- Gate: typecheck; 343 tests over every changed area (28 files, PostgreSQL ones included); ESLint and Prettier on changed files; budgets (one-request start-up at its 330-module limit, unchanged). The full gate runs on GitHub (S-345).
+- Usage: the Sonnet builder used about 230,000 tokens for five tasks (about 46,000 a task).
+- Next: compare a few more batches' usage, then make the process changes (roadmap archive, automatic numbers, merge queue).
+
 ## 2026-12-08 02:03 CT — K1 — S-371c Boxes and folders through the connector
 - Result: merged, not reviewed (branch autopilot/S-371c); S-371 is now all merged (a to d)
 - What changed: connector tools `list_containers` (levels and places with paths, 150 at a time, filters by parent and name), `create_container` (a box or folder with type, number, parent; level from its parent or type) and `put_in_container` (up to 25 records on a day, check first if wanted), each a call of the admin's own storage operation with its checks.

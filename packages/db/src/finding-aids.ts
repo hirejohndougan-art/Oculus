@@ -48,6 +48,7 @@ import {
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
   PUBLIC_READ_TIME_LIMIT_MS,
   publicRecordIn,
+  type PublicRecordRead,
 } from "./workflow.js";
 
 /** The most units a public finding aid holds (the listing stops counting past it). */
@@ -159,6 +160,8 @@ export async function readPublicFindingAid(
     const until = clock() + (options.deadlineMs ?? PUBLIC_FINDING_AID_DEADLINE_MS);
     // Units read and kept: nothing below a unit left out is read at all.
     const kept = new Set<string>();
+    // Place titles each kept unit's public output gives (inherited ones too).
+    const placeTitles = new Map<string, ReadonlySet<string>>();
     for (const row of rows) {
       const left = until - clock();
       if (left <= 0) {
@@ -210,6 +213,23 @@ export async function readPublicFindingAid(
           ...(def.subfields === undefined ? {} : { subfields: def.subfields }),
         });
       }
+      // S-375: a public link to a place published on this site, as `geogname`.
+      const linked = publishedPlaceTitles(read.value, options.baseUrl);
+      placeTitles.set(row.id, new Set(linked));
+      const inheritedTitles = parentId === undefined ? undefined : placeTitles.get(parentId);
+      const ownLinked =
+        row.id === rootId ? linked : linked.filter((t) => inheritedTitles?.has(t) !== true);
+      const linkField = placeLinkField(template.fields, mapped, mapping);
+      if (linkField !== undefined && ownLinked.length > 0) {
+        fields.push({
+          key: linkField.key,
+          label: linkField.label,
+          kind: "record_link",
+          value: ownLinked.map((label) => ({ label })),
+          staffOnly: false,
+          publishedPlaceLink: true,
+        });
+      }
       kept.add(row.id);
       units.push({
         id: row.id,
@@ -224,6 +244,55 @@ export async function readPublicFindingAid(
       ? { ok: true, value: { ...made.value, settings: listed.settings ?? {} } }
       : { ok: false, issues: NOT_AVAILABLE };
   });
+}
+
+/**
+ * The titles of the places a unit's public output links to as Dublin Core
+ * `spatial` (S-375): the public output writes such a link only for a record
+ * published on this site, vouched for by the record link checker, so a draft,
+ * staff-only or other site's place is never among them.
+ */
+function publishedPlaceTitles(read: PublicRecordRead, baseUrl: string): readonly string[] {
+  const spatial: unknown = read.output.jsonLd["dcterms:spatial"];
+  const items: readonly unknown[] = Array.isArray(spatial) ? spatial : [spatial];
+  const titles: string[] = [];
+  for (const item of items) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const id: unknown = (item as Record<string, unknown>)["@id"];
+    const label: unknown = (item as Record<string, unknown>)["rdfs:label"];
+    if (typeof id !== "string" || !id.startsWith(baseUrl) || typeof label !== "string") continue;
+    if (!titles.includes(label)) titles.push(label);
+  }
+  return titles;
+}
+
+/**
+ * The public, mapped `record_link` field limited to places that the links
+ * come from (the first, for the heading's key and label), or undefined when
+ * the template has none: a link to a place is written only from a field made
+ * for places and mapped to `spatial`.
+ */
+function placeLinkField(
+  fields: FieldTemplate["fields"],
+  mapped: ReadonlySet<string>,
+  mapping: unknown,
+): { readonly key: string; readonly label: string } | undefined {
+  const entries = (mapping as { entries?: unknown } | null | undefined)?.entries;
+  if (!Array.isArray(entries)) return undefined;
+  const toSpatial = new Set<string>();
+  for (const e of entries as unknown[]) {
+    const entry = e as { field?: unknown; term?: unknown } | null;
+    if (entry?.term === "spatial" && typeof entry.field === "string") toSpatial.add(entry.field);
+  }
+  return fields.find(
+    (f) =>
+      f.kind === "record_link" &&
+      f.visibility === "public" &&
+      mapped.has(f.key) &&
+      toSpatial.has(f.key) &&
+      f.recordKinds?.length === 1 &&
+      f.recordKinds[0] === "place",
+  );
 }
 
 /** The field keys a (validated) Dublin Core mapping maps. */
