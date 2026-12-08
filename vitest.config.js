@@ -34,6 +34,9 @@ export default defineConfig({
       "@oculus/core/batch-edit": fileURLToPath(
         new URL("./packages/core/src/batch-edit.ts", import.meta.url),
       ),
+      "@oculus/core/spreadsheet-import": fileURLToPath(
+        new URL("./packages/core/src/spreadsheet-import.ts", import.meta.url),
+      ),
       "@oculus/db/researchers": fileURLToPath(
         new URL("./packages/db/src/researchers.ts", import.meta.url),
       ),

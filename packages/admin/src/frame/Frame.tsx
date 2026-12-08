@@ -4,6 +4,7 @@
  * with the person and signing out; the page in between. Every screen after
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -399,6 +400,14 @@ export function Frame() {
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
                   <NavIcon id="archive-box" />
                   Import a finding aid
+                </NavLink>
+              </li>
+            ) : null}
+            {abilities.data?.createKinds.includes("object") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-spreadsheet`}>
+                  <NavIcon id="archive-box" />
+                  {t("sheet.nav")}
                 </NavLink>
               </li>
             ) : null}

@@ -11,6 +11,8 @@ import {
   SHEET_LIMITS,
   parseCsv,
   planSpreadsheetImport,
+  suggestSheetMapping,
+  templateSheetHeading,
   type SheetTable,
 } from "./spreadsheet-import.js";
 
@@ -208,5 +210,29 @@ describe("planSpreadsheetImport", () => {
     expect(plan.rows).toHaveLength(2500);
     expect(plan.refused).toBe(2500);
     expect(plan.truncated).toBe(true);
+  });
+});
+
+describe("the template spreadsheet and the suggested mapping (T-116)", () => {
+  it("heads a template spreadsheet with the fields it can fill, and maps them back", () => {
+    const heading = templateSheetHeading(TEMPLATE);
+    expect(heading).toBe("Title,description,date,condition,keywords (values between |)\n");
+    const t = table(heading);
+    expect(suggestSheetMapping(t.header, TEMPLATE)).toEqual({
+      Title: "title",
+      description: "description",
+      date: "date",
+      condition: "condition",
+      "keywords (values between |)": "keywords",
+    });
+  });
+
+  it("matches a heading by key or label, once per target, and leaves the rest", () => {
+    const t = table("Name,Keywords,Key words,subjects,Notes\n");
+    expect(suggestSheetMapping(t.header, TEMPLATE)).toEqual({ Keywords: "keywords" });
+    expect(suggestSheetMapping(table("TITLE,Description\n").header, TEMPLATE)).toEqual({
+      TITLE: "title",
+      Description: "description",
+    });
   });
 });

@@ -49,6 +49,7 @@ import {
   SiteWizards,
   SiteAddPerson,
   SiteEadImport,
+  SiteSpreadsheetImport,
   SiteRecord,
   SiteRapidEntry,
   SiteReview,
@@ -214,6 +215,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
+          { path: "sites/:siteId/import-spreadsheet", element: <SiteSpreadsheetImport /> },
           // Add many files at once (T-114).
           { path: "sites/:siteId/batch-upload", element: <SiteBatchUpload /> },
           { path: "sites/:siteId/authorities", element: <SiteAuthorities /> },

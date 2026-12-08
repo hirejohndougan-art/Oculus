@@ -885,29 +885,9 @@ function dateFilter(results: SearchResults): SafeHtml {
     ${bars}
     <form class="date-range" action="/search" method="get">
       ${hiddenFields(kept)}
-      <label for="date-from">From</label>
-      <input
-        id="date-from"
-        name="from"
-        type="text"
-        inputmode="numeric"
-        pattern="[0-9]{1,4}"
-        maxlength="4"
-        size="5"
-        value="${state.filters.from === undefined ? "" : String(state.filters.from)}"
-      />
-      <label for="date-to">To</label>
-      <input
-        id="date-to"
-        name="to"
-        type="text"
-        inputmode="numeric"
-        pattern="[0-9]{1,4}"
-        maxlength="4"
-        size="5"
-        value="${state.filters.to === undefined ? "" : String(state.filters.to)}"
-      />
-      <button type="submit">Apply</button>
+      ${rangeBox("From", "from", state.filters.from === undefined ? "" : String(state.filters.from))}
+      ${rangeBox("To", "to", state.filters.to === undefined ? "" : String(state.filters.to))}
+      <button type="submit">${APPLY_LABEL}</button>
     </form>
   </section>`;
 }
@@ -919,6 +899,16 @@ function dateFilter(results: SearchResults): SafeHtml {
  * measurement a plain decimal (a measurement in its base unit: millimetres,
  * grams or millilitres).
  */
+/** The words of the From/To forms' button, shared by the date and range filters. */
+const APPLY_LABEL = "Apply";
+
+function rangeBox(label: string, name: string, value: string): SafeHtml {
+  return html`<label
+    >${label}
+    <input type="text" inputmode="decimal" maxlength="16" size="7" name="${name}" value="${value}"
+  /></label>`;
+}
+
 function rangeFilters(results: SearchResults): SafeHtml {
   const { state } = results;
   const fields = (results.sortFields ?? []).slice(0, 10);
@@ -946,22 +936,17 @@ function rangeFilters(results: SearchResults): SafeHtml {
             : "number";
     const input = (which: "min" | "max", label: string) => {
       const bound = now?.[which];
-      return html`<label for="range-${f.key}-${which}">${label}</label>
-        <input
-          id="range-${f.key}-${which}"
-          name="${prefix}.${f.key}.${which}"
-          type="text"
-          inputmode="decimal"
-          maxlength="16"
-          size="7"
-          value="${bound === undefined || now === undefined ? "" : rangeBoundText(now.unit, bound)}"
-        />`;
+      return rangeBox(
+        label,
+        `${prefix}.${f.key}.${which}`,
+        bound === undefined || now === undefined ? "" : rangeBoundText(now.unit, bound),
+      );
     };
     return html`<section class="filter-group" aria-labelledby="range-${f.key}">
       <h3 id="range-${f.key}">${f.label} <span class="muted">(${hint})</span></h3>
       <form class="date-range" action="/search" method="get">
         ${hiddenFields(kept)} ${input("min", "From")} ${input("max", "To")}
-        <button type="submit">Apply</button>
+        <button type="submit">${APPLY_LABEL}</button>
       </form>
     </section>`;
   })}`;
