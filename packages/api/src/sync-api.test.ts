@@ -15,6 +15,7 @@ import {
   fullSession,
   makeObject,
   makeWorld,
+  objectDraft,
   ok,
   type World,
 } from "./staff-api.fixtures.js";
@@ -165,5 +166,158 @@ describe("GET /api/sync/records (T-162c2b1)", () => {
     );
     expect((await get("/api/sync/records", secret)).statusCode).toBe(401);
     expect((await get(`/api/sync/records/${outside}`, secret)).statusCode).toBe(401);
+  });
+});
+
+describe("PUT /api/sync/records/:id: applying a copy (T-162c2b2, D-365)", () => {
+  let key = "";
+  let set = "";
+  let a = "";
+  let b = "";
+  let published = "";
+  const root = () => ({ organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 });
+
+  beforeAll(async () => {
+    a = (await makeObject(w, w.a, w.a1, "An invented copied lantern")).id;
+    b = (await makeObject(w, w.a, w.a1, "An invented copied jug")).id;
+    const made = ok(
+      await w.service.createRecord(root() as never, objectDraft("An invented published bell")),
+    );
+    published = made.record.id;
+    ok(
+      await w.service.saveIdentifiers(
+        root() as never,
+        made.record.id,
+        { current: [{ type: "object_number", value: "SYNC.1", primary: true }], former: [] },
+        { expectedVersion: 1 },
+      ),
+    );
+    ok(await w.service.publish(root() as never, made.record.id, { expectedVersion: 2 }));
+    set = newRecordId();
+    ok(
+      await w.service.saveRecordSet(root(), set, {
+        name: "Invented applied set",
+        shared: false,
+        contents: { recordIds: [a, b, published] },
+        expectedVersion: 0,
+      }),
+    );
+    key = ok(
+      await w.service.makeSyncKey(root(), { name: "Invented museum", setId: set, confirm: true }),
+    ).secret;
+  });
+
+  const put = (id: string, copy: unknown, headers: Record<string, string> = {}) =>
+    staff.inject({
+      method: "PUT",
+      url: `/api/sync/records/${id}`,
+      headers: { [SYNC_KEY_HEADER]: key, "content-type": "application/json", ...headers },
+      payload: JSON.stringify({ copy }),
+    });
+  const content = async (id: string) =>
+    (await get(`/api/sync/records/${id}`, key)).json<{
+      version: number;
+      hash: string;
+      content: Record<string, unknown>;
+    }>();
+
+  it("saves a copy at the version it was planned from, and its hash here is the copy's", async () => {
+    const here = await content(a);
+    const copied = { ...here.content, title: "An invented copied lantern, cleaned" };
+    const res = await put(a, { content: copied, version: here.version });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json<{ applied: string; version: number; hash: string }>();
+    expect(body.applied).toBe("updated");
+    expect(body.version).toBe(here.version + 1);
+    expect(body.hash).toBe(syncHash(copied));
+    const after = await content(a);
+    expect(after.content.title).toBe("An invented copied lantern, cleaned");
+    expect(after.hash).toBe(body.hash);
+    // The change log names the other install.
+    const history = ok(await w.service.listVersions(root() as never, a as never));
+    expect(JSON.stringify(history)).toContain("Copied from Invented museum (sync)");
+    // The same copy again changes nothing.
+    const again = await put(a, { content: copied, version: body.version });
+    expect(again.json<{ applied: string }>().applied).toBe("unchanged");
+  });
+
+  it("refuses a copy planned from another version, naming another record, or outside the set", async () => {
+    const here = await content(b);
+    const stale = await put(b, { content: here.content, version: here.version + 5 });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json<{ error: string }>().error).toBe("version_conflict");
+    const other = await put(b, { content: { ...here.content, id: a }, version: here.version });
+    expect(other.statusCode).toBe(422);
+    expect((await put(outside, { content: here.content, version: 1 })).statusCode).toBe(404);
+    expect((await put(b, { content: [], version: here.version })).statusCode).toBe(422);
+    expect(
+      (await put(b, { content: here.content, version: here.version, extra: 1 })).statusCode,
+    ).toBe(422);
+    // The ordinary checks of a save still run.
+    const bad = await put(b, {
+      content: { ...here.content, kind: "no_such_kind" },
+      version: here.version,
+    });
+    expect(bad.statusCode).toBe(422);
+    expect((await content(b)).version).toBe(here.version);
+  });
+
+  it("makes a record of that ID only when none is here, on its set's site, and adds it to the set", async () => {
+    const template = (await content(b)).content;
+    const fresh = newRecordId();
+    const made = await put(fresh, {
+      create: true,
+      content: { ...template, id: fresh, title: "An invented arrival" },
+    });
+    expect(made.statusCode, made.body).toBe(200);
+    expect(made.json<{ applied: string; version: number }>()).toMatchObject({
+      applied: "created",
+      version: 1,
+    });
+    const listed = (await get("/api/sync/records", key)).json<{ records: { id: string }[] }>();
+    expect(listed.records.map((r) => r.id)).toContain(fresh);
+    const arrived = await content(fresh);
+    expect(arrived.content.title).toBe("An invented arrival");
+    expect(arrived.content.id).toBe(fresh);
+    // Create-only: a record of that ID already here, in the set or not, is refused.
+    for (const id of [fresh, outside, a]) {
+      const again = await put(id, { create: true, content: { ...template, id } });
+      expect(again.statusCode, id).toBe(409);
+      expect(again.json<{ error: string }>().error).toBe("record_exists");
+    }
+    expect((await put(newRecordId(), { create: true, content: null })).statusCode).toBe(422);
+  });
+
+  it("makes a deletion that arrives a withdrawal of a published record, and keeps a draft", async () => {
+    const pub = await content(published);
+    const res = await put(published, { content: null, version: pub.version });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json<{ applied: string }>().applied).toBe("withdrawn");
+    const state = ok(await w.service.readRecord(root() as never, published as never));
+    expect(JSON.stringify(state)).toContain("withdrawn");
+    const draft = await content(b);
+    const kept = await put(b, { content: null, version: draft.version });
+    expect(kept.json<{ applied: string }>().applied).toBe("kept");
+    expect((await content(b)).version).toBe(draft.version);
+  });
+
+  it("is only for a program with a live key: no key, a session, or a browser's Origin get nothing", async () => {
+    const here = await content(b);
+    const copy = { content: here.content, version: here.version };
+    expect((await put(b, copy, { [SYNC_KEY_HEADER]: "nonsense" })).statusCode).toBe(401);
+    const session = await fullSession(w.db, w.root, w.a);
+    const noKey = await staff.inject({
+      method: "PUT",
+      url: `/api/sync/records/${b}`,
+      headers: {
+        "content-type": "application/json",
+        cookie: `${OCULUS_COOKIES.session}=${session.token}`,
+      },
+      payload: JSON.stringify({ copy }),
+    });
+    expect(noKey.statusCode).toBe(401);
+    const browser = await put(b, copy, { origin: "https://evil.example" });
+    expect([401, 403]).toContain(browser.statusCode);
+    expect((await content(b)).version).toBe(here.version);
   });
 });

@@ -258,18 +258,18 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         }
         const name = typeof from === "string" ? from.slice(0, MAX_FROM) : "another install";
         const reason = `Copied from ${name} (sync)`;
-        // What travels names its own record: never another than the address.
-        const named = content === null ? undefined : own(content, "id");
-        if (named !== undefined && named !== recordId) {
-          return refusal(
-            ["copy", "content", "id"],
-            "wrong_record",
-            "The copy names another record.",
-          );
-        }
         if (create === true) {
           if (content === null) {
             return refusal(["copy"], "invalid_copy", "A record is made from its content.");
+          }
+          // What travels names its own record: never another than the address.
+          const named = own(content, "id");
+          if (named !== undefined && named !== recordId) {
+            return refusal(
+              ["copy", "content", "id"],
+              "wrong_record",
+              "The copy names another record.",
+            );
           }
           // Create-only (D-359): a record of that ID already here is refused,
           // whatever set it is in (a peer can name any ID it knows).
@@ -320,6 +320,15 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         if (!set.ids.includes(recordId)) {
           return refusal(["recordId"], "unknown_record", "There is no such record in the set.");
         }
+        // What travels names its own record: never another than the address.
+        const named = content === null ? undefined : own(content, "id");
+        if (named !== undefined && named !== recordId) {
+          return refusal(
+            ["copy", "content", "id"],
+            "wrong_record",
+            "The copy names another record.",
+          );
+        }
         const place = await readRecordPlace(tx, org, recordId);
         if (place === undefined) {
           return refusal(["recordId"], "deleted_record", "This record was deleted here.");
@@ -364,7 +373,7 @@ export function syncOperations(run: Runner, writers?: SyncWriters): SyncOperatio
         };
         const saved = await writers.update(
           tx,
-          { organizationId: org, actor: who.actor, siteId: place.siteId as SiteId | null },
+          { organizationId: org, actor: who.actor, siteId: place.siteId },
           recordId,
           draft,
           { expectedVersion: version, reason },
@@ -518,7 +527,7 @@ async function siteFor(
   const parent = own(content, "parentId");
   if (isRecordId(parent)) {
     const place = await readRecordPlace(tx, org, parent);
-    if (place?.siteId !== undefined && place.siteId !== null) return place.siteId as SiteId;
+    if (place?.siteId !== undefined && place.siteId !== null) return place.siteId;
   }
   // One read (a set holds up to 5,000 records).
   const [row] = await tx.rows<{ site_id: string }>(sql`
