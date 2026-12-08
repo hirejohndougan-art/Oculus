@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:57 CT — O10 — T-139a4a A person's own language in the admin (T-139a4 split)
+- Result: partial: T-139a4a merged, not reviewed (branch autopilot/T-139a4); T-139a4b (a public site's languages and the visitor's choice) filed, waiting for a second catalog (T-139b).
+- What changed: migration 0433 `users.language` (a tag or NULL to follow the browser); `PUT /api/me/language` (the signed-in person's own, a catalog language or null; CSRF, origin, limits, 8 KiB body) and `language` in `GET /api/me`; the admin sets `lang` and `dir` from the person's choice, else the browser's best catalog language, else English; "Language" in the account menu opens `/language`.
+- Decisions: D-406. Migration 0433 used; T-139a4b reserves its own numbers.
+- Review: independent subagent: nothing serious; fixed the route's body limit and the catalog fingerprints. `migrate-upgrade.test.ts`'s scrypt test compared whole users rows, so it now leaves the added column out of the stored-values comparison and checks it is NULL (the test was wrong for any new column).
+- Gate: targeted: typecheck; sign-in language, migrate, migrate-upgrade, catalog fingerprint tests over PostgreSQL; admin Language and i18n tests; ESLint and Prettier on changed files; build and budgets (admin 532 of 540 KB; one-request start-up 330 of 330: the language check loads `@oculus/core/i18n` with `import()`). Full gate on GitHub.
+- Next: T-139a4b once T-139b brings a second catalog.
+
 ## 2026-12-08 12:50 CT — O7 — S-399 Public forms, blocks and Site Design follow-ups (from S-177's review)
 - Result: merged, not reviewed (branch autopilot/S-399); (6) and (7) split to S-413.
 - What changed: migration 0434 `spent_form_seals` (append-only; the service spends a site form's nonce or the deed form's key in the transaction that stores what it carried, so one-request mode and simultaneous posts can't replay a seal); the deed form's seal has a nonce (forms opened before it ask for a reload once); `nested_form` for a form in a global block (on save; stored ones not drawn); map tile templates: placeholders in the path, a page-nameable origin (checked on save and by the map pages, lenient when stored settings are read); og:image in direct mode with the original's type and size; `PUT /api/sites/:id/theme` removed; gate pages via `pageBodyWith`.
