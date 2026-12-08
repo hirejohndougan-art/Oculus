@@ -191,6 +191,7 @@ const ALL_TABLES = [
   "stored_files",
   "sync_keys",
   "system_events",
+  "system_manager_grant_requests",
   "system_manager_grants",
   "system_manager_removals",
   "system_problems",
