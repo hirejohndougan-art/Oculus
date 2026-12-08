@@ -25,6 +25,7 @@ describe("languages (T-139a)", () => {
     expect(acceptedLanguages("*, <x>, en;q=2")).toEqual([]);
     expect(acceptedLanguages("x".repeat(2000))).toEqual([]);
     expect(acceptedLanguages(undefined)).toEqual([]);
+    expect(acceptedLanguages("en;Q=0.1, zh-Hant-TW")).toEqual(["zh-hant-tw", "en"]);
   });
 
   it("picks the best offered language", () => {
@@ -54,5 +55,9 @@ describe("languages (T-139a)", () => {
     expect(isRightToLeft("he-IL")).toBe(true);
     expect(directionOf("en")).toBe("ltr");
     expect(directionOf("fa")).toBe("rtl");
+    expect(isRightToLeft("ha")).toBe(false);
+    expect(isRightToLeft("ckb")).toBe(true);
+    expect(isRightToLeft("az-Arab")).toBe(true);
+    expect(isRightToLeft("az-Latn")).toBe(false);
   });
 });

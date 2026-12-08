@@ -18,6 +18,7 @@ export function adminLanguage(): string {
 
 export function t(key: string, values?: MessageValues): string {
   const language = adminLanguage();
-  const catalog = CATALOGS[language] ?? CATALOGS[language.split("-")[0] ?? ""] ?? EN;
+  const own = (tag: string) => (Object.hasOwn(CATALOGS, tag) ? CATALOGS[tag] : undefined);
+  const catalog = own(language) ?? own(language.split("-")[0] ?? "") ?? EN;
   return translate(key, language, catalog, EN, values);
 }

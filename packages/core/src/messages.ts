@@ -201,8 +201,31 @@ export function messageArguments(source: string): ReadonlySet<string> {
 
 function numberOf(value: MessageValue): number | undefined {
   if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value)) return Number(value);
+  if (typeof value === "string" && /^-?\d{1,15}(\.\d{1,15})?$/.test(value)) return Number(value);
   return undefined;
+}
+
+/** A value by its own name only: never one inherited (`constructor`, `toString`). */
+function valueOf(values: MessageValues, name: string): MessageValue {
+  return Object.hasOwn(values, name) ? values[name] : undefined;
+}
+
+/** A date-only value (`2026-12-08`) is that day wherever the reader is. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+function dateText(language: string, value: MessageValue, style: DateStyle): string {
+  const dateOnly = typeof value === "string" && DATE_ONLY.test(value);
+  const d =
+    value instanceof Date
+      ? value
+      : typeof value === "string"
+        ? new Date(dateOnly ? `${value}T00:00:00Z` : value)
+        : undefined;
+  if (d === undefined || Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat(language, {
+    dateStyle: style,
+    ...(dateOnly ? { timeZone: "UTC" } : {}),
+  }).format(d);
 }
 
 function render(
@@ -221,31 +244,21 @@ function render(
         out += hash === undefined ? "#" : new Intl.NumberFormat(language).format(hash);
         break;
       case "arg": {
-        const v = values[p.name];
+        const v = valueOf(values, p.name);
         out +=
-          v === undefined
-            ? ""
-            : v instanceof Date
-              ? new Intl.DateTimeFormat(language).format(v)
-              : String(v);
+          v === undefined ? "" : v instanceof Date ? dateText(language, v, "medium") : String(v);
         break;
       }
       case "number": {
-        const n = numberOf(values[p.name]);
+        const n = numberOf(valueOf(values, p.name));
         out += n === undefined ? "" : new Intl.NumberFormat(language).format(n);
         break;
       }
-      case "date": {
-        const v = values[p.name];
-        const d = v instanceof Date ? v : typeof v === "string" ? new Date(v) : undefined;
-        out +=
-          d === undefined || Number.isNaN(d.getTime())
-            ? ""
-            : new Intl.DateTimeFormat(language, { dateStyle: p.style }).format(d);
+      case "date":
+        out += dateText(language, valueOf(values, p.name), p.style);
         break;
-      }
       case "plural": {
-        const n = numberOf(values[p.name]);
+        const n = numberOf(valueOf(values, p.name));
         const exact = n === undefined ? undefined : p.cases.get(`=${String(n)}`);
         const category = n === undefined ? "other" : new Intl.PluralRules(language).select(n);
         const chosen = exact ?? p.cases.get(category) ?? p.cases.get("other") ?? [];
@@ -253,7 +266,7 @@ function render(
         break;
       }
       case "select": {
-        const v = values[p.name];
+        const v = valueOf(values, p.name);
         const chosen =
           (typeof v === "string" ? p.cases.get(v) : undefined) ?? p.cases.get("other") ?? [];
         out += render(chosen, language, values, hash);

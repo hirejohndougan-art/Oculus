@@ -20,6 +20,12 @@ describe("untranslated words (T-139a)", () => {
     expect(n).toBe(3);
     expect(adminLiterals(`const a = <Input label={t("common.save")} />;`)).toBe(0);
     expect(adminLiterals(`const a = <Input label={"Name"} />;`)).toBe(1);
+    expect(
+      adminLiterals(
+        'const a = <p>{busy ? "Saving now" : "Save it"}{"x"}{`${n} records`}&nbsp;</p>;',
+      ),
+    ).toBe(4);
+    expect(adminLiterals('const a = <Button text="Save" heading="Title words" />;')).toBe(2);
   });
 
   it("counts the text between tags in public html templates", () => {

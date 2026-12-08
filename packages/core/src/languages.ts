@@ -12,7 +12,7 @@
  */
 
 /** A language tag as Oculus keeps it: lowercase, a primary subtag and an optional region. */
-const TAG = /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/;
+const TAG = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/;
 
 /** The languages Oculus has a catalog for. English is complete; others are added by T-139b to T-139d. */
 export const CATALOG_LANGUAGES: readonly string[] = Object.freeze(["en"]);
@@ -21,17 +21,27 @@ export const CATALOG_LANGUAGES: readonly string[] = Object.freeze(["en"]);
 const RIGHT_TO_LEFT: ReadonlySet<string> = new Set([
   "ar",
   "arc",
+  "ckb",
   "dv",
   "fa",
-  "ha",
   "he",
   "khw",
   "ks",
-  "ku",
   "ps",
   "sd",
+  "syr",
+  "ug",
   "ur",
   "yi",
+]);
+
+/** Scripts written right to left, as a tag's script subtag names them (`az-arab`). */
+const RIGHT_TO_LEFT_SCRIPTS: ReadonlySet<string> = new Set([
+  "arab",
+  "hebr",
+  "syrc",
+  "thaa",
+  "nkoo",
 ]);
 
 /** A tag tidied to Oculus's form (`es-MX` → `es-mx`), or undefined when it isn't one. */
@@ -43,7 +53,9 @@ export function languageTag(value: unknown): string | undefined {
 
 /** Whether a language is written right to left. */
 export function isRightToLeft(language: string): boolean {
-  const primary = language.toLowerCase().split("-")[0] ?? "";
+  const [primary = "", ...rest] = language.toLowerCase().split("-");
+  const script = rest.find((s) => s.length === 4);
+  if (script !== undefined) return RIGHT_TO_LEFT_SCRIPTS.has(script);
   return RIGHT_TO_LEFT.has(primary);
 }
 
@@ -68,8 +80,8 @@ export function acceptedLanguages(header: unknown): readonly string[] {
       if (tag === undefined) return;
       let q = 1;
       for (const p of params) {
-        if (!/^\s*q\s*=/.test(p)) continue;
-        const m = /^\s*q\s*=\s*(0(\.\d{0,3})?|1(\.0{0,3})?)\s*$/.exec(p);
+        if (!/^\s*q\s*=/i.test(p)) continue;
+        const m = /^\s*q\s*=\s*(0(\.\d{0,3})?|1(\.0{0,3})?)\s*$/i.exec(p);
         // A weight that isn't one leaves the entry out.
         q = m === null ? 0 : Number(m[1]);
       }

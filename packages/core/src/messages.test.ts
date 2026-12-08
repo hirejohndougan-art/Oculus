@@ -20,6 +20,10 @@ describe("formatMessage (T-139a)", () => {
     expect(formatMessage("{d, date, long}", "en", { d: when })).toContain("2026");
     expect(formatMessage("{d, date}", "es", { d: "2026-12-08T12:00:00Z" })).toContain("2026");
     expect(formatMessage("Hi {missing}!", "en")).toBe("Hi !");
+    // A date-only value is that day wherever the reader is.
+    expect(formatMessage("{d, date, long}", "en", { d: "2026-12-08" })).toBe("December 8, 2026");
+    // Only a value's own names: never inherited ones.
+    expect(formatMessage("[{constructor}{toString}]", "en", {})).toBe("[]");
   });
 
   it("chooses plural forms by the language's rules, exact matches first", () => {
