@@ -20,6 +20,11 @@
  * policy allows no inline style markup). Without it the page shows the
  * plain picture and its download link (WCAG 2.1 AA: nothing needs the
  * script).
+ *
+ * An item with several pictures (`.item-images[data-gallery]`) becomes one
+ * viewer you flip through (John, 2026-12-07): one picture at a time, with
+ * Previous and Next and a row of small pictures to choose from; without the
+ * script every picture shows, as before.
  */
 export const ZOOM_SCRIPT = `"use strict";
 (function () {
@@ -273,10 +278,47 @@ export const ZOOM_SCRIPT = `"use strict";
       zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX - b.left, event.clientY - b.top);
     }, { passive: false });
     window.addEventListener("resize", function () { draw(); });
+    // Shown again in a gallery (it had no size while hidden): fit afresh.
+    figure.addEventListener("zoomshow", function () { scale = fit(); draw(); });
     scale = fit();
     draw();
   }
   var figures = document.querySelectorAll("figure.zoom[data-zoom]");
   for (var n = 0; n < figures.length; n++) viewer(figures[n]);
+  // Several pictures: one at a time, flipped through (John, 2026-12-07).
+  var galleries = document.querySelectorAll(".item-images[data-gallery]");
+  for (var g = 0; g < galleries.length; g++) (function (gallery) {
+    var figs = gallery.querySelectorAll("figure.zoom");
+    var pager = gallery.querySelector(".gallery-pager");
+    if (figs.length < 2 || !pager) return;
+    var status = pager.querySelector(".gallery-status");
+    var picks = pager.querySelectorAll("button[data-show]");
+    var current = 0;
+    function show(i) {
+      current = (i + figs.length) % figs.length;
+      for (var k = 0; k < figs.length; k++) figs[k].hidden = k !== current;
+      for (var p = 0; p < picks.length; p++) picks[p].setAttribute("aria-current", p === current ? "true" : "false");
+      if (status) status.textContent = "Image " + (current + 1) + " of " + figs.length;
+      figs[current].dispatchEvent(new Event("zoomshow"));
+    }
+    var steps = pager.querySelectorAll("button[data-step]");
+    for (var s = 0; s < steps.length; s++) steps[s].addEventListener("click", function () {
+      show(current + (this.getAttribute("data-step") === "-1" ? -1 : 1));
+    });
+    for (var q = 0; q < picks.length; q++) picks[q].addEventListener("click", function () {
+      show(whole(String(Number(this.getAttribute("data-show")) + 1)) - 1);
+    });
+    // A small picture the image service can't make: the original instead.
+    var smalls = pager.querySelectorAll("img[data-original]");
+    for (var t = 0; t < smalls.length; t++) smalls[t].addEventListener("error", function () {
+      var o = this.getAttribute("data-original") || "";
+      try {
+        var u = new URL(o, location.href);
+        if (u.origin === location.origin && FILE.test(u.pathname) && this.getAttribute("src") !== u.pathname) this.src = u.pathname;
+      } catch (e) {}
+    });
+    pager.hidden = false;
+    show(0);
+  })(galleries[g]);
 })();
 `;

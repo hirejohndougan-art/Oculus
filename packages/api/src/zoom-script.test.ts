@@ -276,3 +276,50 @@ describe("the deep-zoom viewer (T-058d)", () => {
     expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
   });
 });
+
+describe("several pictures in one viewer (John, 2026-12-07)", () => {
+  function gallery(count: number): string {
+    const image = serviceOf(WIDTH, HEIGHT);
+    const figures = Array.from({ length: count }, () => pageOf(image)).join("");
+    const picks = Array.from(
+      { length: count },
+      (_, n) =>
+        `<li><button type="button" data-show="${String(n)}" aria-label="Show image ${String(n + 1)} of ${String(count)}"><img src="${SERVICE}/full/100,54/0/default.jpg" data-original="/records/${RECORD}/files/${FILE}" alt="" /></button></li>`,
+    ).join("");
+    return `<section class="item-images" aria-label="Images" data-gallery>${figures}
+      <div class="gallery-pager" hidden><div class="gallery-steps">
+        <button type="button" data-step="-1">Previous image</button>
+        <span class="gallery-status" aria-live="polite">Image 1 of ${String(count)}</span>
+        <button type="button" data-step="1">Next image</button></div>
+        <ul class="gallery-thumbs">${picks}</ul></div></section>`;
+  }
+  const shown = () =>
+    [...document.querySelectorAll<HTMLElement>("figure.zoom")].map((f) => !f.hidden);
+  const status = () => document.querySelector(".gallery-status")?.textContent;
+  const button = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === name || b.getAttribute("aria-label") === name,
+    );
+
+  it("shows one picture at a time, flipped with Previous, Next and the small pictures", () => {
+    load(gallery(3));
+    expect(document.querySelector<HTMLElement>(".gallery-pager")?.hidden).toBe(false);
+    expect(shown()).toEqual([true, false, false]);
+    button("Next image")?.click();
+    expect(shown()).toEqual([false, true, false]);
+    expect(status()).toBe("Image 2 of 3");
+    button("Previous image")?.click();
+    button("Previous image")?.click();
+    expect(shown()).toEqual([false, false, true]);
+    button("Show image 1 of 3")?.click();
+    expect(shown()).toEqual([true, false, false]);
+    expect(button("Show image 1 of 3")?.getAttribute("aria-current")).toBe("true");
+    expect(button("Show image 3 of 3")?.getAttribute("aria-current")).toBe("false");
+  });
+
+  it("leaves a single picture alone", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    expect(document.querySelector(".gallery-pager")).toBeNull();
+    expect(shown()).toEqual([true]);
+  });
+});

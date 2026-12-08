@@ -812,6 +812,9 @@ export function siteCss(look: Look): string {
     `.files{padding-left:${unit(1.25)}}`,
     // The item page's images and their deep zoom (T-058d, D-163).
     `.item-images{display:grid;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}`,
+    // Several pictures in one viewer (John, 2026-12-07).
+    `.gallery-pager{display:grid;gap:${unit(0.75)}}.gallery-steps{display:flex;align-items:center;justify-content:center;gap:${unit(1)};flex-wrap:wrap}`,
+    `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;gap:${unit(0.5)};overflow-x:auto;justify-content:center}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:4rem;max-width:8rem;object-fit:cover}`,
     "figure.zoom{margin:0}",
     "figure.zoom>img{display:block;max-width:100%;height:auto}",
     `figure.zoom figcaption{margin-top:${unit(0.5)}}`,
@@ -2467,7 +2470,42 @@ function sharedImageOf(
 function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
   const shown = shownPictures(view);
   if (shown.length === 0) return "";
-  return html`<section class="item-images" aria-label="Images">
+  const several = shown.length > 1;
+  // Several pictures are one viewer you flip through (John, 2026-12-07):
+  // /site/zoom.js shows one at a time with Previous, Next and small
+  // pictures to choose from; without it every picture shows, one below
+  // the other, as before.
+  const pager = several
+    ? html`<div class="gallery-pager" hidden>
+        <div class="gallery-steps">
+          <button type="button" data-step="-1">Previous image</button>
+          <span class="gallery-status" aria-live="polite">Image 1 of ${shown.length}</span>
+          <button type="button" data-step="1">Next image</button>
+        </div>
+        <ul class="gallery-thumbs">
+          ${shown.map(({ file, image }, n) => {
+            const small = image.sizes[0] ?? { width: 1, height: 1 };
+            return html`<li>
+              <button
+                type="button"
+                data-show="${n}"
+                aria-label="Show image ${n + 1} of ${shown.length}"
+              >
+                <img
+                  src="${image.direct === true ? file.url : `${image.service}/full/${String(small.width)},${String(small.height)}/0/default.jpg`}"
+                  data-original="${file.url}"
+                  alt=""
+                  loading="lazy"
+                  width="${small.width}"
+                  height="${small.height}"
+                />
+              </button>
+            </li>`;
+          })}
+        </ul>
+      </div>`
+    : "";
+  return html`<section class="item-images" aria-label="Images" ${several ? html`data-gallery` : ""}>
     ${shown.map(({ file, image }, n) => {
       const size = pictureSize(image);
       const alt = pictureAlt(title, n, shown.length);
@@ -2497,6 +2535,7 @@ function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
         </figcaption>
       </figure>`;
     })}
+    ${pager}
   </section>`;
 }
 
