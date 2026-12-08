@@ -87,7 +87,10 @@ const EVENT_COLUMNS = sql`id::text AS id, site_id::text AS site_id, state, docum
   to_char(changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS changed_at,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at`;
 
-/** The site's posts (newest date first) or events (soonest first), at most the list limit. */
+/**
+ * The site's posts (newest date first) or events (soonest first), at most
+ * the list limit: the newest posts, and the latest-starting events.
+ */
 export async function listNewsItems(
   db: Queryable,
   kind: NewsKind,
@@ -102,11 +105,17 @@ export async function listNewsItems(
           WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
           ORDER BY dated DESC, created_at DESC, id
           LIMIT ${SITE_NEWS_LIST_LIMIT}::integer`)
-      : await db.rows<Row>(sql`
-          SELECT ${EVENT_COLUMNS} FROM public.site_events
-          WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
-          ORDER BY starts_at, id
-          LIMIT ${SITE_NEWS_LIST_LIMIT}::integer`);
+      : // The latest-starting events (S-177): past the limit the oldest are
+        // left out, never the upcoming ones staff must still edit; then
+        // shown soonest first.
+        await db.rows<Row>(sql`
+          SELECT ${EVENT_COLUMNS} FROM (
+            SELECT * FROM public.site_events
+            WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+            ORDER BY starts_at DESC, id DESC
+            LIMIT ${SITE_NEWS_LIST_LIMIT}::integer
+          ) AS site_events
+          ORDER BY starts_at, id`);
   return Object.freeze(rows.map(fromRow));
 }
 

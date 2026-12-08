@@ -338,6 +338,8 @@ async function listPublicFindingAidUnits(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
     const rows = await tx.rows<{ id: string; parent_id: string | null; level: string }>(sql`
+      -- Units, and the items (objects) filed in them as item-level
+      -- components (S-373d, D-373); an object holds nothing.
       WITH RECURSIVE tree(id, parent_id, level, depth) AS (
         SELECT r.id, NULL::uuid, r.level, 0
         FROM public.records r
@@ -345,11 +347,11 @@ async function listPublicFindingAidUnits(
           AND r.kind = 'archival_unit' AND r.site_id = ${siteId}::uuid
           AND public.record_public_on_site(r, ${siteId}::uuid)
         UNION ALL
-        SELECT c.id, c.parent_id, c.level, tree.depth + 1
+        SELECT c.id, c.parent_id, coalesce(c.level, 'item'), tree.depth + 1
         FROM tree
         JOIN public.records c
           ON c.organization_id = ${organizationId}::uuid AND c.parent_id = tree.id
-        WHERE c.kind = 'archival_unit' AND c.site_id = ${siteId}::uuid
+        WHERE c.kind IN ('archival_unit', 'object') AND c.site_id = ${siteId}::uuid
           AND public.record_public_on_site(c, ${siteId}::uuid)
           AND tree.depth < ${maxDepth}::int
       )
@@ -369,7 +371,7 @@ async function listPublicFindingAidUnits(
   });
 }
 
-/** An archival unit below a finding aid's top unit, for the staff export. */
+/** An archival unit (or an item filed in one, D-373) below a finding aid's top unit, for the staff export. */
 export interface FindingAidUnitRow {
   readonly id: RecordId;
   readonly parentId?: RecordId;
@@ -399,7 +401,7 @@ export async function findingAidUnitIds(
       SELECT c.id, c.parent_id, c.site_id, tree.depth + 1
       FROM tree JOIN public.records c
         ON c.organization_id = ${organizationId}::uuid AND c.parent_id = tree.id
-      WHERE c.kind = 'archival_unit' AND c.site_id IS NOT DISTINCT FROM tree.site_id
+      WHERE c.kind IN ('archival_unit', 'object') AND c.site_id IS NOT DISTINCT FROM tree.site_id
         AND tree.depth < 64
     )
     SELECT id::text, parent_id::text, depth FROM tree ORDER BY depth, id LIMIT ${max}`);

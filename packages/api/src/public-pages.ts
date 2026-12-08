@@ -1607,7 +1607,9 @@ export function sitePage(
   const drawsMap =
     tiles !== undefined &&
     tiles !== null &&
-    blocks.some((b) => b.toString().includes('class="map"'));
+    // The popup's too (S-177): a map there draws now that its data is read.
+    (blocks.some((b) => b.toString().includes('class="map"')) ||
+      popup.toString().includes('class="map"'));
   const exhibit = exhibitHtml(page, found);
   return pageReply(
     status,
@@ -3877,9 +3879,13 @@ export function publicPages(options: PublicPageOptions): {
     look: Look,
   ): Promise<PageCollections> => {
     const records = new Set(found.publicRecords);
+    // The blocks as drawn (S-177): the page's own with its global blocks'
+    // in place, then its popup's, so a block inside a global block or popup
+    // gets its data and a unit's index is the one `sitePage` looks up.
+    const blocks = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
     const wanted = [
       ...new Set(
-        page.blocks.flatMap((b) =>
+        blocks.flatMap((b) =>
           (b.type === "featured" || b.type === "postcard") && records.has(b.recordId)
             ? [b.recordId]
             : [],
@@ -3888,28 +3894,28 @@ export function publicPages(options: PublicPageOptions): {
     ].slice(0, MAX_PAGE_FEATURES);
     const recentCount = Math.max(
       0,
-      ...page.blocks.map((b) => (b.type === "recent" || b.type === "departures" ? b.count : 0)),
+      ...blocks.map((b) => (b.type === "recent" || b.type === "departures" ? b.count : 0)),
     );
-    const wantsFacets = page.blocks.some((b) => b.type === "facets");
-    const wantsDecades = page.blocks.some((b) => b.type === "decades");
-    const wantsCollectionCards = page.blocks.some((b) => b.type === "collections");
+    const wantsFacets = blocks.some((b) => b.type === "facets");
+    const wantsDecades = blocks.some((b) => b.type === "decades");
+    const wantsCollectionCards = blocks.some((b) => b.type === "collections");
     // The maps' places public here (at most 50 in all).
     const placeIds = [
       ...new Set(
-        page.blocks.flatMap((b) =>
+        blocks.flatMap((b) =>
           b.type === "map" ? b.places.map((p) => p.recordId).filter((id) => records.has(id)) : [],
         ),
       ),
     ].slice(0, MAX_MAP_POINTS);
     // Item grids and trees of units public here, the first few only.
-    const unitBlocks = page.blocks
+    const unitBlocks = blocks
       .map((b, index) => ({ b, index }))
       .filter(({ b }) => (b.type === "items" || b.type === "tree") && records.has(b.recordId))
       .slice(0, MAX_PAGE_UNITS);
     // Film-strip frames public here, the first few only.
     const frameIds = [
       ...new Set(
-        page.blocks.flatMap((b) =>
+        blocks.flatMap((b) =>
           b.type === "filmstrip"
             ? b.frames.map((f) => f.recordId).filter((id) => records.has(id))
             : [],
@@ -4330,10 +4336,9 @@ export function publicPages(options: PublicPageOptions): {
     const found: PublicSitePage = { page, globals: {}, pageAddresses: {}, publicRecords: [] };
     try {
       const got = await pageCollections(site, page, found, look);
-      const recent: HomeCard[] = [];
-      for (const entry of got.recent.slice(0, HOME_RECENT_COUNT)) {
-        recent.push(await cardOf(site, entry));
-      }
+      // Already cards with their pictures (pageCollections' cardOf): not read
+      // again (S-177; that was up to 8 × 1 to 7 more reads per home visit).
+      const recent = got.recent.slice(0, HOME_RECENT_COUNT);
       // A few at random on each visit (S-189), read like the rest; a failure
       // leaves the section out, never the page.
       const random: HomeCard[] = [];
@@ -4419,11 +4424,14 @@ export function publicPages(options: PublicPageOptions): {
   const pageMedia = async (
     site: PublicSite,
     page: SitePage,
+    found: PublicSitePage,
   ): Promise<ReadonlyMap<string, PageMedia> | "unavailable"> => {
     const out = new Map<string, PageMedia>();
     if (options.files === undefined) return out;
+    // The blocks as drawn, global blocks' and the popup's too (S-177).
+    const drawn = [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)];
     const wanted = [
-      ...new Set(page.blocks.flatMap((b) => (b.type === "media" ? [b.mediaId] : []))),
+      ...new Set(drawn.flatMap((b) => (b.type === "media" ? [b.mediaId] : []))),
     ].slice(0, MAX_PAGE_IMAGES);
     if (wanted.length === 0) return out;
     if (!slots.take()) return "unavailable";
@@ -5018,7 +5026,7 @@ export function publicPages(options: PublicPageOptions): {
       const images = await pageImages(site, page, found);
       // The page's other blocks as a visit draws them (the site's media,
       // T-088e2; the collection and theme blocks, T-085 and T-086).
-      const media = await pageMedia(site, page);
+      const media = await pageMedia(site, page, found);
       const collections = await pageCollections(site, page, found, look);
       return sitePage(
         look,
@@ -5049,10 +5057,17 @@ export function publicPages(options: PublicPageOptions): {
     }
     const client = `client:${clientKey(request.ip)}`;
     const whole = `site:${site.siteId}`;
-    if (
-      !formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) ||
-      !formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
-    ) {
+    // One-request mode (S-177): counted in the database, as the deed form's
+    // limits are (each try counts there), since this process's own counts
+    // start empty on every request; otherwise counted here once taken.
+    const shared = options.sharedCounts;
+    const allowed =
+      shared === undefined
+        ? formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) &&
+          formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
+        : (await shared.take("siteForm", client, FORM_LIMITS.perAddressPerHour, 3_600_000)) &&
+          (await shared.take("siteForm", whole, FORM_LIMITS.perSitePerDay, 86_400_000));
+    if (!allowed) {
       return again(
         {
           "": [
@@ -5092,8 +5107,10 @@ export function publicPages(options: PublicPageOptions): {
     }
     // Spent and counted only once taken.
     seal.spend(token, now);
-    formCounts.count(client);
-    formCounts.count(whole);
+    if (shared === undefined) {
+      formCounts.count(client);
+      formCounts.count(whole);
+    }
     return formSentPage(look, page);
   };
 
@@ -5731,6 +5748,10 @@ export function publicPages(options: PublicPageOptions): {
             mediaType: image.mediaType,
             fileName: "image",
             disposition: "inline",
+            // S-177: as the logo (S-188d): page blocks name the image's
+            // version, so the current one is kept a day by the browser
+            // instead of a Node start per image per view on a shared host.
+            ...(request.query.v === String(image.version) ? { browserCache: "day" as const } : {}),
           });
         },
       },
@@ -6018,7 +6039,7 @@ export function publicPages(options: PublicPageOptions): {
           if (page.ok && page.value.address === address) {
             const images = await pageImages(site, page.value, found);
             if (images === "unavailable") return undefined;
-            const media = await pageMedia(site, page.value);
+            const media = await pageMedia(site, page.value, found);
             if (media === "unavailable") return undefined;
             const collections = await pageCollections(site, page.value, found, look);
             const form =

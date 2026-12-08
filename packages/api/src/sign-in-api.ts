@@ -77,6 +77,8 @@ import {
   completePasswordOnlySignIn,
   completePasswordReset,
   completeSecondStep,
+  accountEnrolmentMethods,
+  confirmAccountEnrolment,
   confirmAuthenticatorMove,
   confirmEnrolment,
   endOtherSessions,
@@ -96,6 +98,8 @@ import {
   secondFactorStatus,
   sendSecondStepCode,
   setSitePassword,
+  startAccountEmailEnrolment,
+  startAccountEnrolment,
   startAuthenticatorMove,
   startEmailEnrolment,
   startEnrolment,
@@ -949,11 +953,16 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const move = await redacted("authenticatorMoveFor", () =>
           authenticatorMoveFor(db, session.userId, mailAvailable),
         );
+        // S-318: what may be set up from here, for someone with none in use.
+        const setUp = await redacted("accountEnrolmentMethods", () =>
+          accountEnrolmentMethods(db, session.userId, mailAvailable),
+        );
         return {
           method: status.method,
           enrolledAt: status.enrolledAt,
           recoveryCodesLeft: status.recoveryCodesLeft,
           move,
+          setUp,
         };
       },
     },
@@ -1018,6 +1027,71 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
             .catch(() => undefined);
         }
         return { recoveryCodes: done.recoveryCodes, ended: done.ended };
+      },
+    },
+    {
+      // S-318 (D-380): setting up two-step sign-in from a signed-in account,
+      // for someone with none in use (with Password only ticked nobody is
+      // asked at sign-in): `authenticator` gives the new secret, shown once;
+      // `email` sends a first code to the account's own address (ask again
+      // to send another). Needs the password entered in the last 10 minutes
+      // (`403 reauthentication_required` otherwise).
+      method: "POST",
+      path: "/api/two-step/set-up",
+      credentials: true,
+      handler: async (request, reply) => {
+        const { token } = await fullSessionOf(request, true);
+        const body = textBody(request, ["method"]);
+        if (body.method === "authenticator") {
+          const started = await startAccountEnrolment(db, keys, token, {
+            onError: onError("startAccountEnrolment"),
+            mailAvailable,
+            ...(options.issuer === undefined ? {} : { issuer: options.issuer }),
+          });
+          if (!started.ok) return secondStepRefusal(reply, token, started);
+          // Shown once, to the person in their own session, never stored or logged.
+          return {
+            method: "authenticator",
+            secret: started.secret,
+            otpauthUri: started.otpauthUri,
+          };
+        }
+        if (body.method !== "email") throw new Refusal(400, "bad_body");
+        if (deliverCode === undefined || !mailAvailable) throw fixedAnswer("method_not_allowed");
+        const sent = await startAccountEmailEnrolment(db, token, deliverCode, {
+          onError: onError("startAccountEmailEnrolment"),
+        });
+        if (!sent.ok) return secondStepRefusal(reply, token, sent);
+        return { method: "email", sentTo: sent.sentTo, expiresAt: sent.expiresAt };
+      },
+    },
+    {
+      // S-318 (D-380): the code from the app, or the emailed code, finishes
+      // it: the set-up in use, 10 recovery codes (shown once, here), every
+      // other session of the person ended; this one stays.
+      method: "POST",
+      path: "/api/two-step/set-up/confirm",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const { token } = await fullSessionOf(request, true);
+        const body = textBody(request, ["code"]);
+        if (body.code === undefined) throw new Refusal(400, "bad_body");
+        const done = await confirmAccountEnrolment(
+          db,
+          keys,
+          token,
+          { code: body.code, source },
+          { onError: onError("confirmAccountEnrolment") },
+        );
+        if (!done.ok) return secondStepRefusal(reply, token, done);
+        // The notice, after the commit, never awaited and never with a code.
+        if (options.deliverTwoStepChanged !== undefined && done.email !== "") {
+          options
+            .deliverTwoStepChanged({ email: done.email, changedAt: new Date().toISOString() })
+            .catch(() => undefined);
+        }
+        return { recoveryCodes: done.recoveryCodes, method: done.method, ended: done.ended };
       },
     },
     {
@@ -1239,6 +1313,11 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           // code for it (the re-entry form still leaves the code optional).
           passwordOnlyFor(db, session.userId),
         );
+        // S-318 (D-380): the methods someone with no set-up may set up from
+        // their account (with Password only ticked nobody is asked at sign-in).
+        const twoStepSetUp = await redacted("accountEnrolmentMethods", () =>
+          accountEnrolmentMethods(db, session.userId, mailAvailable),
+        );
         return {
           ...sessionView(session, token),
           displayName: person.displayName,
@@ -1252,6 +1331,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           organizationName:
             named?.organizationName ?? (organization?.ok === true ? organization.value.name : ""),
           twoStepMove,
+          twoStepSetUp,
           passwordOnly,
           // The desktop launcher opens public sites itself (T-071, D-109).
           ...(options.desktopOpensPublicSites === true

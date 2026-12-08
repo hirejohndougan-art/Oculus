@@ -424,7 +424,7 @@ export interface TwoStepCodeMailInput {
   /** The 6 digits. Secret to the person: in this message only. */
   readonly code: string;
   readonly expiresAt: string;
-  readonly purpose: "sign_in" | "reauth" | "recovery_codes" | "admin_reset" | "move";
+  readonly purpose: "sign_in" | "reauth" | "recovery_codes" | "admin_reset" | "move" | "enrol";
 }
 
 const EMAIL_CODE = /^[0-9]{6}$/;
@@ -436,6 +436,7 @@ const CODE_PURPOSES: Readonly<Record<TwoStepCodeMailInput["purpose"], string>> =
   recovery_codes: "to make new recovery codes in Oculus",
   admin_reset: "to reset someone's two-step sign-in in Oculus",
   move: "to start using an authenticator app for Oculus instead of emailed codes",
+  enrol: "to set up two-step sign-in for your Oculus account",
 };
 
 /**
