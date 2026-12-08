@@ -90,6 +90,7 @@ const ALL_TABLES = [
   "loans",
   "membership_level_versions",
   "membership_levels",
+  "membership_reminders",
   "membership_versions",
   "memberships",
   "oai_datestamps",

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0365_deaccessions.sql";
+export const CATALOG_DETAIL_MIGRATION = "0370_deaccessions.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -75,6 +75,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loans: "2105289d42d950ac",
     membership_level_versions: "f0932a79af89ee88",
     membership_levels: "2836bed4e1a156b1",
+    membership_reminders: "b64a9b978ac33cc6",
     membership_versions: "a37db4ae765fe5df",
     memberships: "753f2c5a43efe86f",
     oai_datestamps: "e6cc4aa3b70196a8",
@@ -238,9 +239,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loans: "385f4169e3d2b700",
     membership_level_versions: "46b703eb55a8d008",
     membership_levels: "da89aca3dbd5dcfd",
+    membership_reminders: "26d79d227d8f444e",
     membership_versions: "b45bd1248a027ecd",
     memberships: "5d95f58b28c6e68b",
-    oai_datestamps: "14bc638e26dd16b1",
+    oai_datestamps: "bd62c7b38b633bc8",
     oculus_migrations: "bffa7cb922c44de4",
     organization_members: "6ecbbc28f3011b29",
     organizations: "7e63b8e467d927c5",
@@ -400,9 +402,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loans: "558367a1d1c87879",
     membership_level_versions: "552f394274493549",
     membership_levels: "73c87644163d7972",
+    membership_reminders: "836a67151b97b7c9",
     membership_versions: "651032518cdc3e19",
     memberships: "dad609953353ea47",
-    oai_datestamps: "a5a1928129fba5c0",
+    oai_datestamps: "361d8d3bd1eca2ef",
     oculus_migrations: "9effc43660157764",
     organization_members: "59cca6617814c879",
     organizations: "3a3671de563b6bcb",
@@ -560,9 +563,10 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loans: "9dc38659eeada1a6",
     membership_level_versions: "3286ba6ca8ad0936",
     membership_levels: "503f71266de80da7",
+    membership_reminders: "de7e5ea6a2d0189a",
     membership_versions: "74d84737bd34faea",
     memberships: "5f4fa1835178fb05",
-    oai_datestamps: "738042e7da08374b",
+    oai_datestamps: "b575771f1d7903c4",
     oculus_migrations: "610ebcfb11ecfc43",
     organization_members: "895e04eabdb75fcd",
     organizations: "92caa7a3b4c67063",
@@ -717,6 +721,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loans_guard: "7ec136cb8c5f39ab",
     membership_levels_after: "947c04c7b6649217",
     membership_levels_guard: "d3719cbc813abb56",
+    membership_reminders_stamp: "0ef6494940af01a9",
     memberships_after: "9067177ab1c6c7ac",
     memberships_guard: "dd759c7d68ff66d7",
     organization_local_day: "54cf30cfd1eb4ede",
@@ -944,6 +949,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     invitations: "e4cc4ca8578c72f7",
     loans: "63657de961271778",
     membership_levels: "4b1154737903de1a",
+    membership_reminders: "e0e07d99c8fbd1ca",
     memberships: "1dcb8f067230cebd",
     organization_members: "25d3ef167535650a",
     organizations: "3946618ad3bd5738",

@@ -2152,4 +2152,93 @@ describe("sets: one per collection at the top of the site's arrangement (S-281, 
       [ids.s1, ids.f1, ids.scan].map((id) => `${PREFIX}${id ?? ""}`).sort(),
     );
   }, 120_000);
+
+  /** The header of `id` in a reply, or "". */
+  const headerOf = (body: string, id: string | undefined): string =>
+    [...body.matchAll(/<header[^>]*>.*?<\/header>/gs)]
+      .map((m) => m[0])
+      .find((h) => h.includes(`${PREFIX}${id ?? ""}<`)) ?? "";
+
+  /** Every header of a list, page by page, as one body. */
+  const allHeaders = async (query: string): Promise<string> => {
+    const bodies: string[] = [];
+    let reply = await oai(query);
+    for (let pages = 0; pages < 20; pages++) {
+      expect(errorCode(reply.body)).toBeUndefined();
+      bodies.push(reply.body);
+      const token = tokenIn(reply.body);
+      if (token === undefined) return bodies.join("\n");
+      reply = await oai(`verb=ListIdentifiers&resumptionToken=${token}`);
+    }
+    throw new Error("too many pages");
+  };
+
+  it("every shown record's header names its set, in the whole list and GetRecord; a deleted header names none (S-299)", async () => {
+    await stamps.check();
+    const whole = { body: await allHeaders("verb=ListIdentifiers&metadataPrefix=oai_dc") };
+    expect(identifiers(whole.body)).toContain(`${PREFIX}${published}`);
+    // After the fonds was withdrawn (above), its series is a set of its own.
+    expect(headerOf(whole.body, ids.f1)).toContain(`<setSpec>${spec(ids.s1)}</setSpec>`);
+    expect(headerOf(whole.body, ids.scan)).toContain(`<setSpec>${spec(ids.s1)}</setSpec>`);
+    expect(headerOf(whole.body, ids.other)).toContain(`<setSpec>${spec(ids.other)}</setSpec>`);
+    // An object is in no set; the withdrawn fonds' deleted header names none.
+    expect(headerOf(whole.body, published)).not.toContain("<setSpec>");
+    const fonds = headerOf(whole.body, ids.fonds);
+    expect(fonds).toContain('status="deleted"');
+    expect(fonds).not.toContain("<setSpec>");
+    const get = await oai(
+      `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${ids.f1 ?? ""}`,
+    );
+    expect(headerOf(get.body, ids.f1)).toContain(`<setSpec>${spec(ids.s1)}</setSpec>`);
+    // Nothing secret leaves in any spec.
+    for (const hidden of [ids.secret, ids.draftFonds, ids.onA2, ids.fonds]) {
+      expect(setSpecs(whole.body)).not.toContain(spec(hidden));
+    }
+  }, 120_000);
+
+  it("a record moved to another set leaves the first with a deleted header, seen by an incremental harvest (S-299)", async () => {
+    ids.boxes = await unit("Invented box collection", "collection");
+    await publishAs(w, w.a, ids.boxes);
+    const draft = {
+      kind: "archival_unit",
+      level: "file",
+      parentId: ids.boxes,
+      title: "Invented moving file",
+      templateKey: "t-unit",
+      fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+    };
+    ids.mover = await makeAs(w, w.a, w.a1, draft);
+    await publishAs(w, w.a, ids.mover);
+    await stamps.check();
+    const inBoxes = `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.boxes)}`;
+    expect(headerOf((await oai(inBoxes)).body, ids.mover)).not.toContain("deleted");
+    await new Promise((r) => setTimeout(r, 1_100));
+    const since = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    await new Promise((r) => setTimeout(r, 1_100));
+    ok(
+      await w.service.updateRecord(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        ids.mover as never,
+        { ...draft, parentId: ids.other },
+        { expectedVersion: 2 },
+      ),
+    );
+    await stamps.check();
+    // The first set's incremental harvest sees it leave; the second's sees it come.
+    const left = await oai(`${inBoxes}&from=${since}`);
+    const gone = headerOf(left.body, ids.mover);
+    expect(gone).toContain('status="deleted"');
+    expect(gone).toContain(`<setSpec>${spec(ids.boxes)}</setSpec>`);
+    const came = await oai(
+      `verb=ListIdentifiers&metadataPrefix=oai_dc&set=${spec(ids.other)}&from=${since}`,
+    );
+    expect(headerOf(came.body, ids.mover)).not.toContain("deleted");
+    // The whole list's incremental harvest sees its new set.
+    const whole = await oai(`verb=ListIdentifiers&metadataPrefix=oai_dc&from=${since}`);
+    const head = headerOf(whole.body, ids.mover);
+    expect(head).not.toContain("deleted");
+    expect(head).toContain(`<setSpec>${spec(ids.other)}</setSpec>`);
+    // The collection itself stays in its own set, untouched.
+    expect(headerOf(left.body, ids.boxes)).toBe("");
+  }, 120_000);
 });

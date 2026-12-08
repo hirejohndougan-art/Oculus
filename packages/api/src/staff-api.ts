@@ -294,6 +294,7 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/mailing-list" },
   { method: "GET", path: "/api/gifts/by-year" },
   { method: "POST", path: "/api/membership-reminders" },
+  { method: "GET", path: "/api/membership-reminders" },
   { method: "GET", path: "/api/gift-funds" },
   { method: "POST", path: "/api/gift-funds" },
   { method: "PUT", path: "/api/gift-funds/:key" },

@@ -215,7 +215,9 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| migration 0362 | E1 (2026-12-07) | S-303 (0362: the renewal reminders sent, by whom and when) |
+| S-338 | E1 (2026-12-07) | the admin bundle over its budget on main (filed) |
+| migration 0368, D-352, S-339 to S-340 | E4 (2026-12-07) | T-198b (0368: reading-room requests and checkouts; D-352: what a request and a checkout are, who sees them, and the reading room as a storage place); S-339 to S-340 follow-ups or questions for John |
+| migration 0369 (0362, 0364 and 0368 released: main moved past or others reserved each) | E1 (2026-12-07) | S-303 (0369: the renewal reminders sent, by whom and when) |
 | S-335 | J1 chat (2026-12-07) | The home page banner of falling icons (John, 2026-12-07 16:34 CT) |
 | migration 0352, D-347 to D-349, S-327 to S-334 | U1 (2026-12-07) | S-327 (D-347: backups' row counts and hashes without XML), S-328 (D-348: a person's update run and the published build), S-329, S-330 (D-349: the Updates tab's courier, progress and versions); migration 0352 and S-331 to S-334 released, unused |
 | migration 0351 | E1 (2026-12-07) | T-142e (0351: volunteers and their hours; D-338 amended, no new decision) |
@@ -231,10 +233,10 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-304 to S-310 | J1 chat (2026-12-07) | John's requests from the live site (themes Apply and pictures, centred menu and footer, item tabs, admin hover and settings button, live-site errors, sign-in rules, Collections screen) |
 | migration 0340 (built as 0332, then 0335), D-338, S-302 (S-303 released, unused) | E1 (2026-12-07; used, on main) | T-142a (0340: the Finances permission in custom roles; D-338: members, donations and fundraising, what is stored and who sees it); S-302 to S-303 follow-ups or questions for John |
 | D-337 (S-300 to S-301 released, unused) | E2 (2026-12-07; used, merged) | T-145c (D-337: the offline queue, what the browser keeps, for how long, and when it is cleared); S-300 to S-301 follow-ups or questions for John |
-| migration 0358 (0333, 0344 and 0348 released: main moved past each first), D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0358: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
+| migration 0365 (0333, 0344, 0348 and 0358 released: main moved past each first), D-339, S-311 to S-312 | E3 (2026-12-07) | T-146a (0365: deaccessions; D-339: deaccessioning, its steps, who may take each, and what the record becomes); S-311 to S-312 follow-ups or questions for John |
 | D-346, S-325 to S-326 | E3 (2026-12-07) | T-162a (D-346: the public API's reference and the sync model); S-325 to S-326 follow-ups or questions for John |
-| migration 0359 (0353 released: main reached 0355 first), D-350, S-327 to S-328 | E3 (2026-12-07) | T-162b1 (0359: API keys; D-350: what a key is, who makes one, what it changes on the public routes); S-327 to S-328 follow-ups or questions for John |
-| migration 0361, D-351, S-336 to S-337 | E3 (2026-12-07) | T-168a (0361: intake records; D-351: what an intake holds and who sees it); S-336 to S-337 follow-ups or questions for John |
+| migration 0366 (0353 and 0359 released: main reached 0363 first), D-350, S-327 to S-328 | E3 (2026-12-07) | T-162b1 (0366: API keys; D-350: what a key is, who makes one, what it changes on the public routes); S-327 to S-328 follow-ups or questions for John |
+| migration 0367 (0361 released: main reached 0363 first), D-351, S-336 to S-337 | E3 (2026-12-07) | T-168a (0367: intake records; D-351: what an intake holds and who sees it); S-336 to S-337 follow-ups or questions for John |
 | S-338 | E1 (2026-12-07) | S-275's follow-up: other tables that name an agent by ID (loans, memberships, gifts, pledges, volunteer hours, collection events) and an authority merge |
 | D-336, S-298 to S-299 | E3 (2026-12-07) | S-281 (D-336: OAI-PMH sets, which sets and what they reveal); S-298 to S-299 follow-ups or questions for John |
 | D-335, S-296 to S-297 | E2 (2026-12-07) | T-192a (D-335: the new field kinds, their values and checks); S-296 to S-297 follow-ups or questions for John |
