@@ -1310,6 +1310,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       // has a catalog for, or null to follow the browser. Only their own.
       method: "PUT",
       path: "/api/me/language",
+      // A small body: the 8 KiB limit.
+      credentials: true,
       handler: async (request, reply) => {
         const { session } = await fullSessionOf(request, true);
         const body = request.body;
