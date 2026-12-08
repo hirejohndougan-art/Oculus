@@ -9,6 +9,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: fresh independent security check of the fixes: one problem (per-process form counts now mattering in one-request mode), fixed and tested; comments corrected.
 - Gate: targeted: typecheck; seal keys, editor bar, site form page, site forms, shared scans, global blocks, site pages, popups, pages and home tests (PostgreSQL); Prettier and ESLint on changed files. Full gate on GitHub.
 - Next: S-398, S-399 (any builder).
+## 2026-12-08 03:50 CT — O3 — T-133d Barcode and number labels (PDF); T-133 closed
+- Result: merged, not reviewed (branch autopilot/T-133d). T-133 is done: every part (a to f3) is merged.
+- What changed: a Code 128 encoder (code128.ts) with its table read from GS1 General Specifications Release 26.0, Table 5-25, and checked against Wikipedia's (all 107 patterns agree); label sheets on Avery 5160, 5163 and 5164 (label-pdf.ts, pdf-lib); `storageLabels` in the service and `POST /api/storage/labels`; "Print labels" on a container's page and on All containers, with a start position for part-used sheets.
+- Decisions: D-383.
+- Review: independent subagent: no permission hole or leak; five findings fixed (unprintable characters made the sheet fail, the folder printed beside the normal place while away, an outside place on item labels, three digits started in C, long codes cut instead of shrunk).
+- Gate: targeted: typecheck; code128, label-pdf, service storage, staff API storage and admin storage tests (56, PostgreSQL ones included); ESLint and Prettier on changed files; build and budgets (admin 509 of 516 KB; one-request start-up 330 of 330 modules, the label code loaded on first use). The full gate runs on GitHub (S-345).
+- Next: T-117 (OCR), this batch's last task.
+
 ## 2026-12-08 04:20 CT — K2 — S-373a An item (object record) can belong to one collection: the model
 - Result: merged, not reviewed (branch autopilot/S-373a)
 - What changed: an object's collection is its `parentId` (an archival unit at any level but item), checked by the writer and backed by migration 0419's check and trigger; scoped grants on a collection reach its items and their scans; filing is a move (D-074); the admin editor and the connector keep it. S-373b to S-373d (batch filing, Collections counts, public collection pages, the connector's `file_in_collection`, EAD and OAI-PMH) are built on autopilot/S-373b.
