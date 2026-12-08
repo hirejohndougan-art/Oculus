@@ -88,6 +88,7 @@ interface Row {
   title: string;
   version: number;
   applies: boolean;
+  movesFrom: boolean;
   editable: boolean;
   issues: { code: string }[];
 }
@@ -185,6 +186,12 @@ describe("batch filing in a collection (T-147c2a)", () => {
     });
     const rows = preview.json.rows as Row[];
     expect(rows.map((r) => r.applies)).toEqual([true, false]);
+    const moving = await call(`/api/sets/${setId}/batch-file/preview`, "cataloger", {
+      action: "file",
+      collectionId: series,
+    });
+    // The series is filed in the fonds already: the preview says filing moves it.
+    expect((moving.json.rows as Row[]).map((r) => r.movesFrom)).toEqual([true, false]);
     const applied = await call(`/api/sets/${setId}/batch-file/apply`, "cataloger", {
       action: "take",
       collectionId: fonds,

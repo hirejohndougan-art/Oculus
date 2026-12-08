@@ -639,6 +639,8 @@ export interface BatchFilePreviewRow {
   readonly applies: boolean;
   /** Whether the person may edit it. */
   readonly editable: boolean;
+  /** For `file`: it is filed in another unit now, and filing moves it out of that one. */
+  readonly movesFrom: boolean;
   /** Why it can't be filed (`not_a_unit`), and what the save's checks would say. */
   readonly issues: readonly Issue[];
 }
@@ -740,6 +742,7 @@ export async function previewBatchFile(
         version,
         applies: planned.applies,
         editable: can.edit,
+        movesFrom: action.value === "file" && planned.applies && "parentId" in record,
         issues: Object.freeze(issues),
       }),
     );
