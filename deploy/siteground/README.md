@@ -352,7 +352,9 @@ reaches the site within half an hour, without a review (D-003).
   database changes the update has, and a short list of what it brings (the
   roadmap tasks finished in between). Press **Update**. For an update with
   database changes you sign in again (your password and code) and give the
-  database owner's user name and password. You don't need to keep the page
+  database owner's user name and password (put the user name, never the
+  password, in `~/oculus.env` as `OCULUS_OWNER_ROLE='OWNER'` and the tab fills
+  it in; you can still change it there, S-263). You don't need to keep the page
   open: if the update job (cron) isn't listening yet, a small courier process
   on the server holds the password in memory only (never in a file, its
   command line or its settings) and hands it to the job over a private

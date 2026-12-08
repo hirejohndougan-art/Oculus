@@ -132,6 +132,7 @@ Leave these unset and updates are installed by hand. Set them to let a system ma
 | `OCULUS_UPDATE_RESTART` | `exit` makes the server stop after an install so that your process manager starts the new version; `none` (the default) leaves restarting to you. |
 | `OCULUS_UPDATE_MIGRATE_DATABASE_URL` and `OCULUS_UPDATE_WRITER_ROLE` | Set both or neither. The table owner's connection and the writer role's name, used only when an update changes the database. Without them such an update is refused in the admin and must be installed with the command. |
 | `OCULUS_UPDATE_BACKUP` | `skip` installs without taking a backup first. Leave it unset. |
+| `OCULUS_OWNER_ROLE` | Shared hosting (`~/oculus.env`): the database owner's **user name**, never its password (S-263). The Updates tab fills it in when you install a database update; you can still change it there. Unset: you type it each time. A value that isn't a database user name is ignored. |
 
 ## Scheduled backups
 

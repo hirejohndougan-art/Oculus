@@ -652,6 +652,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   const gitStatusSetting = env[GIT_UPDATES_STATUS_ENV]?.trim() ?? "";
   const gitStatusFile = gitStatusSetting === "" ? undefined : gitStatusSetting;
+  const ownerRole = env.OCULUS_OWNER_ROLE?.trim() ?? "";
   // D-092: a malformed update setting stops the start, naming the variable only.
   const updates =
     options.updates === null
@@ -1107,6 +1108,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               manager: updates,
               // Shared hosting's updates by git pull (D-229).
               ...(gitStatusFile === undefined ? {} : { gitStatusFile }),
+              // The owner's user name, never the password (S-263).
+              ...(ownerRole === "" ? {} : { ownerRole }),
               ...(updateChecker === undefined ? {} : { checker: updateChecker }),
               ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
             },
