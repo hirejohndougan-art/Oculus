@@ -1,0 +1,500 @@
+/**
+ * The shared wizard screen (T-179, D-385): every guided wizard is this
+ * component with its own steps and answers. It shows one question per
+ * screen with a sentence on why it is asked and the progress ("Step 2 of
+ * 6"); offers "Not sure" on every step that isn't required, which moves on
+ * rather than stopping; saves the answers to the server after every step
+ * ("Unfinished wizards"); ends with a review of every answer, each with
+ * Edit, and a possible-duplicate warning; and offers the full form at any
+ * time, carrying everything entered. The record itself is saved by the
+ * wizard's `save`, through the ordinary record routes.
+ *
+ * Keyboard and screen readers (D-027): each step's question is a heading
+ * that takes the focus when the step changes, the progress is text, and
+ * problems are announced. One decision per screen; the layout is a single
+ * column, so it works on a phone (T-145).
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { problemText } from "../api";
+import { Button, Note, TextLink } from "../components/ui";
+import styles from "../records/Records.module.css";
+import { WizardDraftKeeper, readWizardDraft } from "./drafts";
+import {
+  REVIEW_STEP,
+  markNotSure,
+  newWizardDraftId,
+  nextStep,
+  previousStep,
+  progressOf,
+  resumeStep,
+  reviewAnswer,
+  stillNeeded,
+  type WizardPosition,
+  type WizardStep,
+} from "./model";
+
+/** The ID of each step's question, which takes the focus when the step changes. */
+const QUESTION_ID = "wizard-question";
+
+/** A record the duplicate check found. */
+export interface PossibleDuplicate {
+  readonly id: string;
+  readonly title: string;
+  readonly href?: string;
+}
+
+/** What `save` made. */
+export interface SavedRecord {
+  readonly title: string;
+  readonly href?: string;
+}
+
+export interface WizardProps<A> {
+  readonly siteId: string;
+  /** The wizard's key, as unfinished wizards are kept (`add-person`). */
+  readonly wizard: string;
+  readonly title: string;
+  readonly lead: ReactNode;
+  readonly steps: readonly WizardStep[];
+  /** A new wizard's answers. */
+  readonly initial: A;
+  /** An unfinished wizard to pick up, by its ID. */
+  readonly draftId?: string | undefined;
+  /** Stored answers read back; undefined if they no longer fit this wizard. */
+  readonly decode: (answers: unknown) => A | undefined;
+  /** The answers as stored. */
+  readonly encode: (answers: A) => Readonly<Record<string, unknown>>;
+  /** The draft's name in the list of unfinished wizards. */
+  readonly label: (answers: A) => string;
+  /** The step's question's controls. */
+  readonly renderStep: (step: WizardStep, answers: A, set: (answers: A) => void) => ReactNode;
+  /** The answer as one line for the review, "" when none. */
+  readonly answerText: (step: WizardStep, answers: A) => string;
+  /** Possible duplicates of what is about to be saved, checked on reaching the review. */
+  readonly checkDuplicates?: (answers: A) => Promise<readonly PossibleDuplicate[]>;
+  /** Opens the full form with everything entered. */
+  readonly fullForm: (answers: A, notSure: readonly string[]) => void;
+  /** Saves the record through the ordinary routes. */
+  readonly save: (answers: A, notSure: readonly string[]) => Promise<SavedRecord>;
+  /** Offer "Save and start the next" (working through a batch), with these words. */
+  readonly nextLabel?: string;
+}
+
+export function Wizard<A>(props: WizardProps<A>) {
+  const { steps } = props;
+  const first = steps[0]?.key ?? REVIEW_STEP;
+  const [answers, setAnswers] = useState<A>(props.initial);
+  const [position, setPosition] = useState<WizardPosition>({ step: first, notSure: [] });
+  const [returnToReview, setReturnToReview] = useState(false);
+  const [keeper, setKeeper] = useState<WizardDraftKeeper | undefined>(() =>
+    props.draftId === undefined
+      ? new WizardDraftKeeper(props.siteId, props.wizard, newWizardDraftId())
+      : undefined,
+  );
+  const [loadProblem, setLoadProblem] = useState<string>();
+  const [keepProblem, setKeepProblem] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [duplicates, setDuplicates] = useState<readonly PossibleDuplicate[]>();
+  const [notDuplicate, setNotDuplicate] = useState(false);
+  const [saved, setSaved] = useState<SavedRecord>();
+  const shown = useRef(false);
+  const checks = useRef(0);
+
+  // Picking up an unfinished wizard: its answers and the step it reached.
+  const { draftId, siteId, wizard, decode } = props;
+  useEffect(() => {
+    if (draftId === undefined) return;
+    let live = true;
+    readWizardDraft(siteId, draftId).then(
+      (draft) => {
+        if (!live) return;
+        if (draft.wizard !== wizard) {
+          setLoadProblem("That unfinished wizard belongs to another wizard.");
+          return;
+        }
+        const back = decode(draft.contents.answers);
+        if (back !== undefined) setAnswers(back);
+        // A wizard left at its review opens at its last question, so the
+        // review (and its duplicate check) is reached afresh.
+        const at = back === undefined ? first : resumeStep(steps, draft.contents.step);
+        setPosition({
+          step: at === REVIEW_STEP ? (previousStep(steps, REVIEW_STEP) ?? first) : at,
+          notSure: back === undefined ? [] : draft.contents.notSure,
+        });
+        setKeeper(new WizardDraftKeeper(siteId, wizard, draft.id, draft.version));
+      },
+      (error: unknown) => {
+        if (live) setLoadProblem(problemText(error));
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // Read once per draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftId, siteId, wizard]);
+
+  // The question takes the focus when the step changes (not on first show).
+  useEffect(() => {
+    if (!shown.current) {
+      shown.current = true;
+      return;
+    }
+    document.getElementById(QUESTION_ID)?.focus();
+  }, [position.step, saved]);
+
+  if (loadProblem !== undefined) {
+    return (
+      <>
+        <h1 className={styles.pageTitle}>{props.title}</h1>
+        <Note tone="amber" alert>
+          This unfinished wizard couldn&apos;t be opened. {loadProblem}
+        </Note>
+        <p>
+          <TextLink href={`/sites/${siteId}/wizards`}>Unfinished wizards</TextLink>
+        </p>
+      </>
+    );
+  }
+  if (keeper === undefined) return <p role="status">Loading…</p>;
+
+  /** Checks for possible duplicates of `now`, the latest check winning. */
+  function checkDuplicatesOf(now: A) {
+    const check = props.checkDuplicates;
+    setNotDuplicate(false);
+    if (check === undefined) {
+      setDuplicates([]);
+      return;
+    }
+    checks.current += 1;
+    const mine = checks.current;
+    setDuplicates(undefined);
+    check(now).then(
+      (found) => {
+        if (checks.current === mine) setDuplicates(found);
+      },
+      () => {
+        // The check couldn't run: nothing is shown, and the save still checks.
+        if (checks.current === mine) setDuplicates([]);
+      },
+    );
+  }
+
+  /** Moves to `step`, saving the answers so far. */
+  function go(step: string, next: WizardPosition = position, now: A = answers) {
+    const moved = { ...next, step };
+    setPosition(moved);
+    setProblem(undefined);
+    if (step === REVIEW_STEP) checkDuplicatesOf(now);
+    if (keeper === undefined) return;
+    keeper
+      .save(props.label(now), {
+        step: moved.step,
+        notSure: moved.notSure,
+        answers: props.encode(now),
+      })
+      .then(
+        () => {
+          setKeepProblem(undefined);
+        },
+        (error: unknown) => {
+          setKeepProblem(problemText(error));
+        },
+      );
+  }
+
+  const forward = (next: WizardPosition) => {
+    if (returnToReview) {
+      setReturnToReview(false);
+      go(REVIEW_STEP, next);
+    } else go(nextStep(steps, position.step), next);
+  };
+
+  const answered = (s: WizardStep) => props.answerText(s, answers).trim() !== "";
+  const needed = stillNeeded(steps, position, answered);
+  const step = steps.find((s) => s.key === position.step);
+  const progress = progressOf(steps, position.step);
+
+  async function finish(startNext: boolean) {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const record = await props.save(answers, position.notSure);
+      await keeper?.discard().catch(() => undefined);
+      if (startNext) {
+        setAnswers(props.initial);
+        setPosition({ step: first, notSure: [] });
+        setKeeper(new WizardDraftKeeper(siteId, wizard, newWizardDraftId()));
+        setSaved(record);
+      } else {
+        setSaved(record);
+        setPosition({ step: "saved", notSure: [] });
+      }
+    } catch (error) {
+      setProblem(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const savedNote =
+    saved === undefined ? null : (
+      <Note tone="green">
+        Saved {saved.title} as a draft record.{" "}
+        {saved.href === undefined ? null : <TextLink href={saved.href}>Open it</TextLink>}
+      </Note>
+    );
+
+  if (position.step === "saved") {
+    return (
+      <>
+        <h1 id={QUESTION_ID} className={styles.pageTitle} tabIndex={-1}>
+          {props.title}: done
+        </h1>
+        {savedNote}
+        <p>
+          <Button
+            variant="primary"
+            onPress={() => {
+              setAnswers(props.initial);
+              setKeeper(new WizardDraftKeeper(siteId, wizard, newWizardDraftId()));
+              setSaved(undefined);
+              setPosition({ step: first, notSure: [] });
+            }}
+          >
+            Start another
+          </Button>{" "}
+          <TextLink href={`/sites/${siteId}/wizards`}>Unfinished wizards</TextLink>
+        </p>
+      </>
+    );
+  }
+
+  const fullFormButton = (
+    <Button
+      variant="link"
+      onPress={() => {
+        props.fullForm(answers, position.notSure);
+      }}
+    >
+      Use the full form instead
+    </Button>
+  );
+
+  return (
+    <div>
+      <div className={styles.header}>
+        <div>
+          <TextLink href={`/sites/${siteId}/wizards`}>← Unfinished wizards</TextLink>
+          <h1 className={styles.pageTitle}>{props.title}</h1>
+          <p className={styles.lead}>{props.lead}</p>
+        </div>
+      </div>
+      {position.step === first ? savedNote : null}
+      <section className={styles.panel} aria-labelledby={QUESTION_ID}>
+        <p className={styles.meta}>
+          Step {String(progress.number)} of {String(progress.total)}
+        </p>
+        {step === undefined ? (
+          <Review
+            {...props}
+            answers={answers}
+            position={position}
+            needed={needed}
+            duplicates={duplicates}
+            notDuplicate={notDuplicate}
+            setNotDuplicate={setNotDuplicate}
+            busy={busy}
+            edit={(key) => {
+              setReturnToReview(true);
+              go(key);
+            }}
+            finish={(startNext) => void finish(startNext)}
+            back={() => {
+              const before = previousStep(steps, REVIEW_STEP);
+              if (before !== undefined) go(before);
+            }}
+          />
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              forward(markNotSure(position, step.key, false));
+            }}
+          >
+            <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
+              {step.question}
+              {step.required ? " (required)" : null}
+            </h2>
+            <p className={styles.meta}>
+              {step.why}
+              {step.standard === undefined ? null : ` ${step.standard} asks for this.`}
+            </p>
+            {position.notSure.includes(step.key) ? (
+              <Note tone="blue">
+                You answered &ldquo;not sure&rdquo;. Type an answer and choose Next to change that.
+              </Note>
+            ) : null}
+            {props.renderStep(step, answers, setAnswers)}
+            <div className={styles.actions}>
+              {previousStep(steps, step.key) === undefined ? null : (
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    const before = previousStep(steps, step.key);
+                    if (before !== undefined) go(before);
+                  }}
+                >
+                  Back
+                </Button>
+              )}
+              {step.allowNotSure ? (
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    forward(markNotSure(position, step.key, true));
+                  }}
+                >
+                  Not sure
+                </Button>
+              ) : null}
+              <Button variant="primary" type="submit">
+                {returnToReview ? "Back to the review" : "Next"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </section>
+      <p>
+        {fullFormButton} · Your answers are saved after every step, so you can stop and pick this up
+        later from <TextLink href={`/sites/${siteId}/wizards`}>Unfinished wizards</TextLink>.
+      </p>
+      {keepProblem === undefined ? null : (
+        <Note tone="amber" alert>
+          Your answers couldn&apos;t be saved for later just now: they are still here. {keepProblem}
+        </Note>
+      )}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+    </div>
+  );
+}
+
+function Review<A>(
+  props: WizardProps<A> & {
+    readonly answers: A;
+    readonly position: WizardPosition;
+    readonly needed: readonly WizardStep[];
+    readonly duplicates: readonly PossibleDuplicate[] | undefined;
+    readonly notDuplicate: boolean;
+    readonly setNotDuplicate: (value: boolean) => void;
+    readonly busy: boolean;
+    readonly edit: (key: string) => void;
+    readonly finish: (startNext: boolean) => void;
+    readonly back: () => void;
+  },
+) {
+  const { duplicates, needed } = props;
+  const checking = props.checkDuplicates !== undefined && duplicates === undefined;
+  const mustConfirm = duplicates !== undefined && duplicates.length > 0;
+  const blocked =
+    props.busy || checking || needed.length > 0 || (mustConfirm && !props.notDuplicate);
+  return (
+    <>
+      <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
+        Check your answers
+      </h2>
+      <p className={styles.meta}>
+        Nothing is saved as a record until you choose Save. Edit any answer first.
+      </p>
+      <dl>
+        {props.steps.map((s) => {
+          const shown = reviewAnswer(s, props.position, props.answerText(s, props.answers));
+          return (
+            <div key={s.key} className={styles.pair}>
+              <dt>{s.question}</dt>
+              <dd>
+                {shown.kind === "answer"
+                  ? shown.text
+                  : shown.kind === "not_sure"
+                    ? "Not sure"
+                    : "Not answered"}{" "}
+                <Button
+                  variant="link"
+                  aria-label={`Edit: ${s.question}`}
+                  onPress={() => {
+                    props.edit(s.key);
+                  }}
+                >
+                  Edit
+                </Button>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {needed.length === 0 ? null : (
+        <Note tone="amber">
+          Still needed before saving: {needed.map((s) => s.question).join("; ")}. Answer{" "}
+          {needed.length === 1 ? "it" : "them"} with Edit, or keep this wizard for later.
+        </Note>
+      )}
+      {checking ? <p role="status">Checking for possible duplicates…</p> : null}
+      {mustConfirm ? (
+        <div role="alert">
+          <Note tone="amber">
+            {duplicates.length === 1
+              ? "A record with a similar name is already here:"
+              : "Records with similar names are already here:"}
+          </Note>
+          <ul>
+            {duplicates.map((d) => (
+              <li key={d.id}>
+                {d.href === undefined ? d.title : <TextLink href={d.href}>{d.title}</TextLink>}
+              </li>
+            ))}
+          </ul>
+          <label>
+            <input
+              type="checkbox"
+              checked={props.notDuplicate}
+              onChange={(event) => {
+                props.setNotDuplicate(event.target.checked);
+              }}
+            />{" "}
+            I checked: this is not the same as any of these
+          </label>
+        </div>
+      ) : null}
+      <div className={styles.actions}>
+        <Button variant="secondary" onPress={props.back}>
+          Back
+        </Button>
+        <Button
+          variant="primary"
+          isDisabled={blocked}
+          onPress={() => {
+            props.finish(false);
+          }}
+        >
+          Save as a draft record
+        </Button>
+        {props.nextLabel === undefined ? null : (
+          <Button
+            variant="secondary"
+            isDisabled={blocked}
+            onPress={() => {
+              props.finish(true);
+            }}
+          >
+            {props.nextLabel}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}

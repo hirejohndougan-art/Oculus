@@ -12,6 +12,7 @@ import { givingApiRoutes } from "./memberships-api.js";
 import { recordSetApiRoutes } from "./record-sets-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import { syncApiRoutes } from "./sync-api.js";
+import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import {
   API_KEY_ROUTES,
   AUTHORITY_MERGE_ROUTES,
@@ -22,6 +23,7 @@ import {
   RECORD_SET_ROUTES,
   SAVED_REPORT_ROUTES,
   SYNC_ROUTES,
+  WIZARD_DRAFT_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
 import type { OculusRoute } from "./routes.js";
@@ -48,6 +50,7 @@ describe("lazy routes", () => {
       [EAC_CPF_IMPORT_ROUTES, eacCpfImportApiRoutes(shared)],
       [GIVING_ROUTES, givingApiRoutes(shared)],
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
+      [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));

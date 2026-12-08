@@ -201,6 +201,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   memberships: ["INSERT", "UPDATE"],
   // Saved sets of records (T-147a, D-353): made, changed and deleted by their owners.
   record_sets: ["INSERT", "UPDATE", "DELETE"],
+  // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
+  wizard_drafts: ["INSERT", "UPDATE", "DELETE"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)

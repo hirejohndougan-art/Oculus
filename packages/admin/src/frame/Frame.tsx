@@ -383,6 +383,14 @@ export function Frame() {
                     Quick capture
                   </NavLink>
                 </li>
+                {abilities.data?.createKinds.includes("object") === true ? (
+                  <li>
+                    <NavLink className={styles.navLink} to={`/sites/${here.siteId}/wizards`}>
+                      <NavIcon id="compass" />
+                      Wizards
+                    </NavLink>
+                  </li>
+                ) : null}
               </>
             )}
             {abilities.data?.createKinds.includes("archival_unit") === true ? (
@@ -496,6 +504,12 @@ export function Frame() {
                   // T-104d (D-220): moving from emailed codes to an app.
                   <MenuItem id="two-step" className={styles.menuItem}>
                     Use an authenticator app
+                  </MenuItem>
+                ) : null}
+                {person.twoStepMove !== "offered" && (person.twoStepSetUp?.length ?? 0) > 0 ? (
+                  // S-318 (D-380): with Password only ticked, nobody is asked at sign-in.
+                  <MenuItem id="two-step" className={styles.menuItem}>
+                    Set up two-step sign-in
                   </MenuItem>
                 ) : null}
                 <MenuItem id="claude-connections" className={styles.menuItem}>

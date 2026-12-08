@@ -194,6 +194,10 @@ const COVERED = [
   // 0419 (S-373a, K2; reserved as 0411, renumbered after main reached 0412) replaces records' parent check so an object may have a
   // parent (D-373): the seed's object records, filed in nothing, pass through it.
   "0419_items_in_collections.sql",
+  // 0422 (S-318, O1; built as 0417) rewrites second_step_passes' and
+  // second_step_email_codes' purpose checks with `enrol`: the test below
+  // keeps the passes through it.
+  "0422_set_up_from_account.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1948,6 +1952,65 @@ describe("upgrading a database that holds data", () => {
             (id, user_id, factor_id, session_id, purpose, method, created_at, created_xact)
           VALUES (gen_random_uuid(), ${admin}::uuid, NULL, gen_random_uuid(),
                   'sign_in', 'password', clock_timestamp(), pg_current_xact_id())`),
+      ).toBe(1);
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
+  });
+
+  it("keeps passed second steps through 0422, and takes an enrol pass's shape", async () => {
+    const { db, url } = await migratedTo("0419");
+    const admin = randomUUID();
+    const factor = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, confirmed_at, confirmed_xact)
+        VALUES (${factor}::uuid, ${admin}::uuid, 'totp', 'active', ${Buffer.alloc(60, 1)},
+                ${Buffer.alloc(32, 2)}, 3, 300, 5, gen_random_uuid(), clock_timestamp(),
+                clock_timestamp(), pg_current_xact_id())`);
+      for (const [purpose, method, factorId, step] of [
+        ["sign_in", "totp", factor, 5],
+        ["reauth", "password", null, null],
+      ] as const) {
+        await q.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, step, created_at, created_xact)
+          VALUES (gen_random_uuid(), ${admin}::uuid, ${factorId}::uuid, gen_random_uuid(),
+                  ${purpose}, ${method}, ${step}::bigint, clock_timestamp(), pg_current_xact_id())`);
+      }
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(p) AS row FROM public.second_step_passes p ORDER BY 1`);
+    const before = await rows();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0422_set_up_from_account.sql");
+    expect(await rows()).toEqual(before);
+    // The purpose check now takes `enrol` (the shape alone, guard off here only).
+    await db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      expect(
+        await q.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, step, created_at, created_xact)
+          VALUES (gen_random_uuid(), ${admin}::uuid, ${factor}::uuid, gen_random_uuid(),
+                  'enrol', 'totp', 6, clock_timestamp(), pg_current_xact_id())`),
       ).toBe(1);
       await q.execute(sql`ALTER TABLE public.second_step_passes
         ENABLE ALWAYS TRIGGER second_step_passes_check_new`);

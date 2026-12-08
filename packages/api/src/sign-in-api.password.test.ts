@@ -7,7 +7,7 @@
 // every one of those is refused; and "emailed code only" in the new form is
 // refused while mail isn't set up. Every person is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { totpAt, type UserId } from "@oculus/core";
+import { decodeBase32, totpAt, type UserId } from "@oculus/core";
 import { readSystemSettings, sql, writeSystemSettings } from "@oculus/db";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { TEST_PASSWORD } from "../../service/src/people.fixtures.js";
@@ -270,5 +270,47 @@ describe("the password alone over HTTP", () => {
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toEqual({ error: "mail_not_set_up" });
     expect((await put(["password", "email"])).statusCode).toBe(200);
+  });
+});
+
+describe("setting up from a signed-in account over HTTP (S-318)", () => {
+  it("offers it to someone with none, sets up an app and gives recovery codes", async () => {
+    await setRule(["password", "authenticator"]);
+    const person = await w.member(w.a, "SetUpFromAccountPerson");
+    const done = await password(person);
+    expect(done.body.next).toBe("signed_in");
+    const me = await send("GET", "/api/me", undefined, done);
+    expect(me.json<{ twoStepSetUp: string[] }>().twoStepSetUp).toEqual(["authenticator"]);
+    const status = await send("GET", "/api/two-step", undefined, done);
+    expect(status.json<{ setUp: string[] }>().setUp).toEqual(["authenticator"]);
+    // No mail here: emailed codes are refused.
+    expect((await send("POST", "/api/two-step/set-up", { method: "email" }, done)).json()).toEqual({
+      error: "method_not_allowed",
+    });
+    expect(
+      (await send("POST", "/api/two-step/set-up", { method: "carrier pigeon" }, done)).statusCode,
+    ).toBe(400);
+    const started = await send("POST", "/api/two-step/set-up", { method: "authenticator" }, done);
+    expect(started.statusCode).toBe(200);
+    const secret = decodeBase32(started.json<{ secret: string }>().secret);
+    if (secret === undefined) throw new Error("not base32");
+    const confirmed = await send(
+      "POST",
+      "/api/two-step/set-up/confirm",
+      { code: totpAt(secret, Math.floor(Date.now() / 1000)) },
+      done,
+    );
+    expect(confirmed.statusCode).toBe(200);
+    expect(confirmed.json<{ recoveryCodes: string[] }>().recoveryCodes).toHaveLength(10);
+    const after = await send("GET", "/api/me", undefined, done);
+    expect(after.json<{ twoStepSetUp: string[] }>().twoStepSetUp).toEqual([]);
+    // Signing in again asks for the code.
+    const next = await password(person);
+    expect(next.body.next).toBe("code");
+  });
+
+  it("needs a signed-in session", async () => {
+    const response = await send("POST", "/api/two-step/set-up", { method: "authenticator" });
+    expect(response.statusCode).toBe(401);
   });
 });

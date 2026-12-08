@@ -46,6 +46,7 @@ import {
   SiteAuthority,
   SiteDataCleaning,
   SiteLinkNames,
+  SiteWizards,
   SiteEadImport,
   SiteRecord,
   SiteRapidEntry,
@@ -224,6 +225,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },
           { path: "sites/:siteId/data-cleaning", element: <SiteDataCleaning /> },
           { path: "sites/:siteId/link-names", element: <SiteLinkNames /> },
+          // Guided wizards, and the person's unfinished ones (T-179).
+          { path: "sites/:siteId/wizards", element: <SiteWizards /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           { path: "sites/:siteId/records/:recordId/rapid-entry", element: <SiteRapidEntry /> },
           // Items shared with the site (T-041e).
