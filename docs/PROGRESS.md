@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:40 CT — O9 — T-132b Hidden assets in the admin, the Claude connection and the audit trail
+- Result: merged, not reviewed (branch autopilot/T-132b)
+- What changed: the asset screen's "Hide from the public" tick; `update_record`'s `hidden`, a risky call (asked first; connector full access only); the audit trail's `hidden_asset` lines; the trail's `rc` cursor (rights choices) accepted, which it refused before.
+- Decisions: D-403. No migration.
+- Review: independent subagent: no security hole; six smaller findings fixed (the proposal says hide or show, connector schema by access, partly refused logged, and others).
+- Gate: targeted: typecheck; tests in the changed areas (admin records, people and assistant; api assistant, connector, files; db audit paging); ESLint and Prettier on changed files; build; budgets (330 of 330 modules). `scripts/i18n-literals.test.mjs` fails on main already (Person.tsx 96 of 88, not this branch).
+- Next: T-132c.
+
 ## 2026-12-08 12:45 CT — batch S5 (Sonnet, Opus review) — S-315, S-379, S-396 (part); S-394 not built
 - Result: merged, not reviewed (branch autopilot/J1-S5).
 - What changed: Collections screen follow-ups (S-315); finding aids cap filed items with a note (S-379); people and places pages under a time limit (S-396, part). S-394 left for an Opus run.
