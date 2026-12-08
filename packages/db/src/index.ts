@@ -453,6 +453,8 @@ export {
   sendSecondStepCode,
   startEmailEnrolment,
   completeDesktopSignIn,
+  completePasswordOnlySignIn,
+  passwordOnlyFor,
   desktopInstall,
   authenticatorMoveFor,
   startAuthenticatorMove,

@@ -1,6 +1,6 @@
 -- Renewal reminders sent (S-303, D-338): who sent a batch, when, and which
--- memberships it reminded. Numbered 0362: above main's highest and every
--- number reserved in SPRINT.md at the claim.
+-- memberships it reminded. Numbered 0364 (built as 0362; main reached 0363
+-- first): above main's highest and every number reserved in SPRINT.md.
 --
 -- STAFF ONLY. Insert only: the writer has INSERT and no UPDATE or DELETE, so
 -- a batch, once recorded, stays as it was. The note sent is never stored (it

@@ -111,7 +111,7 @@ async function setUpByEmail(userId: UserId): Promise<Call> {
   return fullOf(await send("POST", "/api/sign-in/set-up/confirm", { code: lastCode() }, waiting));
 }
 
-async function setRule(rule: "authenticator" | "either"): Promise<void> {
+async function setRule(rule: unknown): Promise<void> {
   const current = await readSystemSettings(w.db);
   if (!current.ok) throw new Error("no settings");
   const done = await writeSystemSettings(
@@ -418,5 +418,21 @@ describe("moving to an authenticator over HTTP", () => {
     }
     // Once the rule allows emailed codes again, they work as before.
     expect(blocked(await send("GET", "/api/templates", undefined, before))).toBe(false);
+  });
+});
+
+describe("a rule with no authenticator (S-309)", () => {
+  it("never tells someone on emailed codes they are moving to an app it doesn't allow", async () => {
+    const person = await w.member(w.a, "PasswordRulePerson");
+    await setUpByEmail(person);
+    try {
+      await setRule(["password"]);
+      const waiting = await password(person);
+      expect(waiting.body).toMatchObject({ next: "code", moveToAuthenticator: false });
+      await setRule(["password", "authenticator"]);
+      expect((await password(person)).body.moveToAuthenticator).toBe(true);
+    } finally {
+      await setRule("either");
+    }
   });
 });
