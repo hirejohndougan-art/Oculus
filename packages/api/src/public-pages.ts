@@ -767,7 +767,7 @@ export function siteCss(look: Look): string {
     `.home-tiles,.home-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1)}}.home-tiles{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.home-cards{grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))}`,
     `.home-tiles a,.home-cards a{display:flex;flex-direction:column;gap:${unit(0.25)};height:100%;box-sizing:border-box;background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)};text-decoration:none;color:${color(c.text)}}`,
     `.home-tiles a:hover,.home-cards a:hover{border-color:${color(c.link)}}.home-tile-name,.home-card-title{color:${color(c.link)};font-weight:700;text-decoration:underline}.home-tile-icon{display:block;width:3rem;height:3rem}`,
-    `.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
+    `.home-cards a>.home-card-empty{display:flex;align-items:center;justify-content:center;padding:0;background:${color(c.page)};border-bottom:1px solid ${color(c.border)}}.home-card-empty img{width:35%;max-width:6rem;height:auto;opacity:0.85}.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
     `.home-card-picture{display:block;box-sizing:border-box;width:100%;max-width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
     // Search: centered, a wide box, and the advanced search (S-193).
     `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};max-width:48rem;margin:${unit(1.25)} auto}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
@@ -2050,7 +2050,13 @@ function homeCards(cards: readonly HomeCard[]): SafeHtml {
           <a href="/records/${e.id}">
             ${
               e.fileId === undefined
-                ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"></span>`
+                ? html`<span class="home-card-picture home-card-empty" aria-hidden="true"
+                    ><img
+                      src="/site/artifact-icons/${artifactIconFor(e.type === undefined ? "" : facetLabel("type", e.type))}.svg"
+                      alt=""
+                      width="64"
+                      height="64"
+                  /></span>`
                 : html`<img
                     class="home-card-picture"
                     src="/site/images/${e.pictureOf ?? e.id}/${e.fileId}?size=card"

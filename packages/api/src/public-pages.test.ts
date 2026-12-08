@@ -471,6 +471,10 @@ describe("the layout", () => {
     );
     // A record with no image gets a plain tile, not a broken picture.
     expect(page.body).toContain('class="home-card-picture home-card-empty"');
+    // It shows the artifact icon for its type, not an empty grey box.
+    expect(page.body).toMatch(
+      /home-card-empty"[^>]*>\s*<img\s+src="\/site\/artifact-icons\/[a-z0-9-]+\.svg"/,
+    );
     expect(page.body).toContain("Browse by decade");
     // With no menu of its own, the header offers Home, Browse and Search.
     expect(page.body).toContain('<a href="/browse">Browse</a>');
