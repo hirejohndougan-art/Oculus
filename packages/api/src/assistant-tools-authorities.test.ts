@@ -469,3 +469,141 @@ describe("plan_link_fields and add_link_fields (S-371b)", () => {
     expect(issues.some((i) => i.path.includes("place_link"))).toBe(true);
   });
 });
+
+describe("boxes and folders through the tools (S-371c)", () => {
+  let box = "";
+  let folder = "";
+  let onA1 = "";
+  let onA2 = "";
+
+  beforeAll(async () => {
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.setAssistantLevel(root, w.reader, {
+        reach: "sites",
+        sites: [w.a1],
+        abilities: ["read"],
+      }),
+    );
+    const draft = (title: string) => ({
+      kind: "agent",
+      agentType: "person",
+      title,
+      templateKey: "isaar-cpf-agent",
+      fields: { dates_of_existence: "XXXX" },
+    });
+    onA1 = ok(await w.service.createRecord({ ...root, siteId: w.a1 }, draft("Invented A1"))).record
+      .id;
+    onA2 = ok(await w.service.createRecord({ ...root, siteId: w.a2 }, draft("Invented A2"))).record
+      .id;
+  });
+
+  it("lists the default levels and no places yet", async () => {
+    const listed = value(await tool("list_containers", {})) as {
+      levels: string[];
+      locations: unknown[];
+    };
+    expect(listed.levels).toEqual(["Room", "Shelf", "Box", "Folder"]);
+    expect(listed.locations).toEqual([]);
+  });
+
+  it("makes a box at the Box level and a folder in it, one level down", async () => {
+    const made = value(
+      await tool("create_container", { name: "Box 1", containerType: "Box", indicator: "1" }),
+    ) as { id: string; location: { level: number; container: boolean } };
+    expect(made.location).toMatchObject({ level: 2, container: true });
+    box = made.id;
+    const inside = value(
+      await tool(
+        "create_container",
+        { name: "Folder 3", containerType: "Folder", indicator: "3", parentId: box },
+        w.cataloger,
+      ),
+    ) as { id: string; location: { level: number; parentId: string } };
+    expect(inside.location).toMatchObject({ level: 3, parentId: box });
+    folder = inside.id;
+    const listed = value(await tool("list_containers", { containersOnly: true })) as {
+      locations: { id: string; path: string; levelName: string }[];
+    };
+    expect(listed.locations.find((l) => l.id === folder)).toMatchObject({
+      path: "Box 1 › Folder 3",
+      levelName: "Folder",
+    });
+  });
+
+  it("refuses a duplicate name beside it, an unknown parent, and an unplaceable type", async () => {
+    expect((await tool("create_container", { name: "Box 1", containerType: "Box" })).ok).toBe(
+      false,
+    );
+    const parent = await tool("create_container", {
+      name: "Folder 9",
+      containerType: "Folder",
+      parentId: "00000000-0000-4000-8000-000000000000",
+    });
+    expect(parent.ok ? "" : parent.code).toBe("unknown_location");
+    const level = await tool("create_container", { name: "Crate 1", containerType: "Crate" });
+    expect(level.ok ? "" : level.code).toBe("level_required");
+  });
+
+  it("refuses someone whose Claude level only reads", async () => {
+    const refused = await tool(
+      "create_container",
+      { name: "Box 2", containerType: "Box" },
+      w.reader,
+    );
+    expect(refused.ok).toBe(false);
+    const moved = await tool(
+      "put_in_container",
+      { containerId: folder, recordIds: [onA1], movedOn: "2026-01-02" },
+      w.reader,
+    );
+    const outcomes = moved.ok
+      ? (moved.value as { outcome: string }[]).map((r) => r.outcome)
+      : ["refused"];
+    expect(outcomes).toEqual(["refused"]);
+  });
+
+  it("puts a record in a folder, checking first; another site's record is refused", async () => {
+    const checked = value(
+      await tool("put_in_container", {
+        containerId: folder,
+        recordIds: [onA1],
+        movedOn: "2026-01-02",
+        check: true,
+      }),
+    ) as { outcome: string }[];
+    expect(checked.map((r) => r.outcome)).toEqual(["moved"]);
+    const storage = ok(
+      await w.service.recordStorage({ organizationId: w.a, actor: actorOf(w.root) }, onA1),
+    );
+    expect(storage.history).toEqual([]);
+    const done = value(
+      await tool(
+        "put_in_container",
+        { containerId: folder, recordIds: [onA1, onA2], movedOn: "2026-01-02" },
+        w.cataloger,
+      ),
+    ) as { recordId: string; outcome: string }[];
+    expect(done.map((r) => [r.recordId, r.outcome])).toEqual([
+      [onA1, "moved"],
+      [onA2, "refused"],
+    ]);
+    const again = value(
+      await tool("put_in_container", {
+        containerId: box,
+        recordIds: [onA1],
+        movedOn: "2026-01-03",
+      }),
+    ) as { outcome: string }[];
+    expect(again.map((r) => r.outcome)).toEqual(["unchanged"]);
+  });
+
+  it("refuses a place that isn't a container", async () => {
+    const out = await tool("put_in_container", {
+      containerId: "00000000-0000-4000-8000-000000000000",
+      recordIds: [onA1],
+      movedOn: "2026-01-02",
+    });
+    expect(out.ok ? "" : out.code).toBe("unknown_container");
+  });
+});
