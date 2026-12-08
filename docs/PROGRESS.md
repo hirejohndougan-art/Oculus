@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 20:17 CT — J1 chat — S-348 Old failed-install notice
+- Result: done (merged, not reviewed in Stage 3)
+- What changed: an update by hand or cron clears an earlier failed install's notice once it switches
+- Decisions: none new
+- Review: none separate
+- Gate: bash -n and the update.sh tests (4) passed
+- Next: none
+
 ## 2026-12-07 20:08 CT — U2 — S-345 GitHub publishes the server builds
 - Result: done (merged, not reviewed in Stage 3). HIGH PRIORITY (John, 2026-12-07 19:44 CT).
 - What was wrong: `gate.yml` ran six jobs on every push to every branch; about 700 runs were queued, and `server-build.yml` (S-188c) had never completed a run (163 queued), so the release `server-builds` didn't exist and updates built on the server.
