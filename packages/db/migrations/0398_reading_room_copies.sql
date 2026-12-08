@@ -1,4 +1,4 @@
--- Copies made in the reading room (T-198c, D-362; core: researchers.ts; built as 0396, numbered 0398 at the merge: main reached 0397 first)
+-- Copies made in the reading room (T-198c, D-362; built as 0396; core: researchers.ts;
 -- db: researchers.ts; service: researchers.ts).
 --
 -- STAFF ONLY: what a named person copied. The public reader (D-080) has no
