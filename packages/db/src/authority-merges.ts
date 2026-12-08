@@ -80,7 +80,8 @@ export async function namedAsCurator(
 
 /**
  * Whether anything other than a record's fields names `recordId` by its ID
- * (S-341): a loan's other party, an accession's source, a membership, gift,
+ * (S-341): a loan's other party, an accession's source, a donor's contact
+ * details, a condition check's checker, a scan of it, a membership, gift,
  * pledge, volunteer or volunteer hours (their person, or the event they
  * were logged for), a collection event's person, a storage place's holder,
  * an intake's owner or depositor, an exit's recipient or authoriser, or a
@@ -128,6 +129,12 @@ export async function namedOutsideFields(
       OR EXISTS (SELECT 1 FROM public.exit_records
                  WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid
                    AND role <> 'object')
+      OR EXISTS (SELECT 1 FROM public.donor_contacts
+                 WHERE organization_id = ${org}::uuid AND agent_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.condition_checks
+                 WHERE organization_id = ${org}::uuid AND checker_id = ${id}::uuid)
+      OR EXISTS (SELECT 1 FROM public.records
+                 WHERE organization_id = ${org}::uuid AND represents_id = ${id}::uuid)
       OR EXISTS (SELECT 1 FROM public.deaccessions
                  WHERE organization_id = ${org}::uuid
                    AND definition #>> '{disposal,recipientId}' = ${id}::text)
