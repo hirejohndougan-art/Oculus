@@ -202,6 +202,7 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 - **If your gate fails,** set the lock back to `FREE` (commit "Merge lock released: <id> failed (<name>)", push), fix the branch, and queue again.
 - **Stale lock:** a lock older than 45 minutes is abandoned. Take it over by replacing the line, and say so in the commit message.
 - Never hold the lock while reviewing, building or waiting on anything else; take it only for the final gate and merge.
+- **What GitHub Actions gates (S-345, D-355):** every push to main and every pull request; a builder branch only on its merge-lock push (a head commit saying `(lock)`, `Merge lock` or `lockbr`, or `[gate]` to ask for it); every push to `batch-**` and `train-**`. Your local `npm run gate` before merging is the gate for everything else, so run it.
 
 **When every built branch is merged:**
 - Run U-009 (the full gate on main).

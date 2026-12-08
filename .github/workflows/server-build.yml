@@ -26,8 +26,14 @@ on:
 permissions:
   contents: read
 
+# One build of main at a time (S-345, D-355): the running build always
+# finishes and publishes; a newer push replaces any build still waiting, so
+# the newest commit on main is always built next and superseded commits that
+# never started are skipped (hosts follow the tip of main). Never
+# cancel-in-progress: pushes to main can come faster than a build takes, and
+# cancelling would starve the build.
 concurrency:
-  group: server-build-${{ github.sha }}
+  group: server-build-main
   cancel-in-progress: false
 
 jobs:

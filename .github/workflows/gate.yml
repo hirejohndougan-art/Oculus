@@ -1,14 +1,35 @@
 name: gate
 
+# What CI gates (S-345, D-355). Every builder runs the full `npm run gate`
+# locally before it merges (SPRINT.md), so CI no longer runs on every step a
+# builder pushes: six jobs per push to every branch kept about 700 runs queued
+# and the server build (server-build.yml) never reached a runner. It runs on:
+# - every push to main and every pull request;
+# - a push to a builder or batch branch (autopilot/**, integrate-**) only
+#   when it is the merge-lock step: the head commit's message says "(lock)",
+#   "Merge lock" or "lockbr", or asks for it with "[gate]";
+# - every push to batch-** and train-** (the merge trains' batches).
+# Other pushes to those branches make a run whose jobs are skipped (no runner).
+# A newer run of the same branch or pull request cancels the older one; on
+# main that is always an older commit, so main's newest commit is never
+# cancelled. A skipped run has a group of its own and cancels nothing.
+# The run condition is written out in full in `concurrency` and on each job:
+# keep the four copies the same.
 on:
   push:
+    branches: [main, "autopilot/**", "integrate-**", "batch-**", "train-**"]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/batch-') || startsWith(github.ref, 'refs/heads/train-') || contains(github.event.head_commit.message, '(lock)') || contains(github.event.head_commit.message, 'Merge lock') || contains(github.event.head_commit.message, 'lockbr') || contains(github.event.head_commit.message, '[gate]')) && format('gate-{0}', github.ref) || format('gate-skipped-{0}', github.run_id) }}
+  cancel-in-progress: true
+
 jobs:
   gate-postgres:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/batch-') || startsWith(github.ref, 'refs/heads/train-') || contains(github.event.head_commit.message, '(lock)') || contains(github.event.head_commit.message, 'Merge lock') || contains(github.event.head_commit.message, 'lockbr') || contains(github.event.head_commit.message, '[gate]')
     runs-on: ubuntu-latest
     # The oldest and newest supported PostgreSQL majors (D-049). Images are
     # not pinned to digests yet: no digest could be checked against the
@@ -94,6 +115,7 @@ jobs:
   # and triggers, so a version that writes one differently must fail here,
   # not at someone's setup. Only that one test file: a few seconds each.
   catalog-fingerprints:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/batch-') || startsWith(github.ref, 'refs/heads/train-') || contains(github.event.head_commit.message, '(lock)') || contains(github.event.head_commit.message, 'Merge lock') || contains(github.event.head_commit.message, 'lockbr') || contains(github.event.head_commit.message, '[gate]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -129,7 +151,7 @@ jobs:
   # The one check to require: passes only if every PostgreSQL version passed.
   gate:
     needs: [gate-postgres, catalog-fingerprints]
-    if: always()
+    if: always() && (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/batch-') || startsWith(github.ref, 'refs/heads/train-') || contains(github.event.head_commit.message, '(lock)') || contains(github.event.head_commit.message, 'Merge lock') || contains(github.event.head_commit.message, 'lockbr') || contains(github.event.head_commit.message, '[gate]'))
     runs-on: ubuntu-latest
     steps:
       - name: Every PostgreSQL version passed
