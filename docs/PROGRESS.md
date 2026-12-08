@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 22:24 CT — E3 — S-360 Sync keys in the change log
+- Result: merged, not reviewed (branch autopilot/S-360)
+- What changed: making and revoking a sync key appear in the organization's change log and on the Audit screen, as API keys do
+- Decisions: none new (D-361)
+- Review: none separate (not risky)
+- Gate: typecheck, ESLint and Prettier on the changed files, the sync key, audit trail and admin people tests passed; full gate not run (S-350)
+- Next: T-162c2b
+
 ## 2026-12-07 22:19 CT — E1 — S-312, T-147d, S-341, T-159b3 (batch-E1-5)
 - Result: merged, not reviewed
 - What changed: a deaccession's parts and scans (S-312, migration 0397); the sets screens and batch editor (T-147d); authority merges refused while another table names the record by ID (S-341); events as a report source (T-159b3).
