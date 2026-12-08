@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 13:20 CT — O7 — S-398 Shared-host cost on the public pages (part; rest S-412)
+- Result: merged, not reviewed (branch autopilot/S-398); split: S-412 for (1)'s rate limit first, (3), (5), (6), (9), (10).
+- What changed: the locked-site gate skips the access read for files the same for every site; the Collections block tries at most 12 records below collections for pictures; cards and frames don't re-read a record's output for its images; an unoffered field sort is 404 before the search (the sort fields read early only when one is asked); the home page's random pick under the statement time limit; the header and footer validated once per stored document.
+- Decisions: none (S-412 filed). S-413 used for S-399's split.
+- Review: independent subagent: safe; three nits fixed.
+- Gate: targeted: typecheck; all public-page and public API tests (39 files) over PostgreSQL; ESLint and Prettier on changed files; build and budgets. Full gate on GitHub. (i18n check: Person.tsx and Collections.tsx over their allowance on main, not from this run.)
+- Next: S-412, S-413.
+
 ## 2026-12-08 12:57 CT — O10 — T-139a4a A person's own language in the admin (T-139a4 split)
 - Result: partial: T-139a4a merged, not reviewed (branch autopilot/T-139a4); T-139a4b (a public site's languages and the visitor's choice) filed, waiting for a second catalog (T-139b).
 - What changed: migration 0433 `users.language` (a tag or NULL to follow the browser); `PUT /api/me/language` (the signed-in person's own, a catalog language or null; CSRF, origin, limits, 8 KiB body) and `language` in `GET /api/me`; the admin sets `lang` and `dir` from the person's choice, else the browser's best catalog language, else English; "Language" in the account menu opens `/language`.
