@@ -494,4 +494,49 @@ export const EN: MessageCatalog = Object.freeze({
   "public.search.more": "More results",
   "public.search.back_to_first": "Back to the first results",
   "public.search.browse_every": "Browse every record",
+  "auth.setup.retry_wait":
+    "A code was sent a moment ago. You can ask for another in {seconds, plural, one {# second} other {# seconds}}.",
+  "auth.setup.mail_failed": "The email couldn't be sent just now. Try again in a minute.",
+  "auth.setup.warn_title": "You are a system manager.",
+  "auth.setup.warn_body":
+    "Emailed codes are less secure than an authenticator app: anyone who can read your email could sign in as you and manage the whole install. While you use emailed codes, you can't reset other people's authenticator apps. We recommend an authenticator app",
+  "auth.setup.warn_only_email":
+    ": this install allows emailed codes only, which you can change under System settings, Two-step sign-in.",
+  "auth.setup.warn_may_use_email": "You may still use email.",
+  "auth.setup.link_wrong":
+    "That set-up code isn't right or has expired. Use the newest email from your administrator, or ask them to send a new one.",
+  "auth.setup.ended": "Your sign-in has ended. Sign in again to finish setting up.",
+  "auth.setup.type_link": "Type the set-up code from the email your administrator sent.",
+  "auth.setup.type_app_code": "Type the 6-digit code your app shows now.",
+  "auth.setup.codes_title": "Save your recovery codes",
+  "auth.setup.codes_intro":
+    "If you lose your phone or can't get your email, each of these codes lets you sign in once instead of a code. They are shown only now.",
+  "auth.setup.codes_note":
+    "Write these down or print them, and keep them somewhere safe, away from your password. Oculus can't show them again.",
+  "auth.setup.codes_label": "Recovery codes",
+  "auth.setup.codes_saved": "I have saved these codes somewhere safe",
+  "auth.setup.codes_continue": "Continue to Oculus",
+  "auth.setup.email_title": "Check your email",
+  "auth.setup.confirm": "Confirm",
+  "auth.setup.scan_title": "Scan the code with your app",
+  "auth.setup.scan_intro":
+    "Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the 6-digit code the app shows.",
+  "auth.setup.qr_label": "QR code to add Oculus to your authenticator app",
+  "auth.setup.cant_scan": "Can't scan it? Type this key into the app instead:",
+  "auth.setup.app_code_label": "6-digit code from the app",
+  "auth.setup.title": "Set up two-step sign-in",
+  "auth.setup.intro_both":
+    "Every Oculus account signs in with a password and a second step: a code from an authenticator app on your phone, or a code sent to your email. The app is safer; email is simpler. Setting it up takes a minute.",
+  "auth.setup.intro_email":
+    "Every Oculus account signs in with a password and a second step: a code sent to your email. Setting it up takes a minute.",
+  "auth.setup.intro_app":
+    "Every Oculus account signs in with a password and a code from an authenticator app on your phone. Setting it up takes a minute.",
+  "auth.setup.link_label": "Set-up code from the email",
+  "auth.setup.link_help":
+    "Your administrator reset your two-step sign-in. The email they sent has a one-time set-up code.",
+  "auth.setup.starting": "Starting…",
+  "auth.setup.start_app": "Use an authenticator app",
+  "auth.setup.start_email": "Email me a code",
+  "auth.setup.start": "Start setting up",
+  "auth.setup.start_email_instead": "Email me a code instead",
 });

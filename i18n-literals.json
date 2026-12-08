@@ -83,7 +83,6 @@
   "packages/admin/src/reports/Reports.tsx": 43,
   "packages/admin/src/screens/AcceptInvitation.tsx": 26,
   "packages/admin/src/screens/MoveToAuthenticator.tsx": 19,
-  "packages/admin/src/screens/SetUp.tsx": 28,
   "packages/admin/src/screens/SetUpFromAccount.tsx": 16,
   "packages/admin/src/sets/BatchPanels.tsx": 41,
   "packages/admin/src/sets/Sets.tsx": 43,
