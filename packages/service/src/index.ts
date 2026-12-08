@@ -376,3 +376,4 @@ export type {
   OmekaRecordMoved,
   OmekaRecordPlan,
 } from "./omeka-details.js";
+export type { AssetHiddenView, HiddenAssetOperations } from "./hidden-assets.js";

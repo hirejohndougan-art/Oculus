@@ -14,6 +14,7 @@ import {
   isSiteId,
   type OrganizationId,
   type RecordId,
+  isUserId,
   type SiteId,
   type UserId,
 } from "@oculus/core";
@@ -236,4 +237,77 @@ export async function showingsOfSite(
     here: entries(here.slice(0, MAX_SHOWINGS_LIST)),
     more: elsewhere.length > MAX_SHOWINGS_LIST || here.length > MAX_SHOWINGS_LIST,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Digital assets hidden from the public (T-132a, D-391; migration 0421),
+// kept here beside the other per-record public-visibility table so the
+// one-request start-up loads no extra module. A row in `hidden_assets`
+// means the asset's files are never served publicly (`public_record_files`
+// leaves them out), whether or not the asset itself is published; each
+// change is logged in `hidden_asset_events`. Nothing here decides who may
+// hide or show an asset: the service does.
+
+/** The writer's grants on 0421's tables (D-067 allow-list, roles.ts). */
+export const HIDDEN_ASSET_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Hidden by INSERT, shown again by DELETE; never changed (0421's trigger).
+    hidden_assets: Object.freeze(["INSERT", "DELETE"]),
+    // The change log: insert only (0421's guard).
+    hidden_asset_events: Object.freeze(["INSERT"]),
+  });
+
+/** The constraint 0421 raises for a record that isn't a digital asset. */
+export const HIDDEN_ASSET_NOT_ASSET = "hidden_assets_digital_asset";
+
+function ids(organizationId: OrganizationId, recordId: RecordId): void {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) {
+    throw new TypeError("not an ID");
+  }
+}
+
+/** Whether an asset is hidden from the public, and since when. */
+export async function readAssetHidden(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<{ readonly hidden: boolean; readonly hiddenAt?: string }> {
+  ids(organizationId, recordId);
+  const rows = await db.rows<{ hidden_at: string }>(sql`
+    SELECT to_char(hidden_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS hidden_at
+    FROM public.hidden_assets
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  const row = rows[0];
+  return row === undefined ? { hidden: false } : { hidden: true, hiddenAt: row.hidden_at };
+}
+
+/**
+ * Hides an asset from the public, or shows it again, and logs the change;
+ * nothing happens (and nothing is logged) when it is already so. Returns
+ * whether anything changed. Run in the caller's transaction, after its
+ * permission check and the record's lock.
+ */
+export async function writeAssetHidden(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  actor: UserId,
+  hidden: boolean,
+): Promise<boolean> {
+  ids(organizationId, recordId);
+  if (!isUserId(actor)) throw new TypeError("not an ID");
+  const changed = hidden
+    ? await tx.execute(sql`
+        INSERT INTO public.hidden_assets (organization_id, record_id, hidden_by)
+        VALUES (${organizationId}::uuid, ${recordId}::uuid, ${actor}::uuid)
+        ON CONFLICT (organization_id, record_id) DO NOTHING`)
+    : await tx.execute(sql`
+        DELETE FROM public.hidden_assets
+        WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  if (changed === 0) return false;
+  await tx.execute(sql`
+    INSERT INTO public.hidden_asset_events (organization_id, id, record_id, action, actor_id)
+    VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid,
+            ${hidden ? "hidden" : "shown"}, ${actor}::uuid)`);
+  return true;
 }

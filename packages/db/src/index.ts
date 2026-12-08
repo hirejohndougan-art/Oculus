@@ -1383,3 +1383,9 @@ export type { StoredRelationshipType } from "./record-checks.js";
 // Authority merges (T-138d1) and saved reports (T-143b) are subpaths,
 // `@oculus/db/authority-merges` and `@oculus/db/saved-reports`, loaded only
 // when used (one-request mode's start-up budget).
+export {
+  HIDDEN_ASSET_NOT_ASSET,
+  HIDDEN_ASSET_TABLE_PRIVILEGES,
+  readAssetHidden,
+  writeAssetHidden,
+} from "./record-site-showings.js";
