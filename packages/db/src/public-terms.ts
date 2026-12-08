@@ -63,6 +63,7 @@ import type { Database, Queryable } from "./client.js";
 import { sql } from "./sql.js";
 import { publicRecordIn } from "./workflow.js";
 import {
+  MAX_PUBLIC_PAGE_TEXT,
   MAX_SORT_FIELDS,
   publicSearchDocument,
   type PublicSearchDocument,
@@ -390,14 +391,41 @@ async function countIn(
       pictured.add(row.id);
       if (row.represents !== null) pictured.add(row.represents);
     }
+    // The text of pages staff marked public, of the files the site serves
+    // (T-117e, D-402): through 0430's public_page_texts, the public
+    // reader's own rule, for a shown asset and the item it represents. Same
+    // snapshot.
+    if (!(await remaining())) return tooSlow();
+    const pageTexts = new Map<string, string[]>();
+    const addText = (id: string, text: string): void => {
+      if (!shownDublinCore.has(id) || text === "") return;
+      const list = pageTexts.get(id) ?? [];
+      list.push(text);
+      pageTexts.set(id, list);
+    };
+    for (const row of await tx.rows<{ id: string; represents: string | null; text: string }>(sql`
+      SELECT a.id::text AS id, a.represents_id::text AS represents,
+             string_agg(p.text, E'\n' ORDER BY p.n) AS text
+      FROM public.records a
+      CROSS JOIN LATERAL public.public_page_texts(${organizationId}::uuid, ${siteId}::uuid, a.id,
+        ${MAX_PUBLIC_PAGE_TEXT}::integer) WITH ORDINALITY AS p(file_id, page, text, machine, n)
+      WHERE a.organization_id = ${organizationId}::uuid AND a.kind = 'digital_asset'
+        AND a.id = ANY (${shownIds}::uuid[])
+      GROUP BY a.id, a.represents_id`)) {
+      addText(row.id, row.text);
+      if (row.represents !== null) addText(row.represents, row.text);
+    }
     for (const [id, dublinCore] of shownDublinCore) {
-      // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
+      // Only what the public output shows (T-080d2, T-080d3): its Dublin
+      // Core, and the page text staff published (T-117e).
       const sortFields = sortKeys.get(id);
+      const pageText = pageTexts.get(id)?.join("\n").slice(0, MAX_PUBLIC_PAGE_TEXT);
       searchDocuments.set(
         id,
         publicSearchDocument(dublinCore, {
           hasImage: pictured.has(id),
           ...(sortFields === undefined ? {} : { sortFields }),
+          ...(pageText === undefined ? {} : { pageText }),
         }),
       );
     }

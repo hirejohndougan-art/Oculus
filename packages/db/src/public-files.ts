@@ -183,3 +183,61 @@ export async function readSharedScanFiles(
     });
   });
 }
+
+/** A page's text as the public may see it (T-117e, D-402). */
+export interface PublicPageText {
+  readonly fileId: string;
+  readonly page: number;
+  readonly text: string;
+  /** Read by a machine and not yet checked by a person: shown with "may contain mistakes". */
+  readonly machine: boolean;
+}
+
+/**
+ * The page text staff marked public of record `recordId`'s files public on
+ * `siteId` (0430's `public_page_texts`: the files `public_record_files`
+ * answers, found clean or stored with no scanner), in file and page order,
+ * at most `maxChars` characters in all. Through the public reader, one
+ * read-only statement under `timeLimitMs` (S-037). The caller has read the
+ * record's public output first, and shows only the pages of files it shows.
+ */
+export async function readPublicPageTexts(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+  options: { readonly maxChars: number; readonly timeLimitMs?: number },
+): Promise<readonly PublicPageText[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    return Object.freeze([]);
+  }
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS ||
+    !Number.isInteger(options.maxChars) ||
+    options.maxChars < 1 ||
+    options.maxChars > 1_000_000
+  ) {
+    throw new RangeError("Not a limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ file_id: string; page: number; text: string; machine: boolean }>(
+      sql`SELECT p.file_id::text AS file_id, p.page, p.text, p.machine
+          FROM public.public_page_texts(${organizationId}::uuid, ${siteId}::uuid,
+            ${recordId}::uuid, ${options.maxChars}::integer) AS p`,
+    );
+    return Object.freeze(
+      rows
+        .filter((r) => UUID.test(r.file_id) && typeof r.text === "string")
+        .map((r) =>
+          Object.freeze({ fileId: r.file_id, page: r.page, text: r.text, machine: r.machine }),
+        ),
+    );
+  });
+}

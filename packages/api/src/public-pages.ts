@@ -2467,6 +2467,7 @@ export function itemPage(
           </div>
           ${itemAside(dc, contact)}
         </div>
+        ${pageTextsHtml(view)}
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
         ${
@@ -2479,6 +2480,45 @@ export function itemPage(
     }),
     { script: hasScript },
   );
+}
+
+/**
+ * "Text of this page" (T-117e, D-402): the text of the shown files' pages
+ * staff published, each marked "Read by machine; may contain mistakes"
+ * while no person has checked it. Plain text, escaped; paragraphs and lines
+ * as the text has them.
+ */
+function pageTextsHtml(view: PublicItemView): SafeHtml | "" {
+  const texts = (view.pageTexts ?? []).filter((t) => t.text.trim() !== "");
+  if (texts.length === 0) return "";
+  const fileNumber = new Map(view.files.map((f, n) => [f.id, n + 1]));
+  const several = texts.length > 1;
+  return html`<section class="page-texts panel" aria-labelledby="item-page-text">
+    <h2 id="item-page-text">${several ? "Text of these pages" : "Text of this page"}</h2>
+    ${texts.map(
+      (t) =>
+        html`<section class="page-text">
+          ${
+            several
+              ? html`<h3>
+                  File
+                  ${String(fileNumber.get(t.fileId) ?? 1)}${t.page > 1 ? `, page ${String(t.page)}` : ""}
+                </h3>`
+              : ""
+          }
+          ${t.machine ? html`<p class="muted">Read by machine; may contain mistakes.</p>` : ""}
+          ${t.text
+            .split(/\n{2,}/)
+            .filter((p) => p.trim() !== "")
+            .map(
+              (p) =>
+                html`<p>
+                  ${p.split("\n").map((line, i) => (i === 0 ? html`${line}` : html`<br />${line}`))}
+                </p>`,
+            )}
+        </section>`,
+    )}
+  </section>`;
 }
 
 /** The site's contact page, when its menus link one (S-203, S-204): a path on the site. */
