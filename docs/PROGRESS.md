@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-07 18:20 CT — E4 — S-299, S-291 OAI-PMH set in every header and a set's deleted headers; removals without deadlock
+- Result: done (merged, not reviewed in Stage 3; both risky)
+- What changed: S-299: migration 0364 stores each OAI datestamp row's set (and the set it last left), worked out by the background pass; every shown header names its set once the collection is checked to be a set now; a set's list gives a deleted header to a record that left it, so incremental harvests of a set see it go. S-291: confirming a removal locks every active system manager's row in ID order first. Also fixed main's memberships test, which failed when a random ID held "35".
+- Decisions: D-345 (amends D-336); S-323 filed (needs John: keep deleted headers for records that moved to another set?)
+- Review: independent subagents: S-299 (fingerprints, a wrong test, a slow collection asked again: fixed); S-291 (safe)
+- Gate: full gate on autopilot/S-299 with main as of 16:59 CT: everything passed but two tests, both main's (storage's importer list, fixed on main since; the memberships test, fixed here); after merging main again: typecheck, format, lint, build, budgets (330 of 330), e2e (13 passed), audit, licences and the changed areas' tests (201) passed. Not re-run in full after main's later merges (no time in the run); baseline left at main's 9129.
+- Next: T-159b3 waits for T-143a; next ready in E4's sections after the claims of others
+
 ## 2026-12-07 18:01 CT — S1 — S-309 Sign-in rules: password only, an emailed code, or an authenticator app
 - Result: done (merged, not reviewed in Stage 3; risky)
 - What changed: core's `secondStepMethods` takes a list of `password`, `email`, `authenticator` (old words still read, never allowing the password alone); migration 0363 (built as 0337, then 0347 and 0357 as main moved) adds a `password` pass the database takes only while the stored rule allows it, read under a share lock in the promoting transaction, for people with no active factor; the sign-in, re-entry, people and System settings routes; Settings › Sign-in rules checkboxes with the plain warning; sign-in screens, re-entry form and person page; admin and staff guides. Merge 36d6bb1a.
