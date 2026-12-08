@@ -226,6 +226,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // The text on a file's pages (T-117a, D-384): saved and corrected; it
   // goes with its file (the cascade), never deleted on its own.
   file_texts: ["INSERT", "UPDATE"],
+  // Files whose text wants reading (T-117b, D-401): noted by the trigger on
+  // stored_files and by "Read the text", dropped or marked by the OCR pass.
+  file_text_wanted: ["INSERT", "UPDATE", "DELETE"],
+  // A site's OCR languages (T-117b, D-401): set and changed.
+  site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on
   // request; their visits added and removed; the change log insert only.
   researchers: ["INSERT", "UPDATE", "DELETE"],
@@ -926,6 +931,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_records_naming(uuid, uuid, uuid, integer, integer)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
+  // T-117e (D-402): the page text marked public of a record's public files.
+  "public.public_page_texts(uuid, uuid, uuid, integer)",
   // T-080a (D-147): a site's name, theme and logo for its public pages.
   "public.public_site_look(uuid, uuid)",
   // T-084d3 (D-161): one of a site's own pages, at its address.

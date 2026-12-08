@@ -6414,7 +6414,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(
       async () => (await import("./file-texts.js")).fileTextOperations(run),
-      ["fileTexts", "fileText", "saveFileText"],
+      [
+        "fileTexts",
+        "fileText",
+        "saveFileText",
+        "fileTextReading",
+        "readFileTextAgain",
+        "siteOcrLanguages",
+        "setSiteOcrLanguages",
+      ],
     ),
     // Reading-room researchers and their visits (T-198a, D-344).
     ...onDemand<ResearcherOperations>(
