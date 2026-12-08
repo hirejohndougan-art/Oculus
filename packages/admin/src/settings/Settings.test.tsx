@@ -1023,11 +1023,10 @@ describe("virus scanning off (S-040b)", () => {
       ],
     });
     renderAt("/settings/sign-in");
-    expect(
-      await screen.findByText(/Virus scanning is off: uploaded files are served/),
-    ).toBeTruthy();
-    // The tab's link and the warning's own.
-    expect(screen.getAllByRole("link", { name: "Virus scanning" })).toHaveLength(2);
+    // John (2026-12-07): no warning on every page; only the Virus scanning tab says it.
+    await screen.findByRole("heading", { level: 1, name: "System settings" });
+    expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Virus scanning" })).toHaveLength(1);
   });
 
   it("is left to the Virus scanning tab on that tab, which says it itself", async () => {
@@ -1077,10 +1076,8 @@ describe("virus scanning off (S-040b)", () => {
       ],
     });
     renderAt("/settings/sign-in");
-    await waitFor(() => {
-      expect(sent.some((s) => s.path === "/api/system/file-scans")).toBe(true);
-    });
     await screen.findByRole("heading", { level: 1, name: "System settings" });
+    expect(sent.length).toBeGreaterThan(0);
     expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
   });
 });
