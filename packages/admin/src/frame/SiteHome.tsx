@@ -21,6 +21,7 @@ import { UnfinishedWizards } from "../wizard/UnfinishedWizards";
 import { AddPerson } from "../wizard/AddPerson";
 import { AddItem } from "../wizard/AddItem";
 import { AddLoan } from "../wizard/AddLoan";
+import { AddTeamMember } from "../wizard/AddTeamMember";
 import { Reports } from "../reports/Reports";
 import { SetList, SetScreen } from "../sets/Sets";
 import { QuickCapture } from "../records/QuickCapture";
@@ -270,6 +271,23 @@ export function SiteAddLoan() {
     <SiteGuard
       render={(site) => (
         <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-team-member`: the "Add a team member" wizard (T-187). */
+export function SiteAddTeamMember() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <AddTeamMember
+          key={`${site.siteId}/${draft ?? "new"}`}
+          siteId={site.siteId}
+          draftId={draft}
+        />
       )}
     />
   );

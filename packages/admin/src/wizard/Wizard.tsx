@@ -245,7 +245,8 @@ export function Wizard<A>(props: WizardProps<A>) {
   const savedNote =
     saved === undefined ? null : (
       <Note tone="green">
-        Saved {saved.title} as {props.madeWhat ?? "a draft record"}.{" "}
+        Saved {saved.title}
+        {props.madeWhat === "" ? "" : ` as ${props.madeWhat ?? "a draft record"}`}.{" "}
         {saved.href === undefined ? null : <TextLink href={saved.href}>Open it</TextLink>}
       </Note>
     );
