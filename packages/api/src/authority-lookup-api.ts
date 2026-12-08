@@ -23,7 +23,7 @@
  *
  * **Off unless turned on** (`OCULUS_AUTHORITY_LOOKUPS=on`): the words typed
  * can themselves be private (a donor's name), so an organization chooses to
- * send them to the Library of Congress and Wikidata. While off, the sources
+ * send them to the Library of Congress, Wikidata, VIAF and USGS (S-250). While off, the sources
  * route says so and the look-up answers 404 `lookups_off`. Whether it
  * should be on by default is a question for John (S-251).
  */
