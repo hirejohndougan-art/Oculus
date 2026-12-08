@@ -13,8 +13,8 @@ import { isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The most pages one file lists. */
-export const MAX_FILE_TEXT_PAGES = 2000;
+/** The most pages one file lists: every page a file may have (the table's limit). */
+export const MAX_FILE_TEXT_PAGES = 10000;
 
 export interface StoredPageTextSummary {
   readonly fileId: string;
@@ -168,6 +168,8 @@ export async function saveFileText(
     const failure = error as { code?: unknown; constraint?: unknown } | null;
     if (failure?.constraint === "file_texts_person_kept") return { ok: false, code: "person_kept" };
     if (failure?.code === "23503") return { ok: false, code: "missing_file" };
+    // The version's ceiling (a million saves of one page): refused as a conflict, not a fault.
+    if (failure?.code === "23514") return { ok: false, code: "conflict" };
     throw error;
   }
 }

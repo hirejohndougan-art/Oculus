@@ -773,7 +773,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     file_scans_stamp: "e5965f15c201d566",
     file_store_epochs_stamp: "7b05b3043d09a3c4",
     file_store_fingerprint: "085f541794e43385",
-    file_texts_guard: "62afc2c113365caf",
+    file_texts_guard: "c2a238421cfa9578",
     gift_designations_guard: "f668e23b2716f0d6",
     gifts_after: "9e5dd3084bcfc30e",
     gifts_guard: "78d2b872e2e07deb",

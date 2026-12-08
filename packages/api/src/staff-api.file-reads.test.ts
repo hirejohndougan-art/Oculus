@@ -1774,9 +1774,15 @@ describe("the text on a file's pages (T-117a, D-384)", () => {
     });
     expect(byManager.status, byManager.text).toBe(200);
     expect(byManager.json.page).toMatchObject({ public: true, version: 3 });
-    // Left out, `public` stays as it was: a cataloger's correction keeps it published.
-    const kept = await send(page(1), {
+    // Changing published text changes what the public sees: a cataloger can't.
+    const byCatalogerAgain = await send(page(1), {
       as: "cataloger",
+      ...put({ text: { text: "Dear Sir,", languages: "eng" } }, { "if-match": '"v3"' }),
+    });
+    expect(byCatalogerAgain.status).toBe(403);
+    // Left out, `public` stays as it was: the manager's correction keeps it published.
+    const kept = await send(page(1), {
+      as: "manager",
       ...put({ text: { text: "Dear Sir,", languages: "eng" } }, { "if-match": '"v3"' }),
     });
     expect(kept.status, kept.text).toBe(200);
@@ -1845,6 +1851,42 @@ describe("the text on a file's pages (T-117a, D-384)", () => {
       w.db.execute(sql`UPDATE public.file_texts SET source = 'machine', engine = 'invented 1'
         WHERE organization_id = ${w.a}::uuid AND file_id = ${scan}::uuid AND page = 1`),
     ).rejects.toMatchObject({ constraint: "file_texts_person_kept" });
+    // Nor by a system writer keeping the person mark.
+    await expect(
+      w.db.execute(sql`UPDATE public.file_texts SET text = 'machine words', saved_by = 'system:ocr'
+        WHERE organization_id = ${w.a}::uuid AND file_id = ${scan}::uuid AND page = 1`),
+    ).rejects.toMatchObject({ constraint: "file_texts_person_kept" });
+    // A machine's new reading of public machine text is taken off the public side.
+    const other = await add(asset, makeJpeg(31, 41), "second page.jpg");
+    await w.db.execute(sql`INSERT INTO public.file_texts
+        (organization_id, file_id, page, text, source, languages, engine, confidence, public, saved_by)
+      VALUES (${w.a}::uuid, ${other}::uuid, 1, 'old words', 'machine', 'eng', 'invented 1', 80,
+              true, 'system:ocr')`);
+    await w.db.execute(sql`UPDATE public.file_texts SET text = 'new words'
+      WHERE organization_id = ${w.a}::uuid AND file_id = ${other}::uuid AND page = 1`);
+    const [read] = await w.db.rows<{ public: boolean; version: number }>(
+      sql`SELECT public, version FROM public.file_texts WHERE file_id = ${other}::uuid`,
+    );
+    expect(read).toEqual({ public: false, version: 2 });
+    // A long run of spaces is cleaned in linear time, not quadratic.
+    const started = Date.now();
+    const spaces = await send(`${fileUrl(asset, other, "text")}/1`, {
+      as: "cataloger",
+      ...put(
+        { text: { text: `${" ".repeat(90_000)}x`, languages: "eng" } },
+        { "if-match": '"v2"' },
+      ),
+    });
+    expect(spaces.status, spaces.text).toBe(200);
+    expect(Date.now() - started).toBeLessThan(2000);
+    const huge = await send(`${fileUrl(asset, other, "text")}/1`, {
+      as: "cataloger",
+      ...put(
+        { text: { text: `${" ".repeat(400_000)}x`, languages: "eng" } },
+        { "if-match": '"v3"' },
+      ),
+    });
+    expect(huge.status).toBe(422);
     const [row] = await w.db.rows<{ version: number; saved_at: string }>(
       sql`SELECT version FROM public.file_texts WHERE file_id = ${scan}::uuid AND page = 1`,
     );

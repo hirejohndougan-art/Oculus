@@ -132,14 +132,30 @@ export function pageLanguages(value: unknown): string | undefined {
  */
 export function cleanPageText(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  return value
+  const lines = value
     .normalize("NFC")
     .replace(/\r\n?/g, "\n")
     // Control characters are what this takes out (the table refuses them too).
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
-    .replace(/[ \t]+$/gm, "")
-    .replace(/^\n+|\n+$/g, "");
+    .split("\n")
+    .map(trimLineEnd);
+  // Blank lines at either end, counted by hand: a regex anchored at a line's
+  // end is quadratic on a long run of spaces (independent review).
+  let first = 0;
+  while (first < lines.length && lines[first] === "") first += 1;
+  let last = lines.length;
+  while (last > first && lines[last - 1] === "") last -= 1;
+  return lines.slice(first, last).join("\n");
+}
+
+/** A line without the spaces and tabs at its end, in one pass from the end. */
+function trimLineEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line.charCodeAt(end - 1) === 0x20 || line.charCodeAt(end - 1) === 0x09)) {
+    end -= 1;
+  }
+  return end === line.length ? line : line.slice(0, end);
 }
 
 function pageOf(value: unknown): number | undefined {
@@ -196,7 +212,11 @@ export function fileTextOperations(run: Runner): FileTextOperations {
     if (file === undefined) return UNKNOWN_FILE();
     if (want === "records.edit" && !may("records.edit")) return NOT_PERMITTED();
     if (!takesText(file.mediaType)) {
-      return refusal(["fileId"], "not_pages", "Only page images and PDFs have text.");
+      // A file that can't have text has none to read: as missing (404) on a
+      // read, and a problem with the request on a save.
+      return want === "records.view"
+        ? UNKNOWN_FILE()
+        : refusal(["fileId"], "not_pages", "Only page images and PDFs have text.");
     }
     return {
       recordId,
@@ -253,7 +273,10 @@ export function fileTextOperations(run: Runner): FileTextOperations {
             "A page's text is { text, languages, public }.",
           );
         }
-        const text = cleanPageText(own(input, "text"));
+        const raw = own(input, "text");
+        // Too long before cleaning is too long after: never clean a megabyte for nothing.
+        const text =
+          typeof raw === "string" && raw.length > 2 * MAX_PAGE_TEXT ? raw : cleanPageText(raw);
         if (text === undefined) return refusal(["text"], "invalid_text", "The text is a string.");
         if (text.length > MAX_PAGE_TEXT) {
           return refusal(
@@ -280,11 +303,14 @@ export function fileTextOperations(run: Runner): FileTextOperations {
         if ((before?.version ?? 0) !== expected) return CONFLICT();
         const wasPublic = before?.public ?? false;
         const makePublic = asked ?? wasPublic;
-        if (makePublic !== wasPublic && !found.mayPublish) {
+        // Publishing, taking off, and changing text already public all
+        // change what the public may see: each needs the permission to
+        // publish (independent review).
+        if ((makePublic !== wasPublic || wasPublic) && !found.mayPublish) {
           return refusal(
             ["public"],
             "not_permitted",
-            "Publishing a page's text, or taking it off, needs the permission to publish records.",
+            "Publishing a page's text, taking it off, or changing published text needs the permission to publish records.",
           );
         }
         const saved = await saveFileText(

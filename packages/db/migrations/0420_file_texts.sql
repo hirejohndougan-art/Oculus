@@ -14,9 +14,11 @@
 -- A page's text goes with its file (ON DELETE CASCADE). Who saved it last
 -- and when are stamped here, at the database's time; `version` counts saves.
 --
--- A machine's reading never replaces a person's: an UPDATE that sets
--- `source` to 'machine' over a row whose source is 'person' is refused by
--- the guard below, whatever the statement says.
+-- A machine's reading never replaces a person's: an UPDATE of a row whose
+-- source is 'person' that sets `source` to 'machine', or that a system
+-- writer makes, is refused by the guard below, whatever the statement says.
+-- And a machine's new reading of a page never stays public: the page is
+-- taken off until a person chooses again (D-033).
 
 CREATE TABLE public.file_texts (
   organization_id uuid NOT NULL REFERENCES public.organizations (id),
@@ -55,10 +57,17 @@ BEGIN
         USING ERRCODE = 'integrity_constraint_violation',
               CONSTRAINT = 'file_texts_same_page';
     END IF;
-    IF OLD.source = 'person' AND NEW.source = 'machine' THEN
+    -- Neither by marking it machine text nor by a system writer keeping the
+    -- person mark: Oculus's own jobs save as `system:<name>`.
+    IF OLD.source = 'person' AND (NEW.source = 'machine' OR NEW.saved_by LIKE 'system:%') THEN
       RAISE EXCEPTION 'A machine''s reading never replaces text a person wrote or checked.'
         USING ERRCODE = 'integrity_constraint_violation',
               CONSTRAINT = 'file_texts_person_kept';
+    END IF;
+    -- A machine's new reading is never public until a person chooses again
+    -- (D-033).
+    IF NEW.source = 'machine' AND NEW.text IS DISTINCT FROM OLD.text THEN
+      NEW.public := false;
     END IF;
     NEW.version := OLD.version + 1;
   ELSE

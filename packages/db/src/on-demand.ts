@@ -142,12 +142,7 @@ export {
   replaceFileTrack,
 } from "./recording-tracks.js";
 export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-tracks.js";
-export {
-  MAX_FILE_TEXT_PAGES,
-  readFileText,
-  readFileTexts,
-  saveFileText,
-} from "./file-texts.js";
+export { MAX_FILE_TEXT_PAGES, readFileText, readFileTexts, saveFileText } from "./file-texts.js";
 export type { PageTextToSave, StoredPageText, StoredPageTextSummary } from "./file-texts.js";
 export {
   MAX_GIFT_VERSIONS,
