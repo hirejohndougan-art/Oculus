@@ -177,7 +177,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         );
         // A person's text is never replaced by a machine's (D-384).
         if (before?.source === "person") continue;
-        if (before !== undefined && before.text === page.text) continue;
+        if (before?.text === page.text) continue;
         const done = await saveFileText(
           tx,
           {

@@ -103,7 +103,7 @@ function run(
       },
       (error, stdout, stderr) => {
         if (error === null) resolve({ stdout, stderr });
-        else reject(error);
+        else reject(error instanceof Error ? error : new Error("failed"));
       },
     );
   });
