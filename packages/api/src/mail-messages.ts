@@ -46,7 +46,8 @@ export type MailKind =
   | "deed_copy"
   | "membership_reminder"
   | "update_rolled_back"
-  | "update_job_stopped";
+  | "update_job_stopped"
+  | "system_manager_notice";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -554,6 +555,8 @@ export function renderDeedFormLink(
 export interface TwoStepChangedMailInput {
   readonly email: string;
   readonly changedAt: string;
+  /** A move to an app (the default), or a set-up from the account (S-318, D-380). */
+  readonly change?: "move" | "set_up";
 }
 
 /**
@@ -563,6 +566,26 @@ export interface TwoStepChangedMailInput {
 export function renderTwoStepChanged(input: TwoStepChangedMailInput, origin: string): RenderedMail {
   const to = checkAddress(input.email);
   const at = checkExpiry(input.changedAt);
+  if (input.change === "set_up") {
+    // S-318 (D-380): set up from the signed-in account.
+    return build(
+      "two_step_changed",
+      to,
+      "Two-step sign-in was set up for your Oculus account",
+      [
+        {
+          text: `At ${expiryText(at)}, two-step sign-in was set up for the Oculus account that uses this email address, from a signed-in session. From now on it signs in with its password and a code, and every other session of the account was signed out.`,
+        },
+        { text: "If that was you, there is nothing more to do. Sign in here:" },
+        { link: `${origin}/sign-in` },
+        {
+          text: "If it wasn't you, tell your administrator at once: they can reset your two-step sign-in.",
+        },
+      ],
+      [],
+      at + NOTICE_LIFE_MS,
+    );
+  }
   return build(
     "two_step_changed",
     to,
@@ -884,5 +907,61 @@ export function renderMembershipReminder(input: MembershipReminderMailInput): Re
     parts,
     [],
     Date.now() + 7 * 24 * 60 * 60 * 1000,
+  );
+}
+
+/** What `renderSystemManagerNotice` needs (S-290, D-388). */
+export interface SystemManagerNoticeMailInput {
+  /** An active system manager's address. */
+  readonly email: string;
+  /** What happened. */
+  readonly what: "grant_asked" | "made" | "removal_asked";
+  /** The person it is about, by name. */
+  readonly subjectName: string;
+  /** The system manager who did it, by name. */
+  readonly byName: string;
+  /** For `removal_asked`: demote or disable. */
+  readonly action?: "demote" | "disable";
+  readonly at: string;
+}
+
+/**
+ * The notice to every active system manager when one is made, asked to be
+ * made, or asked to be demoted or disabled (S-290; John, 2026-12-07): who
+ * and by whom, no link but the admin's own.
+ */
+export function renderSystemManagerNotice(
+  input: SystemManagerNoticeMailInput,
+  origin: string,
+): RenderedMail {
+  const to = checkAddress(input.email);
+  const at = checkExpiry(input.at);
+  const subject = checkName(input.subjectName);
+  const by = checkName(input.byName);
+  let title: string;
+  let what: string;
+  if (input.what === "made") {
+    title = "Someone was made an Oculus system manager";
+    what = `At ${expiryText(at)}, ${by} made ${subject} a system manager. A system manager manages every organization, person and setting on the server.`;
+  } else if (input.what === "grant_asked") {
+    title = "A system manager asked to make someone a system manager";
+    what = `At ${expiryText(at)}, ${by} asked to make ${subject} a system manager. Nothing changes until another system manager confirms it from ${subject}'s page in People, within seven days.`;
+  } else {
+    title = "A system manager asked to remove a system manager";
+    what = `At ${expiryText(at)}, ${by} asked to ${input.action === "disable" ? "disable the account of" : "stop"} ${subject}${input.action === "disable" ? "" : " being a system manager"}. Nothing changes until another system manager confirms it from ${subject}'s page in People, within seven days.`;
+  }
+  return build(
+    "system_manager_notice",
+    to,
+    title,
+    [
+      { text: what },
+      {
+        text: "If you didn't expect this, check it with the other system managers, and cancel an open request from the person's page in People.",
+      },
+      { link: `${origin}/sign-in` },
+    ],
+    [],
+    at + NOTICE_LIFE_MS,
   );
 }

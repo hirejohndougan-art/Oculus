@@ -78,6 +78,20 @@ export interface PeopleApiOptions {
   readonly deliverEnrolment?: EnrolmentDelivery;
   /** Sends a password reset link (D-078). Without it, 503. */
   readonly deliverReset?: PasswordResetDelivery;
+  /**
+   * Tells every active system manager (S-290, D-388) when one is made, or
+   * asked to be made, demoted or disabled. Never awaited; what it rejects
+   * with is dropped. Without it, nothing is sent.
+   */
+  readonly notifySystemManagers?: (notice: SystemManagerNotice) => Promise<void>;
+}
+
+/** What `notifySystemManagers` is told: IDs only; the server reads names and addresses. */
+export interface SystemManagerNotice {
+  readonly what: "grant_asked" | "made" | "removal_asked";
+  readonly subjectId: string;
+  readonly byId: string;
+  readonly action?: "demote" | "disable";
 }
 
 interface Shared {
@@ -117,6 +131,9 @@ const WITH_ISSUES: Readonly<Record<string, number>> = {
   cannot_remove: 409,
   removal_closed: 409,
   second_manager_required: 409,
+  // S-290 (D-388).
+  ask_another_system_manager: 409,
+  no_second_system_manager: 409,
   already_member: 409,
   already_granted: 409,
   whole_catalog_only: 422,
@@ -179,6 +196,17 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
     ok: (value: T) => unknown,
   ): unknown {
     return result.ok ? ok(result.value) : peopleRefused(result, reply, log);
+  }
+
+  /** S-290: tells every active system manager, never awaited, failures dropped. */
+  function notify(notice: SystemManagerNotice): void {
+    const send = options.notifySystemManagers;
+    if (send === undefined || !notice.byId.startsWith("user:")) return;
+    try {
+      send({ ...notice, byId: notice.byId.slice("user:".length) }).catch(() => undefined);
+    } catch {
+      // A notice never stops the change it tells of.
+    }
   }
 
   /** The context of a change: the session's token too, for the re-entry checks. */
@@ -295,9 +323,46 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
           },
           options.keys,
         );
+        if (result.ok)
+          notify({ what: "made", subjectId: result.value.userId, byId: context.actor });
         return answer(result, reply, (value) => value);
       }),
     },
+    {
+      // Asks for the person to be made a system manager (S-290, D-388):
+      // `{ "confirm": true }`, while another system manager exists; a
+      // different one confirms it by making them one (above).
+      method: "POST",
+      path: "/api/people/:id/system-manager-request",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["confirm"], reply);
+        if (extra) return extra;
+        const subjectId = userId(request);
+        const result = await service.askSystemManagerGrant(
+          changeContext(request, context),
+          subjectId,
+          { confirm: body.confirm },
+        );
+        if (result.ok && typeof subjectId === "string") {
+          notify({ what: "grant_asked", subjectId, byId: context.actor });
+        }
+        return answer(result, reply, (value) => {
+          reply.status(201);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system-manager-requests",
+      handler: signedIn("read", false, async (_request, reply, { context }) =>
+        answer(await service.listSystemManagerGrants(context), reply, (value) => value),
+      ),
+    },
+    accountRoute("/api/system-manager-requests/:id/cancel", (request, context) =>
+      service.cancelSystemManagerGrant(context, request.params.id ?? ""),
+    ),
     {
       // Asks for a system manager to be demoted or disabled (T-150b, D-330).
       method: "POST",
@@ -306,11 +371,19 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
         const body = objectBody(request);
         const extra = onlyKeys(body, ["action", "confirm"], reply);
         if (extra) return extra;
+        const subjectId = userId(request);
         const result = await service.askSystemManagerRemoval(
           changeContext(request, context),
-          userId(request),
+          subjectId,
           { action: body.action, confirm: body.confirm },
         );
+        if (
+          result.ok &&
+          typeof subjectId === "string" &&
+          (body.action === "demote" || body.action === "disable")
+        ) {
+          notify({ what: "removal_asked", subjectId, byId: context.actor, action: body.action });
+        }
         return answer(result, reply, (value) => {
           reply.status(201);
           return value;

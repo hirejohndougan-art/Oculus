@@ -126,6 +126,7 @@ import { scannerFromEnv } from "./file-scanning.js";
 import { originsFromEnv } from "./origin.js";
 import { isProduction } from "./environment.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
+import type { SystemManagerNotice } from "./people-api.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
 import {
@@ -1118,6 +1119,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         // D-085: the mailer feeds every people route that sends mail.
         ...(deliverInvitation === undefined ? {} : { deliverInvitation }),
         ...(deliverEnrolment === undefined ? {} : { deliverEnrolment }),
+        // S-290 (D-388): every active system manager hears when one is made
+        // or asked to be made or removed.
+        ...(mailer === undefined
+          ? {}
+          : {
+              notifySystemManagers: (notice: SystemManagerNotice) =>
+                notifySystemManagers(options.db, mailer.deliverSystemManagerNotice, notice),
+            }),
       },
       ...(updates === null
         ? {}
@@ -1593,6 +1602,29 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 const HOST_CHECK_MAX_AGE_S = 86_400;
 
 /** The active system managers' addresses (S-168's notice). */
+/** S-290: the notice to every active system manager, by the names the database holds. */
+async function notifySystemManagers(
+  db: Database,
+  deliver: Mailer["deliverSystemManagerNotice"],
+  notice: SystemManagerNotice,
+): Promise<void> {
+  const names = await db.rows<{ id: string; display_name: string }>(sql`
+    SELECT id::text AS id, display_name FROM public.users
+    WHERE id = ANY(${[notice.subjectId, notice.byId]}::uuid[])`);
+  const nameOf = (id: string) => names.find((n) => n.id === id)?.display_name ?? "";
+  const at = new Date().toISOString();
+  for (const email of await systemManagerEmails(db)) {
+    await deliver({
+      email,
+      what: notice.what,
+      subjectName: nameOf(notice.subjectId),
+      byName: nameOf(notice.byId),
+      ...(notice.action === undefined ? {} : { action: notice.action }),
+      at,
+    }).catch(() => undefined);
+  }
+}
+
 async function systemManagerEmails(db: Database): Promise<string[]> {
   const rows = await db.rows<{ email: string }>(sql`
     SELECT email FROM public.users WHERE system_admin AND disabled_at IS NULL`);

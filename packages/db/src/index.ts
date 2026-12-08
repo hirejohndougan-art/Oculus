@@ -1373,12 +1373,17 @@ export {
 export {
   REMOVAL_ACTIONS,
   REMOVAL_OPEN_DAYS,
+  anotherSystemManager,
+  insertGrantRequest,
+  cancelGrantRequest,
+  listOpenGrantRequests,
+  systemManagerAddresses,
   SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES,
   cancelRemovalRequest,
   insertRemovalRequest,
   listOpenRemovals,
 } from "./people.js";
-export type { OpenRemoval, RemovalAction } from "./people.js";
+export type { OpenGrantRequest, OpenRemoval, RemovalAction } from "./people.js";
 
 export {
   readRelationshipTypes,

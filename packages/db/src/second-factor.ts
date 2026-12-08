@@ -2433,6 +2433,8 @@ export interface TwoStepChangedMessage {
   readonly email: string;
   /** When it changed (core's ISO form). */
   readonly changedAt: string;
+  /** What changed: a move to an app (the default), or a set-up from the account (S-318). */
+  readonly change?: "move" | "set_up";
 }
 
 /** Sends that notice (the mailer's `deliverTwoStepChanged`). Not awaited by the routes; what it rejects with is dropped. */
@@ -3228,6 +3230,24 @@ export async function makeSystemManagerWithSecondStep(
         "Your two-step sign-in came from an emailed code, so a system manager who uses an authenticator app must do this, or reset yours first so that you set up an app of your own.",
       );
     }
+    // S-290 (D-388, 0423): while another active system manager exists, this
+    // confirms an open request a different one asked for; without one, ask.
+    const second = await grantRequestFor(db, admin.user_id, targetUserId);
+    if (second === "ask") {
+      return refused(
+        "ask_another_system_manager",
+        "While there is another system manager, one asks to make someone a system manager and another confirms it. Ask, and another system manager confirms it from this page.",
+      );
+    }
+    if (second === "own_request") {
+      return refused("not_permitted", "Another system manager must confirm a request you made.");
+    }
+    if (second === "too_new") {
+      return refused(
+        "not_permitted",
+        "Only someone who was a system manager for a week before this was asked for may confirm it.",
+      );
+    }
     const factor = await liveFactor(db, admin.user_id);
     if (factor?.state !== "active") {
       return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
@@ -3248,6 +3268,15 @@ export async function makeSystemManagerWithSecondStep(
           SELECT 1 FROM public.users
           WHERE id = ${targetUserId}::uuid AND NOT system_admin AND disabled_at IS NULL`);
         if (made.length === 0) throw new NotMadeSystemManager();
+        if (second !== "alone") {
+          const confirmed = await tx.rows(sql`
+            UPDATE public.system_manager_grant_requests
+            SET confirmed_by = ${admin.user_id}::uuid, confirmed_at = now()
+            WHERE id = ${second.requestId}::uuid
+              AND confirmed_at IS NULL AND cancelled_at IS NULL
+            RETURNING 1`);
+          if (confirmed.length === 0) throw new RemovalClosed();
+        }
         await tx.execute(sql`
           INSERT INTO public.system_manager_grants (id, user_id, granted_by)
           VALUES (${randomUUID()}::uuid, ${targetUserId}::uuid, ${admin.user_id}::uuid)`);
@@ -3270,6 +3299,34 @@ export async function makeSystemManagerWithSecondStep(
     return { ok: true, value: Object.freeze({ userId: targetUserId }) };
   } catch (error) {
     if (error instanceof NotAMember) return refused("unknown_user", "There is no such user.");
+    if (error instanceof RemovalClosed) {
+      return refused(
+        "removal_closed",
+        "This request was confirmed, cancelled or is more than seven days old.",
+      );
+    }
+    const second = constraintOf(error);
+    if (second === "system_manager_grants_second") {
+      return refused(
+        "ask_another_system_manager",
+        "While there is another system manager, one asks to make someone a system manager and another confirms it.",
+      );
+    }
+    if (
+      second === "system_manager_grant_requests_expired" ||
+      second === "system_manager_grant_requests_asker_gone"
+    ) {
+      return refused(
+        "removal_closed",
+        "This request is more than seven days old, or the system manager who asked no longer is one.",
+      );
+    }
+    if (second === "system_manager_grant_requests_confirmer") {
+      return refused(
+        "reauthentication_required",
+        "Enter your password and code again to make a system manager.",
+      );
+    }
     const lost = constraintOf(error);
     if (lost === "system_manager_grants_subject") {
       return refused(
@@ -3301,6 +3358,40 @@ export async function makeSystemManagerWithSecondStep(
 
 /** Thrown inside the transaction: the person is already one, or disabled. */
 class NotMadeSystemManager extends Error {}
+
+/**
+ * S-290 (D-388): how `makerId` may make `targetId` a system manager now:
+ * `alone` while no other active system manager exists; otherwise by
+ * confirming the open request about them (`{ requestId }`), which someone
+ * else asked for (`own_request`) at least a week after the maker became
+ * one (`too_new`, as 0339's confirmer), or `ask` when none is open. The
+ * database checks it again (0423).
+ */
+async function grantRequestFor(
+  q: Queryable,
+  makerId: UserId,
+  targetId: UserId,
+): Promise<"alone" | "ask" | "own_request" | "too_new" | { readonly requestId: string }> {
+  const others = await q.rows<{ other: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM public.users
+                   WHERE system_admin AND disabled_at IS NULL AND id <> ${makerId}::uuid) AS other`);
+  if (others[0]?.other !== true) return "alone";
+  const rows = await q.rows<{ id: string; requested_by: UserId; settled: boolean }>(sql`
+    SELECT r.id::text AS id, r.requested_by::text AS requested_by,
+           (u.bootstrap OR NOT EXISTS (
+             SELECT 1 FROM public.system_manager_grants g
+             WHERE g.user_id = u.id AND g.granted_at > r.requested_at - interval '7 days'))
+             AS settled
+    FROM public.system_manager_grant_requests r, public.users u
+    WHERE r.user_id = ${targetId}::uuid AND u.id = ${makerId}::uuid
+      AND r.confirmed_at IS NULL AND r.cancelled_at IS NULL
+      AND r.requested_at > now() - interval '7 days'`);
+  const open = rows[0];
+  if (open === undefined) return "ask";
+  if (open.requested_by === makerId) return "own_request";
+  if (!open.settled) return "too_new";
+  return { requestId: open.id };
+}
 
 // ---------------------------------------------------------------------------
 // Removing a system manager (T-150b, D-330)

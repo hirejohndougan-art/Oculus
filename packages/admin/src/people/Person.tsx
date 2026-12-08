@@ -26,6 +26,8 @@ type Open =
   | "password"
   | "make-manager"
   | "remove-manager"
+  | "ask-manager"
+  | `cancel-grant:${string}`
   | `revoke:${string}`
   | `confirm:${string}`
   | `cancel:${string}`;
@@ -35,6 +37,16 @@ interface Removal {
   readonly id: string;
   readonly userId: string;
   readonly action: "demote" | "disable";
+  readonly requestedBy: string;
+  readonly requestedByName: string;
+  readonly requestedAt: string;
+  readonly expiresAt: string;
+}
+
+/** An open request to make someone a system manager (S-290, D-388). */
+interface GrantRequest {
+  readonly id: string;
+  readonly userId: string;
   readonly requestedBy: string;
   readonly requestedByName: string;
   readonly requestedAt: string;
@@ -75,6 +87,16 @@ export function Person() {
     queryKey: ["system-manager-removals"],
     queryFn: async () =>
       (await api<{ removals: Removal[] }>("/api/system-manager-removals")).removals,
+    enabled: me.systemAdmin,
+  });
+  // S-290 (D-388): open requests to make someone a system manager, and
+  // whether making one takes a second system manager now.
+  const grants = useQuery({
+    queryKey: ["system-manager-requests"],
+    queryFn: async () =>
+      await api<{ requests: GrantRequest[]; secondNeeded: boolean }>(
+        "/api/system-manager-requests",
+      ),
     enabled: me.systemAdmin,
   });
 
@@ -624,6 +646,62 @@ export function Person() {
                 </div>
               );
             })}
+          {person.systemAdmin === true
+            ? null
+            : (grants.data?.requests ?? [])
+                .filter((g) => g.userId === person.userId)
+                .map((g) => (
+                  <div key={g.id}>
+                    <Note tone="amber">
+                      {g.requestedByName} asked {when(g.requestedAt)} to make them a system manager.
+                      It waits for another system manager to confirm it, until {when(g.expiresAt)}.
+                    </Note>
+                    <div className={styles.actions}>
+                      {g.requestedBy === me.userId ? null : (
+                        <Button
+                          variant="secondary"
+                          onPress={() => {
+                            setAdminCode("");
+                            setOpen("make-manager");
+                          }}
+                        >
+                          Confirm…
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        onPress={() => {
+                          setOpen(`cancel-grant:${g.id}`);
+                        }}
+                      >
+                        Cancel the request…
+                      </Button>
+                    </div>
+                    {open === `cancel-grant:${g.id}` ? (
+                      <Confirm
+                        id={`cancel-grant-${g.id}`}
+                        title="Cancel this request?"
+                        confirmLabel="Cancel the request"
+                        isDisabled={busy}
+                        onCancel={() => {
+                          setOpen(undefined);
+                        }}
+                        onConfirm={() =>
+                          void act(async () => {
+                            await api(
+                              `/api/system-manager-requests/${encodeURIComponent(g.id)}/cancel`,
+                              { body: {} },
+                            );
+                            await queries.invalidateQueries({
+                              queryKey: ["system-manager-requests"],
+                            });
+                            return "The request is cancelled. Nothing changed.";
+                          })
+                        }
+                      />
+                    ) : null}
+                  </div>
+                ))}
           <div className={styles.actions}>
             {person.systemAdmin === true ? (
               <Button
@@ -635,7 +713,18 @@ export function Person() {
               >
                 Ask to demote or disable…
               </Button>
-            ) : person.disabled === true ? null : (
+            ) : person.disabled === true ? null : grants.data?.secondNeeded === true ? (
+              grants.data.requests.some((g) => g.userId === person.userId) ? null : (
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setOpen("ask-manager");
+                  }}
+                >
+                  Ask to make a system manager…
+                </Button>
+              )
+            ) : (
               <Button
                 variant="secondary"
                 onPress={() => {
@@ -647,6 +736,29 @@ export function Person() {
               </Button>
             )}
           </div>
+          {open === "ask-manager" ? (
+            <Confirm
+              id="ask-manager"
+              title="Ask another system manager to confirm?"
+              confirmLabel="Ask"
+              isDisabled={busy}
+              onCancel={() => {
+                setOpen(undefined);
+              }}
+              onConfirm={() =>
+                void act(async () => {
+                  await api(`${path}/system-manager-request`, { body: { confirm: true } });
+                  await queries.invalidateQueries({ queryKey: ["system-manager-requests"] });
+                  return "Asked. Another system manager confirms it from this page within seven days, and every system manager is told by email.";
+                })
+              }
+            >
+              <p>
+                They would manage every organization, person and setting on this server. While there
+                is more than one system manager, one asks and another confirms.
+              </p>
+            </Confirm>
+          ) : null}
           {open === "make-manager" ? (
             <Confirm
               id="make-manager"
@@ -662,6 +774,7 @@ export function Person() {
                     body: { confirm: true, ...codeBody(adminCode) },
                   });
                   setAdminCode("");
+                  await queries.invalidateQueries({ queryKey: ["system-manager-requests"] });
                   return "They are a system manager now. They are signed out, and sign in again as one.";
                 })
               }
@@ -800,6 +913,10 @@ function describe(error: unknown): string {
       return "That request was confirmed, cancelled or is more than a week old. Reload the page.";
     case "second_manager_required":
       return "Another system manager must confirm disabling a system manager.";
+    case "ask_another_system_manager":
+      return "While there is another system manager, one asks to make someone a system manager and another confirms it.";
+    case "no_second_system_manager":
+      return "You are the only system manager, so you make them one yourself, with your code.";
     case "cannot_remove":
       return "The first account is always a system manager.";
     case "already_granted":

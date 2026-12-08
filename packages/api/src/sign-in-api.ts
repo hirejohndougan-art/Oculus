@@ -1088,7 +1088,11 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         // The notice, after the commit, never awaited and never with a code.
         if (options.deliverTwoStepChanged !== undefined && done.email !== "") {
           options
-            .deliverTwoStepChanged({ email: done.email, changedAt: new Date().toISOString() })
+            .deliverTwoStepChanged({
+              email: done.email,
+              changedAt: new Date().toISOString(),
+              change: "set_up",
+            })
             .catch(() => undefined);
         }
         return { recoveryCodes: done.recoveryCodes, method: done.method, ended: done.ended };

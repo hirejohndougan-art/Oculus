@@ -482,6 +482,9 @@ export const PEOPLE_EVENT_KINDS = Object.freeze([
   "system_manager_removal_asked",
   "system_manager_removal_cancelled",
   "system_manager_demoted",
+  // S-290 (D-388): a request to make a system manager asked for or cancelled.
+  "system_manager_grant_asked",
+  "system_manager_grant_cancelled",
 ] as const);
 
 export type PeopleEventKind = (typeof PEOPLE_EVENT_KINDS)[number];
@@ -1938,7 +1941,11 @@ export async function readAuditTrail(
 
 /** What the writer needs on 0339's table, beyond SELECT: asked, then confirmed or cancelled once. */
 export const SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({ system_manager_removals: Object.freeze(["INSERT", "UPDATE"]) });
+  Object.freeze({
+    system_manager_removals: Object.freeze(["INSERT", "UPDATE"]),
+    // S-290 (0423): requests to make a system manager, asked then confirmed or cancelled once.
+    system_manager_grant_requests: Object.freeze(["INSERT", "UPDATE"]),
+  });
 
 /** How long a request stays open (0339). */
 export const REMOVAL_OPEN_DAYS = 7;
@@ -2069,6 +2076,130 @@ export async function listOpenRemovals(q: Queryable): Promise<readonly OpenRemov
       }),
     ),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Requests to make a system manager (S-290, D-388; migration 0423). While
+// another active system manager than the maker exists, one asks and a
+// different one confirms (`makeSystemManagerWithSecondStep` confirms the
+// open request in the transaction that makes them one); the only active
+// system manager still makes a second alone.
+
+export interface OpenGrantRequest {
+  readonly id: string;
+  readonly userId: UserId;
+  readonly userName: string;
+  readonly userEmail: string;
+  readonly requestedBy: UserId;
+  readonly requestedByName: string;
+  readonly requestedAt: string;
+  readonly expiresAt: string;
+}
+
+/** Whether an active system manager other than `userId` exists (then making one takes two). */
+export async function anotherSystemManager(q: Queryable, userId: UserId): Promise<boolean> {
+  const rows = await q.rows<{ other: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM public.users
+                   WHERE system_admin AND disabled_at IS NULL AND id <> ${userId}::uuid) AS other`);
+  return rows[0]?.other === true;
+}
+
+/** Asks for `userId` to be made a system manager; `already_asked` while one is open. */
+export async function insertGrantRequest(
+  tx: Queryable,
+  requestedBy: UserId,
+  userId: UserId,
+): Promise<Validated<{ readonly id: string }>> {
+  const id = randomUUID();
+  try {
+    await tx.execute(sql`
+      INSERT INTO public.system_manager_grant_requests (id, user_id, requested_by)
+      VALUES (${id}::uuid, ${userId}::uuid, ${requestedBy}::uuid)`);
+    return { ok: true, value: Object.freeze({ id }) };
+  } catch (error) {
+    const lost = constraintOf(error);
+    if (lost === "system_manager_grant_requests_open") {
+      return removalRefused(
+        "already_asked",
+        "This has been asked for already and waits for a confirmation.",
+      );
+    }
+    if (lost === "system_manager_grant_requests_subject") {
+      return removalRefused(
+        "cannot_make_system_manager",
+        "Only an active account that isn't a system manager yet can be made one.",
+      );
+    }
+    if (lost === "system_manager_grant_requests_by") {
+      return removalRefused("not_permitted", "Only an active system manager may ask for this.");
+    }
+    throw error;
+  }
+}
+
+/** Cancels an open request to make a system manager; `unknown_removal` when there is none. */
+export async function cancelGrantRequest(
+  tx: Queryable,
+  requestId: string,
+  cancelledBy: UserId,
+): Promise<Validated<{ readonly userId: UserId }>> {
+  if (!isUserId(requestId)) return removalRefused("unknown_removal", "There is no such request.");
+  const rows = await tx.rows<{ user_id: UserId }>(sql`
+    UPDATE public.system_manager_grant_requests
+    SET cancelled_by = ${cancelledBy}::uuid, cancelled_at = now()
+    WHERE id = ${requestId}::uuid AND confirmed_at IS NULL AND cancelled_at IS NULL
+    RETURNING user_id::text AS user_id`);
+  const row = rows[0];
+  if (row === undefined) return removalRefused("unknown_removal", "There is no such open request.");
+  return { ok: true, value: Object.freeze({ userId: row.user_id }) };
+}
+
+/** The open requests to make a system manager, oldest first (at most 100). */
+export async function listOpenGrantRequests(q: Queryable): Promise<readonly OpenGrantRequest[]> {
+  const rows = await q.rows<{
+    id: string;
+    user_id: UserId;
+    user_name: string;
+    user_email: string;
+    requested_by: UserId;
+    requested_by_name: string;
+    requested_at: string;
+    expires_at: string;
+  }>(sql`
+    SELECT r.id::text AS id, r.user_id::text AS user_id, u.display_name AS user_name,
+           u.email AS user_email, r.requested_by::text AS requested_by,
+           a.display_name AS requested_by_name,
+           to_char(r.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS requested_at,
+           to_char((r.requested_at + make_interval(days => ${REMOVAL_OPEN_DAYS}))
+                   AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at
+    FROM public.system_manager_grant_requests r
+    JOIN public.users u ON u.id = r.user_id
+    JOIN public.users a ON a.id = r.requested_by
+    WHERE r.confirmed_at IS NULL AND r.cancelled_at IS NULL
+      AND r.requested_at > now() - make_interval(days => ${REMOVAL_OPEN_DAYS})
+    ORDER BY r.requested_at, r.id
+    LIMIT 100`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        id: r.id,
+        userId: r.user_id,
+        userName: r.user_name,
+        userEmail: r.user_email,
+        requestedBy: r.requested_by,
+        requestedByName: r.requested_by_name,
+        requestedAt: r.requested_at,
+        expiresAt: r.expires_at,
+      }),
+    ),
+  );
+}
+
+/** The addresses of every active system manager, for S-290's notices. */
+export async function systemManagerAddresses(q: Queryable): Promise<readonly string[]> {
+  const rows = await q.rows<{ email: string }>(sql`
+    SELECT email FROM public.users WHERE system_admin AND disabled_at IS NULL ORDER BY email`);
+  return Object.freeze(rows.map((r) => r.email));
 }
 
 // ---------------------------------------------------------------------------

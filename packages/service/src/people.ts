@@ -87,6 +87,11 @@ import {
   cancelRemovalRequest,
   insertRemovalRequest,
   listOpenRemovals,
+  anotherSystemManager,
+  insertGrantRequest,
+  cancelGrantRequest,
+  listOpenGrantRequests,
+  type OpenGrantRequest,
   type ConfirmedRemoval,
   type OpenRemoval,
   databaseNow,
@@ -248,6 +253,33 @@ export interface PeopleOperations {
     input: { readonly code?: string; readonly recoveryCode?: string; readonly source: string },
     keys: SecretKeyring,
   ): Promise<ServiceResult<ConfirmedRemoval>>;
+  /**
+   * Asks for a member of the organization to be made a system manager
+   * (S-290, D-388): system managers only, with a recent re-entry and
+   * `confirm: true`, while another system manager exists. Nothing changes
+   * until a different system manager makes them one (`makeSystemManager`,
+   * which confirms it). A line in the change log.
+   */
+  askSystemManagerGrant(
+    context: PeopleContext,
+    userId: unknown,
+    input: { readonly confirm: unknown },
+  ): Promise<ServiceResult<{ readonly requestId: string }>>;
+  /**
+   * The open requests to make a system manager, and whether making one
+   * takes two now (another system manager than the viewer exists).
+   */
+  listSystemManagerGrants(context: ServiceContext): Promise<
+    ServiceResult<{
+      readonly requests: readonly OpenGrantRequest[];
+      readonly secondNeeded: boolean;
+    }>
+  >;
+  /** Cancels an open request to make a system manager; a line in the change log. */
+  cancelSystemManagerGrant(
+    context: PeopleContext,
+    requestId: unknown,
+  ): Promise<ServiceResult<{ readonly cancelled: true }>>;
   /** `grantRole` with a recent re-entry and a line in the change log. */
   grantPersonRole(context: PeopleContext, request: unknown): Promise<ServiceResult<RoleAssignment>>;
   /** `revokeRole` with a recent re-entry and a line in the change log. */
@@ -867,6 +899,92 @@ export function peopleOperations(
           kind: "system_manager_removal_asked",
         });
         return { ok: true, value: Object.freeze({ removalId: asked.value.id }) };
+      });
+    },
+
+    async askSystemManagerGrant(context, userId, input) {
+      if (input.confirm !== true) {
+        return refusal(
+          ["confirm"],
+          "confirmation_required",
+          "Confirm that this person should manage every organization and setting.",
+        );
+      }
+      return run("askSystemManagerGrant", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        const member = await visibleMember(tx, who.organizationId, viewer.value, userId);
+        if (member === undefined) return unknownPerson();
+        if (member.systemAdmin) {
+          return refusal(
+            ["userId"],
+            "already_system_manager",
+            "This person is a system manager already.",
+          );
+        }
+        const stale = await notRecent<{ readonly requestId: string }>(tx, context, who);
+        if (stale) return stale;
+        if (!(await anotherSystemManager(tx, viewer.value.userId))) {
+          return refusal(
+            ["userId"],
+            "no_second_system_manager",
+            "You are the only system manager, so you make them one yourself, with your code.",
+          );
+        }
+        const asked = await insertGrantRequest(tx, viewer.value.userId, member.userId);
+        if (!asked.ok) return asked;
+        await insertPeopleEvent(tx, {
+          id: newRecordId(),
+          organizationId: who.organizationId,
+          actorId: viewer.value.userId,
+          subjectId: member.userId,
+          kind: "system_manager_grant_asked",
+        });
+        return { ok: true, value: Object.freeze({ requestId: asked.value.id }) };
+      });
+    },
+
+    async listSystemManagerGrants(context) {
+      return run("listSystemManagerGrants", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        return {
+          ok: true,
+          value: Object.freeze({
+            requests: await listOpenGrantRequests(tx),
+            secondNeeded: await anotherSystemManager(tx, viewer.value.userId),
+          }),
+        };
+      });
+    },
+
+    async cancelSystemManagerGrant(context, requestId) {
+      return run("cancelSystemManagerGrant", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        if (!viewer.value.system) return notPermitted();
+        const stale = await notRecent<{ readonly cancelled: true }>(tx, context, who);
+        if (stale) return stale;
+        if (typeof requestId !== "string") {
+          return refusal(["requestId"], "unknown_removal", "There is no such request.");
+        }
+        const cancelled = await cancelGrantRequest(tx, requestId, viewer.value.userId);
+        if (!cancelled.ok) return cancelled;
+        if (
+          (await visibleMember(tx, who.organizationId, viewer.value, cancelled.value.userId)) !==
+          undefined
+        ) {
+          await insertPeopleEvent(tx, {
+            id: newRecordId(),
+            organizationId: who.organizationId,
+            actorId: viewer.value.userId,
+            subjectId: cancelled.value.userId,
+            kind: "system_manager_grant_cancelled",
+          });
+        }
+        return { ok: true, value: Object.freeze({ cancelled: true as const }) };
       });
     },
 
