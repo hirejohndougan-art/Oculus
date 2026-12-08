@@ -18,6 +18,7 @@
  *   description tag). It is never markup: the public host escapes it.
  * - **Strict.** Both keys are required; anything else is refused.
  */
+import { isArtifactIconId } from "./artifact-icons.js";
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 
 /** The longest description a site may give. */
@@ -30,7 +31,17 @@ export interface SiteSearchSettings {
   readonly indexing: SiteIndexing;
   /** Plain text, one line, trimmed; "" for none. */
   readonly description: string;
+  /**
+   * The artifact icon the site shows for each browse category (T-124i): a
+   * record type's key to an icon's ID. Absent or without a category, the
+   * name-based guess stays the icon.
+   */
+  readonly categoryIcons?: Readonly<Record<string, string>>;
 }
+
+/** The most categories a site may give an icon. */
+export const MAX_CATEGORY_ICONS = 100;
+const CATEGORY_KEY = /^[a-z][a-z0-9_-]{0,63}$/;
 
 /** What a site has before it saves any: indexed, no description. */
 export const DEFAULT_SITE_SEARCH: SiteSearchSettings = Object.freeze({
@@ -70,7 +81,7 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
   }
   const issues: Issue[] = [];
   for (const key of Object.keys(input)) {
-    if (key !== "indexing" && key !== "description") {
+    if (key !== "indexing" && key !== "description" && key !== "categoryIcons") {
       issues.push(issue([key], "unknown_key", `"${key}" isn't part of a site's search settings.`));
     }
   }
@@ -108,9 +119,40 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       );
     }
   }
+  const icons: Record<string, string> = {};
+  const givenIcons = input.categoryIcons;
+  if (givenIcons !== undefined) {
+    if (!isPlainObject(givenIcons) || Object.keys(givenIcons).length > MAX_CATEGORY_ICONS) {
+      issues.push(
+        issue(
+          ["categoryIcons"],
+          "invalid_category_icons",
+          `Category icons are record type keys with an icon each, at most ${String(MAX_CATEGORY_ICONS)}.`,
+        ),
+      );
+    } else {
+      for (const [key, id] of Object.entries(givenIcons)) {
+        if (!CATEGORY_KEY.test(key)) {
+          issues.push(
+            issue(["categoryIcons", key], "invalid_category", "That isn't a record type's key."),
+          );
+        } else if (typeof id !== "string" || !isArtifactIconId(id)) {
+          issues.push(
+            issue(["categoryIcons", key], "unknown_icon", "That isn't one of the artifact icons."),
+          );
+        } else {
+          icons[key] = id;
+        }
+      }
+    }
+  }
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
-    value: Object.freeze({ indexing: indexing as SiteIndexing, description }),
+    value: Object.freeze({
+      indexing: indexing as SiteIndexing,
+      description,
+      ...(Object.keys(icons).length === 0 ? {} : { categoryIcons: Object.freeze(icons) }),
+    }),
   };
 }

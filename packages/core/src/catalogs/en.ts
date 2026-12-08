@@ -78,6 +78,13 @@ export const EN: MessageCatalog = Object.freeze({
   "labels.qr": "Add a QR code to the item labels",
   "labels.qr_help":
     'It opens the item\'s own public page (the address never changes, and the page answers "not found" while the item is unpublished). Items on a site with no public address print without one.',
+  // Icons for a public site's browse categories (T-124i).
+  "category_icons.title": "Icons for browse categories",
+  "category_icons.help":
+    "The public home page shows one of these icons beside each kind of record. Where you choose none, the icon follows the kind's name.",
+  "category_icons.default": "No icon chosen: the name decides.",
+  "category_icons.change": "Change the icon for {name}",
+  "category_icons.picker": "Icon for {name}",
   // Errors every screen can show.
   "problem.unreachable": "Oculus couldn't be reached. Check the connection and try again.",
   "problem.rate_limited": "Too many tries from here in a short time. Wait a minute and try again.",
