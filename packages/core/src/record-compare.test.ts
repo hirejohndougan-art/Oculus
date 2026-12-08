@@ -180,7 +180,7 @@ describe("changesInheritance (S-028)", () => {
   const SITE = newSiteId();
   const OTHER = newRecordId();
   const samples: Record<RecordKind, Record<string, unknown>> = {
-    object: {},
+    object: { parentId: newRecordId() },
     event: {},
     archival_unit: { level: "series", parentId: newRecordId() },
     digital_asset: { mediaType: "image/tiff", represents: newRecordId() },

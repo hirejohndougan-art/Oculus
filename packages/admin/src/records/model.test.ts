@@ -110,6 +110,15 @@ describe("form values", () => {
       level: "fonds",
       fields: {},
     });
+    // An item keeps the collection it is filed in through every save (S-373, D-373).
+    const item = newDraft("object", TEMPLATE);
+    expect(
+      recordDraft(
+        { ...item, title: "A lantern", parentId: " 3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c " },
+        TEMPLATE,
+      ).parentId,
+    ).toBe("3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c");
+    expect(recordDraft({ ...item, title: "A lantern" }, TEMPLATE).parentId).toBeUndefined();
     const place = newDraft("place", TEMPLATE);
     expect(recordDraft({ ...place, lat: "29.46", lng: "-95.05" }, TEMPLATE).coordinates).toEqual({
       lat: 29.46,

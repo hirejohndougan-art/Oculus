@@ -84,6 +84,7 @@ import {
   hostWriterCreateFrom,
   loadSecretKeyring,
   RESTORE_UNFINISHED_MESSAGE,
+  sealKeyFor,
   readHostChecks,
   restoreUnfinished,
   saveHostChecks,
@@ -114,7 +115,10 @@ import {
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
 import { EditorPasses } from "./editor-bar.js";
+import { FormSeal } from "./deed-form-page.js";
+import { SubmissionSeal } from "./site-form-page.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
+import type { UpdateJobNoticeRunner } from "./update-job-notice.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { startBackupJob, type BackupJob } from "./scheduled-backups.js";
 import { partBytesFor } from "./backups-api.js";
@@ -493,6 +497,10 @@ export interface HousekeepingTimes {
   readonly hostCheckFirstAfterMs?: number;
   /** How often it asks again; default an hour. A check is due daily and after an update. */
   readonly hostCheckEveryMs?: number;
+  /** When the update job's stopped-notice first looks (T-127b); default 30 minutes. */
+  readonly updateJobNoticeFirstAfterMs?: number;
+  /** How often it looks again; default an hour (an email goes at most once a day). */
+  readonly updateJobNoticeEveryMs?: number;
   /** When the first "is a backup due?" runs (T-130a); default 60 s. */
   readonly backupFirstAfterMs?: number;
   /** How often it asks again; default `BACKUP_CHECK_EVERY_MS` (5 minutes). */
@@ -601,7 +609,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // The edit bar (T-087a, D-166): this process's passes, only with public sites.
   const editorPasses =
     publicSites.length > 0 && adminOrigin !== undefined && adminOrigin !== ""
-      ? { passes: new EditorPasses(), adminOrigin: new URL(adminOrigin).origin }
+      ? {
+          // S-177: signed with a key from OCULUS_SECRET_KEY, so a pass made by
+          // one request opens in the next (one-request mode: another process).
+          passes: new EditorPasses({ key: sealKeyFor(keys, "editor pass") }),
+          adminOrigin: new URL(adminOrigin).origin,
+        }
       : undefined;
   // One count of the public pool's connections for every public route (D-100, D-105).
   const publicSlots = new ReadSlots(PUBLIC_POOL_SIZE);
@@ -1022,7 +1035,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             ? {}
             : { shownRecords: (origin: string) => publicSubjects.shownFor(origin) }),
           // Forms on the sites' pages (T-088h2, D-173), taken through the service.
+          // The forms' seals (S-177): keyed from OCULUS_SECRET_KEY, so the
+          // request that draws a form and the one that takes it agree even
+          // when each is its own process (one-request mode).
+          formSeal: new FormSeal(sealKeyFor(keys, "deed form")),
           forms: {
+            seal: new SubmissionSeal(sealKeyFor(keys, "site form")),
             submit: (context, siteId, pageId, answers) =>
               service.receivePublicSubmission(context, siteId, pageId, answers),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
@@ -1342,6 +1360,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // stopped by its close, before the mailer they send through.
   let cleanup: ReturnType<typeof startCleanup> | undefined;
   let notices: AlertNoticeRunner | undefined;
+  let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
   let app: FastifyInstance;
   try {
     app = await buildServer({
@@ -1389,7 +1408,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await automaticUpdates?.stop();
         await updateChecker?.stop();
         await service.stopFileScans();
-        await Promise.allSettled([cleanup?.stop(), notices?.stop()]);
+        await Promise.allSettled([
+          cleanup?.stop(),
+          notices?.stop(),
+          jobNotice?.then((job) => job.stop()),
+        ]);
         await ownMailer?.close();
       },
     });
@@ -1527,6 +1550,26 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         room: () => outbox.room("notice"),
         ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
       });
+      // The update job stopped (T-127b): system managers, once a day, with the fix.
+      if (gitStatusFile !== undefined) {
+        const deliverStopped = mailer.deliverUpdateJobStopped;
+        const statusFile = gitStatusFile;
+        // Loaded when needed: one-request start-up stays within its module budget.
+        jobNotice = import("./update-job-notice.js").then(({ startUpdateJobNotice }) =>
+          startUpdateJobNotice({
+            statusFile,
+            recipients: () => systemManagerEmails(options.db),
+            deliver: deliverStopped,
+            log: jobLog,
+            ...(times.updateJobNoticeFirstAfterMs === undefined
+              ? {}
+              : { firstAfterMs: times.updateJobNoticeFirstAfterMs }),
+            ...(times.updateJobNoticeEveryMs === undefined
+              ? {}
+              : { everyMs: times.updateJobNoticeEveryMs }),
+          }),
+        );
+      }
     }
   }
   app.server.once("close", () => {

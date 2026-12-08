@@ -28,6 +28,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { isOrganizationId, isUserId, type OrganizationId, type UserId } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { openSecret, sealSecret, type SecretKeyring } from "./secret-key.js";
+import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
 import { sql } from "./sql.js";
 
 export const CONNECTOR_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
@@ -589,17 +590,40 @@ export async function endConnectorGrant(
  * The cleanup (runCleanup): expired requests; grants ended or expired a
  * month ago; apps that never connected anyone after a day.
  */
-export async function deleteOldConnectorRows(db: Queryable): Promise<number> {
-  const requests = await db.execute(sql`
-    DELETE FROM public.connector_requests WHERE expires_at < clock_timestamp()`);
-  const grants = await db.execute(sql`
-    DELETE FROM public.connector_grants
-    WHERE coalesce(ended_at, refresh_expires_at)
-      < clock_timestamp() - make_interval(secs => ${CONNECTOR_ENDED_KEPT_SECONDS})`);
-  const clients = await db.execute(sql`
-    DELETE FROM public.connector_clients c
-    WHERE c.created_at < clock_timestamp() - make_interval(secs => ${CONNECTOR_UNUSED_CLIENT_SECONDS})
+export async function deleteOldConnectorRows(
+  db: Queryable,
+  batches: CleanupBatches = {},
+): Promise<number> {
+  // In batches (S-220, as S-170): the condition again outside the subquery.
+  const expired = sql`r.expires_at < clock_timestamp()`;
+  const requests = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.connector_requests r
+      WHERE r.id IN (SELECT r.id FROM public.connector_requests r WHERE ${expired} LIMIT ${limit})
+        AND ${expired}`,
+    batches,
+  );
+  const ended = sql`coalesce(g.ended_at, g.refresh_expires_at)
+      < clock_timestamp() - make_interval(secs => ${CONNECTOR_ENDED_KEPT_SECONDS})`;
+  const grants = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.connector_grants g
+      WHERE g.id IN (SELECT g.id FROM public.connector_grants g WHERE ${ended} LIMIT ${limit})
+        AND ${ended}`,
+    batches,
+  );
+  const unused = sql`c.created_at < clock_timestamp() - make_interval(secs => ${CONNECTOR_UNUSED_CLIENT_SECONDS})
       AND NOT EXISTS (SELECT 1 FROM public.connector_grants g WHERE g.client_id = c.id)
-      AND NOT EXISTS (SELECT 1 FROM public.connector_requests r WHERE r.client_id = c.id)`);
+      AND NOT EXISTS (SELECT 1 FROM public.connector_requests r WHERE r.client_id = c.id)`;
+  const clients = await deleteInBatches(
+    db,
+    (limit) => sql`
+      DELETE FROM public.connector_clients c
+      WHERE c.id IN (SELECT c.id FROM public.connector_clients c WHERE ${unused} LIMIT ${limit})
+        AND ${unused}`,
+    batches,
+  );
   return requests + grants + clients;
 }

@@ -76,6 +76,8 @@ import {
   renderTwoStepSetup,
   renderTwoStepCode,
   renderUpdateRolledBack,
+  renderUpdateJobStopped,
+  type UpdateJobStoppedMailInput,
   type UpdateRolledBackMailInput,
   type MailKind,
   type RenderedMail,
@@ -371,6 +373,8 @@ export interface Mailer {
   readonly deliverDeedCopy: (message: DeedCopyMailInput) => Promise<void>;
   /** To each system manager after an automatic update was rolled back at start (S-168). */
   readonly deliverUpdateRolledBack: (message: UpdateRolledBackMailInput) => Promise<void>;
+  /** To each system manager once a day while the update job has stopped (T-127b). */
+  readonly deliverUpdateJobStopped: (message: UpdateJobStoppedMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
   /** A membership renewal reminder (T-142g2): a notice, no token. */
   readonly deliverMembershipReminder: (message: MembershipReminderMailInput) => Promise<void>;
@@ -451,6 +455,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("membership_reminder", undefined, () => renderMembershipReminder(message)),
     deliverUpdateRolledBack: (message) =>
       hand("update_rolled_back", undefined, () => renderUpdateRolledBack(message, origin)),
+    deliverUpdateJobStopped: (message) =>
+      hand("update_job_stopped", undefined, () => renderUpdateJobStopped(message, origin)),
     realSender: isRealSender(options.transport.sender),
     outbox,
     close: () => outbox.close(),

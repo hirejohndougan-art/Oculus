@@ -191,6 +191,9 @@ const COVERED = [
   // 0381 (T-198b, E4; built as 0368) rewrites researcher_events' kind check with the
   // checkout kinds: the test below keeps logged events through it.
   "0381_reading_room_checkouts.sql",
+  // 0419 (S-373a, K2; reserved as 0411, renumbered after main reached 0412) replaces records' parent check so an object may have a
+  // parent (D-373): the seed's object records, filed in nothing, pass through it.
+  "0419_items_in_collections.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

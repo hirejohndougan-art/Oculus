@@ -498,11 +498,12 @@ export type { KeyLossResult } from "./second-factor-key-loss.js";
 export {
   loadSecretKeyring,
   isSecretKeyring,
+  sealKeyFor,
   SecretKeyError,
   SECRET_KEY_VARIABLE,
   PREVIOUS_SECRET_KEYS_VARIABLE,
 } from "./secret-key.js";
-export type { SecretKeyring } from "./secret-key.js";
+export type { SecretKeyring, SealKeyLabel } from "./secret-key.js";
 export {
   pendingSignInState,
   organizationChoices,
@@ -1292,6 +1293,7 @@ export {
   MAX_KEPT_BACKUPS,
   SCHEDULED_BACKUP_TABLE_PRIVILEGES,
   STALE_RUN_MINUTES,
+  adoptBackupFile,
   beatBackupRun,
   backupFileName,
   backupSettingsProblem,
@@ -1308,6 +1310,8 @@ export {
   readBackupRun,
   readBackupSettings,
   requestBackup,
+  planBackupFile,
+  unadoptedBackupRuns,
   writeBackupSettings,
   zonedInstant,
   type BackupClaim,

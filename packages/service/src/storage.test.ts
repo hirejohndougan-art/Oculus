@@ -18,6 +18,7 @@ import {
 import {
   grantPublicReaderRole,
   grantWriterRole,
+  insertIdentifierType,
   insertOrganization,
   insertTemplateVersion,
   migrate,
@@ -1074,5 +1075,114 @@ describe("box and folder text into containers (T-133e3)", () => {
     );
     expect(again.unplaced.map((u) => u.reason)).toEqual(["already_placed"]);
     expect(again.made).toEqual([]);
+  });
+});
+
+describe("label sheets (T-133d)", () => {
+  it("makes a PDF of box and item labels for people who may see them", async () => {
+    await ready();
+    const w = await world();
+    const r = await room(w);
+    const box = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        {
+          kind: "storage",
+          name: "Invented Box 7",
+          level: 2,
+          parentId: r.id,
+          container: true,
+          barcode: "INV-BOX-7",
+        },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    ok(
+      await s.owner.transaction((q) =>
+        insertIdentifierType(q, {
+          organizationId: w.org,
+          key: "object_number",
+          label: "Object number",
+          uniqueness: "all_time",
+          public: false,
+        }),
+      ),
+    );
+    const vase = ok(await service.readRecord(ctx(w, w.root), w.vase.id));
+    ok(
+      await service.saveIdentifiers(
+        ctx(w, w.root),
+        w.vase.id,
+        { current: [{ type: "object_number", value: "INV-2026.1", primary: true }], former: [] },
+        { expectedVersion: vase.version },
+      ),
+    );
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: w.vase.id,
+        locationId: box.id,
+        position: "Folder 3",
+        movedOn: "2026-01-02",
+        reason: "placement",
+      }),
+    );
+    const sheet = ok(
+      await service.storageLabels(ctx(w, w.reader), {
+        stock: "avery-5160",
+        start: 30,
+        locationIds: [box.id, r.id],
+        recordIds: [w.vase.id],
+      }),
+    );
+    // The last label on the first sheet, then two on a second.
+    expect(sheet).toMatchObject({ pages: 2, labels: 3, withoutBarcode: 0 });
+    expect(new TextDecoder().decode(sheet.pdf.slice(0, 5))).toBe("%PDF-");
+  });
+
+  it("refuses records and places the person can't see, outside places and bad requests", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const outside = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.cataloger),
+        null,
+        { kind: "external", name: "Invented Studio", agentId: w.conservator.id },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    const r = await room(w);
+    const asks: [unknown, string][] = [
+      [{ stock: "avery-5160", recordIds: [w.vase.id] }, "unknown_record"],
+      [{ stock: "avery-5160", locationIds: [r.id] }, "unknown_location"],
+    ];
+    for (const [input, code] of asks) {
+      expect(codes(await service.storageLabels(ctx(other, other.reader), input))).toEqual([code]);
+    }
+    const mine: [unknown, string][] = [
+      [{ stock: "avery-5160", locationIds: [outside.id] }, "unknown_location"],
+      [{ stock: "avery-9999", locationIds: [r.id] }, "unknown_stock"],
+      [{ stock: "avery-5160", start: 31, locationIds: [r.id] }, "invalid_start"],
+      [{ stock: "avery-5160", start: "1", locationIds: [r.id] }, "invalid_start"],
+      [{ stock: "avery-5160" }, "no_labels"],
+      [{ stock: "avery-5160", locationIds: Array(601).fill(r.id) }, "too_many_labels"],
+      [{ stock: "avery-5160", recordIds: ["not-an-id"] }, "unknown_record"],
+      [{ stock: "avery-5160", locationIds: r.id }, "invalid_request"],
+      [{ stock: "avery-5160", locationIds: [r.id], organizationId: other.org }, "invalid_request"],
+    ];
+    for (const [input, code] of mine) {
+      expect(codes(await service.storageLabels(ctx(w, w.reader), input))).toEqual([code]);
+    }
+    // Someone in the organization with no grant may print nothing.
+    const stranger = await folks.member(w.org, "stranger-labels");
+    expect(
+      codes(
+        await service.storageLabels(ctx(w, stranger), {
+          stock: "avery-5160",
+          locationIds: [r.id],
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
   });
 });
