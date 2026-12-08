@@ -195,7 +195,7 @@ export interface PublicPageText {
 
 /**
  * The page text staff marked public of record `recordId`'s files public on
- * `siteId` (0430's `public_page_texts`: the files `public_record_files`
+ * `siteId` (0435's `public_page_texts`: the files `public_record_files`
  * answers, found clean or stored with no scanner), in file and page order,
  * at most `maxChars` characters in all. Through the public reader, one
  * read-only statement under `timeLimitMs` (S-037). The caller has read the

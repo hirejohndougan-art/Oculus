@@ -334,6 +334,94 @@ describe("taking a visitor's answers", () => {
   });
 });
 
+describe("a form's seal, spent with what it carried (S-399, D-400)", () => {
+  const NONCE = "0123456789abcdef0123456789abcdef";
+  const count = async (w: World): Promise<number> => {
+    const [row] = await s.owner.rows<{ n: string }>(sql`
+      SELECT count(*) AS n FROM public.public_submissions WHERE site_id = ${w.site}::uuid`);
+    return Number(row?.n ?? 0);
+  };
+
+  it("takes a seal once: the same seal again, from any process, stores nothing", async () => {
+    await ready();
+    const w = await world();
+    const nonce = newRecordId().replaceAll("-", "");
+    ok(await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, nonce));
+    // A second service is a second process (one-request mode): no shared memory.
+    const other = createService(s.writer);
+    expect(
+      codes(
+        await other.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, nonce),
+      ),
+    ).toEqual(["seal_spent"]);
+    expect(await count(w)).toBe(1);
+  });
+
+  it("takes one of two posts of a seal sent at once", async () => {
+    await ready();
+    const w = await world();
+    const nonce = newRecordId().replaceAll("-", "");
+    const results = await Promise.all(
+      [0, 1, 2, 3].map(() =>
+        createService(s.writer).receivePublicSubmission(
+          publicForm(w),
+          w.site,
+          w.contactPage,
+          ANSWERS,
+          nonce,
+        ),
+      ),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok).flatMap((r) => codes(r))).toEqual([
+      "seal_spent",
+      "seal_spent",
+      "seal_spent",
+    ]);
+    expect(await count(w)).toBe(1);
+  });
+
+  it("spends nothing when the answers are refused, and refuses a malformed seal", async () => {
+    await ready();
+    const w = await world();
+    expect(
+      codes(await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, {}, NONCE))
+        .length,
+    ).toBeGreaterThan(0);
+    ok(await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, NONCE));
+    for (const bad of ["", "0123", `${NONCE}0`, NONCE.toUpperCase(), 42, "x".repeat(32)]) {
+      expect(
+        codes(
+          await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, bad),
+        ),
+      ).toEqual(["invalid_seal"]);
+    }
+    // Another organization's spent seal is its own.
+    const v = await world();
+    ok(await service.receivePublicSubmission(publicForm(v), v.site, v.contactPage, ANSWERS, NONCE));
+  });
+
+  it("keeps spent seals: added, never changed or removed, never read by the public reader", async () => {
+    await ready();
+    const w = await world();
+    const nonce = newRecordId().replaceAll("-", "");
+    ok(await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, nonce));
+    await expect(s.reader.rows(sql`SELECT * FROM public.spent_form_seals`)).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.spent_form_seals WHERE seal_key = ${nonce}`),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      s.writer.execute(sql`UPDATE public.spent_form_seals SET seal_key = ${NONCE.replace("0", "f")}
+        WHERE seal_key = ${nonce}`),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.spent_form_seals WHERE seal_key = ${nonce}`),
+    ).rejects.toThrow(/stays spent/);
+  });
+});
+
 describe("the site's submissions, for its managers", () => {
   it("lists them newest first in pages, by status, and marks them", async () => {
     await ready();

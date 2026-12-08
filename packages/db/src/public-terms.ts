@@ -392,7 +392,7 @@ async function countIn(
       if (row.represents !== null) pictured.add(row.represents);
     }
     // The text of pages staff marked public, of the files the site serves
-    // (T-117e, D-402): through 0430's public_page_texts, the public
+    // (T-117e, D-402): through 0435's public_page_texts, the public
     // reader's own rule, for a shown asset and the item it represents. Same
     // snapshot.
     if (!(await remaining())) return tooSlow();

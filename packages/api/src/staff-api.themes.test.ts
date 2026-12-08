@@ -12,6 +12,7 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
 import { sql } from "@oculus/db";
+import { actorOf } from "../../service/src/people.fixtures.js";
 import { fullSession, makeWorld, staleReauth, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
@@ -145,14 +146,12 @@ describe("theme routes: the usual gates", () => {
       ["POST", "/api/themes"],
       ["PUT", "/api/themes/invented-x"],
       ["GET", `/api/sites/${w.a1}/theme`],
-      ["PUT", `/api/sites/${w.a1}/theme`],
     ] as const) {
       expect([method, url, (await call(method, url)).status]).toEqual([method, url, 401]);
     }
     for (const [method, url] of [
       ["POST", "/api/themes"],
       ["PUT", "/api/themes/invented-x"],
-      ["PUT", `/api/sites/${w.a1}/theme`],
     ] as const) {
       const r = await call(method, url, { as: "root", csrf: false, body: {} });
       expect([method, url, r.status]).toEqual([method, url, 403]);
@@ -226,7 +225,7 @@ describe("installing themes over HTTP", () => {
 });
 
 describe("a site's theme settings over HTTP", () => {
-  it("are chosen with If-None-Match, changed with If-Match, refused in low contrast", async () => {
+  it("are read with their version; the live theme is never saved here, only published (S-399)", async () => {
     const key = "invented-http-site";
     expect(
       (await call("POST", "/api/themes", { as: "root", body: { theme: themeFile(key) } })).status,
@@ -237,47 +236,34 @@ describe("a site's theme settings over HTTP", () => {
       { settings: null },
       undefined,
     ]);
-    expect(
-      (
-        await call("PUT", `/api/sites/${w.a1}/theme`, {
-          as: "manager",
-          body: { themeKey: key, adjustments: {} },
-        })
-      ).status,
-    ).toBe(428);
-    const low = await call("PUT", `/api/sites/${w.a1}/theme`, {
+    // Saving the live theme past the draft, its confirmation and its
+    // accessibility check is no longer offered (S-399, D-400).
+    const put = await call("PUT", `/api/sites/${w.a1}/theme`, {
       as: "manager",
       headers: { "if-none-match": "*" },
-      body: { themeKey: key, adjustments: { colors: { text: "#9a9a9a" } } },
+      body: { themeKey: key, adjustments: {} },
     });
-    expect(low.status).toBe(422);
-    expect(new Set(issueCodes(low))).toEqual(new Set(["low_contrast"]));
-    const saved = await call("PUT", `/api/sites/${w.a1}/theme`, {
-      as: "manager",
-      headers: { "if-none-match": "*" },
-      body: { themeKey: key, adjustments: { colors: { muted: "#686868" } } },
+    expect(put.status).toBe(405);
+    expect((await call("GET", `/api/sites/${w.a1}/theme`, { as: "manager" })).json).toEqual({
+      settings: null,
     });
-    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
-    const settings = saved.json.settings as {
+    // Set by the service (as publishing does): read with its version.
+    const as = { organizationId: w.a, actor: actorOf(w.manager) };
+    const saved = await w.service.saveSiteTheme(
+      as,
+      w.a1,
+      { themeKey: key, adjustments: { colors: { muted: "#686868" } } },
+      { expectedVersion: 0 },
+    );
+    expect(saved.ok).toBe(true);
+    const read = await call("GET", `/api/sites/${w.a1}/theme`, { as: "manager" });
+    expect([read.status, read.res.headers.etag]).toEqual([200, '"v1"']);
+    const settings = read.json.settings as {
       effective: { colors: Record<string, string> };
       warnings: { foreground: string }[];
     };
     expect(settings.effective.colors.muted).toBe("#686868");
     expect(settings.warnings.map((f) => f.foreground)).toContain("muted");
-    const read = await call("GET", `/api/sites/${w.a1}/theme`, { as: "manager" });
-    expect([read.status, read.res.headers.etag, read.json]).toEqual([200, '"v1"', saved.json]);
-    const stale = await call("PUT", `/api/sites/${w.a1}/theme`, {
-      as: "manager",
-      headers: { "if-match": '"v7"' },
-      body: { themeKey: key, adjustments: {} },
-    });
-    expect(stale.status).toBe(412);
-    const next = await call("PUT", `/api/sites/${w.a1}/theme`, {
-      as: "manager",
-      headers: { "if-match": '"v1"' },
-      body: { themeKey: key, adjustments: {} },
-    });
-    expect([next.status, next.res.headers.etag]).toEqual([200, '"v2"']);
   });
 
   it("answer the unknown path's 404 for any site out of reach, byte for byte", async () => {
@@ -291,12 +277,6 @@ describe("a site's theme settings over HTTP", () => {
     ] as const) {
       const r = await call("GET", `/api/sites/${site}/theme`, { as: who });
       expect([who, site, shape(r)]).toEqual([who, site, shape(unknown)]);
-      const put = await call("PUT", `/api/sites/${site}/theme`, {
-        as: who,
-        headers: { "if-none-match": "*" },
-        body: { themeKey: "invented-http-site", adjustments: {} },
-      });
-      expect([who, site, put.status, put.json]).toEqual([who, site, 404, { error: "not_found" }]);
     }
   });
 });
@@ -337,15 +317,13 @@ describe("review fixes (T-079b, Stage 2, W9)", () => {
     const site = w.a2;
     const chosen = await call("GET", `/api/sites/${site}/theme`, { as: "root" });
     const settings = chosen.json.settings as { version: number } | null;
-    const saved = await call("PUT", `/api/sites/${site}/theme`, {
-      as: "root",
-      headers:
-        settings === null
-          ? { "if-none-match": "*" }
-          : { "if-match": `"v${String(settings.version)}"` },
-      body: { themeKey: key, adjustments: {} },
-    });
-    expect(saved.status).toBe(200);
+    const saved = await w.service.saveSiteTheme(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      site,
+      { themeKey: key, adjustments: {} },
+      { expectedVersion: settings?.version ?? 0 },
+    );
+    expect(saved.ok).toBe(true);
     // A theme row a later, stricter core refuses (written past the service).
     await w.db.execute(sql`
       UPDATE public.themes SET theme = theme - 'colors', revision = revision + 1 WHERE key = ${key}`);

@@ -213,6 +213,7 @@ import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
@@ -309,7 +310,9 @@ import {
   readTemplate,
   readIdentifierTypes,
   effectiveEntries,
+  findingAidItemIds,
   findingAidUnitIds,
+  MAX_STAFF_FINDING_AID_ITEMS,
   MAX_STAFF_FINDING_AID_UNITS,
   readVersion,
   readVersionSummaries,
@@ -779,6 +782,12 @@ export interface RecordScreen {
 export interface SiteAbilities {
   /** The record kinds they may make there (all six, only `digital_asset` for a Scanner, or none). */
   readonly createKinds: readonly string[];
+  /**
+   * Whether they hold the edit permission somewhere on the working site
+   * (S-315): the admin shows Move from this. A hint only; every save is
+   * checked where the record is, as before.
+   */
+  readonly edit: boolean;
   /** Whether they may publish anywhere, so the approval queue answers them. */
   readonly review: boolean;
   /**
@@ -915,6 +924,7 @@ export interface RecordService
     VolunteerOperations,
     RecordSetOperations,
     WizardDraftOperations,
+    AssessmentOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
@@ -4014,10 +4024,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           : "Only an archival unit (a fonds, series, collection, file or item) can be exported as EAD.",
       );
     }
-    const tree = await findingAidUnitIds(tx, who.organizationId, recordId);
+    const unitTree = await findingAidUnitIds(tx, who.organizationId, recordId);
     // The MARC record describes the top unit alone (T-135a).
-    const rows = topOnly ? tree.filter((r) => r.id === recordId) : tree;
-    if (rows.length > MAX_STAFF_FINDING_AID_UNITS) {
+    const unitRows = topOnly ? unitTree.filter((r) => r.id === recordId) : unitTree;
+    // Items filed in the units: the first MAX_STAFF_FINDING_AID_ITEMS, the
+    // rest left out with a note (S-379); units are always kept.
+    const itemList =
+      topOnly || unitRows.length > MAX_STAFF_FINDING_AID_UNITS
+        ? { items: [], leftOut: false }
+        : await findingAidItemIds(tx, who.organizationId, unitRows, MAX_STAFF_FINDING_AID_ITEMS);
+    const rows = [...unitRows, ...itemList.items].sort(
+      (a, b) => a.depth - b.depth || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    if (unitRows.length > MAX_STAFF_FINDING_AID_UNITS) {
       return refusal(
         ["recordId"],
         "too_many_units",
@@ -4031,6 +4050,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     const templates = new Map<string, Awaited<ReturnType<typeof readTemplate>>>();
     const units: EadExportUnit[] = [];
     const notices: Issue[] = [];
+    if (itemList.leftOut) {
+      notices.push(
+        issue(
+          [],
+          "items_left_out",
+          `Only the first ${String(MAX_STAFF_FINDING_AID_ITEMS)} filed items are listed; the rest were left out.`,
+        ),
+      );
+    }
     // Where each unit is (T-133e1, D-290): staff-only, so only in this
     // staff file, and only for units whose storage the person may see.
     const seesStorage =
@@ -4185,7 +4213,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       publicIdentifierTypes: publicTypes,
     });
     if (!made.ok) return made;
-    return { ok: true, value: { made: made.value, units: units.length, notices } };
+    // What was left out is said in the file itself, too (S-379).
+    const note = itemList.leftOut
+      ? notices.find((n) => n.code === "items_left_out")?.message
+      : undefined;
+    const noted: EadExport =
+      note === undefined
+        ? made.value
+        : {
+            ...made.value,
+            findingAid: {
+              ...made.value.findingAid,
+              header: {
+                ...made.value.findingAid.header,
+                notes: [...made.value.findingAid.header.notes, note],
+              },
+            },
+          };
+    return { ok: true, value: { made: noted, units: units.length, notices } };
   }
 
   return Object.freeze({
@@ -6209,6 +6254,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             ok: true,
             value: Object.freeze({
               createKinds: Object.freeze(kinds),
+              edit: (site !== null || access.value.systemManager) && onSite("records.edit"),
               review: holdsAnywhere(access.value, "records.publish"),
               design:
                 site !== null &&
@@ -6324,7 +6370,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             updateRecordIn(tx, { ...who, sessionId: null }, recordId, draft, options),
           heldForReview,
         }),
-      ["syncSetRecords", "syncRecordContent", "syncRecordContents", "syncApplyCopy"],
+      [
+        "syncSetRecords",
+        "syncRecordContent",
+        "syncRecordContents",
+        "syncApplyCopy",
+        "syncLeaveSet",
+      ],
     ),
     // Deaccessioning (T-146a, D-339).
     ...onDemand<DeaccessionOperations>(
@@ -6385,6 +6437,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordSetOperations>(
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
+    ),
+    // Collection assessments (T-134, D-405).
+    ...onDemand<AssessmentOperations>(
+      async () => (await import("./assessments.js")).assessmentOperations(run),
+      ["assessments", "addAssessment", "assessmentReport"],
     ),
     // Unfinished wizards (T-179, D-385).
     ...onDemand<WizardDraftOperations>(

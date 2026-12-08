@@ -24,6 +24,8 @@ let w: World;
 let server: FastifyInstance;
 let noMail: FastifyInstance;
 let nextAddress = 0;
+/** The set-up links a reset sent (S-390). */
+const enrolmentLinks: { email: string; token: string }[] = [];
 
 function address(): string {
   nextAddress += 1;
@@ -111,7 +113,13 @@ beforeAll(async () => {
       service: w.service,
       log: () => undefined,
       mailAvailable: mail,
-      people: { keys, deliverEnrolment: () => Promise.resolve() },
+      people: {
+        keys,
+        deliverEnrolment: (m: { readonly email: string; readonly token: string }) => {
+          enrolmentLinks.push({ email: m.email, token: m.token });
+          return Promise.resolve();
+        },
+      },
     }),
     ...signInRoutes({
       db: w.db,
@@ -307,6 +315,60 @@ describe("setting up from a signed-in account over HTTP (S-318)", () => {
     // Signing in again asks for the code.
     const next = await password(person);
     expect(next.body.next).toBe("code");
+  });
+
+  it("after a reset, offers it with the set-up code from the link, and takes only that code (S-390)", async () => {
+    await setRule(["password", "authenticator"]);
+    const waiting = await password(w.root);
+    const admin = await send("POST", "/api/sign-in/password", { organizationId: w.a }, waiting);
+    const adminSession = {
+      cookie: cookieOf(admin) ?? "",
+      csrf: admin.json<{ session: { csrfToken: string } }>().session.csrfToken,
+    };
+    const person = await w.member(w.a, "ResetThenAccountPerson");
+    const email = await emailOf(person);
+    const reset = await send("POST", `/api/people/${person}/reset-two-step`, {}, adminSession);
+    expect(reset.statusCode).toBe(200);
+    const link = enrolmentLinks.filter((m) => m.email === email).at(-1)?.token ?? "";
+    expect(link).not.toBe("");
+    const done = await password(person);
+    expect(done.body.next).toBe("signed_in");
+    const me = await send("GET", "/api/me", undefined, done);
+    expect(me.json<{ twoStepSetUp: string[]; twoStepSetUpLinkRequired: boolean }>()).toMatchObject({
+      twoStepSetUp: ["authenticator"],
+      twoStepSetUpLinkRequired: true,
+    });
+    const status = await send("GET", "/api/two-step", undefined, done);
+    expect(status.json<{ setUpLinkRequired: boolean }>().setUpLinkRequired).toBe(true);
+    // Without the code, or a wrong one, refused.
+    for (const body of [
+      { method: "authenticator" },
+      { method: "authenticator", setUpLink: "an-invented-wrong-code" },
+    ]) {
+      const refused = await send("POST", "/api/two-step/set-up", body, done);
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json<{ error: string }>().error).toBe("set_up_link_required");
+    }
+    const started = await send(
+      "POST",
+      "/api/two-step/set-up",
+      { method: "authenticator", setUpLink: link },
+      done,
+    );
+    expect(started.statusCode, started.body).toBe(200);
+    const secret = decodeBase32(started.json<{ secret: string }>().secret);
+    if (secret === undefined) throw new Error("not base32");
+    const confirmed = await send(
+      "POST",
+      "/api/two-step/set-up/confirm",
+      { code: totpAt(secret, Math.floor(Date.now() / 1000)) },
+      done,
+    );
+    expect(confirmed.statusCode).toBe(200);
+    const after = await send("GET", "/api/me", undefined, done);
+    expect(after.json<{ twoStepSetUpLinkRequired: boolean }>().twoStepSetUpLinkRequired).toBe(
+      false,
+    );
   });
 
   it("needs a signed-in session", async () => {

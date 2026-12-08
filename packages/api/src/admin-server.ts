@@ -1111,8 +1111,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           formSeal: new FormSeal(sealKeyFor(keys, "deed form")),
           forms: {
             seal: new SubmissionSeal(sealKeyFor(keys, "site form")),
-            submit: (context, siteId, pageId, answers) =>
-              service.receivePublicSubmission(context, siteId, pageId, answers),
+            submit: (context, siteId, pageId, answers, sealNonce) =>
+              service.receivePublicSubmission(context, siteId, pageId, answers, sealNonce),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
         });

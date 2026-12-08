@@ -29,7 +29,7 @@
  * for phrases, `or`, `-` to exclude; anything else is just words.
  *
  * **Page text** (T-117e, D-402): a record is found too by the words on its
- * files' pages (`file_texts.search_document`, 0430, folded the same way),
+ * files' pages (`file_texts.search_document`, 0435, folded the same way),
  * ranked at half the weight of its own fields; the best of the two ranks
  * counts. Machine-read text included: it is staff data, as the fields are.
  *

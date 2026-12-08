@@ -368,12 +368,14 @@ export function TwoStepScreen(props: {
   readonly move: "required" | "offered" | null | undefined;
   /** S-318: the methods someone with no set-up may set up here. */
   readonly setUp?: readonly ("authenticator" | "email")[];
+  /** S-390: after a reset, the set-up asks for the set-up code from the link. */
+  readonly linkRequired?: boolean;
 }) {
   if (props.move === "offered" || props.move === "required") {
     return <MoveToAuthenticator required={false} />;
   }
   if (props.setUp !== undefined && props.setUp.length > 0) {
-    return <SetUpFromAccount methods={props.setUp} />;
+    return <SetUpFromAccount methods={props.setUp} linkRequired={props.linkRequired === true} />;
   }
   return (
     <section className={authStyles.form} aria-labelledby="two-step-title">

@@ -1,6 +1,6 @@
 /**
  * The background job's OCR pass (T-117b, D-384, D-401): reads, a few at a
- * time, the page images that want their text (0430's file_text_wanted:
+ * time, the page images that want their text (0435's file_text_wanted:
  * noted when a page image or PDF is added to a record, or by "Read the
  * text"), with the host's `tesseract` command (ocr.ts), and saves what it
  * reads as machine text (`file_texts`, `system:ocr`). Never in a web

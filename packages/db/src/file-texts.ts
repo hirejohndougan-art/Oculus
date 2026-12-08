@@ -181,9 +181,9 @@ export async function saveFileText(
 }
 
 // ---------------------------------------------------------------------------
-// Files that want their text read (T-117b, D-401; 0430's file_text_wanted)
+// Files that want their text read (T-117b, D-401; 0435's file_text_wanted)
 
-/** Why a file's text wasn't read (0430's `problem`). */
+/** Why a file's text wasn't read (0435's `problem`). */
 export type FileTextProblem = "too_large" | "unreadable" | "no_language" | "failed" | "timeout";
 
 /** What the staff screens show of a file's note: waiting, or why it isn't read. */
@@ -377,7 +377,7 @@ export async function fileHasText(
 }
 
 // ---------------------------------------------------------------------------
-// A site's OCR languages (T-117b, D-401; 0430's site_ocr_languages)
+// A site's OCR languages (T-117b, D-401; 0435's site_ocr_languages)
 
 /** The languages a site reads its pages in when it has set none. */
 export const DEFAULT_OCR_LANGUAGES = "eng";

@@ -545,6 +545,25 @@ describe("the System settings' rule", () => {
       expect(r).toMatchObject({ ok: false, issues: [{ path: ["secondStepMethods"] }] });
     }
   });
+
+  it("refuses to save a map template the origin rule refuses, though such a stored one reads (S-399)", async () => {
+    await ready();
+    const current = ok(await readSystemSettings(db));
+    const r = await writeSystemSettings(
+      db,
+      {
+        ...current.settings,
+        mapTiles: {
+          template: "https://[::1]/{z}/{x}/{y}.png",
+          attribution: "Invented maps",
+          maxZoom: 18,
+        },
+      },
+      current.version,
+      admin,
+    );
+    expect(r).toMatchObject({ ok: false, issues: [{ path: ["mapTiles", "template"] }] });
+  });
 });
 
 describe("attacks", () => {

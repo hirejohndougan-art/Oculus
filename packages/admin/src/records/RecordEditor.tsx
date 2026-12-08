@@ -28,6 +28,7 @@
  * the record's ID.
  */
 import { RecordEvents } from "../events/RecordEvents";
+import { TargetAssessments } from "../assessments/Assessments";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
@@ -45,6 +46,7 @@ import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
+import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
@@ -1303,6 +1305,15 @@ function Editor(props: EditorProps) {
           />
         ) : null}
 
+        {/* "Hide from the public" (T-132b, D-403): the server says who may hide or show it. */}
+        {reply?.record.kind === "digital_asset" && (can.edit || can.publish) ? (
+          <HiddenAssetPanel
+            key={`${reply.record.id}-hidden`}
+            siteId={siteId}
+            recordId={reply.record.id}
+          />
+        ) : null}
+
         {reply?.record.kind === "digital_asset" ? (
           <FilesPanel
             siteId={siteId}
@@ -1355,6 +1366,17 @@ function Editor(props: EditorProps) {
           <RecordEvents
             key={`events-${reply.record.id}`}
             recordId={reply.record.id}
+            canAdd={can.edit}
+            userId={props.userId}
+          />
+        ) : null}
+
+        {/* Its assessments (T-134, D-405): staff who may view it read, editors add. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+          <TargetAssessments
+            key={`assessments-${reply.record.id}`}
+            target={{ recordId: reply.record.id }}
             canAdd={can.edit}
             userId={props.userId}
           />

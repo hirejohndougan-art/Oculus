@@ -89,6 +89,7 @@ export {
   MAX_COLLECTION_OFFSET,
   MAX_COLLECTION_PAGE,
   MAX_COUNTED_BELOW,
+  MAX_IDENTIFIER_SORTED_PARTS,
   readCollectionPath,
   readCollectionUnits,
   type CollectionPathStep,
@@ -234,3 +235,12 @@ export {
   revokeSyncKey,
 } from "./sync-keys.js";
 export type { ActiveSyncKey, SyncKeyRow } from "./sync-keys.js";
+// Collection assessments (T-134, D-405).
+export {
+  MAX_REPORT_TARGETS,
+  MAX_TARGET_ASSESSMENTS,
+  insertAssessment,
+  isContainer,
+  readAssessments,
+  readSiteCurrentAssessments,
+} from "./assessments.js";

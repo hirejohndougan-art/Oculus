@@ -14,6 +14,8 @@ import {
   insertIdentifierType,
   insertTemplateVersion,
   openDatabase,
+  findingAidItemIds,
+  findingAidUnitIds,
   readPublicFindingAid,
   sql,
   type Database,
@@ -1111,6 +1113,49 @@ describe("items filed in a unit, in its EAD (S-373d)", () => {
     }
     expect(reply.body).toContain("STAFF secret.");
     expect(reply.body).toContain('audience="internal"');
+  });
+
+  it("leaves items past the cap out with a note, units kept, rather than failing (S-379)", async () => {
+    await item("lamp", "file", true);
+    const find = (aid: { archdesc: unknown }): string[] => {
+      interface U {
+        title?: string;
+        children: readonly U[];
+      }
+      const walk = (u: U): string[] => [u.title ?? "", ...u.children.flatMap(walk)];
+      return walk(aid.archdesc as U);
+    };
+    const all = await readPublicFindingAid(reader, w.a, w.a1, id("fonds"), {
+      staffDb: w.db,
+      baseUrl: `${PUBLIC}/records/`,
+    });
+    if (!all.ok) throw new Error(JSON.stringify(all.issues));
+    expect(all.value.notices.some((n) => n.code === "items_left_out")).toBe(false);
+    const allTitles = find(all.value.findingAid);
+    expect(allTitles).toContain("Invented lantern");
+    expect(allTitles).toContain("Invented lamp");
+    const capped = await readPublicFindingAid(reader, w.a, w.a1, id("fonds"), {
+      staffDb: w.db,
+      baseUrl: `${PUBLIC}/records/`,
+      maxItems: 1,
+    });
+    if (!capped.ok) throw new Error(JSON.stringify(capped.issues));
+    const titles = find(capped.value.findingAid);
+    expect(titles.filter((t) => t === "Invented lantern" || t === "Invented lamp")).toHaveLength(1);
+    // Every unit is still there.
+    expect(titles.filter((t) => !t.includes("lantern") && !t.includes("lamp"))).toEqual(
+      allTitles.filter((t) => !t.includes("lantern") && !t.includes("lamp")),
+    );
+    expect(capped.value.notices.some((n) => n.code === "items_left_out")).toBe(true);
+    expect(capped.value.findingAid.header.notes.join(" ")).toContain("left out");
+    // Staff side: the same, from the item reader.
+    const staff = await w.db.transaction(async (tx) => {
+      const units = await findingAidUnitIds(tx, w.a, id("fonds"));
+      return findingAidItemIds(tx, w.a, units, 2);
+    });
+    expect(staff.items).toHaveLength(2);
+    expect(staff.leftOut).toBe(true);
+    expect(staff.items.every((i) => i.depth >= 1)).toBe(true);
   });
 
   it("is no finding aid of its own: an item's EAD is refused as any non-unit's", async () => {

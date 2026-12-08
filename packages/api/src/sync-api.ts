@@ -122,6 +122,13 @@ export function syncApiRoutes(shared: Shared): OculusRoute[] {
           denied(withdrawn);
           return refused(withdrawn, reply, log);
         }
+        // Withdrawn: it now leaves the key's set here, as a kept one did
+        // (S-369, D-399), so the puller agrees on the deletion.
+        const left = await service.syncLeaveSet(context, setId, id);
+        if (!left.ok) {
+          denied(left);
+          return refused(left, reply, log);
+        }
         return { ...result.value, applied: "withdrawn", version: withdrawn.value.version };
       },
     },

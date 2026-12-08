@@ -9,6 +9,7 @@ import {
   newOrganizationId,
   newRecordId,
   newSiteId,
+  validateSitePages,
   type Issue,
   type OrganizationId,
   type SiteId,
@@ -1386,6 +1387,30 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       }),
     );
     expect(saved.pages.globals?.[0]?.name).toBe("Invented notice");
+  });
+
+  it("refuse a form inside a global block when saved, and still read a stored one (S-399)", async () => {
+    await ready();
+    const w = await world();
+    const global = "8c3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const pages = {
+      pages: [about([{ type: "global", globalId: global }])],
+      globals: [
+        {
+          id: global,
+          name: "Invented contact",
+          blocks: [{ type: "form", kind: "contact" }],
+        },
+      ],
+    };
+    const refused = await service.saveSitePagesDraft(as_(w, w.manager), w.site, pages, {
+      expectedVersion: 0,
+    });
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path])).toEqual([
+      ["nested_form", ["pages", "globals", 0, "blocks", 0, "type"]],
+    ]);
+    // A document stored before the check still reads as a site's pages.
+    expect(validateSitePages(pages).ok).toBe(true);
   });
 
   it("let the menus link to a page that exists (in the draft or live), and keep it so at publish", async () => {

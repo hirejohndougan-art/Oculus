@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiFile, problemText } from "../api";
+import { AssessmentReport } from "../assessments/Assessments";
 import { Button, Note } from "../components/ui";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { Choice, TextInput } from "../records/controls";
@@ -529,6 +530,8 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           </div>
         </section>
       )}
+      {/* The site's collection assessments (T-134, D-405). */}
+      <AssessmentReport siteId={siteId} siteName={props.siteName} />
     </>
   );
 }
