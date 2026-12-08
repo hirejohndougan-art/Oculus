@@ -34,7 +34,7 @@
   "packages/admin/src/events/RecordEvents.tsx": 30,
   "packages/admin/src/exhibitions/Exhibitions.tsx": 19,
   "packages/admin/src/exhibitions/ExhibitionScreen.tsx": 36,
-  "packages/admin/src/frame/Frame.tsx": 34,
+  "packages/admin/src/frame/Frame.tsx": 3,
   "packages/admin/src/frame/Home.tsx": 4,
   "packages/admin/src/frame/NotFound.tsx": 6,
   "packages/admin/src/frame/SiteHome.tsx": 23,
