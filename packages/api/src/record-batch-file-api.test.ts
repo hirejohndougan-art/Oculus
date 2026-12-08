@@ -130,13 +130,21 @@ const parentOf = async (id: string) => {
 };
 
 describe("batch filing in a collection (T-147c2a)", () => {
-  it("previews, files each unit at the version previewed, and a batch edit's undo takes it back", async () => {
+  it("previews, files each unit and item at the version previewed, and a batch edit's undo takes it back", async () => {
     const fonds = await makeAs(w, w.a, w.a1, unit("Invented Harbor records", "fonds"));
     const loose = await makeAs(w, w.a, w.a1, unit("Invented loose letters", "series"));
     const filed = await makeAs(w, w.a, w.a1, unit("Invented ledgers", "series", fonds));
     const lantern = await makeObject(w, w.a, w.a1, "Invented lantern to file");
     const away = await makeAs(w, w.a, w.a2, unit("Invented Site Two letters", "series"));
-    const setId = await makeSet("cataloger", [loose, filed, lantern.id, away]);
+    // A scan is filed nowhere: it belongs where what it represents is (D-373).
+    const scan = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      title: "Invented scan to file",
+      mediaType: "image/tiff",
+      templateKey: "t-asset",
+      fields: {},
+    });
+    const setId = await makeSet("cataloger", [loose, filed, lantern.id, scan, away]);
 
     const preview = await call(`/api/sets/${setId}/batch-file/preview`, "cataloger", {
       action: "file",
@@ -145,9 +153,11 @@ describe("batch filing in a collection (T-147c2a)", () => {
     expect(preview.status).toBe(200);
     const rows = preview.json.rows as Row[];
     // The other site's unit is out of sight: neither shown nor named.
-    expect(rows.map((r) => r.id)).toEqual([loose, filed, lantern.id]);
-    expect(rows.map((r) => r.applies)).toEqual([true, false, false]);
-    expect(rows[2]?.issues.map((i) => i.code)).toEqual(["not_a_unit"]);
+    expect(rows.map((r) => r.id)).toEqual([loose, filed, lantern.id, scan]);
+    // An item (object) is filed like a unit since S-373b; a scan never.
+    expect(rows.map((r) => r.applies)).toEqual([true, false, true, false]);
+    expect(rows[2]?.issues).toEqual([]);
+    expect(rows[3]?.issues.map((i) => i.code)).toEqual(["not_a_unit"]);
     expect(JSON.stringify(preview.json)).not.toContain("Site Two");
 
     const applied = await call(`/api/sets/${setId}/batch-file/apply`, "cataloger", {
@@ -158,10 +168,17 @@ describe("batch filing in a collection (T-147c2a)", () => {
     });
     expect(applied.status).toBe(200);
     const results = applied.json.results as Result[];
-    expect(results.map((r) => r.outcome)).toEqual(["saved", "unchanged", "refused", "refused"]);
-    expect(results[2]?.issues?.map((i) => i.code)).toEqual(["not_a_unit"]);
-    expect(results[3]?.issues?.map((i) => i.code)).toEqual(["not_in_set"]);
+    expect(results.map((r) => r.outcome)).toEqual([
+      "saved",
+      "unchanged",
+      "saved",
+      "refused",
+      "refused",
+    ]);
+    expect(results[3]?.issues?.map((i) => i.code)).toEqual(["not_a_unit"]);
+    expect(results[4]?.issues?.map((i) => i.code)).toEqual(["not_in_set"]);
     expect(await parentOf(loose)).toBe(fonds);
+    expect(await parentOf(lantern.id)).toBe(fonds);
     expect(await parentOf(away)).toBeUndefined();
     const history = ok(await w.service.listVersions(root(), loose as RecordId));
     expect(JSON.stringify(history)).toContain("Batch filing of the set");

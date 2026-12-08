@@ -255,7 +255,6 @@ const at = (w: World, user: UserId, site: SiteId | null = w.s1) => ({
   ...(site === null ? {} : { siteId: site }),
 });
 
-
 async function file(w: World, user: UserId, id: RecordId, parentId: RecordId | null) {
   const read = ok(await service.readRecord(at(w, w.root), id));
   const rest = Object.fromEntries(
@@ -328,9 +327,7 @@ describe("an item filed in one collection (S-373a)", () => {
       }),
     ).record.id;
     expect(codes(await file(w, w.cataloger, w.object, second))).toContain("missing_parent");
-    expect(codes(await file(w, w.cataloger, w.object, newRecordId()))).toContain(
-      "missing_parent",
-    );
+    expect(codes(await file(w, w.cataloger, w.object, newRecordId()))).toContain("missing_parent");
     expect((await file(w, w.cataloger, w.object, other.collection)).ok).toBe(false);
     // A unit on a site the cataloger doesn't work on reads as missing.
     expect((await file(w, w.cataloger, w.object, w.elsewhere)).ok).toBe(false);
@@ -435,8 +432,20 @@ describe("an item filed in one collection (S-373a)", () => {
     expect(below.map((d) => d.id)).not.toContain(w.object);
     expect(below.map((d) => d.id)).not.toContain(picture);
     // The item's own scans still depend on the item.
-    expect((await recordDependents(s.owner, w.org, w.object)).map((d) => d.id)).toEqual([
-      picture,
-    ]);
+    expect((await recordDependents(s.owner, w.org, w.object)).map((d) => d.id)).toEqual([picture]);
+  });
+
+  it("counts filed items among the items below a unit on the Collections screen (S-373b)", async () => {
+    await ready();
+    const w = await world();
+    const before = ok(await service.listCollections(at(w, w.reader1)));
+    const fondsBefore = before.collections.find((c) => c.recordId === w.fonds);
+    ok(await file(w, w.cataloger, w.object, w.file));
+    const after = ok(await service.listCollections(at(w, w.reader1)));
+    const fonds = after.collections.find((c) => c.recordId === w.fonds);
+    expect(fonds?.below?.items).toBe((fondsBefore?.below?.items ?? 0) + 1);
+    expect(fonds?.below?.units).toBe(fondsBefore?.below?.units);
+    // The item is still no "part" a unit is listed with, and no move target.
+    expect(fonds?.parts).toBe(fondsBefore?.parts);
   });
 });

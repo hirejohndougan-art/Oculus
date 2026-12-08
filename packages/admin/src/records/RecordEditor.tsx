@@ -991,6 +991,21 @@ function Editor(props: EditorProps) {
                 />
               </>
             ) : null}
+            {draft.kind === "object" ? (
+              <TextInput
+                label="Filed in collection (record ID)"
+                help="The ID of the one collection, series, file or fonds this item belongs to. Leave empty if it is in none. The Collections screen and batch filing file items too."
+                value={draft.parentId}
+                isReadOnly={readOnly}
+                onChange={(v) => {
+                  update({ parentId: v });
+                }}
+                onBlur={() => {
+                  touch("parentId");
+                }}
+                errors={shownErrors("parentId")}
+              />
+            ) : null}
             {draft.kind === "digital_asset" ? (
               <>
                 <TextInput
