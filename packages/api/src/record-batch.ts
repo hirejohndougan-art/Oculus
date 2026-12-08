@@ -22,6 +22,10 @@
  *
  * - **Publish or withdraw** (T-147c1, `previewBatchState`, `applyBatchState`)
  *   moves the chosen records through the ordinary `publish` or `withdraw`.
+ * - **File in or take out of a collection** (T-147c2a, `previewBatchFile`,
+ *   `applyBatchFile`) saves each chosen archival unit's `parentId` through
+ *   the ordinary save, so undo is a batch edit's undo. Adding or removing a
+ *   subject is a batch edit (`add`, `remove`).
  *
  * Every step names records of the set the person may see now (the set's
  * own rule, D-353); any other is `not_in_set` and untouched.
@@ -620,4 +624,225 @@ export async function applyBatchState(
     );
   }
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
+}
+
+// ---------------------------------------------------------------------------
+// Batch filing in or taking out of a collection (T-147c2a)
+
+export type BatchFileAction = "file" | "take";
+
+export interface BatchFilePreviewRow {
+  readonly id: string;
+  readonly title: string;
+  readonly version: number;
+  /** Whether the action would change it: filed elsewhere or nowhere (file), filed directly in the collection (take). */
+  readonly applies: boolean;
+  /** Whether the person may edit it. */
+  readonly editable: boolean;
+  /** Why it can't be filed (`not_a_unit`), and what the save's checks would say. */
+  readonly issues: readonly Issue[];
+}
+
+export interface BatchFilePreview {
+  readonly rows: readonly BatchFilePreviewRow[];
+  readonly total: number;
+  readonly next?: string;
+}
+
+function readFileAction(value: unknown): ServiceResult<BatchFileAction> {
+  if (value === "file" || value === "take") return { ok: true, value };
+  return refusal(["action"], "invalid_action", "The action is file or take.");
+}
+
+const NOT_A_UNIT = (): Issue =>
+  issue(["kind"], "not_a_unit", "Only archival units are filed in collections.");
+
+/**
+ * The collection named, when the person may see it and it is an archival
+ * unit; anything else answers alike (`unknown_collection`), so the batch
+ * says nothing of a record the person can't see.
+ */
+async function readCollection(
+  service: RecordService,
+  context: ServiceContext,
+  collectionId: unknown,
+): Promise<ServiceResult<RecordId>> {
+  const unknown = refusal(["collectionId"], "unknown_collection", "There is no such collection.");
+  if (!isRecordId(collectionId)) return unknown;
+  const read = await service.readRecord(context, collectionId);
+  if (!read.ok || read.value.record.kind !== "archival_unit") return unknown;
+  return { ok: true, value: collectionId };
+}
+
+/** The record's draft filed in `collectionId` (file) or in nothing (take), or why not. */
+function filedDraft(
+  record: { readonly kind: string; readonly parentId?: string },
+  action: BatchFileAction,
+  collectionId: RecordId,
+): { readonly draft?: object; readonly applies: boolean; readonly issue?: Issue } {
+  if (record.kind !== "archival_unit") return { applies: false, issue: NOT_A_UNIT() };
+  if (action === "file") {
+    if (record.parentId === collectionId) return { applies: false };
+    return { applies: true, draft: { ...record, parentId: collectionId } };
+  }
+  if (record.parentId !== collectionId) return { applies: false };
+  const { parentId: _left, ...rest } = record;
+  return { applies: true, draft: rest };
+}
+
+/**
+ * A page of the set's records the person may see, with whether filing them
+ * in (or taking them out of) the collection changes each, and what the
+ * save's dry run says where it does. Nothing is written.
+ */
+export async function previewBatchFile(
+  service: RecordService,
+  context: ServiceContext,
+  setId: string,
+  input: unknown,
+): Promise<ServiceResult<BatchFilePreview>> {
+  if (!isObject(input)) {
+    return refusal([], "invalid_batch", "A preview is { action, collectionId, after? }.");
+  }
+  const extra = unknownKeys(input, ["action", "collectionId", "after"]);
+  if (extra) return extra;
+  const action = readFileAction(input.action);
+  if (!action.ok) return action;
+  const after = input.after;
+  if (after !== undefined && !isRecordId(after)) {
+    return refusal(["after"], "invalid_after", "after is the last record ID of the page before.");
+  }
+  // The set first: someone who may not see it learns nothing of the collection.
+  const set = await setRecords(service, context, setId);
+  if (!set.ok) return set;
+  const collection = await readCollection(service, context, input.collectionId);
+  if (!collection.ok) return collection;
+  const all = set.value.records;
+  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
+  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const rows: BatchFilePreviewRow[] = [];
+  for (const listed of page) {
+    const read = await service.readRecord(context, listed.id as RecordId);
+    if (!read.ok) continue;
+    const { record, version, can } = read.value;
+    const planned = filedDraft(record, action.value, collection.value);
+    const issues: Issue[] = planned.issue === undefined ? [] : [planned.issue];
+    if (can.edit && planned.draft !== undefined) {
+      const check = await service.checkRecord(context, planned.draft, { recordId: listed.id });
+      if (check.ok) issues.push(...check.value.issues);
+      else issues.push(...check.issues);
+    }
+    rows.push(
+      Object.freeze({
+        id: listed.id,
+        title: record.title,
+        version,
+        applies: planned.applies,
+        editable: can.edit,
+        issues: Object.freeze(issues),
+      }),
+    );
+  }
+  const last = page[page.length - 1];
+  const more = last !== undefined && start + page.length < all.length;
+  return {
+    ok: true,
+    value: Object.freeze({
+      rows: Object.freeze(rows),
+      total: all.length,
+      ...(more ? { next: last.id } : {}),
+    }),
+  };
+}
+
+/**
+ * Files the chosen records of the set in the collection (or takes them out
+ * of it, leaving them filed in nothing), each through the ordinary save of
+ * its `parentId` at the version previewed (the arrangement rules and cycle
+ * guard, the edit permission where it leaves and where it goes, the
+ * approval step), so a batch edit's undo (`…/batch-edit/undo`) takes it back.
+ */
+export async function applyBatchFile(
+  service: RecordService,
+  context: ServiceContext,
+  setId: string,
+  input: unknown,
+): Promise<ServiceResult<{ readonly results: readonly BatchApplyResult[] }>> {
+  if (!isObject(input)) {
+    return refusal([], "invalid_batch", "A batch is { action, collectionId, records, reason? }.");
+  }
+  const extra = unknownKeys(input, ["action", "collectionId", "records", "reason"]);
+  if (extra) return extra;
+  const action = readFileAction(input.action);
+  if (!action.ok) return action;
+  const reason = readReason(input.reason);
+  if (!reason.ok) return reason;
+  const wanted = readRecordVersions(input.records);
+  if (!wanted.ok) return wanted;
+  // The set first: someone who may not see it learns nothing of the collection.
+  const set = await setRecords(service, context, setId);
+  if (!set.ok) return set;
+  const collection = await readCollection(service, context, input.collectionId);
+  if (!collection.ok) return collection;
+  const inSet = new Set(set.value.records.map((r) => r.id));
+  const head = `${action.value === "file" ? "Batch filing" : "Batch taking out of a collection"} of the set “${set.value.name}”`;
+  const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const results: BatchApplyResult[] = [];
+  for (const { id, version } of wanted.value) {
+    if (!inSet.has(id)) {
+      results.push(notInSet(id));
+      continue;
+    }
+    results.push(await fileOne(service, context, id, version, action.value, collection.value, why));
+  }
+  return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
+}
+
+async function fileOne(
+  service: RecordService,
+  context: ServiceContext,
+  id: RecordId,
+  version: number,
+  action: BatchFileAction,
+  collectionId: RecordId,
+  reason: string,
+): Promise<BatchApplyResult> {
+  const read = await service.readRecord(context, id);
+  if (!read.ok) return notInSet(id);
+  if (read.value.version !== version) {
+    return {
+      id,
+      outcome: "refused",
+      issues: [
+        issue(
+          ["version"],
+          "version_conflict",
+          "This record was saved since the preview: preview it again.",
+        ),
+      ],
+    };
+  }
+  if (!read.value.can.edit) {
+    return {
+      id,
+      outcome: "refused",
+      issues: [issue(["id"], "not_permitted", "You may not edit this record.")],
+    };
+  }
+  const planned = filedDraft(read.value.record, action, collectionId);
+  if (planned.issue !== undefined) return { id, outcome: "refused", issues: [planned.issue] };
+  if (planned.draft === undefined) return { id, outcome: "unchanged" };
+  const options = { expectedVersion: version, reason };
+  const saved = await service.updateRecord(context, id, planned.draft, options);
+  if (saved.ok) {
+    return saved.value.changed
+      ? { id, outcome: "saved", from: version, to: saved.value.version }
+      : { id, outcome: "unchanged" };
+  }
+  if (!isRefusedWith(saved, "review_required")) {
+    return { id, outcome: "refused", issues: saved.issues };
+  }
+  const proposed = await service.proposeRecordChange(context, id, planned.draft, options);
+  if (!proposed.ok) return { id, outcome: "refused", issues: proposed.issues };
+  return { id, outcome: "proposed", changeId: proposed.value.id };
 }

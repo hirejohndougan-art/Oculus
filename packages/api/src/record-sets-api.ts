@@ -15,14 +15,20 @@
  * Batch publish or withdraw (T-147c1): `POST /api/sets/:id/batch-state/preview`
  * `{ action, after? }` and `POST /api/sets/:id/batch-state/apply`
  * `{ action, records: [{ id, version }], confirm: true, reason? }`.
+ * Batch filing in or taking out of a collection (T-147c2a):
+ * `POST /api/sets/:id/batch-file/preview` `{ action: "file" | "take", collectionId, after? }`
+ * and `POST /api/sets/:id/batch-file/apply` `{ action, collectionId, records, reason? }`;
+ * undone with `…/batch-edit/undo` (each step is an ordinary restore).
  *
  * STAFF ONLY. Every value in a reply is data.
  */
 import type { RecordService } from "@oculus/service";
 import {
   applyBatchEdit,
+  applyBatchFile,
   applyBatchState,
   previewBatchEdit,
+  previewBatchFile,
   previewBatchState,
   undoBatchEdit,
 } from "./record-batch.js";
@@ -124,6 +130,24 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
     ).map(([step, bucket, work]): OculusRoute => ({
       method: "POST",
       path: `/api/sets/:id/batch-state/${step}`,
+      handler: signedIn(bucket, true, async (request, reply, { context }) => {
+        const result = await work(service, context, request.params.id ?? "", objectBody(request));
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        return result.value;
+      }),
+    })),
+    ...(
+      [
+        // A preview reads the set, the collection and up to ten records, each dry-run saved.
+        ["preview", "write", previewBatchFile],
+        ["apply", "write", applyBatchFile],
+      ] as const
+    ).map(([step, bucket, work]): OculusRoute => ({
+      method: "POST",
+      path: `/api/sets/:id/batch-file/${step}`,
       handler: signedIn(bucket, true, async (request, reply, { context }) => {
         const result = await work(service, context, request.params.id ?? "", objectBody(request));
         if (!result.ok) {

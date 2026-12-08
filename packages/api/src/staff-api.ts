@@ -327,6 +327,8 @@ export const RECORD_SET_ROUTES = Object.freeze([
   { method: "POST", path: "/api/sets/:id/batch-edit/undo" },
   { method: "POST", path: "/api/sets/:id/batch-state/preview" },
   { method: "POST", path: "/api/sets/:id/batch-state/apply" },
+  { method: "POST", path: "/api/sets/:id/batch-file/preview" },
+  { method: "POST", path: "/api/sets/:id/batch-file/apply" },
 ] as const);
 
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
