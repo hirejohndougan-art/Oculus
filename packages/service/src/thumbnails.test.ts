@@ -1915,3 +1915,15 @@ describe("peak memory of the largest images accepted (review B2, T-072)", () => 
     },
   );
 });
+
+describe("a memory reading that can't be real (S-346, the live site)", () => {
+  it("is no reading: the guard stands aside rather than killing every image", async () => {
+    const { plausibleMemory } = await import("./thumbnail-worker.js");
+    const machine = 8 * 1024 ** 3;
+    expect(plausibleMemory(120 * 1024 ** 2, machine)).toBe(true);
+    // What SiteGround's Node reported, with no /proc: tens of terabytes.
+    expect(plausibleMemory(47_852_451_757_285, machine)).toBe(false);
+    expect(plausibleMemory(0, machine)).toBe(false);
+    expect(plausibleMemory(Number.NaN, machine)).toBe(false);
+  });
+});

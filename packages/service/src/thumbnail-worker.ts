@@ -40,6 +40,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { fstatSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { totalmem } from "node:os";
 import { inflateSync } from "node:zlib";
 
 /** The formats Oculus makes thumbnails of (sniffed types, D-086). */
@@ -3053,10 +3054,21 @@ export function procMemory(pid: number | "self"): { rss: number; peak: number } 
     };
     const rss = field("VmRSS") + (field("VmSwap") || 0);
     const peak = field("VmHWM");
-    return Number.isFinite(rss) && Number.isFinite(peak) ? { rss, peak } : undefined;
+    // A size past the machine's memory is no reading (S-346).
+    return plausibleMemory(rss) && plausibleMemory(peak) ? { rss, peak } : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether a process size can be real: more than nothing, less than twice
+ * the machine's memory (S-346: a host with no /proc gave tens of terabytes,
+ * and the memory guard killed every image). The decoder's watchdog uses the
+ * same rule.
+ */
+export function plausibleMemory(bytes: number, machine: number = totalmem()): boolean {
+  return Number.isFinite(bytes) && bytes > 0 && bytes < Math.max(machine, 1) * 2;
 }
 
 /** Resets this process's peak resident size to its current size (Linux; else nothing). */
@@ -3073,7 +3085,8 @@ function resetPeak(): void {
  * sampler stalls whenever the server's event loop is busy, and dies with
  * it): a thread of the decoder process, started before any job, that every
  * 5 ms reads the process's resident size plus swap (/proc/self/status,
- * else `process.memoryUsage.rss()`) and kills the whole process once it
+ * else `process.memoryUsage.rss()`; a size past twice the machine's memory
+ * is no reading, and the memory check then stands aside, S-346) and kills the whole process once it
  * has grown past `killAt` from its size when the job started (the same
  * moment the parent takes its baseline), after writing "killed <peak
  * growth>" to the marker pipe; that ends the job at its deadline
@@ -3085,27 +3098,37 @@ function resetPeak(): void {
 const WATCHDOG = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { readFileSync, writeSync } = require("node:fs");
+const { totalmem } = require("node:os");
 const { killAt, parent, marker } = workerData;
+// A size no process here can have: more than the machine's memory. A host
+// with no /proc (SiteGround's) gives Node a resident size in the tens of
+// terabytes, which killed every image (S-346, found on the live site): a
+// reading like that is no reading, and the memory guard stands aside,
+// leaving the decoders' own size limits and the heap limit.
+const LIMIT = Math.max(totalmem(), 1) * 2;
+const plausible = (n) => Number.isFinite(n) && n > 0 && n < LIMIT;
 const field = (status, key) => {
   const at = status.indexOf("\\n" + key + ":");
   return at < 0 ? 0 : Number.parseInt(status.slice(at + key.length + 2).trimStart(), 10) * 1024 || 0;
 };
 const read = () => {
+  let m;
   try {
     const status = readFileSync("/proc/self/status", "latin1");
-    return { now: field(status, "VmRSS") + field(status, "VmSwap"), peak: field(status, "VmHWM") };
+    m = { now: field(status, "VmRSS") + field(status, "VmSwap"), peak: field(status, "VmHWM") };
   } catch {
     const rss = process.memoryUsage.rss();
-    return { now: rss, peak: rss };
+    m = { now: rss, peak: rss };
   }
+  return plausible(m.now) ? m : undefined;
 };
 // The baseline: its size at start-up, then (review 2) its size when the
 // job starts, the same moment the parent takes its own, so both guards
 // kill at the same growth. The job's deadline is enforced here too.
-let base = read().now;
+let base = read()?.now;
 let deadline = Infinity;
 parentPort.on("message", (message) => {
-  base = read().now;
+  base = read()?.now;
   deadline = Date.now() + message.timeoutMs;
   parentPort.postMessage("started");
 });
@@ -3122,6 +3145,7 @@ setInterval(() => {
   if (parentGone()) die("orphan");
   if (Date.now() > deadline) die("timeout");
   const m = read();
+  if (m === undefined || base === undefined) return;
   if (m.now - base > killAt) die("killed " + String(Math.max(m.now, m.peak) - base));
 }, 5);
 `;
