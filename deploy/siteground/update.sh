@@ -574,6 +574,15 @@ if ! { ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"; }; then
 fi
 RESULT=updated
 db_progress updated
+# An update run by hand or by cron writes no progress of its own: an
+# earlier failed install's word would otherwise stay on every system
+# manager's screen ("The update to … didn't finish") after the site has
+# moved past it (S-348, John 2026-12-07). Once a newer version is running,
+# that failure is old news.
+if [ -z "$FROM_ADMIN" ] && [ -z "$PROGRESS_CODE" ] && [ -f "$DB_PROGRESS_FILE" ] \
+  && grep -q '"state":"failed"' "$DB_PROGRESS_FILE" 2>/dev/null; then
+  rm -f "$DB_PROGRESS_FILE"
+fi
 rm -f "$HELD"
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
 
