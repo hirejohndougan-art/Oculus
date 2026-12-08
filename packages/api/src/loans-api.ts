@@ -786,6 +786,72 @@ export function recordingTrackApiRoutes(shared: Shared): OculusRoute[] {
   ];
 }
 
+/**
+ * The text on a file's pages over HTTP (T-117a, D-384; service:
+ * file-texts.ts). Staff only, behind a signed-in session; who may read,
+ * correct or publish a page's text is the service's check. A file out of
+ * sight, another organization's, a missing one and a page with no text
+ * answer the same 404 (`refused`).
+ *
+ * - `GET /api/records/:id/files/:fileId/text`: `{ pages }`, each page that
+ *   has text, without it.
+ * - `GET …/text/:page`: `{ page }` with its text, `ETag: "v<version>"`.
+ * - `PUT …/text/:page` `{ text: { text, languages, public? } }` with
+ *   `If-None-Match: *` for a page with no text yet or `If-Match` with the
+ *   version read: saved as a person's text, `{ page }` and its new ETag.
+ */
+export function fileTextApiRoutes(shared: Shared): OculusRoute[] {
+  const { service, log, signedIn } = shared;
+  const ids = (request: OculusRequest) =>
+    [request.params.id ?? "", request.params.fileId ?? ""] as const;
+  // A page in the address is a whole number from 1; anything else is no page (404).
+  const pageOf = (request: OculusRequest): number => {
+    const raw = request.params.page ?? "";
+    return /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : 0;
+  };
+  const base = "/api/records/:id/files/:fileId/text";
+  return [
+    {
+      method: "GET",
+      path: base,
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileTexts(context, ...ids(request));
+        return result.ok ? { pages: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "GET",
+      path: `${base}/:page`,
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.fileText(context, ...ids(request), pageOf(request));
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return { page: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: `${base}/:page`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = firstOrMatch(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["text"], reply);
+        if (extra) return extra;
+        const result = await service.saveFileText(
+          context,
+          ...ids(request),
+          pageOf(request),
+          body.text,
+          { expectedVersion },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", tag(result.value.version));
+        return { page: result.value };
+      }),
+    },
+  ];
+}
+
 // ---------------------------------------------------------------------------
 /**
  * The reading room's researcher register over HTTP (T-198a, D-344; service:

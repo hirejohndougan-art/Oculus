@@ -4,11 +4,28 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 ## 2026-12-08 04:40 CT — O1 — S-290 Making a system manager needs a second one; every system manager is told
 - Result: merged, not reviewed (branch autopilot/S-290)
-- What changed: while there are two or more system managers, one asks (Person page, "Ask to make a system manager…") and a different one of a week's standing confirms by making them one with their own code; the only system manager still makes a second alone. Migration 0426 holds it for every writer. Every active system manager is emailed when one is made, asked to be made, or asked to be demoted or disabled. Also fixed S-318's notice wording (it said the account moved to an app).
-- Decisions: D-388. Migrations 0423 released, 0426 used (main reached 0425); S-391, D-380's spare and 0417 to 0418 unused.
+- What changed: while there are two or more system managers, one asks (Person page, "Ask to make a system manager…") and a different one of a week's standing confirms by making them one with their own code; the only system manager still makes a second alone. Migration 0428 holds it for every writer. Every active system manager is emailed when one is made, asked to be made, or asked to be demoted or disabled. Also fixed S-318's notice wording (it said the account moved to an app).
+- Decisions: D-388. Migrations 0423 and 0426 released, 0428 used (main reached 0425, then 0427); S-391, D-380's spare and 0417 to 0418 unused.
 - Review: independent subagent: no way to make one alone with two; fixed lapsed requests blocking a person and notices lost in one-request mode; accepted the rest (D-388).
 - Gate: targeted: typecheck; system managers, removals, grants, migrate, migrate-upgrade, fingerprints, roles, second-factor, mail, sign-in, people (db, service, api, admin) tests; ESLint and Prettier on changed files; admin bundle 525 of 540 KB. Note: one-request start-up is 331 of 330 modules on main already, before this merge (not from O1's changes); the full gate on GitHub will flag it.
 - Next: S-390 (accept a reset's link when setting up from the account).
+
+## 2026-12-08 04:40 CT — O3 — T-117a Where OCR text lives (T-117 split into T-117a to T-117f)
+- Result: merged, not reviewed (branch autopilot/T-117). T-117 is split as D-384 plans: T-117a merged; T-117b (the tesseract command in the background job), T-117c (the WebAssembly engine for shared hosting), T-117d (the admin's text panel), T-117e (staff and public search), T-117f (PDFs) and S-394 (the change log) are open.
+- What changed: migration 0427 `file_texts` (one row per page of a file; machine or person; public only by someone who may publish; a person's text never replaced by a machine, enforced by the table's trigger); db file-texts.ts (on demand); service file-texts.ts (`fileTexts`, `fileText`, `saveFileText`); `GET /api/records/:id/files/:fileId/text`, `GET` and `PUT …/text/:page`.
+- Decisions: D-384 (the OCR plan: Tesseract, the command where the host has it and its WebAssembly build where it doesn't, the background job only, text per page, public only when staff choose).
+- Review: independent subagent: no leak or permission hole; seven findings fixed (see REVIEW-LATER.md); the change log filed as S-394.
+- Gate: targeted: typecheck; staff API file-reads (page text), catalog fingerprint, migrate and service tests over PostgreSQL; ESLint and Prettier on changed files; build and budgets (admin 510 of 516 KB; one-request start-up 330 of 330, the page-text code loaded on first use). The full gate runs on GitHub (S-345).
+- Numbers: the migration moved from 0414 to 0420, 0424 and 0427 as other batches merged higher ones first; 0414, 0415, 0420 and 0424 released. D-383 and D-384 used; S-394 used, S-395 released.
+- Next: T-117b, then T-117c; T-117d and T-117e can follow T-117a in any order.
+
+## 2026-12-08 04:30 CT — O4 — T-139a Other languages: decision and groundwork (part)
+- Result: partial: T-139a1 merged, not reviewed (branch autopilot/T-139a); split into T-139a2 (the admin's words), T-139a3 (the public pages' words), T-139a4 (choosing the language, risky) and S-397.
+- What changed: `@oculus/core/i18n` (its own entry point): message formatting, language choice, right to left, the English catalog; the admin's `t()`; `scripts/i18n-literals.mjs` and its test, failing when a screen or public-page module gains literal words (`i18n-literals.json`, about 4,100 today); `npm run i18n:check`; SPRINT.md says how new words go in the catalog.
+- Decisions: D-387
+- Review: independent subagent: no hole; seven small fixes; S-397 filed.
+- Gate: targeted: typecheck; core messages and languages, admin i18n and the literal count tests; Prettier and ESLint on changed files. Full gate on GitHub.
+- Next: T-139a2 (the admin's words, screen by screen).
 
 ## 2026-12-08 04:17 CT — O4 — T-138g Public pages and an "Add a person" wizard
 - Result: merged, not reviewed (branch autopilot/T-138g)

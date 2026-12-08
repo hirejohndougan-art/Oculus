@@ -80,6 +80,7 @@ const ALL_TABLES = [
   "file_scans",
   "file_store_binding",
   "file_store_epochs",
+  "file_texts",
   "former_identifiers",
   "gift_designations",
   "gift_versions",

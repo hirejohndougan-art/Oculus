@@ -1,0 +1,337 @@
+/**
+ * The text on a file's pages through the service (T-117a, D-384; db:
+ * file-texts.ts). OCR (T-117b, T-117c) writes machine-read text here; staff
+ * read it, correct it and write their own.
+ *
+ * **Who.** A file's page text is read by people who may view its record
+ * (`records.view` for the whole catalog of its home site) and saved by
+ * people who may edit it (`records.edit` there; a Scanner's `media.attach`
+ * alone isn't enough: text is description). Marking a page's text public,
+ * or no longer public, also takes `records.publish` there (D-033: machine
+ * text is staff-only until someone chooses to publish it). Another
+ * organization's record, a missing one, one the person can't see, and a
+ * file the record doesn't have answer alike. System managers may do
+ * everything.
+ *
+ * **What.** Only page images (any image but SVG) and PDFs take text; a
+ * single-image file has one page. A person's save marks the text `person`:
+ * written or checked by someone, which a machine's later reading never
+ * replaces. Text is kept as plain text: composed (NFC), line ends as line
+ * feeds, no control characters but tab and line feed, at most 100,000
+ * characters a page.
+ *
+ * STAFF ONLY: nothing here is public yet (T-117e).
+ */
+import {
+  holdsForWholeCatalog,
+  isRecordId,
+  issue,
+  type OrganizationId,
+  type RecordId,
+} from "@oculus/core";
+import { readRecordPlace, sql, storedFileById, type Queryable } from "@oculus/db";
+import {
+  readFileText,
+  readFileTexts,
+  saveFileText,
+  type StoredPageText,
+  type StoredPageTextSummary,
+} from "@oculus/db/on-demand";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { hasOnly, own, type Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+export type PageTextSummary = StoredPageTextSummary;
+export type PageText = StoredPageText;
+
+/** The most characters one page's text holds. */
+export const MAX_PAGE_TEXT = 100_000;
+/** The most pages a file's text may name. */
+export const MAX_TEXT_PAGE = 10_000;
+/** The most languages one page names. */
+export const MAX_TEXT_LANGUAGES = 4;
+
+export interface FileTextOperations {
+  /** The pages of a file that have text, without the text. */
+  fileTexts(
+    context: unknown,
+    recordId: unknown,
+    fileId: unknown,
+  ): Promise<ServiceResult<readonly PageTextSummary[]>>;
+  /** One page's text. */
+  fileText(
+    context: unknown,
+    recordId: unknown,
+    fileId: unknown,
+    page: unknown,
+  ): Promise<ServiceResult<PageText>>;
+  /**
+   * Saves a page's text as a person's (`{ text, languages, public? }`):
+   * `expectedVersion` 0 for a page with no text yet, else the version read.
+   * `public` left out keeps what the page had (false for a new one).
+   */
+  saveFileText(
+    context: unknown,
+    recordId: unknown,
+    fileId: unknown,
+    page: unknown,
+    input: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<PageTextSummary>>;
+}
+
+function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): ServiceRefusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN_FILE = (): ServiceRefusal =>
+  refusal(["fileId"], "unknown_file", "The record has no such file.");
+const NO_TEXT = (): ServiceRefusal => refusal(["page"], "no_text", "This page has no text yet.");
+const CONFLICT = (): ServiceRefusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "version_conflict",
+    "It was saved by someone else since you opened it. Read it again.",
+  );
+
+/** Whether a stored file is pages that may take text: any image but SVG, or a PDF. */
+export function takesText(mediaType: string): boolean {
+  return (
+    (mediaType.startsWith("image/") && mediaType !== "image/svg+xml") ||
+    mediaType === "application/pdf"
+  );
+}
+
+/** Whether a file of this type can only ever be one page (a single image). */
+function onePage(mediaType: string): boolean {
+  return mediaType !== "application/pdf" && mediaType !== "image/tiff";
+}
+
+const LANGUAGE = /^[a-z]{3}(_[a-z]{3,4})?$/;
+
+/**
+ * Languages as Tesseract names them ("eng", "spa", "chi_sim"): one to four,
+ * none twice, joined with "+"; or undefined when they aren't.
+ */
+export function pageLanguages(value: unknown): string | undefined {
+  const list = typeof value === "string" ? value.split("+") : value;
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_TEXT_LANGUAGES) return undefined;
+  const seen = new Set<string>();
+  for (const code of list) {
+    if (typeof code !== "string" || !LANGUAGE.test(code) || seen.has(code)) return undefined;
+    seen.add(code);
+  }
+  return [...seen].join("+");
+}
+
+/**
+ * A page's text as kept: composed, line ends as line feeds, no control
+ * characters but tab and line feed, no trailing spaces on a line, no blank
+ * lines at either end. Undefined when it isn't a string.
+ */
+export function cleanPageText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const lines = value
+    .normalize("NFC")
+    .replace(/\r\n?/g, "\n")
+    // Control characters are what this takes out (the table refuses them too).
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+    .split("\n")
+    .map(trimLineEnd);
+  // Blank lines at either end, counted by hand: a regex anchored at a line's
+  // end is quadratic on a long run of spaces (independent review).
+  let first = 0;
+  while (first < lines.length && lines[first] === "") first += 1;
+  let last = lines.length;
+  while (last > first && lines[last - 1] === "") last -= 1;
+  return lines.slice(first, last).join("\n");
+}
+
+/** A line without the spaces and tabs at its end, in one pass from the end. */
+function trimLineEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line.charCodeAt(end - 1) === 0x20 || line.charCodeAt(end - 1) === 0x09)) {
+    end -= 1;
+  }
+  return end === line.length ? line : line.slice(0, end);
+}
+
+function pageOf(value: unknown): number | undefined {
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= MAX_TEXT_PAGE
+    ? value
+    : undefined;
+}
+
+export function fileTextOperations(run: Runner): FileTextOperations {
+  /**
+   * The record and file as the person may `want` them: the refusal, or
+   * what the write needs (an unseen record, a missing one and a missing
+   * file alike; `not_permitted` only to someone who may view it).
+   */
+  async function checked(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+    recordId: unknown,
+    fileId: unknown,
+    want: "records.view" | "records.edit",
+  ): Promise<
+    | ServiceRefusal
+    | {
+        readonly recordId: RecordId;
+        readonly fileId: string;
+        readonly userId: string;
+        readonly mediaType: string;
+        readonly mayPublish: boolean;
+      }
+  > {
+    const org = who.organizationId;
+    const access = await readAccess(tx, org, who.actor);
+    if (!access.ok) return access;
+    if (!isRecordId(recordId) || typeof fileId !== "string" || !isRecordId(fileId)) {
+      return UNKNOWN_FILE();
+    }
+    // A change holds the record's row (FOR SHARE) until COMMIT, so it can't
+    // move to another site between this check and the write.
+    if (want === "records.edit") {
+      await tx.execute(sql`
+        SELECT 1 FROM public.records
+        WHERE organization_id = ${org}::uuid AND id = ${recordId}::uuid FOR SHARE`);
+    }
+    const place = await readRecordPlace(tx, org, recordId);
+    const may = (permission: "records.view" | "records.edit" | "records.publish"): boolean =>
+      place !== undefined &&
+      (access.value.systemManager ||
+        (place.siteId !== null && holdsForWholeCatalog(access.value, permission, place.siteId)));
+    if (!may("records.view")) return UNKNOWN_FILE();
+    const file = await storedFileById(tx, org, recordId, fileId);
+    if (file === undefined) return UNKNOWN_FILE();
+    if (want === "records.edit" && !may("records.edit")) return NOT_PERMITTED();
+    if (!takesText(file.mediaType)) {
+      // A file that can't have text has none to read: as missing (404) on a
+      // read, and a problem with the request on a save.
+      return want === "records.view"
+        ? UNKNOWN_FILE()
+        : refusal(["fileId"], "not_pages", "Only page images and PDFs have text.");
+    }
+    return {
+      recordId,
+      fileId,
+      userId: access.userId,
+      mediaType: file.mediaType,
+      mayPublish: may("records.publish"),
+    };
+  }
+
+  return {
+    fileTexts(context, recordId, fileId) {
+      return run("fileTexts", context, async (tx, who) => {
+        const found = await checked(tx, who, recordId, fileId, "records.view");
+        if ("ok" in found) return found;
+        return {
+          ok: true,
+          value: await readFileTexts(tx, who.organizationId, found.recordId, found.fileId),
+        };
+      });
+    },
+
+    fileText(context, recordId, fileId, page) {
+      return run("fileText", context, async (tx, who) => {
+        const found = await checked(tx, who, recordId, fileId, "records.view");
+        if ("ok" in found) return found;
+        const n = pageOf(page);
+        if (n === undefined) return NO_TEXT();
+        const text = await readFileText(tx, who.organizationId, found.recordId, found.fileId, n);
+        return text === undefined ? NO_TEXT() : { ok: true, value: text };
+      });
+    },
+
+    saveFileText(context, recordId, fileId, page, input, options) {
+      return run("saveFileText", context, async (tx, who) => {
+        const found = await checked(tx, who, recordId, fileId, "records.edit");
+        if ("ok" in found) return found;
+        const expected = own(options, "expectedVersion");
+        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0) {
+          return refusal(
+            ["options", "expectedVersion"],
+            "invalid_version",
+            "Give the version you edited (a whole number; 0 for a page with no text yet).",
+          );
+        }
+        const n = pageOf(page);
+        if (n === undefined || (n > 1 && onePage(found.mediaType))) {
+          return refusal(["page"], "invalid_page", "Give a page this file has (1 for an image).");
+        }
+        if (!hasOnly(input, ["text", "languages", "public"])) {
+          return refusal(
+            ["text"],
+            "invalid_request",
+            "A page's text is { text, languages, public }.",
+          );
+        }
+        const raw = own(input, "text");
+        // Too long before cleaning is too long after: never clean a megabyte for nothing.
+        const text =
+          typeof raw === "string" && raw.length > 2 * MAX_PAGE_TEXT ? raw : cleanPageText(raw);
+        if (text === undefined) return refusal(["text"], "invalid_text", "The text is a string.");
+        if (text.length > MAX_PAGE_TEXT) {
+          return refusal(
+            ["text"],
+            "text_too_long",
+            `A page's text is at most ${MAX_PAGE_TEXT.toLocaleString("en-US")} characters.`,
+          );
+        }
+        const languages = pageLanguages(own(input, "languages"));
+        if (languages === undefined) {
+          return refusal(
+            ["languages"],
+            "invalid_languages",
+            "Name one to four languages by their three-letter codes (eng, spa).",
+          );
+        }
+        const asked = own(input, "public");
+        if (asked !== undefined && typeof asked !== "boolean") {
+          return refusal(["public"], "invalid_request", "public is true or false.");
+        }
+        const before = await readFileText(tx, who.organizationId, found.recordId, found.fileId, n, {
+          lock: true,
+        });
+        if ((before?.version ?? 0) !== expected) return CONFLICT();
+        const wasPublic = before?.public ?? false;
+        const makePublic = asked ?? wasPublic;
+        // Publishing, taking off, and changing text already public all
+        // change what the public may see: each needs the permission to
+        // publish (independent review).
+        if ((makePublic !== wasPublic || wasPublic) && !found.mayPublish) {
+          return refusal(
+            ["public"],
+            "not_permitted",
+            "Publishing a page's text, taking it off, or changing published text needs the permission to publish records.",
+          );
+        }
+        const saved = await saveFileText(
+          tx,
+          {
+            organizationId: who.organizationId,
+            fileId: found.fileId,
+            page: n,
+            text,
+            source: "person",
+            languages,
+            engine: null,
+            confidence: null,
+            public: makePublic,
+            savedBy: `user:${found.userId}`,
+          },
+          expected,
+        );
+        if (!saved.ok) return saved.code === "missing_file" ? UNKNOWN_FILE() : CONFLICT();
+        return { ok: true, value: saved.value };
+      });
+    },
+  };
+}
