@@ -92,3 +92,4 @@ FREE
 LOCKED: E2 · S-367 · 2026-12-08 00:35 CT
 FREE
 LOCKED: J1 chat · S-370 · 2026-12-08 00:20 CT
+LOCKED: E2 · T-162c2b2 · 2026-12-08 01:06 CT (J1 chat's lock of 00:20 CT on S-370 stale after 45 minutes)
