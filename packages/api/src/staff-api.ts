@@ -356,6 +356,7 @@ export const EXIT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/exits/:id" },
   { method: "PUT", path: "/api/exits/:id" },
   { method: "GET", path: "/api/exits/:id/history" },
+  { method: "POST", path: "/api/exits/:id/moves" },
   { method: "GET", path: "/api/records/:id/exits" },
 ] as const);
 
