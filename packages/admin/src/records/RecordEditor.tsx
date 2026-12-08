@@ -191,6 +191,48 @@ function ElsewhereNote(props: {
 }
 
 /** `/sites/:siteId/records/new`: choose what to catalog, then the same form. */
+/**
+ * A wizard's answers handed to the full form (T-179, D-385) in the router's
+ * state, `{ fromWizard: Draft }`: kept only when it has a draft's shape.
+ * The form shows them as a new, unsaved record, so the server checks them
+ * at the save exactly as typed ones.
+ */
+export function fromWizard(state: unknown): Draft | undefined {
+  if (typeof state !== "object" || state === null) return undefined;
+  const d = (state as { fromWizard?: unknown }).fromWizard;
+  if (typeof d !== "object" || d === null) return undefined;
+  const draft = d as Record<string, unknown>;
+  const texts = [
+    "kind",
+    "title",
+    "templateKey",
+    "recordTypeKey",
+    "level",
+    "parentId",
+    "mediaType",
+    "represents",
+    "agentType",
+    "lat",
+    "lng",
+  ];
+  if (!texts.every((k) => typeof draft[k] === "string")) return undefined;
+  if (typeof draft.fields !== "object" || draft.fields === null || Array.isArray(draft.fields)) {
+    return undefined;
+  }
+  return d as Draft;
+}
+
+/** A handed draft with every field of its template, and only those. */
+function withTemplateFields(draft: Draft, template: FieldTemplate): Draft {
+  const empty = newDraft(draft.kind, template, draft.recordTypeKey);
+  const fields: Record<string, Draft["fields"][string]> = { ...empty.fields };
+  for (const key of Object.keys(empty.fields)) {
+    const value = draft.fields[key];
+    if (value !== undefined) fields[key] = value;
+  }
+  return { ...draft, fields };
+}
+
 export function NewRecordScreen(props: { readonly siteId: string; readonly userId: string }) {
   const abilities = useSiteAbilities(props.siteId);
   const templates = useTemplates(props.siteId);
@@ -202,6 +244,8 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
   const [templateKey, setTemplateKey] = useState("");
   const [started, setStarted] = useState<{ draft: Draft; template: FieldTemplate }>();
   const [status, setStatus] = useState<Status>();
+  // "Use the full form" from a wizard (T-179): everything it was told, as a new draft.
+  const handed = fromWizard(useLocation().state);
 
   if (abilities.isPending || templates.isPending) return <p role="status">Loading…</p>;
   if (abilities.isError || templates.isError) {
@@ -222,15 +266,26 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
       </>
     );
   }
-  if (started !== undefined) {
+  const handedTemplate =
+    handed === undefined || !kinds.includes(handed.kind)
+      ? undefined
+      : templates.data.find(
+          (t) => t.key === handed.templateKey && t.template.appliesTo.includes(handed.kind),
+        )?.template;
+  const begun =
+    started ??
+    (handed === undefined || handedTemplate === undefined
+      ? undefined
+      : { draft: withTemplateFields(handed, handedTemplate), template: handedTemplate });
+  if (begun !== undefined) {
     return (
       <Editor
         siteId={props.siteId}
         userId={props.userId}
-        template={started.template}
+        template={begun.template}
         templateMissing={false}
-        initial={started.draft}
-        screen={screenForRoles(started.template, abilities.data.roles)}
+        initial={begun.draft}
+        screen={screenForRoles(begun.template, abilities.data.roles)}
         recordTypes={types.data ?? []}
         status={status}
         setStatus={setStatus}

@@ -383,6 +383,14 @@ export function Frame() {
                     Quick capture
                   </NavLink>
                 </li>
+                {abilities.data?.createKinds.includes("object") === true ? (
+                  <li>
+                    <NavLink className={styles.navLink} to={`/sites/${here.siteId}/wizards`}>
+                      <NavIcon id="compass" />
+                      Wizards
+                    </NavLink>
+                  </li>
+                ) : null}
               </>
             )}
             {abilities.data?.createKinds.includes("archival_unit") === true ? (
