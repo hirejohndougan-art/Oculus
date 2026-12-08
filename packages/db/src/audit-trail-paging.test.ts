@@ -31,6 +31,8 @@ beforeAll(async () => {
       "storage_moves",
       "accession_versions",
       "record_shares",
+      "sync_keys",
+      "site_footer_credit_events",
     ]) {
       await tx.execute(sql`SELECT set_config('oculus_test.t', ${table}, true)`);
       await tx.execute(
@@ -66,6 +68,24 @@ beforeAll(async () => {
              ${user}::uuid, ${T}::timestamptz - make_interval(secs => (g % 2)),
              ${user}::uuid, ${T}::timestamptz
       FROM generate_series(1, 6) g`);
+    // S-367: sync keys (made, and some revoked) and footer credits, whose
+    // cursors the trail once refused.
+    await tx.execute(sql`
+      INSERT INTO public.sync_keys
+        (organization_id, id, name, set_id, key_hash, hint, created_by, created_at,
+         revoked_by, revoked_at)
+      SELECT ${org}::uuid, gen_random_uuid(), 'Invented key ' || g, gen_random_uuid(),
+             encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 'abcd',
+             ${user}::uuid, ${T}::timestamptz - make_interval(secs => (g % 3)),
+             CASE WHEN g % 2 = 0 THEN ${user}::uuid END,
+             CASE WHEN g % 2 = 0 THEN ${T}::timestamptz END
+      FROM generate_series(1, 5) g`);
+    await tx.execute(sql`
+      INSERT INTO public.site_footer_credit_events
+        (organization_id, id, occurred_at, actor_id, site_id, shown, version)
+      SELECT ${org}::uuid, gen_random_uuid(), ${T}::timestamptz - make_interval(secs => (g % 3)),
+             ${user}::uuid, gen_random_uuid(), g % 2 = 0, g
+      FROM generate_series(1, 4) g`);
   });
 }, 120_000);
 
@@ -79,8 +99,9 @@ const idOf = (entry: object): string => JSON.stringify(entry);
 describe("the audit trail's pages (S-066)", () => {
   it("walked at any page size, give exactly one large page, in its order", async () => {
     const all = await readAuditTrail(db, org, SCOPE, { limit: 1000 });
-    // 9 files, 7 moves, 8 accession saves, and 6 shares with three steps each.
-    expect(all.entries.length).toBe(9 + 7 + 8 + 18);
+    // 9 files, 7 moves, 8 accession saves, 6 shares with three steps each,
+    // 5 sync keys made and 2 revoked, and 4 footer credits (S-367).
+    expect(all.entries.length).toBe(9 + 7 + 8 + 18 + 7 + 4);
     for (const limit of [1, 2, 3, 5, 7, 11]) {
       const got: string[] = [];
       let after: string | undefined;
