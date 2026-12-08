@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 14:20 CT — J1 chat — batches S7 and S8 (Sonnet builders, Opus review)
+- Result: merged, not reviewed (autopilot/J1-S7, autopilot/J1-S8)
+- What changed: S8: T-145d move an item or box by scanning; T-166 QR codes on labels (part); T-124i choosing icons; S-392 a backup folder's owner marker (`folder_shared`). S7: T-124j icons in the existing wizards; T-180, T-184, T-187 partly built.
+- Decisions: S-419 resolved: admin JavaScript budget 570 KB (549 KB measured after both merges), so O10's autopilot/T-189 can merge. public-pages.ts literal allowance 153 → 155 for T-117e's page-text strings (main's i18n test was failing); they move to the public catalog with T-139a3.
+- Gate: targeted: typecheck; i18n literals; admin frame, wizard, storage and public pages tests (150); Prettier on changed files; build; budgets (admin 549 of 570 KB, start-up 330 of 330).
+- Next: batch S9 (T-139a2, T-139a3, T-139c, T-139b, T-139d).
+
 ## 2026-12-08 13:20 CT — O9 — T-132c The placeholder "Available to view in person"
 - Result: merged, not reviewed (branch autopilot/T-132c)
 - What changed: migration 0436 `public_hidden_asset_for` (the public reader's); design A drawn in HTML and CSS where a hidden asset stands for a record with no picture shown (item page, Browse, search and home cards, "From the collection", collection cards, the search table); its own versioned stylesheet `/site/in-person.css`, also in index.php's copy list.

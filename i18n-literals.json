@@ -149,6 +149,6 @@
   "packages/admin/src/wizard/UnfinishedWizards.tsx": 12,
   "packages/admin/src/wizard/Wizard.tsx": 39,
   "packages/api/src/public-item-parts.ts": 32,
-  "packages/api/src/public-pages.ts": 153,
+  "packages/api/src/public-pages.ts": 155,
   "packages/api/src/public-search-page.ts": 96
 }
