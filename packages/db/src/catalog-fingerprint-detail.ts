@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0400_reading_room_retention.sql";
+export const CATALOG_DETAIL_MIGRATION = "0401_password_only_unticked_methods.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -886,7 +886,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_next_order: "8c345d2d48455fea",
     second_step_pass_here: "fac7d5dc948a10df",
     second_step_passes_append_only: "b4f648a83897e440",
-    second_step_passes_check_new: "82760772581cfff7",
+    second_step_passes_check_new: "f5acac1d3ce9dd45",
     second_step_passes_check_reset_manager: "e755f0af13185791",
     second_step_recovery_codes_check_change: "8b1c1dc6217545cc",
     second_step_recovery_codes_check_new: "b185ae58abd580dd",
@@ -902,6 +902,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     shared_record_home: "559379a9ddceae2e",
     shared_scan_home: "de9acfc7946b9173",
     sign_in_password_only_allowed: "a9b204ed39ea6056",
+    sign_in_password_only_for: "c3f0207f408b63c5",
     site_design_drafts_step: "990ddd72db6e6467",
     site_design_publications_append_only: "0d7c6fa502c08e8d",
     site_design_publications_check_new: "bb22dd9c19453ff3",

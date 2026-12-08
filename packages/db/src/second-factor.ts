@@ -85,6 +85,7 @@ import {
   newTotpSecret,
   normalizeRecoveryCode,
   passwordOnlyAllowed,
+  passwordOnlyForSetUp,
   normalizeTotpCode,
   otpauthUri,
   throttleAttempt,
@@ -1377,7 +1378,7 @@ export async function completePasswordOnlySignIn(
     if (!pending.ok) return pending;
     const { sessionId, userId } = pending.session;
     const factor = await liveFactor(db, userId);
-    if (factor?.state === "active" || !(await passwordOnlyRule(db))) return CODE_REQUIRED;
+    if (!(await passwordOnlyRuleFor(db, factor))) return CODE_REQUIRED;
     const proof = passedSecondStep(sessionId, userId, PASSWORD_PASS);
     const done = await promoteSession(
       db,
@@ -2027,19 +2028,36 @@ async function passwordOnlyRule(q: Queryable): Promise<boolean> {
 }
 
 /**
+ * Whether the person whose live factor is `factor` signs in with the
+ * password alone (S-366): the rule allows it, and they have no set-up in use
+ * or its method is no longer allowed. The database decides again (0401).
+ */
+async function passwordOnlyRuleFor(q: Queryable, factor: FactorRow | undefined): Promise<boolean> {
+  const stored = await readSystemSettings(q);
+  if (!stored.ok) return false;
+  const setUp =
+    factor?.state === "active" ? (factor.kind === "totp" ? "authenticator" : "email") : null;
+  return passwordOnlyForSetUp(secondStepMethodsOf(stored.value.settings), setUp);
+}
+
+/**
  * The pass that stands for a left-out code here, or `undefined` when a code
- * is needed: none for someone with a set-up in use; on a desktop install
- * the desktop's (T-105a); else, while the sign-in rule allows it, the
- * password alone's (S-309).
+ * is needed: on a desktop install the desktop's, for someone with no set-up
+ * in use (T-105a); else, while the sign-in rule allows it, the password
+ * alone's, for someone with no set-up in use or whose method the rule no
+ * longer allows (S-309, S-366).
  */
 async function noCodePass(
   db: Queryable,
   factor: FactorRow | undefined,
   desktopAllowed = true,
 ): Promise<NoCodePass | undefined> {
-  if (factor?.state === "active") return undefined;
-  if (desktopAllowed && (await desktopInstall(db))) return DESKTOP_PASS;
-  return (await passwordOnlyRule(db)) ? PASSWORD_PASS : undefined;
+  // The desktop's mark only for someone with no set-up (0265); the password
+  // alone also for someone whose method the rule no longer allows (S-366).
+  if (factor?.state !== "active" && desktopAllowed && (await desktopInstall(db))) {
+    return DESKTOP_PASS;
+  }
+  return (await passwordOnlyRuleFor(db, factor)) ? PASSWORD_PASS : undefined;
 }
 
 /**

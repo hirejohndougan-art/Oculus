@@ -320,6 +320,67 @@ describe("a rule that allows the password alone", () => {
     ).toMatchObject({ code: "code_required" });
   });
 
+  it("lets someone whose method is unticked in with the password alone, and asks again once it is ticked (S-366)", async () => {
+    // John's case: an authenticator set up, then the rule changed to Password only.
+    await setRule(db, ["password"]);
+    const person = await member();
+    const factor = await giveTestFactor(db, keys, person.userId, 3);
+    expect(await passwordOnlyFor(db, person.userId)).toBe(true);
+    const p = await pending(person.userId);
+    expect(await pendingSignInState(db, p.token)).toMatchObject({
+      next: "code",
+      method: "authenticator",
+      passwordOnly: true,
+    });
+    const done = await completePasswordOnlySignIn(db, p.token, { source: source() });
+    expect(done).toMatchObject({ ok: true });
+    if (!done.ok) return;
+    expect(
+      await db.rows(sql`SELECT method, factor_id FROM public.second_step_passes
+                        WHERE session_id = ${p.sessionId}::uuid`),
+    ).toEqual([{ method: "password", factor_id: null }]);
+    const again = await reauthenticate(db, keys, done.token, {
+      password: PASSWORD,
+      source: source(),
+    });
+    expect(again).toMatchObject({ ok: true });
+    // Their set-up is kept, untouched.
+    expect(
+      await db.rows(
+        sql`SELECT state FROM public.second_factors WHERE id = ${factor.factorId}::uuid`,
+      ),
+    ).toEqual([{ state: "active" }]);
+    // Still never new recovery codes or a move on the password alone.
+    const sessionId = (
+      await db.rows<{ id: SessionId }>(sql`
+        SELECT id::text AS id FROM public.sessions
+        WHERE user_id = ${person.userId}::uuid AND stage = 'full'`)
+    )[0]?.id;
+    if (sessionId === undefined) throw new Error("no session");
+    for (const purpose of ["recovery_codes", "move"]) {
+      await expect(
+        writer.transaction(async (tx) => {
+          await tx.execute(passwordPass(person.userId, sessionId, purpose));
+        }),
+      ).rejects.toMatchObject({ constraint: "second_step_passes_password" });
+    }
+    // The authenticator ticked again: the code again, in the app and the database.
+    await setRule(db, ["password", "authenticator"]);
+    expect(await passwordOnlyFor(db, person.userId)).toBe(false);
+    const q = await pending(person.userId);
+    expect(await completePasswordOnlySignIn(db, q.token, { source: source() })).toMatchObject({
+      code: "code_required",
+    });
+    await expect(writerPromotes(person.userId, q.sessionId)).rejects.toMatchObject({
+      constraint: "second_step_passes_password",
+    });
+    // Ticking only the other code method leaves theirs out: the password alone again.
+    await setRule(db, ["password", "email"]);
+    expect(await passwordOnlyFor(db, person.userId)).toBe(true);
+    const r = await pending(person.userId);
+    await writerPromotes(person.userId, r.sessionId);
+  });
+
   it("lets a password-only system manager reset someone with no authenticator, never an authenticator or a system manager", async () => {
     await setRule(db, ["password", "authenticator"]);
     const p = await pending(admin);
