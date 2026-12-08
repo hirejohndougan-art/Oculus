@@ -46,6 +46,7 @@ import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
+import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
@@ -1301,6 +1302,15 @@ function Editor(props: EditorProps) {
             siteId={siteId}
             recordId={reply.record.id}
             published={state === "published"}
+          />
+        ) : null}
+
+        {/* "Hide from the public" (T-132b, D-403): the server says who may hide or show it. */}
+        {reply?.record.kind === "digital_asset" && (can.edit || can.publish) ? (
+          <HiddenAssetPanel
+            key={`${reply.record.id}-hidden`}
+            siteId={siteId}
+            recordId={reply.record.id}
           />
         ) : null}
 

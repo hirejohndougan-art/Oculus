@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-08 12:40 CT — O9 — T-132b Hidden assets in the admin, the Claude connection and the audit trail
+- Result: merged, not reviewed (branch autopilot/T-132b)
+- What changed: the asset screen's "Hide from the public" tick; `update_record`'s `hidden`, a risky call (asked first; connector full access only); the audit trail's `hidden_asset` lines; the trail's `rc` cursor (rights choices) accepted, which it refused before.
+- Decisions: D-403. No migration.
+- Review: independent subagent: no security hole; six smaller findings fixed (the proposal says hide or show, connector schema by access, partly refused logged, and others).
+- Gate: targeted: typecheck; tests in the changed areas (admin records, people and assistant; api assistant, connector, files; db audit paging); ESLint and Prettier on changed files; build; budgets (330 of 330 modules). `scripts/i18n-literals.test.mjs` fails on main already (Person.tsx 96 of 88, not this branch).
+- Next: T-132c.
+
 ## 2026-12-08 12:37 CT — O6 — S-390 Setting up two-step sign-in from the account after a reset
 - Result: merged, not reviewed (branch autopilot/S-390)
 - What changed: after a system manager's reset, the account menu offers the set-up again and the screen asks for the set-up code from the email; `POST /api/two-step/set-up` takes it as `setUpLink` (refused `set_up_link_required` without the person's own current code). The database already demanded it, so no migration

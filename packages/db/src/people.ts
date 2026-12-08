@@ -686,6 +686,21 @@ export type AuditEntry =
     }
   | {
       /**
+       * A digital asset's files hidden from the public or shown again
+       * (T-132b, D-391; 0425's log), scoped like file events.
+       */
+      readonly type: "hidden_asset";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly hidden: boolean;
+      readonly recordId: string;
+      /** The asset's title now; null once it has been deleted. */
+      readonly title: string | null;
+    }
+  | {
+      /**
        * A held change of a published asset's file (S-082, D-181; in the
        * trail since S-112, D-200): asked for (`asked`), then approved,
        * rejected, withdrawn by whoever asked, or `closed` by the database
@@ -1019,11 +1034,11 @@ export interface AuditPage {
  * scan, S-095b1; `k`: a custom role's change, T-041g2; `g`: a deed change, S-095b2, and a site's
  * public access, T-080f4; `o`: a held file change proposed or decided, S-112; `y`: an API key
  * made or revoked, S-356; `z`: a sync key made or revoked, S-360; `w`: a site's footer credit
- * shown or hidden; `t`: a recording's track change, its log's number in 20 digits, S-361;
- * `z` and `w` accepted since S-367).
+ * shown or hidden; `u`: an asset hidden from the public or shown again, T-132b; `t`: a recording's track change, its log's number in 20 digits, S-361;
+ * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:t\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgu][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:t\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1059,6 +1074,7 @@ interface AuditRow {
     | "definition"
     | "file"
     | "file_hold"
+    | "hidden_asset"
     | "move"
     | "accession"
     | "deed_scan"
@@ -1230,6 +1246,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         fileId: text(detail.fileId) ?? "",
         fileName: text(detail.fileName),
         reason: r.reason,
+      });
+    case "hidden_asset":
+      return Object.freeze({
+        type: "hidden_asset" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        hidden: r.kind === "hidden",
+        recordId: r.record_id ?? "",
+        title: r.title,
       });
     case "move":
       return Object.freeze({
@@ -1524,6 +1549,23 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR f.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR f.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR f.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A digital asset hidden from the public or shown again (T-132b,
+      -- D-391), scoped like file events.
+      SELECT 'hidden_asset', u.occurred_at, 'u' || u.id::text, 'user:' || u.actor_id::text,
+             u.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             u.id::text, u.action, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      FROM public.hidden_asset_events u
+      LEFT JOIN public.records r ON r.organization_id = u.organization_id AND r.id = u.record_id
+      WHERE ${wantRecords}::boolean
+        AND u.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::uuid IS NULL OR u.actor_id = ${actor}::uuid)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR u.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR u.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR u.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

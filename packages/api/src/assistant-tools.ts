@@ -44,6 +44,14 @@ export interface AssistantTool {
   /** JSON Schema for the input, as the Messages API takes it. */
   readonly input_schema: Readonly<Record<string, unknown>>;
   readonly kind: ToolKind;
+  /**
+   * The kind of one call, when its input makes it riskier than `kind`
+   * (T-132b: `update_record` with `hidden` changes what the public sees, so
+   * it is asked first). Never less than `kind`; read through `callKind`.
+   */
+  kindOf?(input: Readonly<Record<string, unknown>>): ToolKind;
+  /** The inputs that make a call riskier (`kindOf`), left out where such calls can't run. */
+  readonly riskyInputs?: readonly string[];
   /** What the action log keeps of an input: no values. */
   summary(input: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   /**
@@ -106,6 +114,19 @@ export function addressFor(
 /** The context a tool runs in: the person's, marked as Claude's. */
 export function claudeContext(context: ServiceContext): ServiceContext {
   return { ...context, assistant: true };
+}
+
+const KIND_ORDER: readonly ToolKind[] = ["read", "change", "risky", "upload"];
+
+/** The kind of one call of a tool: its own, or riskier when its input says so (`kindOf`). */
+export function callKind(tool: AssistantTool, input: unknown): ToolKind {
+  if (tool.kindOf === undefined) return tool.kind;
+  const given =
+    typeof input === "object" && input !== null && !Array.isArray(input)
+      ? (input as Readonly<Record<string, unknown>>)
+      : {};
+  const asked = tool.kindOf(given);
+  return KIND_ORDER.indexOf(asked) > KIND_ORDER.indexOf(tool.kind) ? asked : tool.kind;
 }
 
 export function outcome<T>(result: ServiceResult<T>, shape?: (value: T) => unknown): ToolOutcome {
@@ -435,21 +456,103 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "update_record",
     description:
-      "Replaces a record's description with the draft given (the whole record: read it first and change only what you mean to, keeping agentType, coordinates and link fields as read). If the record is published and the approval step is on, the change waits for a reviewer.",
-    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, draft: DRAFT }, [
-      "recordId",
-      "expectedVersion",
-      "draft",
-    ]),
+      'Replaces a record\'s description with the draft given (the whole record: read it first and change only what you mean to, keeping agentType, coordinates and link fields as read). If the record is published and the approval step is on, the change waits for a reviewer. For a digital asset, hidden: true hides its files from the public (it may stay published: its title and description show, its files never do, and the public pages say "Available to view in person" instead); hidden: false shows them again, which only someone who may publish it can do. Give hidden alone (no draft or expectedVersion) to change only that. Giving hidden changes what the public sees, so ask the person first: called with hidden but without confirm it only says what it would do; call again with confirm: true once they agree.',
+    input_schema: schema(
+      {
+        recordId: RECORD_ID,
+        expectedVersion: VERSION,
+        draft: DRAFT,
+        hidden: {
+          type: "boolean",
+          description:
+            "A digital asset only: true hides its files from the public, false shows them again.",
+        },
+      },
+      ["recordId"],
+    ),
     kind: "change",
-    summary: (input) => ({ recordId: str(input, "recordId"), ...draftShape(input.draft) }),
-    run: async (service, context, input) =>
-      outcome(
-        await service.updateRecord(context, recordIdOf(input), input.draft, {
+    // Hiding or showing an asset's files changes public output (T-132b, D-403).
+    kindOf: (input) => (input.hidden === undefined ? "change" : "risky"),
+    riskyInputs: ["hidden"],
+    summary: (input) => ({
+      recordId: str(input, "recordId"),
+      ...draftShape(input.draft),
+      ...(typeof input.hidden === "boolean" ? { hidden: input.hidden } : {}),
+    }),
+    run: async (service, context, input) => {
+      const hidden = input.hidden;
+      if (hidden !== undefined && typeof hidden !== "boolean") {
+        return {
+          ok: false,
+          code: "invalid_request",
+          issues: [
+            { path: ["hidden"], code: "invalid_request", message: "hidden is true or false." },
+          ],
+        };
+      }
+      if (input.draft !== undefined && typeof input.expectedVersion !== "number") {
+        return {
+          ok: false,
+          code: "invalid_request",
+          issues: [
+            {
+              path: ["expectedVersion"],
+              code: "invalid_request",
+              message: "A draft needs the expectedVersion read with the record.",
+            },
+          ],
+        };
+      }
+      if (input.draft === undefined && hidden === undefined) {
+        return {
+          ok: false,
+          code: "invalid_request",
+          issues: [
+            { path: ["draft"], code: "invalid_request", message: "Give a draft, hidden, or both." },
+          ],
+        };
+      }
+      let saved: { recordId: string; version: number; changed: unknown } | undefined;
+      if (input.draft !== undefined) {
+        const result = await service.updateRecord(context, recordIdOf(input), input.draft, {
           expectedVersion: num(input, "expectedVersion"),
-        }),
-        (saved) => ({ recordId: saved.record.id, version: saved.version, changed: saved.changed }),
-      ),
+        });
+        if (!result.ok) return outcome(result);
+        saved = {
+          recordId: result.value.record.id,
+          version: result.value.version,
+          changed: result.value.changed,
+        };
+      }
+      if (hidden === undefined) return { ok: true, value: saved };
+      const set = await service.setAssetHidden(context, recordIdOf(input), { hidden });
+      if (!set.ok) {
+        const refused = outcome(set);
+        // The draft was saved before hiding was refused: say both.
+        return saved === undefined
+          ? refused
+          : {
+              ok: false,
+              code: "partly_refused",
+              issues: [
+                {
+                  path: ["hidden"],
+                  code: "partly_refused",
+                  message: `The draft was saved (version ${String(saved.version)}), but hiding or showing its files was refused (${refused.ok ? "" : refused.code}).`,
+                },
+                ...(refused.ok ? [] : refused.issues),
+              ].slice(0, 20),
+            };
+      }
+      return {
+        ok: true,
+        value: {
+          ...(saved ?? { recordId: set.value.recordId }),
+          hidden: set.value.hidden,
+          hiddenAt: set.value.hiddenAt,
+        },
+      };
+    },
   },
   {
     name: "move_omeka_details",
