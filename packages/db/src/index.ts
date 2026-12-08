@@ -995,11 +995,13 @@ export {
   SUBMISSION_STATUSES,
   countRecentSubmissions,
   insertSubmission,
+  isSealKey,
   isSubmissionStatus,
   listSubmissions,
   lockSiteSubmissions,
   readSubmission,
   setSubmissionStatus,
+  spendFormSeal,
 } from "./public-submissions.js";
 export type { StoredSubmission, SubmissionCursor, SubmissionStatus } from "./public-submissions.js";
 export type { StoredSitePages } from "./site-pages.js";

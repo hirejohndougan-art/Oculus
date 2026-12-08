@@ -5134,8 +5134,14 @@ export function publicPages(options: PublicPageOptions): {
       site.siteId,
       page.id,
       answersFromPost(fields),
+      SubmissionSeal.nonceOf(token),
     );
     if (!result.ok) {
+      // Spent in the database by another post of this seal (S-399, D-400).
+      if (result.issues.some((i) => i.code === "seal_spent")) {
+        seal.spend(token, now);
+        return formSentPage(look, page, true);
+      }
       if (result.issues.some((i) => i.code === "too_many_submissions")) {
         return again(
           {
@@ -5157,7 +5163,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       return again(problems);
     }
-    // Spent and counted only once taken.
+    // Spent (here too, to answer a repeat without asking) and counted once taken.
     seal.spend(token, now);
     if (shared === undefined) {
       formCounts.count(client);

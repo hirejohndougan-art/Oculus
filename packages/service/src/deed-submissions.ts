@@ -47,6 +47,7 @@ import {
   useDeedFormLink,
   type DeedFormLink,
   insertDeedSubmission,
+  spendFormSeal,
   isFormKey,
   joinDeedFormFiles,
   listDeedFormLanguages,
@@ -682,6 +683,15 @@ export function deedSubmissionOperations(
           signedAt,
         };
         const digest = deedSubmissionDigest(content);
+        // The form's seal (its key), spent with the signed form it carried
+        // (S-399, D-400): the same post again, from this process or another,
+        // signs nothing twice.
+        if (
+          isFormKey(formKey) &&
+          !(await spendFormSeal(tx, who.organizationId, "deed_form", formKey))
+        ) {
+          return refusal(["formKey"], "form_spent", "This form has been signed and sent already.");
+        }
         await insertDeedSubmission(tx, who.organizationId, {
           id,
           siteId,
