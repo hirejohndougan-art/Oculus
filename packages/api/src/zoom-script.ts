@@ -1,30 +1,41 @@
 /**
- * Deep zoom on the public item page (T-058d, D-163): a small viewer written
- * here and served as it is (`scriptAsset`) from the site's own host at
- * `/site/zoom.js`, loaded only by an item page that shows an image
+ * Deep zoom on the public item page (T-058d, D-163; S-429): a small viewer
+ * written here and served as it is (`scriptAsset`) from the site's own host
+ * at `/site/zoom.js`, loaded only by an item page that shows an image
  * (`script-src 'self'`).
  *
- * For each `figure.zoom[data-zoom]` it puts a viewing area in place of the
- * plain picture, with Zoom in, Zoom out and Fit buttons and a status line,
- * and draws the visible part of the image from the file's IIIF Image API
- * tiles (T-058c3, D-136: `<region>/<width>,/0/default.jpg`, regions of the
- * listed tile width times a listed scale factor, so every request is one
- * the service lists). It moves by dragging (mouse, finger or stylus), the
- * arrow keys, or the buttons; it zooms by the buttons, + and −, a double
- * click or tap, pinching, or Ctrl and the wheel (a plain wheel still
- * scrolls the page). 0 fits the image again.
+ * The page shows each picture as a plain image with its controls on it
+ * (Previous and Next, "1 of 2", Zoom and Download), all in the HTML. This
+ * script only adds to that: it unhides the Zoom button, and when Zoom is
+ * pressed it builds a viewing area with its own copy of the picture, and
+ * swaps it in for the plain image only once that copy has loaded and the
+ * area has a size. If anything fails (the picture can't be made, the area
+ * has no size) the plain image stays, the Zoom button is taken away, and
+ * the reason is written to the browser console and to the figure's
+ * `data-zoom-failed` attribute: the picture is never replaced by an empty
+ * box.
+ *
+ * The viewing area draws the visible part of the image from the file's IIIF
+ * Image API tiles (T-058c3, D-136: `<region>/<width>,/0/default.jpg`,
+ * regions of the listed tile width times a listed scale factor, so every
+ * request is one the service lists). It moves by dragging (mouse, finger or
+ * stylus), the arrow keys, or the buttons; it zooms by its + and - buttons,
+ * the keys, a double click or tap, pinching, or Ctrl and the wheel (a plain
+ * wheel still scrolls the page). 0 fits the image again; Escape closes it.
  *
  * It reads only the figure's data attributes (checked: a service path on
  * this host and whole-number sizes), adds no request but image tiles from
  * that path, and sets positions only through the CSS object model (the page
- * policy allows no inline style markup). Without it the page shows the
- * plain picture and its download link (WCAG 2.1 AA: nothing needs the
- * script).
+ * policy allows no inline style markup). Its words come from the page
+ * (`data-w-*` on `.item-images`), so any language works. Without it the page
+ * shows the plain picture and its download link (WCAG 2.1 AA: nothing needs
+ * the script).
  *
  * An item with several pictures (`.item-images[data-gallery]`) becomes one
  * viewer you flip through (John, 2026-12-07): one picture at a time, with
- * Previous and Next and a row of small pictures to choose from; without the
- * script every picture shows, as before.
+ * Previous and Next on the picture (links to the neighbouring picture
+ * without the script) and a row of small pictures to choose from; without
+ * the script every picture shows, as before.
  */
 export const ZOOM_SCRIPT = `"use strict";
 (function () {
@@ -38,6 +49,35 @@ export const ZOOM_SCRIPT = `"use strict";
   function whole(value) {
     return /^[1-9][0-9]{0,5}$/.test(value || "") ? Number(value) : 0;
   }
+  var ICONS = {
+    plus: "M12 5v14M5 12h14",
+    minus: "M5 12h14",
+    fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+    close: "M6 6l12 12M18 6L6 18"
+  };
+  function icon(path) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "22");
+    svg.setAttribute("height", "22");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var p = document.createElementNS(ns, "path");
+    p.setAttribute("d", path);
+    svg.appendChild(p);
+    return svg;
+  }
+  // A word the page gave, else English.
+  function word(figure, name, fallback) {
+    var host = figure.closest ? figure.closest(".item-images") : null;
+    return (host && host.getAttribute("data-w-" + name)) || fallback;
+  }
   function viewer(figure) {
     var service = figure.getAttribute("data-zoom") || "";
     var W = whole(figure.getAttribute("data-width"));
@@ -45,7 +85,9 @@ export const ZOOM_SCRIPT = `"use strict";
     var T = whole(figure.getAttribute("data-tile"));
     var factors = (figure.getAttribute("data-factors") || "").split(",").map(whole).filter(function (f) { return f > 0; });
     factors.sort(function (a, b) { return a - b; });
-    var picture = figure.querySelector("img");
+    var picture = figure.querySelector("img.zoom-picture");
+    var stage = figure.querySelector(".zoom-stage");
+    var opener = figure.querySelector("[data-zoom-open]");
     // The original file (S-181), for when the image service can't make the
     // picture (a host where images are made in process refuses large ones):
     // only a file of a record on this same host, never another address.
@@ -56,63 +98,112 @@ export const ZOOM_SCRIPT = `"use strict";
     } catch (e) {
       original = "";
     }
+    // Asks for the original instead; false when there is nothing more to try.
     function fallBack(img) {
-      if (!original) return;
+      if (!original) return false;
       if (!img.getAttribute("data-fell-back")) {
         img.setAttribute("data-fell-back", "1");
         img.src = original;
-        return;
+        return true;
       }
       // The original failed too: a busy shared host refuses requests past
       // its limit, so it is asked again twice, a few seconds apart, then left.
       var tries = whole(img.getAttribute("data-tries")) + 1;
-      if (tries > 2) return;
+      if (tries > 2) return false;
       img.setAttribute("data-tries", String(tries));
       setTimeout(function () { img.src = original + "?try=" + tries; }, 1500 * tries);
+      return true;
     }
     if (picture) {
       picture.addEventListener("error", function () { fallBack(picture); });
       if (picture.complete && picture.naturalWidth === 0 && picture.getAttribute("src")) fallBack(picture);
     }
-    if (!SERVICE.test(service) || !W || !H || !T || factors.length === 0 || !picture) return;
+    if (!SERVICE.test(service) || !W || !H || !T || factors.length === 0 || !picture || !stage || !opener) return;
+    opener.hidden = false;
 
-    var view = document.createElement("div");
-    view.className = "zoom-view";
-    view.tabIndex = 0;
-    view.setAttribute("role", "group");
-    view.setAttribute("aria-roledescription", "zoomable image");
-    view.setAttribute("aria-label", (picture.alt || "Image") + ". Zoom with the buttons or the + and − keys; move with the arrow keys or by dragging.");
-    var under = document.createElement("img");
-    under.className = "zoom-under";
-    under.alt = "";
-    under.draggable = false;
-    under.addEventListener("error", function () { fallBack(under); });
-    under.src = picture.getAttribute("src");
-    var layer = document.createElement("div");
-    layer.className = "zoom-layer";
-    view.appendChild(under);
-    view.appendChild(layer);
-
-    var tools = document.createElement("div");
-    tools.className = "zoom-tools";
-    function button(text) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.textContent = text;
-      tools.appendChild(b);
-      return b;
-    }
-    var zoomIn = button("Zoom in"), zoomOut = button("Zoom out"), fitButton = button("Fit");
-    var status = document.createElement("span");
-    status.className = "zoom-status";
-    status.setAttribute("aria-live", "polite");
-    tools.appendChild(status);
-
-    figure.insertBefore(view, picture);
-    figure.insertBefore(tools, picture);
-    picture.hidden = true;
-
+    var view = null, under = null, layer = null, tools = null, status = null;
+    var zoomIn = null, zoomOut = null, fitButton = null, closeButton = null;
+    var ready = false, failed = false;
     var scale = 0, x = 0, y = 0, tiles = {};
+    // The plain picture stays and zoom is given up, with the reason (S-429).
+    function abort(reason) {
+      failed = true;
+      ready = false;
+      stage.classList.remove("zooming");
+      if (view && view.parentNode) view.parentNode.removeChild(view);
+      opener.hidden = true;
+      stage.setAttribute("data-zoom-failed", reason);
+      try { console.warn("[zoom] not available (" + reason + "): " + service); } catch (e) {}
+    }
+    function leave(focus) {
+      stage.classList.remove("zooming");
+      if (focus) opener.focus();
+    }
+    function enter() {
+      stage.classList.add("zooming");
+      var r = view.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) { abort("view-has-no-size"); return; }
+      scale = fit();
+      draw();
+      view.focus();
+    }
+    function open() {
+      if (failed) return;
+      if (view) { if (ready) enter(); return; }
+      build();
+    }
+    opener.addEventListener("click", open);
+    figure.addEventListener("zoomhide", function () { leave(false); });
+
+    function build() {
+      view = document.createElement("div");
+      view.className = "zoom-view";
+      view.tabIndex = 0;
+      view.setAttribute("role", "group");
+      view.setAttribute("aria-roledescription", "zoomable image");
+      view.setAttribute("aria-label", word(figure, "help", "{title}").replace("{title}", picture.alt || "Image"));
+      under = document.createElement("img");
+      under.className = "zoom-under";
+      under.alt = "";
+      under.draggable = false;
+      // Only a picture that has really loaded takes the plain one's place.
+      under.addEventListener("load", function () {
+        if (failed || ready) return;
+        ready = true;
+        enter();
+      });
+      under.addEventListener("error", function () {
+        if (!ready && !fallBack(under)) abort("picture-failed");
+      });
+      layer = document.createElement("div");
+      layer.className = "zoom-layer";
+      view.appendChild(under);
+      view.appendChild(layer);
+
+      tools = document.createElement("div");
+      tools.className = "zoom-tools";
+      function button(path, name, fallback) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "pic-btn";
+        b.setAttribute("aria-label", word(figure, name, fallback));
+        b.appendChild(icon(path));
+        tools.appendChild(b);
+        return b;
+      }
+      zoomIn = button(ICONS.plus, "zoom-in", "Zoom in");
+      zoomOut = button(ICONS.minus, "zoom-out", "Zoom out");
+      fitButton = button(ICONS.fit, "zoom-fit", "Fit the whole image");
+      closeButton = button(ICONS.close, "zoom-close", "Close the zoom view");
+      status = document.createElement("span");
+      status.className = "visually-hidden zoom-status";
+      status.setAttribute("aria-live", "polite");
+      tools.appendChild(status);
+      view.appendChild(tools);
+      wire();
+      stage.appendChild(view);
+      under.src = picture.getAttribute("src");
+    }
     function box() {
       var r = view.getBoundingClientRect();
       return { w: Math.max(1, r.width), h: Math.max(1, r.height), left: r.left, top: r.top };
@@ -191,7 +282,7 @@ export const ZOOM_SCRIPT = `"use strict";
         }
       }
       var shown = Math.round((scale / fit()) * 100);
-      status.textContent = shown <= 100 ? "Whole image" : "Zoomed to " + shown + "%";
+      status.textContent = word(figure, "zoomed", "Zoomed to {percent}%").replace("{percent}", String(shown));
       zoomOut.disabled = scale <= fit();
       fitButton.disabled = scale <= fit();
       zoomIn.disabled = scale >= most();
@@ -212,15 +303,18 @@ export const ZOOM_SCRIPT = `"use strict";
       y -= dy / scale;
       draw();
     }
+    function wire() {
     zoomIn.addEventListener("click", function () { zoomAt(2); });
     zoomOut.addEventListener("click", function () { zoomAt(0.5); });
     fitButton.addEventListener("click", function () { scale = fit(); draw(); });
+    closeButton.addEventListener("click", function () { leave(true); });
     view.addEventListener("keydown", function (event) {
       var b = box(), step = 0.2;
       switch (event.key) {
         case "+": case "=": zoomAt(2); break;
         case "-": case "_": zoomAt(0.5); break;
         case "0": scale = fit(); draw(); break;
+        case "Escape": leave(true); break;
         case "ArrowLeft": pan(b.w * step, 0); break;
         case "ArrowRight": pan(-b.w * step, 0); break;
         case "ArrowUp": pan(0, b.h * step); break;
@@ -238,7 +332,12 @@ export const ZOOM_SCRIPT = `"use strict";
     function apart(list) {
       return Math.hypot(list[0].x - list[1].x, list[0].y - list[1].y);
     }
+    // The buttons on the view are the buttons': a press on one is not a drag.
+    function onTools(event) {
+      return !!(event.target && event.target.closest && event.target.closest(".zoom-tools"));
+    }
     view.addEventListener("pointerdown", function (event) {
+      if (onTools(event)) return;
       if (event.button !== undefined && event.button > 0) return;
       if (view.setPointerCapture) view.setPointerCapture(event.pointerId);
       pointers[event.pointerId] = { x: event.clientX, y: event.clientY };
@@ -268,6 +367,7 @@ export const ZOOM_SCRIPT = `"use strict";
     view.addEventListener("pointerup", release);
     view.addEventListener("pointercancel", release);
     view.addEventListener("dblclick", function (event) {
+      if (onTools(event)) return;
       var b = box();
       zoomAt(2, event.clientX - b.left, event.clientY - b.top);
     });
@@ -277,11 +377,8 @@ export const ZOOM_SCRIPT = `"use strict";
       var b = box();
       zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX - b.left, event.clientY - b.top);
     }, { passive: false });
-    window.addEventListener("resize", function () { draw(); });
-    // Shown again in a gallery (it had no size while hidden): fit afresh.
-    figure.addEventListener("zoomshow", function () { scale = fit(); draw(); });
-    scale = fit();
-    draw();
+    window.addEventListener("resize", function () { if (ready && stage.classList.contains("zooming")) draw(); });
+    }
   }
   var figures = document.querySelectorAll("figure.zoom[data-zoom]");
   for (var n = 0; n < figures.length; n++) viewer(figures[n]);
@@ -293,17 +390,29 @@ export const ZOOM_SCRIPT = `"use strict";
     if (figs.length < 2 || !pager) return;
     var status = pager.querySelector(".gallery-status");
     var picks = pager.querySelectorAll("button[data-show]");
+    var template = gallery.getAttribute("data-w-status") || "Image {n} of {total}";
     var current = 0;
     function show(i) {
+      var before = current;
       current = (i + figs.length) % figs.length;
-      for (var k = 0; k < figs.length; k++) figs[k].hidden = k !== current;
+      for (var k = 0; k < figs.length; k++) {
+        if (k !== current && !figs[k].hidden) figs[k].dispatchEvent(new Event("zoomhide"));
+        figs[k].hidden = k !== current;
+      }
       for (var p = 0; p < picks.length; p++) picks[p].setAttribute("aria-current", p === current ? "true" : "false");
-      if (status) status.textContent = "Image " + (current + 1) + " of " + figs.length;
-      figs[current].dispatchEvent(new Event("zoomshow"));
+      if (status) status.textContent = template.replace("{n}", String(current + 1)).replace("{total}", String(figs.length));
+      return before;
     }
-    var steps = pager.querySelectorAll("button[data-step]");
-    for (var s = 0; s < steps.length; s++) steps[s].addEventListener("click", function () {
-      show(current + (this.getAttribute("data-step") === "-1" ? -1 : 1));
+    // Previous and Next are links on each picture (to the neighbouring
+    // picture, which is all they do without this script); here they flip.
+    var steps = gallery.querySelectorAll("a[data-step]");
+    for (var s = 0; s < steps.length; s++) steps[s].addEventListener("click", function (event) {
+      event.preventDefault();
+      var direction = this.getAttribute("data-step") === "-1" ? -1 : 1;
+      show(current + direction);
+      // The picture the link was on is hidden now: keep the keyboard on the same control.
+      var same = figs[current].querySelector('a[data-step="' + direction + '"]');
+      if (same && same.focus) same.focus();
     });
     for (var q = 0; q < picks.length; q++) picks[q].addEventListener("click", function () {
       show(whole(String(Number(this.getAttribute("data-show")) + 1)) - 1);

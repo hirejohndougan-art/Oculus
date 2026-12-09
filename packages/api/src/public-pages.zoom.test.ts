@@ -109,9 +109,13 @@ describe("the item page's pictures (T-058d)", () => {
     // Several pictures are one viewer to flip through (John, 2026-12-07): its
     // controls are drawn hidden, for the script; one picture has none.
     const two = pageOf(serviceOf(1300, 700), 2).body;
-    expect(two).toMatch(/<section class="item-images" aria-label="Images"\s+data-gallery\s*>/);
+    expect(two).toMatch(
+      /<section\s+class="item-images"\s+aria-label="Images"[^>]*data-gallery\s*>/,
+    );
     expect(two).toMatch(/<div class="gallery-pager" hidden>/);
     expect(two).toContain('aria-label="Show image 2 of 2"');
+    // The thumbnails and a screen reader's count are the pager; the count is said once.
+    expect(two).toMatch(/<span class="visually-hidden gallery-status"[^>]*>\s*Image 1 of 2\s*</);
     expect(pageOf(serviceOf(1300, 700)).body).not.toContain("gallery-pager");
     const plain = pageOf(undefined);
     // Without an image service only the tabs' script is loaded, not the viewer.
@@ -121,5 +125,45 @@ describe("the item page's pictures (T-058d)", () => {
     expect(plain.body).not.toContain('class="zoom"');
     // One Download in the first block (S-204); the numbered list is in Technical details.
     expect(plain.body).toContain(">Download</a>");
+  });
+  it("puts the picture in the HTML first, with its controls on it, one image (S-429)", () => {
+    const body = pageOf(serviceOf(1300, 700)).body;
+    // A plain image before any script: it shows with scripts off, and stays if zoom fails.
+    const picture = body.indexOf('<img\n            class="zoom-picture"');
+    expect(picture).toBeGreaterThan(-1);
+    expect(picture).toBeLessThan(body.indexOf("<script"));
+    expect(body).toContain(`src="${SERVICE}/full/650,350/0/default.jpg"`);
+    // Zoom is there but hidden until the script unhides it; Download is a plain link.
+    expect(body).toMatch(/data-zoom-open\s+hidden\s+aria-label="Zoom"/);
+    expect(body).toMatch(
+      /<a\s+class="pic-btn"\s+href="http:\/\/127\.0\.0\.1\/records\/[^"]+"\s+download\s+aria-label="Download the full-size image"/,
+    );
+    // One image: no arrows, no badge, no count, no "Whole image" line, no caption.
+    expect(body).not.toContain("Previous image");
+    expect(body).not.toContain("Next image");
+    expect(body).not.toContain("pic-count");
+    expect(body).not.toContain("Whole image");
+    expect(body).not.toContain("<figcaption");
+    // Inline stroke icons, hidden from screen readers; no emoji.
+    expect(body).toMatch(/<svg[^>]*stroke="currentColor"[^>]*aria-hidden="true"/);
+    // The viewer's words travel with the page, in the page's language.
+    expect(body).toContain('data-w-zoom-in="Zoom in"');
+  });
+
+  it("puts arrows on each of several pictures, linking to its neighbours, with a badge (S-429)", () => {
+    const body = pageOf(serviceOf(1300, 700), 2).body;
+    expect(body).toContain('id="item-image-1"');
+    expect(body).toContain('id="item-image-2"');
+    // The first picture's Previous wraps to the last; Next goes to the second.
+    expect(body).toMatch(/href="#item-image-2"\s+data-step="-1"\s+aria-label="Previous image"/);
+    expect(body).toMatch(/href="#item-image-2"\s+data-step="1"\s+aria-label="Next image"/);
+    expect(body).toMatch(/href="#item-image-1"\s+data-step="1"\s+aria-label="Next image"/);
+    // "1 of 2" is the badge, hidden from screen readers, who have the picture's own "image 1 of 2".
+    expect(body).toMatch(/<span class="pic-count" aria-hidden="true"\s*>1 of 2</);
+    expect(body).toMatch(/<span class="pic-count" aria-hidden="true"\s*>2 of 2</);
+    expect(body).not.toContain("Whole image");
+    expect(body).not.toMatch(/Image 1 of 2\. /);
+    // Order: the pictures come before the kind and the title.
+    expect(body.indexOf('class="item-images"')).toBeLessThan(body.indexOf("<h1"));
   });
 });

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /// <reference lib="dom" />
-// The item page's deep zoom (T-058d, D-163): the viewer script run on the
-// item page's own markup in a DOM. It replaces the plain picture with a
-// viewing area and its buttons, asks only for tiles the IIIF Image API
-// answers (T-058c3, D-136), and leaves anything that isn't a service path
-// on this host alone. The record and image are invented.
+// The item page's deep zoom (T-058d, D-163; S-429): the viewer script run on
+// the item page's own markup in a DOM. The plain picture is on the page
+// first; Zoom builds a viewing area and swaps it in only once its own
+// picture has loaded (and gives the reason and leaves the plain picture if
+// it can't), asks only for tiles the IIIF Image API answers (T-058c3,
+// D-136), and leaves anything that isn't a service path on this host alone.
+// The record and image are invented.
 import { runInThisContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { iiifImageInformation, iiifImageRequest } from "@oculus/core";
@@ -40,8 +42,11 @@ function pageOf(image: PublicImageService): string {
   return `<figure class="zoom" data-zoom="${image.service}" data-width="${String(image.width)}"
     data-height="${String(image.height)}" data-tile="${String(image.tileWidth)}"
     data-factors="${image.scaleFactors.join(",")}">
-    <img src="${SERVICE}/full/650,350/0/default.jpg" alt="An invented &lt;harbour&gt; photograph" width="650" height="350" />
-    <figcaption class="muted"><a href="/records/${RECORD}/files/${FILE}" download>Download the full-size image</a></figcaption>
+    <div class="zoom-stage">
+    <img class="zoom-picture" src="${SERVICE}/full/650,350/0/default.jpg" alt="An invented &lt;harbour&gt; photograph" width="650" height="350" />
+    <span class="pic-actions"><button type="button" class="pic-btn" data-zoom-open hidden aria-label="Zoom"></button>
+    <a class="pic-btn" href="/records/${RECORD}/files/${FILE}" download aria-label="Download the full-size image"></a></span>
+    </div>
   </figure>`;
 }
 
@@ -50,6 +55,17 @@ function load(body: string): void {
   document.body.innerHTML = body;
   // As the browser would: the script's own code, run once in this window.
   runInThisContext(ZOOM_SCRIPT);
+}
+
+/** Zoom pressed: the viewer's own picture is asked for, not yet loaded. */
+function press(): void {
+  document.querySelector<HTMLButtonElement>("[data-zoom-open]")?.click();
+}
+
+/** Zoom pressed and the viewer's own picture loaded: the view is shown and drawn. */
+function open(): void {
+  press();
+  document.querySelector(".zoom-under")?.dispatchEvent(new Event("load"));
 }
 
 /** The tile requests now in the viewer, each checked against the Image API's rules. */
@@ -67,8 +83,12 @@ function tiles(width = WIDTH, height = HEIGHT): string[] {
   });
 }
 
-const button = (text: string): HTMLButtonElement | undefined =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent === text);
+const button = (name: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find(
+    (b) => b.textContent === name || b.getAttribute("aria-label") === name,
+  );
+const FIT = "Fit the whole image";
+const status = () => document.querySelector(".zoom-status")?.textContent;
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
@@ -89,30 +109,108 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("the deep-zoom viewer (T-058d)", () => {
-  it("puts a viewing area with its buttons in place of the picture", () => {
+describe("the deep-zoom viewer (T-058d, S-429)", () => {
+  it("leaves the plain picture alone and only offers Zoom until it is pressed", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    expect(document.querySelector(".zoom-view")).toBeNull();
+    expect(document.querySelector<HTMLImageElement>("img.zoom-picture")?.hidden).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>("[data-zoom-open]")?.hidden).toBe(false);
+    expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
+  });
+
+  it("swaps a viewing area in for the picture only once its own picture has loaded", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    press();
+    // Asked for, not yet drawn: the plain picture is still what shows.
+    expect(document.querySelector(".zoom-stage")?.classList.contains("zooming")).toBe(false);
+    open();
     const view = document.querySelector(".zoom-view");
+    expect(document.querySelector(".zoom-stage")?.classList.contains("zooming")).toBe(true);
     expect(view?.getAttribute("role")).toBe("group");
     expect(view?.getAttribute("tabindex")).toBe("0");
     expect(view?.getAttribute("aria-label")).toContain("An invented <harbour> photograph");
-    expect(document.querySelector<HTMLImageElement>("figure.zoom > img")?.hidden).toBe(true);
     expect(button("Zoom in")?.disabled).toBe(false);
     expect(button("Zoom out")?.disabled).toBe(true);
-    expect(document.querySelector(".zoom-status")?.textContent).toBe("Whole image");
+    expect(button(FIT)?.disabled).toBe(true);
+    expect(button("Close the zoom view")).toBeDefined();
+    expect(status()).toBe("Zoomed to 100%");
     expect(document.querySelector(".zoom-status")?.getAttribute("aria-live")).toBe("polite");
     expect(tiles().length).toBeGreaterThan(0);
   });
 
+  it("keeps the plain picture, takes Zoom away and says why when its picture can't be made", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    press();
+    // No original file to fall back to: the picture is given up.
+    document.querySelector(".zoom-under")?.dispatchEvent(new Event("error"));
+    const stage = document.querySelector(".zoom-stage");
+    expect(stage?.classList.contains("zooming")).toBe(false);
+    expect(stage?.getAttribute("data-zoom-failed")).toBe("picture-failed");
+    expect(document.querySelector(".zoom-view")).toBeNull();
+    expect(document.querySelector<HTMLImageElement>("img.zoom-picture")?.hidden).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>("[data-zoom-open]")?.hidden).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("picture-failed"));
+  });
+
+  it("keeps the plain picture when the viewing area has no size (nothing drawn)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 0,
+      height: 0,
+      left: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    open();
+    const stage = document.querySelector(".zoom-stage");
+    expect(stage?.classList.contains("zooming")).toBe(false);
+    expect(stage?.getAttribute("data-zoom-failed")).toBe("view-has-no-size");
+    expect(document.querySelector<HTMLImageElement>("img.zoom-picture")?.hidden).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("view-has-no-size"));
+  });
+
+  it("goes back to the plain picture with Close or Escape, and zooms again on request", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    open();
+    const stage = document.querySelector(".zoom-stage");
+    button("Close the zoom view")?.click();
+    expect(stage?.classList.contains("zooming")).toBe(false);
+    press();
+    expect(stage?.classList.contains("zooming")).toBe(true);
+    document
+      .querySelector(".zoom-view")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(stage?.classList.contains("zooming")).toBe(false);
+  });
+
+  it("takes its words from the page, so any language works", () => {
+    load(
+      `<section class="item-images" data-w-zoom-in="Acercar" data-w-zoomed="Ampliada al {percent}%" data-w-help="{title}. Ayuda.">${pageOf(serviceOf(WIDTH, HEIGHT))}</section>`,
+    );
+    open();
+    expect(button("Acercar")).toBeDefined();
+    expect(status()).toBe("Ampliada al 100%");
+    expect(document.querySelector(".zoom-view")?.getAttribute("aria-label")).toBe(
+      "An invented <harbour> photograph. Ayuda.",
+    );
+  });
+
   it("asks only for the tiles in view, each one the Image API answers, and stops at its most", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    open();
     expect(tiles()).toHaveLength(6);
     for (let n = 0; n < 6; n++) {
       button("Zoom in")?.click();
       tiles();
     }
     expect(button("Zoom in")?.disabled).toBe(true);
-    expect(document.querySelector(".zoom-status")?.textContent).toMatch(/^Zoomed to \d+%$/);
+    expect(status()).toMatch(/^Zoomed to \d+%$/);
     // Zoomed in, only the tiles in view are asked for; moving shows others, still all valid.
     const before = tiles();
     expect(before.length).toBeLessThan(6);
@@ -123,25 +221,27 @@ describe("the deep-zoom viewer (T-058d)", () => {
     expect(tiles()).not.toEqual(before);
     view?.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }));
     expect(button("Zoom out")?.disabled).toBe(true);
-    expect(document.querySelector(".zoom-status")?.textContent).toBe("Whole image");
+    expect(status()).toBe("Zoomed to 100%");
   });
 
   it("zooms in where it is double-clicked, and back to the whole image with Fit", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    open();
     const view = document.querySelector<HTMLElement>(".zoom-view");
     view?.dispatchEvent(new MouseEvent("dblclick", { clientX: 700, clientY: 400, bubbles: true }));
-    expect(document.querySelector(".zoom-status")?.textContent).toBe("Zoomed to 200%");
+    expect(status()).toBe("Zoomed to 200%");
     expect(view?.classList.contains("zoomed")).toBe(true);
     // The bottom-right corner was clicked, so the bottom-right tile stays in view.
     expect(tiles()).toContain(`${SERVICE}/1024,512,276,188/276,/0/default.jpg`);
-    button("Fit")?.click();
-    expect(document.querySelector(".zoom-status")?.textContent).toBe("Whole image");
+    button(FIT)?.click();
+    expect(status()).toBe("Zoomed to 100%");
     expect(view?.classList.contains("zoomed")).toBe(false);
   });
 
   it("uses coarser tiles for a large image seen whole, and never too many at once", () => {
     // A small picture underneath (200 across), so even the whole image needs tiles.
     load(pageOf(serviceOf(6000, 4000)).replace('width="650"', 'width="200"'));
+    open();
     const shown = document.querySelectorAll("img.zoom-tile");
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.length).toBeLessThanOrEqual(96);
@@ -160,7 +260,12 @@ describe("the deep-zoom viewer (T-058d)", () => {
       `/-x${SERVICE}`,
     ]) {
       load(pageOf({ ...serviceOf(WIDTH, HEIGHT), service }));
-      expect([service, document.querySelector(".zoom-view")]).toEqual([service, null]);
+      // No Zoom is offered, and nothing is built or asked for.
+      expect([
+        service,
+        document.querySelector<HTMLButtonElement>("[data-zoom-open]")?.hidden,
+        document.querySelector(".zoom-view"),
+      ]).toEqual([service, true, null]);
       expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
     }
   });
@@ -168,6 +273,7 @@ describe("the deep-zoom viewer (T-058d)", () => {
   it("works for a site at a path on the admin's host, with the name in front (S-181)", () => {
     const service = `/archives${SERVICE}`;
     load(pageOf({ ...serviceOf(WIDTH, HEIGHT), service }));
+    open();
     expect(document.querySelector(".zoom-view")).not.toBeNull();
     const srcs = [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile")].map(
       (img) => img.getAttribute("src") ?? "",
@@ -178,6 +284,7 @@ describe("the deep-zoom viewer (T-058d)", () => {
 
   it("hides a tile the server can't make, never showing it broken (S-181)", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    open();
     const tile = document.querySelector<HTMLImageElement>("img.zoom-tile");
     expect(tile).not.toBeNull();
     tile?.dispatchEvent(new Event("error"));
@@ -191,15 +298,17 @@ describe("the deep-zoom viewer (T-058d)", () => {
       `<figure data-original="${original}" `,
     );
     load(page);
+    press();
     const under = document.querySelector<HTMLImageElement>("img.zoom-under");
     under?.dispatchEvent(new Event("error"));
     expect(under?.getAttribute("src")).toBe(`/archives/records/${RECORD}/files/${FILE}`);
-    // Once only: a second failure doesn't loop.
-    under?.dispatchEvent(new Event("error"));
-    expect(under?.getAttribute("src")).toBe(`/archives/records/${RECORD}/files/${FILE}`);
+    // The original loads: the view is shown over the plain picture.
+    under?.dispatchEvent(new Event("load"));
+    expect(document.querySelector(".zoom-stage")?.classList.contains("zooming")).toBe(true);
   });
 
   it("never falls back to another host's file or a path that isn't a file (S-181)", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     for (const original of [
       `https://elsewhere.invalid/records/${RECORD}/files/${FILE}`,
       `/records/${RECORD}/files/${FILE}/../../../admin`,
@@ -212,6 +321,7 @@ describe("the deep-zoom viewer (T-058d)", () => {
           `<figure data-original="${original}" `,
         ),
       );
+      press();
       const under = document.querySelector<HTMLImageElement>("img.zoom-under");
       const before = under?.getAttribute("src");
       under?.dispatchEvent(new Event("error"));
@@ -222,23 +332,26 @@ describe("the deep-zoom viewer (T-058d)", () => {
   it("asks for no tiles while the picture underneath is sharp enough (S-181)", () => {
     // 6,000 across seen whole at 800 by 400 is 600 pixels: the 650 picture is enough.
     load(pageOf(serviceOf(6000, 4000)));
+    open();
     expect(document.querySelector(".zoom-view")).not.toBeNull();
     expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
   });
 
   it("asks for no more tiles once one fails (S-181)", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    open();
     const first = document.querySelector<HTMLImageElement>("img.zoom-tile");
     expect(first).not.toBeNull();
     first?.dispatchEvent(new Event("error"));
     button("Zoom in")?.click();
     expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
     // Zooming still works on the picture underneath.
-    expect(document.querySelector(".zoom-status")?.textContent).toMatch(/^Zoomed to \d+%$/);
+    expect(status()).toMatch(/^Zoomed to \d+%$/);
   });
 
   it("asks for the original again, twice at most, when it fails too (S-181)", () => {
     vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       const original = `/records/${RECORD}/files/${FILE}`;
       load(
@@ -247,6 +360,7 @@ describe("the deep-zoom viewer (T-058d)", () => {
           `<figure data-original="${original}" `,
         ),
       );
+      press();
       const under = document.querySelector<HTMLImageElement>("img.zoom-under");
       under?.dispatchEvent(new Event("error"));
       expect(under?.getAttribute("src")).toBe(original);
@@ -259,6 +373,10 @@ describe("the deep-zoom viewer (T-058d)", () => {
       under?.dispatchEvent(new Event("error"));
       vi.advanceTimersByTime(10_000);
       expect(under?.getAttribute("src")).toBe(`${original}?try=2`);
+      // Then it is given up, and the plain picture stays.
+      expect(document.querySelector(".zoom-stage")?.getAttribute("data-zoom-failed")).toBe(
+        "picture-failed",
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -271,6 +389,7 @@ describe("the deep-zoom viewer (T-058d)", () => {
         .replace("<figure ", '<figure data-direct="1" ')
         .replace('width="650"', 'width="200"'),
     );
+    open();
     button("Zoom in")?.click();
     button("Zoom in")?.click();
     expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
@@ -280,24 +399,28 @@ describe("the deep-zoom viewer (T-058d)", () => {
 describe("several pictures in one viewer (John, 2026-12-07)", () => {
   function gallery(count: number): string {
     const image = serviceOf(WIDTH, HEIGHT);
-    const figures = Array.from({ length: count }, () => pageOf(image)).join("");
+    const figures = Array.from({ length: count }, (_, n) =>
+      pageOf(image)
+        .replace("<figure ", `<figure id="item-image-${String(n + 1)}" `)
+        .replace(
+          '<span class="pic-actions">',
+          `<a class="pic-btn" href="#item-image-${String(((n + count - 1) % count) + 1)}" data-step="-1" aria-label="Previous image"></a><a class="pic-btn" href="#item-image-${String(((n + 1) % count) + 1)}" data-step="1" aria-label="Next image"></a><span class="pic-actions">`,
+        ),
+    ).join("");
     const picks = Array.from(
       { length: count },
       (_, n) =>
         `<li><button type="button" data-show="${String(n)}" aria-label="Show image ${String(n + 1)} of ${String(count)}"><img src="${SERVICE}/full/100,54/0/default.jpg" data-original="/records/${RECORD}/files/${FILE}" alt="" /></button></li>`,
     ).join("");
     return `<section class="item-images" aria-label="Images" data-gallery>${figures}
-      <div class="gallery-pager" hidden><div class="gallery-steps">
-        <button type="button" data-step="-1">Previous image</button>
-        <span class="gallery-status" aria-live="polite">Image 1 of ${String(count)}</span>
-        <button type="button" data-step="1">Next image</button></div>
+      <div class="gallery-pager" hidden><span class="visually-hidden gallery-status" aria-live="polite">Image 1 of ${String(count)}</span>
         <ul class="gallery-thumbs">${picks}</ul></div></section>`;
   }
   const shown = () =>
     [...document.querySelectorAll<HTMLElement>("figure.zoom")].map((f) => !f.hidden);
-  const status = () => document.querySelector(".gallery-status")?.textContent;
-  const button = (name: string) =>
-    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+  const galleryStatus = () => document.querySelector(".gallery-status")?.textContent;
+  const control = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>("figure.zoom:not([hidden]) a, button")].find(
       (b) => b.textContent === name || b.getAttribute("aria-label") === name,
     );
 
@@ -305,16 +428,28 @@ describe("several pictures in one viewer (John, 2026-12-07)", () => {
     load(gallery(3));
     expect(document.querySelector<HTMLElement>(".gallery-pager")?.hidden).toBe(false);
     expect(shown()).toEqual([true, false, false]);
-    button("Next image")?.click();
+    control("Next image")?.click();
     expect(shown()).toEqual([false, true, false]);
-    expect(status()).toBe("Image 2 of 3");
-    button("Previous image")?.click();
-    button("Previous image")?.click();
+    expect(galleryStatus()).toBe("Image 2 of 3");
+    control("Previous image")?.click();
+    control("Previous image")?.click();
     expect(shown()).toEqual([false, false, true]);
-    button("Show image 1 of 3")?.click();
+    control("Show image 1 of 3")?.click();
     expect(shown()).toEqual([true, false, false]);
-    expect(button("Show image 1 of 3")?.getAttribute("aria-current")).toBe("true");
-    expect(button("Show image 3 of 3")?.getAttribute("aria-current")).toBe("false");
+    expect(control("Show image 1 of 3")?.getAttribute("aria-current")).toBe("true");
+    expect(control("Show image 3 of 3")?.getAttribute("aria-current")).toBe("false");
+  });
+
+  it("keeps the keyboard on the same arrow after flipping, and leaves zoom behind", () => {
+    load(gallery(2));
+    open();
+    const first = document.querySelector("#item-image-1 .zoom-stage");
+    expect(first?.classList.contains("zooming")).toBe(true);
+    const next = document.querySelector<HTMLAnchorElement>('#item-image-1 a[data-step="1"]');
+    next?.click();
+    expect(shown()).toEqual([false, true]);
+    expect(document.activeElement).toBe(document.querySelector('#item-image-2 a[data-step="1"]'));
+    expect(first?.classList.contains("zooming")).toBe(false);
   });
 
   it("leaves a single picture alone", () => {

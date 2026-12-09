@@ -732,6 +732,12 @@ const color = (value: string): string => {
   if (!HEX.test(value)) throw new Error("not a colour");
   return value;
 };
+/** A checked hex colour as `rgba()` at an opacity: the on-picture buttons' semi-opaque ground (S-429). */
+const shade = (value: string, opacity: number): string => {
+  const hex = color(value);
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgba(${String(r)},${String(g)},${String(b)},${String(opacity)})`;
+};
 const px = (value: number, min: number, max: number): string => {
   if (!Number.isInteger(value) || value < min || value > max) throw new Error("not a size");
   return `${String(value)}px`;
@@ -855,12 +861,31 @@ export function siteCss(look: Look): string {
     `.files{padding-left:${unit(1.25)}}`,
     // The item page's images and their deep zoom (T-058d, D-163).
     `.item-images{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}`,
-    // Several pictures in one viewer (John, 2026-12-07).
-    `.gallery-pager{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(0.75)}}.gallery-steps{display:flex;align-items:center;justify-content:center;gap:${unit(1)};flex-wrap:wrap}`,
-    `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;gap:${unit(0.5)};overflow-x:auto;justify-content:safe center;min-width:0}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:4rem;max-width:8rem;object-fit:cover}`,
+    // The picture is a plain image first; its controls sit on it (S-429).
     "figure.zoom{margin:0;min-width:0}",
-    "figure.zoom>img{display:block;max-width:100%;height:auto}",
-    `figure.zoom figcaption{margin-top:${unit(0.5)}}`,
+    ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:auto}",
+    ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
+    `.pic-btn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:${shade(c.heading, 0.82)};color:#ffffff;cursor:pointer;text-decoration:none;line-height:0}`,
+    `.pic-btn:hover{background:${shade(c.heading, 1)}}`,
+    ".pic-btn[hidden]{display:none}",
+    ".pic-btn:disabled{opacity:.45;cursor:default}",
+    `.pic-btn:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    ".pic-btn svg{display:block;width:22px;height:22px}",
+    ".pic-prev,.pic-next{position:absolute;top:50%;margin-top:-22px;z-index:2}.pic-prev{left:8px}.pic-next{right:8px}",
+    `.pic-count{position:absolute;left:8px;bottom:8px;z-index:2;padding:0 ${unit(0.75)};min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border-radius:22px;background:${shade(c.heading, 0.82)};color:#ffffff;font-size:0.9rem;line-height:1}`,
+    ".pic-actions{position:absolute;right:8px;bottom:8px;z-index:2;display:flex;gap:8px}",
+    // Deep zoom is a view over the picture, shown only once its own picture has drawn.
+    `.zoom-view{display:none;position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};box-sizing:border-box;touch-action:pan-y;cursor:grab;user-select:none;line-height:normal}`,
+    ".zoom-view.zoomed{touch-action:none}",
+    `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    ".zoom-stage.zooming>img.zoom-picture,.zoom-stage.zooming .pic-actions{display:none}.zoom-stage.zooming .zoom-view{display:block}",
+    ".zoom-under,.zoom-tile{position:absolute;max-width:none;pointer-events:none}",
+    ".zoom-layer{position:absolute;inset:0}",
+    ".zoom-tools{position:absolute;right:8px;bottom:8px;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}",
+    "@media (prefers-reduced-motion:no-preference){.zoom-tile{transition:opacity .15s}}",
+    // Several pictures in one viewer (John, 2026-12-07): small pictures in one scrolling row.
+    `.gallery-pager{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(0.5)}}.gallery-pager[hidden]{display:none}`,
+    `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
     // "Available to view in person" (T-132c, D-404): its own look is /site/in-person.css.
     `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)};padding:0}`,
     `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
@@ -2506,7 +2531,7 @@ export function itemPage(
   ) as Readonly<Record<string, readonly string[] | undefined>>;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
   // With no picture to show, a hidden asset's placeholder in its place (T-132c).
-  const shownPicture = picturesOf(title, view);
+  const shownPicture = picturesOf(look.language, title, view);
   const pictures =
     shownPicture === "" && view.inPerson === true
       ? html`<section class="item-images">${inPersonHtml(view.recordId, "page")}</section>`
@@ -2515,7 +2540,8 @@ export function itemPage(
   // Shared and listed by its own address and description (T-088c2).
   const summary = view.dublinCore.description?.find((v) => v.trim() !== "");
   // Shared with its first picture (T-088c4b): the one the page shows first.
-  const image = origin === undefined ? undefined : sharedImageOf(origin, title, view);
+  const image =
+    origin === undefined ? undefined : sharedImageOf(look.language, origin, title, view);
   const ownUrl = /^https?:\/\//.test(view.id) ? view.id : undefined;
   const shareParts = {
     ...(ownUrl === undefined ? {} : { url: ownUrl }),
@@ -2682,8 +2708,8 @@ function shownPictures(view: PublicItemView) {
 }
 
 /** A picture's text description: the item's title, numbered when there are several. */
-function pictureAlt(title: string, n: number, count: number): string {
-  return count === 1 ? title : `${title}, image ${String(n + 1)} of ${String(count)}`;
+function pictureAlt(language: string | undefined, title: string, n: number, count: number): string {
+  return count === 1 ? title : pt(language, "public.image.alt", { title, n: n + 1, total: count });
 }
 
 /**
@@ -2697,6 +2723,7 @@ function pictureAlt(title: string, n: number, count: number): string {
  * page shows no picture.
  */
 function sharedImageOf(
+  language: string | undefined,
   origin: string,
   title: string,
   view: PublicItemView,
@@ -2704,7 +2731,7 @@ function sharedImageOf(
   const shown = shownPictures(view);
   const first = shown[0];
   if (!first?.image.service.startsWith("/")) return undefined;
-  const alt = pictureAlt(title, 0, shown.length);
+  const alt = pictureAlt(language, title, 0, shown.length);
   // The original itself where pictures are shown directly (S-185), with its
   // own type and size (S-399), not a rendering's.
   if (first.image.direct === true) {
@@ -2726,27 +2753,73 @@ function sharedImageOf(
   };
 }
 
+/** One of the on-picture buttons' stroke icons: decorative, the button's label names it. */
+function pictureIcon(path: string): SafeHtml {
+  return html`<svg
+    viewBox="0 0 24 24"
+    width="22"
+    height="22"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d="${path}" />
+  </svg>`;
+}
+
+const ICON_PREVIOUS = "M15 5l-7 7 7 7";
+const ICON_NEXT = "M9 5l7 7-7 7";
+const ICON_ZOOM =
+  "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5";
+const ICON_DOWNLOAD = "M12 4v11M7 11l5 5 5-5M5 20h14";
+
 /**
- * The item's images (T-058d, D-163): each a plain picture from its IIIF
- * image service (the largest listed size within `PAGE_PICTURE_SIDE`), which
- * `/site/zoom.js` turns into a deep-zoom viewer. Its text description is the
+ * The item's images (T-058d, D-163; S-429): each a plain picture from its
+ * IIIF image service (the largest listed size within `PAGE_PICTURE_SIDE`),
+ * which is in the page as an ordinary image and stays there whatever the
+ * script does; `/site/zoom.js` only adds deep zoom over it, once the
+ * viewer's own picture has drawn. The controls sit on the picture: Previous
+ * and Next at its edges (links to the other picture, which the script turns
+ * into flipping through), "1 of 2" at the bottom left, and Zoom (the script
+ * unhides it) and Download at the bottom right. Its text description is the
  * item's title (numbered when there are several): no file name ever shows.
  */
-function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
+function picturesOf(
+  language: string | undefined,
+  title: string,
+  view: PublicItemView,
+): SafeHtml | "" {
   const shown = shownPictures(view);
   if (shown.length === 0) return "";
   const several = shown.length > 1;
+  const count = shown.length;
+  // The viewer's words travel as data on the section, so the one script
+  // (`/site/zoom.js`) serves every language.
+  const words = {
+    "data-w-zoom-in": pt(language, "public.image.zoom_in"),
+    "data-w-zoom-out": pt(language, "public.image.zoom_out"),
+    "data-w-zoom-fit": pt(language, "public.image.zoom_fit"),
+    "data-w-zoom-close": pt(language, "public.image.zoom_close"),
+    "data-w-zoomed": pt(language, "public.image.zoomed", { percent: "{percent}" }),
+    "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
+    "data-w-status": pt(language, "public.image.status", { n: "{n}", total: "{total}" }),
+  };
+  const wordAttributes = html`${Object.entries(words).map(
+    ([name, value]) => html`${name}="${value}" `,
+  )}`;
   // Several pictures are one viewer you flip through (John, 2026-12-07):
-  // /site/zoom.js shows one at a time with Previous, Next and small
-  // pictures to choose from; without it every picture shows, one below
-  // the other, as before.
+  // /site/zoom.js shows one at a time, with the arrows on the picture and
+  // small pictures to choose from; without it every picture shows, one
+  // below the other, each with its arrows linking to its neighbours.
   const pager = several
     ? html`<div class="gallery-pager" hidden>
-        <div class="gallery-steps">
-          <button type="button" data-step="-1">Previous image</button>
-          <span class="gallery-status" aria-live="polite">Image 1 of ${shown.length}</span>
-          <button type="button" data-step="1">Next image</button>
-        </div>
+        <span class="visually-hidden gallery-status" aria-live="polite"
+          >${pt(language, "public.image.status", { n: 1, total: count })}</span
+        >
         <ul class="gallery-thumbs">
           ${shown.map(({ file, image }, n) => {
             const small = image.sizes[0] ?? { width: 1, height: 1 };
@@ -2754,7 +2827,7 @@ function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
               <button
                 type="button"
                 data-show="${n}"
-                aria-label="Show image ${n + 1} of ${shown.length}"
+                aria-label="${pt(language, "public.image.show", { n: n + 1, total: count })}"
               >
                 <img
                   src="${image.direct === true ? file.url : `${image.service}/full/${String(small.width)},${String(small.height)}/0/default.jpg`}"
@@ -2770,12 +2843,20 @@ function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
         </ul>
       </div>`
     : "";
-  return html`<section class="item-images" aria-label="Images" ${several ? html`data-gallery` : ""}>
+  return html`<section
+    class="item-images"
+    aria-label="Images"
+    ${wordAttributes}
+    ${several ? html`data-gallery` : ""}
+  >
     ${shown.map(({ file, image }, n) => {
       const size = pictureSize(image);
-      const alt = pictureAlt(title, n, shown.length);
+      const alt = pictureAlt(language, title, n, count);
+      const before = (n + count - 1) % count;
+      const after = (n + 1) % count;
       return html`<figure
         class="zoom"
+        id="item-image-${n + 1}"
         data-zoom="${image.service}"
         data-width="${image.width}"
         data-height="${image.height}"
@@ -2784,20 +2865,55 @@ function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
         data-original="${file.url}"
         ${image.direct === true ? html`data-direct="1"` : ""}
       >
-        <img
-          src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
-          ${n === 0 ? "" : html`loading="lazy"`}
-          alt="${alt}"
-          width="${size.width}"
-          height="${size.height}"
-        />
-        <figcaption class="muted">
-          ${shown.length === 1 ? "" : `Image ${String(n + 1)} of ${String(shown.length)}. `}<a
-            href="${file.url}"
-            download
-            >Download the full-size image</a
-          >
-        </figcaption>
+        <div class="zoom-stage">
+          <img
+            class="zoom-picture"
+            src="${image.direct === true ? file.url : `${image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`}"
+            ${n === 0 ? "" : html`loading="lazy"`}
+            alt="${alt}"
+            width="${size.width}"
+            height="${size.height}"
+          />
+          ${
+            several
+              ? html`<a
+                    class="pic-btn pic-prev"
+                    href="#item-image-${before + 1}"
+                    data-step="-1"
+                    aria-label="${pt(language, "public.image.previous")}"
+                    >${pictureIcon(ICON_PREVIOUS)}</a
+                  >
+                  <a
+                    class="pic-btn pic-next"
+                    href="#item-image-${after + 1}"
+                    data-step="1"
+                    aria-label="${pt(language, "public.image.next")}"
+                    >${pictureIcon(ICON_NEXT)}</a
+                  >
+                  <span class="pic-count" aria-hidden="true"
+                    >${pt(language, "public.image.count", { n: n + 1, total: count })}</span
+                  >`
+              : ""
+          }
+          <span class="pic-actions">
+            <button
+              type="button"
+              class="pic-btn"
+              data-zoom-open
+              hidden
+              aria-label="${pt(language, "public.image.zoom")}"
+            >
+              ${pictureIcon(ICON_ZOOM)}
+            </button>
+            <a
+              class="pic-btn"
+              href="${file.url}"
+              download
+              aria-label="${pt(language, "public.image.download")}"
+              >${pictureIcon(ICON_DOWNLOAD)}</a
+            >
+          </span>
+        </div>
       </figure>`;
     })}
     ${pager}
