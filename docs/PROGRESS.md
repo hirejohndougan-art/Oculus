@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-12-09 14:10 CT · S-431 (J1 chat)
+
+The item page's Where and Topics lists moved from the side panel into the About tab, after the other fields and before "Do you know more", so they no longer take room on the page itself (John, 14:05). The side panel keeps See the original and Related items.
+
 ## 2026-12-09 03:10 CT — J1 chat — batch S11: S-429 (Sonnet builder, Opus review)
 - Result: merged, not reviewed (autopilot/J1-S11)
 - What changed: item page pictures show as a plain image first (zoom only after Zoom is pressed and its picture loads, else the plain image stays and the reason is logged); previous, next, zoom and download as round buttons on the picture, a 1-of-N badge; zoom in/out/fit/close only in zoom mode; thumbnails one scrolling row.

@@ -515,3 +515,4 @@ Once the build is finished, bug, security and efficiency checks are done togethe
 - S-428 (J1 chat, 2026-12-09, J1-desc): descriptionHtml in public-item-parts.ts (FACT_LINE turns any "Word: " paragraph into a fact); contents list CSS.
 - Batch S11 (J1 chat, 2026-12-09 03:10 CT, autopilot/J1-S11; Sonnet builder, Opus review): S-429 item page pictures, option A; D-412. Look at: zoom-script.ts rewrite (tests rewritten to press-Zoom-first; no assertion dropped per the builder), overlay z-index over the drag area, the look on a real phone and desktop.
 - S-430 (J1 chat, 2026-12-09, J1-item-order): item page first block and side panel order; tests changed from expecting Download to expecting none.
+- S-431 (2026-12-09, J1 chat): Where and Topics in the About tab (`whereAndTopics` in public-item-parts.ts); check on a phone that the About tab reads well with them.

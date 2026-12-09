@@ -576,3 +576,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | S-428 | J1 chat (2026-12-09) | Descriptions as paragraphs and facts; contents without bullets |
 | S-429 | batch S11 (Sonnet, J1 chat) (2026-12-09); reserved D-412 | Item page pictures: option A, never empty (John, 2026-12-09 02:52 CT) |
 | S-430 | J1 chat (2026-12-09) | Item page: rights in details, no download or share, Shows last |
+| S-431 | J1 chat (2026-12-09) | Item page: Where and Topics in the About tab |

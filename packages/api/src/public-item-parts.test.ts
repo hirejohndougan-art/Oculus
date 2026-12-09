@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemAside, itemStory } from "./public-item-parts.js";
+import { aboutPanel, itemAside, itemStory } from "./public-item-parts.js";
 
 describe("itemStory's description (S-428)", () => {
   it("keeps paragraphs and line breaks, and shows Label: paragraphs as facts", () => {
@@ -25,21 +25,25 @@ describe("itemStory's description (S-428)", () => {
   });
 });
 
-describe("the side panel (S-430)", () => {
-  it("puts Topics last, after Where, and the description has no Topics line", () => {
+describe("Where and Topics (S-431)", () => {
+  it("sit in the About tab, Topics after Where, not in the side panel", () => {
     const dc = {
       spatial: ["Dickinson, Texas"],
       subject: ["Churches", "Schools"],
       description: ["A class."],
     };
-    const aside = String(itemAside(dc, "/contact"));
-    const where = aside.indexOf('id="item-where"');
-    const shows = aside.indexOf('id="item-shows"');
+    const about = String(aboutPanel(dc, "item", "/contact"));
+    const where = about.indexOf('id="item-where"');
+    const topics = about.indexOf('id="item-shows"');
     expect(where).toBeGreaterThan(-1);
-    expect(shows).toBeGreaterThan(aside.indexOf('id="item-related"'));
-    expect(shows).toBeGreaterThan(where);
-    expect(aside).toContain("/search?subject=Schools");
+    expect(topics).toBeGreaterThan(where);
+    expect(about).toContain(">Topics</h3>");
+    expect(about).toContain("/search?subject=Schools");
+    expect(about.indexOf("Do you know more")).toBeGreaterThan(topics);
+    const aside = String(itemAside(dc, "/contact"));
+    expect(aside).not.toContain("item-where");
+    expect(aside).not.toContain("item-shows");
+    expect(aside).toContain("See the original");
     expect(String(itemStory(dc))).not.toContain("Topics");
-    expect(aside).toContain(">Topics</h2>");
   });
 });

@@ -394,13 +394,50 @@ function fieldList(dc: Values, terms: readonly string[], extra: SafeHtml[] = [])
   return html`<dl class="fields">${rows} ${extra}</dl>`;
 }
 
+/**
+ * Where and Topics (its public places and subjects, each a search link):
+ * in the About tab (John, 2026-12-09 14:05 CT, S-431), not the side panel,
+ * so they don't take room on the page itself.
+ */
+export function whereAndTopics(dc: Values): SafeHtml | "" {
+  const places = valuesOf(dc, "spatial", "coverage").slice(0, 4);
+  const parts: SafeHtml[] = [];
+  if (places.length > 0) {
+    parts.push(
+      html`<section aria-labelledby="item-where">
+        <h3 id="item-where">Where</h3>
+        <ul class="page-links">
+          ${places.map(
+            (p) => html`<li>${searchLink(p, `/search?place=${encodeURIComponent(p)}`)}</li>`,
+          )}
+        </ul>
+      </section>`,
+    );
+  }
+  const subjects = valuesOf(dc, "subject").slice(0, 20);
+  if (subjects.length > 0) {
+    parts.push(
+      html`<section aria-labelledby="item-shows">
+        <h3 id="item-shows">Topics</h3>
+        <ul class="page-links">
+          ${subjects.map(
+            (s) => html`<li>${searchLink(s, `/search?subject=${encodeURIComponent(s)}`)}</li>`,
+          )}
+        </ul>
+      </section>`,
+    );
+  }
+  return parts.length === 0 ? "" : html`<div class="where-topics">${parts}</div>`;
+}
+
 /** What the About tab holds: the other public fields, and "Do you know more?". */
 export function aboutPanel(dc: Values, noun: string, contact: string | undefined): SafeHtml {
   const fields = fieldList(dc, ABOUT_TERMS);
-  return html`${fields === "" ? "" : fields}
+  const placesAndTopics = whereAndTopics(dc);
+  return html`${fields === "" ? "" : fields} ${placesAndTopics}
   ${
     contact === undefined
-      ? fields === ""
+      ? fields === "" && placesAndTopics === ""
         ? html`<p class="muted">Nothing more has been published about this ${noun} yet.</p>`
         : ""
       : html`<p class="know-more">
@@ -481,21 +518,8 @@ export function detailsPanel(input: {
 
 /** Beside the tabs (S-204 part 3): where it is from, and seeing the original. */
 export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "" {
-  const places = valuesOf(dc, "spatial", "coverage").slice(0, 4);
   const subject = valuesOf(dc, "subject")[0];
   const parts: SafeHtml[] = [];
-  if (places.length > 0) {
-    parts.push(
-      html`<section aria-labelledby="item-where">
-        <h2 id="item-where">Where</h2>
-        <ul class="page-links">
-          ${places.map(
-            (p) => html`<li>${searchLink(p, `/search?place=${encodeURIComponent(p)}`)}</li>`,
-          )}
-        </ul>
-      </section>`,
-    );
-  }
   if (contact !== undefined) {
     parts.push(
       html`<section aria-labelledby="item-original">
@@ -511,19 +535,6 @@ export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "
         <p>
           ${searchLink(`More about ${subject}`, `/search?subject=${encodeURIComponent(subject)}`)}
         </p>
-      </section>`,
-    );
-  }
-  const subjects = valuesOf(dc, "subject").slice(0, 20);
-  if (subjects.length > 0) {
-    parts.push(
-      html`<section aria-labelledby="item-shows">
-        <h2 id="item-shows">Topics</h2>
-        <ul class="page-links">
-          ${subjects.map(
-            (s) => html`<li>${searchLink(s, `/search?subject=${encodeURIComponent(s)}`)}</li>`,
-          )}
-        </ul>
       </section>`,
     );
   }
