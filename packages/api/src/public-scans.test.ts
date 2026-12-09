@@ -4,7 +4,12 @@
 // published on the same site. The public routes read each candidate again
 // through the public reader. Records are invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { listRandomShownOnSite, listScanCandidates, representedCandidate } from "@oculus/db";
+import {
+  listFirstScanCandidates,
+  listRandomShownOnSite,
+  listScanCandidates,
+  representedCandidate,
+} from "@oculus/db";
 import {
   INC,
   actorOf,
@@ -58,6 +63,14 @@ afterAll(async () => {
 describe("an item's scans (S-182)", () => {
   it("lists the item's published scans on its site, in title order, never a draft", async () => {
     expect(await listScanCandidates(w.db, w.a, w.a1, item)).toEqual([scans.one, scans.two]);
+  });
+
+  it("names the first published scan of each of several records in one query (S-427)", async () => {
+    const other = (await makeObject(w, w.a, w.a1, "An invented other history")).id;
+    const first = await listFirstScanCandidates(w.db, w.a, w.a1, [item, other, "x"]);
+    expect([...first]).toEqual([[item, scans.one]]);
+    expect((await listFirstScanCandidates(w.db, w.a, w.a2, [item])).size).toBe(0);
+    expect((await listFirstScanCandidates(w.db, w.a, w.a1, [])).size).toBe(0);
   });
 
   it("lists nothing on another site, or for a record no scan represents", async () => {

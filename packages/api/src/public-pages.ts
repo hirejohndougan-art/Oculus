@@ -157,10 +157,13 @@ import {
   readPublicRecordsNaming,
   readPublicHiddenAsset,
   readPublicRecordFiles,
+  readPublicRecordsFiles,
+  MAX_FILES_BATCH,
   readPublicSiteLook,
   isDatabaseTimeout,
   listRandomShownOnSite,
   listCollectionPictureCandidates,
+  listFirstScanCandidates,
   listScanCandidates,
   listTopCollectionCandidates,
   listShownOnSite,
@@ -565,6 +568,8 @@ export const CONTENTS_PAGE = 25;
 /** A finding aid's tree: at most this many parts, this many levels deep. */
 export const TREE_PARTS = 100;
 export const TREE_DEPTH = 3;
+/** The most scans of one page of parts read as public output before their pictures show (S-427). */
+export const MAX_PART_PICTURE_CHECKS = 12;
 
 /** The starter a site with no theme draws with (T-081c): Reading Room. */
 function defaultTheme(): Theme {
@@ -869,6 +874,8 @@ export function siteCss(look: Look): string {
     `.contents.grid{list-style:none;padding:0;display:grid;gap:${unit(0.75)};grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}`,
     `.contents.grid li{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.75)}}`,
     `.tree{padding-left:${unit(1.25)}}`,
+    // A part as a catalogue entry (S-427): thumbnail left, text right, wrapping when narrow.
+    `.part-entry{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:flex-start}.part-entry-picture{flex:0 0 auto;width:4.5rem;height:4.5rem;object-fit:cover;background:${color(c.border)}}.part-entry-body{flex:1 1 12rem;min-width:0}.part-entry-facts,.part-entry-count{display:block;font-size:0.9rem}`,
     `.pager{display:flex;gap:${unit(1)};margin-top:${unit(1)}}`,
     `.browse{padding-left:${unit(1.25)}}`,
     `label{display:block;font-weight:600;margin-bottom:${unit(0.25)}}`,
@@ -1619,7 +1626,7 @@ export function sitePage(
         if (unit === undefined || unit.contents.parts.length === 0) return "";
         return html`<section class="page-tree">
           <h2><a href="/records/${unit.recordId}">${unit.title}</a></h2>
-          ${treeHtml(unit.contents.parts)}
+          ${treeHtml(look, unit.contents.parts)}
           ${unit.contents.cut ? html`<p class="muted">${pt(look.language, "public.part.cut")}</p>` : ""}
         </section>`;
       }
@@ -2306,6 +2313,14 @@ export interface ContentsPart {
   readonly id: string;
   readonly title: string;
   readonly parts?: readonly ContentsPart[];
+  /** What the part's public output says of it (S-427), shown as a catalogue entry. */
+  readonly date?: string;
+  readonly medium?: string;
+  readonly identifier?: string;
+  /** Its first public picture's file, when it has one (S-427). */
+  readonly fileId?: string;
+  /** The scan it is the picture of, when the picture is a scan's. */
+  readonly pictureOf?: string;
 }
 
 /** An archival unit's contents (T-080c): one page of its parts, or a tree of them. */
@@ -2320,13 +2335,55 @@ export interface UnitContents {
   readonly cut: boolean;
 }
 
-function treeHtml(parts: readonly ContentsPart[]): SafeHtml {
+/**
+ * A part as a short catalogue entry (S-427): a small picture when it has
+ * one, its title linking to it, then on one line its date, medium and
+ * identifier; a unit part with parts shown below it says how many instead of
+ * a picture. Only fields the public output already has.
+ */
+function partEntryHtml(look: Look, p: ContentsPart): SafeHtml {
+  const known = p.parts === undefined ? 0 : p.parts.length;
+  const facts = [
+    p.date === undefined ? undefined : dateWords(p.date),
+    p.medium,
+    p.identifier,
+  ].filter((v): v is string => v !== undefined && v !== "");
+  return html`<div class="part-entry${p.fileId === undefined ? "" : " has-picture"}">
+    ${
+      p.fileId === undefined
+        ? ""
+        : html`<img
+            class="part-entry-picture"
+            alt=""
+            loading="lazy"
+            src="${`/site/images/${p.pictureOf ?? p.id}/${p.fileId}?size=card`}"
+          />`
+    }
+    <div class="part-entry-body">
+      <a href="/records/${p.id}">${p.title}</a>
+      ${
+        facts.length === 0
+          ? ""
+          : html`<span class="part-entry-facts muted">${facts.join(" \u00b7 ")}</span>`
+      }
+      ${
+        p.fileId === undefined && known > 0
+          ? html`<span class="part-entry-count muted"
+              >${pt(look.language, "public.part.count", { count: known })}</span
+            >`
+          : ""
+      }
+    </div>
+  </div>`;
+}
+
+function treeHtml(look: Look, parts: readonly ContentsPart[]): SafeHtml {
   return html`<ul class="tree">
     ${parts.map(
       (p) =>
         html`<li>
-          <a href="/records/${p.id}">${p.title}</a>${
-            p.parts === undefined || p.parts.length === 0 ? "" : treeHtml(p.parts)
+          ${partEntryHtml(look, p)}${
+            p.parts === undefined || p.parts.length === 0 ? "" : treeHtml(look, p.parts)
           }
         </li>`,
     )}
@@ -2339,10 +2396,10 @@ function contentsHtml(look: Look, recordId: string, contents: UnitContents): Saf
   const listClass = look.layouts.collection === "grid" ? "contents grid" : "contents";
   const body =
     contents.kind === "tree"
-      ? html`${treeHtml(contents.parts)}
+      ? html`${treeHtml(look, contents.parts)}
         ${contents.cut ? html`<p class="muted">${pt(look.language, "public.part.cut")}</p>` : ""}`
       : html`<ul class="${listClass}">
-            ${contents.parts.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
+            ${contents.parts.map((p) => html`<li>${partEntryHtml(look, p)}</li>`)}
           </ul>
           ${contents.parts.length === 0 ? html`<p class="muted">${pt(look.language, "public.part.none_more")}</p>` : ""}
           ${
@@ -3838,13 +3895,140 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /** A part's title from its public output; `undefined` when its output doesn't read (D-114's holds, a missing mapping …). */
-  const partTitle = async (site: PublicSite, id: string): Promise<string | undefined> => {
+  const partTitle = async (site: PublicSite, id: string): Promise<string | undefined> =>
+    (await partText(site, id))?.title;
+
+  /**
+   * A part's catalogue text from its public output (S-427): the title, the
+   * date as the cards read it, the medium (first Format, else first Type)
+   * and the identifier (never the page's own address). The same one read as
+   * its title; `undefined` when its output doesn't read.
+   */
+  const partText = async (
+    site: PublicSite,
+    id: string,
+  ): Promise<
+    | {
+        readonly title: string;
+        readonly date?: string;
+        readonly medium?: string;
+        readonly identifier?: string;
+      }
+    | undefined
+  > => {
     if (!isRecordId(id)) return undefined;
     const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
       baseUrl: `${site.origin}/records/`,
       ...timeLimit,
     });
-    return out.ok ? (out.value.dublinCore.title?.[0] ?? "Untitled") : undefined;
+    if (!out.ok) return undefined;
+    const dc = out.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    const date = dc.date?.[0] ?? dc.created?.[0];
+    const format = dc.format?.[0]?.trim();
+    const type = dc.type?.[0];
+    const medium =
+      format !== undefined && format !== ""
+        ? format
+        : type === undefined
+          ? undefined
+          : facetLabel("type", type);
+    const identifier = dc.identifier?.find((v) => v !== `${site.origin}/records/${id}`);
+    return {
+      title: dc.title?.[0] ?? "Untitled",
+      ...(date === undefined ? {} : { date }),
+      ...(medium === undefined ? {} : { medium }),
+      ...(identifier === undefined ? {} : { identifier }),
+    };
+  };
+
+  /**
+   * The first public picture of each of a page of parts (S-427), as the cards
+   * choose it (`cardOf`): the part's own image, else its first published
+   * scan's. One staff query names the scans, ONE public read answers the
+   * files of the parts and scans together (the public files rules, as for a
+   * card), and a scan is shown only after its own public output reads (a held
+   * scan is never hinted at), for at most `MAX_PART_PICTURE_CHECKS` of a
+   * page. A part with none, or a failed read, has none.
+   */
+  const partPictures = async (
+    site: PublicSite,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, { readonly fileId: string; readonly pictureOf?: string }>> => {
+    const files = options.files;
+    const listDb = options.listDb;
+    const found = new Map<string, { fileId: string; pictureOf?: string }>();
+    const parts = ids.filter((id): id is RecordId => isRecordId(id)).slice(0, MAX_FILES_BATCH);
+    if (files === undefined || parts.length === 0) return found;
+    try {
+      const scans =
+        listDb === undefined
+          ? new Map<RecordId, RecordId>()
+          : await listFirstScanCandidates(listDb, site.organizationId, site.siteId, parts);
+      const everyone = [...new Set([...parts, ...scans.values()])].slice(0, MAX_FILES_BATCH);
+      const listed = await readPublicRecordsFiles(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        everyone,
+        timeLimit,
+      );
+      const firstImage = (id: RecordId): string | undefined =>
+        listed
+          .get(id)
+          ?.find(
+            (f) =>
+              MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, files.scanLimitBytes),
+          )?.id;
+      let checks = 0;
+      for (const id of parts) {
+        const own = firstImage(id);
+        if (own !== undefined) {
+          found.set(id, { fileId: own });
+          continue;
+        }
+        const scan = scans.get(id);
+        const scanFile = scan === undefined ? undefined : firstImage(scan);
+        if (scan === undefined || scanFile === undefined || checks >= MAX_PART_PICTURE_CHECKS) {
+          continue;
+        }
+        checks += 1;
+        const out = await readPublicRecord(options.db, site.organizationId, site.siteId, scan, {
+          baseUrl: `${site.origin}/records/`,
+          ...timeLimit,
+        });
+        if (out.ok) found.set(id, { fileId: scanFile, pictureOf: scan });
+      }
+    } catch {
+      // No pictures: the entries still show.
+    }
+    return found;
+  };
+
+  /** Each part with its picture, from one read for the page (S-427). */
+  const withPictures = async (
+    site: PublicSite,
+    parts: readonly ContentsPart[],
+  ): Promise<ContentsPart[]> => {
+    const ids: string[] = [];
+    const walk = (list: readonly ContentsPart[]): void => {
+      for (const p of list) {
+        ids.push(p.id);
+        if (p.parts !== undefined) walk(p.parts);
+      }
+    };
+    walk(parts);
+    const pictures = await partPictures(site, ids);
+    if (pictures.size === 0) return [...parts];
+    const attach = (list: readonly ContentsPart[]): ContentsPart[] =>
+      list.map((p) => {
+        const picture = pictures.get(p.id);
+        return {
+          ...p,
+          ...picture,
+          ...(p.parts === undefined ? {} : { parts: attach(p.parts) }),
+        };
+      });
+    return attach(parts);
   };
 
   /**
@@ -3891,10 +4075,17 @@ export function publicPages(options: PublicPageOptions): {
         if (contents === undefined) return undefined;
         const parts: ContentsPart[] = [];
         for (const child of contents.children) {
-          const title = await partTitle(site, child.id);
-          if (title !== undefined) parts.push({ id: child.id, title });
+          const text = await partText(site, child.id);
+          if (text !== undefined) parts.push({ id: child.id, ...text });
         }
-        return { kind: "list", parts, page, previous: page > 1, next: contents.more, cut: false };
+        return {
+          kind: "list",
+          parts: await withPictures(site, parts),
+          page,
+          previous: page > 1,
+          next: contents.more,
+          cut: false,
+        };
       }
       let budget = TREE_PARTS;
       let cut = false;
@@ -3914,17 +4105,17 @@ export function publicPages(options: PublicPageOptions): {
             cut = true;
             break;
           }
-          const title = await partTitle(site, child.id);
-          if (title === undefined) continue;
+          const text = await partText(site, child.id);
+          if (text === undefined) continue;
           budget -= 1;
           const below =
             child.hasChildren && depth < TREE_DEPTH ? await level(child.id, depth + 1) : [];
           if (child.hasChildren && depth >= TREE_DEPTH) cut = true;
-          parts.push({ id: child.id, title, ...(below.length > 0 ? { parts: below } : {}) });
+          parts.push({ id: child.id, ...text, ...(below.length > 0 ? { parts: below } : {}) });
         }
         return parts;
       };
-      const parts = await level(recordId, 1);
+      const parts = await withPictures(site, await level(recordId, 1));
       return { kind: "tree", parts, page: 1, previous: false, next: false, cut };
     } catch (error) {
       log({

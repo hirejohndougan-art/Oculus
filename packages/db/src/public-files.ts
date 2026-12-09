@@ -118,6 +118,53 @@ export async function readPublicRecordFiles(
   });
 }
 
+/** The most records one batched files read answers (a page of a unit's parts). */
+export const MAX_FILES_BATCH = 200;
+
+/**
+ * The files of several records at once (S-427): what `readPublicRecordFiles`
+ * answers for each, in one read-only transaction under `timeLimitMs`, so a
+ * page of a unit's parts costs one read for its pictures, not one a part.
+ * The same public reader's rules apply to each (a record not public on the
+ * site has no files here). Records without files are left out of the map.
+ */
+export async function readPublicRecordsFiles(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordIds: readonly RecordId[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<ReadonlyMap<RecordId, readonly PublicFile[]>> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return new Map();
+  const wanted = [...new Set(recordIds.filter((id) => isRecordId(id)))];
+  if (wanted.length === 0) return new Map();
+  if (wanted.length > MAX_FILES_BATCH) throw new RangeError("Too many records.");
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ id: string; files: unknown }>(sql`
+      SELECT w.id::text AS id,
+        public.public_record_files(${organizationId}::uuid, ${siteId}::uuid, w.id) AS files
+      FROM unnest(${wanted}::uuid[]) AS w(id)`);
+    const out = new Map<RecordId, readonly PublicFile[]>();
+    for (const row of rows) {
+      if (!isRecordId(row.id) || !Array.isArray(row.files) || row.files.length === 0) continue;
+      out.set(row.id, Object.freeze(row.files.map(fileOf)));
+    }
+    return out;
+  });
+}
+
 /** Where a scan of an item shared into a public site lives (S-190, D-314). */
 export interface SharedScanHome {
   readonly organizationId: OrganizationId;

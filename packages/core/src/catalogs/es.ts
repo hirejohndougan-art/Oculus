@@ -55,6 +55,7 @@ export const ES: MessageCatalog = Object.freeze({
     "Los enlaces que abren el sitio para editarlo sirven una sola vez y durante unos pocos minutos. Vuelva a abrir el sitio desde su Diseño en la administración.",
   "public.part.cut": "No se muestran aquí todas las partes.",
   "public.close": "Cerrar",
+  "public.part.count": "{count, plural, one {# parte} other {# partes}}",
   "public.part.none_more": "No hay más partes.",
   "public.search.more": "Más resultados",
   "public.search.back_to_first": "Volver a los primeros resultados",

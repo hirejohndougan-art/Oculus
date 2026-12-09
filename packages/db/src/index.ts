@@ -882,7 +882,9 @@ export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export {
   readPublicHiddenAsset,
   readPublicPageTexts,
+  MAX_FILES_BATCH,
   readPublicRecordFiles,
+  readPublicRecordsFiles,
   readSharedScanFiles,
 } from "./public-files.js";
 export {
@@ -890,6 +892,7 @@ export {
   MAX_ITEM_SCANS,
   MAX_SITE_COLLECTIONS,
   listCollectionPictureCandidates,
+  listFirstScanCandidates,
   listScanCandidates,
   listTopCollectionCandidates,
   representedCandidate,
