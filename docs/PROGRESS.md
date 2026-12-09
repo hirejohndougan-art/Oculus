@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-09 02:05 CT — O11 — S-423 Faster bulk changes (first part; rest S-424, S-425)
+- Result: merged, not reviewed (branch autopilot/S-423); (c) bigger batches by host and (e) the screens split into S-424 and S-425.
+- What changed: a record's read and save in one transaction (`updateRecordWith`, the edit permission checked first); one statement for each service call's four settings; batch edit and filing (sets and the connector) save through it; new connector tools `update_records`, `change_subject`, `publish_records` (25 named records a call, `check: true`, per-record outcomes, publishing asked first).
+- Timings (local PostgreSQL, round trips exact, times noisy): 25 records by one batch-edit call 1,540 → 1,212 round trips, 51 → 26 transactions, about 0.5 s → 0.4 to 0.5 s; one ordinary save (read, then PUT) 65 → 59 round trips. On SiteGround the bigger win is the connector's batches: one request's start-up (about 0.75 to 1.5 s) paid once for 25 records instead of twice a record.
+- Decisions: D-410. No migration.
+- Review: independent subagent: one high (the edit ran before the permission check, so a draft's own limits could tell a hidden record's text) and one medium (an edit that doesn't apply skipped in silence) fixed with tests; IDs now logged; three low accepted (D-410).
+- Gate: targeted: typecheck; tests for record-batch (sets, filing, boxes, exhibitions, speed), assistant tools (batch, collections, hidden, authorities, addresses), connector, assistant agent, service and assistant service (88); ESLint and Prettier on the changed files; build; budgets (admin 556 of 570 KB; start-up 330 of 330). Full gate: GitHub on the push to main.
+- Next: S-424 (bigger batches where the host allows), then S-425. Nothing to do on the server beyond the usual update (no migration).
+
 ## 2026-12-08 14:11 CT — O9 — T-124k2 Sign-in pictures in the admin
 - Result: merged, not reviewed (branch autopilot/T-124k2); T-124k done (both parts).
 - What changed: the sign-in screens show the chosen pictures in turn with their credit lines (falling icons when none); "Use on the sign-in screens" on a digital asset's screen for system managers, with the organization's list.

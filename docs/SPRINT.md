@@ -223,7 +223,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | T-180, T-184, T-187, T-124j | batch S7 (Sonnet) (2026-12-08); reserved D-395, S-404 to S-405 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | T-145d, T-166, T-124i, S-392 | batch S8 (Sonnet) (2026-12-08); reserved D-396, S-406 to S-407 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | T-139a2, T-139a3, T-139c, T-139b, T-139d | batch S9 (Sonnet) (2026-12-08); reserved D-397, S-408 to S-409 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
-| S-423 | batch O11 (Opus) (2026-12-09); reserved D-410, S-424 to S-425, migration 0440 | Faster bulk changes (John, 2026-12-09 01:26 CT) |
+| S-423 | batch O11 (Opus) (2026-12-09); reserved D-410, S-424 to S-425, migration 0440 (not used); merged, not reviewed 2026-12-09 | Faster bulk changes (John, 2026-12-09 01:26 CT) |
 | S-368, S-369, S-390 | batch O6 (Opus) (2026-12-08); reserved D-398 to D-399, S-410 to S-411, migration 0429 | Round 2 of the lighter process (John, 2026-12-08 12:08 CT) |
 | migrations 0436 to 0437, D-409, S-420 to S-421 (0431 released: main reached 0434 first) | batch O9 (Opus) (2026-12-08, more) | T-132c (0436: the public read of a hidden asset), T-124k (0437, D-409: an organization's sign-in pictures) |
 | migration 0434 (D-408 released, unused) | batch O7 (Opus) (2026-12-08, more) | S-399 (0434: spent form seals kept in the database) |
