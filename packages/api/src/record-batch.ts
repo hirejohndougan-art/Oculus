@@ -66,7 +66,8 @@ export const MAX_BATCH_REASON = 500;
 
 /**
  * How much one batch call may do (S-424, D-410): `perCall` records at most,
- * and no new record started once `budgetMs` has passed (the rest are
+ * and no new record started once `budgetMs` has passed since the batch's
+ * records began (the rest are
  * answered `not_reached`, to be sent again), so a call ends well before a
  * host's request time limit.
  */
@@ -78,11 +79,17 @@ export interface BatchLimits {
 /** Behind the PHP front (one-request mode or the always-running app): a shared host. */
 export const SHARED_HOST_BATCH: BatchLimits = Object.freeze({
   perCall: MAX_BATCH_RECORDS,
-  budgetMs: 20_000,
+  budgetMs: 12_000,
 });
 
-/** Oculus on a port of its own (a VPS, a Node.js host, the desktop). */
-export const OWN_PORT_BATCH: BatchLimits = Object.freeze({ perCall: 200, budgetMs: 50_000 });
+/**
+ * Oculus on a port of its own (a VPS, a Node.js host, the desktop). Both
+ * budgets stay well inside the server's 30 s handler limit
+ * (`SERVER_TIMEOUTS.handler`), leaving room for a request's start-up and
+ * the one record still running when the budget ends (the review of S-424):
+ * a reply cut off by that limit would leave saves unsaid.
+ */
+export const OWN_PORT_BATCH: BatchLimits = Object.freeze({ perCall: 200, budgetMs: 18_000 });
 
 /**
  * The limits for how Oculus is served: a shared host's unless it is known

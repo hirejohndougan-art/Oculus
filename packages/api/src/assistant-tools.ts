@@ -178,7 +178,7 @@ const BATCH_RECORD_IDS = {
     "The records, each once: up to 25 a call on shared hosting, up to 200 where Oculus runs on a server of its own (a refusal says this install's limit).",
 };
 const CHECK = { type: "boolean", description: "true: only say what would happen." };
-/** A batch's record IDs for the log (S-423): IDs only, at most 25. */
+/** A batch's record IDs for the log (S-423): IDs only, the first 25 (with the count beside). */
 const idsOf = (ids: unknown): readonly string[] =>
   Array.isArray(ids)
     ? ids
@@ -202,21 +202,29 @@ const editShape = (edits: unknown): Record<string, unknown> =>
 /** Each record's outcome of a batch tool, for Claude: IDs, outcomes and why. */
 const batchOutcomes = (
   results: readonly { readonly id: string; readonly outcome: string }[],
-): unknown =>
-  results.map((r) => ({
+): unknown => {
+  // Past 25 records (a server of its own, S-424) each refusal is its codes
+  // only, so a whole batch's outcomes fit in one answer, never cut short.
+  const brief = results.length > 25;
+  return results.map((r) => ({
     recordId: r.id,
     outcome: r.outcome,
     ...("issues" in r && Array.isArray(r.issues)
-      ? {
-          issues: (r.issues as readonly { path: unknown; code: string; message: string }[])
-            .slice(0, 5)
-            .map((i) => ({ path: i.path, code: i.code, message: i.message })),
-        }
+      ? brief
+        ? {
+            codes: (r.issues as readonly { code: string }[]).slice(0, 3).map((i) => i.code),
+          }
+        : {
+            issues: (r.issues as readonly { path: unknown; code: string; message: string }[])
+              .slice(0, 5)
+              .map((i) => ({ path: i.path, code: i.code, message: i.message })),
+          }
       : {}),
     ...("changeId" in r ? { changeId: r.changeId } : {}),
     ...("to" in r ? { version: r.to } : {}),
     ...("fields" in r ? { fields: r.fields } : {}),
   }));
+};
 /** The most places list_containers lists in one answer. */
 const MAX_LISTED_LOCATIONS = 150;
 /** A refusal the tool makes itself, shaped as the service's. */
@@ -863,6 +871,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     kind: "change",
     summary: (input) => ({
       containerId: str(input, "containerId"),
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
     }),
     run: async (service, context, input) =>
@@ -911,6 +920,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     summary: (input) => ({
       collectionId: str(input, "collectionId"),
       action: input.action === "take" ? "take" : "file",
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
     }),
     run: async (service, context, input, setting) => {
@@ -929,20 +939,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           },
           batchLimitsFor(setting?.servingMode),
         ),
-        (results) =>
-          results.map((r) => ({
-            recordId: r.id,
-            outcome: r.outcome,
-            ...("issues" in r
-              ? {
-                  issues: r.issues
-                    .slice(0, 5)
-                    .map((i) => ({ path: i.path, code: i.code, message: i.message })),
-                }
-              : {}),
-            ...("changeId" in r ? { changeId: r.changeId } : {}),
-            ...("to" in r ? { version: r.to } : {}),
-          })),
+        batchOutcomes,
       );
     },
   },
@@ -976,6 +973,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     ),
     kind: "change",
     summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
       ...editShape(input.edits),
     }),
@@ -1024,6 +1022,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     ),
     kind: "change",
     summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
       field: str(input, "field").slice(0, 64),
       action: input.action === "remove" ? "remove" : "add",
@@ -1077,6 +1076,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     // as publish_record is. A check changes nothing.
     kindOf: (input) => (input.check === true ? "change" : "risky"),
     summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
       action: input.action === "withdraw" ? "withdraw" : "publish",
       ...(input.check === true ? { check: true } : {}),

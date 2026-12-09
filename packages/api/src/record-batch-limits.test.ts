@@ -203,6 +203,17 @@ describe("batch limits by host (S-424)", () => {
     expect(unknown.ok ? "" : unknown.code).toBe("invalid_records");
     const port: ToolOutcome = await t.run(w.service, claude, input, { servingMode: "port" });
     expect(port.ok).toBe(true);
-    expect((port.ok ? (port.value as unknown[]) : []).length).toBe(26);
+    const rows = port.ok ? (port.value as Record<string, unknown>[]) : [];
+    expect(rows.length).toBe(26);
+    // Past 25 a refusal is its codes only, so every outcome fits the answer.
+    const missing = randomUUID();
+    const mixed: ToolOutcome = await t.run(
+      w.service,
+      claude,
+      { ...input, recordIds: [...input.recordIds.slice(0, 25), missing] },
+      { servingMode: "port" },
+    );
+    const last = (mixed.ok ? (mixed.value as Record<string, unknown>[]) : [])[25];
+    expect(last).toEqual({ recordId: missing, outcome: "refused", codes: ["unknown_record"] });
   });
 });
