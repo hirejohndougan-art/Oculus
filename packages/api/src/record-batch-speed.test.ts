@@ -48,7 +48,7 @@ function counted(db: Database, tally: Tally): Database {
       return db.transaction((tx) => work(wrap(tx)));
     },
     close: () => db.close(),
-  } as Database;
+  };
 }
 
 let w: World;
@@ -64,7 +64,7 @@ beforeAll(async () => {
     env: TEST_ENV,
     routes: staffApiRoutes({ db, service, log: () => undefined }),
   });
-  token = (await fullSession(w.db, w.cataloger as UserId, w.a as OrganizationId)).token;
+  token = (await fullSession(w.db, w.cataloger, w.a)).token;
 }, 120_000);
 
 afterAll(async () => {
