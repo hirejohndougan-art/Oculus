@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-09 03:10 CT — J1 chat — batch S11: S-429 (Sonnet builder, Opus review)
+- Result: merged, not reviewed (autopilot/J1-S11)
+- What changed: item page pictures show as a plain image first (zoom only after Zoom is pressed and its picture loads, else the plain image stays and the reason is logged); previous, next, zoom and download as round buttons on the picture, a 1-of-N badge; zoom in/out/fit/close only in zoom mode; thumbnails one scrolling row.
+- Decisions: D-412.
+- Gate: targeted: typecheck; i18n literals; zoom script, public pages, item parts (65); PostgreSQL public pages, gate and API tests; build; budgets (start-up 330 of 330).
+- Next: John checks it on his phone.
+
 ## 2026-12-09 02:18 CT — J1 chat — batch S10: S-427 (Sonnet builder, Opus review)
 - Result: merged, not reviewed (autopilot/J1-S10)
 - What changed: a collection's, series' or file's contents (list, grid and finding-aid tree) show each part as a catalogue entry: title, then date, medium and identifier, with a small picture where the part has one; units in the tree say how many parts.
