@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { csrfTokenFor } from "@oculus/core";
 import type { Database, Queryable, Sql } from "@oculus/db";
 import { createService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
