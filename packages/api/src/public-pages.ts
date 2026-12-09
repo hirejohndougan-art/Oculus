@@ -874,7 +874,7 @@ export function siteCss(look: Look): string {
     `.pic-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};min-height:44px;padding:4px 6px;border-top:1px solid ${color(c.border)}}`,
     ".pic-steps{display:flex;align-items:center;gap:4px}",
     ".pic-bar:not(:has(.pic-steps,.pic-btn:not([hidden]))){display:none}",
-    ".pic-actions{display:flex;gap:4px;margin-left:auto}figure.zoom:has(.zooming) .pic-actions{visibility:hidden}",
+    ".pic-actions{display:flex;gap:4px;margin-left:auto}figure.zoom:has(.zooming) .pic-actions{visibility:hidden}figure.zoom:has(.zooming) .pic-bar:not(:has(.pic-steps)){display:none}",
     `.pic-btn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:${color(c.heading)};cursor:pointer;text-decoration:none;line-height:0}`,
     `.pic-btn:hover{background:${shade(c.heading, 0.1)}}`,
     ".pic-btn[hidden]{display:none}",
