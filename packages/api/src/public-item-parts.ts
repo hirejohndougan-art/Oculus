@@ -5,7 +5,7 @@
  * - **First, beside a large image:** the item's type as a small label, its
  *   title, then four facts in a 2 × 2 block (creator, given by, date, place;
  *   each left out when empty, leaving no gap), the description in larger
- *   type, "Shows" (its public subjects, each a search link), and the
+ *   type, "Topics" (its public subjects, each a search link), and the
  *   actions (Download, Share).
  * - **Two tabs** that are real links (`?tab=details`), so they work with
  *   scripts off and keep their place when shared. Both panels are in the
@@ -200,7 +200,7 @@ function descriptionHtml(text: string): SafeHtml {
 }
 
 /**
- * The description in larger type. Its "Shows" (the public subjects) is the
+ * The description in larger type. Its "Topics" (the public subjects; "Shows" until John renamed it, 2026-12-09) is the
  * last part of the side panel, after "Where" (John, 2026-12-09, S-430).
  */
 export function itemStory(dc: Values): SafeHtml {
@@ -518,7 +518,7 @@ export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "
   if (subjects.length > 0) {
     parts.push(
       html`<section aria-labelledby="item-shows">
-        <h2 id="item-shows">Shows</h2>
+        <h2 id="item-shows">Topics</h2>
         <ul class="page-links">
           ${subjects.map(
             (s) => html`<li>${searchLink(s, `/search?subject=${encodeURIComponent(s)}`)}</li>`,

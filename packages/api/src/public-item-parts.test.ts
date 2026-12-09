@@ -26,7 +26,7 @@ describe("itemStory's description (S-428)", () => {
 });
 
 describe("the side panel (S-430)", () => {
-  it("puts Shows last, after Where, and the description has no Shows line", () => {
+  it("puts Topics last, after Where, and the description has no Topics line", () => {
     const dc = {
       spatial: ["Dickinson, Texas"],
       subject: ["Churches", "Schools"],
@@ -39,6 +39,7 @@ describe("the side panel (S-430)", () => {
     expect(shows).toBeGreaterThan(aside.indexOf('id="item-related"'));
     expect(shows).toBeGreaterThan(where);
     expect(aside).toContain("/search?subject=Schools");
-    expect(String(itemStory(dc))).not.toContain("Shows");
+    expect(String(itemStory(dc))).not.toContain("Topics");
+    expect(aside).toContain(">Topics</h2>");
   });
 });
