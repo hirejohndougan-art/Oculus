@@ -32,6 +32,7 @@
  */
 import type { RecordService } from "@oculus/service";
 import {
+  batchLimitsFor,
   applyBatchBox,
   applyBatchEdit,
   applyBatchFile,
@@ -58,6 +59,8 @@ import {
 
 interface Shared {
   readonly service: RecordService;
+  /** How Oculus is served: how many records a batch call takes (S-424, D-410). */
+  readonly servingMode?: string | undefined;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
     bucket: RateBucket,
@@ -74,8 +77,23 @@ function missing(result: {
   if (result.issues.some((i) => i.code === "unknown_set")) throw new Refusal(404, "not_found");
 }
 
+/** A batch step with this install's limits (S-424). */
+type Step<T> = (
+  service: RecordService,
+  context: Parameters<typeof applyBatchEdit>[1],
+  setId: string,
+  input: unknown,
+) => Promise<T>;
+
 export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
+  const limits = batchLimitsFor(shared.servingMode);
+  const withLimits =
+    <T>(
+      work: (...args: [...Parameters<Step<T>>, ReturnType<typeof batchLimitsFor>]) => Promise<T>,
+    ): Step<T> =>
+    (service, context, setId, input) =>
+      work(service, context, setId, input, limits);
   return [
     {
       method: "GET",
@@ -118,8 +136,8 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
       [
         // A preview reads and dry-runs up to ten records: the write bucket, not "check".
         ["preview", "write", previewBatchEdit],
-        ["apply", "write", applyBatchEdit],
-        ["undo", "write", undoBatchEdit],
+        ["apply", "write", withLimits(applyBatchEdit)],
+        ["undo", "write", withLimits(undoBatchEdit)],
       ] as const
     ).map(([step, bucket, work]): OculusRoute => ({
       method: "POST",
@@ -137,7 +155,7 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
       [
         // A preview reads the set and up to ten records: the write bucket, as batch edits.
         ["preview", "write", previewBatchState],
-        ["apply", "write", applyBatchState],
+        ["apply", "write", withLimits(applyBatchState)],
       ] as const
     ).map(([step, bucket, work]): OculusRoute => ({
       method: "POST",
@@ -155,7 +173,7 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
       [
         // A preview reads the set, the collection and up to ten records, each dry-run saved.
         ["preview", "write", previewBatchFile],
-        ["apply", "write", applyBatchFile],
+        ["apply", "write", withLimits(applyBatchFile)],
       ] as const
     ).map(([step, bucket, work]): OculusRoute => ({
       method: "POST",
