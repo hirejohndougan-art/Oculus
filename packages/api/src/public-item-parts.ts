@@ -199,22 +199,16 @@ function descriptionHtml(text: string): SafeHtml {
   return html`${out}`;
 }
 
-/** The description in larger type, and "Shows": its public subjects as search links. */
+/**
+ * The description in larger type. Its "Shows" (the public subjects) is the
+ * last part of the side panel, after "Where" (John, 2026-12-09, S-430).
+ */
 export function itemStory(dc: Values): SafeHtml {
   const description = valuesOf(dc, "description", "abstract");
-  const subjects = valuesOf(dc, "subject").slice(0, 20);
   return html`${
     description.length === 0
       ? ""
       : html`<div class="item-description">${description.map((d) => descriptionHtml(d))}</div>`
-  }
-  ${
-    subjects.length === 0
-      ? ""
-      : html`<p class="item-shows">
-          <strong>Shows:</strong>
-          ${joined(subjects.map((s) => searchLink(s, `/search?subject=${encodeURIComponent(s)}`)))}
-        </p>`
   }`;
 }
 
@@ -517,6 +511,19 @@ export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "
         <p>
           ${searchLink(`More about ${subject}`, `/search?subject=${encodeURIComponent(subject)}`)}
         </p>
+      </section>`,
+    );
+  }
+  const subjects = valuesOf(dc, "subject").slice(0, 20);
+  if (subjects.length > 0) {
+    parts.push(
+      html`<section aria-labelledby="item-shows">
+        <h2 id="item-shows">Shows</h2>
+        <ul class="page-links">
+          ${subjects.map(
+            (s) => html`<li>${searchLink(s, `/search?subject=${encodeURIComponent(s)}`)}</li>`,
+          )}
+        </ul>
       </section>`,
     );
   }
