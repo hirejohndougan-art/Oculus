@@ -477,7 +477,9 @@ describe("a public record's page", () => {
     expect(String(r.headers["content-security-policy"])).toContain("script-src 'self'");
     expect(r.body).not.toContain("Private");
     // The picture the page shows is one the service answers.
-    const src = /<img\b[^>]*?\ssrc="([^"]+)"/.exec(r.body.slice(r.body.indexOf('class="zoom')))?.[1];
+    const src = /<img\b[^>]*?\ssrc="([^"]+)"/.exec(
+      r.body.slice(r.body.indexOf('class="zoom')),
+    )?.[1];
     expect(src).toBe(`${service}/full/640,480/0/default.jpg`);
     // (This fixture's pixels are a stub, so only its description is read here;
     // public-api.iiif.test.ts renders real images.)
