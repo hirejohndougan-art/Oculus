@@ -47,6 +47,37 @@ export async function listScanCandidates(
   return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));
 }
 
+/**
+ * The first published scan of each of several records (S-427), in one
+ * query: what `listScanCandidates` lists first for each, for a page of a
+ * unit's parts. Candidates only, as there: the caller reads each through the
+ * public reader before showing anything of it.
+ */
+export async function listFirstScanCandidates(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  recordIds: readonly string[],
+): Promise<Map<RecordId, RecordId>> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const wanted = [...new Set(recordIds.filter((id) => isRecordId(id)))];
+  if (wanted.length === 0 || wanted.length > 200) return new Map();
+  const rows = await db.rows<{ of: string; id: string }>(sql`
+    SELECT DISTINCT ON (r.represents_id) r.represents_id::text AS of, r.id::text AS id
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.represents_id = ANY(${wanted}::uuid[])
+      AND r.kind = 'digital_asset'
+      AND r.workflow_state = 'published'
+      AND r.site_id = ${siteId}::uuid
+    ORDER BY r.represents_id, r.title COLLATE "C", r.created_at, r.id`);
+  const found = new Map<RecordId, RecordId>();
+  for (const row of rows) {
+    if (isRecordId(row.of) && isRecordId(row.id)) found.set(row.of, row.id);
+  }
+  return found;
+}
+
 /** The record a digital asset represents, when it is published on the same site. */
 export async function representedCandidate(
   db: Queryable,

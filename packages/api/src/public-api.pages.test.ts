@@ -8,7 +8,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { csrfTokenFor, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
@@ -806,6 +806,223 @@ describe("the items filed in a collection, on its public page", () => {
       SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.series ?? ""}::uuid,
         0, 50) AS c`);
     expect(rows[0]?.c.children.map((c) => c.id)).toEqual([ids.shown]);
+  });
+});
+
+// S-427: a unit's parts as short catalogue entries: date, medium, identifier
+// and a small picture, from the public output already read, with the
+// pictures of a page in one batched read.
+describe("a unit's parts as catalogue entries (S-427)", () => {
+  const ids: Record<string, string> = {};
+  const f = (key: string, kind: string, extra: Record<string, unknown> = {}) => ({
+    key,
+    label: key,
+    kind,
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    ...extra,
+  });
+  const part = async (
+    template: string,
+    parentId: string,
+    title: string,
+    fields: Record<string, unknown>,
+    picture: "none" | "scan" | "unread-scan" = "none",
+  ): Promise<string> => {
+    const id = await makeAs(w, w.a, w.a1, {
+      kind: "object",
+      title,
+      templateKey: template,
+      parentId,
+      fields: { rights: { uri: INC }, ...fields },
+    });
+    await publishAs(w, w.a, id);
+    if (picture !== "none") {
+      // Files are attached to digital assets: a part's picture is its scan's.
+      const scan = await makeAs(w, w.a, w.a1, {
+        kind: "digital_asset",
+        mediaType: "image/png",
+        title: `${title} scan`,
+        templateKey: picture === "scan" ? "t-cat-asset" : "t-cat-asset-plain",
+        fields: { rights: { uri: INC } },
+        represents: id,
+      });
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/records/${scan}/files`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+          "if-match": '"v1"',
+          "x-oculus-file-name": "Private%20name.png",
+        },
+        payload: pngOf(640, 480, new Uint8Array([id.charCodeAt(0) % 200, id.charCodeAt(1) % 200])),
+      });
+      expect([200, 201], r.body).toContain(r.statusCode);
+      ids[`${title}:file`] = r.json<{ file: { id: string } }>().file.id;
+      ids[`${title}:scan`] = scan;
+      await publishAs(w, w.a, scan);
+    }
+    return id;
+  };
+  const unit = async (title: string, level: string, parentId?: string) => {
+    const id = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level,
+      ...(parentId === undefined ? {} : { parentId }),
+      title,
+      templateKey: "t-cat-unit",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, id);
+    return id;
+  };
+
+  beforeAll(async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const entries = [
+      { field: "rights", term: "rights" },
+      { field: "made_on", term: "date" },
+      { field: "ref", term: "identifier" },
+      { field: "medium", term: "format" },
+    ];
+    for (const [key, kind, fields, mapped] of [
+      [
+        "t-cat",
+        "object",
+        [f("rights", "rights"), f("made_on", "date"), f("ref", "text"), f("medium", "text")],
+        entries,
+      ],
+      [
+        "t-cat-asset",
+        "digital_asset",
+        [f("rights", "rights"), f("made_on", "date"), f("ref", "text"), f("medium", "text")],
+        entries,
+      ],
+      ["t-cat-asset-plain", "digital_asset", [f("rights", "rights")], undefined],
+      ["t-cat-unit", "archival_unit", [f("rights", "rights")], [entries[0]]],
+      ["t-cat-plain", "object", [f("rights", "rights")], undefined],
+    ] as const) {
+      ok(
+        await insertTemplateVersion(w.db, {
+          key,
+          organizationId: w.a,
+          label: key,
+          appliesTo: [kind],
+          fields: fields as never,
+        }),
+      );
+      if (mapped !== undefined) {
+        ok(
+          await w.service.saveDublinCoreMapping(
+            as,
+            key,
+            { entries: [...mapped] },
+            { expectedVersion: 0 },
+          ),
+        );
+      }
+    }
+    ids.series = await unit("Invented catalogue series", "series");
+    const full = {
+      made_on: "1950/1955",
+      ref: "INV-1950.7",
+      medium: "Glass plate negative",
+    };
+    ids.pictured = await part("t-cat", ids.series, "Invented pictured entry", full, "scan");
+    ids.bare = await part("t-cat", ids.series, "Invented bare entry", { made_on: "1920" });
+    ids.pictured2 = await part("t-cat", ids.series, "Invented second pictured entry", {}, "scan");
+    // A published part whose output doesn't read (no mapping): still left out.
+    ids.unread = await part("t-cat-plain", ids.series, "Invented unread entry", {});
+    // Its scan's own output doesn't read: no picture, and the scan is never hinted at.
+    ids.held = await part("t-cat", ids.series, "Invented held-scan entry", {}, "unread-scan");
+    ids.lonely = await unit("Invented lonely series", "series");
+    ids.lonelyPart = await part("t-cat", ids.lonely, "Invented lonely entry", {});
+    // A fonds's tree: a series (with a file under it) and a pictured item.
+    ids.fonds = await unit("Invented catalogue fonds", "fonds");
+    ids.sub = await unit("Invented catalogue subseries", "series", ids.fonds);
+    ids.subFile = await unit("Invented catalogue file", "file", ids.sub);
+    ids.subPart = await part("t-cat", ids.sub, "Invented subseries item", full, "scan");
+  }, 120_000);
+
+  it("shows a part's date, medium and identifier, and a picture for one that has it", async () => {
+    const r = await get(`/records/${ids.series ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    const entry = (title: string): string => {
+      const at = r.body.indexOf(`>${title}</a>`);
+      expect(at, title).toBeGreaterThan(0);
+      const start = r.body.lastIndexOf("<li>", at);
+      return r.body.slice(start, r.body.indexOf("</li>", at));
+    };
+    const pictured = entry("Invented pictured entry");
+    expect(pictured).toContain("1950 to 1955");
+    expect(pictured).toContain("Glass plate negative");
+    expect(pictured).toContain("INV-1950.7");
+    expect(pictured).toContain(
+      `src="/site/images/${ids["Invented pictured entry:scan"] ?? ""}/${ids["Invented pictured entry:file"] ?? ""}?size=card"`,
+    );
+    expect(pictured).toContain('alt=""');
+    expect(pictured).toContain('loading="lazy"');
+    const bare = entry("Invented bare entry");
+    expect(bare).toContain("1920");
+    expect(bare).not.toContain("<img");
+    expect(entry("Invented held-scan entry")).not.toContain("<img");
+    expect(r.body).not.toContain(ids["Invented held-scan entry:scan"] ?? "none");
+    expect(r.body).not.toContain(ids["Invented held-scan entry:file"] ?? "none");
+    // A part whose output doesn't read is left out.
+    expect(r.body).not.toContain("Invented unread entry");
+    expect(r.body).not.toContain("Private");
+  });
+
+  it("serves the picture it points at", async () => {
+    const img = await get(
+      `/site/images/${ids["Invented pictured entry:scan"] ?? ""}/${ids["Invented pictured entry:file"] ?? ""}?size=card`,
+    );
+    expect(img.statusCode).toBe(200);
+  });
+
+  it("shows the finding aid's tree the same way, with a count for a part with parts", async () => {
+    const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<ul class="tree">');
+    const item = r.body.slice(r.body.indexOf(">Invented subseries item</a>") - 400);
+    expect(item).toContain("1950 to 1955");
+    expect(item).toContain("INV-1950.7");
+    expect(item).toContain(
+      `src="/site/images/${ids["Invented subseries item:scan"] ?? ""}/${ids["Invented subseries item:file"] ?? ""}?size=card"`,
+    );
+    // The subseries has two parts shown below it and no picture of its own.
+    expect(r.body).toContain("2 parts");
+    expect(r.body).not.toContain(`/site/images/${ids.sub ?? ""}/`);
+  });
+
+  it("asks for a page's pictures in one read, whatever the number of parts", async () => {
+    const calls = async (id: string | undefined): Promise<number> => {
+      let n = 0;
+      const original = reader.transaction.bind(reader);
+      const spy = vi.spyOn(reader, "transaction").mockImplementation(((...args: unknown[]) => {
+        n += 1;
+        return (original as (...a: unknown[]) => unknown)(...args);
+      }) as never);
+      try {
+        const r = await get(`/records/${id ?? ""}`, BROWSER);
+        expect(r.statusCode).toBe(200);
+      } finally {
+        spy.mockRestore();
+      }
+      return n;
+    };
+    await calls(ids.series); // warm the page's own caches
+    const lonely = await calls(ids.lonely);
+    const full = await calls(ids.series);
+    // Three readable parts (two with pictures) cost each part's own text read
+    // only: the pictures add one read, not one a part.
+    expect(full - lonely).toBeLessThanOrEqual(3 * 2 + 1);
   });
 });
 
