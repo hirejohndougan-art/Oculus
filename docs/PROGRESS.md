@@ -5,6 +5,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
 
+
+## 2026-12-09 17:30 CT · S-432 fix (J1 chat)
+
+John (17:09): Topics listed the Library of Congress heading addresses (http://id.loc.gov/authorities/subjects/...) as links people can't read. Topics and Related items now leave out any subject that is a web address (`readableSubjects`); the addresses stay in the item's data for other systems.
+
 ## 2026-12-09 17:10 CT · S-432 fix (J1 chat)
 
 John's phone (17:03): zooming a collection's picture shrank the zoom view to a thin strip. The picture's frame is as wide as the picture (and centred on a unit's page), and while zooming it took "auto" width, which in a centred grid is only as wide as the zoom buttons. While zooming the frame and the view now take the full width (checked on the live page at phone width), and a single picture's empty toolbar hides. Also (17:04): on a phone, Technical details widened the whole page to 614 px, because the citation's long web address set the lower section's width; the lower section is now one column that can't grow past the screen, and long addresses wrap.

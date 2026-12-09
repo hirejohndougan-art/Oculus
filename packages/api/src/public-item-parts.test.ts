@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboutPanel, itemAside, itemStory } from "./public-item-parts.js";
+import { aboutPanel, itemAside, itemStory, readableSubjects } from "./public-item-parts.js";
 
 describe("itemStory's description (S-428)", () => {
   it("keeps paragraphs and line breaks, and shows Label: paragraphs as facts", () => {
@@ -45,5 +45,17 @@ describe("Where and Topics (S-431)", () => {
     expect(aside).not.toContain("item-shows");
     expect(aside).toContain("See the original");
     expect(String(itemStory(dc))).not.toContain("Topics");
+  });
+});
+
+describe("Topics are words, not web addresses (S-432)", () => {
+  it("leaves the headings' Library of Congress addresses out", () => {
+    const dc = {
+      subject: ["Roads", "http://id.loc.gov/authorities/subjects/sh85114617", "Trees"],
+    };
+    expect(readableSubjects(dc)).toEqual(["Roads", "Trees"]);
+    const about = String(aboutPanel(dc, "item", "/contact"));
+    expect(about).toContain(">Roads</a>");
+    expect(about).not.toContain("id.loc.gov");
   });
 });

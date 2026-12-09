@@ -395,6 +395,16 @@ function fieldList(dc: Values, terms: readonly string[], extra: SafeHtml[] = [])
 }
 
 /**
+ * An item's subjects as words people read: its headings' web addresses
+ * (Library of Congress links, http://id.loc.gov/...) are for other systems,
+ * kept in the item's data (For other systems), not listed as Topics
+ * (John, 2026-12-09 17:09, S-432).
+ */
+export function readableSubjects(dc: Values): string[] {
+  return valuesOf(dc, "subject").filter((s) => !/^https?:\/\//i.test(s.trim()));
+}
+
+/**
  * Where and Topics (its public places and subjects, each a search link):
  * in the About tab (John, 2026-12-09 14:05 CT, S-431), not the side panel,
  * so they don't take room on the page itself.
@@ -414,7 +424,7 @@ export function whereAndTopics(dc: Values): SafeHtml | "" {
       </section>`,
     );
   }
-  const subjects = valuesOf(dc, "subject").slice(0, 20);
+  const subjects = readableSubjects(dc).slice(0, 20);
   if (subjects.length > 0) {
     parts.push(
       html`<section aria-labelledby="item-shows">
@@ -518,7 +528,7 @@ export function detailsPanel(input: {
 
 /** Beside the tabs (S-204 part 3): where it is from, and seeing the original. */
 export function itemAside(dc: Values, contact: string | undefined): SafeHtml | "" {
-  const subject = valuesOf(dc, "subject")[0];
+  const subject = readableSubjects(dc)[0];
   const parts: SafeHtml[] = [];
   if (contact !== undefined) {
     parts.push(
