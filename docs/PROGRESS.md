@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-09 02:18 CT — J1 chat — batch S10: S-427 (Sonnet builder, Opus review)
+- Result: merged, not reviewed (autopilot/J1-S10)
+- What changed: a collection's, series' or file's contents (list, grid and finding-aid tree) show each part as a catalogue entry: title, then date, medium and identifier, with a small picture where the part has one; units in the tree say how many parts.
+- Decisions: D-411.
+- Gate: targeted: typecheck; i18n literals; public pages, public API, site pages, scans tests with PostgreSQL (109); build; budgets (start-up 330 of 330, admin 556 of 570 KB).
+- Next: John installs the update; S-426 (convert the copied records) after S-423.
+
 ## 2026-12-09 02:25 CT — O11 — S-424 Bigger batches where the host allows
 - Result: merged, not reviewed (branch autopilot/S-424).
 - What changed: a batch call takes 25 records (12 s budget) behind the PHP front or when unknown, 200 (18 s) on a port of its own; records left when the budget runs out are answered `not_reached`; set apply and undo and the connector's batch tools follow the install; the undo panel keeps unreached steps.
