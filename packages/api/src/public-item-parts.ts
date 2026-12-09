@@ -160,6 +160,45 @@ export function itemFacts(dc: Values): SafeHtml | "" {
   return facts.length === 0 ? "" : html`<dl class="item-facts">${facts}</dl>`;
 }
 
+/**
+ * One description as the item page shows it (S-428): paragraphs at blank
+ * lines, a line break at each other newline, and a run of paragraphs that
+ * each start "Label: " (a group description's "Dates:", "Extent:", "Cite
+ * as:"…) as a list of facts.
+ */
+const FACT_LINE = /^([A-Z][A-Za-z]{1,15}(?: [a-z]{1,10})?):[ \t]+([\s\S]+)$/;
+
+function descriptionHtml(text: string): SafeHtml {
+  const paragraphs = text
+    .split(/\n[ \t]*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p !== "");
+  const out: SafeHtml[] = [];
+  let facts: SafeHtml[] = [];
+  const lines = (p: string): SafeHtml =>
+    html`${p.split("\n").map((line, i) => (i === 0 ? html`${line}` : html`<br />${line}`))}`;
+  const flush = (): void => {
+    if (facts.length > 0) out.push(html`<dl class="item-facts description-facts">${facts}</dl>`);
+    facts = [];
+  };
+  for (const p of paragraphs) {
+    const fact = FACT_LINE.exec(p);
+    if (fact?.[1] !== undefined && fact[2] !== undefined) {
+      facts.push(
+        html`<div>
+          <dt>${fact[1]}</dt>
+          <dd>${lines(fact[2])}</dd>
+        </div>`,
+      );
+    } else {
+      flush();
+      out.push(html`<p>${lines(p)}</p>`);
+    }
+  }
+  flush();
+  return html`${out}`;
+}
+
 /** The description in larger type, and "Shows": its public subjects as search links. */
 export function itemStory(dc: Values): SafeHtml {
   const description = valuesOf(dc, "description", "abstract");
@@ -167,7 +206,7 @@ export function itemStory(dc: Values): SafeHtml {
   return html`${
     description.length === 0
       ? ""
-      : html`<div class="item-description">${description.map((d) => html`<p>${d}</p>`)}</div>`
+      : html`<div class="item-description">${description.map((d) => descriptionHtml(d))}</div>`
   }
   ${
     subjects.length === 0
