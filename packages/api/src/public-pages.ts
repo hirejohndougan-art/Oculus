@@ -874,6 +874,8 @@ export function siteCss(look: Look): string {
     `.contents.grid{list-style:none;padding:0;display:grid;gap:${unit(0.75)};grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}`,
     `.contents.grid li{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.75)}}`,
     `.tree{padding-left:${unit(1.25)}}`,
+    // S-428: contents entries as a list without bullets, each set off by a rule.
+    `ul.contents:not(.grid){list-style:none;padding:0;margin:0}ul.contents:not(.grid)>li{padding:${unit(0.75)} 0;border-top:1px solid ${color(c.border)}}.tree li{margin:${unit(0.5)} 0}.part-entry-body a{overflow-wrap:anywhere}.description-facts{margin-top:${unit(1)}}`,
     // A part as a catalogue entry (S-427): thumbnail left, text right, wrapping when narrow.
     `.part-entry{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:flex-start}.part-entry-picture{flex:0 0 auto;width:4.5rem;height:4.5rem;object-fit:cover;background:${color(c.border)}}.part-entry-body{flex:1 1 12rem;min-width:0}.part-entry-facts,.part-entry-count{display:block;font-size:0.9rem}`,
     `.pager{display:flex;gap:${unit(1)};margin-top:${unit(1)}}`,
