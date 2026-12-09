@@ -80,6 +80,11 @@ export interface ToolSetting {
   readonly pathSites?: PathSiteSettings;
   /** A site's public origin as "View public site" opens it, or null when it has none. */
   readonly publicOrigin?: (organizationId: string, siteId: string) => string | null;
+  /**
+   * How Oculus is served (`port`, `one-request`; S-424): how many records a
+   * batch tool takes in one call (`batchLimitsFor`). Unknown is a shared host.
+   */
+  readonly servingMode?: string;
 }
 
 /**
@@ -168,11 +173,12 @@ const BATCH_RECORD_IDS = {
   type: "array",
   items: RECORD_ID,
   minItems: 1,
-  maxItems: 25,
-  description: "The records, each once (up to 25 a call).",
+  maxItems: 200,
+  description:
+    "The records, each once: up to 25 a call on shared hosting, up to 200 where Oculus runs on a server of its own (a refusal says this install's limit).",
 };
 const CHECK = { type: "boolean", description: "true: only say what would happen." };
-/** A batch's record IDs for the log (S-423): IDs only, at most 25. */
+/** A batch's record IDs for the log (S-423): IDs only, the first 25 (with the count beside). */
 const idsOf = (ids: unknown): readonly string[] =>
   Array.isArray(ids)
     ? ids
@@ -196,21 +202,29 @@ const editShape = (edits: unknown): Record<string, unknown> =>
 /** Each record's outcome of a batch tool, for Claude: IDs, outcomes and why. */
 const batchOutcomes = (
   results: readonly { readonly id: string; readonly outcome: string }[],
-): unknown =>
-  results.map((r) => ({
+): unknown => {
+  // Past 25 records (a server of its own, S-424) each refusal is its codes
+  // only, so a whole batch's outcomes fit in one answer, never cut short.
+  const brief = results.length > 25;
+  return results.map((r) => ({
     recordId: r.id,
     outcome: r.outcome,
     ...("issues" in r && Array.isArray(r.issues)
-      ? {
-          issues: (r.issues as readonly { path: unknown; code: string; message: string }[])
-            .slice(0, 5)
-            .map((i) => ({ path: i.path, code: i.code, message: i.message })),
-        }
+      ? brief
+        ? {
+            codes: (r.issues as readonly { code: string }[]).slice(0, 3).map((i) => i.code),
+          }
+        : {
+            issues: (r.issues as readonly { path: unknown; code: string; message: string }[])
+              .slice(0, 5)
+              .map((i) => ({ path: i.path, code: i.code, message: i.message })),
+          }
       : {}),
     ...("changeId" in r ? { changeId: r.changeId } : {}),
     ...("to" in r ? { version: r.to } : {}),
     ...("fields" in r ? { fields: r.fields } : {}),
   }));
+};
 /** The most places list_containers lists in one answer. */
 const MAX_LISTED_LOCATIONS = 150;
 /** A refusal the tool makes itself, shaped as the service's. */
@@ -857,6 +871,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     kind: "change",
     summary: (input) => ({
       containerId: str(input, "containerId"),
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
     }),
     run: async (service, context, input) =>
@@ -875,7 +890,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "file_in_collection",
     description:
-      'Files up to 25 items (object records) or archival units in one collection, or takes them out of it (action "take"). An item belongs to one collection at a time (an archival unit at level fonds, series, collection or file, never an item): filing it in another moves it there. Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record; a published item filed in a published collection is listed on that collection\'s public page. Give check: true to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check, or "refused" with why). The same filing by update_record: read the item, add "parentId": "<the collection\'s ID>" to the draft, keep the rest as read.',
+      'Files up to 25 items (object records; 200 where Oculus runs on a server of its own) or archival units in one collection, or takes them out of it (action "take"). An item belongs to one collection at a time (an archival unit at level fonds, series, collection or file, never an item): filing it in another moves it there. Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record; a published item filed in a published collection is listed on that collection\'s public page. Give check: true to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check, or "refused" with why). The same filing by update_record: read the item, add "parentId": "<the collection\'s ID>" to the draft, keep the rest as read.',
     input_schema: schema(
       {
         collectionId: {
@@ -887,8 +902,9 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           type: "array",
           items: RECORD_ID,
           minItems: 1,
-          maxItems: 25,
-          description: "The items (or units) to file.",
+          maxItems: 200,
+          description:
+            "The items (or units) to file: up to 25 a call on shared hosting, up to 200 where Oculus runs on a server of its own.",
         },
         action: {
           type: "string",
@@ -904,40 +920,33 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     summary: (input) => ({
       collectionId: str(input, "collectionId"),
       action: input.action === "take" ? "take" : "file",
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
     }),
-    run: async (service, context, input) => {
+    run: async (service, context, input, setting) => {
       // Loaded on first use, so one-request mode's start-up loads no module more (D-273).
-      const { fileInCollection } = await import("./record-batch.js");
+      const { batchLimitsFor, fileInCollection } = await import("./record-batch.js");
       return outcome(
-        await fileInCollection(service, context, {
-          collectionId: input.collectionId,
-          recordIds: input.recordIds,
-          ...(input.action === undefined ? {} : { action: input.action }),
-          ...(input.check === undefined ? {} : { check: input.check }),
-          ...(input.reason === undefined ? {} : { reason: input.reason }),
-        }),
-        (results) =>
-          results.map((r) => ({
-            recordId: r.id,
-            outcome: r.outcome,
-            ...("issues" in r
-              ? {
-                  issues: r.issues
-                    .slice(0, 5)
-                    .map((i) => ({ path: i.path, code: i.code, message: i.message })),
-                }
-              : {}),
-            ...("changeId" in r ? { changeId: r.changeId } : {}),
-            ...("to" in r ? { version: r.to } : {}),
-          })),
+        await fileInCollection(
+          service,
+          context,
+          {
+            collectionId: input.collectionId,
+            recordIds: input.recordIds,
+            ...(input.action === undefined ? {} : { action: input.action }),
+            ...(input.check === undefined ? {} : { check: input.check }),
+            ...(input.reason === undefined ? {} : { reason: input.reason }),
+          },
+          batchLimitsFor(setting?.servingMode),
+        ),
+        batchOutcomes,
       );
     },
   },
   {
     name: "update_records",
     description:
-      'Changes the same fields of up to 25 records at once, without sending whole drafts: each edit is { field, op, value? } with op "set" (the field becomes value), "clear" (emptied), "add" (value added to a list field once, such as a subject term { "label": "Lighthouses", "uri": "<the term\'s URI>" } or a link { "recordId": "<ID>", "label": "<title>" }), "remove" (every value equal to it taken out of a list field: a link by its recordId, a term by its uri) or "replace" (every "find" in a text field becomes value, exactly as typed: { "field": "note", "op": "replace", "find": "old text", "value": "new text" }; each up to 1,000 characters). Up to 10 edits a call, each field once; field keys are the template\'s (read_record and list_templates show them). Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record. Give check: true first to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check and the fields it would change (a published record under the approval step is then proposed instead), or "refused" with why).',
+      'Changes the same fields of up to 25 records at once (200 where Oculus runs on a server of its own), without sending whole drafts: each edit is { field, op, value? } with op "set" (the field becomes value), "clear" (emptied), "add" (value added to a list field once, such as a subject term { "label": "Lighthouses", "uri": "<the term\'s URI>" } or a link { "recordId": "<ID>", "label": "<title>" }), "remove" (every value equal to it taken out of a list field: a link by its recordId, a term by its uri) or "replace" (every "find" in a text field becomes value, exactly as typed: { "field": "note", "op": "replace", "find": "old text", "value": "new text" }; each up to 1,000 characters). Up to 10 edits a call, each field once; field keys are the template\'s (read_record and list_templates show them). Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record. Give check: true first to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check and the fields it would change (a published record under the approval step is then proposed instead), "not_reached" when the call ran out of time first (send those again), or "refused" with why).',
     input_schema: schema(
       {
         recordIds: BATCH_RECORD_IDS,
@@ -964,19 +973,25 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     ),
     kind: "change",
     summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
       ...editShape(input.edits),
     }),
-    run: async (service, context, input) => {
+    run: async (service, context, input, setting) => {
       // Loaded on first use, so one-request mode's start-up loads no module more (D-273).
-      const { editRecords } = await import("./record-batch.js");
+      const { batchLimitsFor, editRecords } = await import("./record-batch.js");
       return outcome(
-        await editRecords(service, context, {
-          recordIds: input.recordIds,
-          edits: input.edits,
-          ...(input.check === undefined ? {} : { check: input.check }),
-          ...(input.reason === undefined ? {} : { reason: input.reason }),
-        }),
+        await editRecords(
+          service,
+          context,
+          {
+            recordIds: input.recordIds,
+            edits: input.edits,
+            ...(input.check === undefined ? {} : { check: input.check }),
+            ...(input.reason === undefined ? {} : { reason: input.reason }),
+          },
+          batchLimitsFor(setting?.servingMode),
+        ),
         batchOutcomes,
       );
     },
@@ -984,7 +999,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "change_subject",
     description:
-      'Adds a subject (or any value of a list field) to up to 25 records, or takes it out of them (action "remove"), as update_records\' add and remove do. A subject term is { "label": "Lighthouses", "uri": "<the term\'s URI>" }, or a link to an authority { "recordId": "<ID>", "label": "<title>" }; removing matches a link by its recordId and a term by its uri, whatever the label says. Each record is saved through the ordinary record save at its current version (the same checks, permissions and approval step as update_record). Give check: true first to see what would happen.',
+      'Adds a subject (or any value of a list field) to up to 25 records (200 on a server of its own), or takes it out of them (action "remove"), as update_records\' add and remove do. A subject term is { "label": "Lighthouses", "uri": "<the term\'s URI>" }, or a link to an authority { "recordId": "<ID>", "label": "<title>" }; removing matches a link by its recordId and a term by its uri, whatever the label says. Each record is saved through the ordinary record save at its current version (the same checks, permissions and approval step as update_record). Give check: true first to see what would happen.',
     input_schema: schema(
       {
         recordIds: BATCH_RECORD_IDS,
@@ -1007,28 +1022,34 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     ),
     kind: "change",
     summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
       field: str(input, "field").slice(0, 64),
       action: input.action === "remove" ? "remove" : "add",
     }),
-    run: async (service, context, input) => {
+    run: async (service, context, input, setting) => {
       if (input.action !== undefined && input.action !== "add" && input.action !== "remove") {
         return refused("invalid_action", "The action is add or remove.");
       }
-      const { editRecords } = await import("./record-batch.js");
+      const { batchLimitsFor, editRecords } = await import("./record-batch.js");
       return outcome(
-        await editRecords(service, context, {
-          recordIds: input.recordIds,
-          edits: [
-            {
-              field: input.field,
-              op: input.action === "remove" ? "remove" : "add",
-              value: input.value,
-            },
-          ],
-          ...(input.check === undefined ? {} : { check: input.check }),
-          ...(input.reason === undefined ? {} : { reason: input.reason }),
-        }),
+        await editRecords(
+          service,
+          context,
+          {
+            recordIds: input.recordIds,
+            edits: [
+              {
+                field: input.field,
+                op: input.action === "remove" ? "remove" : "add",
+                value: input.value,
+              },
+            ],
+            ...(input.check === undefined ? {} : { check: input.check }),
+            ...(input.reason === undefined ? {} : { reason: input.reason }),
+          },
+          batchLimitsFor(setting?.servingMode),
+        ),
         batchOutcomes,
       );
     },
@@ -1036,7 +1057,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "publish_records",
     description:
-      'Publishes up to 25 records on the public sites at once, or takes them off (action "withdraw"), each through the ordinary publish or withdraw at its current version: Oculus\'s publish check, the publish permission and the approval step apply as for publish_record, and a record an import marked staff-only is refused (publish it on its own). Give check: true first to see what each would do without changing anything (the check reads each record\'s state and the person\'s rights; the publish check and the approval step answer only when it runs). Each record\'s outcome is listed ("published", "withdrawn", "unchanged", "would_publish" or "would_withdraw" with check, or "refused" with why).',
+      'Publishes up to 25 records on the public sites at once (200 on a server of its own), or takes them off (action "withdraw"), each through the ordinary publish or withdraw at its current version: Oculus\'s publish check, the publish permission and the approval step apply as for publish_record, and a record an import marked staff-only is refused (publish it on its own). Give check: true first to see what each would do without changing anything (the check reads each record\'s state and the person\'s rights; the publish check and the approval step answer only when it runs). Each record\'s outcome is listed ("published", "withdrawn", "unchanged", "would_publish" or "would_withdraw" with check, "not_reached" when the call ran out of time first (send those again), or "refused" with why).',
     input_schema: schema(
       {
         recordIds: BATCH_RECORD_IDS,
@@ -1055,19 +1076,25 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     // as publish_record is. A check changes nothing.
     kindOf: (input) => (input.check === true ? "change" : "risky"),
     summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
       recordIds: idsOf(input.recordIds),
       action: input.action === "withdraw" ? "withdraw" : "publish",
       ...(input.check === true ? { check: true } : {}),
     }),
-    run: async (service, context, input) => {
-      const { changeRecordStates } = await import("./record-batch.js");
+    run: async (service, context, input, setting) => {
+      const { batchLimitsFor, changeRecordStates } = await import("./record-batch.js");
       return outcome(
-        await changeRecordStates(service, context, {
-          recordIds: input.recordIds,
-          action: input.action,
-          ...(input.check === undefined ? {} : { check: input.check }),
-          ...(input.reason === undefined ? {} : { reason: input.reason }),
-        }),
+        await changeRecordStates(
+          service,
+          context,
+          {
+            recordIds: input.recordIds,
+            action: input.action,
+            ...(input.check === undefined ? {} : { check: input.check }),
+            ...(input.reason === undefined ? {} : { reason: input.reason }),
+          },
+          batchLimitsFor(setting?.servingMode),
+        ),
         batchOutcomes,
       );
     },

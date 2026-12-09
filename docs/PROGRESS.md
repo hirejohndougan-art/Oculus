@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-09 02:25 CT — O11 — S-424 Bigger batches where the host allows
+- Result: merged, not reviewed (branch autopilot/S-424).
+- What changed: a batch call takes 25 records (12 s budget) behind the PHP front or when unknown, 200 (18 s) on a port of its own; records left when the budget runs out are answered `not_reached`; set apply and undo and the connector's batch tools follow the install; the undo panel keeps unreached steps.
+- Timings: on a VPS or desktop one call now covers up to 200 records (8 times fewer requests than 25 a call); SiteGround stays at 25 a call, with the cost per record from S-423.
+- Decisions: D-410 amended. No migration.
+- Review: independent subagent: high (the first 50 s budget ran past the server's 30 s handler limit, so saves could go unreported) and medium (200 outcomes cut by the answer limit) fixed; low ones accepted or left to S-425.
+- Gate: targeted: typecheck; record-batch (limits, sets, filing, boxes, exhibitions, speed), assistant tools, connector, assistant agent, admin-server and admin sets tests; ESLint and Prettier on the changed files; i18n check; build; budgets (start-up 330 of 330). Full gate: GitHub on the push to main.
+- Next: S-425 (the staff screens use the bigger limit). Nothing to do on the server beyond the usual update.
+
 ## 2026-12-09 02:05 CT — O11 — S-423 Faster bulk changes (first part; rest S-424, S-425)
 - Result: merged, not reviewed (branch autopilot/S-423); (c) bigger batches by host and (e) the screens split into S-424 and S-425.
 - What changed: a record's read and save in one transaction (`updateRecordWith`, the edit permission checked first); one statement for each service call's four settings; batch edit and filing (sets and the connector) save through it; new connector tools `update_records`, `change_subject`, `publish_records` (25 named records a call, `check: true`, per-record outcomes, publishing asked first).

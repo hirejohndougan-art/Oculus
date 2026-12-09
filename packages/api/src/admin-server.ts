@@ -1124,6 +1124,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const originsBySite = publicOriginsBySite(publicSites);
   const toolSetting: ToolSetting = {
     ...(pathSites === undefined ? {} : { pathSites }),
+    // How many records a batch takes in one call (S-424, D-410).
+    servingMode: options.servingMode ?? "port",
     publicOrigin: (organizationId, siteId) => {
       const origin = originsBySite.get(publicOriginKey(organizationId, siteId));
       return origin === undefined ? null : (options.publicAddress?.(origin) ?? origin);

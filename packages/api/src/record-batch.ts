@@ -64,6 +64,56 @@ import type {
 /** The longest reason a person may give for a batch. */
 export const MAX_BATCH_REASON = 500;
 
+/**
+ * How much one batch call may do (S-424, D-410): `perCall` records at most,
+ * and no new record started once `budgetMs` has passed since the batch's
+ * records began (the rest are
+ * answered `not_reached`, to be sent again), so a call ends well before a
+ * host's request time limit.
+ */
+export interface BatchLimits {
+  readonly perCall: number;
+  readonly budgetMs: number;
+}
+
+/** Behind the PHP front (one-request mode or the always-running app): a shared host. */
+export const SHARED_HOST_BATCH: BatchLimits = Object.freeze({
+  perCall: MAX_BATCH_RECORDS,
+  budgetMs: 12_000,
+});
+
+/**
+ * Oculus on a port of its own (a VPS, a Node.js host, the desktop). Both
+ * budgets stay well inside the server's 30 s handler limit
+ * (`SERVER_TIMEOUTS.handler`), leaving room for a request's start-up and
+ * the one record still running when the budget ends (the review of S-424):
+ * a reply cut off by that limit would leave saves unsaid.
+ */
+export const OWN_PORT_BATCH: BatchLimits = Object.freeze({ perCall: 200, budgetMs: 18_000 });
+
+/**
+ * The limits for how Oculus is served: a shared host's unless it is known
+ * to listen on a port of its own (anything unknown is treated as shared).
+ */
+export function batchLimitsFor(servingMode: string | undefined): BatchLimits {
+  return servingMode === "port" ? OWN_PORT_BATCH : SHARED_HOST_BATCH;
+}
+
+/** A call's time budget: the first record always runs; later ones only before the deadline. */
+function budgetOf(limits: BatchLimits): () => boolean {
+  const deadline = Date.now() + limits.budgetMs;
+  let started = false;
+  return () => {
+    if (!started) {
+      started = true;
+      return false;
+    }
+    return Date.now() >= deadline;
+  };
+}
+
+const notReached = (id: string) => ({ id, outcome: "not_reached" as const });
+
 export interface BatchPreviewRow {
   readonly id: string;
   readonly title: string;
@@ -87,7 +137,9 @@ export type BatchApplyResult =
   | { readonly id: string; readonly outcome: "saved"; readonly from: number; readonly to: number }
   | { readonly id: string; readonly outcome: "proposed"; readonly changeId: string }
   | { readonly id: string; readonly outcome: "unchanged" }
-  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
+  /** Not tried: the call's time ran out first (S-424); send it again. */
+  | { readonly id: string; readonly outcome: "not_reached" };
 
 export type BatchUndoStep =
   | { readonly id: RecordId; readonly from: number; readonly to: number }
@@ -96,7 +148,8 @@ export type BatchUndoStep =
 export type BatchUndoResult =
   | { readonly id: string; readonly outcome: "restored" | "withdrawn" }
   | { readonly id: string; readonly outcome: "proposed"; readonly changeId: string }
-  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
+  | { readonly id: string; readonly outcome: "not_reached" };
 
 interface Refusal {
   readonly ok: false;
@@ -142,15 +195,16 @@ function readReason(value: unknown): ServiceResult<string | undefined> {
   return { ok: true, value: value.trim() };
 }
 
-/** The records a batch saves: 1 to `MAX_BATCH_RECORDS` `{ id, version }`, each once. */
+/** The records a batch saves: 1 to `max` `{ id, version }`, each once. */
 function readRecordVersions(
   list: unknown,
+  max: number,
 ): ServiceResult<readonly { readonly id: RecordId; readonly version: number }[]> {
-  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH_RECORDS) {
+  if (!Array.isArray(list) || list.length === 0 || list.length > max) {
     return refusal(
       ["records"],
       "invalid_records",
-      `A batch saves 1 to ${String(MAX_BATCH_RECORDS)} records: [{ id, version }].`,
+      `A batch saves 1 to ${String(max)} records here: [{ id, version }].`,
     );
   }
   const wanted: { id: RecordId; version: number }[] = [];
@@ -268,6 +322,7 @@ export async function applyBatchEdit(
   context: ServiceContext,
   setId: string,
   input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
 ): Promise<ServiceResult<{ readonly results: readonly BatchApplyResult[] }>> {
   if (!isObject(input)) {
     return refusal([], "invalid_batch", "A batch is { edits, records, reason? }.");
@@ -279,18 +334,21 @@ export async function applyBatchEdit(
     return { ok: false, issues: edits.issues.map((i) => ({ ...i, path: ["edits", ...i.path] })) };
   const reason = readReason(input.reason);
   if (!reason.ok) return reason;
-  const wanted = readRecordVersions(input.records);
+  const wanted = readRecordVersions(input.records, limits.perCall);
   if (!wanted.ok) return wanted;
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
   const inSet = new Set(set.value.records.map((r) => r.id));
   const why = logReason(set.value.name, reason.value, false);
+  const spent = budgetOf(limits);
   const results: BatchApplyResult[] = [];
   for (const { id, version } of wanted.value) {
     results.push(
-      inSet.has(id)
-        ? await applyOne(service, context, id, version, edits.value, why)
-        : notInSet(id),
+      !inSet.has(id)
+        ? notInSet(id)
+        : spent()
+          ? notReached(id)
+          : await applyOne(service, context, id, version, edits.value, why),
     );
   }
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
@@ -393,6 +451,7 @@ export async function undoBatchEdit(
   context: ServiceContext,
   setId: string,
   input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
 ): Promise<ServiceResult<{ readonly results: readonly BatchUndoResult[] }>> {
   if (!isObject(input)) {
     return refusal([], "invalid_batch", "An undo is { steps, reason?, confirmMadePublic? }.");
@@ -416,11 +475,11 @@ export async function undoBatchEdit(
   }
   const confirmMadePublic = confirm as readonly string[] | undefined;
   const list = input.steps;
-  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH_RECORDS) {
+  if (!Array.isArray(list) || list.length === 0 || list.length > limits.perCall) {
     return refusal(
       ["steps"],
       "invalid_steps",
-      `An undo takes 1 to ${String(MAX_BATCH_RECORDS)} steps, as the batch answered them.`,
+      `An undo takes 1 to ${String(limits.perCall)} steps here, as the batch answered them.`,
     );
   }
   const steps: BatchUndoStep[] = [];
@@ -448,12 +507,15 @@ export async function undoBatchEdit(
   if (!set.ok) return set;
   const inSet = new Set(set.value.records.map((r) => r.id));
   const why = logReason(set.value.name, reason.value, true);
+  const spent = budgetOf(limits);
   const results: BatchUndoResult[] = [];
   for (const step of steps) {
     results.push(
-      inSet.has(step.id)
-        ? await undoOne(service, context, step, why, confirmMadePublic)
-        : notInSet(step.id),
+      !inSet.has(step.id)
+        ? notInSet(step.id)
+        : spent()
+          ? notReached(step.id)
+          : await undoOne(service, context, step, why, confirmMadePublic),
     );
   }
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
@@ -528,7 +590,8 @@ export type BatchStateResult =
       readonly to: number;
     }
   | { readonly id: string; readonly outcome: "unchanged" }
-  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
+  | { readonly id: string; readonly outcome: "not_reached" };
 
 function readAction(value: unknown): ServiceResult<BatchStateAction> {
   if (value === "publish" || value === "withdraw") return { ok: true, value };
@@ -600,6 +663,7 @@ export async function applyBatchState(
   context: ServiceContext,
   setId: string,
   input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
 ): Promise<ServiceResult<{ readonly results: readonly BatchStateResult[] }>> {
   if (!isObject(input)) {
     return refusal([], "invalid_batch", "A batch is { action, records, confirm, reason? }.");
@@ -619,19 +683,22 @@ export async function applyBatchState(
   }
   const reason = readReason(input.reason);
   if (!reason.ok) return reason;
-  const wanted = readRecordVersions(input.records);
+  const wanted = readRecordVersions(input.records, limits.perCall);
   if (!wanted.ok) return wanted;
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
   const inSet = new Set(set.value.records.map((r) => r.id));
   const head = `${action.value === "publish" ? "Batch publish" : "Batch withdrawal"} of the set “${set.value.name}”`;
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const spent = budgetOf(limits);
   const results: BatchStateResult[] = [];
   for (const { id, version } of wanted.value) {
     results.push(
-      inSet.has(id)
-        ? await stateOne(service, context, id, version, action.value, why)
-        : (notInSet(id) as BatchStateResult),
+      !inSet.has(id)
+        ? (notInSet(id) as BatchStateResult)
+        : spent()
+          ? notReached(id)
+          : await stateOne(service, context, id, version, action.value, why),
     );
   }
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
@@ -835,6 +902,7 @@ export async function applyBatchFile(
   context: ServiceContext,
   setId: string,
   input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
 ): Promise<ServiceResult<{ readonly results: readonly BatchApplyResult[] }>> {
   if (!isObject(input)) {
     return refusal([], "invalid_batch", "A batch is { action, collectionId, records, reason? }.");
@@ -845,7 +913,7 @@ export async function applyBatchFile(
   if (!action.ok) return action;
   const reason = readReason(input.reason);
   if (!reason.ok) return reason;
-  const wanted = readRecordVersions(input.records);
+  const wanted = readRecordVersions(input.records, limits.perCall);
   if (!wanted.ok) return wanted;
   // The set first: someone who may not see it learns nothing of the collection.
   const set = await setRecords(service, context, setId);
@@ -855,10 +923,15 @@ export async function applyBatchFile(
   const inSet = new Set(set.value.records.map((r) => r.id));
   const head = `${action.value === "file" ? "Batch filing" : "Batch taking out of a collection"} of the set “${set.value.name}”`;
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const spent = budgetOf(limits);
   const results: BatchApplyResult[] = [];
   for (const { id, version } of wanted.value) {
     if (!inSet.has(id)) {
       results.push(notInSet(id));
+      continue;
+    }
+    if (spent()) {
+      results.push(notReached(id));
       continue;
     }
     results.push(await fileOne(service, context, id, version, action.value, collection.value, why));
@@ -884,8 +957,8 @@ async function fileOne(
   });
 }
 
-/** The most records the connector files in one call (S-373c), as a batch apply. */
-export const MAX_FILED_PER_CALL = 25;
+/** The most records the connector files in one call on a shared host (S-373c), as a batch apply. */
+export const MAX_FILED_PER_CALL = MAX_BATCH_RECORDS;
 
 /**
  * Files up to 25 records (items or archival units) in a collection, or takes
@@ -901,6 +974,7 @@ export async function fileInCollection(
   service: RecordService,
   context: ServiceContext,
   input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
 ): Promise<ServiceResult<readonly (BatchApplyResult | BatchCheckResult)[]>> {
   if (!isObject(input)) {
     return refusal(
@@ -915,20 +989,9 @@ export async function fileInCollection(
   if (!action.ok) return action;
   const reason = readReason(input.reason);
   if (!reason.ok) return reason;
-  const ids = input.recordIds;
-  if (
-    !Array.isArray(ids) ||
-    ids.length === 0 ||
-    ids.length > MAX_FILED_PER_CALL ||
-    !ids.every((id) => isRecordId(id)) ||
-    new Set(ids).size !== ids.length
-  ) {
-    return refusal(
-      ["recordIds"],
-      "invalid_records",
-      `recordIds is 1 to ${String(MAX_FILED_PER_CALL)} different record IDs.`,
-    );
-  }
+  const named = readNamedRecords(input.recordIds, limits.perCall);
+  if (!named.ok) return named;
+  const ids = named.value;
   if (input.check !== undefined && typeof input.check !== "boolean") {
     return refusal(["check"], "invalid_check", "check is true or false.");
   }
@@ -936,8 +999,13 @@ export async function fileInCollection(
   if (!collection.ok) return collection;
   const head = action.value === "file" ? "Filed in a collection" : "Taken out of a collection";
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const spent = budgetOf(limits);
   const results: (BatchApplyResult | BatchCheckResult)[] = [];
   for (const id of ids) {
+    if (spent()) {
+      results.push(notReached(id));
+      continue;
+    }
     if (input.check !== true) {
       // Saved at the version read in the same transaction (S-423, D-410).
       const done = await fileOne(
@@ -1429,7 +1497,7 @@ export async function applyBatchShow(
 // ---------------------------------------------------------------------------
 // The connector's batch tools (S-423, D-410): named records, no set
 
-/** The most records one of the connector's batch tools changes in one call (S-423). */
+/** The most records one of the connector's batch tools changes in one call on a shared host (S-423). */
 export const MAX_CONNECTOR_BATCH = MAX_BATCH_RECORDS;
 
 /** A record a connector batch only tried (`check`), or one it didn't reach. */
@@ -1441,7 +1509,8 @@ export type ConnectorCheckResult =
       readonly fields?: readonly string[];
     }
   | { readonly id: string; readonly outcome: "unchanged" }
-  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
+  | { readonly id: string; readonly outcome: "not_reached" };
 
 const unknownRecord = (id: string) => ({
   id,
@@ -1449,19 +1518,19 @@ const unknownRecord = (id: string) => ({
   issues: [issue(["recordIds"], "unknown_record", "The organization has no record with this ID.")],
 });
 
-/** 1 to `MAX_CONNECTOR_BATCH` different record IDs. */
-function readNamedRecords(list: unknown): ServiceResult<readonly RecordId[]> {
+/** 1 to `max` different record IDs. */
+function readNamedRecords(list: unknown, max: number): ServiceResult<readonly RecordId[]> {
   if (
     !Array.isArray(list) ||
     list.length === 0 ||
-    list.length > MAX_CONNECTOR_BATCH ||
+    list.length > max ||
     !list.every((id) => isRecordId(id)) ||
     new Set(list).size !== list.length
   ) {
     return refusal(
       ["recordIds"],
       "invalid_records",
-      `recordIds is 1 to ${String(MAX_CONNECTOR_BATCH)} different record IDs.`,
+      `recordIds is 1 to ${String(max)} different record IDs here.`,
     );
   }
   return { ok: true, value: list };
@@ -1496,13 +1565,14 @@ export async function editRecords(
   service: RecordService,
   context: ServiceContext,
   input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
 ): Promise<ServiceResult<readonly (BatchApplyResult | ConnectorCheckResult)[]>> {
   if (!isObject(input)) {
     return refusal([], "invalid_batch", "Give { recordIds, edits, check?, reason? }.");
   }
   const extra = unknownKeys(input, ["recordIds", "edits", "check", "reason"]);
   if (extra) return extra;
-  const ids = readNamedRecords(input.recordIds);
+  const ids = readNamedRecords(input.recordIds, limits.perCall);
   if (!ids.ok) return ids;
   const edits = validateBatchEdits(input.edits);
   if (!edits.ok)
@@ -1514,7 +1584,12 @@ export async function editRecords(
   const head = "Changed by a batch of named records";
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
   const results: (BatchApplyResult | ConnectorCheckResult)[] = [];
+  const spent = budgetOf(limits);
   for (const id of ids.value) {
+    if (spent()) {
+      results.push(notReached(id));
+      continue;
+    }
     if (!check.value) {
       results.push(asNamed(await applyOne(service, context, id, undefined, edits.value, why)));
       continue;
@@ -1556,6 +1631,7 @@ export async function changeRecordStates(
   service: RecordService,
   context: ServiceContext,
   input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
 ): Promise<ServiceResult<readonly (BatchStateResult | ConnectorCheckResult)[]>> {
   if (!isObject(input)) {
     return refusal([], "invalid_batch", "Give { action, recordIds, check?, reason? }.");
@@ -1564,7 +1640,7 @@ export async function changeRecordStates(
   if (extra) return extra;
   const action = readAction(input.action);
   if (!action.ok) return action;
-  const ids = readNamedRecords(input.recordIds);
+  const ids = readNamedRecords(input.recordIds, limits.perCall);
   if (!ids.ok) return ids;
   const check = readCheck(input.check);
   if (!check.ok) return check;
@@ -1573,7 +1649,12 @@ export async function changeRecordStates(
   const head = action.value === "publish" ? "Published in a batch" : "Withdrawn in a batch";
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
   const results: (BatchStateResult | ConnectorCheckResult)[] = [];
+  const spent = budgetOf(limits);
   for (const id of ids.value) {
+    if (spent()) {
+      results.push(notReached(id));
+      continue;
+    }
     if (!check.value) {
       results.push(asNamed(await stateOne(service, context, id, undefined, action.value, why)));
       continue;

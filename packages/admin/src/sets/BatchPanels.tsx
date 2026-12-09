@@ -264,7 +264,12 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
           },
         );
         out.push(...reply.results);
-        const done = new Set(reply.results.filter((r) => r.outcome !== "refused").map((r) => r.id));
+        // A step the call had no time for (S-424) stays to be taken back.
+        const done = new Set(
+          reply.results
+            .filter((r) => r.outcome !== "refused" && (r.outcome as string) !== "not_reached")
+            .map((r) => r.id),
+        );
         left = left.filter((s) => !done.has(s.id));
       }
       setUndone(out);

@@ -3277,7 +3277,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Saved sets of records (T-147a, D-353).
     ...lazyRoutes(RECORD_SET_ROUTES, async () =>
-      (await import("./record-sets-api.js")).recordSetApiRoutes({ service, log, signedIn }),
+      (await import("./record-sets-api.js")).recordSetApiRoutes({
+        service,
+        log,
+        signedIn,
+        servingMode: options.toolSetting?.servingMode,
+      }),
     ),
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
