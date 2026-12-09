@@ -59,7 +59,8 @@ describe("the item page's pictures (T-058d)", () => {
     expect(page.body).toContain('data-factors="1,2,4"');
     // The original file, for when the picture can't be made (S-181).
     expect(page.body).toContain(`data-original="http://127.0.0.1/records/${RECORD}/files/${FILE}"`);
-    expect(page.body).toContain("Download the full-size image");
+    // No download on the picture or under the title (John, 2026-12-09, S-430): files are in Technical details.
+    expect(page.body).not.toContain("Download the full-size image");
     expect(page.body.match(/<script[^>]*>/gi)).toEqual([
       expect.stringMatching(/^<script src="\/site\/zoom\.js\?v=[0-9a-f]{16}">$/),
       // The tabs and Copy (John, 2026-12-07).
@@ -123,8 +124,9 @@ describe("the item page's pictures (T-058d)", () => {
       expect.stringMatching(/^<script src="\/site\/search\.js\?v=[0-9a-f]{16}">$/),
     ]);
     expect(plain.body).not.toContain('class="zoom"');
-    // One Download in the first block (S-204); the numbered list is in Technical details.
-    expect(plain.body).toContain(">Download</a>");
+    // No Download or Share in the first block (S-430); the numbered list is in Technical details.
+    expect(plain.body).not.toContain(">Download</a>");
+    expect(plain.body).not.toContain("<summary>Share</summary>");
   });
   it("puts the picture in the HTML first, with its controls on it, one image (S-429)", () => {
     const body = pageOf(serviceOf(1300, 700)).body;
@@ -133,11 +135,9 @@ describe("the item page's pictures (T-058d)", () => {
     expect(picture).toBeGreaterThan(-1);
     expect(picture).toBeLessThan(body.indexOf("<script"));
     expect(body).toContain(`src="${SERVICE}/full/650,350/0/default.jpg"`);
-    // Zoom is there but hidden until the script unhides it; Download is a plain link.
+    // Zoom is there but hidden until the script unhides it; no download button (S-430).
     expect(body).toMatch(/data-zoom-open\s+hidden\s+aria-label="Zoom"/);
-    expect(body).toMatch(
-      /<a\s+class="pic-btn"\s+href="http:\/\/127\.0\.0\.1\/records\/[^"]+"\s+download\s+aria-label="Download the full-size image"/,
-    );
+    expect(body).not.toMatch(/class="pic-btn"\s+href=/);
     // One image: no arrows, no badge, no count, no "Whole image" line, no caption.
     expect(body).not.toContain("Previous image");
     expect(body).not.toContain("Next image");

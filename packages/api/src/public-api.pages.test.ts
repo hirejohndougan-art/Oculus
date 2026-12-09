@@ -445,11 +445,12 @@ describe("a public record's page", () => {
   });
 
   it("lists a digital asset's files by number and type, never by name, with its IIIF manifest", async () => {
-    // In the Technical details tab (S-204); the first block has one Download.
+    // In the Technical details tab (S-204); the first block has no Download or Share (S-430).
     const first = await get(`/records/${ids.asset ?? ""}`, BROWSER);
-    expect(first.body).toContain(
+    expect(first.body).not.toContain(
       `href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download>Download</a>`,
     );
+    expect(first.body).not.toContain("<summary>Share</summary>");
     expect(first.body).not.toContain("Private");
     const r = await get(`/records/${ids.asset ?? ""}?tab=details`, BROWSER);
     expect(r.statusCode).toBe(200);

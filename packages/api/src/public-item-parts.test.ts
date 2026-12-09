@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemStory } from "./public-item-parts.js";
+import { itemAside, itemStory } from "./public-item-parts.js";
 
 describe("itemStory's description (S-428)", () => {
   it("keeps paragraphs and line breaks, and shows Label: paragraphs as facts", () => {
@@ -22,5 +22,23 @@ describe("itemStory's description (S-428)", () => {
     const out = String(itemStory({ description: ["Just a photograph of a house."] }));
     expect(out).toContain("<p>Just a photograph of a house.</p>");
     expect(out).not.toContain("<dl");
+  });
+});
+
+describe("the side panel (S-430)", () => {
+  it("puts Shows last, after Where, and the description has no Shows line", () => {
+    const dc = {
+      spatial: ["Dickinson, Texas"],
+      subject: ["Churches", "Schools"],
+      description: ["A class."],
+    };
+    const aside = String(itemAside(dc, "/contact"));
+    const where = aside.indexOf('id="item-where"');
+    const shows = aside.indexOf('id="item-shows"');
+    expect(where).toBeGreaterThan(-1);
+    expect(shows).toBeGreaterThan(aside.indexOf('id="item-related"'));
+    expect(shows).toBeGreaterThan(where);
+    expect(aside).toContain("/search?subject=Schools");
+    expect(String(itemStory(dc))).not.toContain("Shows");
   });
 });

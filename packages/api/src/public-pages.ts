@@ -285,12 +285,10 @@ import { searchAndItemCss } from "./public-search-css.js";
 import {
   aboutPanel,
   detailsPanel,
-  itemActions,
   itemAside,
   itemFacts,
   itemKind,
   itemNoun,
-  itemRights,
   itemStory,
   itemTabLabels,
   itemTabs,
@@ -2599,8 +2597,7 @@ export function itemPage(
                     Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)} ${itemStory(dc)} ${itemActions(title, ownUrl, view.files[0])}
-            ${itemRights(dc)}
+            ${itemFacts(dc)} ${itemStory(dc)}
           </div>
         </div>
         <div class="item-lower">
@@ -2775,7 +2772,6 @@ const ICON_PREVIOUS = "M15 5l-7 7 7 7";
 const ICON_NEXT = "M9 5l7 7-7 7";
 const ICON_ZOOM =
   "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5";
-const ICON_DOWNLOAD = "M12 4v11M7 11l5 5 5-5M5 20h14";
 
 /**
  * The item's images (T-058d, D-163; S-429): each a plain picture from its
@@ -2905,13 +2901,6 @@ function picturesOf(
             >
               ${pictureIcon(ICON_ZOOM)}
             </button>
-            <a
-              class="pic-btn"
-              href="${file.url}"
-              download
-              aria-label="${pt(language, "public.image.download")}"
-              >${pictureIcon(ICON_DOWNLOAD)}</a
-            >
           </span>
         </div>
       </figure>`;
