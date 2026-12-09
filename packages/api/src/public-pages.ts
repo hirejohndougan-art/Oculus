@@ -868,8 +868,8 @@ export function siteCss(look: Look): string {
     // The picture is a plain image first, with one toolbar under it (S-429;
     // John, 2026-12-09: phone option B's controls): Previous, "1 of 2" and
     // Next on the left, Zoom on the right.
-    `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:auto}`,
-    ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:auto}",
+    `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:100%}`,
+    ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:100%}",
     ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
     `.pic-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};min-height:44px;padding:4px 6px;border-top:1px solid ${color(c.border)}}`,
     ".pic-steps{display:flex;align-items:center;gap:4px}",

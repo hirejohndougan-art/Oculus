@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
 
+
+## 2026-12-09 17:10 CT · S-432 fix (J1 chat)
+
+John's phone (17:03): zooming a collection's picture shrank the zoom view to a thin strip. The picture's frame is as wide as the picture (and centred on a unit's page), and while zooming it took "auto" width, which in a centred grid is only as wide as the zoom buttons. While zooming the frame and the view now take the full width.
+
 ## 2026-12-09 15:40 CT · S-432 (J1 chat)
 
 John (15:03 to 15:08): the item picture's controls as phone option B (one bar under the picture: Previous, "1 of 2", Next on the left, Zoom on the right); the finding aid "a mile long" (his choice: series folded, compact rows, paged); a collection's facts tiled under a centred, larger picture; an item's description under the picture and across. Built: finding-aid series are `details` (works with scripts off), each opened series shows up to 10 compact rows (no thumbnails) and "See every part of …" to the series' own page (25 a page); every item page's description sits under the picture and title, its "Label: value" lines as tiles; a unit's page centres its picture (up to 75% of the screen's height) above its title. Not done: one search box limited to one collection, because the search index doesn't know an item's collection yet (S-433). Found: card thumbnails on the live site are served as the 41 MB original or a 502 because the background job hasn't made the 480-pixel copies (needs the always-on job).
