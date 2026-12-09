@@ -531,6 +531,17 @@ describe("the item page (T-080b)", () => {
     expect(page).toContain('class="item layout-side"');
   });
 
+  it("puts the description under the picture and title, across the page (S-432)", () => {
+    const page = itemPage(lookOf(stored(), false), view).body;
+    const head = page.indexOf('class="item-head"');
+    const story = page.indexOf('class="item-story"');
+    expect(head).toBeGreaterThan(-1);
+    expect(story).toBeGreaterThan(head);
+    expect(page.indexOf("Pieced &lt;cotton&gt;", head)).toBeGreaterThan(story);
+    expect(page.indexOf('class="item-lower"')).toBeGreaterThan(story);
+    expect(page).not.toContain("is-unit");
+  });
+
   it("follows the theme's item layout", () => {
     const look = lookOf(
       stored({

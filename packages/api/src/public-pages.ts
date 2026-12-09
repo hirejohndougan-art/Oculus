@@ -564,8 +564,14 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
 /** Parts listed on one page of an archival unit's contents (T-080c). */
 export const CONTENTS_PAGE = 25;
 /** A finding aid's tree: at most this many parts, this many levels deep. */
-export const TREE_PARTS = 100;
+export const TREE_PARTS = 150;
 export const TREE_DEPTH = 3;
+/**
+ * The most parts of one series (or other part with parts) a finding aid's
+ * tree shows (John, 2026-12-09, S-432): the rest are a link away, on the
+ * part's own page, a page of `CONTENTS_PAGE` at a time.
+ */
+export const TREE_PREVIEW = 10;
 /** The most scans of one page of parts read as public output before their pictures show (S-427). */
 export const MAX_PART_PICTURE_CHECKS = 12;
 
@@ -859,19 +865,23 @@ export function siteCss(look: Look): string {
     `.files{padding-left:${unit(1.25)}}`,
     // The item page's images and their deep zoom (T-058d, D-163).
     `.item-images{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}`,
-    // The picture is a plain image first; its controls sit on it (S-429).
-    "figure.zoom{margin:0;min-width:0}",
+    // The picture is a plain image first, with one toolbar under it (S-429;
+    // John, 2026-12-09: phone option B's controls): Previous, "1 of 2" and
+    // Next on the left, Zoom on the right.
+    `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:auto}`,
     ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:auto}",
     ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
-    `.pic-btn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:${shade(c.heading, 0.82)};color:#ffffff;cursor:pointer;text-decoration:none;line-height:0}`,
-    `.pic-btn:hover{background:${shade(c.heading, 1)}}`,
+    `.pic-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};min-height:44px;padding:4px 6px;border-top:1px solid ${color(c.border)}}`,
+    ".pic-steps{display:flex;align-items:center;gap:4px}",
+    ".pic-bar:not(:has(.pic-steps,.pic-btn:not([hidden]))){display:none}",
+    ".pic-actions{display:flex;gap:4px;margin-left:auto}figure.zoom:has(.zooming) .pic-actions{visibility:hidden}",
+    `.pic-btn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:${color(c.heading)};cursor:pointer;text-decoration:none;line-height:0}`,
+    `.pic-btn:hover{background:${shade(c.heading, 0.1)}}`,
     ".pic-btn[hidden]{display:none}",
     ".pic-btn:disabled{opacity:.45;cursor:default}",
     `.pic-btn:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
     ".pic-btn svg{display:block;width:22px;height:22px}",
-    ".pic-prev,.pic-next{position:absolute;top:50%;margin-top:-22px;z-index:2}.pic-prev{left:8px}.pic-next{right:8px}",
-    `.pic-count{position:absolute;left:8px;bottom:8px;z-index:2;padding:0 ${unit(0.75)};min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border-radius:22px;background:${shade(c.heading, 0.82)};color:#ffffff;font-size:0.9rem;line-height:1}`,
-    ".pic-actions{position:absolute;right:8px;bottom:8px;z-index:2;display:flex;gap:8px}",
+    ".pic-count{min-width:44px;text-align:center;font-size:0.9rem}",
     // Deep zoom is a view over the picture, shown only once its own picture has drawn.
     `.zoom-view{display:none;position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};box-sizing:border-box;touch-action:pan-y;cursor:grab;user-select:none;line-height:normal}`,
     ".zoom-view.zoomed{touch-action:none}",
@@ -896,10 +906,13 @@ export function siteCss(look: Look): string {
     // Contents of an archival unit (T-080c): a list, a grid or a tree.
     `.contents.grid{list-style:none;padding:0;display:grid;gap:${unit(0.75)};grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}`,
     `.contents.grid li{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.75)}}`,
-    `.tree{padding-left:${unit(1.25)}}`,
     // S-428: contents entries as a list without bullets, each set off by a rule.
-    `ul.contents:not(.grid){list-style:none;padding:0;margin:0}ul.contents:not(.grid)>li{padding:${unit(0.75)} 0;border-top:1px solid ${color(c.border)}}.tree li{margin:${unit(0.5)} 0}.part-entry-body a{overflow-wrap:anywhere}.description-facts{margin-top:${unit(1)}}`,
+    `ul.contents:not(.grid){list-style:none;padding:0;margin:0}ul.contents:not(.grid)>li{padding:${unit(0.75)} 0;border-top:1px solid ${color(c.border)}}.part-entry-body a{overflow-wrap:anywhere}.description-facts{margin-top:${unit(1)}}`,
     // A part as a catalogue entry (S-427): thumbnail left, text right, wrapping when narrow.
+    // A finding aid (S-432): series folded to one line each, compact rows inside.
+    `.fa-tree,.fa-rows{list-style:none;margin:0;padding:0}.fa-tree>li{border-top:1px solid ${color(c.border)}}.fa-tree>li:last-child{border-bottom:1px solid ${color(c.border)}}.fa-leaf{padding:${unit(0.5)} 0}`,
+    `.fa-series>summary{cursor:pointer;padding:${unit(0.75)} 0;min-height:44px;box-sizing:border-box;list-style-position:outside;margin-left:1.1rem}.fa-series>summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}.fa-title{font-weight:700;color:${color(c.heading)}}.fa-facts{display:block;font-size:0.9rem}`,
+    `.fa-body{padding:0 0 ${unit(0.75)} 1.1rem}.fa-open{margin:0 0 ${unit(0.5)}}.fa-rows>li{padding:${unit(0.35)} 0;border-top:1px dotted ${color(c.border)}}.fa-rows .fa-rows{padding-left:${unit(1)}}.fa-rows a,.fa-leaf a{overflow-wrap:anywhere}.fa-more{margin:${unit(0.5)} 0 0;font-weight:600}`,
     `.part-entry{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:flex-start}.part-entry-picture{flex:0 0 auto;width:4.5rem;height:4.5rem;object-fit:cover;background:${color(c.border)}}.part-entry-body{flex:1 1 12rem;min-width:0}.part-entry-facts,.part-entry-count{display:block;font-size:0.9rem}`,
     `.pager{display:flex;gap:${unit(1)};margin-top:${unit(1)}}`,
     `.browse{padding-left:${unit(1.25)}}`,
@@ -2346,6 +2359,8 @@ export interface ContentsPart {
   readonly fileId?: string;
   /** The scan it is the picture of, when the picture is a scan's. */
   readonly pictureOf?: string;
+  /** More of its parts than `parts` lists are public (a finding aid's preview, S-432). */
+  readonly more?: boolean;
 }
 
 /** An archival unit's contents (T-080c): one page of its parts, or a tree of them. */
@@ -2402,16 +2417,74 @@ function partEntryHtml(look: Look, p: ContentsPart): SafeHtml {
   </div>`;
 }
 
+/** A part as one compact finding-aid row (S-432): its title, then its date, medium and identifier. */
+function partRowHtml(p: ContentsPart): SafeHtml {
+  const facts = partFacts(p);
+  return html`<a href="/records/${p.id}">${p.title}</a>${
+      facts.length === 0 ? "" : html` <span class="fa-facts muted">${facts.join(" \u00b7 ")}</span>`
+    }`;
+}
+
+function partFacts(p: ContentsPart): string[] {
+  return [p.date === undefined ? undefined : dateWords(p.date), p.medium, p.identifier].filter(
+    (v): v is string => v !== undefined && v !== "",
+  );
+}
+
+/** A part's parts as compact rows, nested; "See every part" when only some are listed. */
+function rowsHtml(look: Look, parent: ContentsPart): SafeHtml {
+  const parts = parent.parts ?? [];
+  return html`${
+    parts.length === 0
+      ? ""
+      : html`<ul class="fa-rows">
+          ${parts.map(
+            (p) =>
+              html`<li>
+                ${partRowHtml(p)}${p.parts === undefined && p.more !== true ? "" : rowsHtml(look, p)}
+              </li>`,
+          )}
+        </ul>`
+  }${
+    parent.more === true
+      ? html`<p class="fa-more">
+          <a href="/records/${parent.id}"
+            >${pt(look.language, "public.part.see_all", { title: parent.title })}</a
+          >
+        </p>`
+      : ""
+  }`;
+}
+
+/**
+ * A finding aid's tree (S-432, John, 2026-12-09: "the list is a mile long"):
+ * each top-level part with parts (a series) folded to one line, its title,
+ * dates and extent; opened, its parts as compact rows without pictures, a
+ * preview of `TREE_PREVIEW` at most, the rest on the series' own page.
+ * Folding is HTML's own `details`, so it works with scripts off.
+ */
 function treeHtml(look: Look, parts: readonly ContentsPart[]): SafeHtml {
-  return html`<ul class="tree">
-    ${parts.map(
-      (p) =>
-        html`<li>
-          ${partEntryHtml(look, p)}${
-            p.parts === undefined || p.parts.length === 0 ? "" : treeHtml(look, p.parts)
-          }
-        </li>`,
-    )}
+  return html`<ul class="fa-tree">
+    ${parts.map((p) => {
+      if (p.parts === undefined && p.more !== true)
+        return html`<li class="fa-leaf">${partRowHtml(p)}</li>`;
+      const facts = partFacts(p);
+      return html`<li>
+        <details class="fa-series">
+          <summary>
+            <span class="fa-title">${p.title}</span>${
+              facts.length === 0
+                ? ""
+                : html` <span class="fa-facts muted">${facts.join(" \u00b7 ")}</span>`
+            }
+          </summary>
+          <div class="fa-body">
+            <p class="fa-open"><a href="/records/${p.id}">${p.title}</a></p>
+            ${rowsHtml(look, p)}
+          </div>
+        </details>
+      </li>`;
+    })}
   </ul>`;
 }
 
@@ -2570,6 +2643,7 @@ export function itemPage(
     ead: contents !== undefined,
   });
   const about = aboutPanel(dc, noun, contact);
+  const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
   const tabLabels = itemTabLabels(noun, look.itemTabs);
   const hasScript = true;
   return pageReply(
@@ -2577,7 +2651,9 @@ export function itemPage(
     layout(look, {
       title,
       ...(share === undefined ? {} : { share }),
-      main: html`<article class="item layout-${layoutName}">
+      main: html`<article
+        class="item layout-${layoutName}${contents === undefined ? "" : " is-unit"}"
+      >
         <div class="item-top${pictures === "" ? "" : " has-picture"}">
           ${pictures}
           <div class="item-head">
@@ -2597,9 +2673,14 @@ export function itemPage(
                     Part of <a href="${view.partOf.url}">${view.partOf.title}</a>
                   </p>`
             }
-            ${itemFacts(dc)} ${itemStory(dc)}
+            ${itemFacts(dc)}
           </div>
         </div>
+        ${
+          // The description under the picture and across the page (John,
+          // 2026-12-09, S-432), its "Label: value" lines as tiles.
+          story === "" ? "" : html`<div class="item-story">${story}</div>`
+        }
         <div class="item-lower">
           <div class="item-tabbed" id="item-tab">
             ${itemTabs(view.recordId, tab, noun, look.itemTabs)}
@@ -2778,10 +2859,10 @@ const ICON_ZOOM =
  * IIIF image service (the largest listed size within `PAGE_PICTURE_SIDE`),
  * which is in the page as an ordinary image and stays there whatever the
  * script does; `/site/zoom.js` only adds deep zoom over it, once the
- * viewer's own picture has drawn. The controls sit on the picture: Previous
- * and Next at its edges (links to the other picture, which the script turns
- * into flipping through), "1 of 2" at the bottom left, and Zoom (the script
- * unhides it) and Download at the bottom right. Its text description is the
+ * viewer's own picture has drawn. The controls are one bar under the
+ * picture (John, 2026-12-09, phone option B): Previous, "1 of 2" and Next
+ * on the left (links to the other picture, which the script turns into
+ * flipping through), and Zoom (the script unhides it) on the right. Its text description is the
  * item's title (numbered when there are several): no file name ever shows.
  */
 function picturesOf(
@@ -2870,14 +2951,20 @@ function picturesOf(
             width="${size.width}"
             height="${size.height}"
           />
+        </div>
+        <div class="pic-bar">
           ${
             several
-              ? html`<a
+              ? html`<span class="pic-steps"
+                  ><a
                     class="pic-btn pic-prev"
                     href="#item-image-${before + 1}"
                     data-step="-1"
                     aria-label="${pt(language, "public.image.previous")}"
                     >${pictureIcon(ICON_PREVIOUS)}</a
+                  >
+                  <span class="pic-count" aria-hidden="true"
+                    >${pt(language, "public.image.count", { n: n + 1, total: count })}</span
                   >
                   <a
                     class="pic-btn pic-next"
@@ -2885,10 +2972,8 @@ function picturesOf(
                     data-step="1"
                     aria-label="${pt(language, "public.image.next")}"
                     >${pictureIcon(ICON_NEXT)}</a
-                  >
-                  <span class="pic-count" aria-hidden="true"
-                    >${pt(language, "public.image.count", { n: n + 1, total: count })}</span
-                  >`
+                  ></span
+                >`
               : ""
           }
           <span class="pic-actions">
@@ -4196,33 +4281,51 @@ export function publicPages(options: PublicPageOptions): {
       }
       let budget = TREE_PARTS;
       let cut = false;
-      const level = async (id: RecordId, depth: number): Promise<ContentsPart[]> => {
+      const level = async (
+        id: RecordId,
+        depth: number,
+      ): Promise<{ parts: ContentsPart[]; more: boolean }> => {
         const contents = await readPublicRecordContents(
           options.db,
           site.organizationId,
           site.siteId,
           id,
-          { offset: 0, limit: Math.max(1, Math.min(budget, 200)), ...timeLimit },
+          // The top level whole (to the budget); below it, a preview of
+          // each part's parts, the rest on that part's own page (S-432).
+          {
+            offset: 0,
+            limit: Math.max(1, Math.min(budget, depth === 1 ? 200 : TREE_PREVIEW)),
+            ...timeLimit,
+          },
         );
-        if (contents === undefined) return [];
-        if (contents.more) cut = true;
+        if (contents === undefined) return { parts: [], more: false };
+        if (contents.more && depth === 1) cut = true;
         const parts: ContentsPart[] = [];
+        let more = contents.more;
         for (const child of contents.children) {
           if (budget <= 0) {
             cut = true;
+            more = true;
             break;
           }
           const text = await partText(site, child.id);
           if (text === undefined) continue;
           budget -= 1;
           const below =
-            child.hasChildren && depth < TREE_DEPTH ? await level(child.id, depth + 1) : [];
-          if (child.hasChildren && depth >= TREE_DEPTH) cut = true;
-          parts.push({ id: child.id, ...text, ...(below.length > 0 ? { parts: below } : {}) });
+            child.hasChildren && depth < TREE_DEPTH
+              ? await level(child.id, depth + 1)
+              : { parts: [], more: child.hasChildren };
+          parts.push({
+            id: child.id,
+            ...text,
+            ...(below.parts.length > 0 ? { parts: below.parts } : {}),
+            ...(below.more ? { more: true } : {}),
+          });
         }
-        return parts;
+        return { parts, more };
       };
-      const parts = await withPictures(site, await level(recordId, 1));
+      // A finding aid's rows carry no pictures (S-432): no picture reads.
+      const { parts } = await level(recordId, 1);
       return { kind: "tree", parts, page: 1, previous: false, next: false, cut };
     } catch (error) {
       log({

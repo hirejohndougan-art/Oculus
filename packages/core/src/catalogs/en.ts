@@ -510,6 +510,8 @@ export const EN: MessageCatalog = Object.freeze({
   "public.link_expired.title": "This link has run out",
   "public.link_expired.text":
     "Links that open the site for editing work once, for a few minutes. Open the site again from its Design in the admin.",
+  "public.part.see_all": "See every part of {title}",
+  "public.part.shown": "{shown, plural, one {First part shown} other {First # parts shown}}",
   "public.part.cut": "Not every part is shown here.",
   "public.close": "Close",
   "public.image.previous": "Previous image",

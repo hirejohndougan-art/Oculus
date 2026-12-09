@@ -3,6 +3,11 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+
+## 2026-12-09 15:40 CT · S-432 (J1 chat)
+
+John (15:03 to 15:08): the item picture's controls as phone option B (one bar under the picture: Previous, "1 of 2", Next on the left, Zoom on the right); the finding aid "a mile long" (his choice: series folded, compact rows, paged); a collection's facts tiled under a centred, larger picture; an item's description under the picture and across. Built: finding-aid series are `details` (works with scripts off), each opened series shows up to 10 compact rows (no thumbnails) and "See every part of …" to the series' own page (25 a page); every item page's description sits under the picture and title, its "Label: value" lines as tiles; a unit's page centres its picture (up to 75% of the screen's height) above its title. Not done: one search box limited to one collection, because the search index doesn't know an item's collection yet (S-433). Found: card thumbnails on the live site are served as the 41 MB original or a 502 because the background job hasn't made the 480-pixel copies (needs the always-on job).
+
 ## 2026-12-09 14:10 CT · S-431 (J1 chat)
 
 The item page's Where and Topics lists moved from the side panel into the About tab, after the other fields and before "Do you know more", so they no longer take room on the page itself (John, 14:05). The side panel keeps See the original and Related items.

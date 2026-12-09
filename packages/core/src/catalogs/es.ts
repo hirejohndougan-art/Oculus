@@ -53,6 +53,9 @@ export const ES: MessageCatalog = Object.freeze({
   "public.link_expired.title": "Este enlace ha caducado",
   "public.link_expired.text":
     "Los enlaces que abren el sitio para editarlo sirven una sola vez y durante unos pocos minutos. Vuelva a abrir el sitio desde su Diseño en la administración.",
+  "public.part.see_all": "Ver todas las partes de {title}",
+  "public.part.shown":
+    "{shown, plural, one {Se muestra la primera parte} other {Se muestran las primeras # partes}}",
   "public.part.cut": "No se muestran aquí todas las partes.",
   "public.close": "Cerrar",
   "public.image.previous": "Imagen anterior",

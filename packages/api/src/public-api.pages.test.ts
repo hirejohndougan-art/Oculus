@@ -989,19 +989,17 @@ describe("a unit's parts as catalogue entries (S-427)", () => {
     expect(img.statusCode).toBe(200);
   });
 
-  it("shows the finding aid's tree the same way, with a count for a part with parts", async () => {
+  it("shows the finding aid's series folded, its parts as compact rows without pictures (S-432)", async () => {
     const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
     expect(r.statusCode).toBe(200);
-    expect(r.body).toContain('<ul class="tree">');
-    const item = r.body.slice(r.body.indexOf(">Invented subseries item</a>") - 400);
-    expect(item).toContain("1950 to 1955");
-    expect(item).toContain("INV-1950.7");
-    expect(item).toContain(
-      `src="/site/images/${ids["Invented subseries item:scan"] ?? ""}/${ids["Invented subseries item:file"] ?? ""}?size=card"`,
-    );
-    // The subseries has two parts shown below it and no picture of its own.
-    expect(r.body).toContain("2 parts");
-    expect(r.body).not.toContain(`/site/images/${ids.sub ?? ""}/`);
+    expect(r.body).toContain('<ul class="fa-tree">');
+    expect(r.body).toContain('<details class="fa-series">');
+    const item = r.body.slice(r.body.indexOf(">Invented subseries item</a>") - 50);
+    expect(item.slice(0, 400)).toContain("1950 to 1955");
+    expect(item.slice(0, 400)).toContain("INV-1950.7");
+    // No thumbnails in a finding aid: nothing to load until a row is opened.
+    expect(r.body).not.toContain(`/site/images/${ids["Invented subseries item:scan"] ?? ""}/`);
+    expect(r.body).not.toContain("part-entry-picture");
   });
 
   it("asks for a page's pictures in one read, whatever the number of parts", async () => {
