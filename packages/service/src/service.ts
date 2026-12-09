@@ -1133,11 +1133,10 @@ export interface RecordService
    * record in a transaction of its own first). The draft is saved exactly
    * as `updateRecord` saves one, every check, lock and the approval step
    * included (`review_required` when it holds the record: propose the
-   * draft `edit` made instead). When `edit` makes no draft (`unchanged`,
-   * or its own `issues`), that is answered only to someone who may edit
-   * the record (and at `expectedVersion`); anyone else is told what
-   * `updateRecord` would tell them, so nothing of a record they can't see
-   * is learned from what `edit` made of it. Without `expectedVersion`, the
+   * draft `edit` made instead). `edit` is called only once the person is
+   * known to be allowed to edit the record (`unknown_record` for one they
+   * can't see, `not_permitted` for one they may only read), so nothing of
+   * a record is learned from what `edit` made of it by anyone else. Without `expectedVersion`, the
    * version read here is the one saved at.
    */
   updateRecordWith(
@@ -4353,34 +4352,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        // Read without a lock: `updateRecordIn` locks the row and refuses
-        // the save unless it is still at `expectedVersion`, so a draft made
-        // from an older version is never saved.
-        const stored = await readStoredRecord(tx, org, recordId);
-        if (stored === undefined) return noSuchRecord();
         if (!isPlainObject(updateOptions)) {
           return refusal(["options"], "invalid_options", "The options are an object.");
         }
-        // Without a version named, the one just read (as a read, then a
-        // save at the version read, would be).
-        const options =
-          ownValue(updateOptions, "expectedVersion") === undefined && stored.ok
-            ? { ...updateOptions, expectedVersion: stored.value.version }
-            : updateOptions;
-        const made: RecordEdit = stored.ok
-          ? edit(stored.value.record, stored.value.version)
-          : { unchanged: true };
-        if ("draft" in made) {
-          const result = await updateRecordIn(tx, who, recordId, made.draft, options);
-          if (!result.ok) return result;
-          // As `updateRecord` (S-086b1): nothing written, nothing to hold.
-          const sentIdentifiers = ownValue(options, "identifiers") !== undefined;
-          if (!result.value.changed && !sentIdentifiers) return result;
-          return (await heldForReview(tx, org, recordId)) ?? result;
-        }
-        // Nothing to save, or the edit's own refusal: said only to someone
-        // who may edit the record here, at the version they named.
-        const opts = readOptions(options, [
+        const opts = readOptions(updateOptions, [
           "expectedVersion",
           "identifiers",
           "confirmDropped",
@@ -4388,12 +4363,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           "reason",
         ]);
         if (!opts.ok) return opts;
-        // Named, or the version read (none only for an unreadable record).
         const named = own(opts.value, "expectedVersion") !== undefined;
         const expected: ServiceResult<number | undefined> = named
           ? readExpectedVersion(opts.value)
           : { ok: true, value: undefined };
         if (!expected.ok) return expected;
+        // Who may edit it, first: nothing of the record is read into an
+        // edit, or answered, for anyone else (the independent review of
+        // S-423: a draft's own limits, refused before `updateRecordIn`'s
+        // permission check, would otherwise tell what a hidden record
+        // holds). `updateRecordIn` checks again under its locks.
         const allowed = await accessFor(tx, who);
         if (!allowed.ok) return allowed;
         const place = await readRecordPlace(tx, org, recordId);
@@ -4410,13 +4389,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           editPermissions(place.kind),
         );
         if (denied) return denied;
-        if (expected.value !== undefined && place.version !== expected.value) {
-          return refusal(
-            ["options", "expectedVersion"],
-            "version_conflict",
-            `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(place.version)}. Read it again.`,
-          );
-        }
+        // Read without a lock: `updateRecordIn` locks the row and refuses
+        // the save unless it is still at `expectedVersion`, so a draft made
+        // from an older version is never saved.
+        const stored = await readStoredRecord(tx, org, recordId);
+        if (stored === undefined) return noSuchRecord();
         if (!stored.ok) {
           return refusal(
             ["recordId"],
@@ -4424,15 +4401,36 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "The stored record no longer reads as a valid record; it needs repair.",
           );
         }
+        if (expected.value !== undefined && stored.value.version !== expected.value) {
+          return refusal(
+            ["options", "expectedVersion"],
+            "version_conflict",
+            `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(stored.value.version)}. Read it again.`,
+          );
+        }
+        // Without a version named, the one just read (as a read, then a
+        // save at the version read, would be).
+        const options = named
+          ? updateOptions
+          : { ...updateOptions, expectedVersion: stored.value.version };
+        const made = edit(stored.value.record, stored.value.version);
         if ("issues" in made) return { ok: false, issues: made.issues };
-        return {
-          ok: true,
-          value: Object.freeze({
-            record: stored.value.record,
-            version: stored.value.version,
-            changed: false,
-          }),
-        };
+        if (!("draft" in made)) {
+          return {
+            ok: true,
+            value: Object.freeze({
+              record: stored.value.record,
+              version: stored.value.version,
+              changed: false,
+            }),
+          };
+        }
+        const result = await updateRecordIn(tx, who, recordId, made.draft, options);
+        if (!result.ok) return result;
+        // As `updateRecord` (S-086b1): nothing written, nothing to hold.
+        const sentIdentifiers = ownValue(options, "identifiers") !== undefined;
+        if (!result.value.changed && !sentIdentifiers) return result;
+        return (await heldForReview(tx, org, recordId)) ?? result;
       });
     },
 

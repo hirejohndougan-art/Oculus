@@ -317,6 +317,9 @@ async function applyOne(
   // answered, so a record out of sight is never described.
   return savedOrProposed(service, context, id, version, reason, (record) => {
     const outcome = applyBatchEdits(record.fields, edits);
+    // An edit that doesn't apply is said, never skipped in silence (the
+    // independent review of S-423): the record is left as it is.
+    if (outcome.notices.length > 0) return { issues: outcome.notices };
     if (outcome.changes.length === 0) return { unchanged: true };
     return { draft: draftWith(record, outcome.fields) };
   });
@@ -369,7 +372,7 @@ async function savedOrProposed(
         issue(
           ["version"],
           "version_conflict",
-          "This record was saved since the preview: preview it again.",
+          "This record was saved by someone else meanwhile: read or preview it again.",
         ),
       ],
     };

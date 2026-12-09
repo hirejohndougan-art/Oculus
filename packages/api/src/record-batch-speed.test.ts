@@ -159,6 +159,11 @@ describe("what a bulk change costs (S-423)", () => {
       expect(results.map((r) => r.outcome)).toEqual(rest.map(() => "saved"));
     });
     expect(one.queries).toBeGreaterThan(0);
-    expect(batch.queries).toBeGreaterThan(0);
+    // S-423 (D-410): each record read and saved in one transaction (one
+    // more for the set), at most 52 round trips a record (1,540 for 25
+    // before S-423, 1,212 after). A change that makes a save dearer than
+    // that fails here: measure it, and raise this only with a reason.
+    expect(batch.transactions).toBe(26);
+    expect(batch.queries).toBeLessThanOrEqual(1300);
   }, 120_000);
 });

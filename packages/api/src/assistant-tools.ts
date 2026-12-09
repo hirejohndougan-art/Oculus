@@ -172,6 +172,14 @@ const BATCH_RECORD_IDS = {
   description: "The records, each once (up to 25 a call).",
 };
 const CHECK = { type: "boolean", description: "true: only say what would happen." };
+/** A batch's record IDs for the log (S-423): IDs only, at most 25. */
+const idsOf = (ids: unknown): readonly string[] =>
+  Array.isArray(ids)
+    ? ids
+        .slice(0, 25)
+        .filter((id): id is string => typeof id === "string")
+        .map((id) => id.slice(0, 36))
+    : [];
 /** A batch's edits for the log: field keys and operations, never values. */
 const editShape = (edits: unknown): Record<string, unknown> =>
   Array.isArray(edits)
@@ -849,7 +857,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     kind: "change",
     summary: (input) => ({
       containerId: str(input, "containerId"),
-      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      recordIds: idsOf(input.recordIds),
     }),
     run: async (service, context, input) =>
       outcome(
@@ -896,7 +904,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     summary: (input) => ({
       collectionId: str(input, "collectionId"),
       action: input.action === "take" ? "take" : "file",
-      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      recordIds: idsOf(input.recordIds),
     }),
     run: async (service, context, input) => {
       // Loaded on first use, so one-request mode's start-up loads no module more (D-273).
@@ -929,7 +937,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "update_records",
     description:
-      'Changes the same fields of up to 25 records at once, without sending whole drafts: each edit is { field, op, value? } with op "set" (the field becomes value), "clear" (emptied), "add" (value added to a list field once, such as a subject term { "label": "Lighthouses", "uri": "<the term\'s URI>" } or a link { "recordId": "<ID>", "label": "<title>" }), "remove" (every value equal to it taken out of a list field: a link by its recordId, a term by its uri) or "replace" ({ "find": "old text", "with": "new text" }, exactly as typed, in a text field). Up to 10 edits a call; field keys are the template\'s (read_record and list_templates show them). Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record. Give check: true first to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check and the fields it would change, or "refused" with why).',
+      'Changes the same fields of up to 25 records at once, without sending whole drafts: each edit is { field, op, value? } with op "set" (the field becomes value), "clear" (emptied), "add" (value added to a list field once, such as a subject term { "label": "Lighthouses", "uri": "<the term\'s URI>" } or a link { "recordId": "<ID>", "label": "<title>" }), "remove" (every value equal to it taken out of a list field: a link by its recordId, a term by its uri) or "replace" (every "find" in a text field becomes value, exactly as typed: { "field": "note", "op": "replace", "find": "old text", "value": "new text" }; each up to 1,000 characters). Up to 10 edits a call, each field once; field keys are the template\'s (read_record and list_templates show them). Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record. Give check: true first to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check and the fields it would change (a published record under the approval step is then proposed instead), or "refused" with why).',
     input_schema: schema(
       {
         recordIds: BATCH_RECORD_IDS,
@@ -942,7 +950,8 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             properties: {
               field: { type: "string", description: "A field key of the records' template." },
               op: { type: "string", enum: ["set", "clear", "add", "remove", "replace"] },
-              value: { description: "The value (not for clear)." },
+              value: { description: "The value (not for clear; the new text for replace)." },
+              find: { type: "string", description: "replace only: the text to look for." },
             },
             required: ["field", "op"],
           },
@@ -955,7 +964,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     ),
     kind: "change",
     summary: (input) => ({
-      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      recordIds: idsOf(input.recordIds),
       ...editShape(input.edits),
     }),
     run: async (service, context, input) => {
@@ -998,7 +1007,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     ),
     kind: "change",
     summary: (input) => ({
-      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      recordIds: idsOf(input.recordIds),
       field: str(input, "field").slice(0, 64),
       action: input.action === "remove" ? "remove" : "add",
     }),
@@ -1027,7 +1036,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "publish_records",
     description:
-      'Publishes up to 25 records on the public sites at once, or takes them off (action "withdraw"), each through the ordinary publish or withdraw at its current version: Oculus\'s publish check, the publish permission and the approval step apply as for publish_record, and a record an import marked staff-only is refused (publish it on its own). Give check: true first to see what each would do without changing anything. Each record\'s outcome is listed ("published", "withdrawn", "unchanged", "would_publish" or "would_withdraw" with check, or "refused" with why).',
+      'Publishes up to 25 records on the public sites at once, or takes them off (action "withdraw"), each through the ordinary publish or withdraw at its current version: Oculus\'s publish check, the publish permission and the approval step apply as for publish_record, and a record an import marked staff-only is refused (publish it on its own). Give check: true first to see what each would do without changing anything (the check reads each record\'s state and the person\'s rights; the publish check and the approval step answer only when it runs). Each record\'s outcome is listed ("published", "withdrawn", "unchanged", "would_publish" or "would_withdraw" with check, or "refused" with why).',
     input_schema: schema(
       {
         recordIds: BATCH_RECORD_IDS,
@@ -1046,7 +1055,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     // as publish_record is. A check changes nothing.
     kindOf: (input) => (input.check === true ? "change" : "risky"),
     summary: (input) => ({
-      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      recordIds: idsOf(input.recordIds),
       action: input.action === "withdraw" ? "withdraw" : "publish",
       ...(input.check === true ? { check: true } : {}),
     }),

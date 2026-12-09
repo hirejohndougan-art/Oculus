@@ -10,7 +10,17 @@ import { loadSecretKeyring } from "@oculus/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RecordId, UserId } from "@oculus/core";
 import { ASSISTANT_TOOLS, callKind, claudeContext, type ToolOutcome } from "./assistant-tools.js";
-import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+import {
+  INC,
+  actorOf,
+  makeAs,
+  makeObject,
+  makeWorld,
+  objectDraft,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 
 let w: World;
 
@@ -148,6 +158,65 @@ describe("update_records (S-423)", () => {
     );
     expect(tried[0]?.issues?.map((i) => i.code)).toEqual(["unknown_record"]);
     expect((await read(away.id)).version).toBe(away.version);
+  });
+
+  it("can't learn a hidden record's text from a draft's own limits (independent review)", async () => {
+    // A replace that grows a hidden note past a draft's 100,000 characters
+    // only when it holds many "a"s: the answer must not depend on it.
+    const away = {
+      id: await makeAs(
+        w,
+        w.a,
+        w.a2,
+        objectDraft("Invented jar with a hidden note", {
+          rights: { uri: INC },
+          note: "a".repeat(150),
+        }),
+      ),
+      version: 1,
+    };
+    const grow = [{ field: "note", op: "replace", find: "a", value: "§".repeat(1000) }];
+    const probe = [{ field: "note", op: "replace", find: "b", value: "§".repeat(1000) }];
+    for (const edits of [grow, probe]) {
+      const done = outcomes(
+        await tool("update_records", { recordIds: [away.id], edits }, w.cataloger),
+      );
+      expect(done[0]?.issues?.map((i) => i.code)).toEqual(["unknown_record"]);
+    }
+    expect((await read(away.id)).version).toBe(away.version);
+    // The same probe on a record the person may edit does tell: so it would
+    // have told of the hidden one, had the permission check come later.
+    const near = await makeAs(
+      w,
+      w.a,
+      w.a1,
+      objectDraft("Invented jar with a long note", { rights: { uri: INC }, note: "a".repeat(150) }),
+    );
+    const told = outcomes(
+      await tool("update_records", { recordIds: [near], edits: grow }, w.cataloger),
+    );
+    expect(told[0]?.outcome).toBe("refused");
+    expect(told[0]?.issues?.map((i) => i.code)).not.toEqual(["unknown_record"]);
+  });
+
+  it("never skips an edit that doesn't apply in silence", async () => {
+    const jar = await makeObject(w, w.a, w.a1, "Invented jar with one note");
+    const done = outcomes(
+      await tool(
+        "update_records",
+        {
+          recordIds: [jar.id],
+          edits: [
+            { field: "note", op: "add", value: "Second" },
+            { field: "secret", op: "set", value: "Invented shelf." },
+          ],
+        },
+        w.cataloger,
+      ),
+    );
+    expect(done[0]?.outcome).toBe("refused");
+    expect(done[0]?.issues?.map((i) => i.code)).toEqual(["not_a_list"]);
+    expect((await read(jar.id)).version).toBe(jar.version);
   });
 
   it("refuses a record the person may only read, as a save of it alone is", async () => {
