@@ -36,7 +36,14 @@
  *
  * STAFF ONLY. Every value in a reply is data.
  */
-import { isRecordId, issue, type Issue, type JsonValue, type RecordId } from "@oculus/core";
+import {
+  isRecordId,
+  issue,
+  type CatalogRecord,
+  type Issue,
+  type JsonValue,
+  type RecordId,
+} from "@oculus/core";
 import {
   MAX_BATCH_EDITS,
   MAX_BATCH_PREVIEW,
@@ -48,6 +55,7 @@ import {
 } from "@oculus/core/batch-edit";
 import type {
   ContainerBatchResult,
+  RecordEdit,
   RecordService,
   ServiceContext,
   ServiceResult,
@@ -300,13 +308,60 @@ async function applyOne(
   service: RecordService,
   context: ServiceContext,
   id: RecordId,
-  version: number,
+  version: number | undefined,
   edits: readonly BatchFieldEdit[],
   reason: string,
 ): Promise<BatchApplyResult> {
-  const read = await service.readRecord(context, id);
-  if (!read.ok) return notInSet(id);
-  if (read.value.version !== version) {
+  // Read and saved in one transaction (S-423, D-410), the save the ordinary
+  // one: its permission check comes before anything about the record is
+  // answered, so a record out of sight is never described.
+  return savedOrProposed(service, context, id, version, reason, (record) => {
+    const outcome = applyBatchEdits(record.fields, edits);
+    if (outcome.changes.length === 0) return { unchanged: true };
+    return { draft: draftWith(record, outcome.fields) };
+  });
+}
+
+/**
+ * Saves the draft `edit` makes of the record as stored now through the
+ * ordinary save (`updateRecordWith`), at `version` (or the version read,
+ * when none is named), and where the approval step holds the record
+ * proposes that draft instead (`proposeRecordChange`). A record the person
+ * can't see answers `not_in_set`, never more.
+ */
+async function savedOrProposed(
+  service: RecordService,
+  context: ServiceContext,
+  id: RecordId,
+  version: number | undefined,
+  reason: string,
+  edit: (record: CatalogRecord) => RecordEdit,
+): Promise<BatchApplyResult> {
+  // What the edit made, and of which version, for a proposal.
+  let made: { draft: object; version: number } | undefined;
+  const options = { ...(version === undefined ? {} : { expectedVersion: version }), reason };
+  const saved = await service.updateRecordWith(
+    context,
+    id,
+    (record, read) => {
+      const out = edit(record);
+      made = "draft" in out ? { draft: out.draft, version: read } : undefined;
+      return out;
+    },
+    options,
+  );
+  if (saved.ok) {
+    return saved.value.changed
+      ? {
+          id,
+          outcome: "saved",
+          from: made?.version ?? saved.value.version - 1,
+          to: saved.value.version,
+        }
+      : { id, outcome: "unchanged" };
+  }
+  if (isRefusedWith(saved, "unknown_record")) return notInSet(id);
+  if (isRefusedWith(saved, "version_conflict")) {
     return {
       id,
       outcome: "refused",
@@ -319,30 +374,11 @@ async function applyOne(
       ],
     };
   }
-  if (!read.value.can.edit) {
-    return {
-      id,
-      outcome: "refused",
-      issues: [issue(["id"], "not_permitted", "You may not edit this record.")],
-    };
-  }
-  const outcome = applyBatchEdits(read.value.record.fields, edits);
-  if (outcome.changes.length === 0) return { id, outcome: "unchanged" };
-  const draft = draftWith(read.value.record, outcome.fields);
-  const saved = await service.updateRecord(context, id, draft, {
-    expectedVersion: version,
-    reason,
-  });
-  if (saved.ok) {
-    return saved.value.changed
-      ? { id, outcome: "saved", from: version, to: saved.value.version }
-      : { id, outcome: "unchanged" };
-  }
-  if (!isRefusedWith(saved, "review_required")) {
+  if (!isRefusedWith(saved, "review_required") || made === undefined) {
     return { id, outcome: "refused", issues: saved.issues };
   }
-  const proposed = await service.proposeRecordChange(context, id, draft, {
-    expectedVersion: version,
+  const proposed = await service.proposeRecordChange(context, id, made.draft, {
+    expectedVersion: made.version,
     reason,
   });
   if (!proposed.ok) return { id, outcome: "refused", issues: proposed.issues };
@@ -589,50 +625,59 @@ export async function applyBatchState(
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
   const results: BatchStateResult[] = [];
   for (const { id, version } of wanted.value) {
-    if (!inSet.has(id)) {
-      results.push(notInSet(id) as BatchStateResult);
-      continue;
-    }
-    const read = await service.readRecord(context, id);
-    if (!read.ok) {
-      results.push(notInSet(id) as BatchStateResult);
-      continue;
-    }
-    if (read.value.version !== version) {
-      results.push({
-        id,
-        outcome: "refused",
-        issues: [
-          issue(
-            ["version"],
-            "version_conflict",
-            "This record was saved since the preview: preview it again.",
-          ),
-        ],
-      });
-      continue;
-    }
-    if (!applies(action.value, read.value.state)) {
-      results.push({ id, outcome: "unchanged" });
-      continue;
-    }
-    const options = { expectedVersion: version, reason: why };
-    const changed =
-      action.value === "publish"
-        ? await service.publish(context, id, options)
-        : await service.withdraw(context, id, options);
     results.push(
-      changed.ok
-        ? {
-            id,
-            outcome: action.value === "publish" ? "published" : "withdrawn",
-            from: version,
-            to: changed.value.version,
-          }
-        : { id, outcome: "refused", issues: changed.issues },
+      inSet.has(id)
+        ? await stateOne(service, context, id, version, action.value, why)
+        : (notInSet(id) as BatchStateResult),
     );
   }
   return { ok: true, value: Object.freeze({ results: Object.freeze(results) }) };
+}
+
+/**
+ * One record published or withdrawn through the ordinary `publish` or
+ * `withdraw` at `version` (or the version read, when none is named); one
+ * the person can't see is `not_in_set`, one the action doesn't change is
+ * `unchanged`.
+ */
+async function stateOne(
+  service: RecordService,
+  context: ServiceContext,
+  id: RecordId,
+  version: number | undefined,
+  action: BatchStateAction,
+  why: string,
+): Promise<BatchStateResult> {
+  const read = await service.readRecord(context, id);
+  if (!read.ok) return notInSet(id) as BatchStateResult;
+  const at = version ?? read.value.version;
+  if (read.value.version !== at) {
+    return {
+      id,
+      outcome: "refused",
+      issues: [
+        issue(
+          ["version"],
+          "version_conflict",
+          "This record was saved since the preview: preview it again.",
+        ),
+      ],
+    };
+  }
+  if (!applies(action, read.value.state)) return { id, outcome: "unchanged" };
+  const options = { expectedVersion: at, reason: why };
+  const changed =
+    action === "publish"
+      ? await service.publish(context, id, options)
+      : await service.withdraw(context, id, options);
+  return changed.ok
+    ? {
+        id,
+        outcome: action === "publish" ? "published" : "withdrawn",
+        from: at,
+        to: changed.value.version,
+      }
+    : { id, outcome: "refused", issues: changed.issues };
 }
 
 // ---------------------------------------------------------------------------
@@ -822,49 +867,18 @@ async function fileOne(
   service: RecordService,
   context: ServiceContext,
   id: RecordId,
-  version: number,
+  version: number | undefined,
   action: BatchFileAction,
   collectionId: RecordId,
   reason: string,
 ): Promise<BatchApplyResult> {
-  const read = await service.readRecord(context, id);
-  if (!read.ok) return notInSet(id);
-  if (read.value.version !== version) {
-    return {
-      id,
-      outcome: "refused",
-      issues: [
-        issue(
-          ["version"],
-          "version_conflict",
-          "This record was saved since the preview: preview it again.",
-        ),
-      ],
-    };
-  }
-  if (!read.value.can.edit) {
-    return {
-      id,
-      outcome: "refused",
-      issues: [issue(["id"], "not_permitted", "You may not edit this record.")],
-    };
-  }
-  const planned = filedDraft(read.value.record, action, collectionId);
-  if (planned.issue !== undefined) return { id, outcome: "refused", issues: [planned.issue] };
-  if (planned.draft === undefined) return { id, outcome: "unchanged" };
-  const options = { expectedVersion: version, reason };
-  const saved = await service.updateRecord(context, id, planned.draft, options);
-  if (saved.ok) {
-    return saved.value.changed
-      ? { id, outcome: "saved", from: version, to: saved.value.version }
-      : { id, outcome: "unchanged" };
-  }
-  if (!isRefusedWith(saved, "review_required")) {
-    return { id, outcome: "refused", issues: saved.issues };
-  }
-  const proposed = await service.proposeRecordChange(context, id, planned.draft, options);
-  if (!proposed.ok) return { id, outcome: "refused", issues: proposed.issues };
-  return { id, outcome: "proposed", changeId: proposed.value.id };
+  // Read and saved in one transaction (S-423, D-410).
+  return savedOrProposed(service, context, id, version, reason, (record) => {
+    const planned = filedDraft(record, action, collectionId);
+    if (planned.issue !== undefined) return { issues: [planned.issue] };
+    if (planned.draft === undefined) return { unchanged: true };
+    return { draft: planned.draft };
+  });
 }
 
 /** The most records the connector files in one call (S-373c), as a batch apply. */
@@ -921,6 +935,34 @@ export async function fileInCollection(
   const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
   const results: (BatchApplyResult | BatchCheckResult)[] = [];
   for (const id of ids) {
+    if (input.check !== true) {
+      // Saved at the version read in the same transaction (S-423, D-410).
+      const done = await fileOne(
+        service,
+        context,
+        id,
+        undefined,
+        action.value,
+        collection.value,
+        why,
+      );
+      results.push(
+        done.outcome === "refused" && done.issues.some((i) => i.code === "not_in_set")
+          ? {
+              id,
+              outcome: "refused",
+              issues: [
+                issue(
+                  ["recordIds"],
+                  "unknown_record",
+                  "The organization has no record with this ID.",
+                ),
+              ],
+            }
+          : done,
+      );
+      continue;
+    }
     const read = await service.readRecord(context, id);
     if (!read.ok) {
       results.push({
@@ -930,20 +972,6 @@ export async function fileInCollection(
           issue(["recordIds"], "unknown_record", "The organization has no record with this ID."),
         ],
       });
-      continue;
-    }
-    if (input.check !== true) {
-      results.push(
-        await fileOne(
-          service,
-          context,
-          id,
-          read.value.version,
-          action.value,
-          collection.value,
-          why,
-        ),
-      );
       continue;
     }
     const planned = filedDraft(read.value.record, action.value, collection.value);
@@ -1393,4 +1421,189 @@ export async function applyBatchShow(
     ok: true,
     value: Object.freeze({ version: saved.value.version, results: Object.freeze(results) }),
   };
+}
+
+// ---------------------------------------------------------------------------
+// The connector's batch tools (S-423, D-410): named records, no set
+
+/** The most records one of the connector's batch tools changes in one call (S-423). */
+export const MAX_CONNECTOR_BATCH = MAX_BATCH_RECORDS;
+
+/** A record a connector batch only tried (`check`), or one it didn't reach. */
+export type ConnectorCheckResult =
+  | {
+      readonly id: string;
+      readonly outcome: "would_save" | "would_publish" | "would_withdraw";
+      /** The fields the edits change (`update_records`). */
+      readonly fields?: readonly string[];
+    }
+  | { readonly id: string; readonly outcome: "unchanged" }
+  | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] };
+
+const unknownRecord = (id: string) => ({
+  id,
+  outcome: "refused" as const,
+  issues: [issue(["recordIds"], "unknown_record", "The organization has no record with this ID.")],
+});
+
+/** 1 to `MAX_CONNECTOR_BATCH` different record IDs. */
+function readNamedRecords(list: unknown): ServiceResult<readonly RecordId[]> {
+  if (
+    !Array.isArray(list) ||
+    list.length === 0 ||
+    list.length > MAX_CONNECTOR_BATCH ||
+    !list.every((id) => isRecordId(id)) ||
+    new Set(list).size !== list.length
+  ) {
+    return refusal(
+      ["recordIds"],
+      "invalid_records",
+      `recordIds is 1 to ${String(MAX_CONNECTOR_BATCH)} different record IDs.`,
+    );
+  }
+  return { ok: true, value: list };
+}
+
+function readCheck(value: unknown): ServiceResult<boolean> {
+  if (value === undefined) return { ok: true, value: false };
+  if (typeof value !== "boolean")
+    return refusal(["check"], "invalid_check", "check is true or false.");
+  return { ok: true, value };
+}
+
+/** A not-in-set answer as the connector says it: no set, so an unknown record. */
+function asNamed<T extends { readonly id: string; readonly outcome: string }>(result: T) {
+  return result.outcome === "refused" &&
+    "issues" in result &&
+    (result.issues as readonly Issue[]).some((i) => i.code === "not_in_set")
+    ? unknownRecord(result.id)
+    : result;
+}
+
+/**
+ * Changes chosen fields of up to `MAX_CONNECTOR_BATCH` named records for
+ * the Claude connector (S-423): the batch edit's own edits (`set`, `clear`,
+ * `add`, `remove`, `replace`; core `validateBatchEdits`), each record read
+ * and saved in one transaction through the ordinary save at the version
+ * read (`applyOne`, as a set's batch edit), proposed where the approval
+ * step holds it. With `check`, nothing is saved: each record the person may
+ * see is tried with the save's dry run (`checkRecord`).
+ */
+export async function editRecords(
+  service: RecordService,
+  context: ServiceContext,
+  input: unknown,
+): Promise<ServiceResult<readonly (BatchApplyResult | ConnectorCheckResult)[]>> {
+  if (!isObject(input)) {
+    return refusal([], "invalid_batch", "Give { recordIds, edits, check?, reason? }.");
+  }
+  const extra = unknownKeys(input, ["recordIds", "edits", "check", "reason"]);
+  if (extra) return extra;
+  const ids = readNamedRecords(input.recordIds);
+  if (!ids.ok) return ids;
+  const edits = validateBatchEdits(input.edits);
+  if (!edits.ok)
+    return { ok: false, issues: edits.issues.map((i) => ({ ...i, path: ["edits", ...i.path] })) };
+  const check = readCheck(input.check);
+  if (!check.ok) return check;
+  const reason = readReason(input.reason);
+  if (!reason.ok) return reason;
+  const head = "Changed by a batch of named records";
+  const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const results: (BatchApplyResult | ConnectorCheckResult)[] = [];
+  for (const id of ids.value) {
+    if (!check.value) {
+      results.push(asNamed(await applyOne(service, context, id, undefined, edits.value, why)));
+      continue;
+    }
+    const row = await previewOne(service, context, id, edits.value);
+    if (row === undefined) results.push(unknownRecord(id));
+    else if (!row.editable) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [issue(["id"], "not_permitted", "You may not edit this record.")],
+      });
+    } else if (row.changes.length === 0) {
+      results.push(
+        row.issues.length === 0
+          ? { id, outcome: "unchanged" }
+          : { id, outcome: "refused", issues: row.issues },
+      );
+    } else if (row.issues.length > 0) {
+      results.push({ id, outcome: "refused", issues: row.issues });
+    } else {
+      results.push({ id, outcome: "would_save", fields: row.changes.map((c) => c.field) });
+    }
+  }
+  return { ok: true, value: Object.freeze(results) };
+}
+
+/**
+ * Publishes or withdraws up to `MAX_CONNECTOR_BATCH` named records for the
+ * Claude connector (S-423): each through the ordinary `publish` or
+ * `withdraw` at the version read (`stateOne`, as a set's batch publish:
+ * the publish check, the publish permission, the approval step's rules; a
+ * record an EAD import marked staff-only is refused). The connector asks
+ * the person first (the tool is risky unless `check`). With `check`,
+ * nothing changes: what each would do, from the record as the person may
+ * see it.
+ */
+export async function changeRecordStates(
+  service: RecordService,
+  context: ServiceContext,
+  input: unknown,
+): Promise<ServiceResult<readonly (BatchStateResult | ConnectorCheckResult)[]>> {
+  if (!isObject(input)) {
+    return refusal([], "invalid_batch", "Give { action, recordIds, check?, reason? }.");
+  }
+  const extra = unknownKeys(input, ["action", "recordIds", "check", "reason"]);
+  if (extra) return extra;
+  const action = readAction(input.action);
+  if (!action.ok) return action;
+  const ids = readNamedRecords(input.recordIds);
+  if (!ids.ok) return ids;
+  const check = readCheck(input.check);
+  if (!check.ok) return check;
+  const reason = readReason(input.reason);
+  if (!reason.ok) return reason;
+  const head = action.value === "publish" ? "Published in a batch" : "Withdrawn in a batch";
+  const why = reason.value === undefined ? head : `${head}: ${reason.value}`;
+  const results: (BatchStateResult | ConnectorCheckResult)[] = [];
+  for (const id of ids.value) {
+    if (!check.value) {
+      results.push(asNamed(await stateOne(service, context, id, undefined, action.value, why)));
+      continue;
+    }
+    const read = await service.readRecord(context, id);
+    if (!read.ok) {
+      results.push(unknownRecord(id));
+    } else if (!applies(action.value, read.value.state)) {
+      results.push({ id, outcome: "unchanged" });
+    } else if (!read.value.can.publish) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [issue(["id"], "not_permitted", "You may not publish or withdraw this record.")],
+      });
+    } else if (action.value === "publish" && read.value.staffOnlyImport !== undefined) {
+      results.push({
+        id,
+        outcome: "refused",
+        issues: [
+          issue(
+            ["id"],
+            "staff_only_unconfirmed",
+            "An import marked this record staff-only: publish it on its own page.",
+          ),
+        ],
+      });
+    } else {
+      results.push({
+        id,
+        outcome: action.value === "publish" ? "would_publish" : "would_withdraw",
+      });
+    }
+  }
+  return { ok: true, value: Object.freeze(results) };
 }

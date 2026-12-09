@@ -301,7 +301,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
           description: risky
             ? `${t.description} Ask the person first: called without confirm it only says what it would do; call again with confirm: true once they agree.`
             : turnsRisky
-              ? `${t.description} A call that changes what the public sees (${(t.riskyInputs ?? []).join(", ")}) only says what it would do without confirm; call again with confirm: true once the person agrees.`
+              ? `${t.description} A call that changes what the public sees${t.riskyInputs === undefined ? "" : ` (${t.riskyInputs.join(", ")})`} only says what it would do without confirm; call again with confirm: true once the person agrees.`
               : t.riskyInputs === undefined
                 ? t.description
                 : `${t.description} This connection can't give ${t.riskyInputs.join(", ")}.`,

@@ -163,6 +163,46 @@ const draftShape = (draft: unknown): Record<string, unknown> => {
 };
 
 const RECORD_ID = { type: "string", description: "A record's ID (a UUID)." };
+/** Up to 25 records for a batch tool (S-423). */
+const BATCH_RECORD_IDS = {
+  type: "array",
+  items: RECORD_ID,
+  minItems: 1,
+  maxItems: 25,
+  description: "The records, each once (up to 25 a call).",
+};
+const CHECK = { type: "boolean", description: "true: only say what would happen." };
+/** A batch's edits for the log: field keys and operations, never values. */
+const editShape = (edits: unknown): Record<string, unknown> =>
+  Array.isArray(edits)
+    ? {
+        edits: edits.slice(0, 10).map((e: unknown) => {
+          const edit = typeof e === "object" && e !== null ? (e as Record<string, unknown>) : {};
+          return {
+            field: typeof edit.field === "string" ? edit.field.slice(0, 64) : "",
+            op: typeof edit.op === "string" ? edit.op.slice(0, 16) : "",
+          };
+        }),
+      }
+    : {};
+/** Each record's outcome of a batch tool, for Claude: IDs, outcomes and why. */
+const batchOutcomes = (
+  results: readonly { readonly id: string; readonly outcome: string }[],
+): unknown =>
+  results.map((r) => ({
+    recordId: r.id,
+    outcome: r.outcome,
+    ...("issues" in r && Array.isArray(r.issues)
+      ? {
+          issues: (r.issues as readonly { path: unknown; code: string; message: string }[])
+            .slice(0, 5)
+            .map((i) => ({ path: i.path, code: i.code, message: i.message })),
+        }
+      : {}),
+    ...("changeId" in r ? { changeId: r.changeId } : {}),
+    ...("to" in r ? { version: r.to } : {}),
+    ...("fields" in r ? { fields: r.fields } : {}),
+  }));
 /** The most places list_containers lists in one answer. */
 const MAX_LISTED_LOCATIONS = 150;
 /** A refusal the tool makes itself, shaped as the service's. */
@@ -883,6 +923,143 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             ...("changeId" in r ? { changeId: r.changeId } : {}),
             ...("to" in r ? { version: r.to } : {}),
           })),
+      );
+    },
+  },
+  {
+    name: "update_records",
+    description:
+      'Changes the same fields of up to 25 records at once, without sending whole drafts: each edit is { field, op, value? } with op "set" (the field becomes value), "clear" (emptied), "add" (value added to a list field once, such as a subject term { "label": "Lighthouses", "uri": "<the term\'s URI>" } or a link { "recordId": "<ID>", "label": "<title>" }), "remove" (every value equal to it taken out of a list field: a link by its recordId, a term by its uri) or "replace" ({ "find": "old text", "with": "new text" }, exactly as typed, in a text field). Up to 10 edits a call; field keys are the template\'s (read_record and list_templates show them). Each record is read and saved at its current version through the ordinary record save, so the same checks, permissions and approval step apply as for update_record. Give check: true first to see what would happen without saving. Each record\'s outcome is listed ("saved", "proposed" when the approval step holds it, "unchanged", "would_save" with check and the fields it would change, or "refused" with why).',
+    input_schema: schema(
+      {
+        recordIds: BATCH_RECORD_IDS,
+        edits: {
+          type: "array",
+          minItems: 1,
+          maxItems: 10,
+          items: {
+            type: "object",
+            properties: {
+              field: { type: "string", description: "A field key of the records' template." },
+              op: { type: "string", enum: ["set", "clear", "add", "remove", "replace"] },
+              value: { description: "The value (not for clear)." },
+            },
+            required: ["field", "op"],
+          },
+          description: "The edits, applied in order to each record.",
+        },
+        check: CHECK,
+        reason: REASON,
+      },
+      ["recordIds", "edits"],
+    ),
+    kind: "change",
+    summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      ...editShape(input.edits),
+    }),
+    run: async (service, context, input) => {
+      // Loaded on first use, so one-request mode's start-up loads no module more (D-273).
+      const { editRecords } = await import("./record-batch.js");
+      return outcome(
+        await editRecords(service, context, {
+          recordIds: input.recordIds,
+          edits: input.edits,
+          ...(input.check === undefined ? {} : { check: input.check }),
+          ...(input.reason === undefined ? {} : { reason: input.reason }),
+        }),
+        batchOutcomes,
+      );
+    },
+  },
+  {
+    name: "change_subject",
+    description:
+      'Adds a subject (or any value of a list field) to up to 25 records, or takes it out of them (action "remove"), as update_records\' add and remove do. A subject term is { "label": "Lighthouses", "uri": "<the term\'s URI>" }, or a link to an authority { "recordId": "<ID>", "label": "<title>" }; removing matches a link by its recordId and a term by its uri, whatever the label says. Each record is saved through the ordinary record save at its current version (the same checks, permissions and approval step as update_record). Give check: true first to see what would happen.',
+    input_schema: schema(
+      {
+        recordIds: BATCH_RECORD_IDS,
+        field: {
+          type: "string",
+          description: "The list field's key, such as the template's subjects field.",
+        },
+        value: {
+          description: "The subject: a term { label, uri? } or a link { recordId, label }.",
+        },
+        action: {
+          type: "string",
+          enum: ["add", "remove"],
+          description: "add (the default) or remove.",
+        },
+        check: CHECK,
+        reason: REASON,
+      },
+      ["recordIds", "field", "value"],
+    ),
+    kind: "change",
+    summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      field: str(input, "field").slice(0, 64),
+      action: input.action === "remove" ? "remove" : "add",
+    }),
+    run: async (service, context, input) => {
+      if (input.action !== undefined && input.action !== "add" && input.action !== "remove") {
+        return refused("invalid_action", "The action is add or remove.");
+      }
+      const { editRecords } = await import("./record-batch.js");
+      return outcome(
+        await editRecords(service, context, {
+          recordIds: input.recordIds,
+          edits: [
+            {
+              field: input.field,
+              op: input.action === "remove" ? "remove" : "add",
+              value: input.value,
+            },
+          ],
+          ...(input.check === undefined ? {} : { check: input.check }),
+          ...(input.reason === undefined ? {} : { reason: input.reason }),
+        }),
+        batchOutcomes,
+      );
+    },
+  },
+  {
+    name: "publish_records",
+    description:
+      'Publishes up to 25 records on the public sites at once, or takes them off (action "withdraw"), each through the ordinary publish or withdraw at its current version: Oculus\'s publish check, the publish permission and the approval step apply as for publish_record, and a record an import marked staff-only is refused (publish it on its own). Give check: true first to see what each would do without changing anything. Each record\'s outcome is listed ("published", "withdrawn", "unchanged", "would_publish" or "would_withdraw" with check, or "refused" with why).',
+    input_schema: schema(
+      {
+        recordIds: BATCH_RECORD_IDS,
+        action: {
+          type: "string",
+          enum: ["publish", "withdraw"],
+          description: "publish or withdraw.",
+        },
+        check: CHECK,
+        reason: REASON,
+      },
+      ["recordIds", "action"],
+    ),
+    kind: "change",
+    // Publishing and withdrawing change what the public sees: asked first,
+    // as publish_record is. A check changes nothing.
+    kindOf: (input) => (input.check === true ? "change" : "risky"),
+    summary: (input) => ({
+      records: Array.isArray(input.recordIds) ? input.recordIds.length : 0,
+      action: input.action === "withdraw" ? "withdraw" : "publish",
+      ...(input.check === true ? { check: true } : {}),
+    }),
+    run: async (service, context, input) => {
+      const { changeRecordStates } = await import("./record-batch.js");
+      return outcome(
+        await changeRecordStates(service, context, {
+          recordIds: input.recordIds,
+          action: input.action,
+          ...(input.check === undefined ? {} : { check: input.check }),
+          ...(input.reason === undefined ? {} : { reason: input.reason }),
+        }),
+        batchOutcomes,
       );
     },
   },

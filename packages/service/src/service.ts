@@ -464,6 +464,13 @@ export interface ServiceRefusal {
 export type ServiceResult<T> = { readonly ok: true; readonly value: T } | ServiceRefusal;
 
 /** A record as saved. */
+/**
+ * What `updateRecordWith`'s edit made of a stored record (S-423): a draft to
+ * save, nothing to change, or why it can't be made.
+ */
+export type RecordEdit =
+  { readonly draft: object } | { readonly unchanged: true } | { readonly issues: readonly Issue[] };
+
 export interface SavedRecord {
   readonly record: CatalogRecord;
   /** The record's version now: pass it as `expectedVersion` with the next edit. */
@@ -1119,6 +1126,25 @@ export interface RecordService
     recordId: RecordId,
     draft: unknown,
     options: UpdateOptions,
+  ): Promise<ServiceResult<SavedRecord>>;
+  /**
+   * `updateRecord` of a draft `edit` makes from the record as stored now,
+   * read and saved in one transaction (S-423, D-410: a batch read each
+   * record in a transaction of its own first). The draft is saved exactly
+   * as `updateRecord` saves one, every check, lock and the approval step
+   * included (`review_required` when it holds the record: propose the
+   * draft `edit` made instead). When `edit` makes no draft (`unchanged`,
+   * or its own `issues`), that is answered only to someone who may edit
+   * the record (and at `expectedVersion`); anyone else is told what
+   * `updateRecord` would tell them, so nothing of a record they can't see
+   * is learned from what `edit` made of it. Without `expectedVersion`, the
+   * version read here is the one saved at.
+   */
+  updateRecordWith(
+    context: ServiceContext,
+    recordId: RecordId,
+    edit: (record: CatalogRecord, version: number) => RecordEdit,
+    options: Omit<UpdateOptions, "expectedVersion"> & { readonly expectedVersion?: number },
   ): Promise<ServiceResult<SavedRecord>>;
   /**
    * Replaces the record's identifiers (`current`, `former`), checked against
@@ -2623,31 +2649,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               ),
             );
           }
-          // Who the definition change log names (migration 0058, D-117):
-          // its triggers read this for the rest of the transaction only.
+          // One round trip for the four transaction-local settings (S-423,
+          // D-410: every service call paid four):
+          // - `oculus.actor`: who the definition change log names
+          //   (migration 0058, D-117); its triggers read this for the rest
+          //   of the transaction only.
+          // - `oculus.session`: the session whose site unlocks the person's
+          //   grants follow (db loadAccess, T-019d2); empty for a job, which
+          //   nothing locks.
+          // - `oculus.assistant`, `oculus.assistant_via`: Claude's request
+          //   for the person (T-107a, D-210): db loadAccess cuts their access
+          //   down to their level for the rest of the transaction. Always
+          //   set, so nothing carries over on a reused connection
+          //   (set_config's `true` is transaction-local anyway).
           await tx.rows(
-            sql`SELECT pg_catalog.set_config('oculus.actor', ${who.value.actor}, true)`,
-          );
-          // The session whose site unlocks the person's grants follow (db
-          // loadAccess, T-019d2); empty for a job, which nothing locks.
-          await tx.rows(
-            sql`SELECT pg_catalog.set_config('oculus.session', ${who.value.sessionId ?? ""}, true)`,
-          );
-          // Claude's request for the person (T-107a, D-210): db loadAccess
-          // cuts their access down to their level for the rest of the
-          // transaction. Always set, so nothing carries over on a reused
-          // connection (set_config's `true` is transaction-local anyway).
-          await tx.rows(
-            sql`SELECT pg_catalog.set_config('oculus.assistant', ${
-              who.value.assistant === true ? who.value.actor.slice("user:".length) : ""
-            }, true)`,
-          );
-          await tx.rows(
-            sql`SELECT pg_catalog.set_config('oculus.assistant_via', ${
-              who.value.assistant === true && who.value.assistantVia === "connector"
-                ? "connector"
-                : ""
-            }, true)`,
+            sql`SELECT pg_catalog.set_config('oculus.actor', ${who.value.actor}, true),
+              pg_catalog.set_config('oculus.session', ${who.value.sessionId ?? ""}, true),
+              pg_catalog.set_config('oculus.assistant', ${
+                who.value.assistant === true ? who.value.actor.slice("user:".length) : ""
+              }, true),
+              pg_catalog.set_config('oculus.assistant_via', ${
+                who.value.assistant === true && who.value.assistantVia === "connector"
+                  ? "connector"
+                  : ""
+              }, true)`,
           );
           const result = await work(tx, who.value);
           if (!result.ok) throw new Refused(result);
@@ -4319,6 +4344,95 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const sentIdentifiers = ownValue(updateOptions, "identifiers") !== undefined;
         if (!result.value.changed && !sentIdentifiers) return result;
         return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
+      });
+    },
+
+    async updateRecordWith(context, recordId, edit, updateOptions) {
+      return run("updateRecordWith", context, async (tx, who) => {
+        const org = who.organizationId;
+        if (!isRecordId(recordId)) {
+          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+        }
+        // Read without a lock: `updateRecordIn` locks the row and refuses
+        // the save unless it is still at `expectedVersion`, so a draft made
+        // from an older version is never saved.
+        const stored = await readStoredRecord(tx, org, recordId);
+        if (stored === undefined) return noSuchRecord();
+        if (!isPlainObject(updateOptions)) {
+          return refusal(["options"], "invalid_options", "The options are an object.");
+        }
+        // Without a version named, the one just read (as a read, then a
+        // save at the version read, would be).
+        const options =
+          ownValue(updateOptions, "expectedVersion") === undefined && stored.ok
+            ? { ...updateOptions, expectedVersion: stored.value.version }
+            : updateOptions;
+        const made: RecordEdit = stored.ok
+          ? edit(stored.value.record, stored.value.version)
+          : { unchanged: true };
+        if ("draft" in made) {
+          const result = await updateRecordIn(tx, who, recordId, made.draft, options);
+          if (!result.ok) return result;
+          // As `updateRecord` (S-086b1): nothing written, nothing to hold.
+          const sentIdentifiers = ownValue(options, "identifiers") !== undefined;
+          if (!result.value.changed && !sentIdentifiers) return result;
+          return (await heldForReview(tx, org, recordId)) ?? result;
+        }
+        // Nothing to save, or the edit's own refusal: said only to someone
+        // who may edit the record here, at the version they named.
+        const opts = readOptions(options, [
+          "expectedVersion",
+          "identifiers",
+          "confirmDropped",
+          "confirmTemplateMove",
+          "reason",
+        ]);
+        if (!opts.ok) return opts;
+        // Named, or the version read (none only for an unreadable record).
+        const named = own(opts.value, "expectedVersion") !== undefined;
+        const expected: ServiceResult<number | undefined> = named
+          ? readExpectedVersion(opts.value)
+          : { ok: true, value: undefined };
+        if (!expected.ok) return expected;
+        const allowed = await accessFor(tx, who);
+        if (!allowed.ok) return allowed;
+        const place = await readRecordPlace(tx, org, recordId);
+        if (place === undefined) return noSuchRecord();
+        const denied = await allowed.value.onRecord(
+          {
+            kind: place.kind,
+            id: recordId,
+            parentId: place.parentId,
+            represents: place.represents,
+            siteId: place.siteId,
+          },
+          [],
+          editPermissions(place.kind),
+        );
+        if (denied) return denied;
+        if (expected.value !== undefined && place.version !== expected.value) {
+          return refusal(
+            ["options", "expectedVersion"],
+            "version_conflict",
+            `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(place.version)}. Read it again.`,
+          );
+        }
+        if (!stored.ok) {
+          return refusal(
+            ["recordId"],
+            "unreadable_record",
+            "The stored record no longer reads as a valid record; it needs repair.",
+          );
+        }
+        if ("issues" in made) return { ok: false, issues: made.issues };
+        return {
+          ok: true,
+          value: Object.freeze({
+            record: stored.value.record,
+            version: stored.value.version,
+            changed: false,
+          }),
+        };
       });
     },
 

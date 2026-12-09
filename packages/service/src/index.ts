@@ -11,6 +11,7 @@ export type {
   ServiceResult,
   ServiceRefusal,
   SavedRecord,
+  RecordEdit,
   PendingChangePage,
   DroppedNumber,
   CreateOptions,
