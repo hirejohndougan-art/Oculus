@@ -572,3 +572,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |
 | D-203 | S2 | T-088g2: the popup's cookie (used, on autopilot/T-088g2) |
 | S-426 | J1 chat (2026-12-09) | LoC-style conversion of the copied records and the signs page (John, 2026-12-09 01:46 CT) |
+| S-427 | batch S10 (Sonnet, J1 chat) (2026-12-09); reserved D-411 | Collection contents in LoC style (John, 2026-12-09 01:51 CT) |
