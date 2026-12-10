@@ -6,6 +6,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
 
+
+## 2026-12-09 18:30 CT · S-434 (J1 chat)
+
+John (17:34 to 18:00): a picture on an item page looked like another item's; it was the back of the same print, shown alone because the front is the full master (93 MB, 15,637 x 12,778 px), past the 50-megapixel limit for a picture, so the page skipped it. A slow read of the live item pages (a quarter done) found 448 of 1,075 files not shown, 72 items with no picture at all: the masters uploaded 2026-12-08, where Omeka held smaller web copies (John: "we converted them to better formats for the internet"). His decision: use Omeka's copies. Built: connector tool `upload_many_from_urls` (up to 100 files a call, each asset's version read for it, up to 1000 waiting per connection), so Omeka's web copy can be attached to each of those scans; the master stays as the full-size download.
+
 ## 2026-12-09 17:30 CT · S-432 fix (J1 chat)
 
 John (17:09): Topics listed the Library of Congress heading addresses (http://id.loc.gov/authorities/subjects/...) as links people can't read. Topics and Related items now leave out any subject that is a web address (`readableSubjects`); the addresses stay in the item's data for other systems.

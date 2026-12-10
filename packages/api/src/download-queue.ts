@@ -38,6 +38,8 @@ import { openForConnection, sealForConnection, type SecretKeyring } from "@oculu
 export const DOWNLOAD_QUEUE_ENV = "OCULUS_DOWNLOAD_QUEUE";
 /** Jobs that may wait for one connection at once. */
 export const MAX_WAITING_PER_CONNECTION = 20;
+/** Jobs that may wait for one connection when queued in bulk (`upload_many_from_urls`, S-434). */
+export const MAX_WAITING_BULK = 1000;
 /** A `.running` older than this was left by a worker that stopped: it waits again. */
 export const STALE_RUNNING_MS = 30 * 60_000;
 /** How long a cron run keeps taking new jobs before leaving the rest to the next run. */
@@ -112,13 +114,16 @@ export class DownloadQueue {
   }
 
   /** Queues a job; answers its ID, or `undefined` when the connection already has too many waiting. */
-  async add(job: Omit<DownloadJob, "id" | "queuedAt">): Promise<string | undefined> {
+  async add(
+    job: Omit<DownloadJob, "id" | "queuedAt">,
+    max: number = MAX_WAITING_PER_CONNECTION,
+  ): Promise<string | undefined> {
     if (!UUID.test(job.grantId)) throw new Error("not a connection ID");
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
     const waiting = (await this.#entries()).filter(
       (e) => e.grantId === job.grantId && (e.kind === "job" || e.kind === "running"),
     );
-    if (waiting.length >= MAX_WAITING_PER_CONNECTION) return undefined;
+    if (waiting.length >= max) return undefined;
     const id = randomUUID();
     const whole: DownloadJob = { ...job, id, queuedAt: this.#clock() };
     const sealed = sealForConnection(

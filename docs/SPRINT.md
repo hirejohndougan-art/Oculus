@@ -579,3 +579,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | S-431 | J1 chat (2026-12-09) | Item page: Where and Topics in the About tab |
 | S-432 | J1 chat (2026-12-09) | Finding aid folded by series; picture toolbar under the picture; description and unit facts across the page |
 | S-433 | J1 chat (2026-12-09) | Search within one collection (search index learns each item's collection) |
+| S-434 | J1 chat (2026-12-09) | Bulk downloads for the connector; Omeka web copies for oversized masters |

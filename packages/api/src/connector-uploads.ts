@@ -53,7 +53,12 @@ import {
 } from "@oculus/db";
 import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
 import { outcome, type AssistantTool, type ToolOutcome } from "./assistant-tools.js";
-import type { DownloadJob, DownloadQueue, JobTarget } from "./download-queue.js";
+import {
+  MAX_WAITING_BULK,
+  type DownloadJob,
+  type DownloadQueue,
+  type JobTarget,
+} from "./download-queue.js";
 import { checkedUrl, DownloadError, startDownload, type RawGet } from "./public-download.js";
 import type { UpdateChecker } from "./update-github.js";
 import { readGitUpdateStatus, requestGitUpdateCheck } from "./update-git-status.js";
@@ -586,6 +591,112 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
         const target = targetOf(input, false);
         if (isRefusal(target)) return target;
         return queueDownload(service, context, target, input);
+      },
+    },
+    {
+      // S-434 (John, 2026-12-09): Omeka's web copies for the hundreds of
+      // scans whose masters are too large to show, in a few calls.
+      name: "upload_many_from_urls",
+      description:
+        "Adds files from public web addresses to digital asset records, up to 100 in one call, each as upload_from_url would (downloaded in the background, virus-scanned, nothing replaced). Each entry is { recordId, url, name? }; the asset's current version is read for you. Answers each entry's downloadId or why it was refused; download_status tells how each ends. Up to 1000 may wait at once.",
+      input_schema: {
+        type: "object",
+        properties: {
+          files: {
+            type: "array",
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              type: "object",
+              properties: {
+                recordId: RECORD_ID,
+                url: { type: "string", description: "The file's address." },
+                name: { type: "string", description: "The file's name in Oculus (optional)." },
+              },
+              required: ["recordId", "url"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["files"],
+        additionalProperties: false,
+      },
+      kind: "change",
+      // Only the count and hosts are logged, never an address.
+      summary: (input) => {
+        const files = Array.isArray(input.files) ? (input.files as unknown[]) : [];
+        const hosts = new Set(
+          files.map((f) =>
+            hostOf(typeof f === "object" && f !== null ? (f as Record<string, unknown>).url : ""),
+          ),
+        );
+        return { files: String(files.length), hosts: [...hosts].slice(0, 3).join(" ") };
+      },
+      run: async (service, context, input) => {
+        const files = Array.isArray(input.files) ? (input.files as unknown[]) : [];
+        if (files.length < 1 || files.length > 100) {
+          return refusedWith("invalid_files", "files holds 1 to 100 entries.");
+        }
+        const queue = deps.queue;
+        if (queue === undefined || deps.files === undefined) {
+          return refusedWith("unavailable", "Downloads aren't set up on this server.");
+        }
+        const grantId = context.sessionId;
+        if (typeof grantId !== "string") {
+          return refusedWith("unavailable", "Only the connector queues downloads.");
+        }
+        const results: { recordId: string; downloadId?: string; refused?: string }[] = [];
+        for (const raw of files) {
+          const entry =
+            typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+          const recordId = entry.recordId;
+          if (!isRecordId(recordId)) {
+            results.push({
+              recordId: typeof recordId === "string" ? recordId : "",
+              refused: "invalid_id",
+            });
+            continue;
+          }
+          try {
+            checkedUrl(entry.url);
+          } catch (error) {
+            results.push({
+              recordId,
+              refused: error instanceof DownloadError ? error.code : "bad_url",
+            });
+            continue;
+          }
+          const read = await service.readRecord(context, recordId);
+          if (!read.ok) {
+            results.push({ recordId, refused: read.issues[0]?.code ?? "refused" });
+            continue;
+          }
+          const target: Target = { kind: "record", recordId, version: read.value.version };
+          const may = await mayStore(service, context, target, undefined);
+          if (!may.ok) {
+            results.push({ recordId, refused: "not_permitted" });
+            continue;
+          }
+          const name = str(entry, "name");
+          const id = await queue.add(
+            { grantId, url: entry.url as string, ...(name === undefined ? {} : { name }), target },
+            MAX_WAITING_BULK,
+          );
+          results.push(
+            id === undefined
+              ? { recordId, refused: "too_many_waiting" }
+              : { recordId, downloadId: id },
+          );
+        }
+        if (deps.kick !== undefined) deps.kick();
+        return {
+          ok: true,
+          value: {
+            queued: results.filter((r) => r.downloadId !== undefined).length,
+            refused: results.filter((r) => r.refused !== undefined).length,
+            results,
+          },
+        };
       },
     },
     {

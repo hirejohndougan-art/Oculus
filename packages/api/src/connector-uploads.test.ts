@@ -507,6 +507,42 @@ describe("downloading from an address", () => {
     expect(JSON.stringify(actions.actions)).not.toContain("id=7");
   });
 
+  it("queues many downloads in one call, reading each asset's version (S-434)", async () => {
+    const c = await connect("build");
+    far["https://files.example/web-1.png"] = {
+      status: 200,
+      headers: { "content-type": "image/png", "content-length": String(PNG.length) },
+      body: PNG,
+    };
+    const one = await makeAs(w, w.a, w.a1, assetDraft("An invented bulk scan 1"));
+    const two = await makeAs(w, w.a, w.a1, assetDraft("An invented bulk scan 2"));
+    const done = await call(c.access, "upload_many_from_urls", {
+      files: [
+        { recordId: one, url: "https://files.example/web-1.png" },
+        { recordId: two, url: "https://files.example/web-1.png", name: "Invented web copy.png" },
+        { recordId: two, url: "http://192.168.1.10/x.png" },
+        { recordId: "not-an-id", url: "https://files.example/web-1.png" },
+      ],
+    });
+    expect(done.isError).toBe(false);
+    expect(done.value).toMatchObject({ queued: 2, refused: 2 });
+    const results = (done.value as { results: { downloadId?: string; refused?: string }[] })
+      .results;
+    expect(results[2]?.refused).toBe("not_public");
+    expect(results[3]?.refused).toBe("invalid_id");
+    for (const r of results.slice(0, 2)) {
+      let state: unknown;
+      for (let i = 0; i < 40; i += 1) {
+        state = (await call(c.access, "download_status", { downloadId: r.downloadId })).value;
+        if ((state as { state?: string }).state === "done") break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      expect(state).toMatchObject({ state: "done" });
+    }
+    expect(await fileCount(one)).toBe(1);
+    expect(await fileCount(two)).toBe(1);
+  });
+
   it("needs the files ability in the person's Claude level", async () => {
     const ctx = { organizationId: w.a, actor: actorOf(w.root) };
     ok(

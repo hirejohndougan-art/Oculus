@@ -517,3 +517,4 @@ Once the build is finished, bug, security and efficiency checks are done togethe
 - S-430 (J1 chat, 2026-12-09, J1-item-order): item page first block and side panel order; tests changed from expecting Download to expecting none.
 - S-431 (2026-12-09, J1 chat): Where and Topics in the About tab (`whereAndTopics` in public-item-parts.ts); check on a phone that the About tab reads well with them.
 - S-432 (2026-12-09, J1 chat): finding aid folded by series (`treeHtml`, `TREE_PREVIEW` 10, `TREE_PARTS` 150), picture toolbar under the picture (`.pic-bar`, uses `:has()`), description out of `.item-head` into `.item-story`, `.is-unit` page layout. No test yet for the "See every part" link with more than 10 parts.
+- S-434 (2026-12-09, J1 chat): `upload_many_from_urls` in connector-uploads.ts (reads each asset's version itself; `MAX_WAITING_BULK` 1000 in download-queue.ts).
