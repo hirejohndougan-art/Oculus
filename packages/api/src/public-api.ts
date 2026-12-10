@@ -258,8 +258,15 @@ export interface PublicImageService {
   readonly direct?: boolean;
 }
 
-/** The most images an item page shows (T-058d): the rest are download links only. */
-export const MAX_PAGE_IMAGES = 12;
+/**
+ * The most images an item page shows (T-058d): the rest are download links only.
+ * Raised from 12 to 100 (S-436, John 2026-12-10): items with many scans (a
+ * church's 50 photos, a 20-page set) showed only their first 12. Each image's
+ * service is read from its remembered header size, and every picture after the
+ * first is loaded lazily, so the cost stays small; the cap still guards an
+ * item with hundreds of files.
+ */
+export const MAX_PAGE_IMAGES = 100;
 
 /** The server-built pages these routes answer with when a page is asked for (T-080b, D-147). */
 export interface PublicPageHooks {

@@ -7,6 +7,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
 
+## 2026-12-10 00:40 CT · S-436, S-434 data (J1 chat)
+
+S-434's data work: a re-crawl of all 1,040 public DHS Archives records found the item page showed at most 12 pictures (`MAX_PAGE_IMAGES`), so most "missing" files were only past that limit (836 of them have a picture). 269 scans on 257 items really have none; 158 matched an Omeka web copy by identifier, file count and position and were queued with `upload_many_from_urls` (all accepted; the first checked shows its picture). The rest are listed in the project doc `claude/omeka-web-copies-handoff.md`. John (00:28): "Raise it": `MAX_PAGE_IMAGES` is now 100. Each image's service comes from its remembered header size and every picture after the first loads lazily.
+
 ## 2026-12-09 18:30 CT · S-434 (J1 chat)
 
 John (17:34 to 18:00): a picture on an item page looked like another item's; it was the back of the same print, shown alone because the front is the full master (93 MB, 15,637 x 12,778 px), past the 50-megapixel limit for a picture, so the page skipped it. A slow read of the live item pages (a quarter done) found 448 of 1,075 files not shown, 72 items with no picture at all: the masters uploaded 2026-12-08, where Omeka held smaller web copies (John: "we converted them to better formats for the internet"). His decision: use Omeka's copies. Built: connector tool `upload_many_from_urls` (up to 100 files a call, each asset's version read for it, up to 1000 waiting per connection), so Omeka's web copy can be attached to each of those scans; the master stays as the full-size download.
