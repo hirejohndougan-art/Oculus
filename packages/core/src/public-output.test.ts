@@ -788,8 +788,47 @@ describe("publicOutput: JSON-LD term ranges", () => {
       "isReplacedBy",
     ]) {
       expect(under("subjects", term), term).toEqual([lcsh, "Parks"]);
-      expect(under("website", term), term).toEqual({ "@id": "https://example.org/station" });
+      // Under subject, a labelled link is a heading: its label goes with it (D-413).
+      expect(under("website", term), term).toEqual(
+        term === "subject"
+          ? { "@id": "https://example.org/station", "rdfs:label": "More" }
+          : { "@id": "https://example.org/station" },
+      );
     }
+  });
+
+  it("puts a subject link's label in Dublin Core, and its URL elsewhere (D-413)", () => {
+    const heading = "http://id.loc.gov/authorities/subjects/sh85021808";
+    const item = record("object", "Graves", {
+      rights: { uri: CNE },
+      website: { url: heading, label: "Cemeteries--Texas" },
+    });
+    const asSubject = {
+      organizationId: ORG,
+      template: "out",
+      entries: [RIGHTS_ENTRY, { field: "website", term: "subject" }],
+    };
+    const o = ok(out(viewOf([item], item.id), [item.id], asSubject));
+    expect(o.dublinCore.subject).toEqual(["Cemeteries--Texas"]);
+    expect(o.oaiDcXml).toContain("<dc:subject>Cemeteries--Texas</dc:subject>");
+    expect(o.jsonLd["dcterms:subject"]).toEqual({
+      "@id": heading,
+      "rdfs:label": "Cemeteries--Texas",
+    });
+    // No label: the address, as before.
+    const bare = record("object", "Graves", { rights: { uri: CNE }, website: { url: heading } });
+    expect(ok(out(viewOf([bare], bare.id), [bare.id], asSubject)).dublinCore.subject).toEqual([
+      heading,
+    ]);
+    // Not under subject: the address, never the label.
+    const asRelation = {
+      organizationId: ORG,
+      template: "out",
+      entries: [RIGHTS_ENTRY, { field: "website", term: "relation" }],
+    };
+    expect(ok(out(viewOf([item], item.id), [item.id], asRelation)).dublinCore.relation).toEqual([
+      heading,
+    ]);
   });
 
   it("only ever uses its fixed keys in value nodes", () => {

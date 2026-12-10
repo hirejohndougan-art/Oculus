@@ -674,7 +674,14 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     if (value === undefined) {
       fail(["fields", field], "unreadable", "The public view could not be read.");
     }
-    const values = valuesOf(value, def, { baseUrl, published, budget, linkable, placeShows });
+    const values = valuesOf(value, def, {
+      baseUrl,
+      published,
+      budget,
+      linkable,
+      placeShows,
+      labelLinks: term === "subject",
+    });
     // Every record link that may not be named was left out (D-045).
     if (values.length === 0) continue;
     const list = terms.get(term);
@@ -1313,6 +1320,12 @@ interface Context {
   readonly linkable: (def: FieldDefinition, id: RecordId) => boolean;
   /** False for a place value whose place record can't be vouched for (D-048). */
   readonly placeShows: (place: JsonValue) => boolean;
+  /**
+   * True when the field is published as `subject`: a link there goes out
+   * with its label as the words, its URL as the IRI (D-413), so a Library of
+   * Congress heading reads "Cemeteries--Texas", not its address.
+   */
+  readonly labelLinks?: boolean;
 }
 
 function valuesOf(value: JsonValue, def: FieldDefinition, ctx: Context): OutValue[] {
@@ -1402,6 +1415,10 @@ function valueOf(
       if (label !== undefined && typeof label !== "string") return invalid();
       const url = optionalIri(link.get("url"), invalid);
       if (url === undefined) return invalid();
+      // Under `subject`, a labelled link is a heading: its label is the
+      // words people read, its URL the IRI (D-413). Elsewhere, the URL.
+      const words = typeof label === "string" ? label.trim() : "";
+      if (ctx.labelLinks === true && words !== "") return outValue(words, url, true);
       return outValue(url, url);
     }
     case "rights": {

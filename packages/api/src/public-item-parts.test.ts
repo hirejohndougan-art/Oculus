@@ -58,4 +58,9 @@ describe("Topics are words, not web addresses (S-432)", () => {
     expect(about).toContain(">Roads</a>");
     expect(about).not.toContain("id.loc.gov");
   });
+
+  it("shows a heading's label once when a local subject has the same words (D-413)", () => {
+    const dc = { subject: ["Portraits", "Railroads--History", "portraits", " Portraits "] };
+    expect(readableSubjects(dc)).toEqual(["Portraits", "Railroads--History"]);
+  });
 });

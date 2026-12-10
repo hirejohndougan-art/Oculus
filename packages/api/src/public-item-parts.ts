@@ -401,7 +401,17 @@ function fieldList(dc: Values, terms: readonly string[], extra: SafeHtml[] = [])
  * (John, 2026-12-09 17:09, S-432).
  */
 export function readableSubjects(dc: Values): string[] {
-  return valuesOf(dc, "subject").filter((s) => !/^https?:\/\//i.test(s.trim()));
+  // A heading's label and a local subject with the same words show once
+  // (D-413: headings now come out as their labels).
+  const seen = new Set<string>();
+  return valuesOf(dc, "subject").filter((s) => {
+    const words = s.trim();
+    if (/^https?:\/\//i.test(words)) return false;
+    const key = words.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
