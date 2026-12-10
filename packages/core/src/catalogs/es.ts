@@ -10,6 +10,7 @@ import type { MessageCatalog } from "../messages.js";
 export const ES: MessageCatalog = Object.freeze({
   // The public pages' words (T-139c).
   "public.in_person": "Disponible para consulta en persona",
+  "public.menu": "Menú",
   "public.skip": "Saltar al contenido principal",
   "public.not_found.title": "Página no encontrada",
   "public.not_found.text":

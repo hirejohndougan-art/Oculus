@@ -8,6 +8,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
 
+
+## 2026-12-10 14:25 CT · S-437 (J1 chat)
+
+John (14:11): "The front facing public site, it needs a mobile menu." Below 48rem the main menu now folds behind a "Menu" button (three lines) beside the site's name and opens as a full-width list with 44-pixel rows. It is a checkbox and its label, so it works on every page with no script; keyboard focus shows on the button. Checked in a phone-sized and a desktop-sized browser (desktop unchanged).
+
 ## 2026-12-10 12:55 CT · S-436 (J1 chat)
 
 John (12:44): "the banner on the home page, can you put that on all pages across the site". The falling-icons banner above the header is now on every public page (a page can still pass `banner: false`); before, only the home page had it.

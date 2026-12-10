@@ -466,6 +466,7 @@ export const EN: MessageCatalog = Object.freeze({
   "frame.second_step_alert":
     'Someone typed wrong two-step codes for your account {recent, plural, one {once} other {# times}} in the last 30 days{last}. If it wasn\'t you, your password may be known to someone else: sign out, choose a new password with "Forgot your password?" and tell your system manager.',
   "frame.second_step_alert_last": " (last {when})",
+  "public.menu": "Menu",
   "public.skip": "Skip to the main content",
   "public.not_found.title": "Page not found",
   "public.not_found.text":

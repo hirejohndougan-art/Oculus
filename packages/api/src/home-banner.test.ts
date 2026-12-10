@@ -48,4 +48,17 @@ describe("the home page's banner of falling icons (John, 2026-12-07)", () => {
     ).not.toContain("home-banner");
     expect(siteCss(look)).toContain(".home-banner{");
   });
+
+  it("has a phone menu: a Menu button before the main menu, folded below 48rem (S-437)", () => {
+    const look: Look = { ...DEFAULT_LOOK, siteName: "Invented Archive", logo: undefined };
+    const page = layout(look, { title: "About", main: html`<p>x</p>` }).toString();
+    const toggle = page.indexOf('<input type="checkbox" id="menu-toggle" class="menu-toggle" />');
+    expect(toggle).toBeGreaterThan(0);
+    expect(page.indexOf('for="menu-toggle"')).toBeGreaterThan(toggle);
+    expect(page.indexOf('aria-label="Main"')).toBeGreaterThan(toggle);
+    expect(page).toContain("<span>Menu</span>");
+    const css = siteCss(look);
+    expect(css).toContain(".menu-toggle:checked~.site-nav{display:block}");
+    expect(css).toContain(".menu-toggle,.menu-button{display:none}");
+  });
 });

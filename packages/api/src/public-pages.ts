@@ -992,6 +992,10 @@ export function siteCss(look: Look): string {
           "@media (min-width:48rem){.site-header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.site-header .site-brand{grid-column:1;justify-self:start}.site-header .site-nav{grid-column:2}.site-header .site-blocks{grid-column:1/-1}}",
         ]
       : []),
+    // The phone menu (S-437): below 48rem the main menu folds behind a
+    // "Menu" button beside the site's name and opens as a list.
+    ".menu-toggle,.menu-button{display:none}",
+    `@media (max-width:47.99rem){.site-header{position:relative;flex-wrap:wrap;justify-content:space-between;text-align:left}.menu-toggle{display:block;position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}.menu-button{display:inline-flex;align-items:center;gap:${unit(0.4)};min-height:44px;padding:0 ${unit(0.75)};margin-left:auto;border:1px solid currentColor;border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.headerText)};font-weight:700;cursor:pointer;user-select:none}.menu-button svg{display:block}.menu-toggle:focus-visible+.menu-button{outline:3px solid ${color(c.accent)};outline-offset:2px}.site-header .site-nav{display:none;flex-basis:100%;text-align:left}.menu-toggle:checked~.site-nav{display:block}.site-header .site-nav ul{flex-direction:column;flex-wrap:nowrap;gap:0;justify-content:flex-start}.site-header .site-nav a{display:block;padding:${unit(0.7)} 0;border-top:1px solid ${color(c.border)}}}`,
     // The search's two views, fine-tuning, chips and help notes (S-203), and the item page's facts and tabs (S-204).
     ...searchAndItemCss({
       color: (v) => color(v),
@@ -1053,6 +1057,18 @@ export interface SharedImage {
   readonly height: number;
   readonly alt: string;
 }
+
+/** Three lines, the phone menu's button (S-437). */
+const MENU_ICON = html`<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 24 24"
+  width="22"
+  height="22"
+  aria-hidden="true"
+  focusable="false"
+>
+  <path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+</svg>`;
 
 /** A whole page on the site's layout. */
 export function layout(
@@ -1154,6 +1170,15 @@ export function layout(
         <div class="site-shell">
           <header class="site-header" role="banner">
             <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
+            >${
+              // The phone menu (John, 2026-12-10, S-437): a "Menu" button
+              // that opens the main menu. A checkbox and its label, so it
+              // works with no script on every page.
+              ""
+            }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+              for="menu-toggle"
+              class="menu-button"
+              >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
             >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
             ${blocksHtml(look.headerFooter?.header)}
           </header>
