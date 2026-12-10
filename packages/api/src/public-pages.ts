@@ -1081,7 +1081,11 @@ export function layout(
     readonly skip?: string;
     /** "Powered by Oculus" in that language (T-108). */
     readonly poweredBy?: string;
-    /** The home page's banner of falling icons above the header (John, 2026-12-07). */
+    /**
+     * The banner of falling icons above the header (John, 2026-12-07): on
+     * every page since 2026-12-10 ("put that on all pages across the site");
+     * `false` leaves it out.
+     */
     readonly banner?: boolean;
   },
 ): SafeHtml {
@@ -1141,7 +1145,7 @@ export function layout(
               </aside>`
         }
         ${
-          page.banner === true
+          page.banner !== false
             ? html`<div class="home-banner" aria-hidden="true">
                 ${homeBannerIcons().map((id) => html`<span>${artifactIconHtml(id)}</span>`)}
               </div>`
@@ -1711,8 +1715,6 @@ export function sitePage(
       title: page.title,
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
-      // A live page at the site's home has the banner too (John, 2026-12-07).
-      banner: page.address === "/",
     }),
     {
       editPageId: page.id,

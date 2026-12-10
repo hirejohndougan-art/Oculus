@@ -1364,7 +1364,9 @@ describe("map blocks on the public host (T-086b1)", () => {
       ),
     );
     const off = await get("/where", BROWSER);
-    expect(off.body).not.toContain("<svg");
+    // No map drawing; the banner's icons above the header (every page since
+    // 2026-12-10) are not the map.
+    expect(off.body.slice(off.body.indexOf("<main"))).not.toContain("<svg");
     expect(off.body).toContain(`href="/records/${depot}"`);
     expect(String(off.headers["content-security-policy"])).toContain("img-src 'self';");
     expect(off.headers["referrer-policy"]).toBe("no-referrer");

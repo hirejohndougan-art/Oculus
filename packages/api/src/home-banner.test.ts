@@ -32,7 +32,7 @@ describe("the home page's banner of falling icons (John, 2026-12-07)", () => {
     expect(css).toContain("@keyframes home-fall");
   });
 
-  it("is drawn above the header on the home page only, hidden from screen readers, no inline styles", () => {
+  it("is drawn above the header on every page, hidden from screen readers, no inline styles", () => {
     const look: Look = { ...DEFAULT_LOOK, siteName: "Invented Archive", logo: undefined };
     const home = defaultHomePage(look).body;
     const banner = home.indexOf('<div class="home-banner" aria-hidden="true">');
@@ -41,7 +41,11 @@ describe("the home page's banner of falling icons (John, 2026-12-07)", () => {
     expect((home.match(/<svg /g) ?? []).length).toBeGreaterThanOrEqual(HOME_BANNER_ICONS);
     expect(home).not.toMatch(/\sstyle=/);
     const other = layout(look, { title: "About", main: html`<p>x</p>` }).toString();
-    expect(other).not.toContain("home-banner");
+    // Every page since 2026-12-10 (John), unless a page asks for none.
+    expect(other).toContain('<div class="home-banner" aria-hidden="true">');
+    expect(
+      layout(look, { title: "About", main: html`<p>x</p>`, banner: false }).toString(),
+    ).not.toContain("home-banner");
     expect(siteCss(look)).toContain(".home-banner{");
   });
 });

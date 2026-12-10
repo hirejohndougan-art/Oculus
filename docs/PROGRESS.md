@@ -7,6 +7,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
 
+
+## 2026-12-10 12:55 CT · S-436 (J1 chat)
+
+John (12:44): "the banner on the home page, can you put that on all pages across the site". The falling-icons banner above the header is now on every public page (a page can still pass `banner: false`); before, only the home page had it.
+
 ## 2026-12-10 00:40 CT · S-436, S-434 data (J1 chat)
 
 S-434's data work: a re-crawl of all 1,040 public DHS Archives records found the item page showed at most 12 pictures (`MAX_PAGE_IMAGES`), so most "missing" files were only past that limit (836 of them have a picture). 269 scans on 257 items really have none; 158 matched an Omeka web copy by identifier, file count and position and were queued with `upload_many_from_urls` (all accepted; the first checked shows its picture). The rest are listed in the project doc `claude/omeka-web-copies-handoff.md`. John (00:28): "Raise it": `MAX_PAGE_IMAGES` is now 100. Each image's service comes from its remembered header size and every picture after the first loads lazily.
