@@ -989,6 +989,15 @@ describe("a unit's parts as catalogue entries (S-427)", () => {
     expect(img.statusCode).toBe(200);
   });
 
+  it("draws the banner's icons on every page, not only the home page (S-436)", async () => {
+    const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    const at = r.body.indexOf('class="home-banner"');
+    expect(at).toBeGreaterThan(0);
+    const banner = r.body.slice(at, r.body.indexOf("</div>", at));
+    expect(banner).toMatch(/<svg [^>]*>\s*<[a-z]/);
+  });
+
   it("shows the finding aid's series folded, its parts as compact rows without pictures (S-432)", async () => {
     const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
     expect(r.statusCode).toBe(200);

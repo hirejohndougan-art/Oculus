@@ -137,10 +137,12 @@ import {
   sendFileStream,
   type FileReply,
 } from "./file-replies.js";
+import { loadArtifactIconDrawings } from "@oculus/core";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
 import {
   isPageReply,
+  wantsPage,
   isScriptAsset,
   pageBodyWith,
   pageSecurityHeaders,
@@ -949,6 +951,19 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       else usualLimit(request, reply);
     }
     done(refusal);
+  });
+
+  // Every public page has the banner of falling icons above its header
+  // (John, 2026-12-10, S-436): the icons' drawings (S-243, a module of their
+  // own) load before any page a browser asks for is drawn, once a process.
+  app.addHook("preHandler", async (request) => {
+    if (
+      !onAdminOrigin(request) &&
+      !isApiPath(pathOf(request.raw.url ?? "")) &&
+      wantsPage(request.headers.accept)
+    ) {
+      await loadArtifactIconDrawings();
+    }
   });
 
   // A public host's gate (T-080f3, D-152): before every route and the

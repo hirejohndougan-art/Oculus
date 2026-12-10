@@ -9,6 +9,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
 
+
+## 2026-12-10 14:50 CT · S-436 fix (J1 chat)
+
+John (14:31): "The animation is not on every page." The banner was on every page but drew empty icons off the home page: the icons' drawings (S-243, their own module) loaded only for the home page. A server preHandler now loads them once a process before any page a browser asks for (not the API, not the admin origin). One-request start-up unchanged (330 of 330).
+
 ## 2026-12-10 14:25 CT · S-437 (J1 chat)
 
 John (14:11): "The front facing public site, it needs a mobile menu." Below 48rem the main menu now folds behind a "Menu" button (three lines) beside the site's name and opens as a full-width list with 44-pixel rows. It is a checkbox and its label, so it works on every page with no script; keyboard focus shows on the button. Checked in a phone-sized and a desktop-sized browser (desktop unchanged).
