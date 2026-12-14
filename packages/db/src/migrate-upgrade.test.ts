@@ -224,6 +224,10 @@ const COVERED = [
   // marks to organizations, NULL for every stored row, with checks that
   // pass NULL: the seed's organizations keep.
   "0528_organization_setup.sql",
+  // 0479 (T-170c2a, N7) widens insurance_policies' check to allow loans: the
+  // table is 0478's, after the seed's schema, so the seed holds no rows of it,
+  // and every row the narrower check let in passes the wider one.
+  "0479_policy_loans.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

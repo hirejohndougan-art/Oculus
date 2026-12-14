@@ -29,6 +29,7 @@
  */
 import { RecordEvents } from "../events/RecordEvents";
 import { TargetAssessments } from "../assessments/Assessments";
+import { RecordConservationLazy } from "../conservation/lazy";
 import { RecordExhibitions } from "../exhibitions/Exhibitions";
 import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
@@ -1412,6 +1413,19 @@ function Editor(props: EditorProps) {
             recordId={reply.record.id}
             canAdd={can.edit}
             userId={props.userId}
+          />
+        ) : null}
+
+        {/* Its treatments, valuations and policies (T-170d1): each panel only when the server answers. */}
+        {reply !== undefined &&
+        (reply.record.kind === "object" || reply.record.kind === "archival_unit") ? (
+          <RecordConservationLazy
+            key={`conservation-${reply.record.id}`}
+            recordId={reply.record.id}
+            canEdit={can.edit}
+            canPublish={can.publish}
+            userId={props.userId}
+            siteId={props.siteId}
           />
         ) : null}
 
