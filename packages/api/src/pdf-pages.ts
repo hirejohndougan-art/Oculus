@@ -67,7 +67,10 @@ export async function readPdfPages(
       if (rss() - start > memoryMb * 1024 * 1024) finish({ ok: false, code: "too_large" });
     }, 250);
     worker.once("message", (value: PdfAnswer) => {
-      finish(value);
+      // A read that finished between two watches is checked once more, so
+      // one over the memory cap is refused however fast it was (M3).
+      if (rss() - start > memoryMb * 1024 * 1024) finish({ ok: false, code: "too_large" });
+      else finish(value);
     });
     worker.once("error", (error: unknown) => {
       // The heap cap reached: the file asked for too much.
