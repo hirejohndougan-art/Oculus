@@ -239,13 +239,25 @@ export async function insertStoredFile(tx: Queryable, file: NewStoredFile): Prom
     throw new TypeError("Not a media type.");
   }
   if (!isActorId(file.createdBy)) throw new TypeError("Not an actor.");
+  // A page image (any image but SVG) or a PDF wants its text read (T-117b,
+  // D-401): noted in the same statement, a note already there kept. Done
+  // here, the table's one writer, since 0540 dropped 0435's trigger (D-550).
   const rows = await tx.rows<FileRow>(sql`
-    INSERT INTO public.stored_files AS f (organization_id, id, record_id, sha256, byte_size,
-      media_type, claimed_type, original_name, created_by, created_at)
-    VALUES (${file.organizationId}::uuid, ${file.id}::uuid, ${file.recordId}::uuid, ${file.sha256},
-      ${file.size}::bigint, ${file.mediaType}, ${file.claimedType}, ${file.name}, ${file.createdBy},
-      ${file.createdAt}::timestamptz)
-    RETURNING ${COLUMNS}`);
+    WITH f AS (
+      INSERT INTO public.stored_files (organization_id, id, record_id, sha256, byte_size,
+        media_type, claimed_type, original_name, created_by, created_at)
+      VALUES (${file.organizationId}::uuid, ${file.id}::uuid, ${file.recordId}::uuid,
+        ${file.sha256}, ${file.size}::bigint, ${file.mediaType}, ${file.claimedType}, ${file.name},
+        ${file.createdBy}, ${file.createdAt}::timestamptz)
+      RETURNING *
+    ), noted AS (
+      INSERT INTO public.file_text_wanted (organization_id, file_id, requested_by)
+      SELECT organization_id, id, 'system:ocr' FROM f
+      WHERE (media_type LIKE 'image/%' AND media_type <> 'image/svg+xml')
+        OR media_type = 'application/pdf'
+      ON CONFLICT DO NOTHING
+    )
+    SELECT ${COLUMNS} FROM f`);
   const row = rows[0];
   if (row === undefined) throw new Error("The stored file wasn't inserted.");
   return fromRow(row);
