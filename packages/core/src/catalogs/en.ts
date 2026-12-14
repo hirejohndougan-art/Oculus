@@ -498,6 +498,7 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.code.cancel": "Cancel and sign in again",
   "frame.nav.items": "Item records",
   "frame.nav.shared": "Shared with this site",
+  "frame.nav.showings": "Shown across sites",
   "frame.nav.collections": "Collections",
   "frame.nav.authorities": "Authorities",
   "frame.nav.reports": "Reports",
@@ -644,4 +645,71 @@ export const EN: MessageCatalog = Object.freeze({
     "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
   "templates.public_opt_in.off":
     "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // A site's records shown on its organization's other sites, and theirs shown here (S-231, D-288).
+  "showings.title": "Shown across sites",
+  "showings.lead":
+    "Published records of this organization can show on more than one of its sites. Here are {site}'s records shown on other sites, and other sites' records shown on {site}.",
+  "showings.loading": "Loading the records shown across sites…",
+  "showings.not_available":
+    "Only people who manage or publish the whole of this site, and can see its whole catalog, see these lists.",
+  "showings.load_failed": "The lists couldn't be loaded. {problem}",
+  "showings.load_again": "Load the lists again",
+  "showings.here.title": "Shown here from other sites",
+  "showings.here.lead":
+    "These records belong to other sites. {site}'s visitors see them as their home site's visitors do. Stopping one takes it off this site only.",
+  "showings.here.none": "No other site's records are shown on this site.",
+  "showings.here.caption": "Other sites' records shown on this site",
+  "showings.elsewhere.title": "This site's records shown elsewhere",
+  "showings.elsewhere.lead":
+    "Their publishers chose to show them on other sites too. To change where one shows, open it and use Show on these sites.",
+  "showings.elsewhere.none": "None of this site's records are shown on other sites.",
+  "showings.elsewhere.caption": "This site's records shown on other sites",
+  "showings.column.title": "Title",
+  "showings.column.home": "Home site",
+  "showings.column.on": "Shown on",
+  "showings.column.since": "Since",
+  "showings.column.actions": "Actions",
+  "showings.more":
+    "Only the newest {count} of each list are shown. Open a record to see every site it shows on.",
+  "showings.stop": "Stop showing {title}",
+  "showings.confirm.title": "Stop showing this record here?",
+  "showings.confirm.body":
+    "{title} stops showing on {site}. Its home site, {home}, keeps it; its publishers can show it here again.",
+  "showings.confirm.yes": "Stop showing",
+  "showings.stopped": "{title} no longer shows on this site.",
+  "showings.already_gone": "That record wasn't shown here any more.",
+  // The install's portal page (T-161b, D-489).
+  "public.portal.title": "Search every collection",
+  "public.portal.title_page": "Search every collection, page {page}",
+  "public.portal.lead":
+    "Published records from the organizations on this portal. Each result opens on its own organization's site.",
+  "public.portal.label": "Search all the collections",
+  "public.portal.none": "Nothing found. Try other words.",
+  "public.portal.no_more": "There are no more results.",
+  "public.portal.untitled": "Untitled",
+  "public.portal.held_by": "{site}, {organization}",
+  "public.portal.previous": "Previous results",
+  "public.portal.next": "More results",
+  // System settings › Portal (T-161b, D-489).
+  "settings.tab.portal": "Portal",
+  "portal.settings.title": "Portal",
+  "portal.settings.lead":
+    "If this install serves a portal for several organizations, it searches the published records of the sites put in it here, names this organization and the site beside each, and links each record to its own site. Only what the site already shows the public is ever listed.",
+  "portal.settings.reauth": "To change which sites are in the portal",
+  "portal.settings.loading": "Loading the sites…",
+  "portal.settings.load_failed": "The sites couldn't be loaded. {problem}",
+  "portal.settings.caption": "This organization's sites and the portal",
+  "portal.settings.column.site": "Site",
+  "portal.settings.column.state": "In the portal",
+  "portal.settings.column.actions": "Actions",
+  "portal.settings.in": "Yes, since {since}",
+  "portal.settings.out": "No",
+  "portal.settings.join": "Put {site} in the portal",
+  "portal.settings.leave": "Take {site} out of the portal",
+  "portal.settings.confirm.title": "Put this site in the portal?",
+  "portal.settings.confirm.body":
+    "The portal will search {site}'s published records and show this organization's and the site's names beside them. You can take it out at any time.",
+  "portal.settings.confirm.yes": "Put it in",
+  "portal.settings.joined": "{site} is in the portal.",
+  "portal.settings.left": "{site} is no longer in the portal.",
 });

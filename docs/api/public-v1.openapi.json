@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Oculus public API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "summary": "Read-only access to what an Oculus public site publishes.",
     "description": "Every route here answers on a public site's own host (an Oculus install's `OCULUS_PUBLIC_SITES`), reads only through the public reader, and shows only what that site publishes: never a draft, a staff-only field, or anything public output holds back. Everything a visitor could tell apart answers the same `404 not_found` as an unknown path (an unpublished, held-back, other site's or missing record alike). Each client address has per-minute limits (`429` with `Retry-After`), and busy or slow reads answer `503` with `Retry-After`. No route here changes anything, and none needs a key. Staff routes (`/api/...` on the admin's host) are not part of this reference. Versioning: this document's major version changes only when a route or a field is removed or changes meaning (D-346). An optional read-only API key (D-350), sent as `X-Oculus-Api-Key`, makes the record, file and IIIF routes count requests per key instead of per address; a key that isn't valid for the site's organization is `401`.",
     "license": {
@@ -724,6 +724,93 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SubjectCounts"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/portal.json": {
+      "get": {
+        "operationId": "portalSearch",
+        "summary": "Search the install's portal: the published records of the sites organizations put in it (T-161). Answered on the portal site's host only.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Words to look for, at most 200 characters; none lists records by title.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "The page, from 1 (20 results a page, at most 1,000 results in all).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,2}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of results. Each is read through its own site's public output: its title, its public address on its own site, and the organization and site that hold it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["q", "page", "results", "more"],
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "more": {
+                      "type": "boolean"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "title", "url", "organization", "site"],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "organization": {
+                            "type": "string"
+                          },
+                          "site": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }

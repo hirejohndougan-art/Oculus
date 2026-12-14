@@ -58,6 +58,7 @@ import {
   SiteRapidEntry,
   SiteReview,
   SiteShared,
+  SiteShowings,
   SiteSharedItem,
 } from "./frame/SiteHome";
 import { AccessionList } from "./accessions/AccessionList";
@@ -98,6 +99,7 @@ import { Backups } from "./settings/Backups";
 import { Code } from "./screens/Code";
 import { MapSettings } from "./settings/MapSettings";
 import { ApiKeys } from "./settings/ApiKeys";
+import { PortalSettings } from "./settings/PortalSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
@@ -248,6 +250,8 @@ export const ROUTES: RouteObject[] = [
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
+          // Records shown across the organization's sites (S-231, D-288).
+          { path: "sites/:siteId/showings", element: <SiteShowings /> },
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
@@ -362,6 +366,8 @@ export const ROUTES: RouteObject[] = [
               { path: "maps", element: <MapSettings /> },
               // Read-only API keys (T-162b2, D-350).
               { path: "api-keys", element: <ApiKeys /> },
+              // Which sites are in the install's portal (T-161b, D-489).
+              { path: "portal", element: <PortalSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).

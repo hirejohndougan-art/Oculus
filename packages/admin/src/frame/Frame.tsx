@@ -369,6 +369,12 @@ export function Frame() {
                 {t("frame.nav.shared")}
               </NavLink>
             </li>
+            <li>
+              <NavLink className={styles.navLink} to={`/sites/${here.siteId}/showings`}>
+                <NavIcon id="compass" />
+                {t("frame.nav.showings")}
+              </NavLink>
+            </li>
             {abilities.data?.view === false ? null : (
               <>
                 {/* The site's fonds and collections and their trees (S-310). */}

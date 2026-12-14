@@ -1046,3 +1046,51 @@ export async function sortableFieldsOf(
       ),
   );
 }
+
+/** A portal search's candidate (T-161, D-489): a record and the member site it shows on. */
+export interface PortalCandidate {
+  readonly organizationId: string;
+  readonly siteId: string;
+  readonly recordId: string;
+}
+
+/**
+ * Up to `limit` (1 to 100) candidates for the install's portal (T-161,
+ * D-489): records the sites in the portal (`portal_sites`) showed at the
+ * last pass whose public words match `query`, best match first (ties by
+ * record and site); with no words, by title. Skipping `offset` (0 to
+ * `MAX_PUBLIC_SEARCH_OFFSET`). Candidates only, read on the staff
+ * connection as a site's search is: the caller reads every one again
+ * through the public reader, for its own site, before showing anything.
+ */
+export async function searchPortal(
+  db: Database,
+  query: SearchQuery,
+  options: { readonly limit: number; readonly offset: number; readonly timeLimitMs?: number },
+): Promise<PortalCandidate[]> {
+  checkQuery(query);
+  const { limit, offset } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_PUBLIC_SEARCH_OFFSET) bad();
+  const limitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
+  const words = tsQueryOf(query);
+  const order =
+    words === undefined
+      ? sql`d.sort_title ASC NULLS LAST, d.record_id, d.site_id`
+      : sql`pg_catalog.ts_rank(d.document, ${words}) DESC, d.record_id, d.site_id`;
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ org: string; site: string; id: string }>(sql`
+      SELECT d.organization_id::text AS org, d.site_id::text AS site, d.record_id::text AS id
+      FROM public.public_search_documents d
+      JOIN public.portal_sites p
+        ON p.organization_id = d.organization_id AND p.site_id = d.site_id
+      ${words === undefined ? sql`` : sql`WHERE d.document @@ ${words}`}
+      ORDER BY ${order}
+      LIMIT ${limit} OFFSET ${offset}`);
+    return rows.map((r) => ({ organizationId: r.org, siteId: r.site, recordId: r.id }));
+  });
+}

@@ -220,6 +220,7 @@ import {
   SITE_MEDIA_MAX_BYTES,
   type FullSession,
   type Queryable,
+  type SecretKeyring,
 } from "@oculus/db";
 import {
   contextFromSession,
@@ -415,6 +416,23 @@ export const SYNC_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/sync/records/:id", machine: true },
 ] as const);
 
+/** Sync keys and links to other installs (T-162c3, D-488), loaded on first use. */
+export const SYNC_LINK_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/sync-keys" },
+  { method: "POST", path: "/api/system/sync-keys" },
+  { method: "POST", path: "/api/system/sync-keys/:id/revoke" },
+  { method: "GET", path: "/api/system/sync-links" },
+  { method: "POST", path: "/api/system/sync-links" },
+  { method: "POST", path: "/api/system/sync-links/:id" },
+  { method: "POST", path: "/api/system/sync-links/:id/remove" },
+] as const);
+
+/** Which of an organization's sites are in the install's portal (T-161, D-489), loaded on first use. */
+export const PORTAL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/portal" },
+  { method: "POST", path: "/api/system/portal/sites/:id" },
+] as const);
+
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/api-keys" },
@@ -560,6 +578,14 @@ export interface StaffApiOptions {
   readonly editor?: EditorPassOptions;
   /** The Claude connection (T-107a, D-210): the keyring that seals its key. */
   readonly assistant?: AssistantApiOptions;
+  /**
+   * Syncs with other installs (T-162c3, D-488): the keyring that seals the
+   * other install's key, and the settings naming the hosts a run may reach.
+   */
+  readonly syncLinks?: {
+    readonly keyring?: SecretKeyring;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  };
   /** Problems Oculus finds in itself (T-107d, D-212). */
   readonly problems?: ProblemsApiOptions;
   /** The Claude connector (T-128, D-240): the admin's origin and Oculus's version. */
@@ -3268,6 +3294,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Reading a set for sync (T-162c2b1, D-361): a sync key only.
     ...lazyRoutes(SYNC_ROUTES, async () =>
       (await import("./sync-api.js")).syncApiRoutes({ db, service, log, limiter }),
+    ),
+    // Sync keys and links to other installs (T-162c3, D-488): system managers only.
+    ...lazyRoutes(SYNC_LINK_ROUTES, async () =>
+      (await import("./sync-links-api.js")).syncLinkApiRoutes({
+        service,
+        log,
+        signedIn,
+        ...(options.syncLinks?.keyring === undefined ? {} : { keyring: options.syncLinks.keyring }),
+        ...(options.syncLinks?.env === undefined ? {} : { env: options.syncLinks.env }),
+      }),
+    ),
+    // The install's portal (T-161, D-489): system managers only.
+    ...lazyRoutes(PORTAL_ROUTES, async () =>
+      (await import("./portal-api.js")).portalApiRoutes({ service, log, signedIn }),
     ),
     // Read-only API keys (T-162b1, D-350): system managers only.
     ...lazyRoutes(API_KEY_ROUTES, async () =>

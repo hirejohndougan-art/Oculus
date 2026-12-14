@@ -24,6 +24,9 @@ function bad(): never {
 /**
  * The published digital assets on the site that represent `recordId`, in
  * title order (so "-1" to "-6" read in order), then by when they were made.
+ * "On the site" is `record_public_on_site`: the site's own scans, and since
+ * S-230 (D-486) the scans that ride along with an item shown there from
+ * another site of the organization (or a scan shown there itself).
  */
 export async function listScanCandidates(
   db: Queryable,
@@ -40,8 +43,7 @@ export async function listScanCandidates(
     WHERE r.organization_id = ${organizationId}::uuid
       AND r.represents_id = ${recordId}::uuid
       AND r.kind = 'digital_asset'
-      AND r.workflow_state = 'published'
-      AND r.site_id = ${siteId}::uuid
+      AND public.record_public_on_site(r, ${siteId}::uuid)
     ORDER BY r.title COLLATE "C", r.created_at, r.id
     LIMIT ${limit}`);
   return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));
@@ -68,8 +70,7 @@ export async function listFirstScanCandidates(
     WHERE r.organization_id = ${organizationId}::uuid
       AND r.represents_id = ANY(${wanted}::uuid[])
       AND r.kind = 'digital_asset'
-      AND r.workflow_state = 'published'
-      AND r.site_id = ${siteId}::uuid
+      AND public.record_public_on_site(r, ${siteId}::uuid)
     ORDER BY r.represents_id, r.title COLLATE "C", r.created_at, r.id`);
   const found = new Map<RecordId, RecordId>();
   for (const row of rows) {

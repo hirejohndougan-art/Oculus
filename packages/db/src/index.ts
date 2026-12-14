@@ -138,6 +138,7 @@ export {
   MAX_RANGE_FIELDS,
   sortableFieldsOf,
   publicSearchDocument,
+  searchPortal,
   searchShownOnSite,
   writePublicSearchDocuments,
   FACET_VALUES_SHOWN,
@@ -153,6 +154,7 @@ export {
 } from "./public-search.js";
 export type {
   FacetCount,
+  PortalCandidate,
   PublicSearchDocument,
   PublicSearchFilters,
   SearchFacets,
@@ -1142,10 +1144,13 @@ export {
   SHOWING_HOME_SITE,
   SHOWING_NOT_PUBLISHED,
   deleteShowing,
+  heldShowings,
   insertShowing,
+  restoreHeldShowings,
   showingsOfRecord,
   showingsOfSite,
   sitesOfOrganization,
+  type HeldShowing,
   type SiteShowingEntry,
   type StoredShowing,
 } from "./record-site-showings.js";

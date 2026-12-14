@@ -980,3 +980,147 @@ describe("the access-holds pass (T-034f)", () => {
     expect(await stateOf(second, second.vase.id)).toBe("withdrawn");
   });
 });
+
+// S-232 (D-487, 0493): the other sites a record shows on (D-288) come back
+// when the pass publishes again what it withdrew, never after a person's
+// withdrawal; and a row always names the home site it was chosen from.
+describe("the access-holds pass and showings on other sites (S-232)", () => {
+  async function shownOn(w: World, id: RecordId): Promise<string[]> {
+    const rows = await s.owner.rows<{ site: string }>(sql`
+      SELECT site_id::text AS site FROM public.record_site_showings
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${id}::uuid ORDER BY site_id`);
+    return rows.map((r) => r.site);
+  }
+  async function publicOn(w: World, id: RecordId, site: string): Promise<boolean | undefined> {
+    const [row] = await s.owner.rows<{ yes: boolean }>(sql`
+      SELECT public.record_public_on_site(r, ${site}::uuid) AS yes FROM public.records r
+      WHERE r.organization_id = ${w.org}::uuid AND r.id = ${id}::uuid`);
+    return row?.yes;
+  }
+  async function held(w: World, id: RecordId): Promise<number> {
+    const [row] = await s.owner.rows<{ n: string }>(sql`
+      SELECT count(*)::text AS n FROM public.record_site_showings_held
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${id}::uuid`);
+    return Number(row?.n ?? "0");
+  }
+  const restricted = (w: World, until: string) =>
+    accessionInput(w, {
+      deedStatus: "signed",
+      records: [{ recordId: w.vase.id, label: "Vase" }],
+      accessRestriction: { kind: "closed_until", until },
+    });
+
+  it("shows it again on the sites it showed on once the pass publishes it again", async () => {
+    await ready();
+    const w = await world();
+    const second = await makeSite(service, w.root, w.org, `Invented second site ${String(count)}`);
+    ok(await service.showOnSite(root(w), w.vase.id, { siteId: second }));
+    expect(await publicOn(w, w.vase.id, second)).toBe(true);
+    const today = await organizationDay(w.org);
+    const made = ok(
+      await service.createAccession(donors(w), restricted(w, nextDay(nextDay(today)))),
+    );
+    expect(await pass(w)).toMatchObject({ withdrawn: 1 });
+    // Withdrawn: off every site, the choice kept aside.
+    expect(await shownOn(w, w.vase.id)).toEqual([]);
+    expect(await publicOn(w, w.vase.id, second)).toBe(false);
+    expect(await held(w, w.vase.id)).toBe(1);
+    // A dry run publishes nothing and puts nothing back.
+    ok(
+      await service.updateAccession(donors(w), made.accession.id, restricted(w, today), {
+        expectedVersion: 1,
+      }),
+    );
+    expect(await pass(w, false)).toMatchObject({ published: 1 });
+    expect(await shownOn(w, w.vase.id)).toEqual([]);
+    expect(await held(w, w.vase.id)).toBe(1);
+    expect(await pass(w)).toMatchObject({ published: 1 });
+    expect(await stateOf(w, w.vase.id)).toBe("published");
+    expect(await shownOn(w, w.vase.id)).toEqual([second]);
+    expect(await publicOn(w, w.vase.id, second)).toBe(true);
+    expect(await held(w, w.vase.id)).toBe(0);
+    const log = await s.owner.rows<{ action: string; actor: string | null }>(sql`
+      SELECT action, actor_id::text AS actor FROM public.record_site_showing_events
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${w.vase.id}::uuid
+      ORDER BY occurred_at, id`);
+    expect(log.map((e) => e.action)).toEqual(["shown", "ended", "restored"]);
+    expect(log.at(-1)?.actor).toBeNull();
+  });
+
+  it("never after a person's withdrawal, and a person's change drops the kept choice", async () => {
+    await ready();
+    const w = await world();
+    const second = await makeSite(service, w.root, w.org, `Invented other site ${String(count)}`);
+    ok(await service.showOnSite(root(w), w.vase.id, { siteId: second }));
+    const vase = ok(await service.readRecord(root(w), w.vase.id));
+    ok(await service.withdraw(root(w), w.vase.id, { expectedVersion: vase.version }));
+    expect(await held(w, w.vase.id)).toBe(1);
+    // A person publishes it again: home only, the copy dropped.
+    ok(await service.publish(root(w), w.vase.id, { expectedVersion: vase.version + 1 }));
+    expect(await shownOn(w, w.vase.id)).toEqual([]);
+    expect(await publicOn(w, w.vase.id, second)).toBe(false);
+    expect(await held(w, w.vase.id)).toBe(0);
+  });
+
+  it("leaves the choice with a person when someone changed the record after the pass withdrew it", async () => {
+    await ready();
+    const w = await world();
+    const second = await makeSite(service, w.root, w.org, `Invented third site ${String(count)}`);
+    ok(await service.showOnSite(root(w), w.vase.id, { siteId: second }));
+    const today = await organizationDay(w.org);
+    const made = ok(
+      await service.createAccession(donors(w), restricted(w, nextDay(nextDay(today)))),
+    );
+    expect(await pass(w)).toMatchObject({ withdrawn: 1 });
+    // A person sends it back to draft: the kept choice goes with the state.
+    const vase = ok(await service.readRecord(root(w), w.vase.id));
+    ok(await service.returnToDraft(root(w), w.vase.id, { expectedVersion: vase.version }));
+    expect(await held(w, w.vase.id)).toBe(0);
+    ok(
+      await service.updateAccession(donors(w), made.accession.id, restricted(w, today), {
+        expectedVersion: 1,
+      }),
+    );
+    expect(await pass(w)).toMatchObject({ published: 0 });
+    expect(await shownOn(w, w.vase.id)).toEqual([]);
+  });
+
+  it("a row names its home site, so one a move left behind shows the record nowhere", async () => {
+    await ready();
+    const w = await world();
+    const second = await makeSite(service, w.root, w.org, `Invented fourth site ${String(count)}`);
+    const third = await makeSite(service, w.root, w.org, `Invented fifth site ${String(count)}`);
+    ok(await service.showOnSite(root(w), w.vase.id, { siteId: second }));
+    const [row] = await s.owner.rows<{ home: string }>(sql`
+      SELECT home_site_id::text AS home FROM public.record_site_showings
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${w.vase.id}::uuid`);
+    expect(row?.home).toBe(w.site);
+    // A move whose trigger didn't see the row (D-288's review, simulated by
+    // the owner with the trigger off): the row stays, the record shows only
+    // at its new home.
+    await s.owner.transaction(async (q) => {
+      await q.execute(
+        sql`ALTER TABLE public.records DISABLE TRIGGER zzzz_records_site_showings_follow`,
+      );
+      await q.execute(sql`
+        UPDATE public.records SET site_id = ${third}::uuid, version = version + 1
+        WHERE organization_id = ${w.org}::uuid AND id = ${w.vase.id}::uuid`);
+      await storeDirectVersion(q, w.org, w.vase.id);
+    });
+    expect(await shownOn(w, w.vase.id)).toEqual([second]);
+    expect(await publicOn(w, w.vase.id, second)).toBe(false);
+    expect(await publicOn(w, w.vase.id, third)).toBe(true);
+    // The writer can't name another home: the check sets it from the record.
+    await expect(
+      s.writer.execute(sql`
+        INSERT INTO public.record_site_showings
+          (organization_id, record_id, site_id, home_site_id, shown_by)
+        VALUES (${w.org}::uuid, ${w.fonds.id}::uuid, ${second}::uuid, ${third}::uuid,
+                ${w.root}::uuid)`),
+    ).resolves.toBe(1);
+    const [fonds] = await s.owner.rows<{ home: string }>(sql`
+      SELECT home_site_id::text AS home FROM public.record_site_showings
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${w.fonds.id}::uuid`);
+    expect(fonds?.home).toBe(w.site);
+  });
+});

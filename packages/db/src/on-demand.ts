@@ -264,3 +264,35 @@ export {
   readTreatmentHistory,
 } from "./treatments.js";
 export type { StoredTreatment, StoredValuation } from "./treatments.js";
+// Syncs with other installs (T-162c3, D-488).
+export {
+  MAX_SYNC_CONFLICTS_KEPT,
+  MAX_SYNC_LINKS,
+  SYNC_LEASE_SECONDS,
+  SYNC_LINK_DIRECTIONS,
+  claimDueSyncLink,
+  clearSyncFailures,
+  deleteSyncLink,
+  finishSyncRun,
+  insertSyncLink,
+  listSyncConflicts,
+  listSyncLinks,
+  noteSyncFailure,
+  readSyncAgreed,
+  readSyncFailures,
+  readSyncLink,
+  replaceSyncConflicts,
+  updateSyncLink,
+  writeSyncAgreed,
+} from "./sync-links.js";
+export type {
+  ClaimedSyncLink,
+  StoredSyncConflict,
+  SyncLinkDirection,
+  SyncLinkRow,
+} from "./sync-links.js";
+// A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
+export { openSecret, sealSecret } from "./secret-key.js";
+// The install's portal (T-161, D-489).
+export { joinPortal, leavePortal, portalChoices, portalMembers } from "./portal-sites.js";
+export type { PortalMember, PortalSiteChoice } from "./portal-sites.js";
