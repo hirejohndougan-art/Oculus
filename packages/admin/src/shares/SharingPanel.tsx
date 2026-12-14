@@ -22,7 +22,6 @@ import { SHARE_STATE_LABELS, cleanId, isId, isLive, type ShareSummary } from "./
 import { moveShare, nextRecordSharesPage, refreshShares, useRecordShares } from "./queries";
 import { useMorePages } from "./paging";
 import { ShowMore } from "./ShowMore";
-import { t } from "../i18n";
 
 const OFFER_PROBLEMS: Readonly<Record<string, string>> = {
   unknown_site:

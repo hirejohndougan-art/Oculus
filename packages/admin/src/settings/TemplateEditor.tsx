@@ -57,7 +57,6 @@ import {
   type TemplateDraft,
 } from "./templateForm";
 import styles from "./Settings.module.css";
-import { t } from "../i18n";
 
 interface TemplateReply {
   readonly key: string;

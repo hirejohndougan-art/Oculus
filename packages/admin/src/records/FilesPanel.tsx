@@ -44,7 +44,6 @@ import { momentFromHash } from "./moments";
 import { whenText } from "./model";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
-import { t } from "../i18n";
 
 /** A file's virus scan, as the server lists it (D-113). */
 export type ScanState =
