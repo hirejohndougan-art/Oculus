@@ -7,3 +7,4 @@ export * from "./omeka-snapshot.js";
 export * from "./omeka-resources.js";
 export * from "./omeka-mapping.js";
 export * from "./omeka-plan.js";
+export * from "./omeka-redirects.js";
