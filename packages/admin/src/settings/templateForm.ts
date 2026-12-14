@@ -61,6 +61,7 @@ const KIND_ONLY: Readonly<Record<string, readonly FieldKind[]>> = {
   maxLength: ["text", "long_text"],
   recordKinds: ["record_link"],
   sortable: ["date", "number", "measurement", "duration"],
+  publicOptIn: ["money", "email", "phone"],
   subfields: ["group"],
   min: ["number"],
   max: ["number"],
@@ -96,6 +97,8 @@ export interface FieldDraft {
   readonly maxLength: string;
   /** `date` fields: offered as a sort on the public search (S-214); public fields only. */
   readonly sortable: boolean;
+  /** `money`, `email` and `phone` fields: may be public (S-296, D-463); staff only without it. */
+  readonly publicOptIn: boolean;
   /** `group` fields: the parts of one value (T-155d). */
   readonly subfields: readonly SubfieldDraft[];
   /** `number` fields: the smallest and largest value allowed, as typed, or "" for none (D-335). */
@@ -168,6 +171,7 @@ export function fieldDraft(field: unknown): FieldDraft {
     options,
     maxLength: typeof f.maxLength === "number" ? String(f.maxLength) : "",
     sortable: f.sortable === true,
+    publicOptIn: f.publicOptIn === true,
     subfields: Array.isArray(f.subfields)
       ? (f.subfields as unknown[]).filter(isPlain).map(subfieldDraft)
       : [],
@@ -232,6 +236,7 @@ export function newFieldDraft(): FieldDraft {
     options: [],
     maxLength: "",
     sortable: false,
+    publicOptIn: false,
     subfields: [],
     min: "",
     max: "",
@@ -314,6 +319,7 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
     "options",
     "maxLength",
     "sortable",
+    "publicOptIn",
     "subfields",
     "min",
     "max",
@@ -324,8 +330,10 @@ export function fieldFromDraft(d: FieldDraft): Record<string, unknown> {
   out.kind = d.kind;
   out.required = d.required;
   out.repeatable = d.repeatable;
-  // Money, email and phone are never public (D-335): the form can't make them so.
-  out.visibility = STAFF_ONLY_KINDS.has(d.kind) ? "staff" : d.visibility;
+  // Money, email and phone are staff only unless the field opts in (D-335; S-296, D-463).
+  const optedIn = STAFF_ONLY_KINDS.has(d.kind) && d.publicOptIn;
+  out.visibility = STAFF_ONLY_KINDS.has(d.kind) && !optedIn ? "staff" : d.visibility;
+  if (optedIn) out.publicOptIn = true;
   out.inherited = d.inherited;
   // Sent only when on, and only for a public field (S-214: the server refuses it otherwise).
   if (SORTABLE_KINDS.has(d.kind) && d.sortable && d.visibility === "public") out.sortable = true;

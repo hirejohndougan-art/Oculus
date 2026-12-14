@@ -54,9 +54,18 @@ interface Call {
   headers?: Record<string, string>;
 }
 
-async function call(method: string, url: string, c: Call = {}) {
+/** A publish or discard of a site's drafts: they take the drafts' tag (S-413, D-423). */
+const DRAFT_CHANGE = /^\/api\/sites\/([^/]+)\/design\/(publish|draft)$/;
+
+async function call(method: string, url: string, c: Call = {}): Promise<Answered> {
   const token = c.as === undefined ? undefined : tokens[c.as];
   const headers: Record<string, string> = { origin: SAME_ORIGIN.origin, ...c.headers };
+  // Unless a test gives its own, the tag of the drafts as they are now.
+  const change = method === "GET" ? null : DRAFT_CHANGE.exec(url);
+  if (change !== null && headers["if-match"] === undefined && c.as !== undefined) {
+    const seen = await call("GET", `/api/sites/${change[1] ?? ""}/design`, { as: c.as });
+    headers["if-match"] = seen.res.headers.etag ?? '"d"';
+  }
   if (token !== undefined) headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
   if ((c.csrf ?? method !== "GET") && token !== undefined) {
     headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
@@ -79,6 +88,12 @@ async function call(method: string, url: string, c: Call = {}) {
     json = undefined;
   }
   return { status: res.statusCode, json: json as Record<string, unknown>, res };
+}
+
+interface Answered {
+  status: number;
+  json: Record<string, unknown>;
+  res: Awaited<ReturnType<FastifyInstance["inject"]>>;
 }
 
 function shape(r: Awaited<ReturnType<typeof call>>) {
@@ -354,7 +369,14 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     const live = await call("GET", `/api/sites/${site}/theme`, { as: "manager" });
     const liveBefore = live.json;
     expect((await call("GET", `/api/sites/${site}/design`, { as: "manager" })).json).toEqual({
-      draft: { theme: null, menus: null, pages: null, headerFooter: null, fieldDisplay: null },
+      draft: {
+        theme: null,
+        menus: null,
+        pages: null,
+        headerFooter: null,
+        fieldDisplay: null,
+        tag: "d",
+      },
     });
     // A draft needs If-None-Match the first time.
     expect(
@@ -402,6 +424,77 @@ describe("a site's design draft over HTTP (T-084b)", () => {
       ).status,
     ).toBe(200);
     const discarded = await call("DELETE", `/api/sites/${site}/design/draft`, { as: "manager" });
+    expect([discarded.status, discarded.json]).toEqual([200, { discarded: ["theme"] }]);
+  });
+
+  it("publishes and discards only the drafts the editor saw (S-413, D-423)", async () => {
+    const key = "invented-http-draft";
+    const site = w.a1;
+    const saved = await call("PUT", `/api/sites/${site}/design/theme`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { themeKey: key, adjustments: {} },
+    });
+    expect(saved.status).toBe(200);
+    const seen = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
+    const tag = String(seen.res.headers.etag);
+    expect(tag).toBe('"d-theme.1"');
+    expect((seen.json.draft as { tag: string }).tag).toBe("d-theme.1");
+    // Without the tag: 428; malformed: 400.
+    for (const [method, url] of [
+      ["POST", `/api/sites/${site}/design/publish`],
+      ["DELETE", `/api/sites/${site}/design/draft`],
+    ] as const) {
+      const body = method === "POST" ? { body: {} } : {};
+      const bare = await app.inject({
+        method,
+        url,
+        headers: {
+          origin: SAME_ORIGIN.origin,
+          cookie: `${OCULUS_COOKIES.session}=${tokens.manager ?? ""}`,
+          [CSRF_HEADER]: csrfTokenFor(tokens.manager ?? "") ?? "",
+          ...(method === "POST" ? { "content-type": "application/json" } : {}),
+        },
+        ...(method === "POST" ? { payload: "{}" } : {}),
+      });
+      expect(bare.statusCode).toBe(428);
+      const bad = await call(method, url, {
+        as: "manager",
+        headers: { "if-match": '"v1"' },
+        ...body,
+      });
+      expect(bad.status).toBe(400);
+    }
+    // Another editor changes the draft meanwhile: the first one's publish and
+    // discard are refused, and nothing goes live or is thrown away.
+    const changed = await call("PUT", `/api/sites/${site}/design/theme`, {
+      as: "manager",
+      headers: { "if-match": '"v1"' },
+      body: { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
+    });
+    expect(changed.status).toBe(200);
+    const stale = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "manager",
+      headers: { "if-match": tag },
+      body: {},
+    });
+    expect([stale.status, stale.json.error, issueCodes(stale)]).toEqual([
+      412,
+      "version_conflict",
+      ["version_conflict"],
+    ]);
+    const staleDiscard = await call("DELETE", `/api/sites/${site}/design/draft`, {
+      as: "manager",
+      headers: { "if-match": tag },
+    });
+    expect(staleDiscard.status).toBe(412);
+    const still = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
+    expect(still.res.headers.etag).toBe('"d-theme.2"');
+    // With the tag as it is now, the discard goes through.
+    const discarded = await call("DELETE", `/api/sites/${site}/design/draft`, {
+      as: "manager",
+      headers: { "if-match": '"d-theme.2"' },
+    });
     expect([discarded.status, discarded.json]).toEqual([200, { discarded: ["theme"] }]);
   });
 

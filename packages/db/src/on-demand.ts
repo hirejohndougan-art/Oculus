@@ -146,6 +146,7 @@ export type { StoredTrack, StoredTrackSummary, TrackToSave } from "./recording-t
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
+  FILE_TEXT_CLAIM_MS,
   MAX_FILE_TEXT_PAGES,
   dropWantedFileText,
   fileHasText,
@@ -154,6 +155,7 @@ export {
   readFileTextReading,
   readFileTexts,
   readSiteOcrLanguages,
+  releaseWantedFileTexts,
   saveFileText,
   saveSiteOcrLanguages,
   wantFileText,
@@ -255,3 +257,21 @@ export {
   writeOrganizationContact,
   type OrganizationSetup,
 } from "./organization-setup.js";
+// Conservation treatments (T-170a, D-466).
+export {
+  MAX_POLICIES,
+  MAX_RECORD_TREATMENTS,
+  MAX_RECORD_VALUATIONS,
+  MAX_TREATMENT_VERSIONS,
+  insertPolicyVersion,
+  insertTreatmentVersion,
+  insertValuation,
+  readPolicies,
+  readPolicy,
+  readRecordSites,
+  readRecordTreatments,
+  readRecordValuations,
+  readTreatment,
+  readTreatmentHistory,
+} from "./treatments.js";
+export type { StoredTreatment, StoredValuation } from "./treatments.js";

@@ -234,7 +234,8 @@ export async function wantFileText(
     VALUES (${organizationId}::uuid, ${fileId}::uuid, ${languages}, ${requestedBy})
     ON CONFLICT (organization_id, file_id) DO UPDATE
       SET languages = EXCLUDED.languages, requested_by = EXCLUDED.requested_by,
-          requested_at = clock_timestamp(), attempts = 0, tried_at = NULL, problem = NULL
+          requested_at = clock_timestamp(), attempts = 0, tried_at = NULL, problem = NULL,
+          claimed_until = NULL
       WHERE ${replace}::boolean
     RETURNING ${READING}`);
   return row === undefined ? undefined : reading(row);
@@ -272,18 +273,26 @@ export async function readFileTextReading(
   return row === undefined ? undefined : reading(row);
 }
 
+/** How long a pass's claim on a note lasts (S-415): longer than any file's reading. */
+export const FILE_TEXT_CLAIM_MS = 30 * 60_000;
+
 /**
  * Up to `limit` notes the pass may read now, oldest first, of files of the
  * given media types that a virus scan found clean or that were stored with
  * no scanner: never tried, or `failed` or `timeout` fewer than
  * `FILE_TEXT_ATTEMPTS` times and not in the last `retryAfterMs`. Across
  * organizations (the background job's own read).
+ *
+ * Each one is claimed for `claimMs` in the same statement (S-415, D-443):
+ * taken with FOR UPDATE SKIP LOCKED and passed over while another server's
+ * claim lasts, so two servers never read the same note at once.
  */
 export async function wantedFileTexts(
   db: Queryable,
   mediaTypes: readonly string[],
   limit: number,
   retryAfterMs: number,
+  claimMs: number = FILE_TEXT_CLAIM_MS,
 ): Promise<readonly WantedFileText[]> {
   const rows = await db.rows<{
     organization_id: string;
@@ -297,11 +306,11 @@ export async function wantedFileTexts(
     requested_at: string;
     attempts: number;
   }>(sql`
-    SELECT w.organization_id::text AS organization_id, w.file_id::text AS file_id,
+    WITH picked AS (
+    SELECT w.organization_id, w.file_id,
            f.record_id::text AS record_id, f.sha256, f.byte_size, f.media_type,
            coalesce(w.languages, s.languages, 'eng') AS languages, w.requested_by,
-           to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS requested_at,
-           w.attempts
+           w.requested_at, w.attempts
     FROM public.file_text_wanted w
     JOIN public.stored_files f ON f.organization_id = w.organization_id AND f.id = w.file_id
     JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
@@ -313,11 +322,30 @@ export async function wantedFileTexts(
       -- no scanner, never scanned): not pending, failed, infected or
       -- released (independent review). A pending one waits for its scan.
       AND (fs.sha256 IS NULL OR (fs.state = 'clean' AND fs.released_at IS NULL))
+      -- The partial index's own condition (0457), so the look stays on it.
+      AND (w.problem IS NULL OR w.problem IN ('failed', 'timeout'))
       AND (w.problem IS NULL
-           OR (w.problem IN ('failed', 'timeout') AND w.attempts < ${FILE_TEXT_ATTEMPTS}
+           OR (w.attempts < ${FILE_TEXT_ATTEMPTS}
                AND w.tried_at < clock_timestamp() - make_interval(secs => ${retryAfterMs / 1000})))
+      -- Another server's claim (S-415) still lasting: passed over.
+      AND (w.claimed_until IS NULL OR w.claimed_until < clock_timestamp())
     ORDER BY w.requested_at, w.organization_id, w.file_id
-    LIMIT ${Math.max(1, Math.min(100, Math.trunc(limit)))}`);
+    LIMIT ${Math.max(1, Math.min(100, Math.trunc(limit)))}
+    FOR UPDATE OF w SKIP LOCKED
+    ), claimed AS (
+      UPDATE public.file_text_wanted w
+      SET claimed_until = clock_timestamp() + make_interval(secs => ${Math.max(1, claimMs) / 1000})
+      FROM picked p
+      WHERE w.organization_id = p.organization_id AND w.file_id = p.file_id
+      RETURNING w.organization_id, w.file_id
+    )
+    SELECT p.organization_id::text AS organization_id, p.file_id::text AS file_id, p.record_id,
+           p.sha256, p.byte_size, p.media_type, p.languages, p.requested_by,
+           to_char(p.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS requested_at,
+           p.attempts
+    FROM picked p
+    JOIN claimed c ON c.organization_id = p.organization_id AND c.file_id = p.file_id
+    ORDER BY p.requested_at, p.organization_id, p.file_id`);
   const out: WantedFileText[] = [];
   for (const row of rows) {
     if (!isOrganizationId(row.organization_id) || !isRecordId(row.record_id)) continue;
@@ -358,9 +386,23 @@ export async function markWantedFileText(
 ): Promise<void> {
   await db.execute(sql`
     UPDATE public.file_text_wanted w
-    SET problem = ${problem}, attempts = least(w.attempts + 1, 1000), tried_at = clock_timestamp()
+    SET problem = ${problem}, attempts = least(w.attempts + 1, 1000), tried_at = clock_timestamp(),
+        claimed_until = NULL
     WHERE w.organization_id = ${want.organizationId}::uuid AND w.file_id = ${want.fileId}::uuid
       AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}`);
+}
+
+/** Lets other servers read notes this pass claimed but didn't get to (S-415). */
+export async function releaseWantedFileTexts(
+  db: Queryable,
+  wants: readonly Pick<WantedFileText, "organizationId" | "fileId" | "requestedAt">[],
+): Promise<void> {
+  for (const want of wants) {
+    await db.execute(sql`
+      UPDATE public.file_text_wanted w SET claimed_until = NULL
+      WHERE w.organization_id = ${want.organizationId}::uuid AND w.file_id = ${want.fileId}::uuid
+        AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}`);
+  }
 }
 
 /** Whether any page of a file has text (of any source). */

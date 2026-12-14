@@ -15,6 +15,7 @@ import { syncApiRoutes } from "./sync-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { setupApiRoutes } from "./setup-api.js";
+import { treatmentApiRoutes } from "./treatments-api.js";
 import {
   ASSESSMENT_ROUTES,
   SETUP_ROUTES,
@@ -27,6 +28,7 @@ import {
   RECORD_SET_ROUTES,
   SAVED_REPORT_ROUTES,
   SYNC_ROUTES,
+  TREATMENT_ROUTES,
   WIZARD_DRAFT_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
@@ -57,6 +59,7 @@ describe("lazy routes", () => {
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [SETUP_ROUTES, setupApiRoutes({}, { ...shared, db: {} as never })],
+      [TREATMENT_ROUTES, treatmentApiRoutes(shared)],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));

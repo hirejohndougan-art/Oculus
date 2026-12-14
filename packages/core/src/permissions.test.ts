@@ -60,6 +60,9 @@ describe("the built-in roles", () => {
         "media.attach",
         "donors.view",
         "donors.edit",
+        // John's answer to S-302 (D-462): site managers hold Finances on their sites.
+        "finances.view",
+        "finances.edit",
         "researchers.view",
         "researchers.edit",
         "site.settings",
@@ -268,14 +271,18 @@ describe("who may grant a role (mayManageRole, S-067)", () => {
     expect(mayManageRole(partly, "cataloger", ROLE_PERMISSIONS.cataloger, siteA)).toBe(false);
   });
 
-  it("only a system manager grants a role holding a Finances permission (D-338)", () => {
+  it("only a system manager or the site's manager grants a role holding a Finances permission (D-338, S-302)", () => {
     const treasurer = ["donors.view", "finances.view", "finances.edit"];
     expect(mayManageRole(access([], true), "treasurer", treasurer, siteA)).toBe(true);
-    expect(mayManageRole(access([g("site_manager")]), "treasurer", treasurer, siteA)).toBe(false);
+    // A site manager of the site (or of every site) grants it there (S-302).
+    expect(mayManageRole(access([g("site_manager")]), "treasurer", treasurer, siteA)).toBe(true);
     expect(
       mayManageRole(access([g("site_manager", null)]), "treasurer", ["finances.view"], siteA),
-    ).toBe(false);
-    // Even someone whose own custom role holds it, with managing people.
+    ).toBe(true);
+    // Never on another site, nor on every site.
+    expect(mayManageRole(access([g("site_manager")]), "treasurer", treasurer, siteB)).toBe(false);
+    expect(mayManageRole(access([g("site_manager")]), "treasurer", treasurer, null)).toBe(false);
+    // Nor someone whose own custom role holds it, with managing people.
     const holder = access([
       {
         role: "coordinator",
@@ -288,15 +295,21 @@ describe("who may grant a role (mayManageRole, S-067)", () => {
     expect(mayManageRole(holder, "viewer", ["donors.view"], siteA)).toBe(true);
   });
 
-  it("no built-in role holds a Finances permission, not even a site manager", () => {
-    for (const permissions of Object.values(ROLE_PERMISSIONS)) {
-      expect(permissions.some((p) => FINANCE_PERMISSIONS.has(p))).toBe(false);
+  it("of the built-in roles only a site manager holds the Finances permissions (S-302)", () => {
+    for (const [role, permissions] of Object.entries(ROLE_PERMISSIONS)) {
+      expect(permissions.some((p) => FINANCE_PERMISSIONS.has(p))).toBe(role === "site_manager");
     }
-    expect(ROLE_PERMISSIONS.site_manager).toContain("donors.edit");
-    // A system manager holds them, as every permission.
+    expect(ROLE_PERMISSIONS.site_manager).toContain("finances.edit");
     expect(permits(access([], true), "finances.edit", { on: "catalog", site: siteA })).toBe(true);
+    // On the manager's own site only.
     expect(
       permits(access([g("site_manager")]), "finances.view", { on: "catalog", site: siteA }),
+    ).toBe(true);
+    expect(
+      permits(access([g("site_manager")]), "finances.view", { on: "catalog", site: siteB }),
+    ).toBe(false);
+    expect(
+      permits(access([g("donor_relations")]), "finances.view", { on: "catalog", site: siteA }),
     ).toBe(false);
   });
 });
