@@ -228,6 +228,7 @@ export type {
   ThemeDraftView,
   ThemeOperations,
 } from "./themes.js";
+export { designDraftTag } from "./themes.js";
 export type {
   EadImportOperations,
   EadImportInput,
@@ -295,6 +296,7 @@ export type {
 } from "./sync.js";
 export type { DeaccessionOperations, DeaccessionVersion, DeaccessionView } from "./deaccessions.js";
 export type { CollectionEventOperations, CollectionEventView } from "./collection-events.js";
+export type { FormatReport, PreservationOperations } from "./preservation.js";
 export type {
   RecordingTrack,
   RecordingTrackOperations,

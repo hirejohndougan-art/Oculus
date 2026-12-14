@@ -282,6 +282,10 @@ export const OCR_EVERY_MS = 60_000;
 export const PORTAL_SITE_ENV = "OCULUS_PORTAL_SITE";
 /** How often a server on a port looks for a sync link that is due (T-162c3). */
 export const SYNC_EVERY_MS = 60_000;
+/** How often a server that stays up identifies stored files' formats (T-144b1). */
+export const FORMAT_EVERY_MS = 300_000;
+/** How long that server's pass may spend: it shares its event loop with visitors. */
+const FORMAT_PASS_ALWAYS_ON_MS = 5_000;
 /** How often the OCR pass asks the command for its version and languages again. */
 const OCR_FIND_EVERY_MS = 600_000;
 
@@ -1050,12 +1054,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 env,
                 signal: stop.signal,
                 engine: {
-                  read: ocr.readPageImage,
+                  read: ocr.readPage,
+                  // The command, else the built-in engine (T-117c, D-438).
                   find: (e) => {
                     if (known === undefined || Date.now() - known.at > OCR_FIND_EVERY_MS) {
-                      known = { at: Date.now(), found: ocr.findTesseract(e) };
+                      known = { at: Date.now(), found: ocr.findOcrEngine(e) };
                     }
-                    return known.found as ReturnType<typeof ocr.findTesseract>;
+                    return known.found as ReturnType<typeof ocr.findOcrEngine>;
                   },
                 },
               });
@@ -1120,6 +1125,46 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // Format identification (T-144b1, D-543): the stored contents with no
+  // format yet, a batch at a time for a bounded time, in the background job
+  // only. A server on a port looks every five minutes; the cron run does
+  // one pass. Loaded only when it runs (S-188).
+  const formatPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { identifyWaitingFormats } = await import("./format-pass.js");
+              await identifyWaitingFormats({
+                db: options.db,
+                store: files,
+                env,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: FORMAT_PASS_ALWAYS_ON_MS }),
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "formatPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, FORMAT_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
   const pages =
@@ -1127,6 +1172,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? undefined
       : publicPages({
           ...(sharedCounts === undefined ? {} : { sharedCounts }),
+          // S-412: no per-request scans of a site's words on the no-results page.
+          oneRequest: options.servingMode === "one-request",
           db: publicDb,
           // Only to list which records a site shows, for /browse (T-080d1)
           // and /search (T-080d2); each is read again through publicDb.
@@ -1202,6 +1249,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(pathSites === undefined ? {} : { pathSites }),
       toolSetting,
       mailAvailable: realMail,
+      // "Check my setup" (T-189, D-407): yes or no about the server's
+      // settings, never their values; the test message through the mailer.
+      setup: {
+        secretKeySet: (env.OCULUS_SECRET_KEY ?? "") !== "",
+        previousSecretKeySet: (env.OCULUS_SECRET_KEY_PREVIOUS ?? "") !== "",
+        publicReaderSet: publicDb !== undefined,
+        mailAvailable: realMail,
+        ...(mailer === undefined ? {} : { deliverTest: mailer.deliverSetupTest }),
+      },
       // Look-ups in outside authority files (T-138f1, D-299): on with
       // OCULUS_AUTHORITY_LOOKUPS=on, off otherwise.
       authorityLookups: { enabled: authorityLookupsEnabled(env) },
@@ -1543,6 +1599,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await cardPictures?.stop();
         await ocrPass?.stop();
         await syncPass?.stop();
+        await formatPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

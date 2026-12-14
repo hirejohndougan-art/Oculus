@@ -90,7 +90,11 @@
  * wrongly flagged, logged and scanned afresh (S-040a, D-124; `409
  * scanning_off`, `409 not_quarantined` also when no stored file names it,
  * `409 scan_changed`, `413 too_large_to_scan` when the scanner couldn't take
- * it).
+ * it). Digital preservation (T-144b1, D-543): system managers read `GET
+ * /api/system/preservation/formats` (counts by format and risk class, the
+ * contents waiting, and the contents at risk or not identified by name) and
+ * ask for every content to be identified again with `POST
+ * /api/system/preservation/formats/identify-again` (`{ asked }`).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -244,6 +248,7 @@ import {
   StreamCounter,
   releaseWhenAborted,
 } from "./download-limits.js";
+import type { SetupApiOptions } from "./setup-api.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
@@ -330,6 +335,14 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
+/** "Check my setup"'s routes (T-189, D-407), their module loaded on first use. */
+export const SETUP_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/setup" },
+  { method: "POST", path: "/api/system/setup/test-email" },
+  { method: "PUT", path: "/api/system/setup/organization" },
+  { method: "POST", path: "/api/system/setup/finish" },
+] as const);
+
 /** Collection assessments' routes (T-134, D-405), their module loaded on first use. */
 export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/assessments" },
@@ -337,6 +350,20 @@ export const ASSESSMENT_ROUTES = Object.freeze([
   { method: "GET", path: "/api/storage/locations/:id/assessments" },
   { method: "POST", path: "/api/storage/locations/:id/assessments" },
   { method: "GET", path: "/api/assessments/report" },
+] as const);
+
+/** Conservation treatments' and valuations' routes (T-170a, T-170b), their module loaded on first use. */
+export const TREATMENT_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/treatments" },
+  { method: "POST", path: "/api/records/:id/treatments" },
+  { method: "GET", path: "/api/treatments/:id" },
+  { method: "PUT", path: "/api/treatments/:id" },
+  { method: "GET", path: "/api/treatments/:id/history" },
+  { method: "GET", path: "/api/records/:id/valuations" },
+  { method: "POST", path: "/api/records/:id/valuations" },
+  { method: "GET", path: "/api/insurance-policies" },
+  { method: "POST", path: "/api/insurance-policies" },
+  { method: "PUT", path: "/api/insurance-policies/:id" },
 ] as const);
 
 /** Unfinished wizards' routes (T-179), their module loaded on first use. */
@@ -589,6 +616,8 @@ export interface StaffApiOptions {
    * nobody a way to set up).
    */
   readonly mailAvailable?: boolean;
+  /** What "Check my setup" may say about the server's settings (T-189, D-407). */
+  readonly setup?: SetupApiOptions;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -3324,9 +3353,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         servingMode: options.toolSetting?.servingMode,
       }),
     ),
+    // "Check my setup" (T-189, D-407).
+    ...lazyRoutes(SETUP_ROUTES, async () =>
+      (await import("./setup-api.js")).setupApiRoutes(options.setup ?? {}, {
+        db,
+        service,
+        log,
+        signedIn,
+      }),
+    ),
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>
       (await import("./assessments-api.js")).assessmentApiRoutes({ service, log, signedIn }),
+    ),
+    // Conservation treatments (T-170a, D-466).
+    ...lazyRoutes(TREATMENT_ROUTES, async () =>
+      (await import("./treatments-api.js")).treatmentApiRoutes({ service, log, signedIn }),
     ),
     // Unfinished wizards (T-179, D-385).
     ...lazyRoutes(WIZARD_DRAFT_ROUTES, async () =>
@@ -3922,6 +3964,28 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // Digital preservation (T-144b1, D-543): the Formats report, and asking
+    // for every content to be identified again. System managers only (the
+    // service refuses everyone else).
+    {
+      method: "GET",
+      path: "/api/system/preservation/formats",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.formatReport(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/preservation/formats/identify-again",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.identifyFormatsAgain(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // Releasing a false positive (S-040a, D-124): the quarantined files,
     // and releasing one with a reason, logged and scanned afresh. System
     // managers only; the release needs a recent sign-in.
@@ -4048,12 +4112,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/records/:id/shares",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["targetOrganizationId", "targetSiteId"], reply);
+        const extra = onlyKeys(
+          body,
+          ["targetOrganizationId", "targetSiteId", "shownWhileLocked"],
+          reply,
+        );
         if (extra) return extra;
         const result = await service.offerRecord(context, {
           recordId: recordId(request),
           targetOrganizationId: body.targetOrganizationId,
           targetSiteId: body.targetSiteId,
+          // The acknowledgement for a locked home site (S-271, D-424).
+          ...(body.shownWhileLocked === undefined
+            ? {}
+            : { shownWhileLocked: body.shownWhileLocked }),
         });
         return answer(result, reply, (share) => {
           reply.status(201);

@@ -97,6 +97,8 @@ export {
   listPublishedForOai,
   listRandomShownOnSite,
   listShownOnSite,
+  listSitemapRecords,
+  MAX_SITEMAP_RECORDS,
   countShownOnSite,
   MAX_SHOWN_OFFSET,
   oaiRepository,
@@ -842,6 +844,8 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+// T-189b (D-534): whether the organization's setup is finished (the rest in on-demand.ts).
+export { organizationSetupUnfinished } from "./organization-time-zone.js";
 // T-034f (D-123): candidates for the access-holds pass.
 export {
   MAX_HOLD_CANDIDATES,
@@ -849,6 +853,7 @@ export {
   hasPendingChange,
   olderTransactionOpen,
   filesChangedSince,
+  heldAmong,
   lockRecordState,
   organizationDay,
   organizationIds,
@@ -883,6 +888,8 @@ export {
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export {
   readPublicHiddenAsset,
+  readPublicHiddenAssets,
+  MAX_HIDDEN_ASSET_IDS,
   readPublicPageTexts,
   MAX_FILES_BATCH,
   readPublicRecordFiles,

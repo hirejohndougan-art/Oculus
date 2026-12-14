@@ -42,6 +42,9 @@ import { DEED_FORM_FILE_HOLD_MS, DEED_FORM_FILES_PER_FORM } from "./files.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
+/** A new opening's form key (S-413: the public form always sends one, D-400). */
+const sealKey = (): string => createHash("sha256").update(randomBytes(16)).digest("hex");
+
 interface Setup {
   testDb: TestDatabase;
   owner: Database;
@@ -240,6 +243,7 @@ describe("taking a signed form (T-067b)", () => {
     const w = await world();
     const taken = ok(
       await service.submitDeedForm(form(w), {
+        formKey: sealKey(),
         siteId: w.site,
         templateId: w.templateId,
         answers: answers(),
@@ -299,34 +303,55 @@ describe("taking a signed form (T-067b)", () => {
     await ready();
     const w = await world();
     const input = { siteId: w.site, templateId: w.templateId, answers: answers() };
-    expect(codes(await service.submitDeedForm(as_(w, w.donors), input))).toEqual(["not_permitted"]);
-    expect(codes(await service.submitDeedForm(form(w), { ...input, siteId: w.otherSite }))).toEqual(
-      ["unknown_deed_template"],
-    );
     expect(
-      codes(await service.submitDeedForm(form(w), { ...input, templateId: newRecordId() })),
+      codes(await service.submitDeedForm(as_(w, w.donors), { formKey: sealKey(), ...input })),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(
+        await service.submitDeedForm(form(w), {
+          formKey: sealKey(),
+          ...input,
+          siteId: w.otherSite,
+        }),
+      ),
+    ).toEqual(["unknown_deed_template"]);
+    expect(
+      codes(
+        await service.submitDeedForm(form(w), {
+          formKey: sealKey(),
+          ...input,
+          templateId: newRecordId(),
+        }),
+      ),
     ).toEqual(["unknown_deed_template"]);
     const draft = ok(
       await service.createDeedTemplate(as_(w, w.donors), { copyOf: { starter: "standard-deed" } }),
     );
     expect(
-      codes(await service.submitDeedForm(form(w), { ...input, templateId: draft.id })),
+      codes(
+        await service.submitDeedForm(form(w), {
+          formKey: sealKey(),
+          ...input,
+          templateId: draft.id,
+        }),
+      ),
     ).toEqual(["unknown_deed_template"]);
     const other = await world();
-    expect(codes(await service.submitDeedForm(form(other), input))).toEqual([
-      "unknown_deed_template",
-    ]);
+    expect(
+      codes(await service.submitDeedForm(form(other), { formKey: sealKey(), ...input })),
+    ).toEqual(["unknown_deed_template"]);
     // Answers core refuses, under answers.
     const bad = await service.submitDeedForm(form(w), {
+      formKey: sealKey(),
       ...input,
       answers: answers({ "accession-number": "1" }),
     });
     expect(bad.ok ? [] : bad.issues.map((i) => i.path.join("."))).toEqual([
       "answers.accession-number",
     ]);
-    expect(codes(await service.submitDeedForm(form(w), { ...input, extra: 1 }))).toEqual([
-      "invalid_request",
-    ]);
+    expect(
+      codes(await service.submitDeedForm(form(w), { formKey: sealKey(), ...input, extra: 1 })),
+    ).toEqual(["invalid_request"]);
   });
 
   it("takes a translation of an offered template once it is approved itself", async () => {
@@ -336,14 +361,16 @@ describe("taking a signed form (T-067b)", () => {
       await service.createDeedTranslation(as_(w, w.donors), w.templateId, { language: "es" }),
     );
     const input = { siteId: w.site, templateId: spanish.id, answers: answers() };
-    expect(codes(await service.submitDeedForm(form(w), input))).toEqual(["unknown_deed_template"]);
+    expect(codes(await service.submitDeedForm(form(w), { formKey: sealKey(), ...input }))).toEqual([
+      "unknown_deed_template",
+    ]);
     ok(
       await service.approveDeedTemplate(as_(w, w.donors), spanish.id, {
         expectedVersion: 1,
         ...fresh,
       }),
     );
-    expect((await service.submitDeedForm(form(w), input)).ok).toBe(true);
+    expect((await service.submitDeedForm(form(w), { formKey: sealKey(), ...input })).ok).toBe(true);
   });
 });
 
@@ -411,6 +438,7 @@ describe("reviewing signed forms (T-067b)", () => {
     const w = await world();
     const taken = ok(
       await service.submitDeedForm(form(w), {
+        formKey: sealKey(),
         siteId: w.site,
         templateId: w.templateId,
         answers: answers(),
@@ -463,6 +491,7 @@ describe("reviewing signed forms (T-067b)", () => {
     const w = await world();
     const taken = ok(
       await service.submitDeedForm(form(w), {
+        formKey: sealKey(),
         siteId: w.site,
         templateId: w.templateId,
         answers: answers(),
@@ -732,11 +761,17 @@ describe("links that open the form for one donor (T-067d1, D-160)", () => {
     ]);
     // Not offered on the site, so not without the link.
     const input = { siteId: w.site, templateId: own.id, answers: answers() };
-    expect(codes(await service.submitDeedForm(form(w), input))).toEqual(["unknown_deed_template"]);
-    const taken = ok(await service.submitDeedForm(form(w), { ...input, link: made.token }));
-    expect(codes(await service.submitDeedForm(form(w), { ...input, link: made.token }))).toEqual([
-      "link_closed",
+    expect(codes(await service.submitDeedForm(form(w), { formKey: sealKey(), ...input }))).toEqual([
+      "unknown_deed_template",
     ]);
+    const taken = ok(
+      await service.submitDeedForm(form(w), { formKey: sealKey(), ...input, link: made.token }),
+    );
+    expect(
+      codes(
+        await service.submitDeedForm(form(w), { formKey: sealKey(), ...input, link: made.token }),
+      ),
+    ).toEqual(["link_closed"]);
     expect(codes(await service.deedFormForLink(form(w), w.site, made.token))).toEqual([
       "unknown_deed_template",
     ]);
@@ -768,6 +803,7 @@ describe("links that open the form for one donor (T-067d1, D-160)", () => {
     expect(
       codes(
         await service.submitDeedForm(form(w), {
+          formKey: sealKey(),
           siteId: w.site,
           templateId: other.id,
           answers: answers(),
@@ -778,6 +814,7 @@ describe("links that open the form for one donor (T-067d1, D-160)", () => {
     expect(
       codes(
         await service.submitDeedForm(form(w), {
+          formKey: sealKey(),
           siteId: w.site,
           templateId: w.templateId,
           answers: answers(),
@@ -825,6 +862,7 @@ describe("filing the signed PDF on the accession (T-067f1)", () => {
       const w = await world();
       const taken = ok(
         await withFiles.submitDeedForm(form(w), {
+          formKey: sealKey(),
           siteId: w.site,
           templateId: w.templateId,
           answers: answers(),
@@ -896,6 +934,7 @@ describe("filing the signed PDF on the accession (T-067f1)", () => {
     const w = await world();
     const taken = ok(
       await service.submitDeedForm(form(w), {
+        formKey: sealKey(),
         siteId: w.site,
         templateId: w.templateId,
         answers: answers(),
@@ -927,6 +966,7 @@ describe("filing the signed PDF on the accession (T-067f1)", () => {
         as_(w, w.donors),
         ok(
           await service.submitDeedForm(form(w), {
+            formKey: sealKey(),
             siteId: w.site,
             templateId: w.templateId,
             answers: answers(),

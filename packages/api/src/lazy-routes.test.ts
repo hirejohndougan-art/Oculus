@@ -16,8 +16,11 @@ import { syncLinkApiRoutes } from "./sync-links-api.js";
 import { portalApiRoutes } from "./portal-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
+import { treatmentApiRoutes } from "./treatments-api.js";
+import { setupApiRoutes } from "./setup-api.js";
 import {
   ASSESSMENT_ROUTES,
+  SETUP_ROUTES,
   API_KEY_ROUTES,
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
@@ -29,6 +32,7 @@ import {
   PORTAL_ROUTES,
   SYNC_LINK_ROUTES,
   SYNC_ROUTES,
+  TREATMENT_ROUTES,
   WIZARD_DRAFT_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
@@ -58,6 +62,8 @@ describe("lazy routes", () => {
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
+      [TREATMENT_ROUTES, treatmentApiRoutes(shared)],
+      [SETUP_ROUTES, setupApiRoutes({}, { ...shared, db: {} as never })],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
       [SYNC_LINK_ROUTES, syncLinkApiRoutes(shared)],
       [PORTAL_ROUTES, portalApiRoutes(shared)],

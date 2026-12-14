@@ -70,15 +70,26 @@ export interface Download {
 /** One GET to a checked address; replaceable in tests. */
 export type RawGet = (url: URL, signal: AbortSignal) => Promise<IncomingMessage>;
 
-const realGet: RawGet = (url, signal) =>
-  new Promise((resolve, reject) => {
+const realGet: RawGet = (url, signal) => getWith(url, signal, true);
+
+/** The real GET, public addresses only (publicLookup), for other readers of outside addresses. */
+export const publicGet: RawGet = realGet;
+
+/**
+ * One GET to an address the admin confirmed may be private (the Omeka S
+ * import's test install, D-526): the same request without `publicLookup`.
+ */
+export const confirmedPrivateGet: RawGet = (url, signal) => getWith(url, signal, false);
+
+function getWith(url: URL, signal: AbortSignal, publicOnly: boolean): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
     const request = url.protocol === "https:" ? httpsRequest : httpRequest;
     const req = request(
       url,
       {
         method: "GET",
         headers: { "user-agent": USER_AGENT, accept: "*/*", "accept-encoding": "identity" },
-        lookup: publicLookup,
+        ...(publicOnly ? { lookup: publicLookup } : {}),
         agent: false,
         signal,
         timeout: DOWNLOAD_IDLE_MS,
@@ -89,9 +100,15 @@ const realGet: RawGet = (url, signal) =>
     req.on("error", reject);
     req.end();
   });
+}
 
-/** The address, checked: a `URL` the download may go to, or a refusal. */
-export function checkedUrl(text: unknown, base?: URL): URL {
+/**
+ * The address, checked: a `URL` the download may go to, or a refusal.
+ * `allowPrivate` (only when an admin confirmed it, D-526) skips the checks
+ * that keep the request off private networks and other ports; the rest
+ * (http or https, no user name or password, a host) still apply.
+ */
+export function checkedUrl(text: unknown, base?: URL, allowPrivate = false): URL {
   if (typeof text !== "string" || text === "" || text.length > MAX_URL_LENGTH) {
     throw new DownloadError("bad_url");
   }
@@ -103,6 +120,11 @@ export function checkedUrl(text: unknown, base?: URL): URL {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new DownloadError("bad_url");
   if (url.username !== "" || url.password !== "") throw new DownloadError("bad_url");
+  if (allowPrivate) {
+    if (url.hostname === "") throw new DownloadError("bad_url");
+    url.hash = "";
+    return url;
+  }
   // The scheme's own port only: not a way to reach other services on a public host.
   if (url.port !== "") throw new DownloadError("not_public");
   const host = url.hostname.replace(/^\[(.*)\]$/, "$1");
@@ -148,10 +170,17 @@ export function pathName(url: URL): string | undefined {
  */
 export async function startDownload(
   address: unknown,
-  options: { readonly signal: AbortSignal; readonly maxBytes: number; readonly get?: RawGet },
+  options: {
+    readonly signal: AbortSignal;
+    readonly maxBytes: number;
+    readonly get?: RawGet;
+    /** Only when an admin confirmed a private address (D-526); `get` should then be `confirmedPrivateGet`. */
+    readonly allowPrivate?: boolean;
+  },
 ): Promise<Download> {
-  const get = options.get ?? realGet;
-  let url = checkedUrl(address);
+  const allowPrivate = options.allowPrivate === true;
+  const get = options.get ?? (allowPrivate ? confirmedPrivateGet : realGet);
+  let url = checkedUrl(address, undefined, allowPrivate);
   for (let hop = 0; ; hop += 1) {
     let reply: IncomingMessage;
     try {
@@ -165,7 +194,7 @@ export async function startDownload(
       const location = reply.headers.location;
       reply.destroy();
       if (hop >= MAX_REDIRECTS) throw new DownloadError("too_many_redirects");
-      url = checkedUrl(location, url);
+      url = checkedUrl(location, url, allowPrivate);
       continue;
     }
     if (status !== 200) {
