@@ -42,6 +42,18 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
  * the views and functions.
  */
 const NEITHER: Record<string, { why: string; columns: string }> = {
+  file_fixity: {
+    why: "a content's last fixity check (T-144b2, D-544), not a copy",
+    columns: "checked_at last_ok_at location organization_id outcome sha256",
+  },
+  file_fixity_failures: {
+    why: "a failed fixity check (T-144b2, D-544), not a copy",
+    columns: "checked_at found_bytes found_sha256 id location organization_id outcome sha256",
+  },
+  file_fixity_progress: {
+    why: "how far a large copy's fixity check got (T-144b2), not a copy",
+    columns: "copy_stamp done_bytes hash_state location organization_id sha256 updated_at",
+  },
   file_format_waits: {
     why: "when the format pass tries an unreadable copy again (T-144b1), not a copy",
     columns: "attempts organization_id retry_at sha256",
@@ -420,6 +432,10 @@ describe("every kind of stored file is in what the file jobs read (S-077)", () =
 
     expect(await viewReads("stored_contents")).toEqual(held);
     expect(await viewReads("stored_content_events")).toEqual(logs);
+    // The fixity checks' contents (T-144b2): every holder too, besides their
+    // own checks and the logs that date a logo's or picture's last attach.
+    const fixityExtras = ["file_fixity", "site_logo_events", "site_media_events"];
+    expect(await viewReads("fixity_contents")).toEqual([...held, ...fixityExtras].sort());
     expect(bodyReads(await functionBody("stored_content_kept"))).toEqual(
       [...held, "file_scans"].sort(),
     );

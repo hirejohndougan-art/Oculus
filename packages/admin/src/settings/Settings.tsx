@@ -202,6 +202,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/fixity">
+              {t("preservation.fixity.tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/backups">
               Backups
             </NavLink>

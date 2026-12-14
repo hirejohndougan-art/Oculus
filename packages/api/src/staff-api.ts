@@ -94,7 +94,10 @@
  * /api/system/preservation/formats` (counts by format and risk class, the
  * contents waiting, and the contents at risk or not identified by name) and
  * ask for every content to be identified again with `POST
- * /api/system/preservation/formats/identify-again` (`{ asked }`).
+ * /api/system/preservation/formats/identify-again` (`{ asked }`); the
+ * Fixity report (T-144b2, D-544), `GET /api/system/preservation/fixity`
+ * (counts of contents checked within the cycle, never checked, overdue and
+ * failing, and the failing contents by name).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -3972,6 +3975,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/system/preservation/formats",
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.formatReport(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/preservation/fixity",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.fixityReport(context);
         return answer(result, reply, (value) => value);
       }),
     },

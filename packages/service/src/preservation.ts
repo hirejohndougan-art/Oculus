@@ -1,7 +1,8 @@
 /**
  * Digital preservation through the service (T-144b, D-542): the Formats
  * report (T-144b1, D-543) and asking for every content to be identified
- * again. Loaded on first use (S-188's start-up budget).
+ * again; the Fixity report (T-144b2, D-544). Loaded on first use (S-188's
+ * start-up budget).
  *
  * **Who.** System managers only, as the virus-scan settings (D-113): the
  * report lists every content's file name, whatever site it is on.
@@ -11,9 +12,13 @@
 import { issue } from "@oculus/core";
 import {
   contentsAtRisk,
+  failingContents,
+  fixitySummary,
   formatSummary,
   requestFormatIdentification,
   type ContentAtRisk,
+  type FailingContent,
+  type FixitySummary,
   type FormatSummary,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
@@ -25,7 +30,14 @@ export interface FormatReport extends FormatSummary {
   readonly atRisk: readonly ContentAtRisk[];
 }
 
+/** The Fixity report: counts over the contents still stored, and the failing ones by name. */
+export interface FixityReport extends FixitySummary {
+  readonly failingFiles: readonly FailingContent[];
+}
+
 export interface PreservationOperations {
+  /** The organization's Fixity report (T-144b2). System managers only. */
+  fixityReport(context: unknown): Promise<ServiceResult<FixityReport>>;
   /** The organization's Formats report (T-144b1). System managers only. */
   formatReport(context: unknown): Promise<ServiceResult<FormatReport>>;
   /**
@@ -50,6 +62,17 @@ export function preservationOperations(run: Runner): PreservationOperations {
         const summary = await formatSummary(tx, who.organizationId);
         const atRisk = await contentsAtRisk(tx, who.organizationId);
         return { ok: true, value: Object.freeze({ ...summary, atRisk }) };
+      });
+    },
+
+    async fixityReport(context) {
+      return run("fixityReport", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!access.value.systemManager) return NOT_PERMITTED();
+        const summary = await fixitySummary(tx, who.organizationId);
+        const failing = await failingContents(tx, who.organizationId);
+        return { ok: true, value: Object.freeze({ ...summary, failingFiles: failing }) };
       });
     },
 

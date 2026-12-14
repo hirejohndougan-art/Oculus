@@ -62,6 +62,36 @@ export const EN: MessageCatalog = Object.freeze({
     "After a format identifier such as Siegfried is installed on the server, the background job can read every file again.",
   "preservation.formats.again_done":
     "{count, plural, =0 {Nothing to identify again.} one {# file will be identified again by the background job.} other {# files will be identified again by the background job.}}",
+  // Fixity checks (T-144b2, D-544): Settings › Fixity checks.
+  "preservation.fixity.tab": "Fixity checks",
+  "preservation.fixity.title": "Fixity checks",
+  "preservation.fixity.lead":
+    "The background job reads every stored file again and compares it with the checksum (SHA-256) made when it was uploaded, a little at a time, aiming to check each file at least every {days, number} days. A file that changed, went missing or couldn't be read is listed here and on the Problems list; Oculus never changes or replaces it. These are tools toward NDSA Levels 2 to 3 (v2.1); they don't certify anything.",
+  "preservation.fixity.not_permitted": "Only system managers can see fixity checks.",
+  "preservation.fixity.unreadable": "The fixity checks couldn't be read: {problem}",
+  "preservation.fixity.failing":
+    "{count, plural, one {# stored file failed its last check.} other {# stored files failed their last check.}}",
+  "preservation.fixity.overdue":
+    "{count, plural, one {# stored file hasn't been found unchanged in the last {days, number} days.} other {# stored files haven't been found unchanged in the last {days, number} days.}} The background job may need more time: check that cron runs.",
+  "preservation.fixity.contents":
+    "{count, plural, =0 {No files are stored.} one {# stored file (each file's bytes counted once).} other {# stored files (each file's bytes counted once).}}",
+  "preservation.fixity.current":
+    "{count, plural, one {# found unchanged in the last {days, number} days, or uploaded since.} other {# found unchanged in the last {days, number} days, or uploaded since.}}",
+  "preservation.fixity.never_checked":
+    "{count, plural, one {# not checked since its upload yet.} other {# not checked since their upload yet.}}",
+  "preservation.fixity.last": "Last checked {when, date, medium}.",
+  "preservation.fixity.never": "Nothing has been checked yet.",
+  "preservation.fixity.failing_title": "Files that failed their last check",
+  "preservation.fixity.failing_none": "No file failed its last check.",
+  "preservation.fixity.failing_more": "Only the {count, number} most recent are listed.",
+  "preservation.fixity.row":
+    "{failure, select, mismatch {its stored copy has changed} missing {its stored copy is missing} other {its stored copy couldn't be read}} (checked {when, date, medium}; last found unchanged {ok, date, medium})",
+  "preservation.fixity.other_file":
+    "A file kept outside the records (an accession file, a site logo or picture, a deed form file or an EAD original; its checksum starts {content})",
+  "preservation.fixity.failures": "{count, plural, other {(failed # checks)}}",
+  "preservation.fixity.held_by": "{count, plural, one {in # file} other {in # files}}",
+  "preservation.fixity.repair_help":
+    "Put the file back from a backup you know is good; attaching the same file to another record also replaces a copy that has changed. A failed file is checked again each week.",
   // The language switcher (T-139c).
   "language.choose": "Language",
   "language.name.en": "English",
