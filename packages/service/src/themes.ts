@@ -51,6 +51,7 @@ import {
   validateSiteFieldDisplay,
   validateSiteHeaderFooter,
   validateSiteMenus,
+  menuItemLinks,
   validateSitePages,
   formsInGlobals,
   grantPermissions,
@@ -704,17 +705,18 @@ export function themeOperations(run: Runner): ThemeOperations {
     if (missing.size > 0) {
       const issues: Issue[] = [];
       for (const name of ["main", "footer"] as const) {
-        result.value[name].forEach((item, index) => {
+        // Sub-items too (T-131v): each where it is.
+        for (const { path, item } of menuItemLinks(result.value[name])) {
           if (item.link.type === "record" && missing.has(item.link.recordId)) {
             issues.push(
               issue(
-                ["menus", name, index, "link", "recordId"],
+                ["menus", name, ...path, "link", "recordId"],
                 "unknown_record",
                 "There is no such record here.",
               ),
             );
           }
-        });
+        }
       }
       return { ok: false, issues };
     }
@@ -870,17 +872,17 @@ export function themeOperations(run: Runner): ThemeOperations {
   function menuLinksToMissing(menus: SiteMenus, pageIds: ReadonlySet<string>): Issue[] {
     const issues: Issue[] = [];
     for (const name of ["main", "footer"] as const) {
-      menus[name].forEach((item, index) => {
+      for (const { path, item } of menuItemLinks(menus[name])) {
         if (item.link.type === "page" && !pageIds.has(item.link.pageId)) {
           issues.push(
             issue(
-              ["menus", name, index, "link", "pageId"],
+              ["menus", name, ...path, "link", "pageId"],
               "unknown_page",
               "This site has no such page (or it is being taken off in the draft).",
             ),
           );
         }
-      });
+      }
     }
     return issues;
   }

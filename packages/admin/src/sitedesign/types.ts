@@ -227,8 +227,17 @@ export interface MenuItem {
 
 export const MENU_NAMES = ["main", "footer"] as const;
 export type MenuName = (typeof MENU_NAMES)[number];
-export type SiteMenus = Readonly<Record<MenuName, readonly MenuItem[]>>;
+
+/** A menu's item (T-131v): a link; in the main menu it may hold a drop-down, and be only its heading. */
+export interface SiteMenuItem {
+  readonly label: string;
+  readonly link?: MenuLink;
+  readonly children?: readonly MenuItem[];
+}
+
+export type SiteMenus = Readonly<Record<MenuName, readonly SiteMenuItem[]>>;
 export const MAX_MENU_ITEMS = 30;
+export const MAX_MENU_SUBITEMS = 12;
 export const MAX_MENU_LABEL = 60;
 
 /** The site's live menus (`GET /api/sites/:id/menus`). */

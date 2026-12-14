@@ -1148,6 +1148,9 @@ export type {
 export {
   EMPTY_MENUS,
   MAX_MENU_ITEMS,
+  MAX_MENU_LINKS,
+  MAX_MENU_SUBITEMS,
+  menuItemLinks,
   MAX_MENU_LABEL,
   MAX_MENU_SEARCH,
   MAX_MENU_URL,
@@ -1157,7 +1160,7 @@ export {
   menuRecordIds,
   validateSiteMenus,
 } from "./site-menus.js";
-export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
+export type { MenuItem, MenuLink, MenuName, SiteMenuItem, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,
   LEGAL_PAGES,

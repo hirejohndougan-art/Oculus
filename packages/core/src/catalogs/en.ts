@@ -606,4 +606,23 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.hf.open_footer": "Build the footer in the page builder",
   "builder.hf.open_built_header": "Open the header in the builder",
   "builder.hf.open_built_footer": "Open the footer in the builder",
+  // The main menu's drop-downs (T-131v, D-516).
+  "menus.heading_only": "Only a heading for its drop-down (no link of its own)",
+  "menus.heading_label": "Heading",
+  "menus.indent": "Into the drop-down above",
+  "menus.indent_label": "Put {name} into the drop-down of the item above",
+  "menus.outdent": "Out of the drop-down",
+  "menus.outdent_label": "Take {name} out of the drop-down",
+  "menus.remove": "Remove",
+  "menus.remove_label": "Remove {name}",
+  "menus.move_up": "Move up",
+  "menus.move_down": "Move down",
+  "menus.item_n": "Link {n}",
+  "menus.drop_down_of": "The drop-down of {name}",
+  "menus.sub_item": "{name} › {child}",
+  "menus.add_sub": "Add a link to the drop-down of {name}",
+  "menus.order": "The main menu's order",
+  "menus.order_help":
+    "Drag an item by its handle before, after or onto another (into its drop-down), or press Enter on the handle and use the arrow keys. A drop-down holds links only, one level deep.",
+  "menus.drag": "Move {name}",
 });
