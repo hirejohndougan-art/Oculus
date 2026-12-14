@@ -79,6 +79,10 @@ export const WIDGET_TYPES = Object.freeze([
   "tabs",
   "icons",
   "hero",
+  // A built header's or footer's own (T-131p, D-514): site-header-footer.ts.
+  "logo",
+  "menu",
+  "sitesearch",
   "global",
 ] as const);
 export type WidgetType = (typeof WIDGET_TYPES)[number];

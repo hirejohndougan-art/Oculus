@@ -85,6 +85,7 @@ import {
   type StyleKey,
   type TreeEdit,
   type WidgetNode,
+  type WidgetType,
 } from "@oculus/core/builder";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -126,6 +127,7 @@ import { richToText, textToRich, type RichBlock, type RichRun } from "./richtext
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
+  partLayoutFrom,
   OWN_WIDGETS,
   styleKeyName,
   buildShorthand,
@@ -229,7 +231,7 @@ export function PageBuilder() {
     themeDraft?.settings.effective ??
     (stored !== null && !("unreadableTheme" in stored) ? stored.effective : undefined);
   return (
-    <BuilderScreen
+    <PageTarget
       key={page.id}
       siteId={siteId}
       draft={pagesDraft}
@@ -241,7 +243,19 @@ export function PageBuilder() {
   );
 }
 
-function BuilderScreen(props: {
+/** What the builder screen builds: one of the site's pages, or its header or footer (T-131p). */
+export interface BuilderTarget {
+  readonly kind: "page" | "header" | "footer";
+  readonly id: string;
+  readonly title: string;
+  readonly address: string;
+  readonly layout: PageLayout | undefined;
+  /** The simple editor's blocks, for "Switch to the builder". */
+  readonly blocks: readonly unknown[];
+}
+
+/** A page in the builder: saved in the pages' draft with only its layout changed. */
+function PageTarget(props: {
   readonly siteId: string;
   readonly draft: PagesDraftView | null;
   readonly start: SitePages;
@@ -251,16 +265,76 @@ function BuilderScreen(props: {
 }) {
   const { siteId, page } = props;
   const queries = useQueryClient();
+  /** The pages document and draft version the next save is based on. */
+  const base = useRef<{ doc: SitePages; version: number | null }>({
+    doc: props.start,
+    version: props.draft?.version ?? null,
+  });
+  const [doc, setDoc] = useState(props.start);
+  const pageIndex = doc.pages.findIndex((p) => p.id === page.id);
+  return (
+    <BuilderScreen
+      siteId={siteId}
+      theme={props.theme}
+      back={props.back}
+      target={{
+        kind: "page",
+        id: page.id,
+        title: page.title,
+        address: page.address,
+        layout: page.layout,
+        blocks: page.blocks,
+      }}
+      pages={doc.pages}
+      globals={(doc.globals ?? []).map((g) => ({ id: g.id, name: g.name }))}
+      errorPrefix={["pages", "pages", pageIndex, "layout"]}
+      addable={ADDABLE_WIDGETS}
+      saveLayout={async (next) => {
+        const now = base.current;
+        const reply = await api<{ pages: PagesDraftView }>(
+          `/api/sites/${encodeURIComponent(siteId)}/design/pages`,
+          {
+            method: "PUT",
+            body: withPageLayout(now.doc, page.id, next),
+            ...(now.version === null ? { ifNoneMatch: true } : { ifMatch: now.version }),
+          },
+        );
+        queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
+          draft: { theme: null, ...old?.draft, pages: reply.pages },
+        }));
+        base.current = { doc: reply.pages.pages, version: reply.pages.version };
+        setDoc(reply.pages.pages);
+      }}
+      onPublished={() => {
+        // The draft is now live: the next save starts a new draft from it.
+        base.current = { doc: base.current.doc, version: null };
+      }}
+    />
+  );
+}
+
+export function BuilderScreen(props: {
+  readonly siteId: string;
+  readonly theme: CanvasTheme;
+  readonly back: ReactNode;
+  readonly target: BuilderTarget;
+  /** The site's pages (what links may go to) and global blocks. */
+  readonly pages: readonly SitePage[];
+  readonly globals: readonly GlobalChoice[];
+  /** Where the layout is in the server's problems. */
+  readonly errorPrefix: readonly (string | number)[];
+  /** The widgets the Add panel offers here. */
+  readonly addable: readonly WidgetType[];
+  readonly saveLayout: (layout: PageLayout) => Promise<void>;
+  readonly onPublished: () => void;
+}) {
+  const { siteId, target: page } = props;
+  const queries = useQueryClient();
   const [layout, setLayout] = useState<PageLayout | undefined>(page.layout);
   const [selected, setSelected] = useState<string>();
   const [changed, setChanged] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [refusal, setRefusal] = useState<string>();
-  /** The pages document and draft version the next save is based on. */
-  const [base, setBase] = useState<{ doc: SitePages; version: number | null }>({
-    doc: props.start,
-    version: props.draft?.version ?? null,
-  });
   const [warnings, setWarnings] = useState<Confirmation>();
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   /** Bumped by Undo and Redo, so the element panel's fields read the layout again. */
@@ -272,25 +346,11 @@ function BuilderScreen(props: {
   const [device, setDevice] = useState<Device>("desktop");
   const [menuFor, setMenuFor] = useState<string>();
   const menuAnchor = useRef<HTMLElement | null>(null);
-  const pageIndex = base.doc.pages.findIndex((p) => p.id === page.id);
 
   const save = useMutation({
     mutationFn: async (next: PageLayout) => {
-      const body = withPageLayout(base.doc, page.id, next);
-      const reply = await api<{ pages: PagesDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/pages`,
-        {
-          method: "PUT",
-          body,
-          ...(base.version === null ? { ifNoneMatch: true } : { ifMatch: base.version }),
-        },
-      );
-      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
-        draft: { theme: null, ...old?.draft, pages: reply.pages },
-      }));
-      setBase({ doc: reply.pages.pages, version: reply.pages.version });
+      await props.saveLayout(next);
       setChanged(false);
-      return reply.pages;
     },
   });
   const publish = useMutation({
@@ -304,8 +364,7 @@ function BuilderScreen(props: {
     onSuccess: async () => {
       setWarnings(undefined);
       setNotice(t("builder.published"));
-      // The draft is now live: the next save starts a new draft from it.
-      setBase((old) => ({ doc: old.doc, version: null }));
+      props.onPublished();
       await queries.invalidateQueries({ queryKey: designDraftKey(siteId) });
       await queries.invalidateQueries({ queryKey: sitePagesKey(siteId) });
       await queries.invalidateQueries({ queryKey: siteThemeKey(siteId) });
@@ -390,7 +449,7 @@ function BuilderScreen(props: {
         setPalette(true);
         return;
       case "library":
-        setLibrary(true);
+        if (page.kind === "page") setLibrary(true);
         return;
       case "paste":
         if (clipboard.node === undefined) refuse(t("builder.problem.nothing_copied"));
@@ -452,19 +511,29 @@ function BuilderScreen(props: {
         <h1 className={records.pageTitle}>{t("builder.title_page", { title })}</h1>
         <section className={records.panel} aria-labelledby="builder-switch">
           <h2 id="builder-switch" className={records.sectionTitle}>
-            {t("builder.switch.title")}
+            {page.kind === "page" ? t("builder.switch.title") : t("builder.hf.switch_title")}
           </h2>
-          <p>{t("builder.switch.lead")}</p>
+          <p>{page.kind === "page" ? t("builder.switch.lead") : t("builder.hf.switch_lead")}</p>
           <div className={records.actions}>
             <Button
               variant="primary"
               onPress={() => {
-                setLayout(layoutFromBlocks(page.blocks, (taken) => freshId(taken)));
+                setLayout(
+                  page.kind === "page"
+                    ? layoutFromBlocks(
+                        page.blocks as Parameters<typeof layoutFromBlocks>[0],
+                        (taken) => freshId(taken),
+                      )
+                    : partLayoutFrom(
+                        page.kind,
+                        page.blocks as readonly Readonly<Record<string, unknown>>[],
+                      ),
+                );
                 setHistory(EMPTY_HISTORY);
                 setChanged(true);
               }}
             >
-              {t("builder.switch.do")}
+              {page.kind === "page" ? t("builder.switch.do") : t("builder.hf.switch_do")}
             </Button>
           </div>
           <p>{props.back}</p>
@@ -476,7 +545,7 @@ function BuilderScreen(props: {
   const found = selected === undefined ? undefined : findNode(layout, selected);
   const chosen = found?.node;
   const at = (path: readonly (string | number)[]) =>
-    reasonsAt(save.error, ["pages", "pages", pageIndex, "layout", ...path]);
+    reasonsAt(save.error, [...props.errorPrefix, ...path]);
 
   return (
     // The shortcuts listen here; every one is also a button or a menu item.
@@ -623,8 +692,9 @@ function BuilderScreen(props: {
         <CommandPalette
           layout={layout}
           siteId={siteId}
-          pageId={page.id}
-          pages={base.doc.pages}
+          pageId={page.kind === "page" ? page.id : ""}
+          pages={page.kind === "page" ? props.pages : []}
+          addable={props.addable}
           changed={changed}
           selected={selected}
           onClose={() => {
@@ -639,9 +709,14 @@ function BuilderScreen(props: {
       <p className={records.meta}>{t("builder.publish_help")}</p>
       <div className={styles.panes}>
         <LeftPanel
-          onLibrary={() => {
-            setLibrary(true);
-          }}
+          onLibrary={
+            page.kind === "page"
+              ? () => {
+                  setLibrary(true);
+                }
+              : undefined
+          }
+          addable={props.addable}
           layout={layout}
           selected={selected}
           problemsAt={at}
@@ -695,8 +770,8 @@ function BuilderScreen(props: {
               siteId={siteId}
               layout={layout}
               node={chosen}
-              pages={base.doc.pages}
-              globals={(base.doc.globals ?? []).map((g) => ({ id: g.id, name: g.name }))}
+              pages={props.pages}
+              globals={props.globals}
               problems={at(nodePath(layout, chosen.id) ?? [])}
               onEdit={apply}
               onRemoved={() => {
@@ -713,7 +788,9 @@ function BuilderScreen(props: {
 // ---------------------------------------------------------------- left panel
 
 function LeftPanel(props: {
-  readonly onLibrary: () => void;
+  /** Opens the library; left out where it isn't offered (a header or footer). */
+  readonly onLibrary: (() => void) | undefined;
+  readonly addable: readonly WidgetType[];
   readonly layout: PageLayout;
   readonly selected: string | undefined;
   readonly problemsAt: (path: readonly (string | number)[]) => string[];
@@ -725,9 +802,11 @@ function LeftPanel(props: {
     <nav className={styles.leftPanel} aria-label={t("builder.left.label")}>
       <h2 className={styles.panelTitle}>{t("builder.add.title")}</h2>
       <p className={records.meta}>{t("builder.add.help")}</p>
-      <Button variant="secondary" onPress={props.onLibrary}>
-        {t("builder.library.button")}
-      </Button>
+      {props.onLibrary === undefined ? null : (
+        <Button variant="secondary" onPress={props.onLibrary}>
+          {t("builder.library.button")}
+        </Button>
+      )}
       <ul className={styles.addGroup} aria-label={t("builder.add.sections")}>
         {Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1).map((n) => (
           <AddItem
@@ -750,7 +829,7 @@ function LeftPanel(props: {
         />
       </ul>
       <ul className={styles.widgetList} aria-label={t("builder.add.widgets")}>
-        {ADDABLE_WIDGETS.map((widget) => (
+        {props.addable.map((widget) => (
           <AddItem
             key={widget}
             dragged={{ kind: "widget", widget }}
@@ -1318,6 +1397,22 @@ function WidgetPreview(props: { readonly node: WidgetNode }) {
           </span>
         </>,
       );
+    case "logo":
+      return <p className={styles.headingSmall}>{t("builder.widget.logo")}</p>;
+    case "menu":
+      return (
+        <p className={styles.fakeLink}>
+          {t("builder.canvas.menu", {
+            name: s.menu === "footer" ? t("builder.hf.menu_footer") : t("builder.hf.menu_main"),
+          })}
+        </p>
+      );
+    case "sitesearch":
+      return (
+        <div className={styles.fakeSearch}>
+          <span>{textOf(s.label) || t("builder.canvas.site_search")}</span>
+        </div>
+      );
     case "button":
       return (
         <p>
@@ -1496,6 +1591,7 @@ function CommandPalette(props: {
   readonly siteId: string;
   readonly pageId: string;
   readonly pages: readonly SitePage[];
+  readonly addable: readonly WidgetType[];
   readonly changed: boolean;
   readonly onClose: () => void;
   readonly onAct: (action: string) => void;
@@ -1541,7 +1637,7 @@ function CommandPalette(props: {
       },
     });
   }
-  for (const widget of ADDABLE_WIDGETS) {
+  for (const widget of props.addable) {
     all.push({
       id: `widget:${widget}`,
       text: t("builder.palette.add", { name: widgetName(widget) }),
@@ -1775,6 +1871,47 @@ function ContentTab(props: {
     case "widget":
       if (node.widget === "richtext") {
         return <RichTextFields widget={node} pages={props.pages} onChange={props.onChange} />;
+      }
+      if (node.widget === "logo")
+        return <p className={records.meta}>{t("builder.hf.logo_help")}</p>;
+      if (node.widget === "menu") {
+        return (
+          <>
+            <Choice
+              label={t("builder.hf.menu")}
+              value={node.settings.menu === "footer" ? "footer" : "main"}
+              options={[
+                { id: "main", label: t("builder.hf.menu_main") },
+                { id: "footer", label: t("builder.hf.menu_footer") },
+              ]}
+              onChange={(menu) => {
+                props.onChange((old) => ({
+                  ...(old as WidgetNode),
+                  settings: { menu: menu === "footer" ? "footer" : "main" },
+                }));
+              }}
+            />
+            <p className={records.meta}>{t("builder.hf.menu_help")}</p>
+          </>
+        );
+      }
+      if (node.widget === "sitesearch") {
+        return (
+          <TextInput
+            label={t("builder.hf.search_label")}
+            value={typeof node.settings.label === "string" ? node.settings.label : ""}
+            maxLength={60}
+            onChange={(label) => {
+              props.onChange(
+                (old) => ({
+                  ...(old as WidgetNode),
+                  settings: label.trim() === "" ? {} : { label },
+                }),
+                `content:${node.id}`,
+              );
+            }}
+          />
+        );
       }
       if (OWN_WIDGETS.has(node.widget)) {
         return (

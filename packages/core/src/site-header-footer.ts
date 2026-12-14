@@ -24,6 +24,9 @@ import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
 import { checkBlock, PAGE_BLOCK_TYPES, type PageBlock } from "./site-pages.js";
+import { checkLayout, layoutWidgets, widgetPaths, type PageLayout } from "./builder-layout.js";
+import { builderBlockLinks, type BuilderBlock } from "./builder-blocks.js";
+import { richTextLinks } from "./rich-text.js";
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
 export const HEADER_FOOTER_PARTS = Object.freeze(["header", "footer"] as const);
@@ -47,8 +50,112 @@ export interface SiteNotice {
   readonly endsAt: string;
 }
 
+/**
+ * A header or footer built in the page builder (T-131p, D-514): its layout
+ * holds the header's own widgets (the logo and site name, a menu, a search
+ * box) and the plain ones (headings, text, links, formatted text, buttons,
+ * spacers, dividers, icon lists), never collection blocks, pictures or
+ * forms. Its `blocks` are then empty.
+ */
+export const HEADER_FOOTER_WIDGET_TYPES: ReadonlySet<string> = new Set([
+  "heading",
+  "text",
+  "links",
+  "richtext",
+  "button",
+  "spacer",
+  "divider",
+  "icons",
+  "logo",
+  "menu",
+  "sitesearch",
+]);
+/** At most this many sections in a header or footer's layout. */
+export const MAX_HEADER_FOOTER_SECTIONS = 4;
+export const MAX_SITE_SEARCH_LABEL = 60;
+
+/** The header's own widgets (T-131p). */
+export type HeaderWidgetBlock =
+  /** The site's logo (when it has one) and name, linking home. */
+  | { readonly type: "logo" }
+  /** One of the site's menus: the main menu (with the phone's Menu button) or the footer's. */
+  | { readonly type: "menu"; readonly menu: "main" | "footer" }
+  /** A search box for the whole site. */
+  | { readonly type: "sitesearch"; readonly label?: string };
+
+/** What a built header or footer's widgets are. */
+export type HeaderFooterWidget =
+  | HeaderFooterBlock
+  | Extract<PageBlock, { readonly type: "richtext" }>
+  | Extract<BuilderBlock, { readonly type: "button" | "spacer" | "divider" | "icons" }>
+  | HeaderWidgetBlock;
+
+/** One header or footer widget's settings as a block, checked (the layout check's block check). */
+export function checkHeaderFooterWidget(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): PageBlock | undefined {
+  if (!isPlainObject(value)) {
+    issues.push(issue(path, "not_an_object", "A widget is { type, … }."));
+    return undefined;
+  }
+  if (typeof value.type !== "string" || !HEADER_FOOTER_WIDGET_TYPES.has(value.type)) {
+    issues.push(
+      issue(
+        [...path, "type"],
+        "not_here",
+        "A header or footer holds the logo, a menu, a search box, headings, text, links, buttons, spacers, dividers and icon lists; pictures, forms and collection blocks go on pages.",
+      ),
+    );
+    return undefined;
+  }
+  switch (value.type) {
+    case "logo":
+      onlyKeys(value, ["type"], path, issues);
+      return Object.freeze({ type: "logo" }) as unknown as PageBlock;
+    case "menu": {
+      onlyKeys(value, ["type", "menu"], path, issues);
+      if (value.menu !== "main" && value.menu !== "footer") {
+        issues.push(
+          issue([...path, "menu"], "invalid_menu", "A menu is the main menu or the footer's."),
+        );
+        return undefined;
+      }
+      return Object.freeze({ type: "menu", menu: value.menu }) as unknown as PageBlock;
+    }
+    case "sitesearch": {
+      onlyKeys(value, ["type", "label"], path, issues);
+      if (value.label === undefined)
+        return Object.freeze({ type: "sitesearch" }) as unknown as PageBlock;
+      const label = checkPlainText(
+        value.label,
+        MAX_SITE_SEARCH_LABEL,
+        [...path, "label"],
+        issues,
+        "A search box's label",
+      );
+      return label === undefined
+        ? undefined
+        : (Object.freeze({ type: "sitesearch", label }) as unknown as PageBlock);
+    }
+    default:
+      return checkBlock(value, path, issues);
+  }
+}
+
+/** A built header's or footer's widgets as blocks, in reading order. */
+export function headerFooterWidgets(layout: PageLayout): readonly HeaderFooterWidget[] {
+  return layoutWidgets(layout).map(
+    (w) => ({ ...w.settings, type: w.widget }) as unknown as HeaderFooterWidget,
+  );
+}
+
 export type SiteHeaderFooter = Readonly<
-  Record<HeaderFooterPart, { readonly blocks: readonly HeaderFooterBlock[] }>
+  Record<
+    HeaderFooterPart,
+    { readonly blocks: readonly HeaderFooterBlock[]; readonly layout?: PageLayout }
+  >
 > & {
   /** The notice above the header, if any (T-088b). */
   readonly notice?: SiteNotice;
@@ -180,7 +287,8 @@ export const EMPTY_HEADER_FOOTER: SiteHeaderFooter = Object.freeze({
 });
 
 const LIMITS = {
-  maxDepth: 8,
+  // A built header's layout nests sections › columns › boxes › widgets › settings (T-131p).
+  maxDepth: 30,
   maxValues: 5_000,
   maxStringLength: 5000,
   maxKeyLength: 20,
@@ -204,6 +312,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
     const notice = checkNotice(data.notice, issues);
     const itemTabs = checkItemTabs(data.itemTabs, issues);
     const out: Record<HeaderFooterPart, HeaderFooterBlock[]> = { header: [], footer: [] };
+    const layouts: Partial<Record<HeaderFooterPart, PageLayout>> = {};
     for (const part of HEADER_FOOTER_PARTS) {
       const value = data[part];
       if (value === undefined) continue;
@@ -211,8 +320,33 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
         issues.push(issue([part], "not_an_object", `The ${part} is { blocks }.`));
         continue;
       }
-      onlyKeys(value, ["blocks"], [part], issues);
+      onlyKeys(value, ["blocks", "layout"], [part], issues);
       const list = value.blocks ?? [];
+      if (value.layout !== undefined) {
+        // Built in the page builder (T-131p): its widgets are in its layout.
+        if (Array.isArray(list) && list.length > 0) {
+          issues.push(
+            issue(
+              [part, "blocks"],
+              "blocks_with_layout",
+              `A ${part} built in the page builder keeps its widgets in its layout; its blocks list is empty.`,
+            ),
+          );
+        }
+        const layout = checkLayout(value.layout, [part, "layout"], issues, checkHeaderFooterWidget);
+        if (layout !== undefined && layout.sections.length > MAX_HEADER_FOOTER_SECTIONS) {
+          issues.push(
+            issue(
+              [part, "layout", "sections"],
+              "too_many_sections",
+              `A ${part} holds at most ${String(MAX_HEADER_FOOTER_SECTIONS)} sections.`,
+            ),
+          );
+        } else if (layout !== undefined) {
+          layouts[part] = layout;
+        }
+        continue;
+      }
       if (!Array.isArray(list) || list.length > MAX_HEADER_FOOTER_BLOCKS) {
         issues.push(
           issue(
@@ -255,8 +389,14 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
     return {
       ok: true,
       value: Object.freeze({
-        header: Object.freeze({ blocks: Object.freeze(out.header) }),
-        footer: Object.freeze({ blocks: Object.freeze(out.footer) }),
+        header: Object.freeze({
+          blocks: Object.freeze(out.header),
+          ...(layouts.header === undefined ? {} : { layout: layouts.header }),
+        }),
+        footer: Object.freeze({
+          blocks: Object.freeze(out.footer),
+          ...(layouts.footer === undefined ? {} : { layout: layouts.footer }),
+        }),
         ...(notice === undefined ? {} : { notice }),
         ...(itemTabs === undefined ? {} : { itemTabs }),
       }),
@@ -275,6 +415,18 @@ export function headerFooterLinks(
 ): readonly { readonly path: readonly (string | number)[]; readonly link: HeaderFooterLink }[] {
   const out: { path: (string | number)[]; link: HeaderFooterLink }[] = [];
   for (const part of HEADER_FOOTER_PARTS) {
+    const layout = value[part].layout;
+    if (layout !== undefined) {
+      // A built header or footer (T-131p): each widget's links, where they are in its settings.
+      const paths = widgetPaths(layout);
+      headerFooterWidgets(layout).forEach((widget, w) => {
+        const at = [part, "layout", ...(paths[w] ?? []), "settings"];
+        for (const { path, link } of widgetLinks(widget)) {
+          out.push({ path: [...at, ...path], link });
+        }
+      });
+      continue;
+    }
     value[part].blocks.forEach((block, b) => {
       if (block.type !== "links") return;
       block.items.forEach((item, i) => {
@@ -286,3 +438,22 @@ export function headerFooterLinks(
 }
 
 type HeaderFooterLink = Extract<HeaderFooterBlock, { type: "links" }>["items"][number]["link"];
+
+/** A built header or footer widget's links, each with where it is in the widget's settings. */
+function widgetLinks(
+  widget: HeaderFooterWidget,
+): readonly { readonly path: readonly (string | number)[]; readonly link: HeaderFooterLink }[] {
+  switch (widget.type) {
+    case "links":
+      return widget.items.map((item, i) => ({ path: ["items", i, "link"], link: item.link }));
+    case "button":
+      return builderBlockLinks(widget).map((l) => ({ path: ["link"], link: l.link }));
+    case "richtext":
+      return richTextLinks(widget.content).map((l) => ({
+        path: ["content"],
+        link: l.link,
+      }));
+    default:
+      return [];
+  }
+}

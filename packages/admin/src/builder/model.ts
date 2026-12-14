@@ -24,6 +24,7 @@ import {
   SPACE_STEPS,
   SPAN_TOTAL,
   WEIGHTS,
+  WIDGET_TYPES,
   WIDTHS,
   DEVICES,
   canContain,
@@ -110,13 +111,28 @@ export const ADDABLE_WIDGETS = Object.freeze([
 ] as const satisfies readonly WidgetType[]);
 export type AddableWidget = (typeof ADDABLE_WIDGETS)[number];
 
+/** What a built header or footer's Add panel offers (T-131p, D-514). */
+export const HEADER_FOOTER_WIDGETS = Object.freeze([
+  "logo",
+  "menu",
+  "sitesearch",
+  "heading",
+  "text",
+  "links",
+  "richtext",
+  "button",
+  "spacer",
+  "divider",
+  "icons",
+] as const satisfies readonly WidgetType[]);
+
 /** A widget's name for people. */
 export function widgetName(widget: WidgetType): string {
   return t(`builder.widget.${widget}`);
 }
 
 /** A new widget's settings: what the simple editor starts a block of that kind with. */
-export function newWidgetSettings(widget: AddableWidget): Readonly<Record<string, unknown>> {
+export function newWidgetSettings(widget: WidgetType): Readonly<Record<string, unknown>> {
   switch (widget) {
     case "heading":
       return { level: 2, text: "" };
@@ -161,7 +177,7 @@ export function newWidgetSettings(widget: AddableWidget): Readonly<Record<string
   }
 }
 
-export function newWidget(widget: AddableWidget, taken: ReadonlySet<string>): WidgetNode {
+export function newWidget(widget: WidgetType, taken: ReadonlySet<string>): WidgetNode {
   return { id: freshId(taken), kind: "widget", widget, settings: newWidgetSettings(widget) };
 }
 
@@ -551,7 +567,7 @@ export function spanTotal(section: SectionNode): number {
 /** What is being dragged: an element on the page, or a new one from the Add panel. */
 export type Dragged =
   | { readonly kind: "node"; readonly id: string }
-  | { readonly kind: "widget"; readonly widget: AddableWidget }
+  | { readonly kind: "widget"; readonly widget: WidgetType }
   | { readonly kind: "section"; readonly columns: number }
   | { readonly kind: "box" };
 
@@ -576,8 +592,12 @@ export function readDrag(text: string): Dragged | undefined {
   if (text === "box") return { kind: "box" };
   const [kind, value = ""] = text.split(":", 2);
   if (kind === "node" && /^[a-z0-9]{6,16}$/.test(value)) return { kind: "node", id: value };
-  if (kind === "widget" && (ADDABLE_WIDGETS as readonly string[]).includes(value)) {
-    return { kind: "widget", widget: value as AddableWidget };
+  if (
+    kind === "widget" &&
+    value !== "global" &&
+    (WIDGET_TYPES as readonly string[]).includes(value)
+  ) {
+    return { kind: "widget", widget: value as WidgetType };
   }
   if (kind === "section" && /^[1-4]$/.test(value))
     return { kind: "section", columns: Number(value) };
@@ -1444,6 +1464,12 @@ export function ownWidgetSettings(widget: string): Readonly<Record<string, unkno
       return { items: [{ icon: "catalog-card", text: "" }] };
     case "hero":
       return { heading: "", picture: { recordId: "", description: "" } };
+    // A built header's or footer's own (T-131p).
+    case "menu":
+      return { menu: "main" };
+    case "logo":
+    case "sitesearch":
+      return {};
     default:
       return {};
   }
@@ -1463,4 +1489,49 @@ export function videoOf(
   const vimeo = /vimeo\.com\/(?:video\/)?(\d{1,12})/.exec(value);
   if (vimeo?.[1] !== undefined) return { provider: "vimeo", videoId: vimeo[1] };
   return { provider, videoId: value };
+}
+
+// ---------------------------------------------------------------- headers and footers (T-131p)
+
+/**
+ * A header's or footer's simple blocks as a built layout that draws as the
+ * site does now: one section of one column, the header's logo and name and
+ * main menu first, the footer's menu after its blocks (D-514).
+ */
+export function partLayoutFrom(
+  part: "header" | "footer",
+  blocks: readonly Readonly<Record<string, unknown>>[],
+  taken: ReadonlySet<string> = new Set(),
+): PageLayout {
+  const ids = new Set(taken);
+  const id = () => {
+    const next = freshId(ids);
+    ids.add(next);
+    return next;
+  };
+  const widget = (type: WidgetType, settings: Readonly<Record<string, unknown>>): WidgetNode => ({
+    id: id(),
+    kind: "widget",
+    widget: type,
+    settings,
+  });
+  const own = blocks.map((b) =>
+    widget(
+      b.type as WidgetType,
+      Object.fromEntries(Object.entries(b).filter(([k]) => k !== "type")),
+    ),
+  );
+  const children =
+    part === "header"
+      ? [widget("logo", {}), widget("menu", { menu: "main" }), ...own]
+      : [...own, widget("menu", { menu: "footer" })];
+  return {
+    sections: [
+      {
+        id: id(),
+        kind: "section",
+        children: [{ id: id(), kind: "column", span: { desktop: SPAN_TOTAL }, children }],
+      },
+    ],
+  };
 }

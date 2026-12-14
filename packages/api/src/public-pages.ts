@@ -141,6 +141,7 @@ import {
   type PageLayout,
   type RichBlock,
   type RichRun,
+  type HeaderFooterWidget,
   SPACER_SIZES,
   builderBlockMediaIds,
   builderBlockPictures,
@@ -407,6 +408,17 @@ export interface Look {
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
     readonly footer: readonly DrawnBlock[];
+    /**
+     * A header or footer built in the page builder (T-131p, D-514): its
+     * layout, drawn with the records public on the site and the live pages'
+     * addresses (links that may be shown only).
+     */
+    readonly built?: {
+      readonly header?: PageLayout;
+      readonly footer?: PageLayout;
+      readonly records: ReadonlySet<string>;
+      readonly addresses: Readonly<Record<string, string>>;
+    };
   };
   /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
   readonly notice?: string;
@@ -513,6 +525,8 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
   if (!checked.ok) return undefined;
   const records = new Set(stored.publicRecords ?? []);
   const addresses = stored.pageAddresses ?? {};
+  const header = checked.value.header.layout;
+  const footer = checked.value.footer.layout;
   return Object.freeze({
     header: Object.freeze(
       checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
@@ -520,6 +534,16 @@ function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
     footer: Object.freeze(
       checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
     ),
+    ...(header === undefined && footer === undefined
+      ? {}
+      : {
+          built: Object.freeze({
+            ...(header === undefined ? {} : { header }),
+            ...(footer === undefined ? {} : { footer }),
+            records,
+            addresses,
+          }),
+        }),
   });
 }
 
@@ -1055,6 +1079,12 @@ export function siteCss(look: Look): string {
         ? [`.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}`]
         : []),
     "",
+    // A header or footer built in the page builder (T-131p, D-514): laid out by its own rules.
+    `.site-header-built{display:block}.site-header-built .builder-page{width:100%}.site-footer-built .builder-page{width:100%}`,
+    `.site-search{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center}.site-search input{font:inherit;padding:${unit(0.4)};border:1px solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)}}.site-search button{font:inherit;padding:${unit(0.4)} ${unit(0.9)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)}}`,
+    ...[look.headerFooter?.built?.header, look.headerFooter?.built?.footer].flatMap((built) =>
+      built === undefined ? [] : [layoutCss(built, styleThemeOf(look))],
+    ),
   ].join("\n");
 }
 
@@ -1170,6 +1200,58 @@ export function layout(
             <meta property="og:image:height" content="${page.share.image.height}" />
             <meta property="og:image:alt" content="${page.share.image.alt}" />`
     }`;
+  // A header or footer built in the page builder (T-131p, D-514): each
+  // widget drawn here, from the site's own name, logo and menus.
+  const built = look.headerFooter?.built;
+  let mainMenuDrawn = false;
+  const drawBuilt = (widget: WidgetNode): readonly (SafeHtml | string)[] => {
+    const block = { ...widget.settings, type: widget.widget } as unknown as HeaderFooterWidget;
+    const records = built?.records ?? new Set<string>();
+    const addresses = built?.addresses ?? {};
+    switch (block.type) {
+      case "logo":
+        return [html`<span class="site-brand">${logo}<a href="/">${look.siteName}</a></span>`];
+      case "menu": {
+        if (block.menu === "footer") return [nav("Footer", look.menus?.footer)];
+        const links =
+          look.menus === undefined || look.menus.main.length === 0
+            ? DEFAULT_MAIN_MENU
+            : look.menus.main;
+        // The phone's Menu button belongs to the first main menu only (its ID is the page's one).
+        if (mainMenuDrawn) return [nav("Main", links)];
+        mainMenuDrawn = true;
+        return [
+          html`<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+              for="menu-toggle"
+              class="menu-button"
+              >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+            >${nav("Main", links)}`,
+        ];
+      }
+      case "sitesearch":
+        return [
+          // The box sits inside its label, so it needs no ID of its own.
+          html`<form class="site-search" action="/search" method="get" role="search">
+            <label
+              >${block.label ?? pt(look.language, "public.search.label")}
+              <input name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}"
+            /></label>
+            <button type="submit">${pt(look.language, "public.search.submit")}</button>
+          </form>`,
+        ];
+      case "heading":
+      case "text":
+      case "links":
+        return [blockHtml(drawnBlock(block, records, addresses))];
+      case "richtext":
+        return [richTextHtml(block.content, records, addresses)];
+      case "button":
+      case "spacer":
+      case "divider":
+      case "icons":
+        return [builderBlockHtml(block, look.language, records, addresses, new Map(), new Map())];
+    }
+  };
   const logo =
     look.logo === undefined
       ? ""
@@ -1214,23 +1296,35 @@ export function layout(
             : ""
         }
         <div class="site-shell">
-          <header class="site-header" role="banner">
-            <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
-            >${
-              // The phone menu (John, 2026-12-10, S-437): a "Menu" button
-              // that opens the main menu. A checkbox and its label, so it
-              // works with no script on every page.
-              ""
-            }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
-              for="menu-toggle"
-              class="menu-button"
-              >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
-            >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
-            ${blocksHtml(look.headerFooter?.header)}
-          </header>
+          ${
+            built?.header === undefined
+              ? html`<header class="site-header" role="banner">
+                  <span class="site-brand">${logo}<a href="/">${look.siteName}</a></span
+                  >${
+                    // The phone menu (John, 2026-12-10, S-437): a "Menu" button
+                    // that opens the main menu. A checkbox and its label, so it
+                    // works with no script on every page.
+                    ""
+                  }<input type="checkbox" id="menu-toggle" class="menu-toggle" /><label
+                    for="menu-toggle"
+                    class="menu-button"
+                    >${MENU_ICON}<span>${pt(look.language, "public.menu")}</span></label
+                  >${nav("Main", look.menus === undefined || look.menus.main.length === 0 ? DEFAULT_MAIN_MENU : look.menus.main)}
+                  ${blocksHtml(look.headerFooter?.header)}
+                </header>`
+              : html`<header class="site-header site-header-built" role="banner">
+                  ${builderLayoutHtml(built.header, drawBuilt)}
+                </header>`
+          }
           <main id="main" tabindex="-1">${page.main}</main>
           <footer class="site-footer" role="contentinfo">
-            ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+            ${
+              built?.footer === undefined
+                ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
+                : html`<div class="site-footer-built">
+                    ${builderLayoutHtml(built.footer, drawBuilt)}
+                  </div>`
+            }
             ${nav("Legal", look.legal)}
             <p>${look.siteName}</p>
             ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}

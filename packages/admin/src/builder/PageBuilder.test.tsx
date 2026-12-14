@@ -677,3 +677,103 @@ describe("the Pages tab and edit mode with a builder page (T-131g)", () => {
     expect(screen.queryByRole("button", { name: "Save the page" })).toBeNull();
   });
 });
+
+describe("the header and footer in the builder (T-131p)", () => {
+  const HF = {
+    header: { blocks: [{ type: "text", paragraphs: ["Open <daily>"] }] },
+    footer: { blocks: [] },
+    notice: {
+      text: "Closed for a day",
+      startsAt: "2026-12-24T00:00:00.000Z",
+      endsAt: "2026-12-25T00:00:00.000Z",
+    },
+  };
+  const hfServer = (extra: Record<string, Reply | ((s: Sent) => Reply)> = {}) =>
+    server({
+      [`GET /api/sites/${SITE_1}/header-footer`]: [200, { headerFooter: HF, version: 3 }],
+      ...extra,
+    });
+
+  it("switches the header to the builder with the logo and menu first, and saves it in the draft", async () => {
+    let put: Sent | undefined;
+    hfServer({
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            headerFooter: {
+              headerFooter: sent.body,
+              version: 4,
+              basedOn: 3,
+              changedAt: "2026-12-14T10:00:00Z",
+            },
+          },
+        ];
+      },
+    });
+    renderAt(`/sites/${SITE_1}/design/headers-footers/header/builder`);
+    await userEvent.click(await screen.findByRole("button", { name: "Switch it to the builder" }));
+    const structure = screen.getByRole("treegrid", { name: "Structure" });
+    expect(
+      within(structure)
+        .getAllByRole("row")
+        .map((r) => r.getAttribute("aria-label") ?? r.textContent)
+        .slice(2),
+    ).toEqual(["Logo and site name", "Menu", "Text: Open <daily>"]);
+    // Only what a header may hold is offered: no forms, pictures or library.
+    expect(screen.queryByRole("button", { name: "Add Form" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Library" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add Search the site" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    const body = put?.body as {
+      header: { blocks: unknown[]; layout: typeof LAYOUT };
+      footer: unknown;
+      notice: unknown;
+    };
+    expect(body.header.blocks).toEqual([]);
+    expect(body.header.layout.sections[0]?.children[0]?.children.map((w) => w.widget)).toEqual([
+      "logo",
+      "menu",
+      "text",
+      "sitesearch",
+    ]);
+    expect(body.footer).toEqual(HF.footer);
+    expect(body.notice).toEqual(HF.notice);
+  });
+
+  it("keeps a built header when Headers and Footers saves, and links to the builder", async () => {
+    let put: Sent | undefined;
+    const built = { ...HF, header: { blocks: [], layout: LAYOUT } };
+    server({
+      [`GET /api/sites/${SITE_1}/header-footer`]: [200, { headerFooter: built, version: 3 }],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            headerFooter: {
+              headerFooter: sent.body,
+              version: 4,
+              basedOn: 3,
+              changedAt: "2026-12-14T10:00:00Z",
+            },
+          },
+        ];
+      },
+    });
+    renderAt(`/sites/${SITE_1}/design/headers-footers`);
+    expect(await screen.findByText("This is built in the page builder.")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Open the header in the builder" }).getAttribute("href"),
+    ).toBe(`/sites/${SITE_1}/design/headers-footers/header/builder`);
+    expect(screen.getByRole("link", { name: "Build the footer in the page builder" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    await waitFor(() => {
+      expect(put).toBeDefined();
+    });
+    expect((put?.body as { header: unknown }).header).toEqual({ blocks: [], layout: LAYOUT });
+  });
+});

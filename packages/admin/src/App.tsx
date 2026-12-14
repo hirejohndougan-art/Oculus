@@ -86,7 +86,7 @@ import { ReadingRoomLazy } from "./readingroom/lazy";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
-import { PageBuilderLazy } from "./builder/lazy";
+import { HeaderFooterBuilderLazy, PageBuilderLazy } from "./builder/lazy";
 import { SiteDesign } from "./sitedesign/SiteDesign";
 import { SiteSubmissions } from "./submissions/Submissions";
 import { Invite } from "./people/Invite";
@@ -256,6 +256,11 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
           // The page builder for one page (T-131g, D-247).
           { path: "sites/:siteId/design/pages/:pageId/builder", element: <PageBuilderLazy /> },
+          // The site's header or footer in the builder (T-131p, D-514).
+          {
+            path: "sites/:siteId/design/headers-footers/:part/builder",
+            element: <HeaderFooterBuilderLazy />,
+          },
           { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },

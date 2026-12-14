@@ -35,6 +35,7 @@ import { layoutWidgets, widgetPaths } from "./builder-layout.js";
 import { checkLayoutAccessibility } from "./builder-accessibility.js";
 import { richTextLinks } from "./rich-text.js";
 import { builderBlockLinks, builderBlockPictures } from "./builder-blocks.js";
+import { headerFooterWidgets } from "./site-header-footer.js";
 import type { ThemeColorRole } from "./themes.js";
 
 export type AccessibilitySeverity = "serious" | "minor";
@@ -557,13 +558,31 @@ export function checkDesignAccessibility(
   });
   const hfNames = { header: "Header", footer: "Footer" } as const;
   for (const part of ["header", "footer"] as const) {
+    const built = design.headerFooter[part].layout;
+    if (built === undefined) {
+      checkBlocks(
+        out,
+        design.headerFooter[part].blocks,
+        ["headerFooter", part, "blocks"],
+        `headerFooter/${part}/blocks`,
+        hfNames[part],
+        false,
+      );
+      continue;
+    }
+    // A header or footer built in the page builder (T-131p): its widgets as blocks.
+    const widgets = layoutWidgets(built);
     checkBlocks(
       out,
-      design.headerFooter[part].blocks,
-      ["headerFooter", part, "blocks"],
-      `headerFooter/${part}/blocks`,
+      headerFooterWidgets(built) as unknown as readonly SitePageBlock[],
+      ["headerFooter", part, "layout"],
+      `headerFooter/${part}/layout`,
       hfNames[part],
       false,
+      widgetPaths(built).map((p, w) => ({
+        path: ["headerFooter", part, "layout", ...p, "settings"],
+        key: `headerFooter/${part}/layout/${widgets[w]?.id ?? String(w)}`,
+      })),
     );
   }
   const serious = out.list.filter((f) => f.severity === "serious");
