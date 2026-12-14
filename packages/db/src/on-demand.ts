@@ -216,6 +216,25 @@ export {
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
 export {
+  deleteStageSet,
+  insertStageSet,
+  listStageSets,
+  readStageSet,
+  recordStageFacts,
+  recordStageHistory,
+  recordsInStages,
+  setRecordStage,
+  stageCounts,
+  stageQueue,
+  updateStageSet,
+} from "./work-stages.js";
+export type {
+  RecordStageFacts,
+  StageEvent,
+  StageQueueEntry,
+  StoredStageSet,
+} from "./work-stages.js";
+export {
   MAX_LISTED_WIZARD_DRAFTS,
   countOwnWizardDrafts,
   deleteWizardDraft,

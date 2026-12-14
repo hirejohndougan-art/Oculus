@@ -346,6 +346,17 @@ export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/wizard-drafts/:id" },
 ] as const);
 
+/** Custom working stages' routes (T-193), their module loaded on first use. */
+export const WORK_STAGE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/stage-sets" },
+  { method: "PUT", path: "/api/stage-sets/:id" },
+  { method: "DELETE", path: "/api/stage-sets/:id" },
+  { method: "GET", path: "/api/stage-sets/:id/queue" },
+  { method: "GET", path: "/api/records/:id/stage" },
+  { method: "POST", path: "/api/records/:id/stage" },
+  { method: "POST", path: "/api/sets/:id/batch-stage" },
+] as const);
+
 /** Saved sets' routes (T-147a), their module loaded on first use. */
 export const RECORD_SET_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sets" },
@@ -3283,6 +3294,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         servingMode: options.toolSetting?.servingMode,
       }),
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...lazyRoutes(WORK_STAGE_ROUTES, async () =>
+      (await import("./work-stages-api.js")).workStageApiRoutes({ service, log, signedIn }),
     ),
     // Collection assessments (T-134, D-405).
     ...lazyRoutes(ASSESSMENT_ROUTES, async () =>

@@ -13,6 +13,7 @@ import { recordSetApiRoutes } from "./record-sets-api.js";
 import { savedReportApiRoutes } from "./saved-reports-api.js";
 import { syncApiRoutes } from "./sync-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
+import { workStageApiRoutes } from "./work-stages-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import {
   ASSESSMENT_ROUTES,
@@ -26,6 +27,7 @@ import {
   SAVED_REPORT_ROUTES,
   SYNC_ROUTES,
   WIZARD_DRAFT_ROUTES,
+  WORK_STAGE_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
 import type { OculusRoute } from "./routes.js";
@@ -53,6 +55,7 @@ describe("lazy routes", () => {
       [GIVING_ROUTES, givingApiRoutes(shared)],
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
+      [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
     ] as const) {

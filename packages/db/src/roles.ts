@@ -204,6 +204,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.
   wizard_drafts: ["INSERT", "UPDATE", "DELETE"],
+  // Custom working stages (T-193, D-470): sets made, changed and deleted by
+  // system managers; a record's stage set, moved and cleared; moves only
+  // ever added to the change log (0480's guard).
+  stage_sets: ["INSERT", "UPDATE", "DELETE"],
+  record_stages: ["INSERT", "UPDATE", "DELETE"],
+  record_stage_events: ["INSERT"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)

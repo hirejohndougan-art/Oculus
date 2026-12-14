@@ -1556,5 +1556,30 @@ export {
   validateRecordSetContents,
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
+// Custom working stages beside the publishing states (T-193, D-470).
+export {
+  MAX_STAGES,
+  MAX_STAGE_LABEL,
+  MAX_STAGE_MOVERS,
+  MAX_STAGE_NOTE,
+  MAX_STAGE_REQUIRED_FIELDS,
+  MAX_STAGE_SETS,
+  isStageKey,
+  isStageRole,
+  planStageMove,
+  removedStageKeys,
+  sameStageTarget,
+  stageCheckIssues,
+  stageFieldFilled,
+  stageSetFor,
+  validateStageSet,
+} from "./work-stages.js";
+export type {
+  StageCheckFacts,
+  StageMovePlan,
+  StageSetDefinition,
+  StageSetTarget,
+  WorkStage,
+} from "./work-stages.js";
 // Unfinished wizards (T-179): `@oculus/core/wizard-drafts`, loaded with
 // the wizard routes, not at start-up.

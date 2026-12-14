@@ -214,6 +214,7 @@ import type { GiftOperations } from "./gifts.js";
 import type { VolunteerOperations } from "./volunteers.js";
 import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
+import type { WorkStageOperations } from "./work-stages.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
@@ -933,6 +934,7 @@ export interface RecordService
     VolunteerOperations,
     RecordSetOperations,
     WizardDraftOperations,
+    WorkStageOperations,
     AssessmentOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
@@ -6561,6 +6563,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<AssessmentOperations>(
       async () => (await import("./assessments.js")).assessmentOperations(run),
       ["assessments", "addAssessment", "assessmentReport"],
+    ),
+    // Custom working stages beside the publishing states (T-193, D-470).
+    ...onDemand<WorkStageOperations>(
+      async () => (await import("./work-stages.js")).workStageOperations(run),
+      [
+        "listStageSets",
+        "saveStageSet",
+        "deleteStageSet",
+        "recordStage",
+        "moveRecordStage",
+        "stageQueue",
+        "batchMoveStage",
+      ],
     ),
     // Unfinished wizards (T-179, D-385).
     ...onDemand<WizardDraftOperations>(
