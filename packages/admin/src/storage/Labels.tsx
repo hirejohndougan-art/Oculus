@@ -40,6 +40,8 @@ export function LabelPrinter(props: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [qr, setQr] = useState(false);
+  const [layout, setLayout] = useState("item");
+  const [credit, setCredit] = useState(false);
   const count = props.locationIds.length + props.recordIds.length;
   const perSheet = LABEL_STOCKS.find((s) => s.id === stock)?.perSheet ?? 30;
 
@@ -69,6 +71,10 @@ export function LabelPrinter(props: {
             locationIds: props.locationIds,
             recordIds: props.recordIds,
             ...(qr && props.recordIds.length > 0 ? { qr: true } : {}),
+            ...(layout !== "item" && props.recordIds.length > 0 ? { layout } : {}),
+            ...(layout === "exhibit" && credit && props.recordIds.length > 0
+              ? { creditLine: true }
+              : {}),
           },
         },
       });
@@ -107,6 +113,34 @@ export function LabelPrinter(props: {
         maxLength={2}
         help={`1 is the top left, counting across then down (1 to ${String(perSheet)}), so a part-used sheet can be finished.`}
       />
+      {props.recordIds.length === 0 ? null : (
+        <Choice
+          label={t("labels.layout")}
+          value={layout}
+          options={[
+            { id: "item", label: t("labels.layout_item") },
+            { id: "exhibit", label: t("labels.layout_exhibit") },
+            { id: "tag", label: t("labels.layout_tag") },
+          ]}
+          onChange={setLayout}
+        />
+      )}
+      {props.recordIds.length === 0 || layout !== "exhibit" ? null : (
+        <p>
+          <label>
+            <input
+              type="checkbox"
+              checked={credit}
+              onChange={(e) => {
+                setCredit(e.currentTarget.checked);
+              }}
+            />{" "}
+            {t("labels.credit")}
+          </label>
+          <br />
+          <span className={styles.meta}>{t("labels.credit_help")}</span>
+        </p>
+      )}
       {props.recordIds.length === 0 ? null : (
         <p>
           <label>

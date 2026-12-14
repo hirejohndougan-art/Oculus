@@ -90,6 +90,12 @@ import {
   type StoredStorage,
 } from "@oculus/db";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import {
+  EXHIBIT_CREDIT_KEYS,
+  EXHIBIT_DATE_KEYS,
+  EXHIBIT_MAKER_KEYS,
+  firstFieldLine,
+} from "./label-text.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -172,12 +178,26 @@ export interface StorageLabelSheet {
   readonly withoutQr: number;
 }
 
-const LABEL_KEYS = ["stock", "start", "locationIds", "recordIds", "qr"];
+const LABEL_KEYS = ["stock", "start", "locationIds", "recordIds", "qr", "layout", "creditLine"];
 
-/** A record's public address on its site's origin, or null when the site has none. */
+/**
+ * What a record's label shows (T-166, D-498): `item`, as before (its ID number
+ * or title, where it belongs and a barcode); `exhibit`, the visitor's label
+ * (title, maker, date and, only when asked, the credit line); `tag`, a small
+ * tag on the object (ID number, title, barcode; no whereabouts, which is
+ * staff's business and doesn't belong on an object).
+ */
+export const LABEL_LAYOUTS = ["item", "exhibit", "tag"] as const;
+export type LabelLayout = (typeof LABEL_LAYOUTS)[number];
+
+/**
+ * The short, permanent address a label's QR code holds, on the site's origin
+ * (`/r/<id>` redirects to the record's page, T-166, D-498), or null when the
+ * site has none.
+ */
 export function publicRecordAddress(origin: string | null, recordId: string): string | null {
   if (origin === null || !/^https?:\/\/[^\s/?#]+$/.test(origin.replace(/\/+$/, ""))) return null;
-  return `${origin.replace(/\/+$/, "")}/records/${recordId}`;
+  return `${origin.replace(/\/+$/, "")}/r/${recordId}`;
 }
 
 /** What the API tells the service about public addresses (T-166). */
@@ -1223,6 +1243,19 @@ export function storageOperations(run: Runner): StorageOperations {
         if (wantsQr !== undefined && typeof wantsQr !== "boolean") {
           return refusal(["qr"], "invalid_request", "qr is true or false.");
         }
+        const layoutInput = own(input, "layout") ?? "item";
+        const layout = LABEL_LAYOUTS.find((x) => x === layoutInput);
+        if (layout === undefined) {
+          return refusal(
+            ["layout"],
+            "invalid_request",
+            `layout is one of ${LABEL_LAYOUTS.join(", ")}.`,
+          );
+        }
+        const wantsCredit = own(input, "creditLine");
+        if (wantsCredit !== undefined && typeof wantsCredit !== "boolean") {
+          return refusal(["creditLine"], "invalid_request", "creditLine is true or false.");
+        }
         const labels: {
           heading: string;
           lines: string[];
@@ -1261,8 +1294,9 @@ export function storageOperations(run: Runner): StorageOperations {
             site_id: string | null;
             title: string | null;
             identifier: string | null;
+            fields: unknown;
           }>(sql`
-            SELECT r.id::text AS id, r.site_id::text AS site_id, r.title,
+            SELECT r.id::text AS id, r.site_id::text AS site_id, r.title, r.fields,
                    (SELECT i.value FROM public.record_identifiers i
                     WHERE i.organization_id = r.organization_id AND i.record_id = r.id
                       AND i.is_primary
@@ -1300,10 +1334,19 @@ export function storageOperations(run: Runner): StorageOperations {
             const place = parts.filter((x): x is string => x !== null && x !== "").join(" · ");
             const title = row.title ?? "";
             const number = row.identifier ?? "";
+            const credit =
+              wantsCredit === true ? firstFieldLine(row.fields, EXHIBIT_CREDIT_KEYS) : "";
             labels.push({
-              heading: number !== "" ? number : title,
-              lines: [number !== "" ? title : "", place],
-              barcode: number !== "" ? number : null,
+              heading: layout === "exhibit" ? title : number !== "" ? number : title,
+              lines:
+                layout === "exhibit"
+                  ? [
+                      firstFieldLine(row.fields, EXHIBIT_MAKER_KEYS),
+                      firstFieldLine(row.fields, EXHIBIT_DATE_KEYS),
+                      credit,
+                    ]
+                  : [number !== "" ? title : "", layout === "tag" ? "" : place],
+              barcode: layout !== "exhibit" && number !== "" ? number : null,
               // The record's own permanent public address: the page answers 404
               // while it is unpublished, like any private record (D-133).
               ...(wantsQr === true

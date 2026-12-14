@@ -277,6 +277,14 @@ export const EN: MessageCatalog = Object.freeze({
   "labels.qr": "Add a QR code to the item labels",
   "labels.qr_help":
     'It opens the item\'s own public page (the address never changes, and the page answers "not found" while the item is unpublished). Items on a site with no public address print without one.',
+  // Exhibit labels and object tags (T-166).
+  "labels.layout": "What each item label shows",
+  "labels.layout_item": "Item label: ID number, title, where it belongs and a barcode",
+  "labels.layout_exhibit": "Exhibit label: title, maker and date, for visitors",
+  "labels.layout_tag": "Object tag: ID number, title and a barcode, no place",
+  "labels.credit": "Add the credit line to exhibit labels",
+  "labels.credit_help":
+    "Credit lines are staff-only fields and may name a donor, so they print only when you tick this.",
   // Icons for a public site's browse categories (T-124i).
   "category_icons.title": "Icons for browse categories",
   "category_icons.help":

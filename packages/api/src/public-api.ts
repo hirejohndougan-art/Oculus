@@ -1885,6 +1885,22 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     ...iiifRoutes,
     ...eadRoutes,
     {
+      // The short, permanent address a label's QR code holds (T-166, D-498):
+      // to the record's page, which answers 404 for anything not public
+      // (D-133), so the redirect says nothing of whether a record exists.
+      method: "GET",
+      path: "/r/:id",
+      handler: pageOr404((request, reply) => {
+        siteFor(request);
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        // 302, not 301: the address a record's page lives at may change; this one doesn't.
+        reply.status(302);
+        reply.header("location", `/records/${id}`);
+        return Promise.resolve({ location: `/records/${id}` });
+      }),
+    },
+    {
       method: "GET",
       path: "/records/:id",
       handler: pageOr404(async (request) => {
