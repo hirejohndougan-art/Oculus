@@ -727,6 +727,20 @@ export type AuditEntry =
     }
   | {
       /**
+       * Someone reset their own two-step sign-in with the "Lost your code?"
+       * link emailed to them (S-422, D-414), read from the link's own row
+       * (never deleted, 0438); system managers only (scope.system), for
+       * people of this organization and system managers. Never the token.
+       */
+      readonly type: "two_step_reset";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "lost_code_link";
+    }
+  | {
+      /**
        * A read-only API key made or revoked (S-356; T-162b1, D-350), read
        * from the key's own row (never deleted); system managers only
        * (scope.system). Never the secret: the key's name and its last four
@@ -1035,10 +1049,11 @@ export interface AuditPage {
  * public access, T-080f4; `o`: a held file change proposed or decided, S-112; `y`: an API key
  * made or revoked, S-356; `z`: a sync key made or revoked, S-360; `w`: a site's footer credit
  * shown or hidden; `u`: an asset hidden from the public or shown again, T-132b; `t`: a recording's track change, its log's number in 20 digits, S-361;
- * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b).
+ * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b;
+ * `l`: a two-step sign-in reset by emailed link, S-422).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgu][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:t\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgul][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:t\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1068,6 +1083,7 @@ interface AuditRow {
     | "track"
     | "api_key"
     | "sync_key"
+    | "two_step_reset"
     | "record"
     | "people"
     | "system"
@@ -1145,6 +1161,13 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         kind: r.kind === "revoked" ? ("revoked" as const) : ("made" as const),
         name: text(detail.name),
         hint: text(detail.hint),
+      });
+    case "two_step_reset":
+      return Object.freeze({
+        type: "two_step_reset" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: "lost_code_link" as const,
       });
     case "api_key":
       return Object.freeze({
@@ -1531,6 +1554,25 @@ export async function readAuditTrail(
       WHERE (${actor}::uuid IS NULL OR k.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR k.at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR k.at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Two-step sign-in reset by the person's own emailed link (S-422,
+      -- D-414), from the links' own rows (never deleted, 0438): for system
+      -- managers only (scope.system), for this organization's people and
+      -- system managers. Never the token or its hash.
+      SELECT 'two_step_reset', l.used_at, 'l' || l.id::text, 'user:' || l.user_id::text,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             l.id::text, 'lost_code_link', l.user_id, NULL, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL
+      FROM public.second_step_lost_code_links l
+      WHERE ${wantSystem}::boolean AND l.used_at IS NOT NULL
+        AND (EXISTS (SELECT 1 FROM public.organization_members m
+                     WHERE m.organization_id = ${organizationId}::uuid AND m.user_id = l.user_id)
+             OR EXISTS (SELECT 1 FROM public.users u WHERE u.id = l.user_id AND u.system_admin))
+        AND (${actor}::uuid IS NULL OR l.user_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR l.used_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR l.used_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

@@ -117,6 +117,7 @@ import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
 import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
+import { LostCode } from "./screens/LostCode";
 import { ResetRequest } from "./screens/ResetRequest";
 import { SetUp } from "./screens/SetUp";
 import { TwoStep } from "./screens/TwoStep";
@@ -208,6 +209,8 @@ export const ROUTES: RouteObject[] = [
       { path: "/sign-in/set-up", element: <SetUp /> },
       { path: "/forgot", element: <ResetRequest /> },
       { path: "/reset", element: <ResetComplete /> },
+      // "Lost your code?" (S-422, D-414): the emailed link.
+      { path: "/lost-code", element: <LostCode /> },
       { path: "/invitation", element: <AcceptInvitation /> },
       {
         path: "/",

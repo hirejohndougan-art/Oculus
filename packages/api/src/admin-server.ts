@@ -1302,6 +1302,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(mailer === undefined ? {} : { deliverTwoStepChanged: mailer.deliverTwoStepChanged }),
       // Emailed two-step codes (T-104b, D-215): only with a real sender.
       ...(mailer === undefined ? {} : { deliverTwoStepCode: mailer.deliverTwoStepCode }),
+      // "Lost your code?" (S-422, D-414): the link, then the notices.
+      ...(mailer === undefined
+        ? {}
+        : {
+            deliverLostCodeLink: mailer.deliverLostCodeLink,
+            deliverLostCodeReset: mailer.deliverLostCodeReset,
+          }),
       mailAvailable: realMail,
       log,
       warnSharedAddress: production,

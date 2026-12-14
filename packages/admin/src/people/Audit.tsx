@@ -277,6 +277,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
       record: recordName(entry.title),
     });
   }
+  if (entry.type === "two_step_reset") return t("audit.two_step_reset.lost_code_link");
   if (entry.type === "api_key" || entry.type === "sync_key") {
     const what = entry.type === "sync_key" ? "sync key" : "API key";
     const name = entry.name === null ? `a ${what}` : `the ${what} “${entry.name}”`;

@@ -209,6 +209,10 @@ const COVERED = [
   // and its only new check is the generated column's own (none to fail).
   // Its trigger on stored_files fires on new rows only: the seed's files keep.
   "0435_ocr.sql",
+  // 0438 (S-422, N1) lets second_step_enrolment_tokens.created_by_pass be
+  // NULL and adds created_by_link, NULL, with a check that exactly one is
+  // set: every stored token was made by a pass, so every row passes it.
+  "0438_lost_code_by_email.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

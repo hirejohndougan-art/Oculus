@@ -42,6 +42,7 @@ import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
+import { t } from "../i18n";
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
 export function refusalText(error: unknown): readonly string[] {
@@ -527,6 +528,8 @@ export interface StoredSettings {
     mapTiles?: unknown;
     /** The two-step rule (T-104a): not edited here, sent back as read. */
     secondStepMethods?: unknown;
+    /** Resetting a lost code by email link (S-422): on unless `false`. */
+    lostCodeByEmail?: unknown;
   };
   readonly version: number;
 }
@@ -540,7 +543,8 @@ function kept(stored: StoredSettings): Record<string, unknown> {
       ([key]) =>
         key !== "sessionIdleMinutes" &&
         key !== "sessionAbsoluteMinutes" &&
-        key !== "secondStepMethods",
+        key !== "secondStepMethods" &&
+        key !== "lostCodeByEmail",
     ),
   );
 }
@@ -585,6 +589,8 @@ function SignInForm(props: {
     methodsOf(stored.settings.secondStepMethods),
   );
   const [methodsProblem, setMethodsProblem] = useState(false);
+  // S-422 (D-414): "Lost your code?" by email link, on unless turned off.
+  const [lostCode, setLostCodeValue] = useState(stored.settings.lostCodeByEmail !== false);
   const toggle = (method: SignInMethod, on: boolean) => {
     setEdited(true);
     setMethodsProblem(false);
@@ -611,6 +617,7 @@ function SignInForm(props: {
                 ...kept(stored),
                 ...settingsBody(idle, absolute),
                 ...methodsBody(stored, methods),
+                ...lostCodeBody(stored, lostCode),
               },
             },
             ifNoneMatch: true,
@@ -622,6 +629,7 @@ function SignInForm(props: {
                 ...kept(stored),
                 ...settingsBody(idle, absolute),
                 ...methodsBody(stored, methods),
+                ...lostCodeBody(stored, lostCode),
               },
             },
             ifMatch: stored.version,
@@ -696,6 +704,23 @@ function SignInForm(props: {
           method unticked, they sign in with the password alone (their set-up is kept for when it is
           ticked again). Emailed codes need Oculus's email to be set up.
         </p>
+        <CheckboxField
+          isSelected={lostCode}
+          onChange={(on) => {
+            setEdited(true);
+            setLostCodeValue(on);
+          }}
+          aria-describedby="lost-code-help"
+        >
+          <CheckboxButton className={styles.check}>
+            <span className={styles.box} aria-hidden="true" />
+            {t("settings.sign_in.lost_code")}
+          </CheckboxButton>
+        </CheckboxField>
+        <p id="lost-code-help" className={records.meta}>
+          {t("settings.sign_in.lost_code_help")}
+        </p>
+        {lostCode ? <Note tone="amber">{t("settings.sign_in.lost_code_warning")}</Note> : null}
         {methods.includes("password") ? (
           <Note tone="amber">
             With password only allowed, anyone who learns a staff member&apos;s password gets in:
@@ -781,6 +806,16 @@ function methodsBody(
   const same = methodsOf(before).join() === methods.join();
   if (same) return before === undefined ? {} : { secondStepMethods: before };
   return { secondStepMethods: methods };
+}
+
+/**
+ * "Lost your code?" as sent (S-422): left out while unchanged and never
+ * stored (on by default), the stored value while unchanged, else the choice.
+ */
+function lostCodeBody(stored: StoredSettings, on: boolean): Record<string, unknown> {
+  const before = stored.settings.lostCodeByEmail;
+  if ((before !== false) === on) return before === undefined ? {} : { lostCodeByEmail: before };
+  return { lostCodeByEmail: on };
 }
 
 /** Whole numbers as numbers; anything else as typed, so the server says what's wrong with it. */

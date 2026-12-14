@@ -187,6 +187,15 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /** Two-step sign-in reset by the person's own emailed link (S-422): system managers only. */
+      readonly type: "two_step_reset";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "lost_code_link";
+    }
+  | {
       /** A read-only API key made or revoked (S-356): system managers only. */
       readonly type: "api_key";
       readonly at: string;

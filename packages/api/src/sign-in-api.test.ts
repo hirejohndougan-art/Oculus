@@ -203,6 +203,8 @@ describe("POST /api/sign-in", () => {
       "csrfToken",
       "emailWarning",
       "expiresAt",
+      // S-422: whether "Lost your code?" is offered.
+      "lostCode",
       "method",
       "methods",
       // T-104d: whether one last emailed code leads to an authenticator's set-up.

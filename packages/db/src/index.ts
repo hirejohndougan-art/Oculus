@@ -500,6 +500,23 @@ export type {
   EmailCodeSent,
   ConfirmedRemoval,
 } from "./second-factor.js";
+export {
+  LOST_CODE_LINK_SECONDS,
+  LOST_CODE_SET_UP_SECONDS,
+  LOST_CODE_TABLE_PRIVILEGES,
+  lostCodeLinkOffered,
+  requestLostCodeLink,
+  useLostCodeLink,
+} from "./lost-code.js";
+export type {
+  LostCodeLinkDelivery,
+  LostCodeLinkMessage,
+  LostCodeLinkRefused,
+  LostCodeLinkUsed,
+  LostCodeRequested,
+  LostCodeResetDelivery,
+  LostCodeResetMessage,
+} from "./lost-code.js";
 export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
   secondFactorKeyUse,

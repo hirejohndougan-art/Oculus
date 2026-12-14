@@ -147,6 +147,7 @@ const ALL_TABLES = [
   "second_step_code_checks",
   "second_step_email_codes",
   "second_step_enrolment_tokens",
+  "second_step_lost_code_links",
   "second_step_passes",
   "second_step_recovery_codes",
   "second_step_throttles",

@@ -38,6 +38,7 @@ export function isSignInPath(pathname: string): boolean {
     pathname.startsWith("/sign-in/") ||
     pathname === "/forgot" ||
     pathname === "/reset" ||
+    pathname === "/lost-code" ||
     pathname === "/invitation"
   );
 }

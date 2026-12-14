@@ -84,6 +84,9 @@ import {
   confirmAuthenticatorMove,
   confirmEnrolment,
   endOtherSessions,
+  lostCodeLinkOffered,
+  requestLostCodeLink,
+  useLostCodeLink,
   endSession,
   lockedSites,
   organizationChoices,
@@ -110,6 +113,8 @@ import {
   unlockSite,
   type Database,
   type EmailCodeDelivery,
+  type LostCodeLinkDelivery,
+  type LostCodeResetDelivery,
   type FullSession,
   type PasswordChangedDelivery,
   type TwoStepChangedDelivery,
@@ -205,6 +210,15 @@ export interface SignInApiOptions {
    * choose emailed codes and none are sent.
    */
   readonly deliverTwoStepCode?: EmailCodeDelivery;
+  /**
+   * "Lost your code?" (S-422, D-414; the mailer's `deliverLostCodeLink`):
+   * the single-use link that starts two-step sign-in over. Offered only
+   * with it and `mailAvailable`; otherwise the code screen says to use a
+   * recovery code or ask a system manager.
+   */
+  readonly deliverLostCodeLink?: LostCodeLinkDelivery;
+  /** The notices after a reset by link (the mailer's `deliverLostCodeReset`). Optional. */
+  readonly deliverLostCodeReset?: LostCodeResetDelivery;
   /**
    * Whether email really goes out (`Mailer.realSender`: SMTP or an email
    * service over HTTPS, not the development sender, which only logs; D-280). Emailed codes need it (D-215): while it is
@@ -325,6 +339,8 @@ const SECOND_STEP_ANSWERS: Readonly<Record<string, readonly [number, string]>> =
   // authenticator asked for an emailed code; the code couldn't be sent.
   method_not_allowed: [409, "method_not_allowed"],
   not_by_email: [409, "not_by_email"],
+  // S-422 (D-414): every reason a "Lost your code?" link can't be used.
+  link_not_valid: [403, "link_not_valid"],
   // T-105b (D-216): a code is needed (not a desktop install, or a set-up in use).
   code_required: [409, "code_required"],
   delivery_failed: [503, "mail_failed"],
@@ -461,6 +477,29 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
   // Emailed codes only when a sender exists and mail really goes out.
   const deliverCode = options.mailAvailable === true ? options.deliverTwoStepCode : undefined;
   const mailAvailable = deliverCode !== undefined;
+  for (const name of ["deliverLostCodeLink", "deliverLostCodeReset"] as const) {
+    if (options[name] !== undefined && typeof options[name] !== "function") {
+      throw new TypeError(`${name} is a function.`);
+    }
+  }
+  // S-422 (D-414): the reset link likewise, only when mail really goes out.
+  const deliverLostCode = options.mailAvailable === true ? options.deliverLostCodeLink : undefined;
+  const notifyLostCode = options.deliverLostCodeReset ?? (() => Promise.resolve());
+
+  /**
+   * Whether the screen of a waiting sign-in offers "Lost your code?" (S-422):
+   * mail goes out, the code (or a reset's set-up code) is what is asked
+   * for, and the database says the setting is on and there is a set-up.
+   */
+  async function lostCodeOffered(
+    token: string,
+    view: { readonly next: string },
+    linkRequired: boolean,
+  ): Promise<boolean> {
+    if (deliverLostCode === undefined) return false;
+    if (view.next !== "code" && !(view.next === "set_up" && linkRequired)) return false;
+    return lostCodeLinkOffered(db, token, { onError: onError("lostCodeLinkOffered") });
+  }
   const log = options.log ?? defaultLog;
   const publicOrigins = options.publicOrigins ?? new Map<string, string>();
   const clock = options.clock ?? Date.now;
@@ -738,10 +777,12 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           if (!state.ok) throw fixedAnswer(state.code);
         }
         reply.setCookie(OCULUS_COOKIES.session, started.token);
+        const view = twoStepView(state);
         return {
           expiresAt: state.expiresAt,
           setUpLinkRequired: state.enrolmentTokenRequired,
-          ...twoStepView(state),
+          ...view,
+          lostCode: await lostCodeOffered(started.token, view, state.enrolmentTokenRequired),
           csrfToken: csrfTokenFor(started.token) ?? null,
         };
       },
@@ -754,12 +795,56 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const token = cookieToken(request, false);
         const state = await pendingSignInState(db, token, { onError: onError("pendingState") });
         if (!state.ok) throw fixedAnswer(state.code);
+        const view = twoStepView(state);
         return {
           expiresAt: state.expiresAt,
           setUpLinkRequired: state.enrolmentTokenRequired,
-          ...twoStepView(state),
+          ...view,
+          lostCode: await lostCodeOffered(token, view, state.enrolmentTokenRequired),
           csrfToken: csrfTokenFor(token) ?? null,
         };
+      },
+    },
+    {
+      // S-422 (D-414): "Lost your code?" from a sign-in waiting for its
+      // second step. The link goes to the account's own address only; the
+      // reply is the same whether or not one went (too soon, too many, the
+      // setting off, nothing to reset).
+      method: "POST",
+      path: "/api/sign-in/lost-code",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const token = cookieToken(request, true);
+        textBody(request, []);
+        await limitAddress(source);
+        if (deliverLostCode === undefined) throw fixedAnswer("method_not_allowed");
+        const asked = await requestLostCodeLink(db, token, deliverLostCode, {
+          onError: onError("requestLostCodeLink"),
+        });
+        if (!asked.ok) return secondStepRefusal(reply, token, asked);
+        return { asked: true };
+      },
+    },
+    {
+      // S-422 (D-414): the link opened, in the browser whose sign-in waits
+      // for its second step: the set-up is revoked and a new one starts,
+      // presenting the link's own token as the set-up code. One answer for
+      // every reason a link can't be used.
+      method: "POST",
+      path: "/api/sign-in/lost-code/use",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const token = cookieToken(request, true);
+        const body = textBody(request, ["link"]);
+        await limitAddress(source);
+        if (body.link === undefined) throw new Refusal(400, "bad_body");
+        const used = await useLostCodeLink(db, token, body.link, notifyLostCode, {
+          onError: onError("useLostCodeLink"),
+        });
+        if (!used.ok) return secondStepRefusal(reply, token, used);
+        return { setUpBy: used.setUpBy };
       },
     },
     {

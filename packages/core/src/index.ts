@@ -860,6 +860,7 @@ export {
   SECOND_STEP_METHODS,
   SYSTEM_SETTING_BOUNDS,
   allowedSecondStepMethods,
+  lostCodeByEmailOf,
   mapTilesOf,
   secondStepMethodsOf,
   signInMethodsOf,

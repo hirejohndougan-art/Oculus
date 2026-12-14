@@ -441,6 +441,32 @@ describe("sign-in rules", () => {
     ).toEqual(["password", "email", "authenticator"]);
   });
 
+  it("turns resetting a lost code by email off, with its warning shown while on (S-422)", async () => {
+    const sent = server({
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 2 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Allow resetting a lost code by email",
+    });
+    expect(box.checked).toBe(true);
+    expect(screen.getByText(/can read their email can get in/)).toBeTruthy();
+    await user.click(box);
+    expect(screen.queryByText(/can read their email can get in/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save sign-in rules" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(
+      (sent.find((s) => s.method === "PUT")?.body as { settings: Record<string, unknown> }).settings
+        .lostCodeByEmail,
+    ).toBe(false);
+  });
+
   it("reads a stored list, and never saves no way to sign in (S-309)", async () => {
     const sent = server({
       "GET /api/system-settings": [

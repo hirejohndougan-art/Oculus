@@ -3,7 +3,7 @@
  * password starts a session waiting for its code (or for setting up
  * two-step sign-in, D-052); every wrong answer reads the same (D-068).
  */
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { endSession } from "../session";
@@ -21,6 +21,15 @@ export function SignIn() {
   const queries = useQueryClient();
   const location = useLocation();
   const notice = (location.state as SignInNotice | null)?.notice;
+  // S-422: a "Lost your code?" link opened before the password was typed,
+  // kept in memory only (the history entry is replaced at once).
+  const held = (location.state as SignInNotice | null)?.lostCodeLink;
+  const [lostCodeLink] = useState(held);
+  useEffect(() => {
+    if (held !== undefined) {
+      void navigate(location.pathname, { replace: true, state: { notice } });
+    }
+  }, [held, notice, location.pathname, navigate]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -44,6 +53,11 @@ export function SignIn() {
         // session: nothing of an earlier one may show.
         endSession(queries, { keepCsrfToken: true });
         await navigate("/", { replace: true });
+        return;
+      }
+      if (typeof lostCodeLink === "string" && lostCodeLink !== "") {
+        // Back to the link, which now finds this sign-in waiting.
+        await navigate("/lost-code", { replace: true, state: { lostCodeLink } });
         return;
       }
       // Only someone who must set up two-step sign-in goes to set it up. A
