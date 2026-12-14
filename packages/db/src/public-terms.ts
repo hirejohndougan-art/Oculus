@@ -570,7 +570,19 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
          FROM public.file_scans WHERE organization_id = ${org}::uuid),
       (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
-         FROM public.stored_file_holds WHERE organization_id = ${org}::uuid)
+         FROM public.stored_file_holds WHERE organization_id = ${org}::uuid),
+      -- T-172b (D-506): cultural protocols, the records under them and,
+      -- while one has a time of year, the organization's day (a season
+      -- starting or ending changes what is public with no row changed).
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.record_protocols WHERE organization_id = ${org}::uuid),
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.cultural_protocols WHERE organization_id = ${org}::uuid),
+      (SELECT to_char(now() AT TIME ZONE o.time_zone, 'MM-DD')
+         FROM public.organizations o
+         WHERE o.id = ${org}::uuid
+           AND EXISTS (SELECT 1 FROM public.cultural_protocols c
+                       WHERE c.organization_id = o.id AND c.season_from IS NOT NULL))
     ) AS marker`);
   return row?.marker ?? "";
 }

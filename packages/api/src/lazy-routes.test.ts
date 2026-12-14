@@ -14,8 +14,10 @@ import { savedReportApiRoutes } from "./saved-reports-api.js";
 import { syncApiRoutes } from "./sync-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
+import { protocolApiRoutes } from "./protocols-api.js";
 import {
   ASSESSMENT_ROUTES,
+  PROTOCOL_ROUTES,
   API_KEY_ROUTES,
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
@@ -54,6 +56,7 @@ describe("lazy routes", () => {
       [RECORD_SET_ROUTES, recordSetApiRoutes(shared)],
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
+      [PROTOCOL_ROUTES, protocolApiRoutes(shared)],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));

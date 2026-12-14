@@ -46,6 +46,7 @@ import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
+import { CulturalProtocolPanel } from "./CulturalProtocolPanel";
 import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
@@ -1310,6 +1311,15 @@ function Editor(props: EditorProps) {
         {reply?.record.kind === "digital_asset" && (can.edit || can.publish) ? (
           <HiddenAssetPanel
             key={`${reply.record.id}-hidden`}
+            siteId={siteId}
+            recordId={reply.record.id}
+          />
+        ) : null}
+
+        {/* Its cultural protocol (T-172d, D-507): the server says who may set or change it. */}
+        {reply !== undefined && (can.edit || can.publish) ? (
+          <CulturalProtocolPanel
+            key={`${reply.record.id}-protocol`}
             siteId={siteId}
             recordId={reply.record.id}
           />

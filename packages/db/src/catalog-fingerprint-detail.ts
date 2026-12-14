@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0506_submission_records.sql";
+export const CATALOG_DETAIL_MIGRATION = "0507_protocol_public_lists.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -822,6 +822,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     cultural_protocol_events_append_only: "df1d0212c73b3eaf",
     cultural_protocol_events_check_new: "02e3c59c8de02340",
     cultural_protocols_check: "d8cd80020c122e63",
+    cultural_protocols_drop_hidden: "f74d8e81b4fe4100",
     custom_role_events_append_only: "479e5b71251dfc80",
     custom_role_events_check_new: "20326be5995f7dd7",
     custom_roles_check_delete: "919b52bc69877f9c",
@@ -840,6 +841,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     definition_versions_append_only: "f2651b980ada3489",
     desktop_install_marked: "7c504bf0b27e3951",
     donor_contacts_guard: "7d193d739a5d6e49",
+    drop_protocol_hidden_from_public: "51c26e4eed0fa91c",
     dublin_core_mappings_next_version: "f1ab61da237f0632",
     ead_imports_check_new: "5365b588d86aa5bd",
     ead_imports_fixed: "341d1adba964cb88",
@@ -927,6 +929,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_identifiers_require_version: "f0711b696a555fd5",
     record_marked_staff_only: "7389a50f13db70d5",
     record_protocol_hides: "c49e9c82afde300a",
+    record_protocols_drop_hidden: "3b20b6b71a620e1a",
     record_public_on_site: "101569c45b5e6786",
     record_search_document: "3ac3772cb0615d3f",
     record_sets_guard: "489a0656c3a2af27",
@@ -953,6 +956,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_close_file_holds: "9773b9bb34ee1889",
     records_close_stale_changes: "e1b5014cc201ff01",
     records_delete_needs_version: "f2bea9436ed627d8",
+    records_drop_protocol_hidden: "5d5643c4ca551c89",
     records_item_collection_guard: "d3f61a1518c55685",
     records_no_truncate: "370d40641747f0ea",
     records_not_deaccessioned: "872b81dfcb47492c",
@@ -1106,7 +1110,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     collection_events: "6a2055b46f30bdca",
     condition_checks: "159d5c73c4061135",
     cultural_protocol_events: "3e86d03b1d05c651",
-    cultural_protocols: "b697773035ea5a0b",
+    cultural_protocols: "9b09f4ef60b780c4",
     custom_role_events: "5ef4fbfbf2ded9da",
     custom_roles: "5788fd6ad6a402b9",
     deaccessions: "2dc57ccbd14582b1",
@@ -1154,7 +1158,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_checkouts: "cdaf949f0124f2b1",
     reading_room_copies: "52f7f650691dcf4b",
     record_identifiers: "8a59a875936dced9",
-    record_protocols: "a49d6847f1fc3a35",
+    record_protocols: "0396b13f2bc82687",
     record_sets: "18cc4060ae5f16aa",
     record_shares: "880154c9320e453d",
     record_site_showing_events: "ef53756673aab9ce",
@@ -1166,7 +1170,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_versions: "97dbc29141d7d182",
     recording_track_events: "cfa18f35f3819afc",
     recording_tracks: "3e4df78e80f92e2b",
-    records: "0bee56ac520f79d8",
+    records: "916d9557d4296fbc",
     relationship_types: "46fd7c02f7852222",
     researcher_events: "8c371fe3fe5b52ce",
     researcher_visits: "ad8743c547e70db7",

@@ -552,3 +552,66 @@ export async function recordProtocolHides(
     WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid`);
   return row?.hides ?? false;
 }
+
+/**
+ * The protocols that can hide (not open, or with a time of year) covering a
+ * place in the catalogue (T-172b, D-506): those on `parentId` and the
+ * records above it, and on `representsId` and the records above that. A
+ * record moved from one place to another loses the cover of any protocol
+ * here before and not after, which can show it (and what is below it) again.
+ */
+export async function hidingProtocolsAbove(
+  db: Queryable,
+  organizationId: OrganizationId,
+  parentId: string | null,
+  representsId: string | null,
+): Promise<readonly string[]> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  const starts = [parentId, representsId].filter((id): id is string => id !== null);
+  for (const id of starts) checkId(id);
+  if (starts.length === 0) return [];
+  const rows = await db.rows<{ id: string }>(sql`
+    WITH RECURSIVE up(id, depth) AS (
+      SELECT v, 0 FROM unnest(${starts}::uuid[]) AS v
+      UNION
+      SELECT p.parent_id, up.depth + 1
+      FROM up
+      JOIN public.records p ON p.organization_id = ${organizationId}::uuid AND p.id = up.id
+      WHERE p.parent_id IS NOT NULL AND up.depth < 1000
+    )
+    SELECT DISTINCT c.id::text AS id
+    FROM up
+    JOIN public.record_protocols x
+      ON x.organization_id = ${organizationId}::uuid AND x.record_id = up.id
+    JOIN public.cultural_protocols c
+      ON c.organization_id = x.organization_id AND c.id = x.protocol_id
+    WHERE c.access <> 'open' OR c.season_from IS NOT NULL
+    ORDER BY 1`);
+  return Object.freeze(rows.map((r) => r.id));
+}
+
+/**
+ * Which of these records a protocol hides now (T-172b, D-506), read at
+ * write time by the background pass's writers: a record hidden after the
+ * pass took its snapshot is left out of what it writes back, so the pass
+ * never puts back what 0507's triggers just took out. One short probe when
+ * the organization has no protocol that can hide.
+ */
+export async function protocolHiddenAmong(
+  db: Queryable,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  if (ids.length === 0) return new Set();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id FROM public.records r
+    WHERE EXISTS (SELECT 1 FROM public.record_protocols x
+                  JOIN public.cultural_protocols c
+                    ON c.organization_id = x.organization_id AND c.id = x.protocol_id
+                  WHERE x.organization_id = ${organizationId}::uuid
+                    AND (c.access <> 'open' OR c.season_from IS NOT NULL))
+      AND r.organization_id = ${organizationId}::uuid AND r.id = ANY (${[...ids]}::uuid[])
+      AND public.record_protocol_hides(r)`);
+  return new Set(rows.map((r) => r.id));
+}

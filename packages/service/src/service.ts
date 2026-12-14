@@ -355,6 +355,8 @@ import {
   sql,
   MAX_AFFECTED_PUBLISHED,
   readStorage,
+  hidingProtocolsAbove,
+  readRecordProtocol,
 } from "@oculus/db";
 // Loaded only when a merge is made or undone (one-request mode's start-up budget).
 import type * as AuthorityMerges from "@oculus/db/authority-merges";
@@ -1923,6 +1925,37 @@ async function moveIssues(
   if (await checker.intoPlace(from, permissions, true)) return notPermitted();
   const into = await checker.intoPlace(to, permissions, true);
   if (into) return into;
+  // Out from under a cultural protocol (T-172b, D-506): a record filed below
+  // a record under a protocol that can hide, or a scan of one, is hidden by
+  // it; taking it out could show it and what is below it again, so it takes
+  // permission to publish where it leaves, as taking a protocol off does.
+  if (from.parentId !== to.parentId || from.represents !== to.represents) {
+    const org = after.organizationId;
+    const before = await hidingProtocolsAbove(
+      tx,
+      org,
+      from.parentId ?? null,
+      from.represents ?? null,
+    );
+    if (before.length > 0) {
+      // Still covered where it goes, or by the same protocol on itself.
+      const kept = new Set(
+        await hidingProtocolsAbove(tx, org, to.parentId ?? null, to.represents ?? null),
+      );
+      const own = await readRecordProtocol(tx, org, recordId);
+      if (own !== undefined) kept.add(own.protocolId);
+      if (
+        before.some((id) => !kept.has(id)) &&
+        (await checker.intoPlace(from, ["records.publish"], true))
+      ) {
+        return refusal(
+          [from.represents !== to.represents ? "represents" : "parentId"],
+          "not_permitted",
+          "A cultural protocol keeps this record from the public where it is. Moving it out takes permission to publish there.",
+        );
+      }
+    }
+  }
   if (siteChange) {
     const org = after.organizationId;
     // Grants scoped to a unit on the site it leaves would follow it nowhere

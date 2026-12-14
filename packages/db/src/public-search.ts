@@ -23,6 +23,7 @@
  */
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { protocolHiddenAmong } from "./cultural-protocols.js";
 import { sql, type Sql } from "./sql.js";
 
 /** The longest search a visitor may send, in characters. */
@@ -394,8 +395,8 @@ export async function writePublicSearchDocuments(
   documents: ReadonlyMap<string, PublicSearchDocument>,
 ): Promise<number> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
-  const ids: string[] = [];
-  const rows: PublicSearchDocument[] = [];
+  const allIds: string[] = [];
+  const allRows: PublicSearchDocument[] = [];
   for (const [id, doc] of documents) {
     if (!isRecordId(id) || typeof doc.text !== "string") bad();
     if (doc.types.length > MAX_FACET_VALUES || !doc.types.every(isFacetValue)) bad();
@@ -425,8 +426,8 @@ export async function writePublicSearchDocuments(
         if (!isSortFieldKey(key) || !Number.isSafeInteger(value)) bad();
       }
     }
-    ids.push(id);
-    rows.push(doc);
+    allIds.push(id);
+    allRows.push(doc);
   }
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -436,6 +437,11 @@ export async function writePublicSearchDocuments(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`search:${siteId}`}, 0))`,
     );
+    // A record a protocol hid since the pass's snapshot stays out (T-172b,
+    // D-506): not written, and taken out below if it is still there.
+    const hidden = await protocolHiddenAmong(tx, organizationId, allIds);
+    const ids = allIds.filter((id) => !hidden.has(id));
+    const rows = allRows.filter((_, i) => !hidden.has(allIds[i] ?? ""));
     let moved = 0;
     for (let i = 0; i < ids.length; i += WRITE_CHUNK) {
       moved += await upsert(

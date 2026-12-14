@@ -23,8 +23,11 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  publicOutputMarker,
   readPublicRecord,
   recordProtocolHides,
+  writeOaiStamps,
+  writePublicSearchDocuments,
   sql,
   type Database,
   type Queryable,
@@ -463,5 +466,177 @@ describe("visitor groups and cultural protocols (T-172a, D-502)", () => {
     expect(codes(await service.recordProtocol(as_(w, w.stranger), w.vase))).toEqual(
       codes(await service.recordProtocol(as_(w, w.stranger), newRecordId())),
     );
+  });
+});
+
+/** Puts every record given in the site's search index and OAI-PMH stamps, as the pass would. */
+async function listed(w: World, ids: readonly RecordId[]): Promise<void> {
+  for (const id of ids) {
+    await s.owner.execute(sql`
+      INSERT INTO public.public_search_documents (organization_id, site_id, record_id, document)
+      VALUES (${w.org}::uuid, ${w.site}::uuid, ${id}::uuid, to_tsvector('simple', 'invented'))
+      ON CONFLICT DO NOTHING`);
+    await s.owner.execute(sql`
+      INSERT INTO public.oai_datestamps (organization_id, site_id, record_id, stamp, fingerprint)
+      VALUES (${w.org}::uuid, ${w.site}::uuid, ${id}::uuid,
+              date_trunc('milliseconds', now() - interval '1 day'), repeat('a', 64))
+      ON CONFLICT DO NOTHING`);
+  }
+}
+
+/** What the site's lists still hold: in the search index, and shown (not deleted) to OAI-PMH. */
+async function stillListed(w: World): Promise<{ search: string[]; oai: string[] }> {
+  const search = await s.owner.rows<{ id: string }>(sql`
+    SELECT record_id::text AS id FROM public.public_search_documents
+    WHERE organization_id = ${w.org}::uuid AND site_id = ${w.site}::uuid ORDER BY 1`);
+  const oai = await s.owner.rows<{ id: string }>(sql`
+    SELECT record_id::text AS id FROM public.oai_datestamps
+    WHERE organization_id = ${w.org}::uuid AND site_id = ${w.site}::uuid AND NOT deleted
+    ORDER BY 1`);
+  return { search: search.map((r) => r.id), oai: oai.map((r) => r.id) };
+}
+
+const sorted = (ids: readonly string[]) => [...ids].sort();
+
+describe("cultural protocols on every public listing (T-172b, D-506)", () => {
+  it("take a hidden record out of the search index and OAI-PMH at once", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    await listed(w, [w.fonds, w.item, w.scan, w.vase]);
+    const markerBefore = await publicOutputMarker(s.writer, w.org);
+    // An open protocol hides nothing: nothing leaves.
+    const protocol = ok(
+      await service.saveCulturalProtocol(me, w.site, null, { name: "Elders", access: "open" }),
+    )[0]?.id;
+    ok(await service.setRecordProtocol(me, w.fonds, { protocolId: protocol }));
+    expect(await stillListed(w)).toEqual({
+      search: sorted([w.fonds, w.item, w.scan, w.vase]),
+      oai: sorted([w.fonds, w.item, w.scan, w.vase]),
+    });
+    // Closed: the fonds, the letter filed below it and the letter's scan leave at once.
+    ok(
+      await service.saveCulturalProtocol(me, w.site, protocol, { name: "Elders", access: "group" }),
+    );
+    expect(await stillListed(w)).toEqual({ search: [w.vase], oai: [w.vase] });
+    // Marked deleted with a datestamp after every earlier one, so harvesters see it.
+    const stamps = await s.owner.rows<{ id: string; fresh: boolean }>(sql`
+      SELECT record_id::text AS id, stamp > now() - interval '1 hour' AS fresh
+      FROM public.oai_datestamps
+      WHERE organization_id = ${w.org}::uuid AND deleted ORDER BY 1`);
+    expect(stamps).toEqual(sorted([w.fonds, w.item, w.scan]).map((id) => ({ id, fresh: true })));
+    // A pass that counted before the change can't put them back.
+    const all = [w.fonds, w.item, w.scan, w.vase];
+    await writeOaiStamps(s.writer, w.org, w.site, new Map(all.map((id) => [id, "b".repeat(64)])));
+    await writePublicSearchDocuments(
+      s.writer,
+      w.org,
+      w.site,
+      new Map(all.map((id) => [id, { text: "invented", types: [], subjects: [], decades: [] }])),
+    );
+    expect(await stillListed(w)).toEqual({ search: [w.vase], oai: [w.vase] });
+    // The background pass is told too (its marker moved), so its counts and sitemap follow.
+    expect(await publicOutputMarker(s.writer, w.org)).not.toBe(markerBefore);
+  });
+
+  it("take a record out when it is put under a protocol, or moved under one", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
+    const other = ok(
+      await service.createRecord(at, {
+        kind: "archival_unit",
+        level: "fonds",
+        title: "Invented parish papers",
+        templateKey: "t-unit",
+        fields: { rights },
+      }),
+    ).record;
+    const loose = ok(
+      await service.createRecord(at, {
+        kind: "archival_unit",
+        level: "item",
+        parentId: other.id,
+        title: "Invented loose page",
+        templateKey: "t-unit",
+        fields: { rights },
+      }),
+    ).record;
+    for (const r of [other, loose]) ok(await service.publish(at, r.id, { expectedVersion: 1 }));
+    await listed(w, [w.vase, other.id, loose.id]);
+    const closed = ok(
+      await service.saveCulturalProtocol(me, w.site, null, { name: "Kept", access: "group" }),
+    )[0]?.id;
+    ok(await service.setRecordProtocol(as_(w, w.cataloger), w.vase, { protocolId: closed }));
+    expect((await stillListed(w)).search).toEqual(sorted([other.id, loose.id]));
+    // Moved under a protected fonds: out of the lists at once.
+    ok(await service.setRecordProtocol(me, w.fonds, { protocolId: closed }));
+    const read = ok(await service.readRecord(as_(w, w.root), loose.id));
+    ok(
+      await service.updateRecord(
+        as_(w, w.cataloger),
+        loose.id,
+        { ...read.record, parentId: w.fonds },
+        { expectedVersion: read.version },
+      ),
+    );
+    expect(await isPublic(w, loose.id)).toBe(false);
+    expect(await stillListed(w)).toEqual({ search: [other.id], oai: [other.id] });
+  });
+
+  it("take permission to publish to move a record out from under a protocol", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const cat = as_(w, w.cataloger);
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const other = ok(
+      await service.createRecord(at, {
+        kind: "archival_unit",
+        level: "fonds",
+        title: "Invented open papers",
+        templateKey: "t-unit",
+      }),
+    ).record;
+    const closed = ok(
+      await service.saveCulturalProtocol(me, w.site, null, { name: "Kept", access: "group" }),
+    )[0]?.id;
+    ok(await service.setRecordProtocol(me, w.fonds, { protocolId: closed }));
+    const moveTo = async (who: typeof me, id: RecordId, change: Record<string, unknown>) => {
+      const read = ok(await service.readRecord(as_(w, w.root), id));
+      return service.updateRecord(
+        who,
+        id,
+        { ...read.record, ...change },
+        { expectedVersion: read.version },
+      );
+    };
+    // The letter out of the protected fonds: an editor is refused, the record unchanged.
+    expect(codes(await moveTo(cat, w.item, { parentId: other.id }))).toEqual(["not_permitted"]);
+    expect(await isPublic(w, w.item)).toBe(false);
+    // The scan made a scan of an unprotected record: refused too.
+    expect(codes(await moveTo(cat, w.scan, { represents: w.vase }))).toEqual(["not_permitted"]);
+    // Within the protected fonds an editor may still file it elsewhere: nothing shown again.
+    const sub = ok(
+      await service.createRecord(at, {
+        kind: "archival_unit",
+        level: "series",
+        parentId: w.fonds,
+        title: "Invented letters series",
+        templateKey: "t-unit",
+      }),
+    ).record;
+    ok(await moveTo(cat, w.item, { parentId: sub.id }));
+    // A record under the same protocol itself stays hidden wherever it goes.
+    ok(await service.setRecordProtocol(me, w.item, { protocolId: closed }));
+    ok(await moveTo(cat, w.item, { parentId: other.id }));
+    expect(await isPublic(w, w.item)).toBe(false);
+    ok(await moveTo(cat, w.item, { parentId: sub.id }));
+    ok(await service.setRecordProtocol(me, w.item, { protocolId: null }));
+    // The site's manager, who may publish, may move it out: public again.
+    ok(await moveTo(me, w.item, { parentId: other.id }));
+    expect(await isPublic(w, w.item)).toBe(true);
   });
 });
