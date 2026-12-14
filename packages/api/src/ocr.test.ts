@@ -26,6 +26,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { markWantedFileText, releaseWantedFileTexts, wantedFileTexts } from "@oculus/db/on-demand";
 import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
@@ -33,7 +34,13 @@ import { makeGif, pngOf } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { LEDGER, SURVEY_TIFF } from "./ocr.fixtures.js";
-import { findTesseract, pagesFromTsv, readPageImage, type OcrResult } from "./ocr.js";
+import {
+  findTesseract,
+  pagesFromTsv,
+  prlimitCommand,
+  readPageImage,
+  type OcrResult,
+} from "./ocr.js";
 import { readWantedTexts } from "./ocr-pass.js";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
 import { buildServer } from "./server.js";
@@ -786,6 +793,102 @@ describe("the tesseract command (T-117b)", () => {
       ok: false,
       code: "failed",
     });
+  });
+});
+
+describe("OCR on more than one server (S-415)", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "oculus-s415-"));
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const script = (name: string, body: string): string => {
+    const path = join(dir, name);
+    writeFileSync(path, `#!/bin/sh\n${body}\n`);
+    chmodSync(path, 0o700);
+    return path;
+  };
+
+  it("claims each note for one pass, so a second server passes over it until it is done", async () => {
+    const a = await upload(ids.ledger ?? "", pngOf(70, 20, new Uint8Array([21])), "claim-a.png");
+    const b = await upload(ids.ledger ?? "", pngOf(71, 20, new Uint8Array([22])), "claim-b.png");
+    await onlyNotes(a, b);
+    const types = ["image/png"];
+    // Two servers asking at the same moment get different notes.
+    const [first, second] = await Promise.all([
+      wantedFileTexts(w.db, types, 1, 3_600_000),
+      wantedFileTexts(w.db, types, 1, 3_600_000),
+    ]);
+    expect([first[0]?.fileId, second[0]?.fileId].sort()).toEqual([a, b].sort());
+    expect(await wantedFileTexts(w.db, types, 10, 3_600_000)).toEqual([]);
+    // Released (a pass stopping), a note can be taken again; a lapsed claim too.
+    await releaseWantedFileTexts(w.db, first);
+    expect((await wantedFileTexts(w.db, types, 10, 3_600_000, 1)).map((x) => x.fileId)).toEqual([
+      first[0]?.fileId,
+    ]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await wantedFileTexts(w.db, types, 10, 3_600_000)).length).toBe(1);
+    // A person's new request clears the claim; marking a note clears it too.
+    await send("POST", `${textUrl(ids.ledger ?? "", a)}/read`, "cataloger", { read: {} });
+    await send("POST", `${textUrl(ids.ledger ?? "", b)}/read`, "cataloger", { read: {} });
+    const again = await wantedFileTexts(w.db, types, 10, 3_600_000);
+    expect(again.map((x) => x.fileId).sort()).toEqual([a, b].sort());
+    expect(await wantedFileTexts(w.db, types, 10, 3_600_000)).toEqual([]);
+    const [one] = again;
+    if (one !== undefined) await markWantedFileText(w.db, one, "failed");
+    const [row] = await w.db.rows<{ claimed_until: string | null }>(
+      sql`SELECT claimed_until FROM public.file_text_wanted WHERE file_id = ${one?.fileId ?? ""}::uuid`,
+    );
+    expect(row?.claimed_until).toBeNull();
+    // The whole pass reads them as before.
+    await onlyNotes();
+  });
+
+  it("looks at only the notes it may read, by its partial index", async () => {
+    const plan = await w.db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+      return tx.rows<{ "QUERY PLAN": string }>(sql`EXPLAIN SELECT 1 FROM public.file_text_wanted w
+        WHERE (w.problem IS NULL OR w.problem IN ('failed', 'timeout'))
+        ORDER BY w.requested_at, w.organization_id, w.file_id LIMIT 4`);
+    });
+    expect(plan.map((r) => r["QUERY PLAN"]).join("\n")).toContain("file_text_wanted_readable");
+  });
+
+  it("caps the command's memory where the host has prlimit, and tells running out from a bad image", async () => {
+    const page = join(dir, "capped.png");
+    writeFileSync(page, "x");
+    const limit = script(
+      "limit",
+      'printf "level\\tpage_num\\tb\\tp\\tl\\tw\\tl\\tt\\tw\\th\\tconf\\ttext\\n"\nprintf "5\\t1\\t1\\t1\\t1\\t1\\t0\\t0\\t1\\t1\\t90\\t%s\\n" "$(ulimit -v)"',
+    );
+    const prlimit = prlimitCommand();
+    const read = await readPageImage(
+      { OCULUS_TESSERACT: limit, OCULUS_OCR_MEMORY_MB: "300" },
+      page,
+      "eng",
+    );
+    expect(read.ok && read.pages[0]?.text).toBe(
+      prlimit === undefined ? "unlimited" : String(300 * 1024),
+    );
+    const starved = script(
+      "starved",
+      'echo "Error in pixCreateNoInit: pixdata_malloc fail for data" >&2\nexit 1',
+    );
+    if (prlimit !== undefined) {
+      expect(await readPageImage({ OCULUS_TESSERACT: starved }, page, "eng")).toEqual({
+        ok: false,
+        code: "too_large",
+      });
+    }
+    // With no cap, the same exit is the image's.
+    expect(
+      await readPageImage({ OCULUS_TESSERACT: starved }, page, "eng", { prlimit: null }),
+    ).toEqual({ ok: false, code: "unreadable" });
+    expect(
+      await readPageImage({ OCULUS_TESSERACT: limit, OCULUS_OCR_MEMORY_MB: "64" }, page, "eng"),
+    ).toEqual({ ok: false, code: "failed" });
   });
 });
 

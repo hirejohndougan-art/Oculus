@@ -209,6 +209,9 @@ const COVERED = [
   // and its only new check is the generated column's own (none to fail).
   // Its trigger on stored_files fires on new rows only: the seed's files keep.
   "0435_ocr.sql",
+  // 0457 (S-415, N4) adds file_text_wanted.claimed_until, NULL (unclaimed)
+  // for every stored note, with no check, and a partial index: notes keep.
+  "0457_file_text_claims.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

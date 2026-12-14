@@ -113,6 +113,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     fileHasText,
     markWantedFileText,
     readFileText,
+    releaseWantedFileTexts,
     saveFileText,
     wantedFileTexts,
   } = await import("@oculus/db/on-demand");
@@ -127,6 +128,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
   const found = await engine.find(env).catch(() => undefined);
   if (found === undefined || found.major < MIN_TESSERACT_MAJOR) {
     // The notes wait: for a command installed later, or the built-in engine's files.
+    await releaseWantedFileTexts(db, wanted).catch(() => undefined);
     return { read: 0, marked: 0, available: false };
   }
   const installed = new Set(found.languages);
@@ -134,8 +136,12 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
   const which = found.engine ?? "command";
   let read = 0;
   let marked = 0;
-  for (const want of wanted) {
-    if (options.signal?.aborted === true) break;
+  for (const [index, want] of wanted.entries()) {
+    if (options.signal?.aborted === true) {
+      // Stopping: the notes not reached are left for the next pass, or another server.
+      await releaseWantedFileTexts(db, wanted.slice(index)).catch(() => undefined);
+      break;
+    }
     try {
       const done = await readOne(want);
       if (done === "read") read++;

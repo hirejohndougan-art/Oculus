@@ -20,7 +20,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import type { WasmOcrAnswer, WasmOcrJob } from "./ocr-wasm-worker.js";
 import {
-  OcrSettingError,
+  OCR_MEMORY_MB,
+  ocrMemoryMb,
   OCR_PAGE_TIMEOUT_MS,
   pagesFromTsv,
   type OcrResult,
@@ -34,7 +35,7 @@ export const WASM_MODEL_DIR = fileURLToPath(new URL("../vendor/tessdata/", impor
 /** The one build of the engine used: Node always has WebAssembly SIMD. */
 const ENGINE_FILE = "tesseract.js-core/tesseract-core-simd-lstm.js";
 /** How far above its start a page may take the process's memory, by default. */
-export const WASM_MEMORY_MB = 512;
+export const WASM_MEMORY_MB = OCR_MEMORY_MB;
 /** The worker's JavaScript heap (the engine's own memory is apart). */
 const WORKER_HEAP_MB = 64;
 /** How often the memory is looked at while a page is read. */
@@ -43,16 +44,8 @@ const WATCH_EVERY_MS = 250;
 const LANGUAGE = /^[a-z]{3}(_[a-z]{3,4})?$/;
 const MODEL = /^([a-z]{3}(?:_[a-z]{3,4})?)\.traineddata$/;
 
-/** `OCULUS_OCR_MEMORY_MB`: 128 to 4096, else `WASM_MEMORY_MB`. */
-export function wasmMemoryMb(env: Env): number {
-  const raw = env.OCULUS_OCR_MEMORY_MB?.trim();
-  if (raw === undefined || raw === "") return WASM_MEMORY_MB;
-  const n = Number(raw);
-  if (!/^\d{1,5}$/.test(raw) || n < 128 || n > 4096) {
-    throw new OcrSettingError("OCULUS_OCR_MEMORY_MB is a number of megabytes, 128 to 4096.");
-  }
-  return n;
-}
+/** `OCULUS_OCR_MEMORY_MB`: 128 to 4096, else `WASM_MEMORY_MB` (shared with the command's cap, S-415). */
+export const wasmMemoryMb = ocrMemoryMb;
 
 /** The engine's file, by its full path; undefined when it isn't installed. */
 function engineFile(): string | undefined {

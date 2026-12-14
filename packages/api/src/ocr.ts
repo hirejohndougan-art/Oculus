@@ -21,6 +21,7 @@
  * `built-in`) chooses for the host.
  */
 import { execFile } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import { isAbsolute } from "node:path";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -108,11 +109,57 @@ function run(
       },
       (error, stdout, stderr) => {
         if (error === null) resolve({ stdout, stderr });
-        else reject(error instanceof Error ? error : new Error("failed"));
+        // What it said on the way out, to tell a memory cap from a bad image.
+        else
+          reject(Object.assign(error instanceof Error ? error : new Error("failed"), { stderr }));
       },
     );
   });
 }
+
+/** How far a page may take an engine's memory, by default (D-438, D-443). */
+export const OCR_MEMORY_MB = 512;
+
+/** `OCULUS_OCR_MEMORY_MB`: 128 to 4096, else `OCR_MEMORY_MB`. */
+export function ocrMemoryMb(env: Env): number {
+  const raw = env.OCULUS_OCR_MEMORY_MB?.trim();
+  if (raw === undefined || raw === "") return OCR_MEMORY_MB;
+  const n = Number(raw);
+  if (!/^\d{1,5}$/.test(raw) || n < 128 || n > 4096) {
+    throw new OcrSettingError("OCULUS_OCR_MEMORY_MB is a number of megabytes, 128 to 4096.");
+  }
+  return n;
+}
+
+/** Where util-linux's `prlimit` may be: by full path only, never looked up on the PATH. */
+const PRLIMIT_PATHS = ["/usr/bin/prlimit", "/bin/prlimit"];
+let prlimitFound: string | null | undefined;
+
+/**
+ * `prlimit`, when this host has it (Linux; S-415, D-443): the command is run
+ * through it with its address space capped, since Node can't set a child's
+ * limits itself. Undefined elsewhere: the pass's size limits are the cap.
+ */
+export function prlimitCommand(): string | undefined {
+  if (prlimitFound === undefined) {
+    prlimitFound = null;
+    if (process.platform === "linux") {
+      for (const path of PRLIMIT_PATHS) {
+        try {
+          accessSync(path, constants.X_OK);
+          prlimitFound = path;
+          break;
+        } catch {
+          // Not here.
+        }
+      }
+    }
+  }
+  return prlimitFound ?? undefined;
+}
+
+/** What Tesseract and Leptonica print when memory runs out under the cap. */
+const OUT_OF_MEMORY = /malloc fail|not made|bad_alloc|cannot allocate|out of memory/i;
 
 /** What the host's Tesseract is: its version and the languages it has (never `osd`). */
 export interface TesseractFound {
@@ -233,26 +280,53 @@ export async function readPageImage(
   env: Env,
   path: string,
   languages: string,
-  options: { readonly timeoutMs?: number } = {},
+  options: { readonly timeoutMs?: number; readonly prlimit?: string | null } = {},
 ): Promise<OcrResult> {
   const command = tesseractCommand(env);
   if (command === undefined) return { ok: false, code: "failed" };
   if (!isAbsolute(path) || !languages.split("+").every((l) => LANGUAGE.test(l))) {
     return { ok: false, code: "failed" };
   }
+  let memoryMb: number;
+  try {
+    memoryMb = ocrMemoryMb(env);
+  } catch {
+    return { ok: false, code: "failed" };
+  }
+  const args = [path, "stdout", "-l", languages, "tsv"];
+  // The address space capped where the host has prlimit (S-415): measured,
+  // Tesseract reads a 600 dpi letter page (34 million pixels) in under 256 MB.
+  const limiter = options.prlimit === undefined ? prlimitCommand() : (options.prlimit ?? undefined);
   let ran: Ran;
   try {
-    ran = await run(
-      command,
-      [path, "stdout", "-l", languages, "tsv"],
-      env,
-      options.timeoutMs ?? OCR_PAGE_TIMEOUT_MS,
-      MAX_TSV_BYTES,
-    );
+    ran =
+      limiter === undefined
+        ? await run(command, args, env, options.timeoutMs ?? OCR_PAGE_TIMEOUT_MS, MAX_TSV_BYTES)
+        : await run(
+            limiter,
+            [`--as=${String(memoryMb * 1024 * 1024)}`, "--", command, ...args],
+            env,
+            options.timeoutMs ?? OCR_PAGE_TIMEOUT_MS,
+            MAX_TSV_BYTES,
+          );
   } catch (error) {
-    const e = error as { killed?: unknown; signal?: unknown; code?: unknown } | null;
+    const e = error as {
+      killed?: unknown;
+      signal?: unknown;
+      code?: unknown;
+      stderr?: unknown;
+    } | null;
     if (e?.killed === true || e?.signal === "SIGKILL" || e?.signal === "SIGTERM") {
       return { ok: false, code: "timeout" };
+    }
+    // Under the cap, running out of memory is the page's size, not its reading.
+    if (
+      limiter !== undefined &&
+      (e?.signal === "SIGABRT" ||
+        e?.signal === "SIGSEGV" ||
+        (typeof e?.stderr === "string" && OUT_OF_MEMORY.test(e.stderr)))
+    ) {
+      return { ok: false, code: "too_large" };
     }
     // An exit with an error code: Tesseract says so for an image it can't read.
     if (typeof e?.code === "number") return { ok: false, code: "unreadable" };
