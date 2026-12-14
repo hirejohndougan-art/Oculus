@@ -6597,6 +6597,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "rejectTranscription",
         "transcriptionCredits",
         "transcriptionProgress",
+        "transcriptionTables",
       ],
     ),
     // Visitor groups and cultural protocols (T-172a, D-502).

@@ -90,8 +90,8 @@ export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonl
 /** The writer's grants on 0505's tables (D-067 allow-list, roles.ts). */
 export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
-    // Opened by INSERT, closed by DELETE.
-    transcription_openings: Object.freeze(["INSERT", "DELETE"]),
+    // Opened by INSERT, its columns changed (0508), closed by DELETE.
+    transcription_openings: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // Sent by INSERT; only the review is set, once (0505's trigger); never deleted here.
     transcriptions: Object.freeze(["INSERT", "UPDATE"]),
     // A page's state set and changed.

@@ -3,7 +3,8 @@
  * records a site opens for transcription, what volunteers send (their email
  * address staff-only), the review, and where each page stands. Nothing here
  * decides who may do what: the service does, after core's checks
- * (`@oculus/core/transcriptions`).
+ * (`@oculus/core/transcriptions`). Structured transcription (T-140b, D-509;
+ * migration 0508): a record opened with columns, and sends kept as tables.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -28,6 +29,14 @@ export interface StoredTranscriptionOpening {
   readonly recordId: RecordId;
   readonly siteId: SiteId;
   readonly openedAt: string;
+  /** The columns it takes rows in (T-140b), or null for free text. */
+  readonly columns: readonly string[] | null;
+}
+
+/** A page typed up as rows (T-140b): the columns as they were when it was sent. */
+export interface TranscriptionTable {
+  readonly columns: readonly string[];
+  readonly rows: readonly (readonly string[])[];
 }
 
 export interface StoredTranscription {
@@ -47,6 +56,28 @@ export interface StoredTranscription {
   readonly reviewedBy: UserId | null;
   readonly reviewedAt: string | null;
   readonly reviewNote: string | null;
+  /** The rows sent (T-140b), or null for free text. */
+  readonly table: TranscriptionTable | null;
+}
+
+function strings(value: unknown): readonly string[] | null {
+  return Array.isArray(value) && value.every((v) => typeof v === "string")
+    ? Object.freeze([...value])
+    : null;
+}
+
+function tableOf(value: unknown): TranscriptionTable | null {
+  if (value === null || typeof value !== "object") return null;
+  const t = value as { columns?: unknown; rows?: unknown };
+  const columns = strings(t.columns);
+  if (columns === null || !Array.isArray(t.rows)) return null;
+  const rows: (readonly string[])[] = [];
+  for (const row of t.rows as unknown[]) {
+    const cells = strings(row);
+    if (cells === null) return null;
+    rows.push(cells);
+  }
+  return Object.freeze({ columns, rows: Object.freeze(rows) });
 }
 
 function org(organizationId: OrganizationId): void {
@@ -61,22 +92,33 @@ export async function readTranscriptionOpening(
 ): Promise<StoredTranscriptionOpening | undefined> {
   org(organizationId);
   if (!isRecordId(recordId)) return undefined;
-  const [row] = await db.rows<{ site_id: SiteId; opened_at: string }>(sql`
-    SELECT site_id::text AS site_id, to_char(opened_at AT TIME ZONE 'UTC', ${ISO}) AS opened_at
+  const [row] = await db.rows<{ site_id: SiteId; opened_at: string; columns: unknown }>(sql`
+    SELECT site_id::text AS site_id, to_char(opened_at AT TIME ZONE 'UTC', ${ISO}) AS opened_at,
+           columns
     FROM public.transcription_openings
     WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
   return row === undefined
     ? undefined
-    : Object.freeze({ recordId, siteId: row.site_id, openedAt: row.opened_at });
+    : Object.freeze({
+        recordId,
+        siteId: row.site_id,
+        openedAt: row.opened_at,
+        columns: strings(row.columns),
+      });
 }
 
-/** Opens a record for transcription on its site, or closes it. Returns whether anything changed. */
+/**
+ * Opens a record for transcription on its site (with the columns it takes
+ * rows in, or null for free text; an open record's columns are changed),
+ * or closes it. Returns whether anything changed.
+ */
 export async function writeTranscriptionOpening(
   tx: Queryable,
   organizationId: OrganizationId,
   recordId: RecordId,
   siteId: SiteId | null,
   actor: UserId,
+  columns: readonly string[] | null = null,
 ): Promise<boolean> {
   org(organizationId);
   if (!isRecordId(recordId) || !isUserId(actor)) throw new TypeError("not an ID");
@@ -90,9 +132,12 @@ export async function writeTranscriptionOpening(
   if (!isSiteId(siteId)) throw new TypeError("not an ID");
   return (
     (await tx.execute(sql`
-      INSERT INTO public.transcription_openings (organization_id, record_id, site_id, opened_by)
-      VALUES (${organizationId}::uuid, ${recordId}::uuid, ${siteId}::uuid, ${actor}::uuid)
-      ON CONFLICT (organization_id, record_id) DO NOTHING`)) > 0
+      INSERT INTO public.transcription_openings
+        (organization_id, record_id, site_id, opened_by, columns)
+      VALUES (${organizationId}::uuid, ${recordId}::uuid, ${siteId}::uuid, ${actor}::uuid,
+              ${columns === null ? null : JSON.stringify(columns)}::jsonb)
+      ON CONFLICT (organization_id, record_id) DO UPDATE SET columns = EXCLUDED.columns
+      WHERE transcription_openings.columns IS DISTINCT FROM EXCLUDED.columns`)) > 0
   );
 }
 
@@ -195,6 +240,7 @@ export async function insertTranscription(
     readonly volunteerName: string;
     readonly volunteerEmail: string;
     readonly credit: boolean;
+    readonly table?: TranscriptionTable | null;
   },
 ): Promise<{ readonly id: string; readonly receivedAt: string }> {
   org(organizationId);
@@ -202,10 +248,15 @@ export async function insertTranscription(
   const [row] = await tx.rows<{ received_at: string }>(sql`
     INSERT INTO public.transcriptions
       (organization_id, id, site_id, record_id, file_id, page, text, volunteer_name,
-       volunteer_email, credit)
+       volunteer_email, credit, table_data)
     VALUES (${organizationId}::uuid, ${id}::uuid, ${entry.siteId}::uuid, ${entry.recordId}::uuid,
             ${entry.fileId}::uuid, ${entry.page}, ${entry.text}, ${entry.volunteerName},
-            ${entry.volunteerEmail}, ${entry.credit})
+            ${entry.volunteerEmail}, ${entry.credit},
+            ${
+              entry.table === undefined || entry.table === null
+                ? null
+                : JSON.stringify({ columns: entry.table.columns, rows: entry.table.rows })
+            }::jsonb)
     RETURNING to_char(received_at AT TIME ZONE 'UTC', ${ISO}) AS received_at`);
   await tx.execute(sql`
     INSERT INTO public.transcription_pages (organization_id, file_id, page, record_id, state)
@@ -231,13 +282,14 @@ interface Row {
   reviewed_by: UserId | null;
   reviewed_at: string | null;
   review_note: string | null;
+  table_data: unknown;
 }
 
 const COLUMNS = sql`t.id::text AS id, t.site_id::text AS site_id, t.record_id::text AS record_id,
   r.title AS record_title, t.file_id::text AS file_id, t.page, t.text, t.volunteer_name,
   t.volunteer_email, t.credit, to_char(t.received_at AT TIME ZONE 'UTC', ${ISO}) AS received_at,
   t.state, t.reviewed_by::text AS reviewed_by,
-  to_char(t.reviewed_at AT TIME ZONE 'UTC', ${ISO}) AS reviewed_at, t.review_note`;
+  to_char(t.reviewed_at AT TIME ZONE 'UTC', ${ISO}) AS reviewed_at, t.review_note, t.table_data`;
 
 function stored(row: Row): StoredTranscription {
   return Object.freeze({
@@ -256,6 +308,7 @@ function stored(row: Row): StoredTranscription {
     reviewedBy: row.reviewed_by,
     reviewedAt: row.reviewed_at,
     reviewNote: row.review_note,
+    table: tableOf(row.table_data),
   });
 }
 
@@ -400,4 +453,48 @@ export async function fileOwner(
     SELECT record_id::text AS record_id FROM public.stored_files
     WHERE organization_id = ${organizationId}::uuid AND id = ${fileId}::uuid`);
   return row?.record_id;
+}
+
+/**
+ * A record's approved tables (T-140b): for each page typed up as rows, the
+ * rows of its latest approved transcription, in file and page order (at
+ * most `limit` pages).
+ */
+export async function listApprovedTables(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  limit: number,
+): Promise<
+  readonly (TranscriptionTable & {
+    readonly fileId: string;
+    readonly page: number;
+    readonly approvedAt: string;
+  })[]
+> {
+  org(organizationId);
+  if (!isRecordId(recordId)) return Object.freeze([]);
+  const rows = await db.rows<{
+    file_id: string;
+    page: number;
+    approved_at: string;
+    table_data: unknown;
+  }>(sql`
+    SELECT DISTINCT ON (t.file_id, t.page)
+           t.file_id::text AS file_id, t.page,
+           to_char(t.reviewed_at AT TIME ZONE 'UTC', ${ISO}) AS approved_at, t.table_data
+    FROM public.transcriptions t
+    WHERE t.organization_id = ${organizationId}::uuid AND t.record_id = ${recordId}::uuid
+      AND t.state = 'approved' AND t.table_data IS NOT NULL
+    ORDER BY t.file_id, t.page, t.reviewed_at DESC, t.id
+    LIMIT ${Math.max(1, Math.min(limit, 1000))}`);
+  const out = [];
+  for (const row of rows) {
+    const table = tableOf(row.table_data);
+    if (table === null) continue;
+    out.push(
+      Object.freeze({ ...table, fileId: row.file_id, page: row.page, approvedAt: row.approved_at }),
+    );
+  }
+  return Object.freeze(out);
 }

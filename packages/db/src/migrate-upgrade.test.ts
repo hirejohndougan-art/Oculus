@@ -220,6 +220,10 @@ const COVERED = [
   // row's record (a row on no site goes, as it showed nothing), then NOT NULL:
   // the seed (0039) has no showings, as the table came with 0298.
   "0493_showings_kept_across_holds.sql",
+  // 0508 (T-140b, N12) adds transcription_openings.columns and
+  // transcriptions.table_data, NULL (free text) for every stored row, with
+  // checks that pass NULL: 0505's tables came after the seed, which has none.
+  "0508_transcription_tables.sql",
   // 0528 (T-189b, N16) adds the organization's contact details and setup
   // marks to organizations, NULL for every stored row, with checks that
   // pass NULL: the seed's organizations keep.

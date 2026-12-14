@@ -356,6 +356,7 @@ export {
   countRecentTranscriptions,
   fileOwner,
   insertTranscription,
+  listApprovedTables,
   listCreditedVolunteers,
   listTranscriptions,
   lockSiteTranscriptions,
@@ -370,4 +371,5 @@ export {
   writeTranscriptionPage,
   type StoredTranscription,
   type StoredTranscriptionOpening,
+  type TranscriptionTable,
 } from "./transcriptions.js";

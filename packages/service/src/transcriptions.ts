@@ -22,6 +22,13 @@
  *   text as the page's text, marked a person's (never replaced by OCR), and
  *   the page done. It is public only when the reviewer says so and may
  *   publish there (D-033); otherwise it is staff-only text.
+ * - **Structured transcription** (T-140b, D-509): a record may be opened
+ *   with columns (`{ open: true, columns }`, 1 to 30 names); it then takes
+ *   rows instead of free text, one cell per column, kept as a table and as
+ *   the page's text (tab-separated, the column names first). Changing the
+ *   columns of an open record takes the same permission as opening it;
+ *   pages already sent keep the columns they were sent with. The approved
+ *   tables are read by anyone who may see the record.
  * - **Credits** list, for the public host or staff, the names of
  *   volunteers who agreed to be credited and their approved pages, never
  *   an email address.
@@ -31,6 +38,7 @@ import type { OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
 import {
   MAX_REVIEW_NOTE,
   transcriptionProgress,
+  validateTranscriptionColumns,
   validateVolunteerTranscription,
 } from "@oculus/core/transcriptions";
 import { lockRecord, readRecordPlace, siteOfOrganization, sql, type Queryable } from "@oculus/db";
@@ -38,6 +46,7 @@ import {
   countRecentTranscriptions,
   fileOwner,
   insertTranscription,
+  listApprovedTables,
   listCreditedVolunteers,
   listTranscriptions,
   lockSiteTranscriptions,
@@ -51,6 +60,7 @@ import {
   writeTranscriptionOpening,
   writeTranscriptionPage,
   type StoredTranscription,
+  type TranscriptionTable,
 } from "@oculus/db/on-demand";
 import { readFileText, saveFileText } from "@oculus/db/on-demand";
 import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
@@ -64,6 +74,8 @@ export const PUBLIC_TRANSCRIPTION_ACTOR = "system:public-transcription";
 export const MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY = 500;
 /** The most transcriptions listed at once. */
 export const MAX_TRANSCRIPTIONS_LISTED = 100;
+/** The most approved tables read for one record at once. */
+export const MAX_TABLES_LISTED = 500;
 
 export interface TranscriptionOpeningView {
   readonly recordId: RecordId;
@@ -71,6 +83,8 @@ export interface TranscriptionOpeningView {
   readonly siteId: SiteId | null;
   readonly pagesNeedingReview: number;
   readonly pagesDone: number;
+  /** The columns it takes rows in (T-140b), or null for free text. */
+  readonly columns: readonly string[] | null;
   /** Whether the person may open or close it. */
   readonly canChange: boolean;
 }
@@ -85,7 +99,10 @@ export interface TranscriptionOperations {
     context: unknown,
     recordId: unknown,
   ): Promise<ServiceResult<TranscriptionOpeningView>>;
-  /** Opens a record for transcription on its home site (`{ open: true }`) or closes it. */
+  /**
+   * Opens a record for transcription on its home site (`{ open: true }`,
+   * with `columns` for rows, T-140b) or closes it (`{ open: false }`).
+   */
   setTranscriptionOpening(
     context: unknown,
     recordId: unknown,
@@ -131,6 +148,19 @@ export interface TranscriptionOperations {
     pages: unknown,
   ): Promise<
     ServiceResult<{ readonly done: number; readonly needsReview: number; readonly percent: number }>
+  >;
+  /** A record's approved tables (T-140b): each page's latest approved rows. */
+  transcriptionTables(
+    context: unknown,
+    recordId: unknown,
+  ): Promise<
+    ServiceResult<
+      readonly (TranscriptionTable & {
+        readonly fileId: string;
+        readonly page: number;
+        readonly approvedAt: string;
+      })[]
+    >
   >;
 }
 
@@ -216,6 +246,7 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
       siteId: opening?.siteId ?? null,
       pagesNeedingReview: counts.needsReview,
       pagesDone: counts.done,
+      columns: opening?.columns ?? null,
       canChange: found.publishes,
     });
   }
@@ -284,8 +315,23 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
 
     setTranscriptionOpening(context, recordId, request) {
       return run("setTranscriptionOpening", context, async (tx, who) => {
-        if (!hasOnly(request, ["open"]) || typeof own(request, "open") !== "boolean") {
-          return refusal(["request"], "invalid_request", "Give { open: true } or { open: false }.");
+        if (
+          !hasOnly(request, ["open", "columns"]) ||
+          typeof own(request, "open") !== "boolean" ||
+          (own(request, "open") === false && (own(request, "columns") ?? null) !== null)
+        ) {
+          return refusal(
+            ["request"],
+            "invalid_request",
+            "Give { open: true, columns } (columns optional) or { open: false }.",
+          );
+        }
+        let columns: readonly string[] | null = null;
+        const rawColumns = own(request, "columns") ?? null;
+        if (rawColumns !== null) {
+          const checked = validateTranscriptionColumns(rawColumns);
+          if (!checked.ok) return { ok: false, issues: checked.issues };
+          columns = checked.value;
         }
         const found = await recordFor(tx, who, recordId, "write");
         if (!found.ok) return found;
@@ -304,6 +350,7 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
           found.recordId,
           open ? found.siteId : null,
           found.userId,
+          columns,
         );
         return { ok: true, value: await openingView(tx, who.organizationId, found) };
       });
@@ -345,7 +392,7 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
         ) {
           return refusal(["page"], "unknown_page", "This item has no such page.");
         }
-        const checked = validateVolunteerTranscription(transcription);
+        const checked = validateVolunteerTranscription(transcription, opening.columns);
         if (!checked.ok) return { ok: false, issues: checked.issues };
         const text = cleanPageText(checked.value.text);
         if (text === undefined || text === "" || text.length > MAX_PAGE_TEXT) {
@@ -377,6 +424,10 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
           volunteerName: checked.value.name,
           volunteerEmail: checked.value.email,
           credit: checked.value.credit,
+          table:
+            checked.value.rows === undefined || opening.columns === null
+              ? null
+              : { columns: opening.columns, rows: checked.value.rows },
         });
         return { ok: true, value: taken };
       });
@@ -564,6 +615,22 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
             needsReview: counts.needsReview,
             percent: transcriptionProgress(total, counts.done),
           }),
+        };
+      });
+    },
+
+    transcriptionTables(context, recordId) {
+      return run("transcriptionTables", context, async (tx, who) => {
+        const found = await recordFor(tx, who, recordId, "read");
+        if (!found.ok) return found;
+        return {
+          ok: true,
+          value: await listApprovedTables(
+            tx,
+            who.organizationId,
+            found.recordId,
+            MAX_TABLES_LISTED,
+          ),
         };
       });
     },

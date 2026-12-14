@@ -434,3 +434,131 @@ describe("volunteer transcription (T-140a, D-504)", () => {
     ).toEqual(["invalid_request"]);
   });
 });
+
+describe("structured transcription (T-140b, D-509)", () => {
+  const sheet = (over: Record<string, unknown> = {}) => ({
+    name: "Invented Volunteer",
+    email: "volunteer@example.org",
+    rows: [
+      ["Invented Person", "34", "Bohemia"],
+      ["Another Invented Person", "", "Texas"],
+    ],
+    credit: true,
+    ...over,
+  });
+
+  it("opens a record with columns, takes rows, and keeps the approved rows as a table and text", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    // Bad columns, and columns when closing.
+    expect(
+      codes(
+        await service.setTranscriptionOpening(me, w.letter, { open: true, columns: ["A", "a"] }),
+      ),
+    ).toEqual(["invalid_columns"]);
+    expect(
+      codes(await service.setTranscriptionOpening(me, w.letter, { open: false, columns: ["A"] })),
+    ).toEqual(["invalid_request"]);
+    // A cataloger may not open it with columns either.
+    expect(
+      codes(
+        await service.setTranscriptionOpening(as_(w, w.cataloger), w.letter, {
+          open: true,
+          columns: ["Name"],
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    const opened = ok(
+      await service.setTranscriptionOpening(me, w.letter, {
+        open: true,
+        columns: ["Name", "Age", "Born in"],
+      }),
+    );
+    expect(opened).toMatchObject({ open: true, columns: ["Name", "Age", "Born in"] });
+    // Free text is refused now; rows that don't fit too.
+    expect(
+      codes(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, page())),
+    ).toEqual(["unknown_field", "invalid_rows"]);
+    expect(
+      codes(
+        await service.receiveTranscription(
+          host(w),
+          w.site,
+          w.letter,
+          w.file,
+          1,
+          sheet({ rows: [["only one"]] }),
+        ),
+      ),
+    ).toEqual(["invalid_row"]);
+    const taken = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, sheet()),
+    );
+    // Changing the columns: what was sent keeps its own.
+    ok(
+      await service.setTranscriptionOpening(me, w.letter, {
+        open: true,
+        columns: ["Name", "Age"],
+      }),
+    );
+    expect(ok(await service.transcriptionOpening(me, w.letter)).columns).toEqual(["Name", "Age"]);
+    const [queued] = ok(await service.listTranscriptions(me, w.site));
+    expect(queued?.id).toBe(taken.id);
+    expect(queued?.table).toEqual({
+      columns: ["Name", "Age", "Born in"],
+      rows: [
+        ["Invented Person", "34", "Bohemia"],
+        ["Another Invented Person", "", "Texas"],
+      ],
+    });
+    expect(queued?.text).toBe(
+      "Name\tAge\tBorn in\nInvented Person\t34\tBohemia\nAnother Invented Person\t\tTexas",
+    );
+    expect(ok(await service.transcriptionTables(me, w.letter))).toEqual([]);
+    ok(await service.approveTranscription(me, taken.id, { public: false }));
+    const tables = ok(await service.transcriptionTables(me, w.letter));
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toMatchObject({
+      fileId: w.file,
+      page: 1,
+      columns: ["Name", "Age", "Born in"],
+    });
+    // The page's text is the table as text.
+    const [text] = await s.owner.rows<{ text: string }>(sql`
+      SELECT text FROM public.file_texts
+      WHERE organization_id = ${w.org}::uuid AND file_id = ${w.file}::uuid AND page = 1`);
+    expect(text?.text).toBe(queued?.text);
+    // Back to free text: rows are refused, text taken.
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true, columns: null }));
+    expect(
+      codes(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, sheet())),
+    ).toEqual(["unknown_field", "invalid_text"]);
+    ok(await service.receiveTranscription(host(w), w.site, w.letter, w.file, 2, page()));
+    // Someone who can't see the record can't read its tables.
+    const stranger = await folks.member(w.org, `t140b-stranger-${String(count)}`);
+    expect(codes(await service.transcriptionTables(as_(w, stranger), w.letter))).not.toEqual([]);
+  });
+
+  it("keeps the table as sent, like the rest of what a volunteer sent", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    ok(
+      await service.setTranscriptionOpening(me, w.letter, { open: true, columns: ["A", "B", "C"] }),
+    );
+    const taken = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 1, sheet()),
+    );
+    const tried = await s.writer
+      .execute(
+        sql`UPDATE public.transcriptions SET table_data = '{"columns":["A"],"rows":[["x"]]}'
+            WHERE organization_id = ${w.org}::uuid AND id = ${taken.id}::uuid`,
+      )
+      .then(
+        () => "done",
+        (e: unknown) => (e as { constraint?: string }).constraint,
+      );
+    expect(tried).toBe("transcriptions_as_sent");
+  });
+});
