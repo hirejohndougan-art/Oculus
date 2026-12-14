@@ -697,7 +697,8 @@ describe("the Pages tab and edit mode with a builder page (T-131g)", () => {
     expect(
       within(about).getByRole("link", { name: "Open in the page builder" }).getAttribute("href"),
     ).toBe(at(SIMPLE.id));
-    expect(within(about).getByRole("link", { name: "Edit as on the site" })).toBeTruthy();
+    // The simple editor's edit mode is retired (T-131u2): no page links to it.
+    expect(within(about).queryByRole("link", { name: "Edit as on the site" })).toBeNull();
     expect(within(row).queryByRole("link", { name: "Edit as on the site" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await waitFor(() => {
@@ -708,14 +709,11 @@ describe("the Pages tab and edit mode with a builder page (T-131g)", () => {
   });
 
   it("sends edit mode for a builder page to the builder", async () => {
-    server({
-      [`GET /api/sites/${SITE_1}/header-footer`]: [
-        200,
-        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 1 },
-      ],
-    });
+    server();
     renderAt(`/sites/${SITE_1}/design/pages/${BUILT.id}`);
-    expect(await screen.findByText("This page is built in the page builder.")).toBeTruthy();
+    // Edit mode is the page builder itself since T-131u2.
+    expect(await screen.findByRole("heading", { level: 1, name: "Visit" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save the page" })).toBeNull();
   });
 });

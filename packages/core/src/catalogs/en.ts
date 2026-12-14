@@ -822,6 +822,13 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.pages.switch_all": "Switch every page to the page builder",
   "builder.pages.switched_all":
     "Every page is now in the page builder. Save pages, then publish, to keep the switch.",
+  // The simple block editor retired from Site Design (T-131u2, D-247).
+  "builder.pages.simple_page":
+    "This page still uses the simple editor ({count, plural, one {# block} other {# blocks}}), which is retired. Switch it to the page builder, drawn the same, to change what it shows.",
+  "builder.pages.switch_page": "Switch this page to the page builder",
+  "builder.pages.save_first": "Save pages first, then open it in the builder.",
+  "builder.pages.fix_in_builder":
+    "Something on this page needs fixing: open it in the builder, where each problem is shown on its element.",
   "builder.hf.built": "This is built in the page builder.",
   "builder.hf.open_header": "Build the header in the page builder",
   "builder.hf.open_footer": "Build the footer in the page builder",
