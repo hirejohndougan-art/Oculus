@@ -3,7 +3,7 @@
 // answer gives the library-book form: plain text only, ISBNs checked,
 // nothing guessed. Every book here is invented.
 import { describe, expect, it } from "vitest";
-import { bookFromOpenLibrary, bookLookupUrl, bookQuery, bookResults } from "./book-lookup.js";
+import { bookFromOpenLibrary, bookLookupUrl, bookQuery, bookResults } from "./library-books.js";
 
 describe("bookQuery", () => {
   it("takes a valid ISBN as ISBN-13, else title words", () => {

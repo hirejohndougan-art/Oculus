@@ -294,6 +294,12 @@ export const SPREADSHEET_IMPORT_ROUTES = Object.freeze([
   { method: "POST", path: "/api/spreadsheet-imports", upload: { maxBytes: 8 * 1024 * 1024 } },
 ] as const);
 
+/** MARC import of books (T-149c), its module loaded on first use. */
+export const BOOK_IMPORT_ROUTES = Object.freeze([
+  { method: "POST", path: "/api/book-imports/plan", upload: { maxBytes: 4 * 2 ** 20 } },
+  { method: "POST", path: "/api/book-imports", upload: { maxBytes: 4 * 2 ** 20 } },
+] as const);
+
 /** Members, gifts, pledges and volunteers' routes (T-142b to T-142e), their module loaded on first use. */
 export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/membership-levels" },
@@ -3289,6 +3295,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       (await import("./eac-cpf-import-api.js")).eacCpfImportApiRoutes({ service, log, signedIn }),
     ),
     // Spreadsheet import, checked first (T-116, D-378).
+    // MARC import of books (T-149c, D-477).
+    ...lazyRoutes(BOOK_IMPORT_ROUTES, async () =>
+      (await import("./book-import-api.js")).bookImportApiRoutes({ service, log, signedIn }),
+    ),
     ...lazyRoutes(SPREADSHEET_IMPORT_ROUTES, async () =>
       (await import("./spreadsheet-import-api.js")).spreadsheetImportApiRoutes({
         service,

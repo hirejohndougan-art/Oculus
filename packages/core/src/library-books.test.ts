@@ -2,7 +2,9 @@
 // ISBN-13, and a MARC record copied into the library-book template. The
 // records here are invented.
 import { describe, expect, it } from "vitest";
-import { bookFromMarc, isbn13To10, normalizeIsbn } from "./library-books.js";
+import { bookFromMarc, isbn13To10, normalizeIsbn, planBookImport } from "./library-books.js";
+import { readMarcRecords } from "./marc-read.js";
+import { writeMarc21 } from "./marc-export.js";
 import { LIBRARY_BOOK_PRESET, templateFromPreset } from "./presets.js";
 import { newOrganizationId } from "./organizations.js";
 import type { MarcDataField, MarcRecord } from "./marc-export.js";
@@ -100,5 +102,63 @@ describe("library books (T-149)", () => {
     for (const key of Object.keys(book?.fields ?? {})) expect(keys.has(key), key).toBe(true);
     expect(templateFromPreset(LIBRARY_BOOK_PRESET, newOrganizationId()).ok).toBe(true);
     expect(bookFromMarc({ ...sample, dataFields: [] })).toBeUndefined();
+  });
+});
+
+describe("readMarcRecords and planBookImport (T-149c)", () => {
+  const xml = (...titles: (string | undefined)[]) =>
+    new TextEncoder().encode(
+      `<collection xmlns="http://www.loc.gov/MARC21/slim">${titles
+        .map(
+          (t) =>
+            `<record><leader>00000nam a2200000 a 4500</leader>${
+              t === undefined
+                ? ""
+                : `<datafield tag="245" ind1="1" ind2="0"><subfield code="a">${t}</subfield></datafield>`
+            }<datafield tag="650" ind1=" " ind2="0"><subfield code="a">Invented subject</subfield></datafield></record>`,
+        )
+        .join("")}</collection>`,
+    );
+
+  it("reads every record of a MARCXML collection, each on its own", () => {
+    const read = readMarcRecords(xml("One", undefined, "Three"));
+    expect(read.ok && read.value.length).toBe(3);
+    const plan = planBookImport(read.ok ? read.value : [], {
+      fields: [{ key: "subjects", repeatable: true }],
+    });
+    expect(plan.map((r) => [r.record, r.status, r.title])).toEqual([
+      [1, "create", "One"],
+      [2, "refused", undefined],
+      [3, "create", "Three"],
+    ]);
+    expect(plan[0]?.fields).toEqual({ subjects: ["Invented subject"] });
+  });
+
+  it("names the values a template has no field for, and joins a list into a single field", () => {
+    const read = readMarcRecords(xml("One"));
+    const plan = planBookImport(read.ok ? read.value : [], {
+      fields: [{ key: "authors", repeatable: false }],
+    });
+    expect(plan[0]?.problems).toEqual([
+      "The template has no field for: subjects. Those values are left out.",
+    ]);
+  });
+
+  it("reads ISO 2709 records one after another, and stops at one whose length can't be read", () => {
+    const one = writeMarc21({
+      leader: "00000nam a2200000 a 4500",
+      controlFields: [],
+      dataFields: [{ tag: "245", ind1: "1", ind2: "0", subfields: [{ code: "a", value: "Bin" }] }],
+    });
+    if (!one.ok) throw new Error("write");
+    const two = new Uint8Array([
+      ...one.value,
+      0x0a,
+      ...one.value,
+      ...new TextEncoder().encode("xx"),
+    ]);
+    const read = readMarcRecords(two);
+    expect(read.ok && read.value.map((r) => r.ok)).toEqual([true, true, false]);
+    expect(readMarcRecords(new Uint8Array()).ok).toBe(false);
   });
 });

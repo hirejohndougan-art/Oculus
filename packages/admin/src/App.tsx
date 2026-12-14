@@ -44,6 +44,7 @@ import {
   SiteSet,
   SiteWorkStages,
   SitePhotoTagging,
+  SiteBookImport,
   SiteQuickCapture,
   SiteMoveByScanning,
   SiteAuthority,
@@ -239,6 +240,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/work-stages", element: <SiteWorkStages /> },
           // Tagging work lists (T-195c2).
           { path: "sites/:siteId/photo-tagging", element: <SitePhotoTagging /> },
+          // MARC import of books (T-149c).
+          { path: "sites/:siteId/import-books", element: <SiteBookImport /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/move-by-scanning", element: <SiteMoveByScanning /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },

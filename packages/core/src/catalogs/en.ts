@@ -766,4 +766,30 @@ export const EN: MessageCatalog = Object.freeze({
   "books.lookup_invalid": "That isn't a valid ISBN. Check its digits.",
   "books.lookup_unavailable":
     "The look-up can't be reached right now. Type the details yourself, or try again later.",
+  // MARC import of books (T-149c, D-477).
+  "books.import_nav": "Import books (MARC)",
+  "books.import_title": "Import books from a MARC file",
+  "books.import_lead":
+    "Make draft book records from a library's MARC file (MARCXML or .mrc, UTF-8, up to 4 MB). The file is checked first; nothing is published.",
+  "books.import_no_template":
+    "No template for objects yet. A system manager adds the Library book (MARC 21) template first.",
+  "books.import_template": "Form for the books",
+  "books.import_type": "Record type (optional)",
+  "books.import_no_type": "None",
+  "books.import_choose": "Choose the MARC file",
+  "books.import_check": "Check the file",
+  "books.import_plan_title": "What the import would make",
+  "books.import_plan_counts":
+    "{create, plural, one {# book would be made} other {# books would be made}}; {refused, plural, =0 {none refused} one {# record refused} other {# records refused}}.",
+  "books.import_row_create": "{title}",
+  "books.import_row_refused": "Record {n}: refused.",
+  "books.import_more":
+    "{count, plural, one {# more record isn't listed.} other {# more records aren't listed.}}",
+  "books.import_run":
+    "{count, plural, one {Import # book as a draft} other {Import # books as drafts}}",
+  "books.import_done": "{count, plural, =0 {No books made} one {# book made} other {# books made}}",
+  "books.import_done_list": "Records made",
+  "books.import_row_made": "Record {n}: made",
+  "books.import_row_failed": "Record {n}: not made. {why}",
+  "books.import_too_big": "The file is larger than 4 MB. Split it into smaller files.",
 });

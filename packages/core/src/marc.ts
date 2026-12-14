@@ -28,11 +28,13 @@ export type {
 export {
   MAX_MARC_FIELDS,
   MAX_MARC_FILE_BYTES,
+  MAX_MARC_RECORDS,
   findingAidFromMarc,
   marcToEad,
   readMarcRecord,
+  readMarcRecords,
 } from "./marc-read.js";
 export type { MarcRead } from "./marc-read.js";
 // Copy cataloguing and MARC import of books (T-149, D-472).
-export { bookFromMarc } from "./library-books.js";
-export type { BookFromMarc } from "./library-books.js";
+export { bookFromMarc, planBookImport } from "./library-books.js";
+export type { BookFromMarc, BookImportRow } from "./library-books.js";

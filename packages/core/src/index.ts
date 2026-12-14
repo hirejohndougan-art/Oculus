@@ -1568,8 +1568,8 @@ export {
   bookLookupUrl,
   bookQuery,
   bookResults,
-} from "./book-lookup.js";
-export type { BookFound, BookQuery, BookResult } from "./book-lookup.js";
+} from "./library-books.js";
+export type { BookFound, BookQuery, BookResult } from "./library-books.js";
 // People tagged in a photo (T-195, D-471).
 export {
   MAX_TAGS_PER_FILE,

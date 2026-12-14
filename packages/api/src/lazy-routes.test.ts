@@ -16,9 +16,11 @@ import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { workStageApiRoutes } from "./work-stages-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
+import { bookImportApiRoutes } from "./book-import-api.js";
 import {
   ASSESSMENT_ROUTES,
   API_KEY_ROUTES,
+  BOOK_IMPORT_ROUTES,
   AUTHORITY_MERGE_ROUTES,
   EAC_CPF_IMPORT_ROUTES,
   EXIT_ROUTES,
@@ -60,6 +62,7 @@ describe("lazy routes", () => {
       [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
+      [BOOK_IMPORT_ROUTES, bookImportApiRoutes(shared)],
       [SYNC_ROUTES, syncApiRoutes({ ...shared, db: {} as never, limiter: {} as never })],
     ] as const) {
       expect(shape(lazyRoutes(listed, () => Promise.resolve(routes)))).toEqual(shape(routes));

@@ -446,6 +446,14 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
+            {abilities.data?.createKinds.includes("object") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-books`}>
+                  <NavIcon id="archive-box" />
+                  {t("books.import_nav")}
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.design === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
