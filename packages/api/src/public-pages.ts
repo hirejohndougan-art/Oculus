@@ -3124,8 +3124,10 @@ export function itemPage(
       size: sizeText(f.size),
     })),
     manifest: images,
-    // Only an archival unit's page has contents; only units have an EAD.
+    // Only an archival unit's page has contents; only units have an EAD,
+    // and a MARC record beside it (S-237, T-135a's route).
     ead: contents !== undefined,
+    marcLabel: pt(look.language, "public.item.marc"),
   });
   const about = aboutPanel(dc, noun, contact);
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
