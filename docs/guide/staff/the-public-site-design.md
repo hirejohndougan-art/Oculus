@@ -22,11 +22,13 @@ The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings,
 
 ## Menus
 
-A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link has a **Label** (up to 60 characters, plain text) and **Goes to**: the site's home page, one of the site's pages, a record, a search, or a web address (https only). A link to a record shows only while that record is public on this site. Use Move up, Move down and Remove, then **Save menus**.
+A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link has a **Label** (up to 60 characters, plain text) and **Goes to**: the site's home page, one of the site's pages, a record, a search, or a web address (https only). A link to a record shows only while that record is public on this site. Use Move up, Move down and Remove, then **Save menus**. A main-menu item can also open a drop-down of links: see [the page builder](the-page-builder.md#drop-down-menus).
 
 ## Pages
 
 The site's own pages, such as About us or Visit: up to 50. Each has a **Title**, an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused; **/** alone makes the page the site's home page) and up to 50 **blocks**: headings, text (a blank line between paragraphs), a record's image, an image from the site's media, a list of links, and catalog blocks (search box, browse facets, item grid, finding-aid tree, featured item, recent additions, collections) and some theme blocks. The **Collections** block lists the site's published top-level collections and fonds as cards: each with a picture (the collection's own, or the first picture among the published records filed in it, or an archive-box icon), its description shortened, and a **View collection** link. **Every image needs a description in words** ("What the image shows"). A record's image shows only while that record is public. Text is always plain text: markup is refused. After a page is saved once, **Edit as on the site** shows it as visitors see it.
+
+Pages can also be laid out in the **page builder**, with columns, more widgets and a preview for phones and tablets: see [part 10](the-page-builder.md).
 
 - **Global blocks** are a named set of blocks you edit once and place on any page. One still in use can't be removed.
 - **Popup**: choose a global block and a **Popup title**. It appears at the foot of the page with a Close button. For now **it appears every time the page is opened**, so keep it short. A setting that lets it stay closed, with a small cookie and a notice to visitors, is coming.
@@ -47,6 +49,8 @@ The site's own pages, such as About us or Visit: up to 50. Each has a **Title**,
 ## Headers and Footers
 
 One header and one footer for the whole site, each with up to 10 blocks of headings, text and links. The **Notice** is a dated bar above the header on every page: **Notice text** (up to 300 characters, plain text), **Starts** and **Ends** (in your computer's time zone; the end must be after the start). Leave them empty for no notice.
+
+The header and footer can also be built in the page builder, with the logo, menus and a search box: see [part 10](the-page-builder.md#opening-it).
 
 ## Redirects
 
