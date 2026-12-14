@@ -51,6 +51,9 @@ export default defineConfig({
       "@oculus/core/wizard-drafts": fileURLToPath(
         new URL("./packages/core/src/wizard-drafts.ts", import.meta.url),
       ),
+      "@oculus/core/edtf-text": fileURLToPath(
+        new URL("./packages/core/src/edtf-text.ts", import.meta.url),
+      ),
       "@oculus/core/batch-edit": fileURLToPath(
         new URL("./packages/core/src/batch-edit.ts", import.meta.url),
       ),

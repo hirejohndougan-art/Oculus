@@ -33,7 +33,8 @@ import {
 } from "../records/model";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
-import { Wizard, type PossibleDuplicate } from "./Wizard";
+import { Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
+import { DateInWordsHelper } from "./DateInWords";
 import { stepsFromTemplate, type WizardStep } from "./model";
 
 export const ADD_ITEM = "add-item";
@@ -202,10 +203,34 @@ export function AddItem(props: { readonly siteId: string }) {
       </>
     );
   }
+  const itemTemplateNow: FieldTemplate = template;
   const kinds = itemTypes(types.data ?? [], template);
   const steps = itemSteps(template, kinds.length > 0);
   const fieldOf = (step: WizardStep) => template.fields.find((f) => f.key === step.fieldKey);
   const typeLabel = (key: string) => kinds.find((t) => t.key === key)?.label ?? "";
+
+  /** Saves the draft item; with `forApproval`, then sends it for review like the full form's button. */
+  async function saveItem(
+    a: ItemAnswers,
+    notSure: readonly string[],
+    forApproval: boolean,
+  ): Promise<SavedRecord> {
+    const draft = itemDraft(a, notSure, itemTemplateNow, steps);
+    const saved = await api<{ record: { id: string }; version?: number }>("/api/records", {
+      method: "POST",
+      body: { record: recordDraft(draft, itemTemplateNow) },
+      site: siteId,
+    });
+    const href = `/sites/${siteId}/records/${saved.record.id}`;
+    if (!forApproval) return { title: draft.title, href };
+    await api(`/api/records/${encodeURIComponent(saved.record.id)}/submit-for-review`, {
+      method: "POST",
+      body: {},
+      ifMatch: saved.version ?? 1,
+      site: siteId,
+    });
+    return { title: draft.title, href, madeWhat: t("wizard.add_item.sent_for_approval") };
+  }
 
   return (
     <Wizard<ItemAnswers>
@@ -256,7 +281,7 @@ export function AddItem(props: { readonly siteId: string }) {
         }
         const field = fieldOf(step);
         if (field === undefined) return null;
-        return (
+        const input = (
           <FieldInput
             field={field}
             value={answers.fields[field.key] ?? formValueOf(field, undefined)}
@@ -269,6 +294,21 @@ export function AddItem(props: { readonly siteId: string }) {
             siteId={siteId}
             isReadOnly={false}
           />
+        );
+        // S-187: "not sure" of a date: say it in words and see the date it makes.
+        if (field.kind !== "date" || field.repeatable) return input;
+        return (
+          <>
+            {input}
+            <DateInWordsHelper
+              onUse={(edtf) => {
+                set({
+                  ...answers,
+                  fields: { ...answers.fields, [field.key]: formValueOf(field, edtf) },
+                });
+              }}
+            />
+          </>
         );
       }}
       answerText={(step, a) => {
@@ -300,15 +340,9 @@ export function AddItem(props: { readonly siteId: string }) {
           state: { fromWizard: itemDraft(a, notSure, template, steps) },
         });
       }}
-      save={async (a, notSure) => {
-        const draft = itemDraft(a, notSure, template, steps);
-        const saved = await api<{ record: { id: string } }>("/api/records", {
-          method: "POST",
-          body: { record: recordDraft(draft, template) },
-          site: siteId,
-        });
-        return { title: draft.title, href: `/sites/${siteId}/records/${saved.record.id}` };
-      }}
+      save={(a, notSure) => saveItem(a, notSure, false)}
+      saveForApproval={(a, notSure) => saveItem(a, notSure, true)}
+      approvalLabel={t("wizard.add_item.send_for_approval")}
       nextLabel="Save and catalog another"
     />
   );

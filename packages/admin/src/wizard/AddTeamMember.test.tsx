@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
-import { decodeMember, roleSummary } from "./AddTeamMember";
+import { decodeMember, memberScope, roleSummary } from "./AddTeamMember";
 
 afterEach(() => {
   cleanup();
@@ -38,6 +38,8 @@ const PEOPLE = {
   truncated: false,
   rights: { systemManager: true, manageSites: [SITE_1], manageAccounts: true },
 };
+
+const SERIES = "e4444444-4444-4444-8444-444444444444";
 
 function server(extra = {}) {
   return fakeServer({
@@ -77,6 +79,8 @@ describe("Add a team member (T-187)", () => {
     await user.click(within(step).getByRole("button", { name: /Site$/ }));
     await user.click(await screen.findByRole("option", { name: "Invented archive site" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "The whole catalog, or one part of it?" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Check your answers" });
     await user.click(screen.getByRole("button", { name: "Send the invitation or give the role" }));
     expect(await screen.findByText(/Saved the invitation to new@example.org/)).toBeTruthy();
@@ -94,6 +98,13 @@ describe("Add a team member (T-187)", () => {
         return tries === 1 ? [403, { error: "reauthentication_required" }] : [201, { id: "g1" }];
       },
       "POST /api/reauthenticate": () => [200, {}],
+      "GET /api/records?q=Invented&limit=25": () => [
+        200,
+        {
+          records: [{ recordId: SERIES, title: "Invented series", kind: "collection" }],
+          next: null,
+        },
+      ],
     });
     renderAt(`/sites/${SITE_1}/wizards/add-team-member`);
     await screen.findByRole("heading", { name: "Who is joining the team? (required)" });
@@ -110,6 +121,13 @@ describe("Add a team member (T-187)", () => {
     await user.click(within(step).getByRole("button", { name: /Site$/ }));
     await user.click(await screen.findByRole("option", { name: "Invented archive site" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "The whole catalog, or one part of it?" });
+    await user.click(screen.getByRole("button", { name: /How much of the catalog/ }));
+    await user.click(await screen.findByRole("option", { name: /One part/ }));
+    await user.type(screen.getByRole("searchbox", { name: /Find the fonds/ }), "Invented");
+    await user.click(screen.getByRole("button", { name: /Search/ }));
+    await user.click(await screen.findByRole("button", { name: /Choose/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Send the invitation or give the role" }));
     await screen.findByRole("heading", { name: "Confirm it's you" });
     expect(screen.getByText(/Enter your password again in the box above/)).toBeTruthy();
@@ -120,7 +138,16 @@ describe("Add a team member (T-187)", () => {
     await user.click(screen.getByRole("button", { name: "Send the invitation or give the role" }));
     expect(await screen.findByText(/Saved Bea Invented as Cataloger/)).toBeTruthy();
     const grants = sent.filter((s) => s.path === `/api/people/${PERSON}/roles`);
-    expect(grants[1]?.body).toEqual({ role: "cataloger", siteId: SITE_1, scope: null });
+    expect(grants[1]?.body).toEqual({ role: "cataloger", siteId: SITE_1, scope: SERIES });
+  });
+
+  it("limits a role to one part only when the person chose a part and was sure", () => {
+    const base = decodeMember({ mode: "existing", reach: "part", scopeId: SERIES });
+    if (base === undefined) throw new Error("expected answers");
+    expect(memberScope(base, [])).toBe(SERIES);
+    expect(memberScope(base, ["part"])).toBeNull();
+    expect(memberScope({ ...base, reach: "whole" }, [])).toBeNull();
+    expect(memberScope({ ...base, scopeId: "" }, [])).toBeNull();
   });
 
   it("is only for people who manage accounts or sites", async () => {

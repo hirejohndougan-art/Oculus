@@ -56,6 +56,10 @@
       "types": "./dist/exits.d.ts",
       "import": "./dist/exits.js"
     },
+    "./edtf-text": {
+      "types": "./dist/edtf-text.d.ts",
+      "import": "./dist/edtf-text.js"
+    },
     "./webvtt": {
       "types": "./dist/webvtt.d.ts",
       "import": "./dist/webvtt.js"

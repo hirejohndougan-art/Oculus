@@ -19,9 +19,19 @@ import { DataCleaning } from "../authorities/DataCleaning";
 import { LinkNames } from "../authorities/LinkNames";
 import { UnfinishedWizards } from "../wizard/UnfinishedWizards";
 import { AddPerson } from "../wizard/AddPerson";
-import { AddItem } from "../wizard/AddItem";
-import { AddLoan } from "../wizard/AddLoan";
-import { AddTeamMember } from "../wizard/AddTeamMember";
+
+// The wizards added in round 3 load when opened, so the admin's first download stays small.
+const AddItem = lazy(() => import("../wizard/AddItem").then((m) => ({ default: m.AddItem })));
+const AddLoan = lazy(() => import("../wizard/AddLoan").then((m) => ({ default: m.AddLoan })));
+const AddBorrow = lazy(() => import("../wizard/AddBorrow").then((m) => ({ default: m.AddBorrow })));
+const AddTeamMember = lazy(() =>
+  import("../wizard/AddTeamMember").then((m) => ({ default: m.AddTeamMember })),
+);
+function WizardLoading(props: { readonly children: ReactNode }) {
+  return (
+    <Suspense fallback={<p role="status">{t("common.loading")}</p>}>{props.children}</Suspense>
+  );
+}
 import { Reports } from "../reports/Reports";
 import { SetList, SetScreen } from "../sets/Sets";
 import { QuickCapture } from "../records/QuickCapture";
@@ -295,7 +305,34 @@ export function SiteAddPerson() {
 
 /** `/sites/:siteId/wizards/add-item`: the "Catalog an item" wizard (T-180). */
 export function SiteAddItem() {
-  return <SiteGuard render={(site) => <AddItem key={site.siteId} siteId={site.siteId} />} />;
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <AddItem key={site.siteId} siteId={site.siteId} />
+        </WizardLoading>
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/wizards/add-borrow`: the "Borrow an item" wizard (T-185). */
+export function SiteAddBorrow() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <WizardLoading>
+          <AddBorrow
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
+      )}
+    />
+  );
 }
 
 /** `/sites/:siteId/wizards/add-loan`: the "Lend an item" wizard (T-184). */
@@ -305,7 +342,9 @@ export function SiteAddLoan() {
   return (
     <SiteGuard
       render={(site) => (
-        <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+        <WizardLoading>
+          <AddLoan key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+        </WizardLoading>
       )}
     />
   );
@@ -318,11 +357,13 @@ export function SiteAddTeamMember() {
   return (
     <SiteGuard
       render={(site) => (
-        <AddTeamMember
-          key={`${site.siteId}/${draft ?? "new"}`}
-          siteId={site.siteId}
-          draftId={draft}
-        />
+        <WizardLoading>
+          <AddTeamMember
+            key={`${site.siteId}/${draft ?? "new"}`}
+            siteId={site.siteId}
+            draftId={draft}
+          />
+        </WizardLoading>
       )}
     />
   );
