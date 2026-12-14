@@ -19,6 +19,7 @@ import {
   publicOutputMarker,
   publicTermCountsForStaff,
   queueScan,
+  readAuditTrail,
   readPublicPageTexts,
   recordScanResult,
   sql,
@@ -582,6 +583,84 @@ describe("page images wanting their text (T-117b)", () => {
     await pass(stand.engine);
     expect(stand.asked).toEqual(["eng"]);
     expect(await pageRow(page)).toMatchObject({ text: "Libro inventado", languages: "eng" });
+  });
+});
+
+describe("page text changes in the change log (S-394)", () => {
+  it("logs each page read, corrected, published, taken off and removed with its file, with who, scoped by site", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented logged ledger"));
+    const file = await upload(record, pngOf(61, 20, new Uint8Array([11])), "logged.png");
+    await onlyNotes(file);
+    await pass(
+      standIn(() => ({
+        ok: true,
+        pages: [{ page: 1, text: "Invented logged words", confidence: 66 }],
+      })).engine,
+    );
+    const page1 = `${textUrl(record, file)}/1`;
+    const put = (as: string, text: Record<string, unknown>, version: number) =>
+      send("PUT", page1, as, { text }, { "if-match": `"v${String(version)}"` });
+    const corrected = { text: "Invented logged words, checked", languages: "eng" };
+    expect((await put("cataloger", corrected, 1)).statusCode).toBe(200);
+    expect((await put("root", { ...corrected, public: true }, 2)).statusCode).toBe(200);
+    expect((await put("root", { ...corrected, public: false }, 3)).statusCode).toBe(200);
+    await w.db.execute(
+      sql`DELETE FROM public.stored_files WHERE organization_id = ${w.a}::uuid AND id = ${file}::uuid`,
+    );
+    const trail = await readAuditTrail(
+      w.db,
+      w.a,
+      { records: [w.a1], people: [] },
+      { recordId: record },
+    );
+    const lines = trail.entries.filter((e) => e.type === "page_text");
+    expect(lines.map((e) => [e.kind, e.source, e.public, e.page])).toEqual([
+      ["removed_with_file", "person", false, 1],
+      ["unpublished", "person", false, 1],
+      ["published", "person", true, 1],
+      ["replaced", "person", false, 1],
+      ["added", "machine", false, 1],
+    ]);
+    expect(lines.map((e) => e.actor)).toEqual([
+      "system:database",
+      `user:${w.root}`,
+      `user:${w.root}`,
+      `user:${w.cataloger}`,
+      "system:ocr",
+    ]);
+    expect(lines[3]).toMatchObject({ recordId: record, fileId: file, length: 30 });
+    // Never the text itself.
+    expect(JSON.stringify(lines)).not.toContain("Invented logged");
+    // Page by page, one line at a time, the same lines in the same order.
+    const paged: string[] = [];
+    let after: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const one = await readAuditTrail(
+        w.db,
+        w.a,
+        { records: [w.a1], people: [] },
+        { recordId: record, limit: 1, ...(after === undefined ? {} : { after }) },
+      );
+      for (const e of one.entries) if (e.type === "page_text") paged.push(e.kind);
+      if (one.next === null) break;
+      after = one.next;
+    }
+    expect(paged).toEqual(lines.map((e) => e.kind));
+    // Another site's viewer sees none of it.
+    const elsewhere = await readAuditTrail(
+      w.db,
+      w.a,
+      { records: [w.a2], people: [] },
+      { recordId: record },
+    );
+    expect(elsewhere.entries.filter((e) => e.type === "page_text")).toEqual([]);
+    // Only ever added to, whoever asks.
+    await expect(w.db.execute(sql`UPDATE public.file_text_events SET page = 2`)).rejects.toThrow(
+      /only ever added to/,
+    );
+    await expect(w.db.execute(sql`DELETE FROM public.file_text_events`)).rejects.toThrow(
+      /only ever added to/,
+    );
   });
 });
 

@@ -244,6 +244,15 @@ export const EN: MessageCatalog = Object.freeze({
   "sign_in_pictures.problem.not_an_asset":
     "Only a digital asset's picture is shown when signing in.",
   // The audit trail's lines for it (T-132b).
+  "audit.page_text.read": "Read the text of page {page} of a file on {record} by machine",
+  "audit.page_text.added": "Added the text of page {page} of a file on {record}",
+  "audit.page_text.replaced": "Changed the text of page {page} of a file on {record}",
+  "audit.page_text.published": "Published the text of page {page} of a file on {record}",
+  "audit.page_text.unpublished":
+    "Took the text of page {page} of a file on {record} off the public site",
+  "audit.page_text.removed": "Removed the text of page {page} of a file on {record}",
+  "audit.page_text.removed_with_file":
+    "Removed the text of page {page}, with its file, of {record}",
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",
   // Setting up two-step sign-in from the account after a reset (S-390).
