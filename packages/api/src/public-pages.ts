@@ -2147,6 +2147,8 @@ export function sitePage(
     }),
     {
       editPageId: page.id,
+      // A builder page's Edit page opens the builder (T-131q).
+      ...(page.layout === undefined ? {} : { editInBuilder: true }),
       ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}),
       // A video (T-131n) plays in a frame from YouTube's or Vimeo's privacy-enhanced address.
       ...(blocks.some((b) => b.toString().includes('class="page-video"')) ? { videos: true } : {}),
@@ -7189,6 +7191,7 @@ export function publicPages(options: PublicPageOptions): {
           adminOrigin: editor.adminOrigin,
           siteId: site.siteId,
           ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+          ...(page.editInBuilder === true ? { builder: true } : {}),
         }),
       );
     },

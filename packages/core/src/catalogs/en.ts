@@ -606,6 +606,7 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.page_gone": "This page isn't there any more: it may have been removed.",
   "builder.pages.builder_page": "This page is built in the page builder.",
   "builder.pages.open": "Open it in the builder",
+  "builder.pages.open_in_builder": "Open in the page builder",
   "builder.switch.title": "This page uses the simple editor",
   "builder.switch.lead":
     "Switching it to the builder puts its blocks in one full-width section, drawn exactly as they are now. Nothing changes on the site until you save the draft and publish it.",

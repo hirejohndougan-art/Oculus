@@ -716,9 +716,17 @@ function PagesForm(props: {
                 <strong>{name}</strong> <span className={records.meta}>{p.address}</span>
                 {saved || props.start.pages.some((x) => x.id === p.id) ? (
                   <>
-                    {" "}
-                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}`}>
-                      Edit as on the site
+                    {p.layout === undefined ? (
+                      <>
+                        {" "}
+                        <TextLink href={`/sites/${siteId}/design/pages/${p.id}`}>
+                          Edit as on the site
+                        </TextLink>
+                      </>
+                    ) : null}{" "}
+                    {/* The page builder (T-131q): a simple page is offered the switch there. */}
+                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
+                      {t("builder.pages.open_in_builder")}
                     </TextLink>
                   </>
                 ) : null}

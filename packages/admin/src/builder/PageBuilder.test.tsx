@@ -657,6 +657,13 @@ describe("the Pages tab and edit mode with a builder page (T-131g)", () => {
     expect(screen.getByRole("link", { name: "Open it in the builder" }).getAttribute("href")).toBe(
       at(BUILT.id),
     );
+    // Every saved page opens in the builder from its row (T-131q); a builder page only there.
+    const about = screen.getByRole("group", { name: "Page: About <i>us</i>" });
+    expect(
+      within(about).getByRole("link", { name: "Open in the page builder" }).getAttribute("href"),
+    ).toBe(at(SIMPLE.id));
+    expect(within(about).getByRole("link", { name: "Edit as on the site" })).toBeTruthy();
+    expect(within(row).queryByRole("link", { name: "Edit as on the site" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await waitFor(() => {
       expect(put).toBeDefined();
