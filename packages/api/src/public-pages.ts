@@ -135,6 +135,12 @@ import {
   loadArtifactIconDrawings,
   type OrganizationId,
   ARTIFACT_ICONS,
+  layoutCss,
+  pageBlocks,
+  type LayoutNode,
+  type PageLayout,
+  type StyleTheme,
+  type WidgetNode,
 } from "@oculus/core";
 import {
   countSearch,
@@ -1103,6 +1109,8 @@ export function layout(
      * `false` leaves it out.
      */
     readonly banner?: boolean;
+    /** A builder page's own stylesheet (T-131d): a path on the site, from 'self'. */
+    readonly stylesheet?: string;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -1148,6 +1156,7 @@ export function layout(
         <title>${pageTitle}</title>
         ${head}
         <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
+        ${page.stylesheet === undefined ? "" : html`<link rel="stylesheet" href="${page.stylesheet}" />`}
         ${ICON_LINKS}
       </head>
       <body class="header-${look.header.style}">
@@ -1474,9 +1483,66 @@ export const MAX_PAGE_FEATURES = 12;
  */
 export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
   const blocksOf = globalBlocksOf(found);
-  return page.blocks.flatMap((block) =>
+  // A builder page's widgets count as its blocks (T-131d), in reading order.
+  return pageBlocks(page).flatMap((block) =>
     block.type === "global" ? [...blocksOf(block.globalId)] : [block],
   );
+}
+
+/** The theme values a builder page's stylesheet is written with (T-131d, D-247). */
+export function styleThemeOf(look: Look): StyleTheme {
+  return {
+    colors: look.colors,
+    fontStack: (role) => fontStack(look.fonts[role]),
+    spacing: SPACING.get(look.shape.spacing) ?? 1,
+    corner: look.shape.corner,
+    borderWidth: look.shape.borderWidth,
+  };
+}
+
+/** Where a builder page's stylesheet is served (T-131d). */
+export const PAGE_STYLES_PATH = "/site/page-styles";
+
+/** A builder page's stylesheet and its version, worked out once per checked layout. */
+const layoutStyles = new WeakMap<PageLayout, WeakMap<Look, { css: string; version: string }>>();
+export function pageStyles(layout: PageLayout, look: Look): { css: string; version: string } {
+  let byLook = layoutStyles.get(layout);
+  if (byLook === undefined) {
+    byLook = new WeakMap();
+    layoutStyles.set(layout, byLook);
+  }
+  let styles = byLook.get(look);
+  if (styles === undefined) {
+    const css = layoutCss(layout, styleThemeOf(look));
+    styles = { css, version: assetVersion(css) };
+    byLook.set(look, styles);
+  }
+  return styles;
+}
+
+/**
+ * A builder page's sections, columns, boxes and widgets (T-131d, D-247):
+ * each node a plain element with its class (`bl-<id>`, styled by the page's
+ * stylesheet, never inline), sections as `<section>`, every widget drawn by
+ * `drawWidget` exactly as the simple editor's block is.
+ */
+export function builderLayoutHtml(
+  layout: PageLayout,
+  drawWidget: (widget: WidgetNode) => readonly (SafeHtml | string)[],
+): SafeHtml {
+  const node = (n: LayoutNode): SafeHtml => {
+    const className = `bl bl-${n.id}`;
+    switch (n.kind) {
+      case "section":
+        return html`<section class="${className}">${n.children.map(node)}</section>`;
+      case "widget":
+        return html`<div class="${className}">${drawWidget(n)}</div>`;
+      case "column":
+      case "box":
+        return html`<div class="${className}">${n.children.map(node)}</div>`;
+    }
+  };
+  return html`<div class="builder-page">${layout.sections.map(node)}</div>`;
 }
 
 /** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
@@ -1702,7 +1768,21 @@ export function sitePage(
         return form === undefined ? "" : formHtml(block, page.id, form);
     }
   };
-  const blocks = pageBlocksWithGlobals(page, found).map(draw);
+  // Each block drawn gets the next number (search boxes' IDs), in reading order.
+  let drawn = 0;
+  const drawNext = (block: PageBlock) => draw(block, drawn++);
+  const blocksOf = globalBlocksOf(found);
+  const blocks =
+    page.layout === undefined
+      ? pageBlocksWithGlobals(page, found).map(drawNext)
+      : [
+          builderLayoutHtml(page.layout, (w) =>
+            (w.widget === "global"
+              ? blocksOf(String(w.settings.globalId))
+              : [{ ...w.settings, type: w.widget } as unknown as PageBlock]
+            ).map(drawNext),
+          ),
+        ];
   // The page's popup (T-088g, D-177): a non-modal box after the page's own
   // content, so it is read after it and covers nothing for screen readers.
   // Its Close button posts a plain form (no script) that sets one small
@@ -1714,7 +1794,7 @@ export function sitePage(
       ? ""
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
-          ${shown.map((block, i) => draw(block, blocks.length + i))}
+          ${shown.map(drawNext)}
           <p class="popup-note muted">
             Closing this box saves one small cookie in your browser, so it doesn't come back. The
             cookie holds only which boxes you closed, and is used for nothing else.
@@ -1740,6 +1820,11 @@ export function sitePage(
       title: page.title,
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
+      ...(page.layout === undefined
+        ? {}
+        : {
+            stylesheet: `${PAGE_STYLES_PATH}/${page.id}.css?v=${pageStyles(page.layout, look).version}`,
+          }),
     }),
     {
       editPageId: page.id,
@@ -5890,6 +5975,32 @@ export function publicPages(options: PublicPageOptions): {
             disposition: "inline",
             ownAsset: true,
           });
+        },
+      },
+      {
+        // A builder page's stylesheet (T-131d, D-247): written from the live
+        // page's checked layout and the site's theme, never from a draft.
+        method: "GET",
+        path: `${PAGE_STYLES_PATH}/:file`,
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const file = request.params.file ?? "";
+          const pageId = file.endsWith(".css") ? file.slice(0, -4) : "";
+          const addresses = stored.pageAddresses ?? {};
+          const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+          if (address === undefined || !isSitePageAddress(address)) {
+            throw new Refusal(404, "not_found");
+          }
+          const found = await readPage(site, address);
+          if (found === "unavailable") throw new Refusal(503, "unavailable");
+          const checked = found === undefined ? undefined : validateSitePage(found.page);
+          const layoutOf =
+            checked?.ok === true && checked.value.id === pageId ? checked.value.layout : undefined;
+          if (layoutOf === undefined) throw new Refusal(404, "not_found");
+          reply.type("text/css; charset=utf-8");
+          return pageStyles(layoutOf, lookOf(stored, logoServed(stored), now())).css;
         },
       },
       {

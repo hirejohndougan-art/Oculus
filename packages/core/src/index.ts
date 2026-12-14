@@ -1647,3 +1647,5 @@ export {
   withRestoredLayout,
 } from "./builder-revisions.js";
 export type { LayoutChange, LayoutChangeKind } from "./builder-revisions.js";
+export { DEVICE_MEDIA, layoutCss, styleDeclarations } from "./builder-styles.js";
+export type { StyleTheme } from "./builder-styles.js";
