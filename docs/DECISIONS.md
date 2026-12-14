@@ -4771,3 +4771,12 @@ The live sitemaps listed only the site pages: D-169's sitemap took its records f
 - **An original is attached only when its SHA-256 and size are the snapshot's**; otherwise it is discarded and reported (`checksum_mismatch`). A snapshot path that would leave the snapshot folder is refused (`bad_snapshot_path`).
 - **A published record the approval step holds** is proposed for review instead of saved (`proposeRecordChange`) and reported as `proposed_for_review`, so a re-run never changes what the public sees without a reviewer.
 - **Record links** are written as `{ recordId, label }`, the label being the linked record's title (the link field's own shape); a link to a record already linked is not added again, whatever its label.
+
+## D-528: The Omeka S import's workspace: a folder per organization under OCULUS_OMEKA_DIR, jobs in memory, the mapping kept once used (T-099a; 2026-12-14, N15)
+
+- **Status:** accepted (N15, round 3, unattended run).
+- **Where:** a folder the host sets (`OCULUS_OMEKA_DIR`), one subfolder per organization holding the snapshot, the saved mapping and the last import's report. Unset, the import isn't offered (`configured: false`). *Rejected:* inside `OCULUS_FILES_DIR` (the file store owns that folder: its marker, emptiness check and purge must not meet other files); the database (a snapshot is gigabytes of originals).
+- **Jobs are kept in memory** like EAD import jobs (D-197): a read or an import, one at a time per organization and two in the process, with progress and a stop. Nothing is lost to a restart: the read resumes from its manifest, the import from what it made (found by Omeka ID).
+- **The API key** is passed to the read job and nowhere else: not the folder, the status, the report or a log.
+- **The mapping an import used is saved** when none was, so a re-run maps the same way after the first import added its new fields to the template; a saved mapping's new fields that the template already holds with the same definition are accepted.
+- **System managers only**, checked on every step; the import's writes go through the service as the person (D-527).

@@ -1,0 +1,745 @@
+/**
+ * The Omeka S import's work on the server (T-099a, D-526, D-528): one
+ * workspace per organization in the import folder (`OCULUS_OMEKA_DIR`), and
+ * the jobs that run in it, for the admin screen's routes.
+ *
+ * The folder of an organization (`<root>/<organization ID>/`) holds:
+ *
+ * ```
+ * snapshot/        the snapshot (T-091), read or resumed by a read job
+ * mapping.json     the mapping the admin saved (T-092); the default until then
+ * report.json      the last import's report, kept for download
+ * ```
+ *
+ * - **Who.** Every step is for system managers only (`myAccess`), and the
+ *   import itself runs through the service as the person who started it
+ *   (T-093c's port), so every permission and check still applies.
+ * - **One job at a time per organization**, `MAX_RUNNING_OMEKA_JOBS` in the
+ *   process. A job is a read (address and key; the key is held in memory
+ *   for that read only and never written anywhere) or an import. Its stage,
+ *   progress and outcome are kept in memory; a stop is asked with `stop`.
+ *   Both resume: a read on the same snapshot carries on where it was, an
+ *   import run again finds what it made by Omeka ID.
+ * - **The dry run** (`dryRun`) reads the snapshot and the mapping and
+ *   answers the plan's report: counts, unmapped properties, problems.
+ *   Nothing is written to the catalogue.
+ * - **Limits**: the snapshot is loaded page by page, keeping parsed items
+ *   only; past `MAX_OMEKA_LOADED` resources of a kind it is refused
+ *   (`snapshot_too_large`) before anything is planned.
+ */
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { isOrganizationId, issue, type FieldTemplate } from "@oculus/core";
+import {
+  OMEKA_MANIFEST_FILE,
+  defaultOmekaMapping,
+  omekaBasePath,
+  omekaNewFieldDefinitions,
+  omekaPageFile,
+  omekaPropertyUses,
+  parseOmekaItem,
+  parseOmekaItemSet,
+  parseOmekaMedia,
+  parseOmekaProperty,
+  parseOmekaSite,
+  planOmekaImport,
+  validateOmekaManifest,
+  validateOmekaMapping,
+  type OmekaImportPlan,
+  type OmekaImportReport,
+  type OmekaItem,
+  type OmekaItemSet,
+  type OmekaMapping,
+  type OmekaMedia,
+  type OmekaResource,
+  type OmekaSite,
+  type OmekaSnapshotManifest,
+} from "@oculus/core/omeka";
+import {
+  runOmekaImport,
+  serviceOmekaImportPort,
+  type FileStore,
+  type OmekaImportResult,
+  type OmekaPortService,
+  type RecordService,
+  type ServiceContext,
+  type ServiceResult,
+} from "@oculus/service";
+import {
+  readOmekaSnapshot,
+  type OmekaReadOptions,
+  type OmekaReadProgress,
+  type OmekaReadResult,
+} from "./omeka-snapshot-read.js";
+
+/** Jobs running at once in the process. */
+export const MAX_RUNNING_OMEKA_JOBS = 2;
+/** The most resources of one kind a snapshot loaded for a plan may hold. */
+export const MAX_OMEKA_LOADED = {
+  items: 50_000,
+  item_sets: 5_000,
+  media: 200_000,
+  properties: 10_000,
+  sites: 1_000,
+} as const;
+/** The template the import uses when no mapping was saved (the starter's). */
+export const OMEKA_IMPORT_DEFAULT_TEMPLATE = "item";
+
+const SNAPSHOT = "snapshot";
+const MAPPING = "mapping.json";
+const REPORT = "report.json";
+
+/** The snapshot's parsed resources, what a plan needs of them. */
+export interface LoadedOmekaSnapshot {
+  readonly manifest: OmekaSnapshotManifest;
+  readonly items: readonly OmekaItem[];
+  readonly itemSets: readonly OmekaItemSet[];
+  readonly media: readonly OmekaMedia[];
+  readonly sites: readonly OmekaSite[];
+  readonly labels: ReadonlyMap<string, string>;
+  /** Resources that couldn't be read as Omeka resources, by kind: left out. */
+  readonly unreadable: Readonly<Record<string, number>>;
+}
+
+export type LoadRefusal = "no_snapshot" | "unreadable_snapshot" | "snapshot_too_large";
+
+async function readJson(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8")) as unknown;
+}
+
+/**
+ * Reads a snapshot folder into the parsed resources a plan takes, a page at
+ * a time. Refused when there is no snapshot, it can't be read, or it holds
+ * more than `MAX_OMEKA_LOADED`.
+ */
+export async function loadOmekaSnapshot(
+  dir: string,
+): Promise<{ ok: true; value: LoadedOmekaSnapshot } | { ok: false; code: LoadRefusal }> {
+  let manifestInput: unknown;
+  try {
+    manifestInput = await readJson(join(dir, OMEKA_MANIFEST_FILE));
+  } catch (error) {
+    const missing = (error as { code?: unknown }).code === "ENOENT";
+    return { ok: false, code: missing ? "no_snapshot" : "unreadable_snapshot" };
+  }
+  const manifest = validateOmekaManifest(manifestInput);
+  if (!manifest.ok) return { ok: false, code: "unreadable_snapshot" };
+  const unreadable: Record<string, number> = {};
+  const load = async <T>(
+    resource: OmekaResource & keyof typeof MAX_OMEKA_LOADED,
+    parse: (input: unknown) => T | undefined,
+  ): Promise<T[] | LoadRefusal> => {
+    const out: T[] = [];
+    const pages = manifest.value.resources[resource].pages;
+    for (let page = 1; page <= pages; page += 1) {
+      let entries: unknown;
+      try {
+        entries = await readJson(join(dir, omekaPageFile(resource, page)));
+      } catch {
+        return "unreadable_snapshot";
+      }
+      if (!Array.isArray(entries)) return "unreadable_snapshot";
+      for (const entry of entries as unknown[]) {
+        const parsed = parse(entry);
+        if (parsed === undefined) unreadable[resource] = (unreadable[resource] ?? 0) + 1;
+        else out.push(parsed);
+        if (out.length > MAX_OMEKA_LOADED[resource]) return "snapshot_too_large";
+      }
+    }
+    return out;
+  };
+  const properties = await load("properties", parseOmekaProperty);
+  if (typeof properties === "string") return { ok: false, code: properties };
+  const sites = await load("sites", parseOmekaSite);
+  if (typeof sites === "string") return { ok: false, code: sites };
+  const itemSets = await load("item_sets", parseOmekaItemSet);
+  if (typeof itemSets === "string") return { ok: false, code: itemSets };
+  const items = await load("items", parseOmekaItem);
+  if (typeof items === "string") return { ok: false, code: items };
+  const media = await load("media", parseOmekaMedia);
+  if (typeof media === "string") return { ok: false, code: media };
+  return {
+    ok: true,
+    value: {
+      manifest: manifest.value,
+      items,
+      itemSets,
+      media,
+      sites,
+      labels: new Map(properties.map((p) => [p.term, p.label] as const)),
+      unreadable,
+    },
+  };
+}
+
+export type OmekaJobKind = "read" | "import";
+export type OmekaJobState = "running" | "done" | "stopped" | "failed";
+
+/** What the screen shows of the organization's import. */
+export interface OmekaImportStatus {
+  /** The folder is set up (`OCULUS_OMEKA_DIR`). */
+  readonly configured: boolean;
+  /** The snapshot's manifest, when there is one (its source never holds a key). */
+  readonly snapshot: {
+    readonly source: string;
+    readonly startedAt: string;
+    readonly finishedAt: string | null;
+    readonly counts: Readonly<Record<string, number>>;
+    readonly files: number;
+    readonly problemCount: number;
+  } | null;
+  /** A mapping was saved (else the default is used). */
+  readonly mappingSaved: boolean;
+  /** The last import's report is kept for download. */
+  readonly reportKept: boolean;
+  /** The job running now, or the last one since the server started. */
+  readonly job: {
+    readonly kind: OmekaJobKind;
+    readonly state: OmekaJobState;
+    readonly stopping: boolean;
+    readonly startedAt: string;
+    readonly finishedAt: string | null;
+    readonly done: number;
+    readonly total: number;
+    /** Why a read or import ended early (a code), if it did. */
+    readonly code: string | null;
+  } | null;
+}
+
+/** The report kept for download after an import. */
+export interface OmekaImportRunReport {
+  readonly format: "oculus-omeka-import-report";
+  readonly source: string;
+  readonly startedAt: string;
+  readonly finishedAt: string;
+  readonly plan: OmekaImportReport;
+  readonly result: OmekaImportResult;
+}
+
+/** The dry run's answer: the plan's report, nothing written. */
+export interface OmekaDryRun {
+  readonly templateKey: string;
+  readonly report: OmekaImportReport;
+  readonly unreadable: Readonly<Record<string, number>>;
+  /** False while the snapshot's read is unfinished: the plan covers what was read. */
+  readonly snapshotFinished: boolean;
+}
+
+export interface OmekaReadInput {
+  readonly address?: unknown;
+  readonly keyIdentity?: unknown;
+  readonly keyCredential?: unknown;
+  readonly allowPrivate?: unknown;
+  readonly pauseMs?: unknown;
+  readonly perPage?: unknown;
+  readonly downloadFiles?: unknown;
+}
+
+export type OmekaImportService = OmekaPortService & Pick<RecordService, "myAccess">;
+
+export interface OmekaImportsOptions {
+  /** `OCULUS_OMEKA_DIR`; undefined when not set up (every step then `not_configured`). */
+  readonly root: string | undefined;
+  readonly service: OmekaImportService;
+  readonly files: Pick<FileStore, "receive" | "discard">;
+  /** For tests: the reader (the real one checks addresses). */
+  readonly read?: (options: OmekaReadOptions) => Promise<OmekaReadResult>;
+  readonly now?: () => Date;
+}
+
+export interface OmekaImports {
+  status(context: ServiceContext): Promise<ServiceResult<OmekaImportStatus>>;
+  startRead(
+    context: ServiceContext,
+    input: OmekaReadInput,
+  ): Promise<ServiceResult<OmekaImportStatus>>;
+  readMapping(context: ServiceContext): Promise<ServiceResult<OmekaMapping>>;
+  saveMapping(context: ServiceContext, mapping: unknown): Promise<ServiceResult<OmekaMapping>>;
+  dryRun(context: ServiceContext): Promise<ServiceResult<OmekaDryRun>>;
+  startImport(context: ServiceContext): Promise<ServiceResult<OmekaImportStatus>>;
+  stop(context: ServiceContext): Promise<ServiceResult<OmekaImportStatus>>;
+  report(context: ServiceContext): Promise<ServiceResult<OmekaImportRunReport>>;
+  /** Waits for the organization's running job to end (tests and shutdown). */
+  settled(organizationId: string): Promise<void>;
+}
+
+interface Job {
+  readonly kind: OmekaJobKind;
+  state: OmekaJobState;
+  readonly controller: AbortController;
+  readonly startedAt: string;
+  finishedAt: string | null;
+  done: number;
+  total: number;
+  code: string | null;
+  promise: Promise<void>;
+}
+
+const refuse = <T>(path: (string | number)[], code: string, message: string): ServiceResult<T> => ({
+  ok: false,
+  issues: [issue(path, code, message)],
+});
+
+const LOAD_MESSAGES: Record<LoadRefusal, string> = {
+  no_snapshot: "Read the Omeka site first: there is no snapshot yet.",
+  unreadable_snapshot: "The snapshot can't be read. Read the Omeka site again.",
+  snapshot_too_large: "The snapshot holds more than one import can take.",
+};
+
+async function writeWhole(path: string, text: string): Promise<void> {
+  const temporary = `${path}.${randomBytes(6).toString("hex")}.part`;
+  await writeFile(temporary, text, { mode: 0o600 });
+  await rename(temporary, path);
+}
+
+/** JSON with object keys sorted, to compare definitions. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const o = value as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Checks a saved mapping against the template. A new field an earlier
+ * import already added (the same definition) is taken out of the template
+ * first, so a re-run's mapping still checks; the plan adds it back, and
+ * the import's setup finds nothing to add.
+ */
+export function checkSavedMapping(
+  saved: unknown,
+  template: FieldTemplate,
+): ReturnType<typeof validateOmekaMapping> {
+  const listed =
+    typeof saved === "object" &&
+    saved !== null &&
+    "newFields" in saved &&
+    Array.isArray(saved.newFields)
+      ? (saved as { newFields: unknown[] }).newFields
+      : [];
+  const keys = new Set(
+    listed
+      .map((f) => (typeof f === "object" && f !== null && "key" in f ? f.key : undefined))
+      .filter((k): k is string => typeof k === "string"),
+  );
+  const base = { ...template, fields: template.fields.filter((f) => !keys.has(f.key)) };
+  const checked = validateOmekaMapping(saved, base);
+  if (!checked.ok) return checked;
+  const planned = new Map(omekaNewFieldDefinitions(checked.value).map((f) => [f.key, f] as const));
+  for (const field of template.fields) {
+    const wanted = planned.get(field.key);
+    if (wanted !== undefined && canonical(wanted) !== canonical(field)) {
+      return validateOmekaMapping(saved, template);
+    }
+  }
+  return { ok: true, value: checked.value };
+}
+
+/** The template a plan starts from: without the new fields the mapping adds. */
+function baseTemplate(template: FieldTemplate, mapping: OmekaMapping): FieldTemplate {
+  const keys = new Set(mapping.newFields.map((f) => f.key));
+  return { ...template, fields: template.fields.filter((f) => !keys.has(f.key)) };
+}
+
+const own = (o: OmekaReadInput, key: keyof OmekaReadInput): unknown =>
+  Object.getOwnPropertyDescriptor(o, key)?.value as unknown;
+
+/** The import's workspace and jobs (see the module header). */
+export function omekaImports(options: OmekaImportsOptions): OmekaImports {
+  const { root, service } = options;
+  const now = options.now ?? (() => new Date());
+  const read = options.read ?? readOmekaSnapshot;
+  const jobs = new Map<string, Job>();
+  const running = (): number => [...jobs.values()].filter((j) => j.state === "running").length;
+
+  /** The organization's folder, after checking the person is a system manager. */
+  const folder = async (context: ServiceContext): Promise<ServiceResult<string>> => {
+    const access = await service.myAccess(context);
+    if (!access.ok) return access;
+    if (!access.value.systemManager) {
+      return refuse([], "not_permitted", "Only system managers import from Omeka S.");
+    }
+    if (root === undefined) {
+      return refuse([], "not_configured", "Set OCULUS_OMEKA_DIR to a folder for imports first.");
+    }
+    if (!isOrganizationId(context.organizationId)) {
+      return refuse(["organizationId"], "invalid_organization", "Not an organization.");
+    }
+    const dir = join(root, context.organizationId);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    return { ok: true, value: dir };
+  };
+
+  const exists = async (path: string): Promise<boolean> => {
+    try {
+      await readFile(path);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const statusOf = async (organizationId: string, dir: string): Promise<OmekaImportStatus> => {
+    let snapshot: OmekaImportStatus["snapshot"] = null;
+    try {
+      const m = validateOmekaManifest(await readJson(join(dir, SNAPSHOT, OMEKA_MANIFEST_FILE)));
+      if (m.ok) {
+        const counts: Record<string, number> = {};
+        for (const [k, v] of Object.entries(m.value.resources)) counts[k] = v.count;
+        snapshot = {
+          source: m.value.source,
+          startedAt: m.value.startedAt,
+          finishedAt: m.value.finishedAt,
+          counts,
+          files: Object.keys(m.value.files).length,
+          problemCount: m.value.problemCount,
+        };
+      }
+    } catch {
+      snapshot = null;
+    }
+    const job = jobs.get(organizationId);
+    return Object.freeze({
+      configured: true,
+      snapshot,
+      mappingSaved: await exists(join(dir, MAPPING)),
+      reportKept: await exists(join(dir, REPORT)),
+      job:
+        job === undefined
+          ? null
+          : {
+              kind: job.kind,
+              state: job.state,
+              stopping: job.state === "running" && job.controller.signal.aborted,
+              startedAt: job.startedAt,
+              finishedAt: job.finishedAt,
+              done: job.done,
+              total: job.total,
+              code: job.code,
+            },
+    });
+  };
+
+  const busy = (organizationId: string): ServiceResult<never> | undefined => {
+    if (jobs.get(organizationId)?.state === "running") {
+      return refuse([], "job_running", "An Omeka read or import is running; wait or stop it.");
+    }
+    if (running() >= MAX_RUNNING_OMEKA_JOBS) {
+      return refuse([], "server_busy", "Other imports are running; try again in a while.");
+    }
+    return undefined;
+  };
+
+  const start = (organizationId: string, kind: OmekaJobKind, work: (job: Job) => Promise<void>) => {
+    const job: Job = {
+      kind,
+      state: "running",
+      controller: new AbortController(),
+      startedAt: now().toISOString(),
+      finishedAt: null,
+      done: 0,
+      total: 0,
+      code: null,
+      promise: Promise.resolve(),
+    };
+    jobs.set(organizationId, job);
+    job.promise = (async () => {
+      try {
+        await work(job);
+      } catch {
+        job.state = "failed";
+        job.code = "internal_error";
+      }
+      job.finishedAt = now().toISOString();
+    })();
+  };
+
+  /** The template and mapping a plan uses: the saved mapping, else the default. */
+  const mappingFor = async (
+    context: ServiceContext,
+    dir: string,
+    loaded: LoadedOmekaSnapshot,
+  ): Promise<ServiceResult<{ mapping: OmekaMapping; template: FieldTemplate }>> => {
+    let saved: unknown;
+    try {
+      saved = await readJson(join(dir, MAPPING));
+    } catch {
+      saved = undefined;
+    }
+    const key =
+      typeof saved === "object" && saved !== null && "templateKey" in saved
+        ? String(saved.templateKey)
+        : OMEKA_IMPORT_DEFAULT_TEMPLATE;
+    const template = await service.readTemplate(context, key);
+    if (!template.ok) return template;
+    if (saved === undefined) {
+      const uses = omekaPropertyUses(
+        [...loaded.items, ...loaded.itemSets, ...loaded.media],
+        loaded.labels,
+      );
+      return {
+        ok: true,
+        value: {
+          mapping: defaultOmekaMapping(uses, template.value.template),
+          template: template.value.template,
+        },
+      };
+    }
+    const checked = checkSavedMapping(saved, template.value.template);
+    if (!checked.ok) return { ok: false, issues: checked.issues };
+    return {
+      ok: true,
+      value: {
+        mapping: checked.value,
+        template: baseTemplate(template.value.template, checked.value),
+      },
+    };
+  };
+
+  const planFor = async (
+    context: ServiceContext,
+    dir: string,
+  ): Promise<
+    ServiceResult<{
+      plan: OmekaImportPlan;
+      loaded: LoadedOmekaSnapshot;
+      templateKey: string;
+      mapping: OmekaMapping;
+    }>
+  > => {
+    const loaded = await loadOmekaSnapshot(join(dir, SNAPSHOT));
+    if (!loaded.ok) return refuse([], loaded.code, LOAD_MESSAGES[loaded.code]);
+    const chosen = await mappingFor(context, dir, loaded.value);
+    if (!chosen.ok) return chosen;
+    const plan = planOmekaImport({
+      items: loaded.value.items,
+      itemSets: loaded.value.itemSets,
+      media: loaded.value.media,
+      sites: loaded.value.sites,
+      labels: loaded.value.labels,
+      files: loaded.value.manifest.files,
+      mapping: chosen.value.mapping,
+      template: chosen.value.template,
+    });
+    return {
+      ok: true,
+      value: {
+        plan,
+        loaded: loaded.value,
+        templateKey: chosen.value.mapping.templateKey,
+        mapping: chosen.value.mapping,
+      },
+    };
+  };
+
+  return {
+    async status(context) {
+      const access = await service.myAccess(context);
+      if (!access.ok) return access;
+      if (!access.value.systemManager) {
+        return refuse([], "not_permitted", "Only system managers import from Omeka S.");
+      }
+      if (root === undefined) {
+        return {
+          ok: true,
+          value: Object.freeze({
+            configured: false,
+            snapshot: null,
+            mappingSaved: false,
+            reportKept: false,
+            job: null,
+          }),
+        };
+      }
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      return { ok: true, value: await statusOf(context.organizationId, dir.value) };
+    },
+
+    async startRead(context, input) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      const org = context.organizationId;
+      const taken = busy(org);
+      if (taken !== undefined) return taken;
+      const address = own(input, "address");
+      if (typeof address !== "string" || address.trim() === "") {
+        return refuse(["address"], "bad_url", "Give the Omeka S site's address.");
+      }
+      const identity = own(input, "keyIdentity");
+      const credential = own(input, "keyCredential");
+      const pauseMs = own(input, "pauseMs");
+      const perPage = own(input, "perPage");
+      const downloadFiles = own(input, "downloadFiles");
+      const readOptions: OmekaReadOptions = {
+        address: address.trim(),
+        dir: join(dir.value, SNAPSHOT),
+        ...(typeof identity === "string" && identity !== "" ? { keyIdentity: identity } : {}),
+        ...(typeof credential === "string" && credential !== ""
+          ? { keyCredential: credential }
+          : {}),
+        ...(own(input, "allowPrivate") === true ? { allowPrivate: true } : {}),
+        ...(typeof pauseMs === "number" ? { pauseMs } : {}),
+        ...(typeof perPage === "number" ? { perPage } : {}),
+        ...(downloadFiles === false ? { downloadFiles: false } : {}),
+      };
+      start(org, "read", async (job) => {
+        const result = await read({
+          ...readOptions,
+          signal: job.controller.signal,
+          onProgress: (p: OmekaReadProgress) => {
+            job.done += 1;
+            job.total = Math.max(job.total, p.count);
+          },
+        });
+        if (result.ok) job.state = "done";
+        else {
+          job.state = result.code === "stopped" ? "stopped" : "failed";
+          job.code = result.code;
+        }
+      });
+      return { ok: true, value: await statusOf(org, dir.value) };
+    },
+
+    async readMapping(context) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      const loaded = await loadOmekaSnapshot(join(dir.value, SNAPSHOT));
+      if (!loaded.ok) return refuse([], loaded.code, LOAD_MESSAGES[loaded.code]);
+      const chosen = await mappingFor(context, dir.value, loaded.value);
+      if (!chosen.ok) return chosen;
+      return { ok: true, value: chosen.value.mapping };
+    },
+
+    async saveMapping(context, mapping) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      if (jobs.get(context.organizationId)?.state === "running") {
+        return refuse([], "job_running", "Wait for the running read or import to end.");
+      }
+      const key =
+        typeof mapping === "object" && mapping !== null && "templateKey" in mapping
+          ? mapping.templateKey
+          : undefined;
+      if (typeof key !== "string") {
+        return refuse(["templateKey"], "unknown_template", "Name the template the records use.");
+      }
+      const template = await service.readTemplate(context, key);
+      if (!template.ok) return template;
+      const checked = checkSavedMapping(mapping, template.value.template);
+      if (!checked.ok) return { ok: false, issues: checked.issues };
+      await writeWhole(join(dir.value, MAPPING), JSON.stringify(checked.value, null, 2));
+      return { ok: true, value: checked.value };
+    },
+
+    async dryRun(context) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      const planned = await planFor(context, dir.value);
+      if (!planned.ok) return planned;
+      return {
+        ok: true,
+        value: Object.freeze({
+          templateKey: planned.value.templateKey,
+          report: planned.value.plan.report,
+          unreadable: planned.value.loaded.unreadable,
+          snapshotFinished: planned.value.loaded.manifest.finishedAt !== null,
+        }),
+      };
+    },
+
+    async startImport(context) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      const org = context.organizationId;
+      if ((context.siteId ?? null) === null) {
+        return refuse(["siteId"], "site_required", "Choose the site the archive comes into.");
+      }
+      const taken = busy(org);
+      if (taken !== undefined) return taken;
+      const planned = await planFor(context, dir.value);
+      if (!planned.ok) return planned;
+      const { plan, loaded, templateKey, mapping } = planned.value;
+      if (plan.report.tooMany !== undefined) {
+        return refuse([], "snapshot_too_large", LOAD_MESSAGES.snapshot_too_large);
+      }
+      if (loaded.manifest.finishedAt === null) {
+        return refuse([], "snapshot_unfinished", "Finish reading the Omeka site first.");
+      }
+      // The mapping an import used is kept, so a re-run maps the same way
+      // even after the import added its new fields to the template.
+      if (!(await exists(join(dir.value, MAPPING)))) {
+        await writeWhole(join(dir.value, MAPPING), JSON.stringify(mapping, null, 2));
+      }
+      const port = serviceOmekaImportPort({
+        service,
+        context,
+        files: options.files,
+        snapshotDir: join(dir.value, SNAPSHOT),
+      });
+      start(org, "import", async (job) => {
+        job.total = plan.collections.length + plan.items.length + plan.assets.length;
+        const result = await runOmekaImport(plan, port, {
+          templateKey,
+          basePath: omekaBasePath(loaded.manifest.source),
+          siteSlugs: loaded.sites.map((s) => s.slug),
+          signal: job.controller.signal,
+          onProgress: (done, total) => {
+            job.done = done;
+            job.total = total;
+          },
+        });
+        const report: OmekaImportRunReport = {
+          format: "oculus-omeka-import-report",
+          source: loaded.manifest.source,
+          startedAt: job.startedAt,
+          finishedAt: now().toISOString(),
+          plan: plan.report,
+          result,
+        };
+        await writeWhole(join(dir.value, REPORT), JSON.stringify(report, null, 2));
+        job.code = result.prepareFailed ?? result.redirectsFailed ?? null;
+        job.state = result.stopped
+          ? "stopped"
+          : result.prepareFailed === undefined
+            ? "done"
+            : "failed";
+      });
+      return { ok: true, value: await statusOf(org, dir.value) };
+    },
+
+    async stop(context) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      const job = jobs.get(context.organizationId);
+      if (job?.state !== "running") {
+        return refuse([], "no_job", "No Omeka read or import is running.");
+      }
+      job.controller.abort();
+      return { ok: true, value: await statusOf(context.organizationId, dir.value) };
+    },
+
+    async report(context) {
+      const dir = await folder(context);
+      if (!dir.ok) return dir;
+      try {
+        return {
+          ok: true,
+          value: (await readJson(join(dir.value, REPORT))) as OmekaImportRunReport,
+        };
+      } catch {
+        return refuse([], "no_report", "No import has finished yet.");
+      }
+    },
+
+    async settled(organizationId) {
+      await jobs.get(organizationId)?.promise;
+    },
+  };
+}
