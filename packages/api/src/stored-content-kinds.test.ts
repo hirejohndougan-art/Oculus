@@ -42,6 +42,15 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
  * the views and functions.
  */
 const NEITHER: Record<string, { why: string; columns: string }> = {
+  file_format_waits: {
+    why: "when the format pass tries an unreadable copy again (T-144b1), not a copy",
+    columns: "attempts organization_id retry_at sha256",
+  },
+  file_formats: {
+    why: "a content's identified format (T-144b1, D-543), not a copy",
+    columns:
+      "identified_at identifier media_type name organization_id puid requested_at risk sha256 version",
+  },
   file_purge_steps: {
     why: "the purge's own steps: a step names a content, it doesn't hold one",
     columns:

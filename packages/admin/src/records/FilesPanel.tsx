@@ -37,6 +37,7 @@ import { Button as AriaButton, FileTrigger } from "react-aria-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
+import { t } from "../i18n";
 import { ConfirmPanel } from "./controls";
 import { FileViewer, fileUrl } from "./FileViewer";
 import { momentFromHash } from "./moments";
@@ -246,8 +247,19 @@ export const PLAYABLE = new Set([
 
 /** The player (T-141d): its own chunk, loaded when a recording is played. */
 const RecordingPlayer = lazy(() => import("./RecordingPlayer"));
+/** A file's page text (T-117d): its own chunk, loaded when opened. */
+const TextPanel = lazy(() => import("./TextPanel"));
 
 const previewId = (fileId: string) => `preview-${fileId}`;
+const textButtonId = (fileId: string) => `text-of-${fileId}`;
+
+/** The files whose pages have text (T-117d): page images (not SVG) and PDFs. */
+export function hasPages(mediaType: string): boolean {
+  return (
+    (mediaType.startsWith("image/") && mediaType !== "image/svg+xml") ||
+    mediaType === "application/pdf"
+  );
+}
 
 /** The placeholder's label: the image's format (server-side thumbnails are off until T-072). */
 const FORMAT_LABELS: Readonly<Record<string, string>> = {
@@ -385,6 +397,8 @@ interface Props {
   readonly canUpload: boolean;
   /** The record is published: files added here go on its public site. */
   readonly published?: boolean;
+  /** May the person publish the record (its files' text too, T-117d). */
+  readonly canPublish?: boolean;
 }
 
 export function FilesPanel(props: Props) {
@@ -429,6 +443,8 @@ export function FilesPanel(props: Props) {
   }>();
   const [notice, setNotice] = useState<{ tone: "amber" | "green"; text: string }>();
   const [viewing, setViewing] = useState<number>();
+  /** The file whose page text is open (T-117d). */
+  const [texting, setTexting] = useState<string>();
   /** The recording being played (T-141d), and where to start: a moment's link opens it. */
   const [playing, setPlaying] = useState<{ fileId: string; t?: number } | undefined>(() => {
     const moment = momentFromHash(typeof location === "undefined" ? "" : location.hash);
@@ -576,6 +592,7 @@ export function FilesPanel(props: Props) {
 
   const files = list.data?.files ?? [];
   const playingFile = files.find((f) => f.id === playing?.fileId && servable(f));
+  const textFile = files.find((f) => f.id === texting);
   const held = files.some((f) => f.hold !== undefined);
   const images = files.filter((f) => VIEWABLE.has(f.mediaType) && servable(f));
   const notYet = files.some((f) => f.scan === "not_yet_scanned");
@@ -740,6 +757,26 @@ export function FilesPanel(props: Props) {
           />
         </Suspense>
       )}
+      {textFile === undefined ? null : (
+        <Suspense fallback={<p role="status">{t("text_panel.loading")}</p>}>
+          <TextPanel
+            key={textFile.id}
+            siteId={siteId}
+            recordId={recordId}
+            file={textFile}
+            canChange={props.canUpload}
+            canPublish={props.canPublish === true}
+            showImage={servable(textFile)}
+            onClose={() => {
+              const id = textFile.id;
+              setTexting(undefined);
+              requestAnimationFrame(() => {
+                document.getElementById(textButtonId(id))?.focus();
+              });
+            }}
+          />
+        </Suspense>
+      )}
       <FileViewer
         recordId={recordId}
         images={images}
@@ -878,6 +915,17 @@ export function FilesPanel(props: Props) {
                                   </Button>
                                 ),
                               )}
+                        {hasPages(f.mediaType) ? (
+                          <Button
+                            variant="link"
+                            id={textButtonId(f.id)}
+                            onPress={() => {
+                              setTexting(f.id);
+                            }}
+                          >
+                            {t("text_panel.open", { name: f.name })}
+                          </Button>
+                        ) : null}
                         {offersRemove(props.canUpload, f.hold) ? (
                           <Button
                             variant="link"

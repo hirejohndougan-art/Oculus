@@ -31,6 +31,7 @@ import { NewRecordScreen, RecordScreen } from "../records/RecordEditor";
 import { ReviewQueue } from "../records/ReviewQueue";
 import { isId } from "../shares/model";
 import { SharedItemScreen, SharedWithSite } from "../shares/SharedWithSite";
+import { SiteShowingsScreen } from "../shares/SiteShowingsScreen";
 import type { SiteChoice } from "../types";
 import type { FrameContext } from "./Frame";
 import { t } from "../i18n";
@@ -411,6 +412,17 @@ export function SiteShared() {
           siteName={site.siteName}
           organizationId={site.organizationId}
         />
+      )}
+    />
+  );
+}
+
+/** `/sites/:siteId/showings`: records shown across the organization's sites (S-231). */
+export function SiteShowings() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <SiteShowingsScreen key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
       )}
     />
   );

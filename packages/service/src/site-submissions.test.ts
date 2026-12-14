@@ -5,6 +5,7 @@
 // daily cap; the site's managers list, read and mark them and nobody else
 // can; the public reader can't read them; the table keeps what was sent.
 // Every name, address and message here is invented.
+import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -34,6 +35,9 @@ import {
 import { createService, type RecordService, type ServiceResult } from "./service.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 import { MAX_SUBMISSIONS_PER_SITE_PER_DAY, PUBLIC_FORM_ACTOR } from "./site-submissions.js";
+
+/** A new form seal's nonce (S-413: the public form always sends one, D-400). */
+const fresh = (): string => randomBytes(16).toString("hex");
 
 interface Setup {
   testDb: TestDatabase;
@@ -193,7 +197,7 @@ describe("taking a visitor's answers", () => {
     await ready();
     const w = await world();
     const taken = ok(
-      await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS),
+      await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, fresh()),
     );
     expect(taken.id).toMatch(/^[0-9a-f-]{36}$/);
     const read = ok(await service.readPublicSubmission(as_(w, w.manager), w.site, taken.id));
@@ -217,7 +221,13 @@ describe("taking a visitor's answers", () => {
     const w = await world();
     expect(
       codes(
-        await service.receivePublicSubmission(as_(w, w.manager), w.site, w.contactPage, ANSWERS),
+        await service.receivePublicSubmission(
+          as_(w, w.manager),
+          w.site,
+          w.contactPage,
+          ANSWERS,
+          fresh(),
+        ),
       ),
     ).toEqual(["not_permitted"]);
     expect(
@@ -227,6 +237,7 @@ describe("taking a visitor's answers", () => {
           w.site,
           w.contactPage,
           ANSWERS,
+          fresh(),
         ),
       ),
     ).toEqual(["not_permitted"]);
@@ -238,7 +249,7 @@ describe("taking a visitor's answers", () => {
       [w.site, "not-a-page"],
     ] as const) {
       expect(
-        codes(await service.receivePublicSubmission(publicForm(w), site, page, ANSWERS)),
+        codes(await service.receivePublicSubmission(publicForm(w), site, page, ANSWERS, fresh())),
       ).toEqual(["unknown_form"]);
     }
     // Another organization's site answers like a missing one.
@@ -250,6 +261,7 @@ describe("taking a visitor's answers", () => {
           other.site,
           other.contactPage,
           ANSWERS,
+          fresh(),
         ),
       ),
     ).toEqual(["unknown_site"]);
@@ -274,11 +286,17 @@ describe("taking a visitor's answers", () => {
     );
     expect(
       codes(
-        await service.receivePublicSubmission(publicForm(w), w.site, draftPage, {
-          name: "Invented Donor",
-          email: "donor@example.org",
-          items: "Invented letters.",
-        }),
+        await service.receivePublicSubmission(
+          publicForm(w),
+          w.site,
+          draftPage,
+          {
+            name: "Invented Donor",
+            email: "donor@example.org",
+            items: "Invented letters.",
+          },
+          fresh(),
+        ),
       ),
     ).toEqual(["unknown_form"]);
     const stored = await s.owner.rows<{ n: string }>(
@@ -290,12 +308,18 @@ describe("taking a visitor's answers", () => {
   it("refuses answers core refuses, by field, storing nothing", async () => {
     await ready();
     const w = await world();
-    const refused = await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, {
-      name: "",
-      email: "not an address",
-      message: "Hi",
-      website: "https://spam.example",
-    });
+    const refused = await service.receivePublicSubmission(
+      publicForm(w),
+      w.site,
+      w.contactPage,
+      {
+        name: "",
+        email: "not an address",
+        message: "Hi",
+        website: "https://spam.example",
+      },
+      fresh(),
+    );
     expect(refused.ok).toBe(false);
     expect(refused.ok ? [] : refused.issues.map((i) => [i.path.join("."), i.code])).toEqual([
       ["website", "unknown_field"],
@@ -324,13 +348,29 @@ describe("taking a visitor's answers", () => {
       }
     });
     expect(
-      codes(await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS)),
+      codes(
+        await service.receivePublicSubmission(
+          publicForm(w),
+          w.site,
+          w.contactPage,
+          ANSWERS,
+          fresh(),
+        ),
+      ),
     ).toEqual(["too_many_submissions"]);
     // The site's other forms count too; another site's don't.
     const tomorrow = createService(s.writer, {
       now: () => new Date(Date.now() + 25 * 60 * 60 * 1000),
     });
-    ok(await tomorrow.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS));
+    ok(
+      await tomorrow.receivePublicSubmission(
+        publicForm(w),
+        w.site,
+        w.contactPage,
+        ANSWERS,
+        fresh(),
+      ),
+    );
   });
 });
 
@@ -430,10 +470,16 @@ describe("the site's submissions, for its managers", () => {
     for (let i = 0; i < 3; i++) {
       ids.push(
         ok(
-          await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, {
-            ...ANSWERS,
-            message: `Message ${String(i)}`,
-          }),
+          await service.receivePublicSubmission(
+            publicForm(w),
+            w.site,
+            w.contactPage,
+            {
+              ...ANSWERS,
+              message: `Message ${String(i)}`,
+            },
+            fresh(),
+          ),
         ).id,
       );
     }
@@ -479,7 +525,7 @@ describe("the site's submissions, for its managers", () => {
     await ready();
     const w = await world();
     const id = ok(
-      await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS),
+      await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, fresh()),
     ).id;
     for (const actor of [as_(w, w.cataloger), publicForm(w)]) {
       expect(codes(await service.listPublicSubmissions(actor, w.site))).not.toEqual([]);
@@ -515,7 +561,7 @@ describe("the table", () => {
     await ready();
     const w = await world();
     const id = ok(
-      await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS),
+      await service.receivePublicSubmission(publicForm(w), w.site, w.contactPage, ANSWERS, fresh()),
     ).id;
     await expect(
       s.writer.execute(sql`UPDATE public.public_submissions

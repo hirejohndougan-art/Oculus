@@ -37,6 +37,25 @@ export const BODY_DIR_ENV = "OCULUS_BODY_DIR";
 /** Bodies up to this size stay inline (base64 in the request); larger ones are spooled. */
 export const INLINE_BODY_BYTES = 256 * 1024;
 
+/**
+ * The largest answer sent back inline (base64 in the JSON) when it can't go
+ * in a file (S-438, D-422): no answer folder (an older front, or an
+ * always-running app with another body folder), or the file couldn't be
+ * made. Past it, base64 and JSON copies of the whole answer in Node and
+ * again in PHP can run a shared host's process out of memory, which killed
+ * the answer and left the front with nothing ("Oculus gave no answer", a
+ * 502): the answer is refused plainly instead (`AnswerTooLarge`).
+ */
+export const MAX_INLINE_ANSWER_BYTES = 8 * 1024 * 1024;
+
+/** An answer too large to send inline, and with no file to put it in (S-438). */
+export class AnswerTooLarge extends Error {
+  constructor() {
+    super("answer_too_large");
+    this.name = "AnswerTooLarge";
+  }
+}
+
 /** The front's file names: `body-`, 32 hex digits, `.tmp` (index.php). */
 export const BODY_FILE_NAME = /^body-[0-9a-f]{32}\.tmp$/;
 
@@ -247,7 +266,10 @@ export type TakenAnswer =
  * can't be made the rest is read into memory, as before S-224.
  *
  * A stream that fails part-way throws, and its file is deleted: the caller
- * answers 503 as it did when the whole answer failed.
+ * answers 503 as it did when the whole answer failed. An answer that must
+ * stay in memory (no folder, or no file could be made) and passes
+ * `MAX_INLINE_ANSWER_BYTES` throws `AnswerTooLarge` (S-438) unless
+ * `keepWhole` (text to rewrite, never that large).
  */
 export async function takeAnswer(
   stream: AsyncIterable<unknown>,
@@ -268,6 +290,8 @@ export async function takeAnswer(
         continue;
       }
       chunks.push(chunk);
+      // No file to put it in, and too large to send inline (S-438, D-422).
+      if (!keepWhole && size > MAX_INLINE_ANSWER_BYTES) throw new AnswerTooLarge();
       if (size > INLINE_BODY_BYTES && !keepWhole && bodyDir !== undefined && head === undefined) {
         file = await createAnswerFile(bodyDir);
         // The file can't be made: the rest in memory, as before.

@@ -32,7 +32,10 @@
  * Fonts (S-090): the standard Helvetica when every character the donor's
  * form shows is Windows-1252 (English and Spanish), otherwise the bundled
  * Noto Sans (Latin, Latin Extended, Greek, Cyrillic, Vietnamese; OFL-1.1,
- * D-073). The font is chosen only from what the donor's form prints, never
+ * D-073), with Noto Sans Hebrew and Noto Sans Thai since S-127a (D-536).
+ * A line with right-to-left letters is drawn in visual order by the
+ * Unicode Bidirectional Algorithm (`bidi-js`, MIT), right to left when the
+ * template's language is written that way. The font is chosen only from what the donor's form prints, never
  * from staff-only sections or merge values the form doesn't use. Any
  * character no font has (and invisible control and format characters)
  * prints as "?", is counted in `replaced` and listed once in
@@ -52,6 +55,7 @@ import {
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import fontkit from "@pdf-lib/fontkit";
+import bidiModule, { type Bidi } from "bidi-js";
 import {
   PDFDocument,
   PDFName,
@@ -186,7 +190,16 @@ export function standardFace(font: PDFFont): Face {
 }
 
 /** The bundled Noto Sans subsets, in the order a character is looked for, one weight. */
-const NOTO_SUBSETS = ["latin", "latin-ext", "greek", "cyrillic", "vietnamese"] as const;
+const NOTO_SUBSETS = [
+  "latin",
+  "latin-ext",
+  "greek",
+  "cyrillic",
+  "vietnamese",
+  // S-127a (D-536): Noto Sans Hebrew and Noto Sans Thai, the same way.
+  "hebrew",
+  "thai",
+] as const;
 const NOTO_FILES = new URL("../fonts/", import.meta.url);
 const NOTO_BYTES = new Map<string, Uint8Array>();
 
@@ -273,6 +286,73 @@ export function widthOf(face: Face, text: string, size: number): number {
   return (total * size) / 1000;
 }
 
+/** A line's direction: right to left for a template in Hebrew, Arabic and the like (S-127a). */
+export type LineDirection = "ltr" | "rtl";
+
+/** Languages written right to left (their primary subtag). */
+const RTL_LANGUAGES = new Set(["ar", "dv", "fa", "he", "iw", "ps", "sd", "ug", "ur", "yi"]);
+
+/** The direction a template's language (a BCP 47 tag) is written in. */
+export function directionOf(language: string): LineDirection {
+  return RTL_LANGUAGES.has(language.split("-")[0]?.toLowerCase() ?? "") ? "rtl" : "ltr";
+}
+
+/** Letters written right to left (Hebrew, Arabic, Syriac, Thaana, NKo, and their presentation forms). */
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+/** Hebrew and Arabic letters, whose runs fontkit itself lays out right to left. */
+const RTL_SCRIPT = /[\u0590-\u06ff\u0750-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+
+// bidi-js is CommonJS: its module.exports is the factory its types call the default export.
+const bidiFactory = bidiModule as unknown as () => Bidi;
+let bidi: Bidi | undefined;
+
+/**
+ * `text` split where the font changes, in the order the runs are drawn
+ * from left to right (S-127a): a line with no right-to-left letter in a
+ * left-to-right form is as before. Otherwise the Unicode Bidirectional
+ * Algorithm gives each character its level and the visual order; a run of
+ * Hebrew or Arabic letters is handed over in reading order, because
+ * fontkit lays such a run out right to left itself, and any other run
+ * read right to left (spaces, punctuation, digits' neighbours) is given in
+ * visual order with its brackets mirrored.
+ */
+export function visualRuns(
+  face: Face,
+  text: string,
+  direction: LineDirection = "ltr",
+): { font: PDFFont; text: string }[] {
+  if (direction === "ltr" && !RIGHT_TO_LEFT.test(text)) return runsOf(face, text);
+  bidi ??= bidiFactory();
+  const levels = bidi.getEmbeddingLevels(text, direction);
+  const mirrored = bidi.getMirroredCharactersMap(text, levels.levels);
+  // Code unit order, reordered: a surrogate pair is kept together after.
+  const order = [...Array(text.length).keys()];
+  for (const [start = 0, end = -1] of bidi.getReorderSegments(text, levels)) {
+    const part = order.slice(start, end + 1).reverse();
+    order.splice(start, part.length, ...part);
+  }
+  const chars: { char: string; odd: boolean }[] = [];
+  for (const at of order) {
+    const code = text.charCodeAt(at);
+    if (code >= 0xdc00 && code <= 0xdfff) continue;
+    const char = code >= 0xd800 && code <= 0xdbff ? text.slice(at, at + 2) : text.charAt(at);
+    chars.push({ char: mirrored.get(at) ?? char, odd: ((levels.levels[at] ?? 0) & 1) === 1 });
+  }
+  const runs: { font: PDFFont; text: string; odd: boolean }[] = [];
+  for (const { char, odd } of chars) {
+    const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
+    if (font === undefined) continue;
+    const last = runs.at(-1);
+    if (last?.font === font && last.odd === odd) last.text += char;
+    else runs.push({ font, text: char, odd });
+  }
+  return runs.map((run) => ({
+    font: run.font,
+    // fontkit reverses a Hebrew or Arabic run: give it in reading order.
+    text: run.odd && RTL_SCRIPT.test(run.text) ? Array.from(run.text).reverse().join("") : run.text,
+  }));
+}
+
 /** `text` split where the font changes (a line may mix scripts). */
 export function runsOf(face: Face, text: string): { font: PDFFont; text: string }[] {
   const runs: { font: PDFFont; text: string }[] = [];
@@ -304,6 +384,8 @@ export class Writer {
   /** A page break asked for, taken when something is next drawn. */
   breakPending = false;
   readonly pages: PDFPage[] = [];
+  /** Right to left for a template in a language written that way (S-127a); else left to right. */
+  direction: LineDirection = "ltr";
   /** The structure tree being built, and the elements open now (the document at the bottom). */
   readonly document: StructNode;
   private readonly open_: StructNode[];
@@ -411,7 +493,7 @@ export class Writer {
     this.blank = false;
     this.marked(() => {
       let at = x;
-      for (const run of runsOf(face, line)) {
+      for (const run of visualRuns(face, line, this.direction)) {
         this.page.drawText(run.text, { x: at, y, size, font: run.font, color: INK });
         at += widthOf(face, run.text, size);
       }
@@ -1017,6 +1099,7 @@ export async function blankDeedPdf(
   for (const char of heading.normalize("NFC")) needed.add(char.codePointAt(0) ?? 0x3f);
   const faces = await facesFor(doc, needed);
   const w = new Writer(doc, faces.regular, faces.bold);
+  w.direction = directionOf(template.language);
   // The title a viewer shows: as on the page, never raw merge fields.
   const title = wording(template.title, values).normalize("NFC").replace(/\s+/g, " ").trim();
   doc.setTitle(title);

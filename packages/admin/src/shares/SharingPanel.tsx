@@ -9,8 +9,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
+import { t } from "../i18n";
+import settings from "../settings/Settings.module.css";
 import { useMe } from "../frame/useMe";
 import { ConfirmPanel } from "../records/controls";
 import { issuesIn, whenText } from "../records/model";
@@ -42,6 +45,8 @@ export function SharingPanel(props: {
   const shares = useRecordShares(props.siteId, props.recordId, true);
   const [organizationId, setOrganizationId] = useState("");
   const [siteId, setSiteId] = useState("");
+  // The acknowledgement for a locked or restricted home site (S-271, D-424).
+  const [shownWhileLocked, setShownWhileLocked] = useState(false);
   const [errors, setErrors] = useState<{ organization?: string; site?: string }>({});
   const [status, setStatus] = useState<{ tone: "green" | "amber"; text: string }>();
   const [busy, setBusy] = useState(false);
@@ -79,11 +84,17 @@ export function SharingPanel(props: {
     try {
       await api(`/api/records/${encodeURIComponent(props.recordId)}/shares`, {
         method: "POST",
-        body: { targetOrganizationId: org, targetSiteId: site },
+        body: {
+          targetOrganizationId: org,
+          targetSiteId: site,
+          // Only when ticked (S-271, D-424): left out, it shows there only while this site is open.
+          ...(shownWhileLocked ? { shownWhileLocked: true } : {}),
+        },
         site: props.siteId,
       });
       setOrganizationId("");
       setSiteId("");
+      setShownWhileLocked(false);
       result = {
         tone: "green",
         text: "Offered. The other site's manager can now accept or decline it.",
@@ -259,6 +270,17 @@ export function SharingPanel(props: {
             maxLength={64}
             error={errors.site}
           />
+          <CheckboxField
+            isSelected={shownWhileLocked}
+            isDisabled={busy}
+            onChange={setShownWhileLocked}
+          >
+            <CheckboxButton className={settings.check}>
+              <span className={settings.box} aria-hidden="true" />
+              {t("shares.offer.shown_while_locked")}
+            </CheckboxButton>
+          </CheckboxField>
+          <p className={styles.meta}>{t("shares.offer.shown_while_locked_help")}</p>
           <div>
             <Button variant="secondary" type="submit" isDisabled={busy}>
               {t("admin.shares.sharing_panel.offer_this_record")}

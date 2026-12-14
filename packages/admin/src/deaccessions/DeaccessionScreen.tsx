@@ -1,8 +1,8 @@
 /**
  * One deaccession (T-146b, D-339): propose it (the records, the reason and
  * the case, whether the donor must be told), then, as someone other than
- * the proposer, approve it or record the board's decision (with its date
- * and minute), or reject it; then record how it left and complete it once
+ * the proposer, approve it, or record the board's decision with its date
+ * and minute (the proposer may too, S-311), or reject it; then record how it left and complete it once
  * its records are withdrawn. Saved whole, from the version read
  * (`If-Match`). The server checks every step and who may take it; this
  * screen shows what it says.

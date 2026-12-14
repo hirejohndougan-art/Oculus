@@ -618,6 +618,10 @@ export function deedSubmissionOperations(
         // Files answered (T-067c2c1, D-158): each one held for this opening of
         // the form (its seal's key), this site, template and file block.
         const formKey = own(input, "formKey");
+        // Required (S-413, from D-400's review): no form is signed unsealed.
+        if (!isFormKey(formKey)) {
+          return refusal(["formKey"], "invalid_seal", "This form's seal isn't one.");
+        }
         const fileIds: string[] = [];
         // Under the file lock, so a held file can't expire or be taken off meanwhile.
         if (isFormKey(formKey)) await lockOrganizationFiles(tx, who.organizationId);

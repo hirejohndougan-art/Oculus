@@ -281,6 +281,32 @@ function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
   });
 }
 
+/**
+ * The drafts' tag (S-413, D-423), made from the versions of the parts this
+ * screen holds as the server makes it (`designDraftTag`, by part name): a
+ * save here updates a part's version in place, so the server's `tag` from
+ * the last read could be behind what the editor sees.
+ */
+export function draftTagOf(draft: SiteDesignDraft): string {
+  const parts: [string, number | undefined][] = [
+    ["header_footer", draft.headerFooter?.version],
+    ["menus", draft.menus?.version],
+    ["page_templates", draft.fieldDisplay?.version],
+    ["pages", draft.pages?.version],
+    ["theme", draft.theme?.settings.version],
+  ];
+  return [
+    "d",
+    ...parts.filter(([, v]) => v !== undefined).map(([p, v]) => `${p}.${String(v)}`),
+  ].join("-");
+}
+
+/** The tag of the theme's draft alone (the Apply button publishes only it). */
+export function themeDraftTag(draft: SiteDesignDraft | undefined): string {
+  const version = draft?.theme?.settings.version;
+  return version === undefined ? "d" : `d-theme.${String(version)}`;
+}
+
 const PART_NAMES: Readonly<Record<string, string>> = {
   theme: "the theme, colours and fonts",
   menus: "the menus",
@@ -308,7 +334,11 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     mutationFn: (confirm?: Confirmation["confirm"]) =>
       api<{ published: string[] }>(
         `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
-        { body: confirm === undefined ? {} : { confirm } },
+        {
+          body: confirm === undefined ? {} : { confirm },
+          // What this editor sees (S-413): a draft changed since isn't published.
+          ifMatchDraft: draftTagOf(props.draft),
+        },
       ),
     onSuccess: async () => {
       setWarnings(undefined);
@@ -332,6 +362,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     mutationFn: () =>
       api<{ discarded: string[] }>(`/api/sites/${encodeURIComponent(props.siteId)}/design/draft`, {
         method: "DELETE",
+        ifMatchDraft: draftTagOf(props.draft),
       }),
     onSuccess: async () => {
       setConfirmDiscard(false);
@@ -535,7 +566,13 @@ function ThemesTab(props: {
     mutationFn: (confirm?: Confirmation["confirm"]) =>
       api<{ published: string[] }>(
         `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
-        { body: confirm === undefined ? { only: ["theme"] } : { only: ["theme"], confirm } },
+        {
+          body: confirm === undefined ? { only: ["theme"] } : { only: ["theme"], confirm },
+          // Just the theme's draft, as this editor saved it (S-413).
+          ifMatchDraft: themeDraftTag(
+            queries.getQueryData<{ draft: SiteDesignDraft }>(designDraftKey(props.siteId))?.draft,
+          ),
+        },
       ),
     onSuccess: async () => {
       setWarnings(undefined);
