@@ -333,6 +333,39 @@ describe("people tagged in a photo (T-195)", () => {
     ).rejects.toThrow(/never changed/);
   });
 
+  it("lists photos with unidentified people and people with no photo (T-195c2)", async () => {
+    const w = await world();
+    const root = at(w.org, w.root, w.s1);
+    const saved = ok(
+      await service.savePhotoTag(root, newRecordId(), {
+        tag: { fileId: w.fileId, region, unidentified: true, staffOnly: false },
+        expectedVersion: 0,
+      }),
+    );
+    ok(
+      await service.savePhotoTag(root, newRecordId(), {
+        tag: { fileId: w.fileId, region, personId: w.ada, staffOnly: false },
+        expectedVersion: 0,
+      }),
+    );
+    const photos = ok(await service.photosWithUnidentified(at(w.org, w.reader, w.s1)));
+    expect(photos.records.map((p) => [p.id, p.itemId, p.unidentified])).toEqual([
+      [w.scan, w.picnic, 1],
+    ]);
+    const people = ok(await service.peopleWithoutPhotos(at(w.org, w.reader, w.s1)));
+    const ids = people.records.map((p) => p.id);
+    expect(ids).not.toContain(w.ada);
+    expect(ids).toContain(w.cy);
+    // On another site, the first site's records aren't listed.
+    const elsewhere = ok(await service.photosWithUnidentified(at(w.org, w.manager2, w.s2)));
+    expect(elsewhere.records).toEqual([]);
+    const paged = ok(await service.peopleWithoutPhotos(root, { limit: 1 }));
+    expect(paged.records.length).toBeLessThanOrEqual(1);
+    expect((await service.photosWithUnidentified(root, { limit: 500 })).ok).toBe(false);
+    ok(await service.deletePhotoTag(root, saved.id, 1));
+    expect(ok(await service.photosWithUnidentified(root)).records).toEqual([]);
+  });
+
   it("gives the public only tags that aren't staff-only, on public photos, of public agents", async () => {
     const w = await world();
     const root = at(w.org, w.root, w.s1);

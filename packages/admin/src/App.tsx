@@ -43,6 +43,7 @@ import {
   SiteSets,
   SiteSet,
   SiteWorkStages,
+  SitePhotoTagging,
   SiteQuickCapture,
   SiteMoveByScanning,
   SiteAuthority,
@@ -236,6 +237,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/sets/:setId", element: <SiteSet /> },
           // Working stages: counts and "Waiting for me" (T-193b).
           { path: "sites/:siteId/work-stages", element: <SiteWorkStages /> },
+          // Tagging work lists (T-195c2).
+          { path: "sites/:siteId/photo-tagging", element: <SitePhotoTagging /> },
           { path: "sites/:siteId/capture", element: <SiteQuickCapture /> },
           { path: "sites/:siteId/move-by-scanning", element: <SiteMoveByScanning /> },
           { path: "sites/:siteId/authorities/:recordId", element: <SiteAuthority /> },

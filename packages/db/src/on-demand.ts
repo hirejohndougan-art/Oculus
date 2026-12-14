@@ -220,7 +220,9 @@ export {
   countFileTags,
   deletePhotoTag,
   insertPhotoTag,
+  peopleWithoutPhotos,
   photoTagHistory,
+  photosWithUnidentified,
   publicPhotoTags,
   publicPhotosOfPerson,
   readPhotoTag,
@@ -229,11 +231,13 @@ export {
   updatePhotoTag,
 } from "./photo-tags.js";
 export type {
+  PersonWithoutPhoto,
   PhotoTagEvent,
   PublicPhotoTag,
   PublicTaggedPhoto,
   StoredPhotoTag,
   TaggableFile,
+  UnidentifiedPhoto,
 } from "./photo-tags.js";
 export {
   deleteStageSet,

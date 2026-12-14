@@ -20,6 +20,7 @@ import {
   issue,
   validatePhotoTag,
   type RecordId,
+  type SiteId,
   type TagRegion,
 } from "@oculus/core";
 import type { Queryable } from "@oculus/db";
@@ -28,17 +29,21 @@ import {
   countFileTags,
   deletePhotoTag,
   insertPhotoTag,
+  peopleWithoutPhotos,
   photoTagHistory,
+  photosWithUnidentified,
   readPhotoTag,
   taggableFile,
   tagsOnRecord,
   updatePhotoTag,
+  type PersonWithoutPhoto,
   type PhotoTagEvent,
   type StoredPhotoTag,
+  type UnidentifiedPhoto,
 } from "@oculus/db/on-demand";
 import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
-import type { SiteRunner } from "./authorities.js";
+import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A tag as staff see it. */
@@ -77,6 +82,26 @@ export interface PhotoTagOperations {
     id: unknown,
     expectedVersion: unknown,
   ): Promise<ServiceResult<null>>;
+  /**
+   * T-195c2: the digital assets holding unidentified tags, on the sites the
+   * reader sees whole (the working site only, when one is named), most
+   * first. `options`: `after`, `limit` (1 to 100, default 50).
+   */
+  photosWithUnidentified(
+    context: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<TagWorkPage<UnidentifiedPhoto>>>;
+  /** T-195c2: the person records no tag names, on the same sites, by title. */
+  peopleWithoutPhotos(
+    context: unknown,
+    options?: unknown,
+  ): Promise<ServiceResult<TagWorkPage<PersonWithoutPhoto>>>;
+}
+
+/** One page of a tagging work list (T-195c2). */
+export interface TagWorkPage<T> {
+  readonly records: readonly T[];
+  readonly next?: string;
 }
 
 const HISTORY_LIMIT = 100;
@@ -320,5 +345,51 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
         return { ok: true, value: null };
       });
     },
+
+    async photosWithUnidentified(context, options) {
+      return run("photosWithUnidentified", context, async (tx, who) =>
+        workPage(tx, who, options, (sites, page) =>
+          photosWithUnidentified(tx, who.organizationId, sites, page),
+        ),
+      );
+    },
+
+    async peopleWithoutPhotos(context, options) {
+      return run("peopleWithoutPhotos", context, async (tx, who) =>
+        workPage(tx, who, options, (sites, page) =>
+          peopleWithoutPhotos(tx, who.organizationId, sites, page),
+        ),
+      );
+    },
+  };
+}
+
+/** A work list's page on the sites the reader sees whole (`sitesFor`, as the Authorities screen). */
+async function workPage<T>(
+  tx: Queryable,
+  who: Parameters<typeof sitesFor>[1],
+  options: unknown,
+  read: (
+    sites: "all" | readonly SiteId[],
+    page: { offset: number; limit: number },
+  ) => Promise<readonly T[]>,
+): Promise<ServiceResult<TagWorkPage<T>>> {
+  const opts = readOptions(options, ["after", "limit"]);
+  if (!opts.ok) return opts;
+  const page = readPage(opts.value);
+  if (!page.ok) return page;
+  const sites = await sitesFor(tx, who);
+  if (!sites.ok) return sites;
+  if (sites.value !== "all" && sites.value.length === 0) {
+    return { ok: true, value: Object.freeze({ records: Object.freeze([]) }) };
+  }
+  const rows = await read(sites.value, page.value);
+  const more = rows.length > page.value.limit;
+  return {
+    ok: true,
+    value: Object.freeze({
+      records: Object.freeze(rows.slice(0, page.value.limit)),
+      ...(more ? { next: String(page.value.offset + page.value.limit) } : {}),
+    }),
   };
 }

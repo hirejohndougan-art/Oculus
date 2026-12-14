@@ -3,7 +3,9 @@
  * `GET /api/records/:id/photo-tags` (`{ tags, history }`: the tags on the
  * files of a record and of its digital assets, and their last changes),
  * `PUT /api/photo-tags/:id` `{ tag, expectedVersion }` (201 when new), and
- * `DELETE /api/photo-tags/:id?version=N`. A record or tag the person may not
+ * `DELETE /api/photo-tags/:id?version=N`; and the work lists (T-195c2)
+ * `GET /api/photo-tags/unidentified` and `GET /api/photo-tags/people-without-photos`
+ * (`?after=&limit=`: `{ records, next? }`). A record or tag the person may not
  * see answers 404. Loaded on first use (staff-api.ts `PHOTO_TAG_ROUTES`).
  * The public sites read tags through 0481's functions, never these routes.
  *
@@ -17,6 +19,7 @@ import {
   objectBody,
   onlyKeys,
   queryNumber,
+  queryText,
   refused,
   type ApiLogRecord,
   type Handler,
@@ -44,7 +47,33 @@ function missing(result: {
 
 export function photoTagApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
+  const page = (request: OculusRequest) => {
+    const after = queryText(request, "after");
+    const limit = queryNumber(request, "limit", 100);
+    return {
+      ...(after === undefined ? {} : { after }),
+      ...(limit === undefined ? {} : { limit }),
+    };
+  };
   return [
+    {
+      method: "GET",
+      path: "/api/photo-tags/unidentified",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.photosWithUnidentified(context, page(request));
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/photo-tags/people-without-photos",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.peopleWithoutPhotos(context, page(request));
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
     {
       method: "GET",
       path: "/api/records/:id/photo-tags",

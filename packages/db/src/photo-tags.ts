@@ -410,3 +410,90 @@ export async function agentTitles(
       AND kind = 'agent'`);
   return new Map(rows.map((r) => [r.id, r.title]));
 }
+
+/** A digital asset holding people not yet identified (T-195c2). STAFF ONLY. */
+export interface UnidentifiedPhoto {
+  readonly id: string;
+  readonly title: string;
+  readonly workflowState: string;
+  /** The record the asset shows, if any. */
+  readonly itemId: string | null;
+  readonly unidentified: number;
+}
+
+/**
+ * The digital assets on `sites` whose files hold unidentified tags, most
+ * such tags first, a page at a time (`limit` + 1 read, so the caller knows
+ * of a next page). STAFF ONLY: unpublished titles.
+ */
+export async function photosWithUnidentified(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: "all" | readonly SiteId[],
+  page: { readonly offset: number; readonly limit: number },
+): Promise<readonly UnidentifiedPhoto[]> {
+  org(organizationId);
+  const all = sites === "all";
+  const rows = await db.rows<{
+    id: string;
+    title: string;
+    workflow_state: string;
+    item_id: string | null;
+    unidentified: number;
+  }>(sql`
+    SELECT a.id::text, a.title, a.workflow_state, a.represents_id::text AS item_id,
+      count(*)::integer AS unidentified
+    FROM public.photo_tags t
+    JOIN public.stored_files f ON f.organization_id = t.organization_id AND f.id = t.file_id
+    JOIN public.records a ON a.organization_id = f.organization_id AND a.id = f.record_id
+    WHERE t.organization_id = ${organizationId}::uuid AND t.unidentified
+      AND (${all}::boolean OR a.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+    GROUP BY a.id, a.title, a.workflow_state, a.represents_id
+    ORDER BY count(*) DESC, a.title COLLATE "C", a.id
+    OFFSET ${page.offset}::integer LIMIT ${page.limit + 1}::integer`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        id: r.id,
+        title: r.title,
+        workflowState: r.workflow_state,
+        itemId: r.item_id,
+        unidentified: r.unidentified,
+      }),
+    ),
+  );
+}
+
+/** A person record tagged in no photo (T-195c2). STAFF ONLY. */
+export interface PersonWithoutPhoto {
+  readonly id: string;
+  readonly title: string;
+  readonly workflowState: string;
+}
+
+/**
+ * The person agents on `sites` that no tag names, by title, a page at a
+ * time (`limit` + 1 read). STAFF ONLY: unpublished titles.
+ */
+export async function peopleWithoutPhotos(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: "all" | readonly SiteId[],
+  page: { readonly offset: number; readonly limit: number },
+): Promise<readonly PersonWithoutPhoto[]> {
+  org(organizationId);
+  const all = sites === "all";
+  const rows = await db.rows<{ id: string; title: string; workflow_state: string }>(sql`
+    SELECT r.id::text, r.title, r.workflow_state
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.kind = 'agent'
+      AND r.agent_type = 'person'
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND NOT EXISTS (SELECT 1 FROM public.photo_tags t
+                      WHERE t.organization_id = r.organization_id AND t.person_id = r.id)
+    ORDER BY r.title COLLATE "C", r.id
+    OFFSET ${page.offset}::integer LIMIT ${page.limit + 1}::integer`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ id: r.id, title: r.title, workflowState: r.workflow_state })),
+  );
+}

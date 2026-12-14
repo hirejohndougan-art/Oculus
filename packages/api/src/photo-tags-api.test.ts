@@ -115,6 +115,33 @@ describe("photo tags over HTTP (T-195)", () => {
     expect((await call("DELETE", `/api/photo-tags/${id}?version=3`, "cataloger")).status).toBe(404);
   });
 
+  it("lists the photos with unidentified people, on the sites the reader sees (T-195c2)", async () => {
+    const id = newRecordId();
+    const tag = {
+      fileId,
+      region: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 },
+      unidentified: true,
+      staffOnly: false,
+    };
+    expect(
+      (await call("PUT", `/api/photo-tags/${id}`, "cataloger", { tag, expectedVersion: 0 })).status,
+    ).toBe(201);
+    const listed = await call("GET", "/api/photo-tags/unidentified?limit=10", "reader");
+    expect(listed.status).toBe(200);
+    expect(listed.json.records).toEqual([
+      expect.objectContaining({ title: "Invented reunion scan", itemId: unit, unidentified: 1 }),
+    ]);
+    // Another site's cataloger sees none of the first site's photos.
+    const other = await call("GET", "/api/photo-tags/unidentified", "other");
+    expect(other.status).toBe(200);
+    expect(other.json.records).toEqual([]);
+    expect((await call("GET", "/api/photo-tags/unidentified?limit=0", "reader")).status).toBe(400);
+    const people = await call("GET", "/api/photo-tags/people-without-photos", "reader");
+    expect(people.status).toBe(200);
+    expect(Array.isArray(people.json.records)).toBe(true);
+    expect((await call("DELETE", `/api/photo-tags/${id}?version=1`, "cataloger")).status).toBe(204);
+  });
+
   it("answers 404 for a record out of sight", async () => {
     expect((await call("GET", `/api/records/${unit}/photo-tags`, "other")).status).toBe(404);
   });

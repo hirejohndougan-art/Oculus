@@ -6569,7 +6569,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // People tagged in a photo (T-195, D-471).
     ...onDemand<PhotoTagOperations>(
       async () => (await import("./photo-tags.js")).photoTagOperations(run),
-      ["listPhotoTags", "savePhotoTag", "deletePhotoTag"],
+      [
+        "listPhotoTags",
+        "savePhotoTag",
+        "deletePhotoTag",
+        "photosWithUnidentified",
+        "peopleWithoutPhotos",
+      ],
     ),
     // Custom working stages beside the publishing states (T-193, D-470).
     ...onDemand<WorkStageOperations>(

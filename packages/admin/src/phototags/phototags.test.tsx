@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, type Reply } from "../testing.fixtures";
 import { boxFromCorners, boxFromPercent, percentText, tagBody } from "./model";
 import { PhotoTagger } from "./PhotoTagger";
+import { TaggingLists } from "./TaggingLists";
 
 afterEach(() => {
   cleanup();
@@ -228,5 +229,58 @@ describe("PhotoTagger", () => {
     );
     expect(await screen.findByText(/Invented Plain/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("TaggingLists", () => {
+  it("lists photos with unidentified people linked to their item, and people with no photo", async () => {
+    const ITEM = "77777777-7777-4777-8777-777777777777";
+    const sent = fakeServer({
+      "GET /api/photo-tags/unidentified?limit=50": [
+        200,
+        {
+          records: [
+            {
+              id: ASSET,
+              title: "Invented <reunion> scan",
+              workflowState: "draft",
+              itemId: ITEM,
+              unidentified: 3,
+            },
+          ],
+          next: "50",
+        },
+      ],
+      "GET /api/photo-tags/unidentified?limit=50&after=50": [200, { records: [] }],
+      "GET /api/photo-tags/people-without-photos?limit=50": [
+        200,
+        { records: [{ id: ADA, title: "Invented Ada", workflowState: "published" }] },
+      ],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <TaggingLists siteId={SITE} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const photos = await screen.findByRole("list", {
+      name: "Photos with people not yet identified",
+    });
+    expect(within(photos).getByRole("link").getAttribute("href")).toBe(
+      `/sites/${SITE}/records/${ITEM}`,
+    );
+    expect(photos.textContent).toContain("Invented <reunion> scan");
+    expect(photos.textContent).toContain("3 not identified");
+    const people = await screen.findByRole("list", { name: "People with no photo" });
+    expect(within(people).getByRole("link", { name: "Invented Ada" })).toBeTruthy();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => {
+      expect(sent.map((s) => s.path)).toContain("/api/photo-tags/unidentified?limit=50&after=50");
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    });
   });
 });

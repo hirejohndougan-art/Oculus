@@ -736,4 +736,14 @@ export const EN: MessageCatalog = Object.freeze({
   "phototags.action.added": "Tag added",
   "phototags.action.changed": "Tag changed",
   "phototags.action.removed": "Tag removed",
+  // Tagging work lists (T-195c2).
+  "frame.nav.photo_tagging": "Photo tagging",
+  "phototags.work_title": "Photo tagging",
+  "phototags.work_lead":
+    "Photos with people still to name, and people with no photo yet. Open a record to tag it.",
+  "phototags.work_unidentified": "Photos with people not yet identified",
+  "phototags.work_unidentified_none": "No photo holds an unidentified person.",
+  "phototags.work_count": "{count, plural, one {# not identified} other {# not identified}}",
+  "phototags.work_people": "People with no photo",
+  "phototags.work_people_none": "Everyone is tagged in a photo.",
 });

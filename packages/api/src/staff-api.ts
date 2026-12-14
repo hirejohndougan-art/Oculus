@@ -351,6 +351,9 @@ export const PHOTO_TAG_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/photo-tags" },
   { method: "PUT", path: "/api/photo-tags/:id" },
   { method: "DELETE", path: "/api/photo-tags/:id" },
+  // The tagging work lists (T-195c2).
+  { method: "GET", path: "/api/photo-tags/unidentified" },
+  { method: "GET", path: "/api/photo-tags/people-without-photos" },
 ] as const);
 
 /** Custom working stages' routes (T-193), their module loaded on first use. */

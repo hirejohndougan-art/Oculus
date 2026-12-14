@@ -403,6 +403,12 @@ export function Frame() {
                   </NavLink>
                 </li>
                 <li>
+                  <NavLink className={styles.navLink} to={`/sites/${here.siteId}/photo-tagging`}>
+                    <NavIcon id="photograph" />
+                    {t("frame.nav.photo_tagging")}
+                  </NavLink>
+                </li>
+                <li>
                   <NavLink className={styles.navLink} to={`/sites/${here.siteId}/capture`}>
                     <NavIcon id="photograph" />
                     {t("frame.nav.capture")}
