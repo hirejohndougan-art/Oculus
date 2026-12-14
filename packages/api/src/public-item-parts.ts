@@ -505,6 +505,11 @@ export function detailsPanel(input: {
    * page's language; left out, no link (a unit's finding aid only).
    */
   readonly marcLabel?: string;
+  /**
+   * The words of "Print this finding aid" (T-152d): the unit's finding aid
+   * as a PDF (T-152b's route), in the page's language; left out, no link.
+   */
+  readonly printLabel?: string;
 }): SafeHtml {
   const { dc, recordId } = input;
   const extra: SafeHtml[] = [];
@@ -534,6 +539,13 @@ export function detailsPanel(input: {
     <p class="citation" id="citation-text">${citation}</p>
     <p data-copy="citation-text"></p>
     <h3>For other systems</h3>
+    ${
+      input.ead && input.printLabel !== undefined
+        ? html`<p class="print-finding-aid">
+            <a download href="${`/records/${recordId}/finding-aid.pdf`}">${input.printLabel}</a>
+          </p>`
+        : ""
+    }
     <ul class="format-links">
       ${input.manifest ? html`<li><a href="/iiif/${recordId}/manifest">IIIF manifest</a></li>` : ""}
       <li><a href="/records/${recordId}?format=json">JSON-LD and Dublin Core</a></li>

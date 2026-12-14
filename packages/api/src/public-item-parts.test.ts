@@ -89,3 +89,22 @@ describe('"Download MARC" beside "Download EAD" (S-237)', () => {
     expect(String(detailsPanel({ ...base, ead: true }))).not.toContain("/marc");
   });
 });
+
+describe('"Print this finding aid" (T-152d)', () => {
+  const base = {
+    dc: { title: ["An invented fonds"] },
+    recordId: "00000000-0000-4000-8000-000000000001",
+    siteName: "An invented archive",
+    files: [],
+    manifest: false,
+  };
+  it("links a unit's page to its finding aid's PDF, in the page's words, and nothing else's", () => {
+    const unit = String(detailsPanel({ ...base, ead: true, printLabel: "Print <this>" }));
+    expect(unit).toContain(
+      '<a download href="/records/00000000-0000-4000-8000-000000000001/finding-aid.pdf">Print &lt;this&gt;</a>',
+    );
+    expect(String(detailsPanel({ ...base, ead: false, printLabel: "Print" }))).not.toContain(
+      "finding-aid.pdf",
+    );
+  });
+});

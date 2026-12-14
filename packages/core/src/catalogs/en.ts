@@ -554,6 +554,8 @@ export const EN: MessageCatalog = Object.freeze({
   "public.home.random": "From the collection",
   // The collection's MARC record beside its EAD finding aid (S-237).
   "public.item.marc": "MARC record (MARCXML)",
+  // A unit's finding aid as a PDF (T-152d).
+  "public.item.print_finding_aid": "Print this finding aid (PDF)",
   "public.password.throttled":
     "Too many tries. Wait {minutes, plural, one {# minute} other {# minutes}}, then try again.",
   "public.password.error_prefix": "Error: ",

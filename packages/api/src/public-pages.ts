@@ -3128,6 +3128,8 @@ export function itemPage(
     // and a MARC record beside it (S-237, T-135a's route).
     ead: contents !== undefined,
     marcLabel: pt(look.language, "public.item.marc"),
+    // The whole finding aid as a PDF (T-152d, T-152b's route), on every unit's page.
+    printLabel: pt(look.language, "public.item.print_finding_aid"),
   });
   const about = aboutPanel(dc, noun, contact);
   const story = String(itemStory(dc)).trim() === "" ? "" : itemStory(dc);
