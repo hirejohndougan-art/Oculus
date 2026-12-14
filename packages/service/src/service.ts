@@ -219,6 +219,7 @@ import type { RecordSetOperations } from "./record-sets.js";
 import type { WizardDraftOperations } from "./wizard-drafts.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { TreatmentOperations } from "./treatments.js";
+import type { SystemSetupOperations } from "./system-setup.js";
 import type { CollectionEventOperations } from "./collection-events.js";
 import type { RecordingTrackOperations } from "./recording-tracks.js";
 import type { FileTextOperations } from "./file-texts.js";
@@ -329,6 +330,8 @@ import {
   accessionUses,
   childrenOffSite,
   readWorkflowState,
+  heldAmong,
+  organizationDay,
   recordsInState,
   recordCheckIssues,
   refreshRecordTerms,
@@ -941,6 +944,7 @@ export interface RecordService
     WizardDraftOperations,
     AssessmentOperations,
     TreatmentOperations,
+    SystemSetupOperations,
     CollectionEventOperations,
     RecordingTrackOperations,
     FileTextOperations,
@@ -1903,6 +1907,10 @@ function positionOf(record: Placed): RecordPosition {
  * see the record, and so its parent); going to a place they can't see is
  * refused as a missing parent or represented record would be, and to a
  * site they have no role on as a site that doesn't exist.
+ *
+ * S-380 (D-535): `leavingHold`, asked when a unit or item changes parent
+ * after the permission checks above pass, refuses taking a published one
+ * out of a unit an accession holds back without `records.publish`.
  */
 async function moveIssues(
   tx: Queryable,
@@ -1910,6 +1918,7 @@ async function moveIssues(
   recordId: RecordId,
   before: Placed,
   after: CatalogRecord,
+  leavingHold?: (from: RecordId, to: RecordId | null) => Promise<Refusal | undefined>,
 ): Promise<Refusal | undefined> {
   const from = positionOf(before);
   const to = positionOf(after);
@@ -1924,6 +1933,10 @@ async function moveIssues(
   if (await checker.intoPlace(from, permissions, true)) return notPermitted();
   const into = await checker.intoPlace(to, permissions, true);
   if (into) return into;
+  if (leavingHold !== undefined && from.parentId != null && from.parentId !== to.parentId) {
+    const held = await leavingHold(from.parentId, to.parentId ?? null);
+    if (held) return held;
+  }
   if (siteChange) {
     const org = after.organizationId;
     // Grants scoped to a unit on the site it leaves would follow it nowhere
@@ -2258,6 +2271,41 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     }
     // Anything else from the hook is a refusal too (fail closed).
     return refusal([], "not_permitted", "You don't have permission to do this.");
+  }
+
+  /**
+   * S-380 (D-535; John, 2026-12-14 03:58 CT): taking a published unit or
+   * item out of a unit an accession holds back (to another parent that
+   * isn't held, or to none) lifts that hold, so it needs the publish
+   * permission where the record is (the hook's "publish" question, asked
+   * before the move is written); without it the move is refused. A draft,
+   * in review or withdrawn record moves as before: it goes through the
+   * publish check when it is published.
+   */
+  function leavingHoldCheck(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    recordId: RecordId,
+  ): (from: RecordId, to: RecordId | null) => Promise<ServiceRefusal | undefined> {
+    return async (from, to) => {
+      const state = await readWorkflowState(tx, who.organizationId, recordId);
+      if (state?.state !== "published") return undefined;
+      const today = (await organizationDay(tx, who.organizationId)) ?? "";
+      const held = await heldAmong(
+        tx,
+        who.organizationId,
+        to === null ? [from] : [from, to],
+        today,
+      );
+      if (!held.has(from) || (to !== null && held.has(to))) return undefined;
+      const denied = await publicChangeRefused(tx, who, recordId, "publish");
+      if (denied === undefined) return undefined;
+      return refusal(
+        ["parentId"],
+        "leaves_held_unit",
+        "This record is published and the collection it is in is held back by an accession. Taking it out lifts that hold, so it needs permission to publish.",
+      );
+    };
   }
 
   /**
@@ -3062,7 +3110,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (!watch.ok) return watch;
     const dependentsBefore = watch.watched;
     if (old !== undefined) {
-      const moved = await moveIssues(tx, checker, recordId, place, old);
+      const moved = await moveIssues(
+        tx,
+        checker,
+        recordId,
+        place,
+        old,
+        leavingHoldCheck(tx, who, recordId),
+      );
       if (moved) return moved;
       hiddenParent = await parentHidden(checker, old);
       const below = await hiddenChildrenIssue(tx, checker, place, old, place.siteId);
@@ -3280,7 +3335,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     const record = valid.value;
     // Moving it (another parent, another represented record) needs the
     // permission where it leaves and where it goes.
-    const moved = await moveIssues(tx, checker, recordId, before, record);
+    const moved = await moveIssues(
+      tx,
+      checker,
+      recordId,
+      before,
+      record,
+      leavingHoldCheck(tx, who, recordId),
+    );
     if (moved) return moved;
     // What the published records below it (and scans of them) show from
     // other records now (S-020), if the edit can change what they
@@ -5920,7 +5982,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // and permission step the save takes (moveIssues), before any check
         // reads the place, so a parent or record out of sight is answered
         // exactly as a missing one (D-072, D-074), never checked for its level.
-        const moved = await moveIssues(tx, allowed.checker, recordId, before, record);
+        const moved = await moveIssues(
+          tx,
+          allowed.checker,
+          recordId,
+          before,
+          record,
+          leavingHoldCheck(tx, who, recordId),
+        );
         if (moved) {
           if (moved.issues.every((i) => i.code === "not_permitted")) return moved;
           return found(moved.issues);
@@ -6583,6 +6652,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<RecordSetOperations>(
       async () => (await import("./record-sets.js")).recordSetOperations(run),
       ["listRecordSets", "readRecordSet", "saveRecordSet", "deleteRecordSet"],
+    ),
+    // System setup's facts (T-189, D-407).
+    ...onDemand<SystemSetupOperations>(
+      async () => (await import("./system-setup.js")).systemSetupOperations(run),
+      ["systemSetupFacts", "saveOrganizationContact", "finishSystemSetup"],
     ),
     // Collection assessments (T-134, D-405).
     ...onDemand<AssessmentOperations>(

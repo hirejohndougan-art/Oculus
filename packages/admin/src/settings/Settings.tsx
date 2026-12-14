@@ -216,6 +216,11 @@ export function SettingsLayout() {
               Health
             </NavLink>
           </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/setup">
+              {t("setup.menu")}
+            </NavLink>
+          </li>
         </ul>
       </nav>
       <Outlet context={context} />

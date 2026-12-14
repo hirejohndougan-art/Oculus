@@ -296,3 +296,14 @@ export { openSecret, sealSecret } from "./secret-key.js";
 // The install's portal (T-161, D-489).
 export { joinPortal, leavePortal, portalChoices, portalMembers } from "./portal-sites.js";
 export type { PortalMember, PortalSiteChoice } from "./portal-sites.js";
+// T-189b (D-534): the organization's contact details and finishing its setup.
+export {
+  MAX_CONTACT_ADDRESS_LENGTH,
+  MAX_CONTACT_ADDRESS_LINES,
+  cleanContactAddress,
+  cleanContactEmail,
+  finishOrganizationSetup,
+  readOrganizationSetup,
+  writeOrganizationContact,
+  type OrganizationSetup,
+} from "./organization-setup.js";
