@@ -21,6 +21,7 @@ import { UnfinishedWizards } from "../wizard/UnfinishedWizards";
 import { AddPerson } from "../wizard/AddPerson";
 import { AddItem } from "../wizard/AddItem";
 import { AddLoan } from "../wizard/AddLoan";
+import { AddBorrow } from "../wizard/AddBorrow";
 import { AddTeamMember } from "../wizard/AddTeamMember";
 import { Reports } from "../reports/Reports";
 import { SetList, SetScreen } from "../sets/Sets";
@@ -295,6 +296,19 @@ export function SiteAddPerson() {
 /** `/sites/:siteId/wizards/add-item`: the "Catalog an item" wizard (T-180). */
 export function SiteAddItem() {
   return <SiteGuard render={(site) => <AddItem key={site.siteId} siteId={site.siteId} />} />;
+}
+
+/** `/sites/:siteId/wizards/add-borrow`: the "Borrow an item" wizard (T-185). */
+export function SiteAddBorrow() {
+  const [search] = useSearchParams();
+  const draft = search.get("draft");
+  return (
+    <SiteGuard
+      render={(site) => (
+        <AddBorrow key={`${site.siteId}/${draft ?? "new"}`} siteId={site.siteId} draftId={draft} />
+      )}
+    />
+  );
 }
 
 /** `/sites/:siteId/wizards/add-loan`: the "Lend an item" wizard (T-184). */

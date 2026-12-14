@@ -253,7 +253,7 @@ export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
   }
 }
 
-function DayInput(props: {
+export function DayInput(props: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (v: string) => void;
