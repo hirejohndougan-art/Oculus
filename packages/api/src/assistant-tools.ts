@@ -1134,6 +1134,55 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   },
   {
+    name: "adjust_image",
+    description:
+      "Turns, flips, crops or tones a digital asset's pictures as Oculus shows them (S-437, D-430): the uploaded file is never changed, and reset: true puts a picture back as uploaded. Give fileId (one picture, from list_files) or all: true (every picture of the item), and one of: steps (rotate_right, rotate_left, rotate_180, flip_horizontal, flip_vertical, applied on top of each picture's adjustments; refused on a cropped picture), adjust (the whole recipe: turns 0 to 3 quarter turns clockwise, flip, crop {x, y, width, height} in the turned picture's pixels, brightness and contrast -100 to 100, levels {black, white, gamma}, invert, greyscale) or reset: true. Without a change it only lists the pictures and their adjustments. A published item's pictures change on the public site at once.",
+    input_schema: schema(
+      {
+        recordId: RECORD_ID,
+        fileId: { type: "string", description: "One picture's file ID." },
+        all: { type: "boolean", description: "true: every picture of the item." },
+        steps: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["rotate_right", "rotate_left", "rotate_180", "flip_horizontal", "flip_vertical"],
+          },
+        },
+        adjust: { type: "object", description: "The whole recipe." },
+        reset: { type: "boolean", description: "true: back as uploaded." },
+      },
+      ["recordId"],
+    ),
+    // Listing is a read. A change is asked first every time: a published
+    // item's pictures change on the public site at once (D-430), and the
+    // input alone can't say whether the item is published (D-434).
+    kind: "read",
+    kindOf: (input) =>
+      ["fileId", "all", "adjust", "steps", "reset"].some((key) => input[key] !== undefined)
+        ? "risky"
+        : "read",
+    riskyInputs: ["fileId", "all", "adjust", "steps", "reset"],
+    summary: (input) => ({
+      recordId: str(input, "recordId"),
+      ...(typeof input.fileId === "string" ? { fileId: input.fileId } : {}),
+      ...(input.all === true ? { all: true } : {}),
+      ...(Array.isArray(input.steps) ? { steps: input.steps.length } : {}),
+      ...(input.adjust !== undefined ? { adjust: true } : {}),
+      ...(input.reset === true ? { reset: true } : {}),
+    }),
+    run: async (service, context, input) => {
+      const change: Record<string, unknown> = {};
+      for (const key of ["fileId", "all", "adjust", "steps", "reset"]) {
+        if (input[key] !== undefined) change[key] = input[key];
+      }
+      if (Object.keys(change).length === 0) {
+        return outcome(await service.imageAdjustments(context, recordIdOf(input)));
+      }
+      return outcome(await service.setImageAdjustments(context, recordIdOf(input), change));
+    },
+  },
+  {
     name: "publish_record",
     description: "Publishes a record on the public sites, after Oculus's publish check.",
     input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [

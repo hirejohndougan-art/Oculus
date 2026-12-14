@@ -210,6 +210,7 @@ import {
   STANDARD_PRESETS,
   agentToEacCpf,
   writeEacCpf,
+  parseImageAdjustment,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -4148,6 +4149,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         }
         const result = await service.setImageAdjustments(context, recordId(request), change);
         return answer(result, reply, (value) => value);
+      }),
+    },
+    // The adjustment screen's preview (S-437c): a thumbnail of one picture
+    // with the recipe given in `recipe` (JSON), before it is saved. Only for
+    // someone who may adjust the asset's pictures (the service's
+    // `canAdjust`), and only for one of its pictures.
+    {
+      method: "GET",
+      path: "/api/records/:id/image-adjustments/:fileId/preview",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const size = queryText(request, "size") ?? "medium";
+        if (size !== "small" && size !== "medium") throw new Refusal(400, "bad_query");
+        const text = queryText(request, "recipe");
+        if (text === undefined || text.length > 2000) throw new Refusal(400, "bad_query");
+        let parsed: ReturnType<typeof parseImageAdjustment>;
+        try {
+          parsed = parseImageAdjustment(JSON.parse(text) as unknown);
+        } catch {
+          throw new Refusal(400, "bad_query");
+        }
+        if (!parsed.ok) return refused({ ok: false, issues: parsed.issues }, reply, log);
+        const view = await service.imageAdjustments(context, recordId(request));
+        if (!view.ok) return refused(view, reply, log);
+        const fileId = request.params.fileId ?? "";
+        if (!view.value.canAdjust) throw new Refusal(403, "not_permitted");
+        if (!view.value.files.some((f) => f.fileId === fileId)) {
+          throw new Refusal(404, "not_found");
+        }
+        const result = await service.fileThumbnail(context, recordId(request), fileId, size, {
+          preview: parsed.value,
+        });
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const jpeg = result.value.jpeg;
+        return fileReply({
+          body: jpeg,
+          size: jpeg.byteLength,
+          mediaType: "image/jpeg",
+          fileName: "preview.jpg",
+          disposition: "inline",
+        });
       }),
     },
     // A digital asset's files hidden from the public (T-132a, D-391): the

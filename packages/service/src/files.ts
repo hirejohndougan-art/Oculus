@@ -455,6 +455,13 @@ const WAITING_MS = 30_000;
 export interface ThumbnailOptions {
   /** Only from the cache (HEAD): `not_cached` when nothing is cached. */
   readonly cacheOnly?: boolean;
+  /**
+   * A recipe to show in place of the file's own (S-437c): the adjustment
+   * screen's preview before saving. Cached under its own key like any
+   * recipe's, so saving it then shows the same thumbnail at once. The
+   * caller checks the person may adjust the file.
+   */
+  readonly preview?: ImageAdjustment;
 }
 
 export type { PurgeProblem };
@@ -2130,7 +2137,8 @@ export function fileOperations(
       }
       const found = await readable(context, "fileThumbnail", recordId, fileId);
       if (!found.ok) return found;
-      const { file, organizationId, adjust } = found.value;
+      const { file, organizationId } = found.value;
+      const adjust = options.preview ?? found.value.adjust;
       // Named with the file's recipe (S-437b3): a changed recipe never meets an old thumbnail.
       const adjustKey = thumbnailAdjustKey(adjust);
       // Turned off (D-097): every file, after the same checks as any read

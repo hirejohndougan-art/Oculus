@@ -533,3 +533,41 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* Turning and fixing an asset's pictures (S-437c). */
+.adjustRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0;
+}
+.adjustField {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: var(--size-small);
+}
+.adjustField input,
+.adjustField select {
+  min-width: 6rem;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 6px;
+}
+.adjustPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.adjustPreview img {
+  display: block;
+  max-width: min(100%, 480px);
+  max-height: 480px;
+  border: 1px solid var(--border);
+}

@@ -47,6 +47,7 @@ import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
 import { HiddenAssetPanel } from "./HiddenAssetPanel";
+import { ImageAdjustmentsPanel } from "./ImageAdjustmentsPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
 import { HistoryPanel } from "./HistoryPanel";
@@ -1310,6 +1311,15 @@ function Editor(props: EditorProps) {
         {reply?.record.kind === "digital_asset" && (can.edit || can.publish) ? (
           <HiddenAssetPanel
             key={`${reply.record.id}-hidden`}
+            siteId={siteId}
+            recordId={reply.record.id}
+          />
+        ) : null}
+
+        {/* Turning and fixing the pictures (S-437c, D-430): the server says who may. */}
+        {reply?.record.kind === "digital_asset" && can.edit ? (
+          <ImageAdjustmentsPanel
+            key={`${reply.record.id}-adjust`}
             siteId={siteId}
             recordId={reply.record.id}
           />

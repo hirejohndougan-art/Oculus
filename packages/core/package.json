@@ -52,6 +52,10 @@
       "types": "./dist/webvtt.d.ts",
       "import": "./dist/webvtt.js"
     },
+    "./image-adjustments": {
+      "types": "./dist/image-adjustments.d.ts",
+      "import": "./dist/image-adjustments.js"
+    },
     "./sync-plan": {
       "types": "./dist/sync-plan.d.ts",
       "import": "./dist/sync-plan.js"

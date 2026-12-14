@@ -1043,6 +1043,22 @@ describe("thumbnails", () => {
     ).toBe(true);
     const back = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger" });
     expect(decodeJpeg(back.body)).toMatchObject({ width: 120, height: 60 });
+
+    // The screen's preview of a recipe not yet saved (S-437c).
+    const preview = (recipe: string, as: "cataloger" | "reader" = "cataloger") =>
+      send(
+        `/api/records/${asset}/image-adjustments/${id}/preview?recipe=${encodeURIComponent(recipe)}`,
+        { as },
+      );
+    const shown = await preview('{"turns":3,"crop":{"x":0,"y":0,"width":60,"height":60}}');
+    expect(shown.status).toBe(200);
+    expect(decodeJpeg(shown.body)).toMatchObject({ width: 60, height: 60 });
+    expect((await preview('{"turns":5}')).status).toBe(422);
+    expect((await preview("not json")).status).toBe(400);
+    expect((await preview('{"turns":1}', "reader")).status).toBe(403);
+    // Nothing was saved by previewing.
+    const still = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger" });
+    expect(decodeJpeg(still.body)).toMatchObject({ width: 120, height: 60 });
   }, 60_000);
 
   it("makes none of active types or anything else", async () => {

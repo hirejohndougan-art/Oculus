@@ -30,6 +30,7 @@
       "@oculus/core/intakes": ["../core/src/intakes.ts"],
       "@oculus/core/exits": ["../core/src/exits.ts"],
       "@oculus/core/webvtt": ["../core/src/webvtt.ts"],
+      "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
       "@oculus/core/i18n": ["../core/src/i18n.ts"],
       "@oculus/db": ["../db/src/index.ts"],
