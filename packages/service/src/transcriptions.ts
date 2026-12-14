@@ -33,29 +33,25 @@ import {
   transcriptionProgress,
   validateVolunteerTranscription,
 } from "@oculus/core/transcriptions";
+import { lockRecord, readRecordPlace, siteOfOrganization, sql, type Queryable } from "@oculus/db";
 import {
   countRecentTranscriptions,
   fileOwner,
   insertTranscription,
   listCreditedVolunteers,
   listTranscriptions,
-  lockRecord,
   lockSiteTranscriptions,
   lockTranscriptionPage,
   publicPageFile,
-  readRecordPlace,
   readTranscription,
   readTranscriptionCounts,
   readTranscriptionOpening,
   recordPublicOnSite,
   reviewTranscription,
-  siteOfOrganization,
-  sql,
   writeTranscriptionOpening,
   writeTranscriptionPage,
-  type Queryable,
   type StoredTranscription,
-} from "@oculus/db";
+} from "@oculus/db/on-demand";
 import { readFileText, saveFileText } from "@oculus/db/on-demand";
 import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";

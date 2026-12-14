@@ -44,8 +44,6 @@ import {
   SIGN_IN_PICTURE_TABLE_PRIVILEGES,
 } from "./record-site-showings.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
-import { CULTURAL_PROTOCOL_TABLE_PRIVILEGES } from "./cultural-protocols.js";
-import { TRANSCRIPTION_TABLE_PRIVILEGES } from "./transcriptions.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { SYSTEM_MANAGER_REMOVAL_TABLE_PRIVILEGES } from "./people.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
@@ -77,6 +75,28 @@ import { SCHEDULED_BACKUP_TABLE_PRIVILEGES } from "./scheduled-backups.js";
 import { BACKUP_LINK_TABLE_PRIVILEGES } from "./backup-links.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
+
+/** The writer's grants on 0504's tables (T-172a, D-502): visitor groups and cultural protocols. Here, not in cultural-protocols.ts, so start-up never loads that file. */
+export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    visitor_groups: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    cultural_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    cultural_protocol_groups: Object.freeze(["INSERT", "DELETE"]),
+    record_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0504's guard).
+    cultural_protocol_events: Object.freeze(["INSERT"]),
+  });
+
+/** The writer's grants on 0505's tables (D-067 allow-list, roles.ts). */
+export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Opened by INSERT, closed by DELETE.
+    transcription_openings: Object.freeze(["INSERT", "DELETE"]),
+    // Sent by INSERT; only the review is set, once (0505's trigger); never deleted here.
+    transcriptions: Object.freeze(["INSERT", "UPDATE"]),
+    // A page's state set and changed.
+    transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+  });
 
 /**
  * Exactly what the writer may do to each table, beyond SELECT on every table

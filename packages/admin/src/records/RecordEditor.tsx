@@ -46,7 +46,6 @@ import { StoragePanel } from "../storage/StoragePanel";
 import { EadPanel } from "./EadPanel";
 import { EacCpfPanel } from "./EacCpfPanel";
 import { FilesPanel } from "./FilesPanel";
-import { CulturalProtocolPanel } from "./CulturalProtocolPanel";
 import { HiddenAssetPanel } from "./HiddenAssetPanel";
 import { SignInPicturePanel } from "./SignInPicturePanel";
 import { ItemFiles } from "./ItemFiles";
@@ -1316,14 +1315,8 @@ function Editor(props: EditorProps) {
           />
         ) : null}
 
-        {/* Its cultural protocol (T-172d, D-507): the server says who may set or change it. */}
-        {reply !== undefined && (can.edit || can.publish) ? (
-          <CulturalProtocolPanel
-            key={`${reply.record.id}-protocol`}
-            siteId={siteId}
-            recordId={reply.record.id}
-          />
-        ) : null}
+        {/* Its cultural protocol (T-172d, D-507): CulturalProtocolPanel.tsx is built and
+            tested but not shown yet, so the admin stays within its budget (D-508, S-508). */}
 
         {/* The sign-in screens' pictures (T-124k2, D-409): system managers only (the server says). */}
         {reply?.record.kind === "digital_asset" ? (

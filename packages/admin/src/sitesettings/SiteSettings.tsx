@@ -18,8 +18,9 @@
  * And "Rights choices" (T-112, D-223): which rights statements and licenses
  * the site's editors are offered (RightsChoicesSection.tsx).
  *
- * And "Visitor groups" and "Cultural protocols" (T-172d, D-507):
- * CulturalProtocolsSection.tsx.
+ * "Visitor groups" and "Cultural protocols" (T-172d, D-507) are built in
+ * CulturalProtocolsSection.tsx but not shown yet, so the admin stays within
+ * its budget (D-508, S-508).
  *
  * And "Show 'Powered by Oculus' in the footer" (T-108, D-218): on by
  * default, live when saved, in the audit trail. It needs no password again
@@ -35,7 +36,6 @@ import type { FrameContext } from "../frame/Frame";
 import { useReauthenticated } from "../people/Reauth";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
-import { CulturalProtocolsSection } from "./CulturalProtocolsSection";
 import { RightsChoicesSection } from "./RightsChoicesSection";
 import styles from "../settings/Settings.module.css";
 
@@ -122,7 +122,6 @@ export function SiteSettings() {
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
       {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
-      {state.data === undefined ? null : <CulturalProtocolsSection siteId={siteId} />}
     </>
   );
 }

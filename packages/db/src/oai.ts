@@ -25,7 +25,7 @@
  */
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
-import { protocolHiddenAmong } from "./cultural-protocols.js";
+import { protocolHiddenAmong } from "./public-search.js";
 import { sql } from "./sql.js";
 
 /** The most candidates one call returns. */

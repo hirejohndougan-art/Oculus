@@ -20,16 +20,8 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0504's tables (D-067 allow-list, roles.ts). */
-export const CULTURAL_PROTOCOL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    visitor_groups: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    cultural_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    cultural_protocol_groups: Object.freeze(["INSERT", "DELETE"]),
-    record_protocols: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-    // The change log: insert only (0504's guard).
-    cultural_protocol_events: Object.freeze(["INSERT"]),
-  });
+/** The writer's grants on 0504's tables, kept in roles.ts so start-up never loads this file. */
+export { CULTURAL_PROTOCOL_TABLE_PRIVILEGES } from "./roles.js";
 
 /** The unique indexes 0504 raises for a name already used on the site. */
 export const VISITOR_GROUP_NAME_TAKEN = "visitor_groups_name";
@@ -590,28 +582,5 @@ export async function hidingProtocolsAbove(
   return Object.freeze(rows.map((r) => r.id));
 }
 
-/**
- * Which of these records a protocol hides now (T-172b, D-506), read at
- * write time by the background pass's writers: a record hidden after the
- * pass took its snapshot is left out of what it writes back, so the pass
- * never puts back what 0507's triggers just took out. One short probe when
- * the organization has no protocol that can hide.
- */
-export async function protocolHiddenAmong(
-  db: Queryable,
-  organizationId: string,
-  ids: readonly string[],
-): Promise<ReadonlySet<string>> {
-  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
-  if (ids.length === 0) return new Set();
-  const rows = await db.rows<{ id: string }>(sql`
-    SELECT r.id::text AS id FROM public.records r
-    WHERE EXISTS (SELECT 1 FROM public.record_protocols x
-                  JOIN public.cultural_protocols c
-                    ON c.organization_id = x.organization_id AND c.id = x.protocol_id
-                  WHERE x.organization_id = ${organizationId}::uuid
-                    AND (c.access <> 'open' OR c.season_from IS NOT NULL))
-      AND r.organization_id = ${organizationId}::uuid AND r.id = ANY (${[...ids]}::uuid[])
-      AND public.record_protocol_hides(r)`);
-  return new Set(rows.map((r) => r.id));
-}
+// Which records a protocol hides now: in public-search.ts, which start-up loads anyway.
+export { protocolHiddenAmong } from "./public-search.js";

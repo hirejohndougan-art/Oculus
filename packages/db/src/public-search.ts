@@ -23,7 +23,6 @@
  */
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
-import { protocolHiddenAmong } from "./cultural-protocols.js";
 import { sql, type Sql } from "./sql.js";
 
 /** The longest search a visitor may send, in characters. */
@@ -1099,4 +1098,30 @@ export async function searchPortal(
       LIMIT ${limit} OFFSET ${offset}`);
     return rows.map((r) => ({ organizationId: r.org, siteId: r.site, recordId: r.id }));
   });
+}
+
+/**
+ * Which of these records a protocol hides now (T-172b, D-506), read at
+ * write time by the background pass's writers: a record hidden after the
+ * pass took its snapshot is left out of what it writes back, so the pass
+ * never puts back what 0507's triggers just took out. One short probe when
+ * the organization has no protocol that can hide.
+ */
+export async function protocolHiddenAmong(
+  db: Queryable,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
+  if (ids.length === 0) return new Set();
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT r.id::text AS id FROM public.records r
+    WHERE EXISTS (SELECT 1 FROM public.record_protocols x
+                  JOIN public.cultural_protocols c
+                    ON c.organization_id = x.organization_id AND c.id = x.protocol_id
+                  WHERE x.organization_id = ${organizationId}::uuid
+                    AND (c.access <> 'open' OR c.season_from IS NOT NULL))
+      AND r.organization_id = ${organizationId}::uuid AND r.id = ANY (${[...ids]}::uuid[])
+      AND public.record_protocol_hides(r)`);
+  return new Set(rows.map((r) => r.id));
 }

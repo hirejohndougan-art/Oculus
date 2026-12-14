@@ -19,16 +19,8 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0505's tables (D-067 allow-list, roles.ts). */
-export const TRANSCRIPTION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    // Opened by INSERT, closed by DELETE.
-    transcription_openings: Object.freeze(["INSERT", "DELETE"]),
-    // Sent by INSERT; only the review is set, once (0505's trigger); never deleted here.
-    transcriptions: Object.freeze(["INSERT", "UPDATE"]),
-    // A page's state set and changed.
-    transcription_pages: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
-  });
+/** The writer's grants on 0505's tables, kept in roles.ts so start-up never loads this file. */
+export { TRANSCRIPTION_TABLE_PRIVILEGES } from "./roles.js";
 
 const ISO = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
 

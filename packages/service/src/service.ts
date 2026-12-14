@@ -363,8 +363,6 @@ import {
   sql,
   MAX_AFFECTED_PUBLISHED,
   readStorage,
-  hidingProtocolsAbove,
-  readRecordProtocol,
 } from "@oculus/db";
 // Loaded only when a merge is made or undone (one-request mode's start-up budget).
 import type * as AuthorityMerges from "@oculus/db/authority-merges";
@@ -1949,6 +1947,8 @@ async function moveIssues(
   // permission to publish where it leaves, as taking a protocol off does.
   if (from.parentId !== to.parentId || from.represents !== to.represents) {
     const org = after.organizationId;
+    // Loaded only for a move, never at one-request start-up (D-273).
+    const { hidingProtocolsAbove, readRecordProtocol } = await import("@oculus/db/on-demand");
     const before = await hidingProtocolsAbove(
       tx,
       org,

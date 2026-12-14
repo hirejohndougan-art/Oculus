@@ -266,8 +266,9 @@ AS $$
      )
 $$;
 
--- 0298's record_public_on_site, and a record a protocol keeps from the
--- public left out (T-172a, D-502).
+-- 0493's record_public_on_site (a showing counts only at the record's home
+-- site, and a scan shows where the item it represents is shown), and a
+-- record a protocol keeps from the public left out (T-172a, D-502).
 CREATE OR REPLACE FUNCTION public.record_public_on_site(r public.records, s uuid) RETURNS boolean
 LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -276,6 +277,16 @@ AS $$
     AND (r.site_id = s
          OR EXISTS (SELECT 1 FROM public.record_site_showings w
                     WHERE w.organization_id = r.organization_id AND w.record_id = r.id
-                      AND w.site_id = s))
+                      AND w.site_id = s AND w.home_site_id = r.site_id)
+         OR (r.kind = 'digital_asset' AND r.represents_id IS NOT NULL
+             AND EXISTS (SELECT 1
+                         FROM public.records i
+                         JOIN public.record_site_showings w
+                           ON w.organization_id = i.organization_id AND w.record_id = i.id
+                          AND w.site_id = s AND w.home_site_id = i.site_id
+                         WHERE i.organization_id = r.organization_id
+                           AND i.id = r.represents_id
+                           AND i.site_id = r.site_id
+                           AND i.workflow_state = 'published')))
     AND NOT public.record_protocol_hides(r)
 $$;

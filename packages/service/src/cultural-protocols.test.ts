@@ -25,13 +25,13 @@ import {
   openDatabase,
   publicOutputMarker,
   readPublicRecord,
-  recordProtocolHides,
   writeOaiStamps,
   writePublicSearchDocuments,
   sql,
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { recordProtocolHides } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,

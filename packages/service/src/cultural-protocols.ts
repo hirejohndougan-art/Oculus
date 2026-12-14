@@ -38,6 +38,7 @@ import {
   validateCulturalProtocol,
   validateVisitorGroup,
 } from "@oculus/core/cultural-protocols";
+import { lockRecord, readRecordPlace, siteOfOrganization, type Queryable } from "@oculus/db";
 import {
   CULTURAL_PROTOCOL_NAME_TAKEN,
   RECORD_PROTOCOL_OTHER_SITE,
@@ -50,17 +51,13 @@ import {
   listProtocolRecords,
   listVisitorGroups,
   lockCulturalProtocol,
-  lockRecord,
-  readRecordPlace,
   readRecordProtocol,
-  siteOfOrganization,
   writeCulturalProtocol,
   writeRecordProtocol,
   writeVisitorGroup,
-  type Queryable,
   type StoredCulturalProtocol,
   type StoredVisitorGroup,
-} from "@oculus/db";
+} from "@oculus/db/on-demand";
 import { RecordAccess, editPermissions, noSuchRecord, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";

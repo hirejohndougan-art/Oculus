@@ -986,7 +986,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_marked_staff_only: "7389a50f13db70d5",
     record_protocol_hides: "c49e9c82afde300a",
     record_protocols_drop_hidden: "3b20b6b71a620e1a",
-    record_public_on_site: "101569c45b5e6786",
+    record_public_on_site: "1155f1c6f4d8bc51",
     record_search_document: "3ac3772cb0615d3f",
     record_sets_guard: "489a0656c3a2af27",
     record_shares_acknowledgement_kept: "171fa6ff75cd1f3d",
