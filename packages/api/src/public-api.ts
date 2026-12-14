@@ -1120,6 +1120,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         sha256: file.sha256,
         size: file.size,
         mediaType: file.mediaType,
+        // Shown adjusted (S-437b2, D-430).
+        ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
       },
       `${site.origin}${service}`,
     );
@@ -1433,6 +1435,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   sha256: file.sha256,
                   size: file.size,
                   mediaType: file.mediaType,
+                  ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
                 },
                 `${origin}/records/${id}/files/${file.id}/iiif`,
               );
@@ -1471,6 +1474,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     sha256: file.sha256,
                     size: file.size,
                     mediaType: file.mediaType,
+                    ...(file.adjust === undefined ? {} : { adjust: file.adjust }),
                   },
                   {
                     region: request.params.region ?? "",
