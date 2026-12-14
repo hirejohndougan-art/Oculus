@@ -277,6 +277,12 @@ export const EN: MessageCatalog = Object.freeze({
   "labels.qr": "Add a QR code to the item labels",
   "labels.qr_help":
     'It opens the item\'s own public page (the address never changes, and the page answers "not found" while the item is unpublished). Items on a site with no public address print without one.',
+  // A site's own icon (S-161).
+  "favicon.label": "The site's icon",
+  "favicon.help":
+    "The small picture in a browser's tab for this site's public pages. Add a square image (32 to 512 pixels, at most 256 KB) under Media first; until you choose one, the pages show the Oculus icon.",
+  "favicon.none": "No icon chosen: the Oculus icon",
+  "favicon.unavailable": "The icon chosen earlier (no longer available: choose another or none)",
   // Exhibit labels and object tags (T-166).
   "labels.layout": "What each item label shows",
   "labels.layout_item": "Item label: ID number, title, where it belongs and a barcode",

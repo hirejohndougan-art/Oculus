@@ -1283,6 +1283,10 @@ export {
 export type { SiteRedirect } from "./site-redirects.js";
 export {
   validateSiteSearchSettings,
+  faviconProblem,
+  FAVICON_MAX_BYTES,
+  FAVICON_MAX_SIDE,
+  FAVICON_MIN_SIDE,
   DEFAULT_SITE_SEARCH,
   MAX_SITE_DESCRIPTION,
   SITE_INDEXING,

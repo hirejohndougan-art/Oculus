@@ -1040,13 +1040,20 @@ export function poweredByHtml(words = "Powered by Oculus"): SafeHtml {
 }
 
 /**
- * The Oculus icon in every public page's head (T-109, D-219): a site has no
- * favicon of its own yet (S-161), so the Oculus icon, served by the site's
- * own host (public-icons.ts).
+ * The icon in every public page's head (T-109, D-219; S-161, D-499): the
+ * site's own image when its managers chose one (served as a site image, by
+ * its ID, under the scan rules, so a copy that is gone is just no icon),
+ * else the Oculus icon, served by the site's own host (public-icons.ts).
  */
-const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
+const OCULUS_ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
+
+function iconLinks(favicon: string | undefined): SafeHtml {
+  if (favicon === undefined || !isRecordId(favicon)) return OCULUS_ICON_LINKS;
+  return html`<link rel="icon" href="/site/media/${favicon}" />
+    <link rel="apple-touch-icon" href="/site/media/${favicon}" />`;
+}
 
 /** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
 export interface SharedImage {
@@ -1148,7 +1155,7 @@ export function layout(
         <title>${pageTitle}</title>
         ${head}
         <link rel="stylesheet" href="/site.css?v=${siteCssVersion(look)}" />
-        ${ICON_LINKS}
+        ${iconLinks(search.favicon)}
       </head>
       <body class="header-${look.header.style}">
         <a class="skip" href="#main">${page.skip ?? pt(look.language, "public.skip")}</a>
