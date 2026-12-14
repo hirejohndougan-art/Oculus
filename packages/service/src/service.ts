@@ -6617,10 +6617,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./recording-tracks.js")).recordingTrackOperations(run),
       ["recordingTracks", "recordingTrack", "saveRecordingTrack", "removeRecordingTrack"],
     ),
-    // Digital preservation (T-144b, D-542): the Formats report (T-144b1, D-543).
+    // Digital preservation (T-144b, D-542): the Formats report (T-144b1,
+    // D-543) and the Fixity report (T-144b2, D-544).
     ...onDemand<PreservationOperations>(
       async () => (await import("./preservation.js")).preservationOperations(run),
-      ["formatReport", "identifyFormatsAgain"],
+      ["formatReport", "identifyFormatsAgain", "fixityReport"],
     ),
     // The text on a file's pages (T-117a, D-384).
     ...onDemand<FileTextOperations>(

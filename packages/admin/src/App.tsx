@@ -100,6 +100,7 @@ import { MapSettings } from "./settings/MapSettings";
 import { ApiKeys } from "./settings/ApiKeys";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
+import { PreservationFixity } from "./settings/Fixity";
 import { PreservationFormats } from "./settings/Preservation";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
@@ -373,6 +374,8 @@ export const ROUTES: RouteObject[] = [
               { path: "removed-files", element: <FileCleanup /> },
               // File formats (T-144b1).
               { path: "preservation", element: <PreservationFormats /> },
+              // Fixity checks (T-144b2).
+              { path: "fixity", element: <PreservationFixity /> },
               { path: "backups", element: <Backups /> },
             ],
           },

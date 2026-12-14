@@ -264,6 +264,33 @@ export type {
   FormatSummary,
   SavedFileFormat,
 } from "./file-formats.js";
+// Scheduled fixity checks (T-144b2, D-544): the background pass and the Fixity report.
+export {
+  FIXITY_CYCLE_DAYS,
+  FIXITY_DUE_DAYS,
+  FIXITY_RETRY_DAYS,
+  MAX_FIXITY_BATCH,
+  MAX_FIXITY_LIST,
+  contentStillStored,
+  contentsDueForFixity,
+  dropFixityProgress,
+  dropOrphanFixityProgress,
+  failingContents,
+  fixitySummary,
+  overdueFixityCount,
+  saveFixityCheck,
+  saveFixityProgress,
+} from "./file-fixity.js";
+export type {
+  ContentDueForFixity,
+  FailingContent,
+  FixityFailure,
+  FixityFound,
+  FixityOutcome,
+  FixityProgress,
+  FixityQueryOptions,
+  FixitySummary,
+} from "./file-fixity.js";
 // Conservation treatments (T-170a, D-466).
 export {
   MAX_POLICIES,

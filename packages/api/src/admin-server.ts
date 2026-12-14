@@ -282,6 +282,8 @@ export const OCR_EVERY_MS = 60_000;
 export const FORMAT_EVERY_MS = 300_000;
 /** How long that server's pass may spend: it shares its event loop with visitors. */
 const FORMAT_PASS_ALWAYS_ON_MS = 5_000;
+/** How often a server that stays up checks stored files' fixity (T-144b2): as cron does. */
+export const FIXITY_EVERY_MS = 300_000;
 /** How often the OCR pass asks the command for its version and languages again. */
 const OCR_FIND_EVERY_MS = 600_000;
 
@@ -1112,6 +1114,62 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
         })()
       : undefined;
+  // Scheduled fixity checks (T-144b2, D-544): each stored content read
+  // again and its SHA-256 compared, the contents due first, at most 20
+  // seconds a cron run (John's answer 4), in the background job only. A
+  // server on a port looks every five minutes, as cron does, for 5 seconds
+  // (the hash shares its event loop with visitors); the cron run does one
+  // pass. Failures go on the Problems list. Loaded only when it runs (S-188).
+  const fixityPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { checkFixity, FIXITY_PASS_ALWAYS_ON_MS } = await import("./fixity-pass.js");
+              await checkFixity({
+                db: options.db,
+                store: files,
+                signal: stop.signal,
+                ...(cronRun ? {} : { budgetMs: FIXITY_PASS_ALWAYS_ON_MS }),
+                report: (problem, times) => {
+                  for (let i = 0; i < Math.min(times, 1000); i++) problems.report(problem);
+                },
+              });
+            })()
+              .catch((error: unknown) => {
+                log({ event: "service_error", operation: "fixityPass", ...redactedError(error) });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          const timer = cronRun ? undefined : setInterval(pass, FIXITY_EVERY_MS);
+          timer?.unref();
+          pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              // Stops between chunks, saving how far a large copy got; a pass
+              // held by a stalled disk is not waited for past a few seconds.
+              stop.abort();
+              if (running !== undefined) {
+                let timer: NodeJS.Timeout | undefined;
+                await Promise.race([
+                  running,
+                  new Promise((resolve) => {
+                    timer = setTimeout(resolve, 5_000);
+                    timer.unref();
+                  }),
+                ]);
+                clearTimeout(timer);
+              }
+            },
+          };
+        })()
+      : undefined;
   // The public sites' server-built pages (T-080a, D-147): the stylesheet,
   // the logo and the page-not-found page, on public hosts only.
   const pages =
@@ -1532,6 +1590,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await cardPictures?.stop();
         await ocrPass?.stop();
         await formatPass?.stop();
+        await fixityPass?.stop();
         await problems.stop();
         // The cron run lets a count in progress finish first (S-178): on
         // shared hosting it is the only place the public browse list and

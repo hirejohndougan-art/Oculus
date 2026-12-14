@@ -244,6 +244,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Contents whose copy the format pass couldn't read, and when to try again:
   // dropped when the content is identified.
   file_format_waits: ["INSERT", "UPDATE", "DELETE"],
+  // Scheduled fixity checks (T-144b2, D-544): each content's last check
+  // (its guard refuses removal and a key change), every failure (insert-only)
+  // and a large copy's check in progress (dropped when it ends).
+  file_fixity: ["INSERT", "UPDATE"],
+  file_fixity_failures: ["INSERT"],
+  file_fixity_progress: ["INSERT", "UPDATE", "DELETE"],
   // A site's OCR languages (T-117b, D-401): set and changed.
   site_ocr_languages: ["INSERT", "UPDATE"],
   // Reading-room researchers (T-198a, D-344): made, changed and deleted on
