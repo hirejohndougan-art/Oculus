@@ -714,6 +714,36 @@ export const EN: MessageCatalog = Object.freeze({
     "{created, number} made, {updated, number} updated, {unchanged, number} unchanged, {files, number} files attached, {published, number} published, {redirects, number} old addresses redirected, {failures, number} not done",
   "omeka_import.report.download": "Download the report",
   "omeka_import.reauth": "To import from Omeka S",
+  // Files from Omeka S on an item's Files panel (T-121b, D-529).
+  "omeka_files.open": "From Omeka S",
+  "omeka_files.title": "Copy files from Omeka S",
+  "omeka_files.lead":
+    "Copies the original files of an Omeka S item in as scans of this item, each checked like any upload. Only the files come over. Use a key of an Omeka user who can only read; it is kept in this page only.",
+  "omeka_files.address": "The Omeka S site's address",
+  "omeka_files.key_identity": "API key identity",
+  "omeka_files.key_credential": "API key credential",
+  "omeka_files.key_help": "Leave both empty to see only what the public sees.",
+  "omeka_files.search": "Search its items",
+  "omeka_files.find": "Find items",
+  "omeka_files.items": "Omeka items",
+  "omeka_files.no_items": "No items found.",
+  "omeka_files.media_count": "{count, plural, =0 {no files} one {# file} other {# files}}",
+  "omeka_files.previous": "Previous",
+  "omeka_files.more": "More",
+  "omeka_files.media": "Its files",
+  "omeka_files.no_media": "This item has no files.",
+  "omeka_files.no_original": "No original to copy",
+  "omeka_files.rights_in_omeka": "Rights in Omeka: {rights}",
+  "omeka_files.rights_statement":
+    "Use Omeka's rights address as the rights statement when it has one",
+  "omeka_files.rights_note":
+    "Otherwise Omeka's rights words are kept as a note, and each copy needs a rights statement before it can be published.",
+  "omeka_files.copy": "{count, plural, one {Copy # file} other {Copy # files}}",
+  "omeka_files.back": "Back to the items",
+  "omeka_files.too_many": "Choose at most 20 files at a time.",
+  "omeka_files.results": "Copied files",
+  "omeka_files.copied": "Copied.",
+  "omeka_files.not_copied": "Not copied ({code}).",
   // The template editor's public opt-in for money, email and phone fields (S-296, D-463).
   "templates.public_opt_in.label": "Allow this field on public pages",
   "templates.public_opt_in.locked":
