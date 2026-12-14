@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { csrfTokenFor, newSiteId } from "@oculus/core";
+import { csrfTokenFor, newRecordId, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
@@ -354,6 +354,57 @@ describe("the site's stylesheet and logo", () => {
     // At the cap: refused before anything is read. Under it: on to the copy (missing here).
     expect(await ask(0)).toBe("too_many_downloads");
     expect(await ask(1)).toBe("unavailable");
+  });
+
+  it("caps the site's own image streams one client address may have open (S-412)", async () => {
+    const routesWith = (perClient: number) =>
+      publicPages({
+        db: reader,
+        sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }] as never,
+        files: {
+          store: { openContent: () => Promise.resolve(undefined) } as never,
+          imageStreams: { perClient },
+        },
+      }).routes;
+    const ask = async (perClient: number, path: string, params: Record<string, string>) => {
+      const route = routesWith(perClient).find((r) => r.path === path);
+      try {
+        await route?.handler(
+          { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9", params, query: {} } as never,
+          {} as never,
+        );
+        return "sent";
+      } catch (error) {
+        return (error as { code?: string }).code;
+      }
+    };
+    const media = ["/site/media/:mediaId", { mediaId: newRecordId() }] as const;
+    const image = [
+      "/site/images/:recordId/:fileId",
+      { recordId: newRecordId(), fileId: newRecordId() },
+    ] as const;
+    // At the cap: refused before anything is read. Under it: on to the read
+    // (nothing there), and the stream given back each time.
+    for (const [path, params] of [media, image]) {
+      expect(await ask(0, path, params)).toBe("too_many_downloads");
+      expect(await ask(1, path, params)).toBe("not_found");
+    }
+    const routes = routesWith(1);
+    const twice = routes.find((r) => r.path === media[0]);
+    for (let n = 0; n < 2; n++) {
+      await expect(
+        twice?.handler(
+          {
+            protocol: "http",
+            host: "127.0.0.1",
+            ip: "203.0.113.9",
+            params: media[1],
+            query: {},
+          } as never,
+          {} as never,
+        ),
+      ).rejects.toMatchObject({ code: "not_found" });
+    }
   });
 
   it("is read through a public reader that still holds no table privilege", async () => {
@@ -1416,11 +1467,13 @@ describe("the public pages' limit", () => {
       const page = await ask("/no-such-page", BROWSER);
       expect(page.body.startsWith("<!doctype html>")).toBe(true);
       expect((await ask("/site.css")).statusCode).toBe(200);
-      // Past it: record reads and the stylesheet are braked, and the page is the plain 404.
+      // Past it: record reads and the stylesheet are braked, and so is any
+      // other path: since S-412 the gate looks at the limit before it reads
+      // the site's access (it was the plain 404 page before, after that read).
       expect((await ask(missing)).statusCode).toBe(429);
       expect((await ask("/site.css")).statusCode).toBe(429);
       const after = await ask("/no-such-page", BROWSER);
-      expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
+      expect([after.statusCode, after.json()]).toEqual([429, { error: "rate_limited" }]);
     }
   });
 });

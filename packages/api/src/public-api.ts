@@ -2067,7 +2067,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             // through the public reader, which answers none for a scan that
             // isn't public on this site. And a scan's page names its item.
             let partOf: PublicItemView["partOf"];
-            if (staffDb !== undefined) {
+            // A read slot for the scans' reads (S-412), as the record's own
+            // read held one: none free, the page shows the record without them.
+            const scanSlot = staffDb !== undefined && slots.take();
+            if (staffDb !== undefined && scanSlot) {
               try {
                 const scanIds = await listScanCandidates(
                   staffDb,
@@ -2076,6 +2079,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   id,
                 );
                 for (const scanId of scanIds) {
+                  // The page's pictures are all found (S-412): no more reads.
+                  if (images >= MAX_PAGE_IMAGES) break;
                   // S-177: the scan's own output first, as every other path
                   // does (publicImages, publicFile, sharedScanFiles): the
                   // files' reader checks only that it is published on the
@@ -2138,12 +2143,16 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   id,
                 );
                 if (itemId !== undefined) {
+                  // Within what is left of the request's budget (S-412).
                   const item = await readPublicRecord(
                     options.db,
                     site.organizationId,
                     site.siteId,
                     itemId,
-                    { baseUrl: `${site.origin}/records/`, ...limit },
+                    {
+                      baseUrl: `${site.origin}/records/`,
+                      ...scanLimits(site, itemId, { budgetMs: limit.budgetMs, started }).limit,
+                    },
                   );
                   if (item.ok) {
                     partOf = {
@@ -2159,6 +2168,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   operation: "itemScans",
                   name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
                 });
+              } finally {
+                slots.give();
               }
             }
             // The text of its pages staff published (T-117e, D-402), of the
@@ -2284,7 +2295,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             // (`shared_scan_home`), so the page shows only what this host
             // then serves. Named under this host: it sends them (and a
             // picture from another host would meet its same-origin header).
-            if (staffDb !== undefined && files !== undefined) {
+            // A read slot for the scans' reads (S-412); none free, none shown.
+            if (staffDb !== undefined && files !== undefined && slots.take()) {
               try {
                 let images = 0;
                 const scanIds = await listScanCandidates(
@@ -2296,6 +2308,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   MAX_SHARED_PAGE_SCANS,
                 );
                 for (const scanId of scanIds) {
+                  if (images >= MAX_PAGE_IMAGES) break;
                   // One scan that fails or runs out of time leaves the others
                   // (S-270); nothing left of the budget ends the list.
                   let scan: Awaited<ReturnType<typeof sharedScanFiles>>;
@@ -2340,6 +2353,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   operation: "sharedItemScans",
                   name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
                 });
+              } finally {
+                slots.give();
               }
             }
             const shown = await pages.item(site, {

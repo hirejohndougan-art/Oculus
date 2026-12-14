@@ -47,7 +47,13 @@ import {
 } from "../../db/src/test-database.fixtures.js";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { SlowReads, publicApiRoutes, slowKey, type PublicItemView } from "./public-api.js";
+import {
+  ReadSlots,
+  SlowReads,
+  publicApiRoutes,
+  slowKey,
+  type PublicItemView,
+} from "./public-api.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -501,7 +507,7 @@ describe("one scan's slow read leaves the others (S-270)", () => {
    * A server whose public reader runs out of time on `failing`'s output
    * (as a statement past its limit would), and notes each limit it set.
    */
-  async function serverFailingOn(failing: Set<string>, slowReads: SlowReads) {
+  async function serverFailingOn(failing: Set<string>, slowReads: SlowReads, slots?: ReadSlots) {
     const db: Database = {
       ...reader,
       transaction: (work) =>
@@ -533,6 +539,7 @@ describe("one scan's slow read leaves the others (S-270)", () => {
         sites,
         files: { store },
         slowReads,
+        ...(slots === undefined ? {} : { slots }),
         pages: {
           item: (_site, view) => {
             seen.push(view);
@@ -568,6 +575,33 @@ describe("one scan's slow read leaves the others (S-270)", () => {
       expect(slowReads.isSlow(slowKey(site, t.scans.one))).toBe(true);
     } finally {
       await server.close();
+    }
+  });
+
+  it("reads the scans only with a read slot free, and gives it back (S-412)", async () => {
+    const t = await itemWithScans(w.a, w.a1, "An invented ledger, slots busy");
+    // One slot for the record's read, none left for its scans.
+    let calls = 0;
+    const busy = new (class extends ReadSlots {
+      override take(): boolean {
+        calls += 1;
+        return calls === 1 && super.take();
+      }
+    })(4);
+    const first = await serverFailingOn(new Set(), new SlowReads({ limitMs: 1_000 }), busy);
+    try {
+      expect(fileIds(await first.view(t.item))).toEqual([]);
+    } finally {
+      await first.server.close();
+    }
+    // With slots free: shown, and every slot given back after the page.
+    const slots = new ReadSlots(2);
+    const second = await serverFailingOn(new Set(), new SlowReads({ limitMs: 1_000 }), slots);
+    try {
+      expect(fileIds(await second.view(t.item))).toEqual([t.files.picture, t.files.text]);
+      expect([slots.take(), slots.take()]).toEqual([true, true]);
+    } finally {
+      await second.server.close();
     }
   });
 

@@ -1074,6 +1074,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? undefined
       : publicPages({
           ...(sharedCounts === undefined ? {} : { sharedCounts }),
+          // S-412: no per-request scans of a site's words on the no-results page.
+          oneRequest: options.servingMode === "one-request",
           db: publicDb,
           // Only to list which records a site shows, for /browse (T-080d1)
           // and /search (T-080d2); each is read again through publicDb.
