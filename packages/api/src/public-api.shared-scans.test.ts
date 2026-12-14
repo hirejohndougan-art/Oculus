@@ -47,7 +47,7 @@ import {
 } from "../../db/src/test-database.fixtures.js";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { publicApiRoutes, type PublicItemView } from "./public-api.js";
+import { SlowReads, publicApiRoutes, slowKey, type PublicItemView } from "./public-api.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -493,6 +493,95 @@ describe("a shared item's scans on the receiving site (S-190)", () => {
     });
     expect(await readSharedScanFiles(reader, w.a, w.a1, t.scans.one as never)).toBeUndefined();
     expect((await get(`/records/${t.scans.one}/files/${t.files.picture}`)).statusCode).toBe(404);
+  });
+});
+
+describe("one scan's slow read leaves the others (S-270)", () => {
+  /**
+   * A server whose public reader runs out of time on `failing`'s output
+   * (as a statement past its limit would), and notes each limit it set.
+   */
+  async function serverFailingOn(failing: Set<string>, slowReads: SlowReads) {
+    const db: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: async (query) => {
+              if (
+                query.text.includes("public_record_snapshot") &&
+                query.values.some((v) => typeof v === "string" && failing.has(v))
+              ) {
+                throw Object.assign(new Error("canceling statement due to statement timeout"), {
+                  code: "57014",
+                });
+              }
+              return tx.rows(query);
+            },
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const seen: PublicItemView[] = [];
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicApiRoutes({
+        db,
+        staffDb: w.db,
+        sites,
+        files: { store },
+        slowReads,
+        pages: {
+          item: (_site, view) => {
+            seen.push(view);
+            return Promise.resolve(undefined);
+          },
+          notFound: () => Promise.resolve(undefined),
+        },
+      }),
+    });
+    const view = async (id: string) => {
+      const before = seen.length;
+      const r = await server.inject({
+        method: "GET",
+        url: `/records/${id}`,
+        headers: { host: "127.0.0.1", accept: "text/html" },
+      });
+      expect(r.statusCode).toBe(200);
+      expect(seen.length).toBe(before + 1);
+      return seen.at(-1);
+    };
+    return { server, view };
+  }
+
+  it("on a shared item's page: the next scan still shows, and the slow one is read with the larger limit next time", async () => {
+    const t = await itemWithScans(w.b, w.b1, "An invented harbour chart, one scan slow");
+    await share(w.b, w.b1, t.item);
+    const slowReads = new SlowReads({ limitMs: 1_000 });
+    const { server, view } = await serverFailingOn(new Set([t.scans.one]), slowReads);
+    try {
+      // The first scan (the picture) ran out of time: the transcript still shows.
+      expect(fileIds(await view(t.item))).toEqual([t.files.text]);
+      const site = { organizationId: w.a, siteId: w.a1, origin: PUBLIC } as never;
+      expect(slowReads.isSlow(slowKey(site, t.scans.one))).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("on an item's own page: the next scan still shows", async () => {
+    const t = await itemWithScans(w.a, w.a1, "An invented ledger, one scan slow");
+    const { server, view } = await serverFailingOn(
+      new Set([t.scans.one]),
+      new SlowReads({ limitMs: 1_000 }),
+    );
+    try {
+      expect(fileIds(await view(t.item))).toEqual([t.files.text]);
+    } finally {
+      await server.close();
+    }
   });
 });
 
