@@ -31,16 +31,27 @@
  * - **A request that ends** (its client gone, or the handler's time up)
  *   takes its job out of the decoder's queue if it hasn't started
  *   (`signal`); one already decoding runs to its end.
+ * - **Adjustments** (S-437, D-430): a file with a recipe (rotate, flip,
+ *   crop, tone) has the adjusted image's size in `info.json`, and every
+ *   request is of the adjusted image: its region is mapped back to the
+ *   original's (core's `imageSourceRegion`) and the decoder turns and tones
+ *   the rendering. The recipe's key is part of the cache key, so a changed
+ *   recipe never meets an old rendering. The original is never changed.
  */
 import { closeSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
+  adjustedImageSize,
+  imageAdjustmentKey,
+  imagePostSteps,
+  imageSourceRegion,
   iiifImageInformation,
   iiifImageRequest,
   iiifListed,
   IIIF_OUTPUT_LIMITS,
   type IiifImageInformation,
   type IiifImageRequest,
+  type ImageAdjustment,
   type ImageSize,
   type OrganizationId,
 } from "@oculus/core";
@@ -61,6 +72,8 @@ export interface IiifSource {
   readonly sha256: string;
   readonly size: number;
   readonly mediaType: string;
+  /** The file's adjustments (S-437); absent: none. */
+  readonly adjust?: ImageAdjustment;
 }
 
 /** Why there is no image service for a file, or no rendering of one request. */
@@ -156,13 +169,26 @@ async function sizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<
   return { ok: true, value };
 }
 
+/**
+ * The size the image service shows: the adjusted image's (S-437). A crop
+ * that doesn't fit the image (a recipe for another file) has none.
+ */
+async function shownSizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<ImageSize>> {
+  const size = await sizeOf(store, source);
+  if (!size.ok || source.adjust === undefined) return size;
+  const adjusted = adjustedImageSize(source.adjust, size.value);
+  if (adjusted === undefined)
+    return { ok: false, problem: "unrenderable", renderCode: "bad_adjustment" };
+  return { ok: true, value: adjusted };
+}
+
 /** `info.json` for the file served at `id` (the image service's base URI). */
 export async function iiifInformation(
   store: FileStore,
   source: IiifSource,
   id: string,
 ): Promise<IiifResult<IiifImageInformation>> {
-  const size = await sizeOf(store, source);
+  const size = await shownSizeOf(store, source);
   if (!size.ok) return size;
   // An image the decoder can't render has no image service (a viewer
   // would ask for every tile in vain); one that timed out still has.
@@ -175,11 +201,13 @@ export async function iiifInformation(
 /**
  * The cache key of a rendering: 32 hex digits of the SHA-256 of the
  * rendering version and its canonical form (S-079b: a new encoder or quality
- * never meets an old rendering).
+ * never meets an old rendering), and the file's adjustments' key when it
+ * has any (S-437: a changed recipe never meets an old rendering).
  */
-export function iiifCacheKey(canonical: string): string {
+export function iiifCacheKey(canonical: string, adjustmentKey = ""): string {
+  const adjusted = adjustmentKey === "" ? "" : `\n${adjustmentKey}`;
   return createHash("sha256")
-    .update(`${RENDERING_VERSION}\n${canonical}`, "utf8")
+    .update(`${RENDERING_VERSION}\n${canonical}${adjusted}`, "utf8")
     .digest("hex")
     .slice(0, 32);
 }
@@ -203,7 +231,9 @@ export async function iiifImage(
   request: IiifImageRequest,
   signal?: AbortSignal,
 ): Promise<IiifResult<IiifImage>> {
-  const size = await sizeOf(store, source);
+  const original = await sizeOf(store, source);
+  const size = await shownSizeOf(store, source);
+  if (!original.ok) return original;
   if (!size.ok) return size;
   const answer = iiifImageRequest(request, size.value, IIIF_OUTPUT_LIMITS);
   if (!answer.ok) {
@@ -216,7 +246,42 @@ export async function iiifImage(
   }
   const rendering = answer.value;
   const listed = iiifListed(rendering, size.value, IIIF_OUTPUT_LIMITS);
-  const key = iiifCacheKey(rendering.canonical);
+  const adjust = source.adjust;
+  const key = iiifCacheKey(
+    rendering.canonical,
+    adjust === undefined ? "" : imageAdjustmentKey(adjust),
+  );
+  // The region of the original that makes the asked-for region of the adjusted image.
+  const job =
+    adjust === undefined
+      ? { ...rendering.region, width: rendering.size.width, height: rendering.size.height }
+      : (() => {
+          const mapped = imageSourceRegion(
+            adjust,
+            original.value,
+            {
+              x: rendering.region.x,
+              y: rendering.region.y,
+              width: rendering.region.w,
+              height: rendering.region.h,
+            },
+            rendering.size.width,
+            rendering.size.height,
+          );
+          return mapped === undefined
+            ? undefined
+            : {
+                x: mapped.region.x,
+                y: mapped.region.y,
+                w: mapped.region.width,
+                h: mapped.region.height,
+                width: mapped.width,
+                height: mapped.height,
+              };
+        })();
+  if (job === undefined)
+    return { ok: false, problem: "unrenderable", renderCode: "bad_adjustment" };
+  const post = adjust === undefined ? undefined : imagePostSteps(adjust);
   if (listed) {
     const cached = await store
       .readIiifImage(source.organizationId, source.sha256, key)
@@ -234,16 +299,7 @@ export async function iiifImage(
   if (fd === undefined) return { ok: false, problem: "missing_copy" };
   let result: Awaited<ReturnType<NonNullable<ThumbnailRenderer["renderRegion"]>>>;
   try {
-    result = await renderer.renderRegion(
-      source.mediaType,
-      { fd },
-      {
-        ...rendering.region,
-        width: rendering.size.width,
-        height: rendering.size.height,
-      },
-      signal,
-    );
+    result = await renderer.renderRegion(source.mediaType, { fd }, job, signal, post);
   } catch {
     result = { ok: false, code: "failed" };
   } finally {

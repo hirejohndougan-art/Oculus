@@ -1048,6 +1048,27 @@ export type {
   ContrastReport,
 } from "./themes.js";
 export {
+  adjustedImageSize,
+  applyImageSteps,
+  hasImageTone,
+  imageAdjustmentKey,
+  imagePostSteps,
+  imageSourceRegion,
+  imageToneTable,
+  isNoImageAdjustment,
+  IMAGE_ORIENTATION_STEPS,
+  NO_IMAGE_ADJUSTMENT,
+  parseImageAdjustment,
+} from "./image-adjustments.js";
+export type {
+  ImageAdjustment,
+  ImageLevels,
+  ImageOrientationStep,
+  ImagePostSteps,
+  ImageSourceRegion,
+  PixelRect,
+} from "./image-adjustments.js";
+export {
   iiifImageRequest,
   iiifImageInformation,
   iiifListed,
