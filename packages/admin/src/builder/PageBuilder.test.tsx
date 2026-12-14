@@ -127,7 +127,7 @@ describe("the page builder (T-131g)", () => {
       await screen.findByRole("heading", { level: 1, name: "Page builder: About <i>us</i>" }),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Switch this page to the builder" }));
-    const canvas = screen.getByRole("region", { name: "The page" });
+    const canvas = screen.getByRole("region", { name: /^The page/ });
     expect(within(canvas).getByText("Who we are")).toBeTruthy();
     // The heading is chosen in the structure; a text widget goes after it.
     const structure = screen.getByRole("treegrid", { name: "Structure" });
@@ -179,7 +179,7 @@ describe("the page builder (T-131g)", () => {
       },
     });
     renderAt(at(BUILT.id));
-    const canvas = await screen.findByRole("region", { name: "The page" });
+    const canvas = await screen.findByRole("region", { name: /^The page/ });
     expect(within(canvas).getByText("Open <b>daily</b>.")).toBeTruthy();
     expect(canvas.querySelector("b")).toBeNull();
     const structure = screen.getByRole("treegrid", { name: "Structure" });
@@ -285,7 +285,7 @@ describe("the page builder (T-131g)", () => {
     });
     renderAt(at(BUILT.id));
     const structure = await screen.findByRole("treegrid", { name: "Structure" });
-    const canvas = screen.getByRole("region", { name: "The page" });
+    const canvas = screen.getByRole("region", { name: /^The page/ });
     await userEvent.click(within(structure).getByRole("row", { name: /^Text:/ }));
     const area = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
     await userEvent.type(area, " Closed Mondays.");
@@ -328,7 +328,7 @@ describe("the page builder (T-131g)", () => {
   it("opens the element's menu by right-click and lists the shortcuts (T-131i)", async () => {
     server();
     renderAt(at(BUILT.id));
-    const canvas = await screen.findByRole("region", { name: "The page" });
+    const canvas = await screen.findByRole("region", { name: /^The page/ });
     await userEvent.pointer({
       keys: "[MouseRight]",
       target: within(canvas).getByText("Open <b>daily</b>."),
@@ -340,6 +340,47 @@ describe("the page builder (T-131g)", () => {
     const help = screen.getByRole("region", { name: "Keyboard shortcuts" });
     expect(within(help).getByText("Ctrl+Shift+Z")).toBeTruthy();
     expect(within(help).getByText("Paste style")).toBeTruthy();
+  });
+
+  it("previews tablet and phone, with values of their own and hiding per device (T-131j)", async () => {
+    let put: Sent | undefined;
+    server({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return savedDraft(sent);
+      },
+    });
+    renderAt(at(BUILT.id));
+    const structure = await screen.findByRole("treegrid", { name: "Structure" });
+    await userEvent.click(screen.getByRole("radio", { name: "Phone" }));
+    expect(screen.getByRole("region", { name: "The page, as a Phone shows it" })).toBeTruthy();
+    // The text's own size on a phone, and hidden on tablets.
+    await userEvent.click(within(structure).getByRole("row", { name: /^Text:/ }));
+    await userEvent.click(screen.getByRole("tab", { name: "Style" }));
+    expect(screen.getByText(/Changes here are for the Phone only/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Text size/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Small" }));
+    expect(screen.getByText("Different on the Phone.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: "Advanced" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Hide on the Tablet" }));
+    // The column is half the row on a phone.
+    await userEvent.click(within(structure).getByRole("row", { name: "Column (12 of 12)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Content" }));
+    for (let i = 0; i < 6; i += 1) {
+      await userEvent.click(screen.getByRole("button", { name: "Narrower" }));
+    }
+    expect(
+      screen.getByText("On the Phone, this column is 6 twelfths of the row wide."),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved in the draft. Publish to show it on the site.");
+    const page = (put?.body as { pages: { layout: typeof LAYOUT }[] }).pages[1];
+    const column = page?.layout.sections[0]?.children[0] as unknown as {
+      span: unknown;
+      children: { style: unknown }[];
+    };
+    expect(column.span).toEqual({ desktop: 12, phone: 6 });
+    expect(column.children[0]?.style).toEqual({ phone: { size: "sm" }, hide: ["tablet"] });
   });
 
   it("publishes the design draft, asking about the accessibility check's warnings first", async () => {

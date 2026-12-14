@@ -36,6 +36,10 @@ import {
   TabList,
   TabPanel,
   Tabs,
+  CheckboxButton,
+  CheckboxField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tree,
   TreeItem,
   TreeItemContent,
@@ -46,16 +50,20 @@ import {
 } from "react-aria-components";
 import {
   BOX_FLOWS,
+  DEVICES,
   MAX_COLUMNS,
   MAX_GRID_COLUMNS,
   SPACE_SCALE,
   SPACE_STEPS,
   SPAN_TOTAL,
+  columnSpan,
+  deviceOverrides,
   findNode,
   layoutFromBlocks,
   moveBy,
   onDevice,
   removeNode,
+  resolvedStyle,
   updateNode,
   walkLayout,
   withStyleValue,
@@ -77,6 +85,7 @@ import { t } from "../i18n";
 import { Choice } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
+import settingsStyles from "../settings/Settings.module.css";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import {
   BlockFields,
@@ -105,6 +114,11 @@ import styles from "./Builder.module.css";
 import {
   ADDABLE_WIDGETS,
   DRAG_TYPE,
+  PREVIEW_WIDTH,
+  resizeColumnOn,
+  widerDevice,
+  withDeviceValue,
+  withHidden,
   EMPTY_HISTORY,
   SHORTCUTS,
   clipboard,
@@ -121,7 +135,6 @@ import {
   dragText,
   dropPlace,
   readDrag,
-  resizeColumn,
   type Dragged,
   STYLE_GROUPS,
   freshId,
@@ -142,9 +155,6 @@ import {
   type CanvasTheme,
   type Placed,
 } from "./model";
-
-/** The device the canvas draws (T-131j adds tablet and phone). */
-const DEVICE: Device = "desktop";
 
 /** Sites › Design › Pages › one page in the builder. */
 export function PageBuilder() {
@@ -238,6 +248,8 @@ function BuilderScreen(props: {
   /** Bumped by Undo and Redo, so the element panel's fields read the layout again. */
   const [revision, setRevision] = useState(0);
   const [showKeys, setShowKeys] = useState(false);
+  /** The device the canvas shows and the element panel's values are for (T-131j). */
+  const [device, setDevice] = useState<Device>("desktop");
   const [menuFor, setMenuFor] = useState<string>();
   const menuAnchor = useRef<HTMLElement | null>(null);
   const pageIndex = base.doc.pages.findIndex((p) => p.id === page.id);
@@ -450,6 +462,23 @@ function BuilderScreen(props: {
           <span className={styles.address}>{page.address}</span>
         </div>
         <div className={styles.topActions}>
+          <ToggleButtonGroup
+            aria-label={t("builder.device.label")}
+            className={styles.devices}
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[device]}
+            onSelectionChange={(keys) => {
+              const [next] = [...keys].map(String);
+              if (next === "desktop" || next === "tablet" || next === "phone") setDevice(next);
+            }}
+          >
+            {DEVICES.map((d) => (
+              <ToggleButton key={d} id={d} className={styles.deviceButton}>
+                {t(`builder.device.${d}`)}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
           <span className={styles.status} aria-live="polite">
             {changed ? t("builder.unsaved") : ""}
           </span>
@@ -555,6 +584,7 @@ function BuilderScreen(props: {
         />
         <Canvas
           layout={layout}
+          device={device}
           theme={props.theme}
           selected={selected}
           onSelect={setSelected}
@@ -595,6 +625,7 @@ function BuilderScreen(props: {
             <ElementPanel
               key={`${chosen.id}-${String(revision)}`}
               onAction={act}
+              device={device}
               siteId={siteId}
               layout={layout}
               node={chosen}
@@ -877,6 +908,7 @@ function StructureItem(props: {
 
 interface CanvasProps {
   readonly layout: PageLayout;
+  readonly device: Device;
   readonly theme: CanvasTheme;
   readonly selected: string | undefined;
   readonly onSelect: (id: string) => void;
@@ -905,15 +937,18 @@ function Canvas(props: CanvasProps) {
       });
     },
   });
+  const width = PREVIEW_WIDTH[props.device];
   return (
     <section
       {...dropProps}
       ref={ref}
       className={`${styles.canvas} ${isDropTarget ? styles.dropping : ""}`}
-      aria-label={t("builder.canvas.label")}
+      aria-label={t("builder.canvas.label_device", { device: t(`builder.device.${props.device}`) })}
+      data-device={props.device}
       style={{
         ...(page === undefined ? {} : { backgroundColor: page }),
         ...(text === undefined ? {} : { color: text }),
+        ...(width === undefined ? {} : { maxWidth: width, marginInline: "auto", width: "100%" }),
       }}
     >
       {props.layout.sections.length === 0 ? (
@@ -972,15 +1007,15 @@ function CanvasNode(props: CanvasProps & { readonly node: LayoutNode }) {
     styles.node,
     styles[node.kind],
     current ? styles.current : "",
-    hiddenOn(node, DEVICE) ? styles.hidden : "",
+    hiddenOn(node, props.device) ? styles.hidden : "",
     isDropTarget ? styles.dropping : "",
     isDragging ? styles.dragging : "",
   ].join(" ");
   const layoutStyle =
     node.kind === "column"
-      ? { gridColumn: `span ${String(node.span.desktop)}` }
+      ? { gridColumn: `span ${String(columnSpan(node, props.device))}` }
       : node.kind === "box"
-        ? boxStyle(node)
+        ? boxStyle(node, props.device)
         : {};
   const choose = (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
@@ -993,7 +1028,7 @@ function CanvasNode(props: CanvasProps & { readonly node: LayoutNode }) {
       ref={ref}
       className={className}
       data-label={nodeLabel(node)}
-      style={{ ...nodeCanvasStyle(node, DEVICE, theme), ...layoutStyle }}
+      style={{ ...nodeCanvasStyle(node, props.device, theme), ...layoutStyle }}
       onClick={choose}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -1047,7 +1082,7 @@ function ResizeHandle(props: CanvasProps & { readonly column: ColumnNode }) {
         const steps = Math.round((event.clientX - s.x) / s.twelfth);
         if (steps === s.steps) return;
         const by = steps > s.steps ? 1 : -1;
-        const edit = resizeColumn(layout, column.id, by);
+        const edit = resizeColumnOn(layout, column.id, by, props.device);
         if (edit.ok) {
           start.current = { ...s, steps: s.steps + by };
           props.onEdit(edit);
@@ -1063,11 +1098,11 @@ function ResizeHandle(props: CanvasProps & { readonly column: ColumnNode }) {
   );
 }
 
-function boxStyle(node: BoxNode) {
-  const flow: BoxFlow = onDevice(node.flow, DEVICE);
+function boxStyle(node: BoxNode, device: Device) {
+  const flow: BoxFlow = onDevice(node.flow, device);
   const gap = node.gap === undefined ? "0.75rem" : `${String(spaceRem(node.gap))}rem`;
   if (flow === "grid") {
-    const columns = node.gridColumns === undefined ? 2 : onDevice(node.gridColumns, DEVICE);
+    const columns = node.gridColumns === undefined ? 2 : onDevice(node.gridColumns, device);
     return {
       display: "grid",
       gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))`,
@@ -1220,6 +1255,7 @@ function ElementPanel(props: {
   readonly onEdit: (edit: TreeEdit, select?: string, key?: string) => void;
   readonly onRemoved: () => void;
   readonly onAction: (action: string) => void;
+  readonly device: Device;
 }) {
   const { node, layout } = props;
   const change = (next: (node: LayoutNode) => LayoutNode, key?: string) => {
@@ -1292,9 +1328,10 @@ function ElementPanel(props: {
           <ContentTab {...props} onChange={change} />
         </TabPanel>
         <TabPanel id="style" className={styles.tabPanel}>
-          <StyleTab node={node} onChange={change} />
+          <StyleTab node={node} device={props.device} onChange={change} />
         </TabPanel>
         <TabPanel id="advanced" className={styles.tabPanel}>
+          <HideFields node={node} onChange={change} />
           <p>{t("builder.advanced.id", { id: node.id })}</p>
           <p className={records.meta}>{t("builder.advanced.help")}</p>
         </TabPanel>
@@ -1314,15 +1351,23 @@ function ContentTab(props: {
   readonly globals: readonly GlobalChoice[];
   readonly onEdit: (edit: TreeEdit, select?: string) => void;
   readonly onChange: (next: (node: LayoutNode) => LayoutNode, key?: string) => void;
+  readonly device: Device;
 }) {
   const { node } = props;
   switch (node.kind) {
     case "section":
       return <SectionFields section={node} {...props} />;
     case "column":
-      return <ColumnFields column={node} layout={props.layout} onEdit={props.onEdit} />;
+      return (
+        <ColumnFields
+          column={node}
+          layout={props.layout}
+          device={props.device}
+          onEdit={props.onEdit}
+        />
+      );
     case "box":
-      return <BoxFields box={node} onChange={props.onChange} />;
+      return <BoxFields box={node} device={props.device} onChange={props.onChange} />;
     case "widget":
       if (!BLOCK_WIDGETS.has(node.widget)) {
         return <p className={records.meta}>{t("builder.content.later")}</p>;
@@ -1389,20 +1434,28 @@ function SectionFields(props: {
 function ColumnFields(props: {
   readonly column: ColumnNode;
   readonly layout: PageLayout;
+  readonly device: Device;
   readonly onEdit: (edit: TreeEdit, select?: string) => void;
 }) {
+  const { device } = props;
   const section = findNode(props.layout, props.column.id)?.parent;
   const total = section?.kind === "section" ? spanTotal(section) : SPAN_TOTAL;
   const alone = section?.kind === "section" && section.children.length === 1;
+  const span = columnSpan(props.column, device);
+  const own = device !== "desktop" && props.column.span[device] !== undefined;
   return (
     <>
-      <p>{t("builder.column.width", { span: props.column.span.desktop })}</p>
-      {alone ? null : (
+      <p>
+        {device === "desktop"
+          ? t("builder.column.width", { span })
+          : t("builder.column.width_on", { span, device: deviceName(device) })}
+      </p>
+      {alone && device === "desktop" ? null : (
         <div className={styles.elementActions}>
           <Button
             variant="secondary"
             onPress={() => {
-              props.onEdit(resizeColumn(props.layout, props.column.id, -1));
+              props.onEdit(resizeColumnOn(props.layout, props.column.id, -1, device));
             }}
           >
             {t("builder.column.narrower")}
@@ -1410,17 +1463,34 @@ function ColumnFields(props: {
           <Button
             variant="secondary"
             onPress={() => {
-              props.onEdit(resizeColumn(props.layout, props.column.id, 1));
+              props.onEdit(resizeColumnOn(props.layout, props.column.id, 1, device));
             }}
           >
             {t("builder.column.wider")}
           </Button>
+          {own ? (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                props.onEdit(
+                  updateNode(props.layout, props.column.id, (old) => ({
+                    ...(old as ColumnNode),
+                    span: withDeviceValue((old as ColumnNode).span, device, undefined),
+                  })),
+                );
+              }}
+            >
+              {t("builder.device.same_as_wider")}
+            </Button>
+          ) : null}
         </div>
       )}
       <p className={records.meta}>
-        {total === SPAN_TOTAL
-          ? t("builder.column.help")
-          : t("builder.column.not_twelve", { total })}
+        {device !== "desktop"
+          ? t("builder.column.help_device")
+          : total === SPAN_TOTAL
+            ? t("builder.column.help")
+            : t("builder.column.not_twelve", { total })}
       </p>
     </>
   );
@@ -1428,15 +1498,17 @@ function ColumnFields(props: {
 
 function BoxFields(props: {
   readonly box: BoxNode;
+  readonly device: Device;
   readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
 }) {
-  const { box } = props;
-  const flow = box.flow.desktop;
+  const { box, device } = props;
+  const flow = onDevice(box.flow, device);
   const set = (next: Partial<BoxNode>) => {
     props.onChange((old) => ({ ...(old as BoxNode), ...next }));
   };
   return (
     <div className={styles.fields}>
+      <DeviceNote device={device} />
       <Choice
         label={t("builder.box.flow")}
         value={flow}
@@ -1446,7 +1518,7 @@ function BoxFields(props: {
             ? (value as BoxFlow)
             : "row";
           set({
-            flow: { ...box.flow, desktop: next },
+            flow: withDeviceValue(box.flow, device, next),
             ...(next === "grid" && box.gridColumns === undefined
               ? { gridColumns: { desktop: 2 } }
               : {}),
@@ -1456,13 +1528,19 @@ function BoxFields(props: {
       {flow !== "grid" ? null : (
         <Choice
           label={t("builder.box.grid_columns")}
-          value={String(box.gridColumns?.desktop ?? 2)}
+          value={String(box.gridColumns === undefined ? 2 : onDevice(box.gridColumns, device))}
           options={Array.from({ length: MAX_GRID_COLUMNS }, (_, i) => ({
             id: String(i + 1),
             label: String(i + 1),
           }))}
           onChange={(value) => {
-            set({ gridColumns: { ...(box.gridColumns ?? {}), desktop: Number(value) } });
+            set({
+              gridColumns: withDeviceValue(
+                box.gridColumns ?? { desktop: 2 },
+                device,
+                Number(value),
+              ),
+            });
           }}
         />
       )}
@@ -1478,14 +1556,36 @@ function BoxFields(props: {
   );
 }
 
+/** Says which device's values the fields change (only off the desktop). */
+function DeviceNote(props: { readonly device: Device }) {
+  const wider = widerDevice(props.device);
+  return wider === undefined ? null : (
+    <p className={styles.deviceNote}>
+      {t("builder.device.editing", {
+        device: deviceName(props.device),
+        wider: deviceName(wider),
+      })}
+    </p>
+  );
+}
+
+function deviceName(device: Device): string {
+  return t(`builder.device.${device}`);
+}
+
 function StyleTab(props: {
   readonly node: LayoutNode;
+  readonly device: Device;
   readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
 }) {
-  const values = props.node.style?.[DEVICE] ?? {};
-  const setValue = (key: StyleKey, value: string) => {
+  const { device } = props;
+  const wider = widerDevice(device);
+  const shown = resolvedStyle(props.node.style, device);
+  const own = props.node.style?.[device] ?? {};
+  const differs = new Set(deviceOverrides(props.node.style, device));
+  const setValue = (key: StyleKey, value: string | undefined) => {
     props.onChange((old) => {
-      const style = withStyleValue(old.style, DEVICE, key, value === "" ? undefined : value);
+      const style = withStyleValue(old.style, device, key, value);
       const rest = Object.fromEntries(Object.entries(old).filter(([k]) => k !== "style"));
       return (style === undefined ? rest : { ...rest, style }) as unknown as LayoutNode;
     });
@@ -1493,34 +1593,94 @@ function StyleTab(props: {
   return (
     <div className={styles.fields}>
       <p className={records.meta}>{t("builder.style.locked_help")}</p>
+      <DeviceNote device={device} />
       {STYLE_GROUPS.map((group) => (
         <fieldset key={group.id} className={styles.styleGroup}>
           <legend>{t(`builder.style.group_${group.id}`)}</legend>
           {group.keys.map((key) => {
-            const current = values[key] ?? "";
+            const current = shown[key] ?? "";
             const tokens = tokenChoices(key);
             const options = [
-              { id: "", label: t("builder.style.theme_default") },
+              {
+                id: "",
+                label:
+                  wider === undefined
+                    ? t("builder.style.theme_default")
+                    : t("builder.device.same_as", { wider: deviceName(wider) }),
+              },
               ...tokens.map((v) => ({ id: v, label: tokenLabel(key, v) })),
               // A custom value set with Advanced design on stays shown (T-131r edits it).
               ...(current === "" || tokens.includes(current)
                 ? []
                 : [{ id: current, label: tokenLabel(key, current) }]),
             ];
+            const ownHere = own[key] !== undefined;
             return (
-              <Choice
-                key={key}
-                label={t(`builder.style.key_${key}`)}
-                value={current}
-                options={options}
-                onChange={(value) => {
-                  setValue(key, value);
-                }}
-              />
+              <div key={key} className={styles.styleRow}>
+                <Choice
+                  label={t(`builder.style.key_${key}`)}
+                  value={current}
+                  options={options}
+                  {...(differs.has(key)
+                    ? { help: t("builder.device.differs", { device: deviceName(device) }) }
+                    : {})}
+                  onChange={(value) => {
+                    // "" is the theme's value on the desktop, the wider device's on a smaller one.
+                    setValue(key, value === "" ? undefined : value);
+                  }}
+                />
+                {ownHere && wider !== undefined ? (
+                  <Button
+                    variant="link"
+                    aria-label={t("builder.device.same_as_label", {
+                      key: t(`builder.style.key_${key}`),
+                      wider: deviceName(wider),
+                    })}
+                    onPress={() => {
+                      setValue(key, undefined);
+                    }}
+                  >
+                    {t("builder.device.same_as", { wider: deviceName(wider) })}
+                  </Button>
+                ) : null}
+              </div>
             );
           })}
         </fieldset>
       ))}
     </div>
+  );
+}
+
+/** Hide the element on a device (never on all three). */
+function HideFields(props: {
+  readonly node: LayoutNode;
+  readonly onChange: (next: (node: LayoutNode) => LayoutNode) => void;
+}) {
+  const hidden = new Set(props.node.style?.hide ?? []);
+  return (
+    <fieldset className={styles.styleGroup}>
+      <legend>{t("builder.hide.title")}</legend>
+      {DEVICES.map((d) => (
+        <CheckboxField
+          key={d}
+          isSelected={hidden.has(d)}
+          isDisabled={!hidden.has(d) && hidden.size === DEVICES.length - 1}
+          onChange={(hide) => {
+            props.onChange((old) => {
+              const style = withHidden(old.style, d, hide);
+              const rest = Object.fromEntries(Object.entries(old).filter(([k]) => k !== "style"));
+              return (style === undefined ? rest : { ...rest, style }) as unknown as LayoutNode;
+            });
+          }}
+        >
+          <CheckboxButton className={settingsStyles.check}>
+            <span className={settingsStyles.box} aria-hidden="true" />
+            {t("builder.hide.on", { device: deviceName(d) })}
+          </CheckboxButton>
+        </CheckboxField>
+      ))}
+      <p className={records.meta}>{t("builder.hide.help")}</p>
+    </fieldset>
   );
 }

@@ -802,4 +802,23 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.problem.nothing_copied": "Copy an element first.",
   "builder.problem.no_style_copied": "Copy an element's style first.",
   "builder.problem.choose_first": "Choose an element first.",
+  "builder.device.label": "Preview on",
+  "builder.device.desktop": "Desktop",
+  "builder.device.tablet": "Tablet",
+  "builder.device.phone": "Phone",
+  "builder.device.editing":
+    "Changes here are for the {device} only. What isn't changed here is as on the {wider}.",
+  "builder.device.differs": "Different on the {device}.",
+  "builder.device.same_as": "Same as on the {wider}",
+  "builder.device.same_as_label": "{key}: same as on the {wider}",
+  "builder.device.same_as_wider": "Same as the wider device",
+  "builder.canvas.label_device": "The page, as a {device} shows it",
+  "builder.column.width_on": "On the {device}, this column is {span} twelfths of the row wide.",
+  "builder.column.help_device":
+    "On smaller devices, columns that don't fit in the row go on to the next line. On a phone each column is the full row unless you change it.",
+  "builder.problem.span_range": "A column is one to twelve twelfths of the row.",
+  "builder.hide.title": "Hide",
+  "builder.hide.on": "Hide on the {device}",
+  "builder.hide.help":
+    "A hidden element is left out on that device; the builder still shows it, faded, so it can be chosen. It can't be hidden on all three.",
 });

@@ -25,7 +25,9 @@ import {
   SPAN_TOTAL,
   WEIGHTS,
   WIDTHS,
+  DEVICES,
   canContain,
+  columnSpan,
   customLengthPx,
   evenSpans,
   findNode,
@@ -43,6 +45,7 @@ import {
   type NodeKind,
   type NodeStyle,
   type PageLayout,
+  type Responsive,
   type SectionNode,
   type SizeStep,
   type SpaceStep,
@@ -900,4 +903,71 @@ export function shortcutKeys(keys: string, mac: boolean): string {
 export const clipboard: { node: LayoutNode | undefined; style: NodeStyle | null | undefined } = {
   node: undefined,
   style: undefined,
+};
+
+// ---------------------------------------------------------------- devices (T-131j)
+
+/** The device one step wider (the one a device's values fall back to). */
+export function widerDevice(device: Device): Device | undefined {
+  return device === "phone" ? "tablet" : device === "tablet" ? "desktop" : undefined;
+}
+
+/**
+ * A column a twelfth wider or narrower on a tablet or phone: only its own
+ * span there changes (rows wrap on smaller devices, so they needn't add up
+ * to twelve); on the desktop, `resizeColumn`'s neighbour rule.
+ */
+export function resizeColumnOn(
+  layout: PageLayout,
+  columnId: string,
+  by: number,
+  device: Device,
+): TreeEdit {
+  if (device === "desktop") return resizeColumn(layout, columnId, by);
+  const found = findNode(layout, columnId);
+  if (found?.node.kind !== "column") {
+    return { ok: false, code: "unknown_node", message: t("builder.problem.gone") };
+  }
+  const column = found.node;
+  const span = columnSpan(column, device) + by;
+  if (span < 1 || span > SPAN_TOTAL) {
+    return { ok: false, code: "too_narrow", message: t("builder.problem.span_range") };
+  }
+  return updateNode(layout, columnId, () => ({
+    ...column,
+    span: { ...column.span, [device]: span },
+  }));
+}
+
+/** A per-device value with `device`'s own set (or taken off when undefined; the desktop's is always kept). */
+export function withDeviceValue<T>(
+  value: Responsive<T>,
+  device: Device,
+  next: T | undefined,
+): Responsive<T> {
+  if (device === "desktop") return next === undefined ? value : { ...value, desktop: next };
+  const rest = Object.fromEntries(Object.entries(value).filter(([d]) => d !== device));
+  return (next === undefined ? rest : { ...rest, [device]: next }) as Responsive<T>;
+}
+
+/** A style with the element hidden (or shown) on a device; never hidden on all three. */
+export function withHidden(
+  style: NodeStyle | undefined,
+  device: Device,
+  hidden: boolean,
+): NodeStyle | undefined {
+  const now = new Set(style?.hide ?? []);
+  if (hidden) now.add(device);
+  else now.delete(device);
+  const hide = DEVICES.filter((d) => now.has(d));
+  const rest = Object.fromEntries(Object.entries(style ?? {}).filter(([k]) => k !== "hide"));
+  const out = hide.length === 0 ? rest : { ...rest, hide };
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
+/** The canvas's width for a device's preview: the public stylesheet's breakpoints (tablet below 64rem, phone below 48rem). */
+export const PREVIEW_WIDTH: Readonly<Record<Device, string | undefined>> = {
+  desktop: undefined,
+  tablet: "768px",
+  phone: "375px",
 };

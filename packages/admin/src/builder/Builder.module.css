@@ -359,3 +359,38 @@
 .shortcutList dd {
   margin: 0;
 }
+.devices {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--nav-text-muted);
+  border-radius: var(--radius-control);
+}
+.deviceButton {
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+.deviceButton[data-selected] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.deviceButton[data-focus-visible] {
+  outline: 2px solid #ffffff;
+  outline-offset: -3px;
+}
+.deviceNote {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  background: var(--pill-blue-bg);
+  color: var(--pill-blue-text);
+}
+.styleRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}

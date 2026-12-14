@@ -9,6 +9,9 @@ declare const styles: {
   readonly chevron: string;
   readonly column: string;
   readonly current: string;
+  readonly deviceButton: string;
+  readonly deviceNote: string;
+  readonly devices: string;
   readonly dragHandle: string;
   readonly dragging: string;
   readonly dropping: string;
@@ -35,6 +38,7 @@ declare const styles: {
   readonly shortcuts: string;
   readonly status: string;
   readonly styleGroup: string;
+  readonly styleRow: string;
   readonly tab: string;
   readonly tabList: string;
   readonly tabPanel: string;

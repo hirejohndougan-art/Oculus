@@ -25,6 +25,10 @@ import {
   STYLE_GROUPS,
   duplicateNode,
   pasteNode,
+  resizeColumnOn,
+  widerDevice,
+  withDeviceValue,
+  withHidden,
   recorded,
   redone,
   shortcutKeys,
@@ -520,5 +524,46 @@ describe("undo, copy and paste (T-131i)", () => {
 
   it("has words for every action", () => {
     for (const s of SHORTCUTS) expect(Object.hasOwn(EN, `builder.action.${s.action}`)).toBe(true);
+  });
+});
+
+describe("devices (T-131j)", () => {
+  it("resizes a column on a smaller device by its own span only", () => {
+    const tablet = ok(resizeColumnOn(LAYOUT, "columna001", -2, "tablet"));
+    expect(tablet.sections[0]?.children.map((c) => c.span)).toEqual([
+      { desktop: 6, tablet: 4 },
+      { desktop: 6 },
+    ]);
+    // A phone's column starts at the full row.
+    const phone = ok(resizeColumnOn(LAYOUT, "columnb001", -6, "phone"));
+    expect(phone.sections[0]?.children[1]?.span).toEqual({ desktop: 6, phone: 6 });
+    expect(resizeColumnOn(LAYOUT, "columnb001", 1, "phone").ok).toBe(false);
+    expect(resizeColumnOn(LAYOUT, "widgeta001", 1, "tablet").ok).toBe(false);
+    expect(
+      ok(resizeColumnOn(LAYOUT, "columna001", 1, "desktop")).sections[0]?.children[0]?.span,
+    ).toEqual({ desktop: 7 });
+  });
+
+  it("sets or takes off one device's value, never the desktop's", () => {
+    expect(withDeviceValue({ desktop: "row" }, "phone", "column")).toEqual({
+      desktop: "row",
+      phone: "column",
+    });
+    expect(withDeviceValue({ desktop: "row", phone: "column" }, "phone", undefined)).toEqual({
+      desktop: "row",
+    });
+    expect(withDeviceValue({ desktop: "row" }, "desktop", undefined)).toEqual({ desktop: "row" });
+    expect(widerDevice("phone")).toBe("tablet");
+    expect(widerDevice("desktop")).toBeUndefined();
+  });
+
+  it("hides on a device, and shows again", () => {
+    const hidden = withHidden({ desktop: { color: "text" } }, "phone", true);
+    expect(hidden).toEqual({ desktop: { color: "text" }, hide: ["phone"] });
+    expect(withHidden(hidden, "phone", false)).toEqual({ desktop: { color: "text" } });
+    expect(withHidden(undefined, "tablet", false)).toBeUndefined();
+    expect(withHidden({ hide: ["phone"] }, "desktop", true)).toEqual({
+      hide: ["desktop", "phone"],
+    });
   });
 });
