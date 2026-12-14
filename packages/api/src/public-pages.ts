@@ -5997,7 +5997,7 @@ export function publicPages(options: PublicPageOptions): {
           // the background pass (so one-request mode has them too), each
           // still public now; the background count's in-process list only
           // where there is no listing connection.
-          let records: readonly string[] = [];
+          let records: readonly string[];
           const listDb = options.listDb;
           if (listDb !== undefined) {
             if (!slots.take()) throw new Refusal(503, "busy");
