@@ -109,7 +109,13 @@
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
-import { checkLayout, layoutBlocks, widgetPaths, type PageLayout } from "./builder-layout.js";
+import {
+  checkLayout,
+  layoutBlocks,
+  layoutFromBlocks,
+  widgetPaths,
+  type PageLayout,
+} from "./builder-layout.js";
 import { isRecordId } from "./record-id.js";
 import { checkRichText, richTextLinks, type RichBlock } from "./rich-text.js";
 import {
@@ -314,6 +320,56 @@ export interface SitePage {
  */
 export function pageBlocks(page: SitePage): readonly SitePageBlock[] {
   return page.layout === undefined ? page.blocks : layoutBlocks(page.layout);
+}
+
+/** Whether a page shows more records' pictures or site images than `MAX_PAGE_PICTURES` (T-131t). */
+function tooManyPictures(page: SitePage): boolean {
+  const records = new Set<string>();
+  const media = new Set<string>();
+  for (const block of pageBlocks(page)) {
+    if (block.type === "image" || block.type === "featured" || block.type === "postcard") {
+      records.add(block.recordId);
+    }
+    if (block.type === "media") media.add(block.mediaId);
+    if (isBuilderBlockType(block.type)) {
+      for (const p of builderBlockPictures(block as BuilderBlock)) {
+        if ("recordId" in p) records.add(p.recordId);
+      }
+      for (const id of builderBlockMediaIds(block as BuilderBlock)) media.add(id);
+    }
+  }
+  return records.size > MAX_PAGE_PICTURES || media.size > MAX_PAGE_PICTURES;
+}
+
+/**
+ * The switch-over (T-131u, D-247): every simple-editor page as a builder
+ * page that draws the same (core's `layoutFromBlocks`: one section of one
+ * full-width column, one widget per block, in order), its popup kept. A
+ * page the builder couldn't hold as it is (more pictures than a builder
+ * page shows) is left as it is and named in `kept`. Global blocks and
+ * exhibits are unchanged.
+ */
+export function switchedSitePages(
+  pages: SitePages,
+  makeId: (taken: ReadonlySet<string>) => string,
+): {
+  readonly pages: SitePages;
+  readonly switched: readonly string[];
+  readonly kept: readonly string[];
+} {
+  const switched: string[] = [];
+  const kept: string[] = [];
+  const list = pages.pages.map((page) => {
+    if (page.layout !== undefined) return page;
+    const next: SitePage = { ...page, blocks: [], layout: layoutFromBlocks(page.blocks, makeId) };
+    if (tooManyPictures(next)) {
+      kept.push(page.id);
+      return page;
+    }
+    switched.push(page.id);
+    return Object.freeze(next);
+  });
+  return { pages: Object.freeze({ ...pages, pages: Object.freeze(list) }), switched, kept };
 }
 
 /** Where each of `pageBlocks(page)` is in the page, as the checks report it. */
@@ -1243,31 +1299,15 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
         );
         return;
       }
-      if (page.layout !== undefined) {
-        const records = new Set<string>();
-        const media = new Set<string>();
-        for (const block of pageBlocks(page)) {
-          if (block.type === "image" || block.type === "featured" || block.type === "postcard") {
-            records.add(block.recordId);
-          }
-          if (block.type === "media") media.add(block.mediaId);
-          if (isBuilderBlockType(block.type)) {
-            for (const p of builderBlockPictures(block as BuilderBlock)) {
-              if ("recordId" in p) records.add(p.recordId);
-            }
-            for (const id of builderBlockMediaIds(block as BuilderBlock)) media.add(id);
-          }
-        }
-        if (records.size > MAX_PAGE_PICTURES || media.size > MAX_PAGE_PICTURES) {
-          issues.push(
-            issue(
-              ["pages", i, "layout"],
-              "too_many_pictures",
-              `A page shows at most ${String(MAX_PAGE_PICTURES)} records' pictures and ${String(MAX_PAGE_PICTURES)} site images.`,
-            ),
-          );
-          return;
-        }
+      if (page.layout !== undefined && tooManyPictures(page)) {
+        issues.push(
+          issue(
+            ["pages", i, "layout"],
+            "too_many_pictures",
+            `A page shows at most ${String(MAX_PAGE_PICTURES)} records' pictures and ${String(MAX_PAGE_PICTURES)} site images.`,
+          ),
+        );
+        return;
       }
       ids.add(page.id);
       addresses.add(page.address);

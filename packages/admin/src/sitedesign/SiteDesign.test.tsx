@@ -1648,6 +1648,43 @@ describe("pages (T-084d2)", () => {
     expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
   });
 
+  it("switches every simple page to the builder, drawn the same, and saves it (T-131u)", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, pages: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => {
+        draft = { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-12-14T10:00:00.000Z" };
+        return [200, { pages: draft }];
+      },
+    });
+    renderAt(`${DESIGN}/pages`);
+    expect(await screen.findByText(/1 page still uses the simple editor/)).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Switch every page to the page builder" }),
+    );
+    expect(screen.getByText(/Every page is now in the page builder/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    const body = sent.find((x) => x.method === "PUT")?.body as {
+      pages: {
+        blocks: unknown[];
+        layout: { sections: { children: { children: unknown[] }[] }[] };
+      }[];
+    };
+    const page = body.pages[0];
+    expect(page?.blocks).toEqual([]);
+    expect(page?.layout.sections).toHaveLength(1);
+    expect(page?.layout.sections[0]?.children[0]?.children).toEqual([
+      expect.objectContaining({
+        kind: "widget",
+        widget: "text",
+        settings: { paragraphs: ["An invented archive.", "Open daily."] },
+      }),
+    ]);
+  });
+
   it("keeps a placed global block and the site's global blocks as they were (T-088f)", async () => {
     const GLOBAL = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
     const globals = [

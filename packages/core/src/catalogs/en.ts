@@ -657,6 +657,12 @@ export const EN: MessageCatalog = Object.freeze({
   "builder.pages.builder_page": "This page is built in the page builder.",
   "builder.pages.open": "Open it in the builder",
   "builder.pages.open_in_builder": "Open in the page builder",
+  // The switch-over (T-131u, D-247).
+  "builder.pages.switch_all_lead":
+    "{count, plural, one {# page still uses the simple editor.} other {# pages still use the simple editor.}} Switching moves each into the page builder, drawn the same; save, then publish, to keep it.",
+  "builder.pages.switch_all": "Switch every page to the page builder",
+  "builder.pages.switched_all":
+    "Every page is now in the page builder. Save pages, then publish, to keep the switch.",
   "builder.hf.built": "This is built in the page builder.",
   "builder.hf.open_header": "Build the header in the page builder",
   "builder.hf.open_footer": "Build the footer in the page builder",

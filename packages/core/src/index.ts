@@ -1192,6 +1192,7 @@ export {
   pageForm,
   pageLinkIds,
   pageBlocks,
+  switchedSitePages,
   pageMediaIds,
   pageRecordIds,
   placedGlobalIds,
