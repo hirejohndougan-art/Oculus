@@ -4008,12 +4008,20 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/records/:id/shares",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["targetOrganizationId", "targetSiteId"], reply);
+        const extra = onlyKeys(
+          body,
+          ["targetOrganizationId", "targetSiteId", "shownWhileLocked"],
+          reply,
+        );
         if (extra) return extra;
         const result = await service.offerRecord(context, {
           recordId: recordId(request),
           targetOrganizationId: body.targetOrganizationId,
           targetSiteId: body.targetSiteId,
+          // The acknowledgement for a locked home site (S-271, D-424).
+          ...(body.shownWhileLocked === undefined
+            ? {}
+            : { shownWhileLocked: body.shownWhileLocked }),
         });
         return answer(result, reply, (share) => {
           reply.status(201);

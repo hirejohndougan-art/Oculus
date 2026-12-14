@@ -78,6 +78,7 @@ import {
   openSpooledBody,
   spoolAnswer,
   takeAnswer,
+  AnswerTooLarge,
   type SpooledBody,
   type TakenAnswer,
 } from "./spooled-body.js";
@@ -144,6 +145,13 @@ export const METHODS: ReadonlySet<string> = new Set<string>([
   "DELETE",
   "OPTIONS",
 ]);
+
+/**
+ * What a visitor reads when an answer is too large to send back inline and
+ * there is no file to put it in (S-438, D-422).
+ */
+export const TOO_LARGE_TO_SEND =
+  "This file is too large to send just now. Please try again later, or ask the archive for a copy.";
 
 export function errorAnswer(status: number, text: string): CgiAnswer {
   return {
@@ -431,36 +439,37 @@ async function answerRouted(
     remoteAddress: "127.0.0.1",
     ...(body === undefined ? {} : { payload: body }),
   };
-  let status: number;
-  let rawHeaders: Record<string, string | number | string[] | undefined>;
   let taken: TakenAnswer;
-  if (answerDir === undefined) {
-    const reply = await app.inject(injectOptions);
-    status = reply.statusCode;
-    rawHeaders = reply.headers;
-    taken = { kind: "bytes", body: reply.rawPayload };
-  } else {
-    // The front takes a large answer in a file (S-224, D-312): the answer
-    // is read as Oculus makes it and, past 256 KiB, written straight to the
-    // file, never collected whole here; a text answer a path site's
-    // addresses are rewritten in is still read whole.
-    const reply = await app.inject({ ...injectOptions, payloadAsStream: true });
-    status = reply.statusCode;
-    rawHeaders = reply.headers;
-    try {
-      taken = await takeAnswer(
-        reply.stream(),
-        answerDir,
-        paths !== undefined && mayBeRewritten(rawHeaders),
-      );
-    } catch (error) {
-      // The answer file failed (a full disk) or the stream did: end the
-      // route's side too, so a stored file's stream (its descriptor and
-      // download slot) isn't held until the download deadline in the
-      // always-running app, whose server stays up (S-224 review).
-      (reply.raw.res as { destroy?: (error?: Error) => void }).destroy?.();
-      throw error;
+  // The answer is read as Oculus makes it (S-224, D-312): with a folder
+  // from the front, past 256 KiB it is written straight to a file, never
+  // collected whole here; a text answer a path site's addresses are
+  // rewritten in is still read whole. Without a folder (or a file) it is
+  // kept in memory only up to MAX_INLINE_ANSWER_BYTES (S-438, D-422).
+  const reply = await app.inject({ ...injectOptions, payloadAsStream: true });
+  const status = reply.statusCode;
+  const rawHeaders = reply.headers;
+  try {
+    taken = await takeAnswer(
+      reply.stream(),
+      answerDir,
+      paths !== undefined && mayBeRewritten(rawHeaders),
+    );
+  } catch (error) {
+    // The answer file failed (a full disk) or the stream did: end the
+    // route's side too, so a stored file's stream (its descriptor and
+    // download slot) isn't held until the download deadline in the
+    // always-running app, whose server stays up (S-224 review).
+    (reply.raw.res as { destroy?: (error?: Error) => void }).destroy?.();
+    if (error instanceof AnswerTooLarge) {
+      // Refused plainly, never a 502 from a process the host stopped (S-438).
+      defaultLog({
+        event: "service_error",
+        operation: "cgi_answer",
+        name: "answer_too_large",
+      } as never);
+      return errorAnswer(503, TOO_LARGE_TO_SEND);
     }
+    throw error;
   }
   const replyHeaders: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(rawHeaders)) {
