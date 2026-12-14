@@ -114,6 +114,7 @@ const ALL_TABLES = [
   "people_events",
   "pledge_versions",
   "pledges",
+  "portal_sites",
   "public_search_documents",
   "public_submissions",
   "reading_room_checkouts",

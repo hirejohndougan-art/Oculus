@@ -136,6 +136,7 @@ export {
   MAX_RANGE_FIELDS,
   sortableFieldsOf,
   publicSearchDocument,
+  searchPortal,
   searchShownOnSite,
   writePublicSearchDocuments,
   FACET_VALUES_SHOWN,
@@ -151,6 +152,7 @@ export {
 } from "./public-search.js";
 export type {
   FacetCount,
+  PortalCandidate,
   PublicSearchDocument,
   PublicSearchFilters,
   SearchFacets,

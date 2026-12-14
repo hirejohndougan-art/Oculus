@@ -273,3 +273,6 @@ export type {
 } from "./sync-links.js";
 // A link's sealed key (T-162c3, D-488): sealed when made, opened by its run.
 export { openSecret, sealSecret } from "./secret-key.js";
+// The install's portal (T-161, D-489).
+export { joinPortal, leavePortal, portalChoices, portalMembers } from "./portal-sites.js";
+export type { PortalMember, PortalSiteChoice } from "./portal-sites.js";

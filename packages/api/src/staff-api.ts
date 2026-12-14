@@ -413,6 +413,12 @@ export const SYNC_LINK_ROUTES = Object.freeze([
   { method: "POST", path: "/api/system/sync-links/:id/remove" },
 ] as const);
 
+/** Which of an organization's sites are in the install's portal (T-161, D-489), loaded on first use. */
+export const PORTAL_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/system/portal" },
+  { method: "POST", path: "/api/system/portal/sites/:id" },
+] as const);
+
 /** The API key routes (T-162b1, D-350), loaded on first use. */
 export const API_KEY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/api-keys" },
@@ -3284,6 +3290,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         ...(options.syncLinks?.keyring === undefined ? {} : { keyring: options.syncLinks.keyring }),
         ...(options.syncLinks?.env === undefined ? {} : { env: options.syncLinks.env }),
       }),
+    ),
+    // The install's portal (T-161, D-489): system managers only.
+    ...lazyRoutes(PORTAL_ROUTES, async () =>
+      (await import("./portal-api.js")).portalApiRoutes({ service, log, signedIn }),
     ),
     // Read-only API keys (T-162b1, D-350): system managers only.
     ...lazyRoutes(API_KEY_ROUTES, async () =>

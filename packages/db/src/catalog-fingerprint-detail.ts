@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0494_sync_links.sql";
+export const CATALOG_DETAIL_MIGRATION = "0495_portal_sites.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -99,6 +99,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     people_events: "82940189c77a30de",
     pledge_versions: "907fa701532792ce",
     pledges: "b6343bd9db65c1b4",
+    portal_sites: "b30dede80b1ba029",
     public_search_documents: "b28a32d011d8f7d7",
     public_submissions: "7f373e0397987840",
     reading_room_checkouts: "dfd0cefa3eb7a862",
@@ -295,6 +296,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     people_events: "f747a81f239b3737",
     pledge_versions: "ad15a532d80da73a",
     pledges: "0ac6c165019ccc39",
+    portal_sites: "2c47e8df5a82aeb2",
     public_search_documents: "340a52b428c5466b",
     public_submissions: "aa3b9d9a6b44b7e4",
     reading_room_checkouts: "d470cac2786e9dfd",
@@ -489,6 +491,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     people_events: "4b93d390b8cc686e",
     pledge_versions: "1bc3a9a2b5444a03",
     pledges: "14feae5934156d34",
+    portal_sites: "a1008ff82fe54098",
     public_search_documents: "c1575816e59f0b28",
     public_submissions: "011ee191c53d6d36",
     reading_room_checkouts: "eb33f1e463f47c69",
@@ -681,6 +684,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     people_events: "22b89f8d79721a1c",
     pledge_versions: "b955c7a7280f04c5",
     pledges: "f1d9a36022163260",
+    portal_sites: "5793d0db0c6ef92d",
     public_search_documents: "6834cc02229a0fd8",
     public_submissions: "dcb8a04939729cd6",
     reading_room_checkouts: "104dd6a24e39d0b7",

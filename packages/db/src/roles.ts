@@ -215,6 +215,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   sync_agreed: ["INSERT", "UPDATE", "DELETE"],
   sync_failures: ["INSERT", "UPDATE", "DELETE"],
   sync_conflicts: ["INSERT", "UPDATE", "DELETE"],
+  // Sites an organization puts in the install's portal (T-161, D-489, 0495):
+  // joined by INSERT, left by DELETE.
+  portal_sites: ["INSERT", "DELETE"],
   // Renewal reminders sent (S-303): only ever added.
   membership_reminders: ["INSERT"],
   // Gifts, funds and campaigns (T-142c, D-338): made and changed, never

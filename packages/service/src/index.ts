@@ -284,6 +284,7 @@ export type { ExitOperations, ExitVersion, ExitView } from "./exits.js";
 export type { ApiKeyOperations, MadeApiKey } from "./api-keys.js";
 export type { MadeSyncKey, SyncKeyOperations } from "./sync-keys.js";
 export type { SealSyncKey, SyncLinkOperations } from "./sync-links.js";
+export type { PortalOperations } from "./portal-sites.js";
 export type {
   SyncApplied,
   SyncContentBatch,

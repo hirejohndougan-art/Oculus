@@ -278,6 +278,8 @@ export const DOWNLOADS_EVERY_MS = 10_000;
 export const CARD_PICTURES_EVERY_MS = 60_000;
 /** How often a server on a port reads page images' text (T-117b). */
 export const OCR_EVERY_MS = 60_000;
+/** The install's portal site (T-161, D-489): one of the public sites' IDs. */
+export const PORTAL_SITE_ENV = "OCULUS_PORTAL_SITE";
 /** How often a server on a port looks for a sync link that is due (T-162c3). */
 export const SYNC_EVERY_MS = 60_000;
 /** How often the OCR pass asks the command for its version and languages again. */
@@ -614,6 +616,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // was already refused by the writer check, so anything but `on` is off.
           allowHostCreate: hostWriterCreateFrom(env) === true,
         });
+  // The install's portal (T-161, D-489): `OCULUS_PORTAL_SITE` names one of
+  // the public sites above; anything else stops the start, naming the variable.
+  const portalSetting = env[PORTAL_SITE_ENV]?.trim() ?? "";
+  const portalSiteId = portalSetting === "" ? undefined : portalSetting;
+  if (portalSiteId !== undefined && !publicSites.some((site) => site.siteId === portalSiteId)) {
+    throw new Error(
+      `refusing to start: ${PORTAL_SITE_ENV} names no public site of this server (OCULUS_PUBLIC_SITES).`,
+    );
+  }
   // The edit bar (T-087a, D-166): this process's passes, only with public sites.
   const editorPasses =
     publicSites.length > 0 && adminOrigin !== undefined && adminOrigin !== ""
@@ -1366,6 +1377,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // The EAD export's unit list only (T-059b's review), as OAI-PMH's lists.
           staffDb: options.oaiDb ?? options.db,
           sites: publicSites,
+          // The install's portal (T-161, D-489): a public site of this server.
+          ...(portalSiteId === undefined ? {} : { portalSiteId }),
           log,
           slots: publicSlots,
           limiter: publicLimiter,

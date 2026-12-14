@@ -154,7 +154,7 @@ import {
   within,
 } from "./download-limits.js";
 import { createHash } from "node:crypto";
-import { readActiveApiKeys, type ActiveApiKey } from "@oculus/db";
+import { readActiveApiKeys, searchPortal, type ActiveApiKey } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
 import { wantsPage, type PageReply } from "./pages.js";
@@ -276,6 +276,9 @@ export interface PublicPageHooks {
   notFound(site: PublicSite): Promise<PageReply | undefined>;
 }
 
+/** Results a page of the portal lists (T-161). */
+export const PORTAL_PAGE = 20;
+
 export interface PublicApiOptions {
   /** The public reader's pool (D-080), checked at startup (public-sites.ts). */
   readonly db: Database;
@@ -288,6 +291,12 @@ export interface PublicApiOptions {
   readonly staffDb?: Database;
   /** The public hosts and their sites, resolved at startup (`checkPublicSites`). */
   readonly sites: readonly PublicSite[];
+  /**
+   * The install's portal site (T-161, D-489; `OCULUS_PORTAL_SITE`): only its
+   * host answers `GET /portal.json`, which searches the sites organizations
+   * put in the portal. Left out, no host does.
+   */
+  readonly portalSiteId?: string;
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
@@ -1884,6 +1893,81 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   return [
     ...iiifRoutes,
     ...eadRoutes,
+    {
+      // The install's portal (T-161, D-489): on the portal site's host only,
+      // the published records of the sites organizations put in it, each
+      // read through the public reader for its own site, linking there and
+      // naming its organization and site. Candidates come from the public
+      // search index on the staff connection (D-095), as a site's search.
+      method: "GET",
+      path: "/portal.json",
+      handler: async (request) => {
+        const site = siteFor(request);
+        const staffDb = options.staffDb;
+        if (options.portalSiteId === undefined || site.siteId !== options.portalSiteId) {
+          throw NOT_FOUND();
+        }
+        if (staffDb === undefined) throw NOT_FOUND();
+        const rawQ = request.query.q ?? "";
+        const rawPage = request.query.page ?? "1";
+        if (typeof rawQ !== "string" || typeof rawPage !== "string") throw NOT_FOUND();
+        const q = rawQ.trim();
+        // eslint-disable-next-line no-control-regex
+        if (q.length > 200 || /[\u0000-\u001f\u007f]/.test(q)) throw NOT_FOUND();
+        if (!/^[1-9][0-9]{0,2}$/.test(rawPage)) throw NOT_FOUND();
+        const page = Number(rawPage);
+        const offset = (page - 1) * PORTAL_PAGE;
+        if (offset > 1_000) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        try {
+          const { portalMembers } = await import("@oculus/db/on-demand");
+          const members = new Map(
+            (await portalMembers(staffDb)).map((m) => [`${m.organizationId}/${m.siteId}`, m]),
+          );
+          const candidates = await searchPortal(staffDb, q, {
+            limit: PORTAL_PAGE,
+            offset,
+            ...timeLimit,
+          });
+          const results: {
+            id: string;
+            title: string;
+            url: string;
+            organization: string;
+            site: string;
+          }[] = [];
+          for (const c of candidates) {
+            const member = members.get(`${c.organizationId}/${c.siteId}`);
+            const home = options.sites.find(
+              (x) => x.siteId === c.siteId && x.organizationId === c.organizationId,
+            );
+            // A member site with no public host here: nowhere to link, left out.
+            if (member === undefined || home === undefined || !isRecordId(c.recordId)) continue;
+            const read = await readPublicRecord(
+              options.db,
+              home.organizationId,
+              home.siteId,
+              c.recordId,
+              { baseUrl: `${home.origin}/records/`, ...timeLimit },
+            );
+            if (!read.ok) continue;
+            results.push({
+              id: c.recordId,
+              title: read.value.dublinCore.title?.[0] ?? "Untitled",
+              url: read.value.id,
+              organization: member.organizationName,
+              site: member.siteName,
+            });
+          }
+          return { q, page, results, more: candidates.length === PORTAL_PAGE };
+        } catch (error) {
+          if (error instanceof Refusal) throw error;
+          throw fault("searchPortal", error);
+        } finally {
+          slots.give();
+        }
+      },
+    },
     {
       method: "GET",
       path: "/records/:id",
