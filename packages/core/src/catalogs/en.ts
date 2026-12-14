@@ -580,4 +580,18 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start_email": "Email me a code",
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
+  // A site's Advanced design for the page builder (T-131f, D-247).
+  "advanced_design.title": "Advanced design",
+  "advanced_design.help":
+    "Lets this site's pages use colours, sizes and spacing outside its theme in the page builder. Off, every choice comes from the theme and pages that fail accessibility checks can't be published.",
+  "advanced_design.on_locked": "On for this site. Only a system manager can turn it off.",
+  "advanced_design.off_locked": "Off for this site. Only a system manager can turn it on.",
+  "advanced_design.turn_on": "Turn on Advanced design for this site",
+  "advanced_design.warning":
+    "Choices outside the theme can make pages hard or impossible to use for people with disabilities, and leave the site out of step with the ADA. The builder warns about each one, but won't stop it. Turn it on only if someone will check every warning.",
+  "advanced_design.understood": "I understand, and someone will check every warning",
+  "advanced_design.turning_off":
+    "Pages keep their custom values, but a page holding one can't be published until each is replaced with one of the theme's values. The builder lists them.",
+  "advanced_design.saved": "Saved.",
+  "advanced_design.save": "Save Advanced design",
 });

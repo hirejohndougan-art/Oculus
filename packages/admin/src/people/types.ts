@@ -312,6 +312,17 @@ export type AuditEntry =
       readonly version: number;
     }
   | {
+      /** A site's Advanced design turned on or off (T-131f, D-247). */
+      readonly type: "site_advanced_design";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly enabled: boolean;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
       /** "Powered by Oculus" turned on or off in a site's footer (T-108). */
       readonly type: "site_footer_credit";
       readonly at: string;

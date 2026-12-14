@@ -21,6 +21,8 @@
  * And "Show 'Powered by Oculus' in the footer" (T-108, D-218): on by
  * default, live when saved, in the audit trail. It needs no password again
  * (it changes only one line of the footer).
+ *
+ * And "Advanced design" (T-131f, D-247): AdvancedDesignSection.tsx.
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
 import { useState, type SubmitEvent } from "react";
@@ -33,6 +35,7 @@ import { useReauthenticated } from "../people/Reauth";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { RightsChoicesSection } from "./RightsChoicesSection";
+import { AdvancedDesignSection } from "./AdvancedDesignSection";
 import styles from "../settings/Settings.module.css";
 
 type Access = "open" | "password" | "restricted";
@@ -118,6 +121,7 @@ export function SiteSettings() {
       )}
       {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
       {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
+      {state.data === undefined ? null : <AdvancedDesignSection siteId={siteId} />}
     </>
   );
 }

@@ -575,6 +575,40 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // A site's Advanced design for the page builder (T-131f, D-247): read by
+    // the site's managers, changed by system managers only; live when saved, logged.
+    {
+      method: "GET",
+      path: "/api/sites/:id/advanced-design",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readAdvancedDesign(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/advanced-design",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["enabled", "confirm"], reply);
+        if (extra) return extra;
+        const result = await service.saveAdvancedDesign(
+          context,
+          request.params.id ?? "",
+          body.enabled,
+          {
+            expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+          },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
     // The rights a site offers in the record editor (T-112, D-223): read by
     // anyone with a grant on the site, changed by its managers; live when saved, logged.
     {

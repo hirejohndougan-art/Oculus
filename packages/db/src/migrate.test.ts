@@ -156,6 +156,8 @@ const ALL_TABLES = [
   "sign_in_picture_events",
   "sign_in_pictures",
   "sign_in_throttles",
+  "site_advanced_design_events",
+  "site_advanced_designs",
   "site_design_drafts",
   "site_design_publications",
   "site_events",

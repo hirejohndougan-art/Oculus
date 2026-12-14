@@ -1133,6 +1133,12 @@ export {
   type StoredFooterCredit,
 } from "./site-footer-credit.js";
 export {
+  SITE_ADVANCED_DESIGN_TABLE_PRIVILEGES,
+  readAdvancedDesign,
+  writeAdvancedDesign,
+  type StoredAdvancedDesign,
+} from "./site-advanced-design.js";
+export {
   MAX_SHOWINGS_LIST,
   RECORD_SITE_SHOWING_TABLE_PRIVILEGES,
   SHOWING_HOME_SITE,

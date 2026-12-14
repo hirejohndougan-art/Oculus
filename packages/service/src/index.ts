@@ -344,6 +344,8 @@ export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./sit
 export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";
 export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";
 export type { FooterCreditOperations, FooterCreditView } from "./site-footer-credit.js";
+export { ADVANCED_DESIGN_WARNING } from "./site-advanced-design.js";
+export type { AdvancedDesignOperations, AdvancedDesignView } from "./site-advanced-design.js";
 export type { RightsChoicesOperations, RightsChoicesView } from "./site-rights-choices.js";
 export type {
   RecordSiteChoice,

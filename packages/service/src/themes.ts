@@ -26,6 +26,7 @@
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
 import {
+  customValuePaths,
   DEFAULT_STARTER_THEME_KEY,
   starterTheme,
   checkDesignAccessibility,
@@ -91,6 +92,7 @@ import {
   writeSiteFieldDisplay,
   writeDesignDraft,
   readTheme,
+  readAdvancedDesign,
   siteOfOrganization,
   sitesUsingTheme,
   writeSiteTheme,
@@ -538,6 +540,8 @@ async function checkLiveAccessibility(
     ...(logo === undefined ? {} : { logoDescription: logo.description }),
     // What builder pages draw with (T-131e): the live theme, as the public pages read it.
     theme: await liveDrawingTheme(tx, organizationId, siteId),
+    // With Advanced design on, builder findings are warnings (T-131f, D-247).
+    advancedDesign: (await readAdvancedDesign(tx, organizationId, siteId))?.enabled === true,
   });
   const serious = findings.filter((f) => f.severity === "serious");
   if (serious.length > 0) {
@@ -1336,6 +1340,22 @@ export function themeOperations(run: Runner): ThemeOperations {
           if (draft.part === "pages") {
             const result = await checkPages(tx, who.organizationId, site.siteId, draft.document);
             if (!result.ok) return result;
+            // A value outside the theme goes live only while Advanced design is on (T-131f, D-247).
+            const advanced = await readAdvancedDesign(tx, who.organizationId, site.siteId);
+            if (advanced?.enabled !== true) {
+              const outside = result.pages.pages.flatMap((page, p) =>
+                page.layout === undefined
+                  ? []
+                  : customValuePaths(page.layout).map((path) =>
+                      issue(
+                        ["pages", p, "layout", ...path],
+                        "advanced_design_off",
+                        `Page "${page.title}" uses a value outside the theme, and this site doesn't have Advanced design on. Replace it with one of the theme's values.`,
+                      ),
+                    ),
+              );
+              if (outside.length > 0) return { ok: false, issues: outside };
+            }
             const live = await readStoredPages(tx, who.organizationId, site.siteId, {
               lock: true,
             });

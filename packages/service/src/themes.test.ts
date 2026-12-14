@@ -1633,14 +1633,14 @@ describe("a site's own pages (T-084d1, D-161)", () => {
   it("refuse to publish a builder page whose words can't be read on their background", async () => {
     await ready();
     const w = await world();
-    const builderPage = (color: string) => ({
+    const builderPage = (color: string, background = "text") => ({
       ...about(),
       layout: {
         sections: [
           {
             id: "sec001",
             kind: "section",
-            style: { desktop: { background: "#ffffff" } },
+            style: { desktop: { background } },
             children: [
               {
                 id: "col001",
@@ -1665,7 +1665,7 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       await service.saveSitePagesDraft(
         as_(w, w.manager),
         w.site,
-        { pages: [builderPage("#aaaaaa")] },
+        { pages: [builderPage("text")] },
         { expectedVersion: 0 },
       ),
     );
@@ -1680,12 +1680,64 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       await service.saveSitePagesDraft(
         as_(w, w.manager),
         w.site,
-        { pages: [builderPage("#222222")] },
+        { pages: [builderPage("page")] },
         { expectedVersion: 1 },
       ),
     );
     expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
       published: ["pages"],
+    });
+
+    // A value outside the theme waits for Advanced design (T-131f, D-247):
+    // saved as a draft, refused at publish while the site has it off.
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [builderPage("#777777", "#ffffff")] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const locked = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(locked.ok ? [] : locked.issues.map((i) => [i.code, i.path.slice(-3).join("/")])).toEqual(
+      [
+        ["advanced_design_off", "style/desktop/background"],
+        ["advanced_design_off", "style/desktop/color"],
+      ],
+    );
+    // A site manager can't turn it on; a system manager can, after the warning.
+    expect(
+      codes(
+        await service.saveAdvancedDesign(as_(w, w.manager), w.site, true, {
+          expectedVersion: 0,
+          confirm: true,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(await service.saveAdvancedDesign(as_(w, w.root), w.site, true, { expectedVersion: 0 })),
+    ).toEqual(["needs_confirmation"]);
+    ok(
+      await service.saveAdvancedDesign(as_(w, w.root), w.site, true, {
+        expectedVersion: 0,
+        confirm: true,
+      }),
+    );
+    // Now the custom values may go live, and their contrast is a warning to confirm.
+    const warned = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(codes(warned)).toEqual(["needs_confirmation"]);
+    const confirm = (warned.ok ? [] : warned.issues).map((i) => ({
+      code: String(i.path[1]),
+      key: String(i.path[2]),
+    }));
+    expect(confirm.map((c) => c.code)).toEqual(["builder_text_contrast"]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual({
+      published: ["pages"],
+    });
+    expect(ok(await service.readAdvancedDesign(as_(w, w.manager), w.site))).toEqual({
+      enabled: true,
+      version: 1,
+      mayChange: false,
     });
   });
 
