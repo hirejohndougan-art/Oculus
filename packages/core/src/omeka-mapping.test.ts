@@ -129,7 +129,9 @@ describe("the default mapping", () => {
     expect(mapping.newFields).toEqual([
       { key: "omeka_bibo_num_pages", label: "number of pages", visibility: "public" },
       { key: "omeka_rights", label: "Rights (from Omeka)", visibility: "public" },
+      { key: "omeka_media", label: "Online media (from Omeka)", visibility: "public" },
     ]);
+    expect(mapping.mediaField).toBe("omeka_media");
     expect(mapping.staffNotesField).toBe("staff_notes");
     expect(mapping.rights).toEqual({ noteField: "omeka_rights", statements: {} });
     expect(unmappedOmekaProperties(mapping, uses)).toEqual([]);
@@ -137,9 +139,10 @@ describe("the default mapping", () => {
 
   it("adds its new fields to a template that stays valid", () => {
     const template = templateWithOmekaFields(OMEKA_TEST_TEMPLATE, mapping);
-    expect(template.fields.slice(-2).map((f) => [f.key, f.kind, f.repeatable])).toEqual([
+    expect(template.fields.slice(-3).map((f) => [f.key, f.kind, f.repeatable])).toEqual([
       ["omeka_bibo_num_pages", "long_text", true],
       ["omeka_rights", "long_text", true],
+      ["omeka_media", "long_text", true],
     ]);
     expect(validateTemplate(JSON.parse(JSON.stringify(template))).ok).toBe(true);
     expect(templateWithOmekaFields(template, mapping)).toBe(template);
@@ -198,6 +201,7 @@ describe("the default mapping", () => {
       }),
     ).toEqual(["field_exists"]);
     expect(codes((m) => (m.staffNotesField = "description"))).toEqual(["invalid_staff_notes"]);
+    expect(codes((m) => (m.mediaField = "description"))).toEqual(["invalid_media_field"]);
     expect(
       codes((m) => {
         (m.rights as { statements: Record<string, string> }).statements["Free Use"] =

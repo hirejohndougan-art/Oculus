@@ -54,6 +54,9 @@ export const MAX_OMEKA_RIGHTS_STATEMENTS = 100;
 /** The default rights note field, added when the template has no such field. */
 export const OMEKA_RIGHTS_NOTE_FIELD = "omeka_rights";
 export const OMEKA_RIGHTS_NOTE_LABEL = "Rights (from Omeka)";
+/** The default field for media kept as links or text (YouTube, oEmbed, HTML). */
+export const OMEKA_MEDIA_FIELD = "omeka_media";
+export const OMEKA_MEDIA_LABEL = "Online media (from Omeka)";
 /** The staff notes field the starter template has. */
 export const OMEKA_STAFF_NOTES_FIELD = "staff_notes";
 
@@ -92,6 +95,12 @@ export interface OmekaMapping {
   /** A staff-only long text field: private values and what fits nowhere else. */
   readonly staffNotesField: string;
   readonly rights: OmekaRightsSetting;
+  /**
+   * Where media with no file of their own go on the item's record, one line
+   * each: a YouTube, oEmbed or web address as `Title: address`, HTML media
+   * as its words only (tags taken out, never run). Long text, repeatable.
+   */
+  readonly mediaField: string;
 }
 
 /** How a property is used across a snapshot's items (and item sets and media). */
@@ -228,6 +237,19 @@ export function defaultOmekaMapping(
       }),
     );
   }
+  const hasMedia = template.fields.some(
+    (f) => f.key === OMEKA_MEDIA_FIELD && f.kind === "long_text" && f.repeatable,
+  );
+  if (!hasMedia && !taken.has(OMEKA_MEDIA_FIELD)) {
+    taken.add(OMEKA_MEDIA_FIELD);
+    newFields.push(
+      Object.freeze({
+        key: OMEKA_MEDIA_FIELD,
+        label: OMEKA_MEDIA_LABEL,
+        visibility: "public" as const,
+      }),
+    );
+  }
   return Object.freeze({
     format: OMEKA_MAPPING_FORMAT,
     version: OMEKA_MAPPING_VERSION,
@@ -236,6 +258,7 @@ export function defaultOmekaMapping(
     properties: Object.freeze(properties),
     staffNotesField: OMEKA_STAFF_NOTES_FIELD,
     rights: Object.freeze({ noteField: OMEKA_RIGHTS_NOTE_FIELD, statements: Object.freeze({}) }),
+    mediaField: OMEKA_MEDIA_FIELD,
   });
 }
 
@@ -322,6 +345,7 @@ export function validateOmekaMapping(
         "properties",
         "staffNotesField",
         "rights",
+        "mediaField",
       ].includes(key)
     ) {
       bad([key], "unknown_setting", `${key.slice(0, 64)} isn't part of a mapping.`);
@@ -501,6 +525,15 @@ export function validateOmekaMapping(
     if (noteField !== undefined)
       rights = Object.freeze({ noteField, statements: Object.freeze(statements) });
   }
+  const mediaIn = own(input, "mediaField");
+  const media = typeof mediaIn === "string" ? byKey.get(mediaIn) : undefined;
+  if (media?.kind !== "long_text" || !media.repeatable) {
+    bad(
+      ["mediaField"],
+      "invalid_media_field",
+      "The media field must be a repeatable long text field of the template.",
+    );
+  }
   if (issues.length > 0 || rights === undefined) return { ok: false, issues };
   return {
     ok: true,
@@ -512,6 +545,7 @@ export function validateOmekaMapping(
       properties: Object.freeze(properties),
       staffNotesField: staffNotesField as string,
       rights,
+      mediaField: mediaIn as string,
     }),
   };
 }
