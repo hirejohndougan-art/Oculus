@@ -4247,6 +4247,113 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // A digital asset's image files' adjustments (S-437b, D-430): rotate,
+    // flip, crop and tone kept as a recipe per file; the service decides who
+    // may change them; an asset out of sight is 404.
+    {
+      method: "GET",
+      path: "/api/records/:id/image-adjustments",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.imageAdjustments(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/image-adjustments",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fileId", "all", "adjust", "steps", "reset"], reply);
+        if (extra) return extra;
+        const change: Record<string, unknown> = {};
+        for (const key of ["fileId", "all", "adjust", "steps", "reset"]) {
+          if (body[key] !== undefined) change[key] = body[key];
+        }
+        const result = await service.setImageAdjustments(context, recordId(request), change);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Image rights (T-158b, D-432): a largest public side and a watermark,
+    // for a record (an item, a collection or a digital asset) or a site;
+    // the service decides who may read and change them.
+    ...(["record", "site"] as const).flatMap((kind) => {
+      const path =
+        kind === "record" ? "/api/records/:id/image-rights" : "/api/sites/:id/image-rights";
+      const target = (request: OculusRequest) =>
+        kind === "record"
+          ? { recordId: request.params.id ?? "" }
+          : { siteId: request.params.id ?? "" };
+      return [
+        {
+          method: "GET" as const,
+          path,
+          handler: signedIn("read", false, async (request, reply, { context }) => {
+            const result = await service.imageRights(context, target(request));
+            return answer(result, reply, (value) => value);
+          }),
+        },
+        {
+          method: "PUT" as const,
+          path,
+          handler: signedIn("write", true, async (request, reply, { context }) => {
+            const body = objectBody(request);
+            const extra = onlyKeys(body, ["largestSide", "watermark"], reply);
+            if (extra) return extra;
+            const result = await service.setImageRights(context, target(request), {
+              largestSide: body.largestSide ?? null,
+              watermark: body.watermark ?? null,
+            });
+            return answer(result, reply, (value) => value);
+          }),
+        },
+      ];
+    }),
+    // The adjustment screen's preview (S-437c): a thumbnail of one picture
+    // with the recipe given in `recipe` (JSON), before it is saved. Only for
+    // someone who may adjust the asset's pictures (the service's
+    // `canAdjust`), and only for one of its pictures.
+    {
+      method: "GET",
+      path: "/api/records/:id/image-adjustments/:fileId/preview",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const size = queryText(request, "size") ?? "medium";
+        if (size !== "small" && size !== "medium") throw new Refusal(400, "bad_query");
+        const text = queryText(request, "recipe");
+        if (text === undefined || text.length > 2000) throw new Refusal(400, "bad_query");
+        // Core's recipe reader, loaded with this route only (never at start-up).
+        const { parseImageAdjustment } = await import("@oculus/core/image-adjustments");
+        let parsed: ReturnType<typeof parseImageAdjustment>;
+        try {
+          parsed = parseImageAdjustment(JSON.parse(text) as unknown);
+        } catch {
+          throw new Refusal(400, "bad_query");
+        }
+        if (!parsed.ok) return refused({ ok: false, issues: parsed.issues }, reply, log);
+        const view = await service.imageAdjustments(context, recordId(request));
+        if (!view.ok) return refused(view, reply, log);
+        const fileId = request.params.fileId ?? "";
+        if (!view.value.canAdjust) throw new Refusal(403, "not_permitted");
+        if (!view.value.files.some((f) => f.fileId === fileId)) {
+          throw new Refusal(404, "not_found");
+        }
+        const result = await service.fileThumbnail(context, recordId(request), fileId, size, {
+          preview: parsed.value,
+        });
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const jpeg = result.value.jpeg;
+        return fileReply({
+          body: jpeg,
+          size: jpeg.byteLength,
+          mediaType: "image/jpeg",
+          fileName: "preview.jpg",
+          disposition: "inline",
+        });
+      }),
+    },
     // A digital asset's files hidden from the public (T-132a, D-391): the
     // service decides who may hide or show; an asset out of sight is 404.
     {

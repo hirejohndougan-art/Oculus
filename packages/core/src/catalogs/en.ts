@@ -310,6 +310,54 @@ export const EN: MessageCatalog = Object.freeze({
     "The sign-in screens take at most 12 pictures. Take one away first.",
   "sign_in_pictures.problem.not_an_asset":
     "Only a digital asset's picture is shown when signing in.",
+  // Turning and fixing an asset's pictures (S-437c, D-430).
+  "adjust.title": "Turn and fix the pictures",
+  "adjust.help":
+    "Turn, flip, crop or tone a picture as Oculus shows it, here and on the public sites. The uploaded file is never changed: “Back as uploaded” undoes everything.",
+  "adjust.unreadable": "The pictures' adjustments couldn't be read: {problem}",
+  "adjust.picture": "Picture",
+  "adjust.picture_n": "Picture {n}",
+  "adjust.picture_n_adjusted": "Picture {n} (adjusted)",
+  "adjust.turn_group": "Turn and flip",
+  "adjust.rotate_left": "Turn left",
+  "adjust.rotate_right": "Turn right",
+  "adjust.rotate_180": "Turn upside down",
+  "adjust.flip_horizontal": "Flip left to right",
+  "adjust.flip_vertical": "Flip top to bottom",
+  "adjust.crop_turn_note": "Turning or flipping takes the crop off: set it again afterwards.",
+  "adjust.tone_group": "Tone",
+  "adjust.greyscale": "Black and white",
+  "adjust.invert": "Invert (a scanned negative)",
+  "adjust.brightness": "Brightness (-100 to 100)",
+  "adjust.contrast": "Contrast (-100 to 100)",
+  "adjust.levels_group": "Levels",
+  "adjust.levels": "Levels",
+  "adjust.levels_black": "Black point (0 to 254)",
+  "adjust.levels_white": "White point (1 to 255)",
+  "adjust.levels_gamma": "Gamma (0.1 to 10)",
+  "adjust.crop_group": "Crop",
+  "adjust.crop": "Crop",
+  "adjust.crop_x": "From the left (pixels)",
+  "adjust.crop_y": "From the top (pixels)",
+  "adjust.crop_width": "Width (pixels)",
+  "adjust.crop_height": "Height (pixels)",
+  "adjust.not_a_recipe":
+    "These settings can't be used: the black point must be below the white point, and every number in its range.",
+  "adjust.preview_failed":
+    "No preview could be made: the crop may not fit this picture, or the server is busy. Try again in a moment.",
+  "adjust.preview_alt": "Preview of the picture with these adjustments",
+  "adjust.preview_unsaved": "Preview, not saved yet.",
+  "adjust.preview_saved": "As shown now.",
+  "adjust.save": "Save",
+  "adjust.save_all": "Save for every picture",
+  "adjust.reset": "Back as uploaded",
+  "adjust.undo": "Undo changes",
+  "adjust.done.saved": "Saved. The picture is shown this way everywhere.",
+  "adjust.done.saved_all": "Saved for every picture of this item.",
+  "adjust.done.reset": "The picture is shown as uploaded again.",
+  "adjust.problem.not_permitted":
+    "You may not change these pictures. On a published item, changing them also takes the right to publish it.",
+  "adjust.problem.crop_set": "A cropped picture can't be turned this way. Take the crop off first.",
   // The audit trail's lines for it (T-132b).
   // A file's page text in the admin (T-117d).
   "text_panel.open": "Text of {name}",
@@ -364,6 +412,17 @@ export const EN: MessageCatalog = Object.freeze({
     "Removed the text of page {page}, with its file, of {record}",
   "audit.hidden_asset.hidden": "Hid the files of {record} from the public",
   "audit.hidden_asset.shown": "Showed the files of {record} to the public again",
+  // A picture's adjustments (S-437b5): what was set, as a short list.
+  "audit.image_adjustment.set": "Adjusted a picture of {record}: {changes}",
+  "audit.image_adjustment.reset": "Put a picture of {record} back as uploaded",
+  "audit.image_adjustment.unreadable": "Adjusted a picture of {record}",
+  "audit.image_adjustment.turned_right": "turned a quarter right",
+  "audit.image_adjustment.turned_half": "turned half way",
+  "audit.image_adjustment.turned_left": "turned a quarter left",
+  "audit.image_adjustment.flipped": "flipped",
+  "audit.image_adjustment.cropped": "cropped",
+  "audit.image_adjustment.toned": "tone changed",
+  "audit.image_adjustment.list_separator": ", ",
   // Setting up two-step sign-in from the account after a reset (S-390).
   "two_step.set_up_link_label": "Set-up code from the email",
   "two_step.set_up_link_help":
@@ -795,6 +854,61 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start_email": "Email me a code",
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
+  // "Ask GitHub now" on the Updates tab (T-125a).
+  // A largest public side and a watermark (T-158b2, D-432, D-436).
+  "image_rights.title": "Picture size and watermark",
+  "image_rights.help_site":
+    "How large the public may see this site's pictures, and whether a watermark is drawn on them. A collection, item or picture can set its own; the nearest setting applies. The originals always stay with staff.",
+  "image_rights.help_record":
+    "How large the public may see the pictures here and below, and whether a watermark is drawn on them. The nearest setting applies: a picture's own, then its item's, then its collections', then the site's. The originals always stay with staff.",
+  "image_rights.unreadable": "The picture size and watermark couldn't be read: {problem}",
+  "image_rights.applies": "Applies here now: {side}; {mark}.",
+  "image_rights.full_size": "full size",
+  "image_rights.at_most": "at most {side} pixels on the longer side",
+  "image_rights.no_watermark": "no watermark",
+  "image_rights.watermark_name": "the organization's name {where}, {opacity}% strong",
+  "image_rights.watermark_logo": "the organization's logo {where}, {opacity}% strong",
+  "image_rights.position.bottom_right": "at the bottom right",
+  "image_rights.position.bottom_left": "at the bottom left",
+  "image_rights.position.top_right": "at the top right",
+  "image_rights.position.top_left": "at the top left",
+  "image_rights.position.center": "in the middle",
+  "image_rights.read_only": "Changing this takes the right to publish here.",
+  "image_rights.size": "Size the public sees",
+  "image_rights.size_full": "Full size (or as set above)",
+  "image_rights.size_cap": "No larger than…",
+  "image_rights.side": "Longer side, in pixels (200 to 30,000)",
+  "image_rights.watermark": "Watermark",
+  "image_rights.watermark_none": "None (or as set above)",
+  "image_rights.watermark_kind_name": "The organization's name",
+  "image_rights.watermark_kind_logo": "The organization's logo",
+  "image_rights.where": "Where",
+  "image_rights.opacity": "How strong (10 to 100%)",
+  "image_rights.save": "Save",
+  "image_rights.done": "Saved. The public sees the pictures this way at once.",
+  "image_rights.problem.side": "The longer side is a whole number of pixels from 200 to 30,000.",
+  "image_rights.problem.watermark": "How strong is a whole percent from 10 to 100.",
+  // "Update now" started at once (T-125b, D-435).
+  "updates.started_now":
+    "The update job started now. You can leave this page: the progress shows here, and you'll see a notice when it finishes the next time you sign in.",
+  "updates.stopped":
+    "The update didn't finish: the update job stopped partway (the host may have ended it), and the site stays on its version. Try again, or wait for the job's next run; ~/oculus-update.log on the server says more.",
+  "updates.check_now.button": "Ask GitHub now",
+  "updates.check_now.asking": "Asking GitHub…",
+  "updates.check_now.when": "GitHub was asked at {time}.",
+  "updates.check_now.kept": "GitHub is asked at most once a minute, so this is the last answer.",
+  "updates.check_now.newer":
+    "GitHub has a newer version on {branch} (commit {commit}) than this site runs. The update job installs it at its next run; “Check for updates now” starts that within 5 minutes.",
+  "updates.check_now.same": "This site runs the newest version on {branch} (commit {commit}).",
+  "updates.check_now.unknown":
+    "The newest version on {branch} is commit {commit}. The update job hasn't run yet, so which version this site runs isn't known.",
+  "updates.check_now.github_unreachable": "GitHub couldn't be reached. Try again in a minute.",
+  "updates.check_now.github_rate_limited":
+    "GitHub is turning away requests from this server just now. Try again later.",
+  "updates.check_now.branch_not_found": "GitHub has no branch {branch} in the update source.",
+  "updates.check_now.bad_answer": "GitHub's answer wasn't a version. Try again later.",
+  "updates.check_now.checking":
+    "Someone else is asking GitHub right now. Ask again in a moment to see the answer.",
   // The template editor's public opt-in for money, email and phone fields (S-296, D-463).
   "templates.public_opt_in.label": "Allow this field on public pages",
   "templates.public_opt_in.locked":

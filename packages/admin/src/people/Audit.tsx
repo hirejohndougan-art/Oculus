@@ -197,6 +197,30 @@ function definitionText(
 }
 
 /** A virus scan event (S-072): the file by its name and record, never its contents. */
+/** A picture's adjustments set or reset (S-437b5): what changed, as a short list. */
+export function imageAdjustmentText(
+  entry: Extract<AuditEntry, { type: "image_adjustment" }>,
+): string {
+  const record = recordName(entry.title);
+  if (entry.reset) return t("audit.image_adjustment.reset", { record });
+  const a = entry.adjust;
+  if (a === null) return t("audit.image_adjustment.unreadable", { record });
+  const changes: string[] = [];
+  if (a.turns === 1) changes.push(t("audit.image_adjustment.turned_right"));
+  if (a.turns === 2) changes.push(t("audit.image_adjustment.turned_half"));
+  if (a.turns === 3) changes.push(t("audit.image_adjustment.turned_left"));
+  if (a.flip) changes.push(t("audit.image_adjustment.flipped"));
+  if (a.crop !== undefined) changes.push(t("audit.image_adjustment.cropped"));
+  if (a.greyscale || a.invert || a.brightness !== 0 || a.contrast !== 0 || a.levels !== undefined) {
+    changes.push(t("audit.image_adjustment.toned"));
+  }
+  if (changes.length === 0) return t("audit.image_adjustment.unreadable", { record });
+  return t("audit.image_adjustment.set", {
+    record,
+    changes: changes.join(t("audit.image_adjustment.list_separator")),
+  });
+}
+
 function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
   if (entry.kind === "rescan") {
     const n = entry.queued ?? 0;
@@ -299,6 +323,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
       record: recordName(entry.title),
     });
   }
+  if (entry.type === "image_adjustment") return imageAdjustmentText(entry);
   if (entry.type === "api_key" || entry.type === "sync_key") {
     const what = entry.type === "sync_key" ? "sync key" : "API key";
     const name = entry.name === null ? `a ${what}` : `the ${what} “${entry.name}”`;

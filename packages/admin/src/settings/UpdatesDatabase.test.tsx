@@ -460,6 +460,36 @@ describe("installing a held database update from the tab (T-126)", () => {
     expect(screen.getByRole("button", { name: "Installing…" })).toHaveProperty("disabled", true);
   });
 
+  it("says the update didn't finish when the job stopped partway (T-125b)", async () => {
+    const started = new Date(Date.now() - 900_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    server({
+      "GET /api/system/update": [
+        200,
+        status({
+          request: null,
+          courier: null,
+          progress: {
+            at: started,
+            state: "backing_up",
+            commit: B,
+            step: "backing_up",
+            backup: null,
+            startedAt: started,
+            kind: "database",
+            steps: [{ step: "backing_up", at: started }],
+            heartbeatAt: started,
+            stale: false,
+            quiet: true,
+            stopped: true,
+          },
+        }),
+      ],
+    });
+    renderAt("/settings/updates");
+    expect(await screen.findByText(/The update didn't finish/)).toBeTruthy();
+    expect(screen.queryByText(/No sign of life/)).toBeNull();
+  });
+
   it("asks for the password again when the job refuses what the courier carried (S-330)", async () => {
     const user = userEvent.setup();
     const STARTED = "2026-12-07T05:02:00Z";

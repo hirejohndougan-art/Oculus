@@ -1134,6 +1134,97 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   },
   {
+    name: "adjust_image",
+    description:
+      "Turns, flips, crops or tones a digital asset's pictures as Oculus shows them (S-437, D-430): the uploaded file is never changed, and reset: true puts a picture back as uploaded. Give fileId (one picture, from list_files) or all: true (every picture of the item), and one of: steps (rotate_right, rotate_left, rotate_180, flip_horizontal, flip_vertical, applied on top of each picture's adjustments; refused on a cropped picture), adjust (the whole recipe: turns 0 to 3 quarter turns clockwise, flip, crop {x, y, width, height} in the turned picture's pixels, brightness and contrast -100 to 100, levels {black, white, gamma}, invert, greyscale) or reset: true. Without a change it only lists the pictures and their adjustments. A published item's pictures change on the public site at once.",
+    input_schema: schema(
+      {
+        recordId: RECORD_ID,
+        fileId: { type: "string", description: "One picture's file ID." },
+        all: { type: "boolean", description: "true: every picture of the item." },
+        steps: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["rotate_right", "rotate_left", "rotate_180", "flip_horizontal", "flip_vertical"],
+          },
+        },
+        adjust: { type: "object", description: "The whole recipe." },
+        reset: { type: "boolean", description: "true: back as uploaded." },
+      },
+      ["recordId"],
+    ),
+    // Listing is a read. A change is asked first every time: a published
+    // item's pictures change on the public site at once (D-430), and the
+    // input alone can't say whether the item is published (D-434).
+    kind: "read",
+    kindOf: (input) =>
+      ["fileId", "all", "adjust", "steps", "reset"].some((key) => input[key] !== undefined)
+        ? "risky"
+        : "read",
+    riskyInputs: ["fileId", "all", "adjust", "steps", "reset"],
+    summary: (input) => ({
+      recordId: str(input, "recordId"),
+      ...(typeof input.fileId === "string" ? { fileId: input.fileId } : {}),
+      ...(input.all === true ? { all: true } : {}),
+      ...(Array.isArray(input.steps) ? { steps: input.steps.length } : {}),
+      ...(input.adjust !== undefined ? { adjust: true } : {}),
+      ...(input.reset === true ? { reset: true } : {}),
+    }),
+    run: async (service, context, input) => {
+      const change: Record<string, unknown> = {};
+      for (const key of ["fileId", "all", "adjust", "steps", "reset"]) {
+        if (input[key] !== undefined) change[key] = input[key];
+      }
+      if (Object.keys(change).length === 0) {
+        return outcome(await service.imageAdjustments(context, recordIdOf(input)));
+      }
+      return outcome(await service.setImageAdjustments(context, recordIdOf(input), change));
+    },
+  },
+  {
+    name: "set_image_rights",
+    description:
+      "How large the public may see pictures, and whether a watermark is drawn on them (T-158, D-432): set on a site (siteId) or a record (recordId: an item, a collection or a digital asset); the nearest setting applies to a picture (its own, its item's, its collections', the site's), and the originals stay with staff. largestSide: the longer side in pixels, 200 to 30,000, or null for full size; watermark: { kind: name or logo, position: bottom_right, bottom_left, top_right, top_left or center, opacity: 10 to 100 } or null for none. Give both to change them (each null for not set here); without either it only reads what is set and what applies.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        recordId: RECORD_ID,
+        largestSide: { type: ["integer", "null"], description: "200 to 30,000, or null." },
+        watermark: { type: ["object", "null"], description: "The watermark, or null." },
+      },
+      [],
+    ),
+    // Reading is a read; a change is asked first: the public sees it at once.
+    kind: "read",
+    kindOf: (input) =>
+      input.largestSide !== undefined || input.watermark !== undefined ? "risky" : "read",
+    riskyInputs: ["largestSide", "watermark"],
+    summary: (input) => ({
+      ...(typeof input.siteId === "string" ? { siteId: input.siteId } : {}),
+      ...(typeof input.recordId === "string" ? { recordId: input.recordId } : {}),
+      ...(input.largestSide !== undefined ? { largestSide: true } : {}),
+      ...(input.watermark !== undefined ? { watermark: true } : {}),
+    }),
+    run: async (service, context, input) => {
+      const target =
+        input.siteId !== undefined && input.recordId === undefined
+          ? { siteId: input.siteId }
+          : input.recordId !== undefined && input.siteId === undefined
+            ? { recordId: input.recordId }
+            : { both: true };
+      if (input.largestSide === undefined && input.watermark === undefined) {
+        return outcome(await service.imageRights(context, target));
+      }
+      return outcome(
+        await service.setImageRights(context, target, {
+          largestSide: input.largestSide ?? null,
+          watermark: input.watermark ?? null,
+        }),
+      );
+    },
+  },
+  {
     name: "publish_record",
     description: "Publishes a record on the public sites, after Oculus's publish check.",
     input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [

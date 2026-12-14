@@ -25,6 +25,8 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type * as ImageAdjustments from "@oculus/core/image-adjustments";
 import type { Queryable } from "./client.js";
 import { readActingSession, tokenHash } from "./sessions.js";
 import { sql, type Sql } from "./sql.js";
@@ -725,6 +727,25 @@ export type AuditEntry =
     }
   | {
       /**
+       * A picture's adjustments set or reset (S-437b5, D-430; 0450's log),
+       * scoped like file events.
+       */
+      readonly type: "image_adjustment";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      /** Reset to the original (no recipe). */
+      readonly reset: boolean;
+      readonly recordId: string;
+      /** The asset's title now; null once it has been deleted. */
+      readonly title: string | null;
+      readonly fileId: string;
+      /** The recipe set; null for a reset or one that no longer reads. */
+      readonly adjust: ImageAdjustment | null;
+    }
+  | {
+      /**
        * A held change of a published asset's file (S-082, D-181; in the
        * trail since S-112, D-200): asked for (`asked`), then approved,
        * rejected, withdrawn by whoever asked, or `closed` by the database
@@ -1062,7 +1083,7 @@ export interface AuditPage {
  * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgu][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckgui][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:w[0-9a-f-]{36})|(?:rc[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1100,6 +1121,7 @@ interface AuditRow {
     | "file"
     | "file_hold"
     | "hidden_asset"
+    | "image_adjustment"
     | "move"
     | "accession"
     | "deed_scan"
@@ -1141,7 +1163,11 @@ interface AuditRow {
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 /** The S-064 kinds of line (D-117); `undefined` for the older three. */
-function auditEntryOf(r: AuditRow): AuditEntry | undefined {
+function auditEntryOf(
+  r: AuditRow,
+  /** Core's recipe reader, loaded only for a page with an adjustment (never at start-up). */
+  adjustments: typeof ImageAdjustments | undefined,
+): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
@@ -1305,6 +1331,24 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         recordId: r.record_id ?? "",
         title: r.title,
       });
+    case "image_adjustment": {
+      // The recipe as stored, checked again: one that no longer reads (a
+      // newer Oculus's) is shown as a change without its details.
+      const parsed =
+        detail.recipe === null || detail.recipe === undefined || adjustments === undefined
+          ? undefined
+          : adjustments.parseImageAdjustment(detail.recipe);
+      return Object.freeze({
+        type: "image_adjustment" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        reset: r.kind === "reset",
+        recordId: r.record_id ?? "",
+        title: r.title,
+        fileId: text(detail.fileId) ?? "",
+        adjust: parsed?.ok === true ? parsed.value : null,
+      });
+    }
     case "move":
       return Object.freeze({
         type: "move" as const,
@@ -1607,6 +1651,25 @@ export async function readAuditTrail(
              u.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
              u.id::text, u.action, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
       FROM public.hidden_asset_events u
+      LEFT JOIN public.records r ON r.organization_id = u.organization_id AND r.id = u.record_id
+      WHERE ${wantRecords}::boolean
+        AND u.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::uuid IS NULL OR u.actor_id = ${actor}::uuid)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR u.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR u.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR u.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- A picture's adjustments set or reset (S-437b5, D-430), scoped like
+      -- file events: the file and the recipe it set (null for a reset).
+      SELECT 'image_adjustment', u.occurred_at, 'i' || u.id::text, 'user:' || u.actor_id::text,
+             u.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             u.id::text, CASE WHEN u.recipe IS NULL THEN 'reset' ELSE 'set' END,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('fileId', u.file_id::text, 'recipe', u.recipe)
+      FROM public.image_adjustment_events u
       LEFT JOIN public.records r ON r.organization_id = u.organization_id AND r.id = u.record_id
       WHERE ${wantRecords}::boolean
         AND u.organization_id = ${organizationId}::uuid
@@ -1985,8 +2048,11 @@ export async function readAuditTrail(
     ORDER BY x.at DESC, x.key DESC
     LIMIT ${limit + 1}`);
   const page = rows.slice(0, limit);
+  const adjustments = page.some((r) => r.type === "image_adjustment")
+    ? await import("@oculus/core/image-adjustments")
+    : undefined;
   const entries: AuditEntry[] = page.map((r) => {
-    const special = auditEntryOf(r);
+    const special = auditEntryOf(r, adjustments);
     if (special !== undefined) return special;
     return r.type === "system"
       ? Object.freeze({
