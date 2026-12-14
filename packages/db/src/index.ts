@@ -1418,6 +1418,8 @@ export type { StoredRelationshipType } from "./record-checks.js";
 export {
   HIDDEN_ASSET_NOT_ASSET,
   HIDDEN_ASSET_TABLE_PRIVILEGES,
+  IMAGE_ADJUSTMENT_NOT_IMAGE,
+  IMAGE_ADJUSTMENT_TABLE_PRIVILEGES,
   MAX_SIGN_IN_PICTURES,
   MAX_SIGN_IN_PICTURES_SHOWN,
   SIGN_IN_CREDIT_MAX,
@@ -1427,8 +1429,11 @@ export {
   deleteSignInPicture,
   listSignInPictures,
   readAssetHidden,
+  readImageAdjustments,
   signInPictureCandidates,
   writeAssetHidden,
+  writeImageAdjustment,
   writeSignInPicture,
+  type StoredImageAdjustment,
   type StoredSignInPicture,
 } from "./record-site-showings.js";

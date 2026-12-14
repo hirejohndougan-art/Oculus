@@ -10,10 +10,13 @@
  * name, who added it or when: those are staff data.
  */
 import {
+  isNoImageAdjustment,
   isOrganizationId,
+  parseImageAdjustment,
   isRecordId,
   isSha256Hex,
   isSiteId,
+  type ImageAdjustment,
   type OrganizationId,
   type RecordId,
   type SiteId,
@@ -35,6 +38,12 @@ export interface PublicFile {
    * `shownScanState` reads; `undefined` when it was never scanned.
    */
   readonly scan: StoredScan | undefined;
+  /**
+   * The file's adjustments (S-437b, D-430; migration 0450): the public
+   * image service and thumbnails show it adjusted. Absent for none, or for
+   * a stored recipe that doesn't read as one (the original is shown).
+   */
+  readonly adjust?: ImageAdjustment;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -77,7 +86,18 @@ function fileOf(value: unknown): PublicFile {
           // isn't sent.
           released: released !== false,
         });
-  return Object.freeze({ id, sha256, size, mediaType, scan });
+  const parsed =
+    v.adjust === null || v.adjust === undefined ? undefined : parseImageAdjustment(v.adjust);
+  const adjust =
+    parsed?.ok === true && !isNoImageAdjustment(parsed.value) ? parsed.value : undefined;
+  return Object.freeze({
+    id,
+    sha256,
+    size,
+    mediaType,
+    scan,
+    ...(adjust === undefined ? {} : { adjust }),
+  });
 }
 
 /**

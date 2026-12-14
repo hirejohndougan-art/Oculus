@@ -9,9 +9,12 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  imageAdjustmentKey,
   isOrganizationId,
   isRecordId,
   isSiteId,
+  parseImageAdjustment,
+  type ImageAdjustment,
   type OrganizationId,
   type RecordId,
   isUserId,
@@ -492,4 +495,121 @@ async function signInPictureEvent(
     INSERT INTO public.sign_in_picture_events (organization_id, id, record_id, action, actor_id)
     VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid, ${action},
             ${actor}::uuid)`);
+}
+
+// ---------------------------------------------------------------------------
+// Image adjustments (S-437b, D-430; migration 0450), kept here beside the
+// other per-record public-visibility tables so the one-request start-up
+// loads no extra module: a recipe per image file of a digital asset
+// (rotate, flip, crop, tone), kept beside the file and never written into
+// it. Each change is logged in `image_adjustment_events` with the recipe it
+// set (null for a reset). Nothing here decides who may adjust: the service
+// does, and checks the recipe with core's `parseImageAdjustment` first.
+
+/** The writer's grants on 0450's tables (D-067 allow-list, roles.ts). */
+export const IMAGE_ADJUSTMENT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    // Set by INSERT … ON CONFLICT DO UPDATE, reset by DELETE.
+    image_adjustments: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The change log: insert only (0450's guard).
+    image_adjustment_events: Object.freeze(["INSERT"]),
+  });
+
+/** The constraint 0450 raises for a file that isn't an image of a digital asset. */
+export const IMAGE_ADJUSTMENT_NOT_IMAGE = "image_adjustments_image_file";
+
+/** One file's stored recipe. */
+export interface StoredImageAdjustment {
+  readonly fileId: string;
+  readonly adjust: ImageAdjustment;
+  /** When it was last set (UTC). */
+  readonly adjustedAt: string;
+}
+
+const FILE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/**
+ * The recipes of a record's files, by file ID. A stored recipe that no
+ * longer reads as one (a newer Oculus's, say) is left out: the file shows
+ * as uploaded.
+ */
+export async function readImageAdjustments(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<ReadonlyMap<string, StoredImageAdjustment>> {
+  ids(organizationId, recordId);
+  const rows = await db.rows<{ file_id: string; recipe: unknown; adjusted_at: string }>(sql`
+    SELECT file_id::text AS file_id, recipe,
+           to_char(adjusted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS adjusted_at
+    FROM public.image_adjustments
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  const out = new Map<string, StoredImageAdjustment>();
+  for (const row of rows) {
+    const parsed = parseImageAdjustment(row.recipe);
+    if (!parsed.ok) continue;
+    out.set(
+      row.file_id,
+      Object.freeze({ fileId: row.file_id, adjust: parsed.value, adjustedAt: row.adjusted_at }),
+    );
+  }
+  return out;
+}
+
+/** The recipe as stored: only what differs from no change. */
+function stored(adjust: ImageAdjustment): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (adjust.turns !== 0) out.turns = adjust.turns;
+  if (adjust.flip) out.flip = true;
+  if (adjust.crop !== undefined) out.crop = { ...adjust.crop };
+  if (adjust.brightness !== 0) out.brightness = adjust.brightness;
+  if (adjust.contrast !== 0) out.contrast = adjust.contrast;
+  if (adjust.levels !== undefined) out.levels = { ...adjust.levels };
+  if (adjust.invert) out.invert = true;
+  if (adjust.greyscale) out.greyscale = true;
+  return out;
+}
+
+/**
+ * Sets a file's recipe, or resets it to the original (`undefined`, or a
+ * recipe that changes nothing), and logs the change; nothing happens (and
+ * nothing is logged) when it is already so. Returns whether anything
+ * changed. Run in the caller's transaction, after its permission check and
+ * the record's lock; the recipe must already be checked.
+ */
+export async function writeImageAdjustment(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  fileId: string,
+  actor: UserId,
+  adjust: ImageAdjustment | undefined,
+): Promise<boolean> {
+  ids(organizationId, recordId);
+  if (!FILE_UUID.test(fileId) || !isUserId(actor)) throw new TypeError("not an ID");
+  const now = (await readImageAdjustments(tx, organizationId, recordId)).get(fileId);
+  const wanted = adjust === undefined ? "" : imageAdjustmentKey(adjust);
+  const had = now === undefined ? "" : imageAdjustmentKey(now.adjust);
+  if (wanted === had) return false;
+  const recipe = wanted === "" || adjust === undefined ? undefined : JSON.stringify(stored(adjust));
+  if (recipe === undefined) {
+    await tx.execute(sql`
+      DELETE FROM public.image_adjustments
+      WHERE organization_id = ${organizationId}::uuid AND file_id = ${fileId}::uuid`);
+  } else {
+    await tx.execute(sql`
+      INSERT INTO public.image_adjustments
+        (organization_id, file_id, record_id, recipe, adjusted_by)
+      VALUES (${organizationId}::uuid, ${fileId}::uuid, ${recordId}::uuid, ${recipe}::jsonb,
+              ${actor}::uuid)
+      ON CONFLICT (organization_id, file_id) DO UPDATE
+        SET recipe = EXCLUDED.recipe, adjusted_by = EXCLUDED.adjusted_by,
+            adjusted_at = clock_timestamp()`);
+  }
+  await tx.execute(sql`
+    INSERT INTO public.image_adjustment_events
+      (organization_id, id, record_id, file_id, recipe, actor_id)
+    VALUES (${organizationId}::uuid, ${randomUUID()}::uuid, ${recordId}::uuid, ${fileId}::uuid,
+            ${recipe ?? null}::jsonb, ${actor}::uuid)`);
+  return true;
 }

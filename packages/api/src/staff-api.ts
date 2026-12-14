@@ -4124,6 +4124,32 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // A digital asset's image files' adjustments (S-437b, D-430): rotate,
+    // flip, crop and tone kept as a recipe per file; the service decides who
+    // may change them; an asset out of sight is 404.
+    {
+      method: "GET",
+      path: "/api/records/:id/image-adjustments",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.imageAdjustments(context, recordId(request));
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/records/:id/image-adjustments",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["fileId", "all", "adjust", "steps", "reset"], reply);
+        if (extra) return extra;
+        const change: Record<string, unknown> = {};
+        for (const key of ["fileId", "all", "adjust", "steps", "reset"]) {
+          if (body[key] !== undefined) change[key] = body[key];
+        }
+        const result = await service.setImageAdjustments(context, recordId(request), change);
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // A digital asset's files hidden from the public (T-132a, D-391): the
     // service decides who may hide or show; an asset out of sight is 404.
     {

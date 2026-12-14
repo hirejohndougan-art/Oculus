@@ -93,6 +93,8 @@ const ALL_TABLES = [
   "identifier_counters",
   "identifier_holdings",
   "identifier_types",
+  "image_adjustment_events",
+  "image_adjustments",
   "intake_records",
   "intake_versions",
   "intakes",
