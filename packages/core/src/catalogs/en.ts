@@ -588,4 +588,22 @@ export const EN: MessageCatalog = Object.freeze({
     "Choose Public above to show it once published: for your organization's own contact details or a sale price, never a private person's.",
   "templates.public_opt_in.off":
     "Staff only. Allow it only for your organization's own contact details or a price you mean to publish.",
+  // Reports over other sources than records (T-143d, D-465).
+  "reports.source.label": "Each row is",
+  "reports.source.records": "A record",
+  "reports.source.events": "An event of a record (processed, rehoused, digitized and others)",
+  "reports.source.accessions": "An accession",
+  "reports.source.donors": "A donor",
+  "reports.source.loans": "A loan",
+  "reports.source.containers": "A storage container",
+  "reports.source.assessments": "A current assessment of this site",
+  "reports.source.members": "A membership",
+  "reports.source.help":
+    "Each row is read as its own screen shows it to you: accessions, donors and memberships need donor access, and amounts of money show only with Finances.",
+  "reports.column.name": "Name",
+  "reports.column.updated": "Last changed",
+  "reports.only_rows_where": "Only rows where",
+  "reports.rows": "{count, plural, =0 {No rows} one {# row} other {# rows}}",
+  "reports.rows_cut":
+    "Not every row is shown: the list stopped at its limit, or the report shows at most 5,000 rows. Narrow it with a filter.",
 });

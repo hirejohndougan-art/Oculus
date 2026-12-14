@@ -65,11 +65,18 @@ export const REPORT_EVENT_FIELDS: readonly ReportField[] = Object.freeze([
 
 /**
  * Sources that aren't records (T-143d, D-465): each row is one accession,
- * donor or loan as its own screen shows it to the person running the
- * report, with the columns `REPORT_SOURCE_FIELDS` names. No record type,
+ * donor, loan, container, current assessment or membership as its own
+ * screen shows it to the person running the report, with the columns `REPORT_SOURCE_FIELDS` names. No record type,
  * no workflow state.
  */
-export const REPORT_OTHER_SOURCES = ["accessions", "donors", "loans"] as const;
+export const REPORT_OTHER_SOURCES = [
+  "accessions",
+  "donors",
+  "loans",
+  "containers",
+  "assessments",
+  "members",
+] as const;
 export type ReportOtherSource = (typeof REPORT_OTHER_SOURCES)[number];
 
 export function isReportOtherSource(value: unknown): value is ReportOtherSource {
@@ -117,6 +124,38 @@ export const REPORT_SOURCE_FIELDS: Readonly<Record<ReportOtherSource, readonly R
       sourceField("items", "Items", "number"),
       sourceField("valuation", "Valuation", "text"),
       sourceField("insurance", "Insurance", "long_text"),
+    ]),
+    // T-143d2: storage containers, current assessments and memberships.
+    containers: Object.freeze([
+      sourceField("name", "Container", "text"),
+      sourceField("container_type", "Kind", "text"),
+      sourceField("indicator", "Number", "text"),
+      sourceField("barcode", "Barcode", "text"),
+      sourceField("place", "Where", "text"),
+      sourceField("profile", "Profile", "text"),
+      sourceField("note", "Note", "long_text"),
+    ]),
+    assessments: Object.freeze([
+      sourceField("record", "Assessed", "text"),
+      sourceField("assessed_on", "Assessed on", "date"),
+      sourceField("assessed_by", "Assessed by", "text"),
+      sourceField("condition", "Condition", "text"),
+      sourceField("priority", "Priority", "text"),
+      sourceField("processing", "Processing", "text"),
+      sourceField("research_value", "Research value", "text"),
+      sourceField("linear_feet", "Linear feet", "number"),
+      sourceField("items", "Items", "number"),
+      sourceField("valuation", "Valuation", "text"),
+      sourceField("note", "Note", "long_text"),
+    ]),
+    members: Object.freeze([
+      sourceField("name", "Member", "text"),
+      sourceField("level", "Level", "text"),
+      sourceField("dues", "Dues", "text"),
+      sourceField("status", "Status", "text"),
+      sourceField("joined_on", "Joined", "date"),
+      sourceField("renewed_on", "Renewed", "date"),
+      sourceField("expires_on", "Ends", "date"),
     ]),
   });
 

@@ -110,6 +110,8 @@ export {
   MAX_MAILING_LIST,
   membershipsDue,
   MAX_DUE_MEMBERSHIPS,
+  membershipRoster,
+  MAX_ROSTER_MEMBERSHIPS,
   lockAgentMemberships,
   lockMembershipLevels,
   readMembership,
