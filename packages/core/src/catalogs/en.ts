@@ -443,6 +443,7 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.code.cancel": "Cancel and sign in again",
   "frame.nav.items": "Item records",
   "frame.nav.shared": "Shared with this site",
+  "frame.nav.showings": "Shown across sites",
   "frame.nav.collections": "Collections",
   "frame.nav.authorities": "Authorities",
   "frame.nav.reports": "Reports",
@@ -580,4 +581,37 @@ export const EN: MessageCatalog = Object.freeze({
   "auth.setup.start_email": "Email me a code",
   "auth.setup.start": "Start setting up",
   "auth.setup.start_email_instead": "Email me a code instead",
+  // A site's records shown on its organization's other sites, and theirs shown here (S-231, D-288).
+  "showings.title": "Shown across sites",
+  "showings.lead":
+    "Published records of this organization can show on more than one of its sites. Here are {site}'s records shown on other sites, and other sites' records shown on {site}.",
+  "showings.loading": "Loading the records shown across sites…",
+  "showings.not_available":
+    "Only people who manage or publish the whole of this site, and can see its whole catalog, see these lists.",
+  "showings.load_failed": "The lists couldn't be loaded. {problem}",
+  "showings.load_again": "Load the lists again",
+  "showings.here.title": "Shown here from other sites",
+  "showings.here.lead":
+    "These records belong to other sites. {site}'s visitors see them as their home site's visitors do. Stopping one takes it off this site only.",
+  "showings.here.none": "No other site's records are shown on this site.",
+  "showings.here.caption": "Other sites' records shown on this site",
+  "showings.elsewhere.title": "This site's records shown elsewhere",
+  "showings.elsewhere.lead":
+    "Their publishers chose to show them on other sites too. To change where one shows, open it and use Show on these sites.",
+  "showings.elsewhere.none": "None of this site's records are shown on other sites.",
+  "showings.elsewhere.caption": "This site's records shown on other sites",
+  "showings.column.title": "Title",
+  "showings.column.home": "Home site",
+  "showings.column.on": "Shown on",
+  "showings.column.since": "Since",
+  "showings.column.actions": "Actions",
+  "showings.more":
+    "Only the newest {count} of each list are shown. Open a record to see every site it shows on.",
+  "showings.stop": "Stop showing {title}",
+  "showings.confirm.title": "Stop showing this record here?",
+  "showings.confirm.body":
+    "{title} stops showing on {site}. Its home site, {home}, keeps it; its publishers can show it here again.",
+  "showings.confirm.yes": "Stop showing",
+  "showings.stopped": "{title} no longer shows on this site.",
+  "showings.already_gone": "That record wasn't shown here any more.",
 });

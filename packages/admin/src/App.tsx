@@ -58,6 +58,7 @@ import {
   SiteRapidEntry,
   SiteReview,
   SiteShared,
+  SiteShowings,
   SiteSharedItem,
 } from "./frame/SiteHome";
 import { AccessionList } from "./accessions/AccessionList";
@@ -248,6 +249,8 @@ export const ROUTES: RouteObject[] = [
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
+          // Records shown across the organization's sites (S-231, D-288).
+          { path: "sites/:siteId/showings", element: <SiteShowings /> },
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
