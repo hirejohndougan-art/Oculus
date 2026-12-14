@@ -4,3 +4,5 @@
  * at start-up (S-188b).
  */
 export * from "./omeka-snapshot.js";
+export * from "./omeka-resources.js";
+export * from "./omeka-mapping.js";
