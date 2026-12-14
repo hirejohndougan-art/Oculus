@@ -42,6 +42,12 @@ export const FORM_LIMITS = Object.freeze({
   maxFillHours: 24,
   perAddressPerHour: 5,
   perSitePerDay: 100,
+  /**
+   * Refused posts one address may have answered with the whole page again
+   * in an hour (S-412); past it, the page comes back without its pictures,
+   * media and collections, so refused posts can't make it read them on and on.
+   */
+  refusedPerAddressPerHour: 30,
   /** The most spent seals remembered at once. */
   maxSpent: 50_000,
 });

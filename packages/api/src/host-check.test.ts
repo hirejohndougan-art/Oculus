@@ -815,6 +815,28 @@ describe("reading text from scans (T-117b, D-401)", () => {
     expect(bare?.detail).toContain("no languages");
   });
 
+  it("says the built-in engine reads scans where there is no command (T-117c)", async () => {
+    const p = of(
+      await check(
+        {},
+        {
+          tesseract: () =>
+            Promise.resolve({
+              version: "5 (built in, tesseract.js-core 7.0.0)",
+              major: 5,
+              languages: ["eng", "spa"],
+              engine: "wasm" as const,
+            }),
+        },
+      ),
+      "ocr",
+    );
+    expect(p?.status).toBe("ok");
+    expect(p?.using).toContain("built in");
+    expect(p?.detail).toContain("built-in engine");
+    expect(p?.detail).toContain("eng, spa");
+  });
+
   it("asks the real command, when this machine has one, through the same code the job uses", async () => {
     const { findTesseract, tesseractCommand } = await import("./ocr.js");
     expect(tesseractCommand({ OCULUS_OCR: "off" })).toBeUndefined();

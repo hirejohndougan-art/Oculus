@@ -216,6 +216,59 @@ describe("Sets", () => {
     expect(within(panel).getByRole("button", { name: "Undo this batch (3 records)" })).toBeTruthy();
   });
 
+  it("keeps what the first calls did, and offers to undo it, when a later call fails (S-425)", async () => {
+    const R3 = "33333333-3333-4333-8333-333333333333";
+    const row = (id: string, title: string) => ({
+      id,
+      title,
+      version: 1,
+      editable: true,
+      changes: [{ field: "note", before: "old", after: "new" }],
+      issues: [],
+    });
+    let calls = 0;
+    const sent = server({
+      [`POST /api/sets/${SET}/batch-edit/preview`]: [
+        200,
+        {
+          rows: [row(R1, "Invented one"), row(R2, "Invented two"), row(R3, "Invented three")],
+          total: 3,
+          limit: 2,
+        },
+      ],
+      // The first call saves both its records; the second one fails outright.
+      [`POST /api/sets/${SET}/batch-edit/apply`]: (request) => {
+        calls += 1;
+        if (calls > 1) return [503, { error: "unavailable" }];
+        const records = (request.body as { records: { id: string }[] }).records;
+        return [
+          200,
+          { results: records.map((r) => ({ id: r.id, outcome: "saved", from: 1, to: 2 })) },
+        ];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    const panel = (
+      await screen.findByRole("heading", { name: "Change a field across the set" })
+    ).closest("section");
+    if (panel === null) throw new Error("no panel");
+    await user.click(within(panel).getByRole("button", { name: /Field$/ }));
+    await user.click(await screen.findByRole("option", { name: "Note (note)" }));
+    await user.type(within(panel).getByRole("textbox", { name: "Value" }), "new");
+    await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
+    await user.click(
+      await within(panel).findByRole("button", { name: "Save the 3 ticked records" }),
+    );
+    // The failure is said, and the two records the first call saved are shown and can be undone.
+    expect(await within(panel).findByText(/busy just now/)).toBeTruthy();
+    expect(within(panel).getByText(/Invented one: Saved/)).toBeTruthy();
+    expect(within(panel).getByText(/Invented two: Saved/)).toBeTruthy();
+    expect(within(panel).queryByText(/Invented three: /)).toBeNull();
+    expect(within(panel).getByRole("button", { name: "Undo this batch (2 records)" })).toBeTruthy();
+    expect(sent.filter((s) => s.path.endsWith("/batch-edit/apply"))).toHaveLength(2);
+  });
+
   it("publishes the ticked records only after the confirmation", async () => {
     const sent = server({
       [`POST /api/sets/${SET}/batch-state/preview`]: [

@@ -472,7 +472,7 @@ describe("the form's own wording in the template's language (T-089)", () => {
   it("stays English on a Spanish form until the translation is approved", async () => {
     const r = await page(`/deed-of-gift/${spanishId}`);
     expect(r.statusCode).toBe(200);
-    expect(r.body).toContain('<html lang="en">');
+    expect(r.body).toMatch(/<html\s+lang="en"\s+dir="ltr"\s*>/);
     expect(r.body).toContain("Sign and send");
     expect(r.body).toContain('<script src="/deed-of-gift/sign.js"></script>');
     // The template's wording is Spanish's; the page's own English says so.
@@ -485,7 +485,7 @@ describe("the form's own wording in the template's language (T-089)", () => {
 
   it("words the page, its script and its problems in Spanish where drafts are shown, and leaves the English form alone", async () => {
     const english = await page(`/deed-of-gift/${templateId}`, drafts);
-    expect(english.body).toContain('<html lang="en">');
+    expect(english.body).toMatch(/<html\s+lang="en"\s+dir="ltr"\s*>/);
     expect(english.body).toContain("Sign and send");
     expect(english.body).toContain('<script src="/deed-of-gift/sign.js"></script>');
     expect(english.body).toMatch(
@@ -494,7 +494,7 @@ describe("the form's own wording in the template's language (T-089)", () => {
 
     const r = await page(`/deed-of-gift/${spanishId}`, drafts);
     expect(r.statusCode).toBe(200);
-    expect(r.body).toContain('<html lang="es">');
+    expect(r.body).toMatch(/<html\s+lang="es"\s+dir="ltr"\s*>/);
     expect(r.body).toContain("Ir al contenido principal");
     expect(r.body).toContain("Firmar y enviar");
     expect(r.body).toContain("(obligatorio)");
@@ -523,7 +523,7 @@ describe("the form's own wording in the template's language (T-089)", () => {
     const before = await submissions();
     const soon = await post(`/deed-of-gift/${spanishId}`, good(seal), "198.51.100.61", drafts);
     expect(soon.statusCode).toBe(422);
-    expect(soon.body).toContain('<html lang="es">');
+    expect(soon.body).toMatch(/<html\s+lang="es"\s+dir="ltr"\s*>/);
     expect(soon.body).toContain("Algunas respuestas deben revisarse antes de poder firmar.");
     expect(soon.body).toContain("Por favor, lea el formulario antes de firmarlo");
     expect(soon.body).toContain('value="Invented Ada Example"');
@@ -548,7 +548,7 @@ describe("the form's own wording in the template's language (T-089)", () => {
     // A good form is taken and thanked in Spanish.
     const taken = await post(`/deed-of-gift/${spanishId}`, good(seal), "198.51.100.61", drafts);
     expect(taken.statusCode, taken.body).toBe(200);
-    expect(taken.body).toContain('<html lang="es">');
+    expect(taken.body).toMatch(/<html\s+lang="es"\s+dir="ltr"\s*>/);
     expect(taken.body).toContain("<h1>Gracias</h1>");
     expect(taken.body).toContain("Guarde esta referencia:");
     expect(taken.body).toContain("El personal revisará su donación");

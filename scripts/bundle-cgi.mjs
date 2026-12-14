@@ -14,26 +14,37 @@
 // themselves (icons, fonts, the update keys) and the repository root by
 // `import.meta.url`. Inside a bundle every module would share the bundle's
 // address, so each module's `import.meta.url` is replaced with the address of
-// its own source file (the same file in the same place), which keeps every
+// its own source file, written relative to the bundle (the same file in the same place, wherever the install sits), which keeps every
 // such path as before and keeps every "run only when this file is the
 // script" check false for all but the entry (a bundled admin-cli would
 // otherwise start a server on port 3000 inside every request).
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const ENTRY = join(root, "packages", "api", "dist", "cgi.js");
 export const OUTFILE = join(root, "packages", "api", "dist", "cgi.bundle.js");
 
-/** `source` with every `import.meta.url` meaning the file at `path` (an absolute path). */
-export function pinImportMetaUrl(source, path) {
-  return source.replaceAll("import.meta.url", JSON.stringify(pathToFileURL(path).href));
+/**
+ * `source` with every `import.meta.url` meaning the file at `path`, written
+ * relative to the folder the bundle sits in (`bundleDir`), so the address is
+ * worked out where the bundle runs and no path of the build machine is in the
+ * bundle. The release keeps every file in the same place relative to the
+ * bundle, so it names the same file as before.
+ */
+export function pinImportMetaUrl(source, path, bundleDir = dirname(OUTFILE)) {
+  let rel = relative(bundleDir, path).split(sep).join("/");
+  if (!rel.startsWith(".")) rel = `./${rel}`;
+  return source.replaceAll(
+    "import.meta.url",
+    `new URL(${JSON.stringify(rel)}, import.meta.url).href`,
+  );
 }
 
 /** The esbuild plugin that pins each module but the entry to its own address. */
-export function pinPlugin(entry = ENTRY) {
+export function pinPlugin(entry = ENTRY, bundleDir = dirname(OUTFILE)) {
   return {
     name: "pin-import-meta-url",
     setup(b) {
@@ -41,7 +52,7 @@ export function pinPlugin(entry = ENTRY) {
         if (args.path === entry) return undefined;
         const source = readFileSync(args.path, "utf8");
         if (!source.includes("import.meta.url")) return undefined;
-        return { contents: pinImportMetaUrl(source, args.path), loader: "js" };
+        return { contents: pinImportMetaUrl(source, args.path, bundleDir), loader: "js" };
       });
     },
   };
@@ -49,6 +60,8 @@ export function pinPlugin(entry = ENTRY) {
 
 export async function bundleCgi({ entry = ENTRY, outfile = OUTFILE } = {}) {
   const result = await build({
+    // Paths in comments and the source map are relative to the bundle, not to the build machine's folders.
+    absWorkingDir: dirname(outfile),
     entryPoints: [entry],
     outfile,
     bundle: true,
@@ -59,7 +72,7 @@ export async function bundleCgi({ entry = ENTRY, outfile = OUTFILE } = {}) {
     legalComments: "none",
     logLevel: "warning",
     metafile: true,
-    plugins: [pinPlugin(entry)],
+    plugins: [pinPlugin(entry, dirname(outfile))],
     // Bundled CommonJS packages call require() for Node's own modules.
     banner: {
       js: "import { createRequire as __oculusCreateRequire } from 'node:module';\nconst require = __oculusCreateRequire(import.meta.url);",

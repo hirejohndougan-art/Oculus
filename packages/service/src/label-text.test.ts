@@ -7,7 +7,7 @@ import {
   EXHIBIT_MAKER_KEYS,
   fieldLine,
   firstFieldLine,
-} from "./label-text.js";
+} from "./storage.js";
 
 describe("fieldLine", () => {
   it("reads text, a list's values, and a term's label, as one line", () => {

@@ -219,10 +219,10 @@ describe("membership levels", () => {
     expect(JSON.stringify(seen)).not.toContain("35.00");
     const paid = ok(await service.listMembershipLevels(at(w.org, w.treasurer)));
     expect(paid[0]?.level.dues?.amount).toBe("35.00");
-    // A site manager holds donors.view but not finances.view.
-    expect(
-      JSON.stringify(ok(await service.listMembershipLevels(at(w.org, w.manager2)))),
-    ).not.toContain("35.00");
+    // A site manager holds finances.view on their site (S-302, D-462).
+    expect(JSON.stringify(ok(await service.listMembershipLevels(at(w.org, w.manager2))))).toContain(
+      "35.00",
+    );
     // A cataloger holds no donor permission at all.
     expect(codes(await service.listMembershipLevels(at(w.org, w.cataloger)))).toEqual([
       "not_permitted",

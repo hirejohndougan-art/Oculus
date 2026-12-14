@@ -3,7 +3,7 @@
 // script that was run", so a bundled command-line tool never starts itself
 // inside a web request. All files are made here from invented text.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,15 +16,21 @@ afterAll(() => {
 });
 
 describe("pinImportMetaUrl", () => {
-  it("names the file's own address wherever import.meta.url is read", () => {
+  it("names the file's address relative to the bundle, with no build-machine path", () => {
     const out = pinImportMetaUrl(
       'new URL("./icons/", import.meta.url); a === import.meta.url',
-      "/srv/app/packages/api/dist/x.js",
+      "/srv/app/packages/core/dist/x.js",
+      "/srv/app/packages/api/dist",
     );
-    expect(out).toBe(
-      'new URL("./icons/", "file:///srv/app/packages/api/dist/x.js"); a === "file:///srv/app/packages/api/dist/x.js"',
+    const own = 'new URL("../../core/dist/x.js", import.meta.url).href';
+    expect(out).toBe(`new URL("./icons/", ${own}); a === ${own}`);
+    expect(out).not.toContain("/srv/app");
+  });
+
+  it("writes a file beside the bundle as ./name", () => {
+    expect(pinImportMetaUrl("import.meta.url", "/a/b/dist/x.js", "/a/b/dist")).toContain(
+      '"./x.js"',
     );
-    expect(out).not.toContain("import.meta");
   });
 });
 
@@ -59,5 +65,36 @@ describe("bundleCgi", () => {
     expect(run.stdout).not.toContain("TOOL STARTED");
     // The entry saw itself as the script; the tool kept its own file's address.
     expect(run.stdout.trim()).toBe(`ENTRY RAN ${pathToFileURL(join(dist, "tool.js")).href}`);
+  });
+
+  it("keeps working, and names its own files, after the built folder is moved", async () => {
+    const built = join(dir, "built");
+    const dist = join(built, "packages", "api", "dist");
+    mkdirSync(join(built, "packages", "core", "dist"), { recursive: true });
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(
+      join(built, "packages", "core", "dist", "reader.js"),
+      "export const here = import.meta.url;\n",
+    );
+    writeFileSync(
+      join(dist, "cgi.js"),
+      'import { here } from "../../core/dist/reader.js";\nconsole.log("READ " + here);\n',
+    );
+    const outfile = join(dist, "cgi.bundle.js");
+    await bundleCgi({ entry: join(dist, "cgi.js"), outfile });
+    // The build machine's folder is not written into the bundle.
+    expect(readFileSync(outfile, "utf8")).not.toContain(built);
+    // Move the whole built tree, delete the original, then run from the new place.
+    const moved = join(dir, "installed-elsewhere");
+    renameSync(built, moved);
+    const run = spawnSync(
+      process.execPath,
+      [join(moved, "packages", "api", "dist", "cgi.bundle.js")],
+      { encoding: "utf8" },
+    );
+    expect(run.status).toBe(0);
+    expect(run.stdout.trim()).toBe(
+      `READ ${pathToFileURL(join(moved, "packages", "core", "dist", "reader.js")).href}`,
+    );
   });
 });

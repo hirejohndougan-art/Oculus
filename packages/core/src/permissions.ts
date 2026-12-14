@@ -74,8 +74,9 @@ export const CATALOG_PERMISSIONS = [
   "donors.edit",
   /**
    * See amounts of money: membership dues, gifts and pledges (T-142, D-338).
-   * Held only through a custom role (and by system managers), always with
-   * `donors.view`; only a system manager grants a role holding it.
+   * Held by site managers on their sites (S-302, D-462), through a custom
+   * role (always with `donors.view`) and by system managers; only a system
+   * manager or a site manager of the site grants a custom role holding it.
    */
   "finances.view",
   /** Record and change dues, gifts and pledges (T-142, D-338); with `finances.view`. */
@@ -87,8 +88,9 @@ export const CATALOG_PERMISSIONS = [
 ] as const;
 
 /**
- * The Finances permissions (T-142, D-338): no built-in role holds them, not
- * even a site manager, and only a system manager may grant a role that does.
+ * The Finances permissions (T-142, D-338): of the built-in roles only the
+ * site manager holds them (S-302, D-462); a custom role holding one is
+ * granted only by a system manager or a site manager of the site.
  */
 export const FINANCE_PERMISSIONS: ReadonlySet<string> = new Set(["finances.view", "finances.edit"]);
 
@@ -167,9 +169,9 @@ const freeze = <T>(items: readonly T[]): readonly T[] => Object.freeze([...items
  */
 export const ROLE_PERMISSIONS: Readonly<Record<BuiltInRole, readonly RolePermission[]>> =
   Object.freeze({
-    // Everything on the site but the Finances permissions (D-338).
+    // Everything on the site, the Finances permissions included (S-302, D-462).
     site_manager: freeze<RolePermission>([
-      ...CATALOG_PERMISSIONS.filter((p) => !FINANCE_PERMISSIONS.has(p)),
+      ...CATALOG_PERMISSIONS,
       ...ORGANIZATION_PERMISSIONS,
       ...SITE_PERMISSIONS,
     ]),
@@ -407,7 +409,8 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<CustomRolePermission> = new Set(
  * other role; someone whose `site.people` comes from a custom role grants
  * only a role that manages no one and holds nothing beyond what their own
  * whole-site grants there hold, so no role hands out more than its holder has.
- * A role holding a Finances permission only a system manager grants (D-338).
+ * A role holding a Finances permission only a system manager or a site
+ * manager of that site grants (D-338, S-302 / D-462).
  */
 export function mayManageRole(
   access: Access,
@@ -417,13 +420,14 @@ export function mayManageRole(
 ): boolean {
   if (access.systemManager) return true;
   if (role === "site_manager" || siteId === null) return false;
-  // Only a system manager hands out amounts of money (D-338).
-  if (permissions.some((p) => FINANCE_PERMISSIONS.has(p))) return false;
   if (!permits(access, "site.people", { on: "site", siteId })) return false;
   const whole = access.grants.filter(
     (g) => g.scope === null && (g.siteId === null || g.siteId === siteId),
   );
   if (whole.some((g) => g.role === "site_manager")) return true;
+  // Amounts of money are handed out only by a system manager or a site
+  // manager of the site (D-338, S-302 / D-462), never through a custom role.
+  if (permissions.some((p) => FINANCE_PERMISSIONS.has(p))) return false;
   if (permissions.includes("site.people")) return false;
   const held = new Set<string>(whole.flatMap((g) => grantPermissions(g)));
   return permissions.every((p) => held.has(p));

@@ -30,6 +30,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button as AriaButton, CheckboxButton, CheckboxField } from "react-aria-components";
 import { Button, Note } from "../components/ui";
+import { t } from "../i18n";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { ME_KEY } from "../frame/useMe";
@@ -166,6 +167,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/portal">
+              {t("settings.tab.portal")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/time-zone">
               Time zone
             </NavLink>
@@ -191,6 +197,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/preservation">
+              {t("preservation.formats.tab")}
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/backups">
               Backups
             </NavLink>
@@ -208,6 +219,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/health">
               Health
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/setup">
+              {t("setup.menu")}
             </NavLink>
           </li>
         </ul>

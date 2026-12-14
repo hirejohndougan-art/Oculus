@@ -36,7 +36,10 @@
  *   installed. `{ installed: [keys] }`; a theme installed meanwhile by
  *   someone else is skipped, not an error.
  * - `GET /api/sites/:id/design`: the site's design drafts (T-084b, D-149):
- *   `{ draft: { theme } }`, `theme` null without a draft.
+ *   `{ draft: { theme, …, tag } }`, `theme` null without a draft; the ETag
+ *   is `"<tag>"`, the drafts' version (S-413, D-423), which publish and
+ *   discard take as `If-Match` (428 without; `412 version_conflict` when a
+ *   draft changed since).
  * - `PUT /api/sites/:id/design/theme` `{ themeKey, adjustments }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the theme settings as a draft, checked as the live ones are.
@@ -107,6 +110,21 @@ import type { RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { themePreviewSvg } from "./theme-preview.js";
 import { Refusal } from "./errors.js";
+
+/**
+ * The design drafts' tag in `If-Match` (S-413, D-423): `"d"`, then
+ * `-<part>.<version>` per draft (service `designDraftTag`).
+ */
+export const DRAFT_TAG = /^"(d(?:-[a-z_]{1,20}\.\d{1,15}){0,10})"$/;
+
+/** The drafts' tag a publish or discard was given; 428 without, 400 malformed. */
+function draftMatch(request: OculusRequest): string {
+  const value = request.headers["if-match"];
+  if (value === undefined) throw new Refusal(428, "precondition_required");
+  const found = typeof value === "string" ? DRAFT_TAG.exec(value) : null;
+  if (found?.[1] === undefined) throw new Refusal(400, "bad_if_match");
+  return found[1];
+}
 import type { PublicSiteHost } from "./public-sites.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -313,6 +331,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.readSiteDesignDraft(context, request.params.id ?? "");
         if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"${result.value.tag}"`);
         return { draft: result.value };
       }),
     },
@@ -614,12 +633,14 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "POST",
       path: "/api/sites/:id/design/publish",
       handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["confirm", "only"], reply);
         if (extra) return extra;
         const result = await service.publishSiteDesign(context, request.params.id ?? "", {
           ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
           ...(body.only === undefined ? {} : { only: body.only }),
+          expectedDraft,
         });
         if (!result.ok) return refused(result, reply, log);
         return result.value;
@@ -630,7 +651,10 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/design/draft",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
-        const result = await service.discardSiteDesignDraft(context, request.params.id ?? "");
+        const expectedDraft = draftMatch(request);
+        const result = await service.discardSiteDesignDraft(context, request.params.id ?? "", {
+          expectedDraft,
+        });
         if (!result.ok) return refused(result, reply, log);
         return result.value;
       }),

@@ -211,6 +211,8 @@ describe("themes", () => {
     // Saved, then put live at once: only the theme, nothing else waiting.
     const publish = sent.find((s) => s.method === "POST");
     expect(publish?.body).toEqual({ only: ["theme"] });
+    // The theme's draft as saved (S-413, D-423): a draft changed since isn't published.
+    expect(publish?.headers["if-match"]).toBe('"d-theme.1"');
     expect(screen.getAllByText(/An <b>invented<\/b> theme/).length).toBe(2);
     expect(document.querySelector("b")).toBeNull();
     expect(screen.queryByText(/Not published yet/)).toBeNull();
@@ -331,7 +333,8 @@ describe("publishing", () => {
   });
 
   it("says why a publish was refused, and discards only after asking", async () => {
-    let draft: unknown = DRAFT({});
+    const drafted = 4;
+    let draft: unknown = DRAFT({}, drafted);
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
       [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
@@ -362,6 +365,11 @@ describe("publishing", () => {
     await user.click(screen.getByRole("button", { name: "Throw them away" }));
     expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
     expect(sent.some((s) => s.method === "DELETE")).toBe(true);
+    // Both took the drafts' tag as this editor saw them (S-413, D-423).
+    const tags = sent
+      .filter((s) => s.method === "DELETE" || s.method === "POST")
+      .map((s) => s.headers["if-match"]);
+    expect(new Set(tags)).toEqual(new Set([`"d-theme.${String(drafted)}"`]));
   });
 
   it("shows the accessibility check's warnings and publishes anyway only when asked (T-083)", async () => {

@@ -166,13 +166,15 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
     expect(checkVendored(tree(entry({ sha256: "0".repeat(64) })))[0]).toMatch(/SHA-256/);
   });
 
-  it("finds the EAD3 schema and the WebP decoder in this repository, passing", () => {
+  it("finds the EAD3 schema, the WebP decoder and the OCR models in this repository, passing", () => {
     const root = join(import.meta.dirname, "..");
     expect(
       findVendoredFiles(root)
         .map((file) => file.slice(root.length + 1))
         .sort(),
     ).toEqual([
+      join("packages", "api", "vendor", "tessdata", "eng.traineddata"),
+      join("packages", "api", "vendor", "tessdata", "spa.traineddata"),
       join("packages", "core", "vendor", "ead3", "ead3.xsd"),
       join("packages", "service", "vendor", "libwebp", "webp_dec.wasm"),
     ]);
@@ -180,7 +182,8 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
   });
 
   // S-068 (D-184): someone else's schema file needs its license listed too.
-  it.each(["ead.xsd", "ead3.rng", "ead3.rnc", "EAD.DTD", "ead.sch"])(
+  // T-117c (D-438): a Tesseract model is someone else's work, listed the same way.
+  it.each(["ead.xsd", "ead3.rng", "ead3.rnc", "EAD.DTD", "ead.sch", "fra.traineddata"])(
     "refuses the schema file %s until it is listed with an allowed license",
     (name) => {
       const root = tree(entry());
