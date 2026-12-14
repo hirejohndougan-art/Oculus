@@ -109,6 +109,7 @@
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
+import { checkLayout, layoutBlocks, widgetPaths, type PageLayout } from "./builder-layout.js";
 import { isRecordId } from "./record-id.js";
 import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
 import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
@@ -277,9 +278,27 @@ export interface SitePage {
   readonly id: string;
   readonly title: string;
   readonly address: string;
+  /** The simple editor's blocks; empty on a builder page. */
   readonly blocks: readonly SitePageBlock[];
   /** Left out when the page has none. */
   readonly popup?: PagePopup;
+  /** A builder page's layout (T-131b, D-247); left out on a simple-editor page. */
+  readonly layout?: PageLayout;
+}
+
+/**
+ * A page's blocks: the simple editor's, or a builder page's widgets as
+ * blocks in reading order (T-131b), for every rule that looks at what a
+ * page shows (records, media, page links, global blocks, its one form).
+ */
+export function pageBlocks(page: SitePage): readonly SitePageBlock[] {
+  return page.layout === undefined ? page.blocks : layoutBlocks(page.layout);
+}
+
+/** Where each of `pageBlocks(page)` is in the page, as the checks report it. */
+function pageBlockPaths(page: SitePage, at: (string | number)[]): (string | number)[][] {
+  if (page.layout === undefined) return page.blocks.map((_, b) => [...at, "blocks", b]);
+  return widgetPaths(page.layout).map((path) => [...at, "layout", ...path, "settings"]);
 }
 
 /** A named list of blocks, edited once and placed on many pages (T-088f1). */
@@ -498,8 +517,9 @@ function checkExhibits(
 export const EMPTY_PAGES: SitePages = Object.freeze({ pages: Object.freeze([]) });
 
 const LIMITS = {
-  maxDepth: 8,
-  maxValues: 60_000,
+  // Builder layouts nest sections › columns › boxes › widgets › settings (T-131b).
+  maxDepth: 30,
+  maxValues: 200_000,
   maxStringLength: MAX_PARAGRAPH,
   maxKeyLength: 20,
   maxTotalChars: 2_000_000,
@@ -1029,7 +1049,7 @@ function checkPage(
     issues.push(issue(path, "not_an_object", "A page is { id, title, address, blocks }."));
     return undefined;
   }
-  onlyKeys(value, ["id", "title", "address", "blocks", "popup"], path, issues);
+  onlyKeys(value, ["id", "title", "address", "blocks", "popup", "layout"], path, issues);
   const id = value.id;
   if (!isRecordId(id)) {
     issues.push(issue([...path, "id"], "invalid_id", "A page's ID is a random UUID."));
@@ -1058,19 +1078,36 @@ function checkPage(
   });
   const popup =
     value.popup === undefined ? undefined : checkPopup(value.popup, [...path, "popup"], issues);
+  let layout: PageLayout | undefined;
+  if (value.layout !== undefined) {
+    if (list.length > 0) {
+      issues.push(
+        issue(
+          [...path, "blocks"],
+          "blocks_with_layout",
+          "A builder page keeps its widgets in its layout; its blocks list is empty.",
+        ),
+      );
+      return undefined;
+    }
+    layout = checkLayout(value.layout, [...path, "layout"], issues, checkBlock);
+    if (layout === undefined) return undefined;
+    blocks.push(...layoutBlocks(layout));
+  }
   if (blocks.filter((b) => b.type === "form").length > 1) {
     issues.push(issue([...path, "blocks"], "one_form", "A page holds at most one form."));
     return undefined;
   }
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
-  if (blocks.length !== list.length) return undefined;
+  if (layout === undefined && blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
   return Object.freeze({
     id,
     title,
     address,
-    blocks: Object.freeze(blocks),
+    blocks: layout === undefined ? Object.freeze(blocks) : Object.freeze([]),
     ...(popup === undefined ? {} : { popup }),
+    ...(layout === undefined ? {} : { layout }),
   });
 }
 
@@ -1168,16 +1205,16 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     if (issues.length > 0) return { ok: false, issues };
     // A link to a page must be to one of these pages; a placed global
     // block must be one of these global blocks.
-    const linksIn = (blocks: readonly SitePageBlock[], at: (string | number)[]) => {
+    const linksIn = (
+      blocks: readonly SitePageBlock[],
+      pathOf: (b: number) => (string | number)[],
+    ) => {
       blocks.forEach((block, b) => {
+        const at = pathOf(b);
         if (block.type === "global") {
           if (!globalIds.has(block.globalId)) {
             issues.push(
-              issue(
-                [...at, b, "globalId"],
-                "unknown_global",
-                "This site has no such global block.",
-              ),
+              issue([...at, "globalId"], "unknown_global", "This site has no such global block."),
             );
           }
           return;
@@ -1187,7 +1224,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
           if (item.link.type === "page" && !ids.has(item.link.pageId)) {
             issues.push(
               issue(
-                [...at, b, "items", i, "link", "pageId"],
+                [...at, "items", i, "link", "pageId"],
                 "unknown_page",
                 "This site has no such page.",
               ),
@@ -1197,7 +1234,8 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
       });
     };
     pages.forEach((page, p) => {
-      linksIn(page.blocks, ["pages", p, "blocks"]);
+      const paths = pageBlockPaths(page, ["pages", p]);
+      linksIn(pageBlocks(page), (b) => paths[b] ?? ["pages", p]);
       if (page.popup !== undefined && !globalIds.has(page.popup.globalId)) {
         issues.push(
           issue(
@@ -1209,7 +1247,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
       }
     });
     globals.forEach((global, g) => {
-      linksIn(global.blocks, ["globals", g, "blocks"]);
+      linksIn(global.blocks, (b) => ["globals", g, "blocks", b]);
     });
     if (issues.length > 0) return { ok: false, issues };
     const exhibits = checkExhibits(data.exhibits, ids, issues);
@@ -1296,7 +1334,7 @@ export function formsInGlobals(pages: SitePages): Issue[] {
 /** The IDs of the global blocks a page places, in order, each once. */
 export function placedGlobalIds(page: SitePage): readonly string[] {
   const ids = new Set<string>();
-  for (const block of page.blocks) if (block.type === "global") ids.add(block.globalId);
+  for (const block of pageBlocks(page)) if (block.type === "global") ids.add(block.globalId);
   if (page.popup !== undefined) ids.add(page.popup.globalId);
   return [...ids];
 }
@@ -1326,7 +1364,7 @@ function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
  */
 export function pageRecordIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
-  for (const page of pages.pages) recordIdsIn(page.blocks, ids);
+  for (const page of pages.pages) recordIdsIn(pageBlocks(page), ids);
   for (const global of pages.globals ?? []) recordIdsIn(global.blocks, ids);
   return [...ids];
 }
@@ -1335,7 +1373,7 @@ export function pageRecordIds(pages: SitePages): readonly string[] {
 export function pageMediaIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
   for (const page of pages.pages) {
-    for (const block of page.blocks) if (block.type === "media") ids.add(block.mediaId);
+    for (const block of pageBlocks(page)) if (block.type === "media") ids.add(block.mediaId);
   }
   return [...ids];
 }
@@ -1376,14 +1414,17 @@ export function legalPagesAmong(addresses: Iterable<string>): readonly LegalPage
 export function pageForm(
   page: SitePage,
 ): Extract<PageBlock, { readonly type: "form" }> | undefined {
-  for (const block of page.blocks) if (block.type === "form") return block;
+  for (const block of pageBlocks(page)) if (block.type === "form") return block;
   return undefined;
 }
 
 /** The page IDs the pages' and global blocks' links blocks link to (each must be one of the site's pages). */
 export function pageLinkIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
-  const blockLists = [...pages.pages, ...(pages.globals ?? [])].map((p) => p.blocks);
+  const blockLists = [
+    ...pages.pages.map((p) => pageBlocks(p)),
+    ...(pages.globals ?? []).map((g) => g.blocks),
+  ];
   for (const blocks of blockLists) {
     for (const block of blocks) {
       if (block.type !== "links") continue;
