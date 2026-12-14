@@ -146,6 +146,72 @@ describe("where a request goes", () => {
     expect(routePathSite(p, "/archives/", {})).toMatchObject({ kind: "site", url: "/" });
   });
 
+  it("gives a site only its own site cookies, by their plain names (S-413, D-423)", () => {
+    const cookie = [
+      "__Host-oculus_session=staff",
+      "__Host-oculus_visitor=planted",
+      "__Host-oculus_visitor-archives=mine",
+      "__Host-oculus_visitor-cemetery-walk=theirs",
+      "__Host-oculus_editor-cemetery-walk=bar",
+      "__Host-oculus_editor-archives=mybar",
+      "other=1",
+    ].join("; ");
+    const archives = routePathSite(p, "/archives/", { cookie });
+    expect(archives).toMatchObject({
+      kind: "site",
+      headers: {
+        cookie:
+          "__Host-oculus_session=staff; __Host-oculus_visitor=mine; __Host-oculus_editor=mybar; other=1",
+      },
+    });
+    const cemetery = routePathSite(p, "/cemetery-walk/", { cookie });
+    expect(cemetery).toMatchObject({
+      kind: "site",
+      headers: {
+        cookie:
+          "__Host-oculus_session=staff; __Host-oculus_visitor=theirs; __Host-oculus_editor=bar; other=1",
+      },
+    });
+    // Only other sites' cookies: none left, and no Cookie header at all.
+    const none = routePathSite(p, "/archives/", { cookie: "__Host-oculus_popups-cemetery-walk=x" });
+    expect(none.kind === "site" && "cookie" in none.headers).toBe(false);
+    // The admin's own requests are left alone.
+    expect(routePathSite(p, "/api/me", { cookie })).toEqual({ kind: "other" });
+  });
+
+  it("names a site's cookies by the site in its answers, both setting and clearing (S-413)", () => {
+    const [archives] = p.sites;
+    const answer = rewriteAnswer(p, archives, {
+      status: 303,
+      headers: {
+        "set-cookie": [
+          "__Host-oculus_visitor=tok; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-oculus_editor=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-oculus_session=s; Path=/; Secure; HttpOnly; SameSite=Lax",
+        ],
+      },
+      body: Buffer.alloc(0),
+    });
+    expect(answer.headers["set-cookie"]).toEqual([
+      "__Host-oculus_visitor-archives=tok; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=Lax",
+      "__Host-oculus_editor-archives=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax",
+      "__Host-oculus_session=s; Path=/; Secure; HttpOnly; SameSite=Lax",
+    ]);
+    const one = rewriteAnswer(p, archives, {
+      status: 200,
+      headers: { "set-cookie": "__Host-oculus_search_view=research; Path=/" },
+      body: Buffer.alloc(0),
+    });
+    expect(one.headers["set-cookie"]).toBe("__Host-oculus_search_view-archives=research; Path=/");
+    // The admin's answers keep their names.
+    const admin = rewriteAnswer(p, undefined, {
+      status: 200,
+      headers: { "set-cookie": "__Host-oculus_visitor=x; Path=/" },
+      body: Buffer.alloc(0),
+    });
+    expect(admin.headers["set-cookie"]).toBe("__Host-oculus_visitor=x; Path=/");
+  });
+
   it("leaves an Origin from anywhere else alone, so the server's own check refuses it", () => {
     const route = routePathSite(p, "/archives/site/unlock", { origin: "https://evil.example" });
     expect(route).toMatchObject({ kind: "site", headers: { origin: "https://evil.example" } });

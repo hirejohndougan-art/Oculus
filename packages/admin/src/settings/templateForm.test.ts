@@ -148,10 +148,27 @@ describe("the template form's new kinds (T-192b, D-335)", () => {
     expect(fieldFromDraft({ ...read, kind: "text" })).not.toHaveProperty("max");
   });
 
-  it("never makes money, email or phone public", () => {
+  it("makes money, email or phone public only when the field opts in (S-296)", () => {
     for (const kind of ["money", "email", "phone"] as const) {
       expect(fieldFromDraft({ ...base, kind, visibility: "public" }).visibility).toBe("staff");
+      expect(fieldFromDraft({ ...base, kind, visibility: "public" })).not.toHaveProperty(
+        "publicOptIn",
+      );
+      const opted = fieldFromDraft({ ...base, kind, visibility: "public", publicOptIn: true });
+      expect(opted).toMatchObject({ visibility: "public", publicOptIn: true });
+      expect(fieldDraft({ ...opted, required: false, repeatable: false }).publicOptIn).toBe(true);
     }
+    // Never sent for another kind, and dropped when the kind changes.
+    expect(
+      fieldFromDraft({ ...base, kind: "text", visibility: "public", publicOptIn: true }),
+    ).not.toHaveProperty("publicOptIn");
+    expect(
+      fieldFromDraft({
+        ...base,
+        kind: "text",
+        base: { publicOptIn: true },
+      }),
+    ).not.toHaveProperty("publicOptIn");
     expect(fieldFromDraft({ ...base, kind: "yes_no", visibility: "public" }).visibility).toBe(
       "public",
     );

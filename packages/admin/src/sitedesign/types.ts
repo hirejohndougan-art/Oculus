@@ -452,6 +452,8 @@ export interface SiteDesignDraft {
   readonly headerFooter?: HeaderFooterDraftView | null;
   /** The field toggles (T-082); absent from a server before T-082a. */
   readonly fieldDisplay?: FieldDisplayDraftView | null;
+  /** The drafts' version (S-413, D-423): publish and discard send it as If-Match. */
+  readonly tag?: string;
 }
 
 /** The fields a site's public pages leave out (T-082, D-164): template key → field keys. */

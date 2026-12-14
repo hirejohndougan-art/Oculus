@@ -223,6 +223,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   collection_events: ["INSERT"],
   // Collection assessments (T-134, D-405): only ever added.
   collection_assessments: ["INSERT"],
+  // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
+  conservation_treatments: ["INSERT"],
+  // Object valuations (T-170b, D-467): only ever added.
+  object_valuations: ["INSERT"],
+  // Insurance policies (T-170c1, D-468): each save a new version, only ever added.
+  insurance_policies: ["INSERT"],
   // A recording's captions, subtitles, descriptions and chapters (T-141c,
   // D-363): saved, replaced and removed by staff who may edit the asset.
   recording_tracks: ["INSERT", "UPDATE", "DELETE"],
@@ -947,6 +953,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_page_texts(uuid, uuid, uuid, integer)",
   // T-132c (D-404): the hidden digital asset that stands for a public record.
   "public.public_hidden_asset_for(uuid, uuid, uuid)",
+  // A page of cards at once (S-416, 0445).
+  "public.public_hidden_assets_for(uuid, uuid, uuid[])",
   // T-080a (D-147): a site's name, theme and logo for its public pages.
   "public.public_site_look(uuid, uuid)",
   // T-084d3 (D-161): one of a site's own pages, at its address.

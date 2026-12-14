@@ -106,6 +106,13 @@ export interface Share {
   readonly offeredAt: string;
   readonly decidedAt: string | null;
   readonly endedAt: string | null;
+  /**
+   * The offer acknowledged that the item (and its scans) will be shown
+   * publicly on the second site even while its home site is locked or
+   * restricted (S-271, D-424, 0444); without it, it shows there only while
+   * its home site is open.
+   */
+  readonly shownWhileLocked: boolean;
 }
 
 interface ShareRow {
@@ -119,6 +126,7 @@ interface ShareRow {
   offered_at: string;
   decided_at: string | null;
   ended_at: string | null;
+  shown_while_locked: boolean;
 }
 
 const COLUMNS = sql`
@@ -127,7 +135,8 @@ const COLUMNS = sql`
   state, offered_by::text AS offered_by,
   to_char(offered_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS offered_at,
   to_char(decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS decided_at,
-  to_char(ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ended_at`;
+  to_char(ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ended_at,
+  shown_while_locked`;
 
 function toShare(row: ShareRow): Share {
   return Object.freeze({
@@ -141,6 +150,7 @@ function toShare(row: ShareRow): Share {
     offeredAt: row.offered_at,
     decidedAt: row.decided_at,
     endedAt: row.ended_at,
+    shownWhileLocked: row.shown_while_locked,
   });
 }
 
@@ -166,14 +176,17 @@ export async function insertShare(
     readonly targetOrganizationId: OrganizationId;
     readonly targetSiteId: SiteId;
     readonly offeredBy: UserId;
+    /** The offerer's acknowledgement (S-271, D-424); false when left out. */
+    readonly shownWhileLocked?: boolean;
   },
 ): Promise<Share | undefined> {
   const [row] = await tx.rows<ShareRow>(sql`
     INSERT INTO public.record_shares
-      (id, organization_id, record_id, target_organization_id, target_site_id, offered_by)
+      (id, organization_id, record_id, target_organization_id, target_site_id, offered_by,
+       shown_while_locked)
     VALUES (${share.id}::uuid, ${share.organizationId}::uuid, ${share.recordId}::uuid,
             ${share.targetOrganizationId}::uuid, ${share.targetSiteId}::uuid,
-            ${share.offeredBy}::uuid)
+            ${share.offeredBy}::uuid, ${share.shownWhileLocked === true})
     ON CONFLICT (organization_id, record_id, target_organization_id, target_site_id)
       WHERE state IN ('offered', 'accepted') DO NOTHING
     RETURNING ${COLUMNS}`);

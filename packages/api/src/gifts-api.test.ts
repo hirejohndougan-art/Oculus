@@ -137,14 +137,16 @@ describe("the gift routes (T-142c)", () => {
         })
       ).status,
     ).toBe(403);
+    // A site manager holds finances.edit on its sites by default (S-302, D-462:
+    // John's answer C), so it may make a fund there.
     expect(
       (
         await call("POST", "/api/gift-funds", "manager", {
-          key: "general",
-          fund: { label: "General" },
+          key: "building",
+          fund: { label: "Building" },
         })
       ).status,
-    ).toBe(403);
+    ).toBe(201);
     const made = await call("POST", "/api/gift-funds", "treasurer", {
       key: "general",
       fund: { label: "General" },
