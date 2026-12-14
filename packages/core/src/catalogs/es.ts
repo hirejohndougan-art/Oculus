@@ -27,6 +27,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.pager.older": "Más antiguas",
   "public.search.label": "Buscar en la colección",
   "public.search.submit": "Buscar",
+  "public.unit_search.label": "Buscar en esta colección",
   "public.search.placeholder": "Nombres, lugares, temas, números de identificación",
   "public.search.type": "Tipo",
   "public.search.all_types": "Todos los tipos",

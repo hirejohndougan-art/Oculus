@@ -15,11 +15,13 @@ import {
   grantPublicReaderRole,
   insertTemplateVersion,
   openDatabase,
+  publicTermCountsForStaff,
   queueScan,
   recordScanResult,
   releaseQuarantine,
   sql,
   writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -792,6 +794,37 @@ describe("an archival unit's contents", () => {
     // A file has no contents section.
     const file = await get(`/records/${ids.f1 ?? ""}`, BROWSER);
     expect(file.body).not.toContain("item-contents");
+  });
+
+  it("searches within one collection: every public record below a unit, from its page (S-433)", async () => {
+    const counted = await publicTermCountsForStaff(w.db, w.a, w.a1, {
+      baseUrl: `${PUBLIC}/records/`,
+      terms: ["subject"],
+    });
+    if (!counted.ok) throw new Error("not counted");
+    // The file two levels down holds the fonds and its series as collections;
+    // the unpublished series lends nothing to the file under it.
+    expect(counted.value.searchDocuments.get(ids.f1 ?? "")?.collections).toEqual([
+      "Invented series A",
+      "Invented family fonds",
+    ]);
+    expect(counted.value.searchDocuments.get(ids.f2 ?? "")?.collections).toEqual([
+      "Invented family fonds",
+    ]);
+    await writePublicSearchDocuments(w.db, w.a, w.a1, counted.value.searchDocuments);
+    // The fonds's page: a search box narrowed to it.
+    const page = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    expect(page.body).toContain('class="page-search unit-search"');
+    expect(page.body).toContain("Search this collection");
+    expect(page.body).toContain('name="collection" value="Invented family fonds"');
+    // Its search finds what is below it, and nothing unpublished.
+    const found = await get("/search?q=&collection=Invented+family+fonds", BROWSER);
+    expect(found.statusCode).toBe(200);
+    expect(found.body).toContain("Invented series A");
+    expect(found.body).toContain("Invented file A1");
+    expect(found.body).not.toContain("Invented secret series");
+    // A file's page has no contents, so no box.
+    expect((await get(`/records/${ids.f1 ?? ""}`, BROWSER)).body).not.toContain("unit-search");
   });
 
   it("answers nothing through the reader for a unit that isn't public here", async () => {

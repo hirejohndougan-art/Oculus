@@ -2531,7 +2531,29 @@ function treeHtml(look: Look, parts: readonly ContentsPart[]): SafeHtml {
 }
 
 /** The contents section of an archival unit's page. */
-function contentsHtml(look: Look, recordId: string, contents: UnitContents): SafeHtml {
+/**
+ * "Search this collection" (S-433): the site's search, narrowed to the
+ * unit by its public title, which the search index holds as a collection
+ * of every record the site shows below it. Nothing for a title the search
+ * wouldn't take as a collection.
+ */
+function unitSearchHtml(look: Look, collection: string | undefined): SafeHtml | "" {
+  if (!isFacetValue(collection)) return "";
+  return html`<form class="page-search unit-search" action="/search" method="get" role="search">
+    <label for="unit-search">${pt(look.language, "public.unit_search.label")}</label>
+    <input id="unit-search" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
+    <input type="hidden" name="collection" value="${collection}" />
+    <button type="submit">${pt(look.language, "public.search.submit")}</button>
+  </form>`;
+}
+
+function contentsHtml(
+  look: Look,
+  recordId: string,
+  contents: UnitContents,
+  /** The unit's public title, for "Search this collection" (S-433). */
+  collection?: string,
+): SafeHtml {
   if (contents.parts.length === 0 && !contents.previous) return html``;
   const listClass = look.layouts.collection === "grid" ? "contents grid" : "contents";
   const body =
@@ -2565,7 +2587,7 @@ function contentsHtml(look: Look, recordId: string, contents: UnitContents): Saf
           }`;
   return html`<section class="panel" aria-labelledby="item-contents">
     <h2 id="item-contents">${contents.kind === "tree" ? "Finding aid" : "Contents"}</h2>
-    ${body}
+    ${unitSearchHtml(look, collection)} ${body}
   </section>`;
 }
 
@@ -2750,7 +2772,7 @@ export function itemPage(
           ${itemAside(dc, contact)}
         </div>
         ${pageTextsHtml(view)}
-        ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
+        ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents, titles[0])}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
         ${
           view.files.some((f) => f.image !== undefined)
