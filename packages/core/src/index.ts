@@ -1559,7 +1559,13 @@ export {
 } from "./record-sets.js";
 export type { RecordSetContents } from "./record-sets.js";
 // A library catalogue for books (T-149, D-472); the MARC copy is in `@oculus/core/marc`.
-export { isbn13To10, normalizeIsbn } from "./library-books.js";
+export {
+  MAX_SPINE_LINES,
+  bookCallNumber,
+  callNumberLines,
+  isbn13To10,
+  normalizeIsbn,
+} from "./library-books.js";
 export {
   BOOK_LOOKUP_HOST,
   MAX_BOOK_REPLY_BYTES,

@@ -75,6 +75,8 @@ import {
   type StorageLocation,
   type StorageMove,
   type Whereabouts,
+  bookCallNumber,
+  callNumberLines,
 } from "@oculus/core";
 import {
   insertStorageMove,
@@ -172,7 +174,7 @@ export interface StorageLabelSheet {
   readonly withoutQr: number;
 }
 
-const LABEL_KEYS = ["stock", "start", "locationIds", "recordIds", "qr"];
+const LABEL_KEYS = ["stock", "start", "locationIds", "recordIds", "qr", "book"];
 
 /** A record's public address on its site's origin, or null when the site has none. */
 export function publicRecordAddress(origin: string | null, recordId: string): string | null {
@@ -254,6 +256,9 @@ export interface StorageOperations {
    * whole-catalog grant on any site, as reading storage does; every record
    * must be one whose home site's whole catalog the person may view (one
    * they can't see answers like a missing one). At most MAX_LABELS labels.
+   * `book: "spine"` (T-149d) prints each record's call number on its own
+   * lines (local, else LC, else Dewey; the ID number when it has none);
+   * `book: "pocket"` the call number, title, first author and copy.
    */
   storageLabels(
     context: unknown,
@@ -1223,11 +1228,17 @@ export function storageOperations(run: Runner): StorageOperations {
         if (wantsQr !== undefined && typeof wantsQr !== "boolean") {
           return refusal(["qr"], "invalid_request", "qr is true or false.");
         }
+        // Books' spine or pocket labels instead of a record's usual one (T-149d).
+        const book = own(input, "book");
+        if (book !== undefined && book !== "spine" && book !== "pocket") {
+          return refusal(["book"], "invalid_request", "book is spine or pocket.");
+        }
         const labels: {
           heading: string;
           lines: string[];
           barcode: string | null;
           qr?: string | null;
+          spine?: string[];
         }[] = [];
         for (const locationId of locationIds) {
           const location = isLocationId(locationId)
@@ -1261,8 +1272,10 @@ export function storageOperations(run: Runner): StorageOperations {
             site_id: string | null;
             title: string | null;
             identifier: string | null;
+            fields: Record<string, unknown> | null;
           }>(sql`
             SELECT r.id::text AS id, r.site_id::text AS site_id, r.title,
+                   CASE WHEN ${book !== undefined}::boolean THEN r.fields END AS fields,
                    (SELECT i.value FROM public.record_identifiers i
                     WHERE i.organization_id = r.organization_id AND i.record_id = r.id
                       AND i.is_primary
@@ -1300,6 +1313,34 @@ export function storageOperations(run: Runner): StorageOperations {
             const place = parts.filter((x): x is string => x !== null && x !== "").join(" · ");
             const title = row.title ?? "";
             const number = row.identifier ?? "";
+            if (book !== undefined) {
+              const fields = row.fields ?? {};
+              const call = bookCallNumber(fields);
+              const callLines = call === undefined ? [] : callNumberLines(call.value, call.scheme);
+              if (book === "spine") {
+                // No call number yet: the ID number (or title), so no label is blank.
+                labels.push({
+                  heading: "",
+                  lines: [],
+                  barcode: null,
+                  spine: callLines.length > 0 ? callLines : [number !== "" ? number : title],
+                });
+                continue;
+              }
+              const authors = fields.authors;
+              const author = Array.isArray(authors)
+                ? authors.find((a): a is string => typeof a === "string" && a.trim() !== "")
+                : typeof authors === "string"
+                  ? authors
+                  : undefined;
+              const copy = typeof fields.copy_number === "string" ? fields.copy_number : "";
+              labels.push({
+                heading: callLines.length > 0 ? callLines.join(" ") : title,
+                lines: [callLines.length > 0 ? title : "", author ?? "", copy],
+                barcode: number !== "" ? number : null,
+              });
+              continue;
+            }
             labels.push({
               heading: number !== "" ? number : title,
               lines: [number !== "" ? title : "", place],

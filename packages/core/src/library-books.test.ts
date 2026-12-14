@@ -2,7 +2,14 @@
 // ISBN-13, and a MARC record copied into the library-book template. The
 // records here are invented.
 import { describe, expect, it } from "vitest";
-import { bookFromMarc, isbn13To10, normalizeIsbn, planBookImport } from "./library-books.js";
+import {
+  bookCallNumber,
+  bookFromMarc,
+  callNumberLines,
+  isbn13To10,
+  normalizeIsbn,
+  planBookImport,
+} from "./library-books.js";
 import { readMarcRecords } from "./marc-read.js";
 import { writeMarc21 } from "./marc-export.js";
 import { LIBRARY_BOOK_PRESET, templateFromPreset } from "./presets.js";
@@ -160,5 +167,51 @@ describe("readMarcRecords and planBookImport (T-149c)", () => {
     const read = readMarcRecords(two);
     expect(read.ok && read.value.map((r) => r.ok)).toEqual([true, true, false]);
     expect(readMarcRecords(new Uint8Array()).ok).toBe(false);
+  });
+});
+
+describe("call numbers on spine labels (T-149d)", () => {
+  it("splits an LC number into class letters, number, cutters and the rest", () => {
+    expect(callNumberLines("F394.G2 S65 1998", "lc")).toEqual(["F", "394", ".G2", "S65", "1998"]);
+    expect(callNumberLines("QA76.73.J38 B4 2005", "lc")).toEqual([
+      "QA",
+      "76.73",
+      ".J38",
+      "B4",
+      "2005",
+    ]);
+    expect(callNumberLines("PS3545.I345G2", "lc")).toEqual(["PS", "3545", ".I345", "G2"]);
+  });
+
+  it("splits Dewey and local numbers at their spaces, and keeps at most six lines", () => {
+    expect(callNumberLines("976.4139 SMI", "dewey")).toEqual(["976.4139", "SMI"]);
+    expect(callNumberLines(" Ref  TX  1  2  3  4  5 ", "local")).toEqual([
+      "Ref",
+      "TX",
+      "1",
+      "2",
+      "3",
+      "4 5",
+    ]);
+    expect(callNumberLines("", "lc")).toEqual([]);
+    expect(callNumberLines(undefined, "lc")).toEqual([]);
+    // An LC-looking value that isn't one is split at its spaces.
+    expect(callNumberLines("Local 12", "lc")).toEqual(["Local", "12"]);
+  });
+
+  it("takes the local number first, then LC, then Dewey", () => {
+    expect(bookCallNumber({ lc_call_number: "F394", dewey_number: "976" })).toEqual({
+      value: "F394",
+      scheme: "lc",
+    });
+    expect(bookCallNumber({ local_call_number: ["", "Ref 1"], lc_call_number: "F394" })).toEqual({
+      value: "Ref 1",
+      scheme: "local",
+    });
+    expect(bookCallNumber({ dewey_number: " 976.4 " })).toEqual({
+      value: "976.4",
+      scheme: "dewey",
+    });
+    expect(bookCallNumber({})).toBeUndefined();
   });
 });

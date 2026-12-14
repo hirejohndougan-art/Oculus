@@ -792,4 +792,10 @@ export const EN: MessageCatalog = Object.freeze({
   "books.import_row_made": "Record {n}: made",
   "books.import_row_failed": "Record {n}: not made. {why}",
   "books.import_too_big": "The file is larger than 4 MB. Split it into smaller files.",
+  // Books' spine and pocket labels (T-149d).
+  "labels.kind": "Kind of label",
+  "labels.kind_usual": "ID number, title and place",
+  "labels.kind_spine": "Spine labels: the call number, line by line",
+  "labels.kind_pocket": "Pocket labels: call number, title, author and copy",
+  "labels.set_title": "Print labels for this set's records",
 });

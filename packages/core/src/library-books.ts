@@ -433,3 +433,64 @@ export function bookResults(answer: unknown): readonly BookResult[] {
   }
   return Object.freeze(out);
 }
+
+// ---------------------------------------------------------------------------
+// Spine labels (T-149d, D-477)
+
+/** The most lines a spine label prints. */
+export const MAX_SPINE_LINES = 6;
+
+/**
+ * A call number split onto lines as libraries print them on a spine
+ * (T-149d): LC ("F394.G2 S65 1998") as its class letters, class number,
+ * each cutter and the rest ("F", "394", ".G2", "S65", "1998"); Dewey and
+ * local numbers at their spaces ("976.4139 SMI" as "976.4139", "SMI"). At
+ * most `MAX_SPINE_LINES`, the last holding whatever is left. Empty when
+ * there is no number.
+ */
+export function callNumberLines(value: unknown, scheme: "lc" | "dewey" | "local"): string[] {
+  if (typeof value !== "string") return [];
+  const text = value.replace(CONTROL, "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (text === "") return [];
+  let parts: string[];
+  const lc = scheme === "lc" ? /^([A-Z]{1,3})\s*(\d+(?:\.\d+)?)\s*(.*)$/.exec(text) : null;
+  if (lc !== null) {
+    const rest = (lc[3] ?? "")
+      .split(" ")
+      .filter(Boolean)
+      // A cutter run on to the one before it (".G2S65") starts a line of its own.
+      .flatMap((token) => token.split(/(?<=\d)(?=\.?[A-Z]\d)/));
+    parts = [lc[1] ?? "", lc[2] ?? "", ...rest];
+  } else {
+    parts = text.split(" ");
+  }
+  parts = parts.filter((p) => p !== "");
+  if (parts.length > MAX_SPINE_LINES) {
+    parts = [...parts.slice(0, MAX_SPINE_LINES - 1), parts.slice(MAX_SPINE_LINES - 1).join(" ")];
+  }
+  return parts;
+}
+
+/**
+ * A book's call number and the scheme it is in (T-149d): the local number
+ * when there is one (a library that shelves by neither), else LC, else
+ * Dewey; undefined when the record holds none.
+ */
+export function bookCallNumber(
+  fields: Readonly<Record<string, unknown>>,
+): { readonly value: string; readonly scheme: "lc" | "dewey" | "local" } | undefined {
+  const first = (key: string): string | undefined => {
+    const v = fields[key];
+    const s: unknown = Array.isArray(v)
+      ? (v as unknown[]).find((x) => typeof x === "string" && x.trim() !== "")
+      : v;
+    return typeof s === "string" && s.trim() !== "" ? s.trim() : undefined;
+  };
+  const local = first("local_call_number");
+  if (local !== undefined) return { value: local, scheme: "local" };
+  const lc = first("lc_call_number");
+  if (lc !== undefined) return { value: lc, scheme: "lc" };
+  const dewey = first("dewey_number");
+  if (dewey !== undefined) return { value: dewey, scheme: "dewey" };
+  return undefined;
+}
