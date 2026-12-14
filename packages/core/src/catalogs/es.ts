@@ -6,8 +6,11 @@
  * here shows in English; `catalogProblems(EN, ES)` checks the arguments.
  */
 import type { MessageCatalog } from "../messages.js";
+import { ES_ADMIN } from "./es-admin.js";
 
 export const ES: MessageCatalog = Object.freeze({
+  // The admin's words, by screen (T-139b).
+  ...ES_ADMIN,
   // The public pages' words (T-139c).
   "public.in_person": "Disponible para consulta en persona",
   "public.menu": "Menú",

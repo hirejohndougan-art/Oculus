@@ -14,6 +14,15 @@ describe("the Spanish draft catalog (T-139c)", () => {
     expect(missing).toEqual([]);
   });
 
+  it("has Spanish for the admin's frame, people and reading room screens (T-139b)", () => {
+    for (const area of ["frame", "people", "readingroom", "idle"]) {
+      const english = Object.keys(EN).filter((key) => key.startsWith(`admin.${area}.`));
+      const spanish = english.filter((key) => key in ES);
+      expect(spanish.length).toBeGreaterThan(english.length / 2);
+    }
+    expect(translate("admin.people.roles.yes", "es", ES, EN)).toBe("Sí");
+  });
+
   it("is marked as awaiting a fluent speaker's review", () => {
     expect(TRANSLATED_LANGUAGES).toContain("es");
     expect(LANGUAGES_AWAITING_REVIEW).toContain("es");
