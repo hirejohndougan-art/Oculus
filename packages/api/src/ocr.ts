@@ -14,6 +14,11 @@
  *
  * `OCULUS_TESSERACT` names the command by its full path when it isn't on
  * the PATH; `OCULUS_OCR=off` turns reading by machine off.
+ *
+ * Where the host has no command (shared hosting), the built-in engine
+ * (ocr-wasm.ts, T-117c, D-438) reads the page instead: `findOcrEngine` and
+ * `readPage` choose. `OCULUS_OCR_ENGINE` (`auto`, the default; `command`;
+ * `built-in`) chooses for the host.
  */
 import { execFile } from "node:child_process";
 import { isAbsolute } from "node:path";
@@ -114,6 +119,67 @@ export interface TesseractFound {
   readonly version: string;
   readonly major: number;
   readonly languages: readonly string[];
+  /** The command (the default), or the built-in WebAssembly engine (T-117c). */
+  readonly engine?: "command" | "wasm";
+  /** What a page read by it records as its engine (default `tesseract <version>`). */
+  readonly engineName?: string;
+}
+
+/** Which engine reads pages: `OCULUS_OCR_ENGINE`. */
+export function ocrEngineSetting(env: Env): "auto" | "command" | "wasm" {
+  const raw = env.OCULUS_OCR_ENGINE?.trim().toLowerCase();
+  if (raw === undefined || raw === "" || raw === "auto") return "auto";
+  if (raw === "command") return "command";
+  if (raw === "built-in" || raw === "builtin" || raw === "wasm") return "wasm";
+  throw new OcrSettingError("OCULUS_OCR_ENGINE is auto, command or built-in.");
+}
+
+/**
+ * The engine that reads pages here (T-117c, D-438): the `tesseract`
+ * command when the host has a usable one (4 or later), else the built-in
+ * WebAssembly engine; undefined when `OCULUS_OCR=off`. `OCULUS_OCR_ENGINE`
+ * can name one. Rejects when none can read (the command's reason first).
+ */
+export async function findOcrEngine(
+  env: Env,
+  options: { readonly findWasm?: (env: Env) => Promise<TesseractFound> } = {},
+): Promise<TesseractFound | undefined> {
+  if (tesseractCommand(env) === undefined) return undefined;
+  const setting = ocrEngineSetting(env);
+  const findWasm =
+    options.findWasm ?? (async (e: Env) => (await import("./ocr-wasm.js")).findWasmTesseract(e));
+  if (setting === "wasm") return findWasm(env);
+  if (setting === "command") return findTesseract(env);
+  let commandError: unknown;
+  try {
+    const found = await findTesseract(env);
+    if (found !== undefined && found.major >= MIN_TESSERACT_MAJOR) return found;
+  } catch (error) {
+    // A setting that is wrong is said, not worked around.
+    if (error instanceof OcrSettingError) throw error;
+    commandError = error;
+  }
+  try {
+    return await findWasm(env);
+  } catch (error) {
+    if (error instanceof OcrSettingError) throw error;
+    throw commandError ?? error;
+  }
+}
+
+/** Reads a page with the engine `findOcrEngine` found (the command when not said). */
+export async function readPage(
+  env: Env,
+  path: string,
+  languages: string,
+  options: { readonly engine?: "command" | "wasm"; readonly timeoutMs?: number } = {},
+): Promise<OcrResult> {
+  const limit = options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs };
+  if (options.engine === "wasm") {
+    const { readPageImageWasm } = await import("./ocr-wasm.js");
+    return readPageImageWasm(env, path, languages, limit);
+  }
+  return readPageImage(env, path, languages, limit);
 }
 
 /** Reads `--version` and `--list-langs`; rejects when the command isn't there or can't run. */
@@ -153,7 +219,7 @@ export interface OcrPage {
 
 export type OcrResult =
   | { readonly ok: true; readonly pages: readonly OcrPage[] }
-  | { readonly ok: false; readonly code: "timeout" | "failed" | "unreadable" };
+  | { readonly ok: false; readonly code: "timeout" | "failed" | "unreadable" | "too_large" };
 
 /**
  * Reads the page image at `path` (a file of Oculus's own) in `languages`

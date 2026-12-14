@@ -31,6 +31,7 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { makeGif, pngOf } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { LEDGER } from "./ocr.fixtures.js";
 import { findTesseract, pagesFromTsv, readPageImage, type OcrResult } from "./ocr.js";
 import { readWantedTexts } from "./ocr-pass.js";
 import { DEFAULT_LOOK, itemPage } from "./public-pages.js";
@@ -47,11 +48,6 @@ import {
 } from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
-/** An invented typed line, "Invented ferry ledger 1921", as a 1-bit PNG. */
-const LEDGER = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAggAAABGAQAAAACBSlH7AAAC3ElEQVR42u2XsW4bRxCGvz0uwitkceHKCGhnizxAgjQuDGiLFHkM5xHSuoiGaZJOalJHj+HCxRlwwc55gAA5WQSiyjnRBrRUjjsp7kiJ5FmJqSoIt+DOkjv//rM78+/SKHdsGTuEHcIOYYfwP0PQwMvlYAIw+3gOxS0eG79pfairLR3oYDk4U1WNy2E8jD0tB1pdT1/lMGl79yEC58TESeTXrXey5N0lRy9uhvKRCIGJFedVtkXQPUDZTw/+DUKiWveHLxhneHi6gqBfulccn/rpSB7KSGaW+Zu51a+mP4cZaMapY/S5ZnwqhPY416KookdOzpEClZNzgPdzKoQIVyonqHClEjGtZ28to/74DdzRCz0oz74/qM7e0nt0EeVPfYaBWBdHz9NBGevisvE3xUZO5imB84QKgtgcyCwOKQGT4TxBTEa+cJquIzjnVH1ChFri2AITCjBMYcrv3tUSppQ3sqKjLnxwAIbQ0MrwBgBrIAdvTZOpjxPYdQRPnwQGiHB8XT4VUJICs+t163qtuFoOKXSlhEw2v3t0BT91VvdoAKDmCQAX2WLNmalW+oFD3SaClSYIrmP0TUw3CrXp9/ZIvoNDLYcJwGjjNdACCGPoa8Nm0fcq6nBHnQxRNhGyblkbdijNceKiSydny0QbV6mV20UB+SIqZbMzALzpQDBlVlQAfQpZ5E3LQzPIYdg+fh8jr7o4ZEsrj3WrRrDvAXxZIcWSQ72aDgu/ypRlc6zyJALDupWUtJ9MVdpC9ltWw9lqOiwQhG+/BuY/jNzD+8C9XBoi+qMN332TvfR925zhvfvpNOtAsIQHgDM8dRbIewA5OGskOEOwrbrkdkM821Y3H+9UD1VVf2nuF1V9rXPVyzN93U5cv6DMbf8vZv3WuPpkMrzb3a1Mtrv9zZ3fD3FhWBl/eJnb9sHWrTG3n5VbcVgeXA//z5O62vOl9ZfdLorde3KHsEP4DyP8DVaPaMO9V/pnAAAAAElFTkSuQmCC",
-  "base64",
-);
 
 let w: World;
 let reader: Database;
@@ -490,6 +486,24 @@ describe("page images wanting their text (T-117b)", () => {
     expect((await pageRow(second))?.text).toBe("Second invented page");
     await onlyNotes();
   });
+
+  it("reads with the built-in engine where the host has no command (T-117c)", async () => {
+    const record = await makeAs(w, w.a, w.a1, assetDraft("An invented ferry ledger, copy"));
+    const file = await upload(record, LEDGER, "ledger copy.png");
+    await onlyNotes(file);
+    const done = await readWantedTexts({
+      db: w.db,
+      store,
+      env: { OCULUS_OCR_ENGINE: "built-in" },
+      tempRoot,
+    });
+    expect(done).toMatchObject({ read: 1, available: true });
+    const row = await pageRow(file);
+    expect(row?.engine).toMatch(/^tesseract\.js-core \d/);
+    expect(row?.text.toLowerCase()).toContain("ferry ledger");
+    expect(row).toMatchObject({ source: "machine", languages: "eng", public: false });
+    expect(await note(file)).toBeUndefined();
+  }, 60_000);
 
   it("keeps each site's OCR languages, set only by people who manage the site", async () => {
     const url = `/api/sites/${w.a1}/ocr-languages`;

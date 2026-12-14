@@ -1037,12 +1037,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 env,
                 signal: stop.signal,
                 engine: {
-                  read: ocr.readPageImage,
+                  read: ocr.readPage,
+                  // The command, else the built-in engine (T-117c, D-438).
                   find: (e) => {
                     if (known === undefined || Date.now() - known.at > OCR_FIND_EVERY_MS) {
-                      known = { at: Date.now(), found: ocr.findTesseract(e) };
+                      known = { at: Date.now(), found: ocr.findOcrEngine(e) };
                     }
-                    return known.found as ReturnType<typeof ocr.findTesseract>;
+                    return known.found as ReturnType<typeof ocr.findOcrEngine>;
                   },
                 },
               });

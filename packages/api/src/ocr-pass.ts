@@ -25,8 +25,9 @@
  * One page at a time, one thread (`OMP_THREAD_LIMIT=1`); the page is copied
  * to a private temporary folder (0700, the file 0600) for the command and
  * deleted after. Only JPEG, PNG and WebP page images are read here: GIFs
- * and multi-page TIFFs (S-414) and PDFs (T-117f) wait for their own builds,
- * and hosts with no command for the WebAssembly engine (T-117c). Files a
+ * and multi-page TIFFs (S-414) and PDFs (T-117f) wait for their own builds.
+ * A host with no command reads with the built-in WebAssembly engine
+ * (T-117c, D-438: ocr-wasm.ts, a worker thread with time and memory caps). Files a
  * virus scan hasn't found clean (pending, failed, infected, released) are
  * never handed to the decoders (`wantedFileTexts`).
  */
@@ -36,7 +37,13 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Database } from "@oculus/db";
 import { imageDimensions, type FileStore } from "@oculus/service";
-import { findTesseract, MIN_TESSERACT_MAJOR, readPageImage, type OcrResult } from "./ocr.js";
+import {
+  findOcrEngine,
+  MIN_TESSERACT_MAJOR,
+  readPage,
+  type OcrResult,
+  type TesseractFound,
+} from "./ocr.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -81,17 +88,17 @@ export interface OcrPassOptions {
   readonly signal?: AbortSignal;
   /** Tests only: where the temporary folders go. */
   readonly tempRoot?: string;
-  /** Tests only: the engine. */
+  /** The engine (default: the command, else the built-in one, T-117c). */
   readonly engine?: {
-    readonly find: typeof findTesseract;
-    readonly read: typeof readPageImage;
+    readonly find: (env: Env) => Promise<TesseractFound | undefined>;
+    readonly read: typeof readPage;
   };
 }
 
 /** Reads the text of a few files that want it (T-117b). */
 export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassResult> {
   const { db, store, env } = options;
-  const engine = options.engine ?? { find: findTesseract, read: readPageImage };
+  const engine = options.engine ?? { find: findOcrEngine, read: readPage };
   const {
     dropWantedFileText,
     fileHasText,
@@ -110,11 +117,12 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
   if (wanted.length === 0) return { read: 0, marked: 0, available: true };
   const found = await engine.find(env).catch(() => undefined);
   if (found === undefined || found.major < MIN_TESSERACT_MAJOR) {
-    // The notes wait: for a command installed later, or the WebAssembly engine (T-117c).
+    // The notes wait: for a command installed later, or the built-in engine's files.
     return { read: 0, marked: 0, available: false };
   }
   const installed = new Set(found.languages);
-  const engineName = `tesseract ${found.version}`.slice(0, 60);
+  const engineName = (found.engineName ?? `tesseract ${found.version}`).slice(0, 60);
+  const which = found.engine ?? "command";
   let read = 0;
   let marked = 0;
   for (const want of wanted) {
@@ -170,7 +178,9 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     if (languages.length === 0) {
       return mark("no_language");
     }
-    const result = await readCopy(options, want, languages.join("+"), engine.read);
+    const result = await readCopy(options, want, languages.join("+"), (env, path, langs) =>
+      engine.read(env, path, langs, { engine: which }),
+    );
     if (!result.ok) {
       return mark(result.code);
     }
@@ -221,7 +231,7 @@ async function readCopy(
   options: OcrPassOptions,
   want: { organizationId: string; sha256: string; bytes: number },
   languages: string,
-  read: typeof readPageImage,
+  read: (env: Env, path: string, languages: string) => Promise<OcrResult>,
 ): Promise<OcrResult> {
   const opener = await options.store
     .openContent(want.organizationId as never, want.sha256, want.bytes)
